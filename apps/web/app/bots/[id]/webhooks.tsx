@@ -21,7 +21,7 @@ import {
   webhookExample,
 } from '../../../lib/webhooks';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine, Hint, Modal } from '../../ui';
+import { ErrorLine, Hint, Modal, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -102,23 +102,31 @@ export function Webhooks({
                 <button type="button" onClick={() => setEditing({ current: w })}>
                   {tr('common.edit')}
                 </button>
-                <ConfirmButton
-                  label={tr('webhooks.generateNewAddress')}
-                  question={tr('webhooks.generateANewAddressTheCurrent')}
-                  onConfirm={() =>
-                    run(async () => {
-                      setMade(await api<Made>(`/bot-webhooks/${w.id}/rotate`, { method: 'POST' }));
-                    })
-                  }
-                />
-                <ConfirmButton
-                  label={tr('common.delete')}
-                  question={tr('webhooks.deleteTheWebhookWItsAddress', { w: w.name })}
-                  onConfirm={() =>
-                    run(async () => {
-                      await api(`/bot-webhooks/${w.id}`, { method: 'DELETE' });
-                    })
-                  }
+                <MoreMenu
+                  name={w.name}
+                  items={[
+                    {
+                      id: 'rotate',
+                      label: tr('webhooks.generateNewAddress'),
+                      question: tr('webhooks.generateANewAddressTheCurrent'),
+                      onSelect: () =>
+                        run(async () => {
+                          setMade(
+                            await api<Made>(`/bot-webhooks/${w.id}/rotate`, { method: 'POST' }),
+                          );
+                        }),
+                    },
+                    {
+                      id: 'delete',
+                      label: tr('common.delete'),
+                      danger: true,
+                      question: tr('webhooks.deleteTheWebhookWItsAddress', { w: w.name }),
+                      onSelect: () =>
+                        run(async () => {
+                          await api(`/bot-webhooks/${w.id}`, { method: 'DELETE' });
+                        }),
+                    },
+                  ]}
                 />
               </div>
               <details>
