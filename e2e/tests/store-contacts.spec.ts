@@ -129,7 +129,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     expect(await sim.readChanges(changes, SIM_FEED_KEY)).toBeGreaterThan(0);
     expect(sim.contacts.get(contactId)?.name).toBe(`${name} Recusada`);
     await openStorePart(english, companyId, 'Contacts');
-    await expect(contacts.getByText(/^Last reading: /)).toBeVisible();
+    await expect(contacts.getByText(/^Last read by the store: /)).toBeVisible();
     await fits(english);
     await shot(contacts, 'english');
     const sold = await openStorePart(english, companyId, 'Sales');
