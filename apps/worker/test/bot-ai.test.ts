@@ -1672,8 +1672,8 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     expect(toolCalls).toHaveLength(1);
     await withSystem(owner.db, (tx) =>
       tx
-        .insert(schema.agencyAiHidden)
-        .values({ agencyId: number.agencyId, kind: 'mcp', ref: globalId }),
+        .insert(schema.workspaceAiHidden)
+        .values({ workspaceId: number.companyId, kind: 'mcp', ref: globalId }),
     );
     try {
       provider.requests.length = 0;
@@ -1683,7 +1683,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
       expect(offeredNames(0).map((f) => f.name)).not.toContain(name);
     } finally {
       await withSystem(owner.db, (tx) =>
-        tx.delete(schema.agencyAiHidden).where(eq(schema.agencyAiHidden.ref, globalId)),
+        tx.delete(schema.workspaceAiHidden).where(eq(schema.workspaceAiHidden.ref, globalId)),
       );
     }
   });

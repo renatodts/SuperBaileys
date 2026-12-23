@@ -397,30 +397,36 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
     expect(res.body).not.toContain('127.0.0.1');
   });
 
-  it('a master hides a global server for the agency; others get 403 (25, 28)', async () => {
-    expect((await (await as('Bruno')).get('/agency-ai-hidden')).statusCode).toBe(403);
-    expect((await (await as('Bruno')).get('/agency-ai-hidden/tools')).statusCode).toBe(403);
-    const tools = (await (await as('Mara')).get('/agency-ai-hidden/tools')).json();
+  it('an admin hides a global server in the workspace; others get 403 or 404 (25, 28)', async () => {
+    const tools = (await (await as('Mara')).get(`/companies/${id.x}/ai-hidden/tools`)).json();
     expect(tools.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
       label: 'Calculadora',
       hidden: false,
     });
     const mara = await as('Mara');
-    const bad = await mara.put('/agency-ai-hidden', { mcp: ['nope'], skills: [], tools: [] });
+    const bad = await mara.put(`/companies/${id.x}/ai-hidden`, {
+      mcp: ['nope'],
+      skills: [],
+      tools: [],
+    });
     expect(bad.statusCode).toBe(400);
-    const res = await mara.put('/agency-ai-hidden', { mcp: [gid], skills: [], tools: [] });
+    const res = await mara.put(`/companies/${id.x}/ai-hidden`, {
+      mcp: [gid],
+      skills: [],
+      tools: [],
+    });
     expect(res.statusCode).toBe(200);
     expect(res.json().mcp).toEqual([gid]);
     const bruno = (await (await as('Bruno')).get(`/mcp-servers?companyId=${id.x}`)).json();
-    expect(bruno.globals.find((s: { id: string }) => s.id === gid)).toBeUndefined();
-    const master = (await mara.get(`/mcp-servers?companyId=${id.x}`)).json();
-    expect(master.globals.find((s: { id: string }) => s.id === gid).hidden).toBe(true);
-    expect((await (await as('Olga')).get('/agency-ai-hidden')).json().mcp).toEqual([]);
+    expect(bruno.globals.find((s: { id: string }) => s.id === gid).hidden).toBe(true);
+    const olga = await as('Olga');
+    expect((await olga.get(`/companies/${id.x}/ai-hidden`)).statusCode).toBe(404);
   });
 
   it('a tool hidden by either name stays hidden, by its old id at rest (95: 2, 3, 5)', async () => {
     const mara = await as('Mara');
-    const hide = (tools: string[]) => mara.put('/agency-ai-hidden', { mcp: [], skills: [], tools });
+    const hide = (tools: string[]) =>
+      mara.put(`/companies/${id.x}/ai-hidden`, { mcp: [], skills: [], tools });
     const offered = async () =>
       (await (await as('Bruno')).get(`/ai-tools?companyId=${id.x}`))
         .json()
@@ -430,7 +436,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
       expect((await hide(tools)).json().tools).toEqual(['calculator']);
       expect(await offered()).toBe(false);
       const rows = await owner.db.execute(
-        sql`select ref from agency_ai_hidden where kind = 'tool'`,
+        sql`select ref from workspace_ai_hidden where kind = 'tool'`,
       );
       expect(rows.map((r) => r.ref)).toEqual(['calculadora']);
     }
@@ -441,7 +447,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
   it('deletes a global server (23)', async () => {
     const sara = await as('Sara');
     expect((await sara.del(`/admin/ai/mcp/${gid}`)).statusCode).toBe(204);
-    expect((await (await as('Mara')).get('/agency-ai-hidden')).json().mcp).toEqual([]);
+    expect((await (await as('Mara')).get(`/companies/${id.x}/ai-hidden`)).json().mcp).toEqual([]);
   });
 });
 

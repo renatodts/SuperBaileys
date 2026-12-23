@@ -65,7 +65,7 @@ export function SkillList({ me }: { me: Me }) {
     await load();
   }
 
-  // 35-mcp-servers criterion 25: a master hides a global skill for the whole agency
+  // 35-mcp-servers criterion 25: an admin hides a global skill in the workspace
   // 48-screen-layout criterion 3: one save at a time; the switch shows the server's value
   const [hiding, setHiding] = useState<string | null>(null);
   async function hide(id: string, on: boolean) {
@@ -73,7 +73,7 @@ export function SkillList({ me }: { me: Me }) {
     setError(null);
     setHiding(id);
     try {
-      await setHiddenItem(api, 'skills', id, on);
+      await setHiddenItem(api, companyId, 'skills', id, on);
       await load();
     } catch {
       setError(tr('skills.theGlobalSkillCouldntBeChanged'));
@@ -188,41 +188,23 @@ export function SkillList({ me }: { me: Me }) {
             </table>
           )}
           {lists.global.length > 0 && (
-            <>
+            <section className="bot-box offered" aria-label={tr('skills.globalSkills')}>
               <h2>{tr('skills.globalSkills')}</h2>
-              <table aria-label={tr('skills.globalSkills')}>
-                <thead>
-                  <tr>
-                    <th>{tr('skills.skill')}</th>
-                    <th>{tr('common.whenToUse')}</th>
-                    {lists.canHide && <th>{tr('common.agency')}</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {lists.global.map((s) => (
-                    <tr key={s.id}>
-                      <td data-label={tr('skills.skill')}>
-                        {s.name}
-                        {s.hidden && (
-                          <span className="muted"> {tr('skills.hiddenByTheAgency')}</span>
-                        )}
-                      </td>
-                      <td data-label={tr('common.whenToUse')}>{s.when}</td>
-                      {lists.canHide && (
-                        <td data-label={tr('common.agency')}>
-                          <Switch
-                            label={tr('skills.showToTheAgency')}
-                            checked={!s.hidden}
-                            busy={hiding === s.id}
-                            onChange={(on) => void hide(s.id, !on)}
-                          />
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
+              <p className="muted">{tr('skills.fromThePlatform')}</p>
+              <div className="tool-list">
+                {lists.global.map((s) => (
+                  <Switch
+                    key={s.id}
+                    className="tool-row"
+                    label={<b>{s.name}</b>}
+                    description={`${tr('common.whenToUse')}: ${s.when}`}
+                    checked={!s.hidden}
+                    busy={hiding === s.id}
+                    onChange={(on) => void hide(s.id, !on)}
+                  />
+                ))}
+              </div>
+            </section>
           )}
         </>
       )}

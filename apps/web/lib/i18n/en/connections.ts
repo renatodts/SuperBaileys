@@ -1,6 +1,6 @@
 export const connections = {
   globalDefaultState: 'Global default: {state}',
-  defaultToolsOfTheAgency: 'Default tools of the organization',
+  defaultToolsOfTheWorkspace: 'Default tools of the workspace',
   couldntLoadTheTools: "Couldn't load the tools.",
   unreadableKeyEnterItAgain: 'Unreadable key, enter it again',
   noKey: 'No key',
@@ -32,8 +32,7 @@ export const connections = {
   deleteTheConnectionC: 'Delete the connection {c}?',
   formattokensOfFormattokens2: '{formatTokens} of {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} of {audioLimitMinutes} min',
-  chooseTheDefaultToolsThatThe:
-    "Turn a tool off so that no agent of the organization's workspaces can use it.",
+  chooseTheDefaultToolsThatThe: 'Turn a tool off so that no agent of this workspace can use it.',
   theAgencysAiProvidersWithThe:
     "The organization's AI providers, with the organization's key. The AI agents of every workspace choose one of these connections.",
   provider: 'Provider',

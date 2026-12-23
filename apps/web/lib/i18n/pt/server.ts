@@ -28,8 +28,8 @@ export const server: Record<keyof typeof en, string> = {
   searchKnowledgeAbout: 'Procura nos documentos da Base de conhecimento do workspace.',
   searchWeb: 'Busca na web',
   searchWebAbout: 'Pesquisa na internet para responder o cliente.',
-  hidden: 'Escondida pela organização',
-  noSearchProvider: 'O administrador precisa configurar o provedor de busca',
+  hidden: 'Escondida neste workspace',
+  noSearchProvider: 'O super-admin precisa configurar o provedor de busca',
   mcpSchema:
     'O servidor MCP não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',
   mcpName: 'Nome longo demais para a IA',

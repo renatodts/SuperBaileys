@@ -34,7 +34,7 @@ import { actorOf, withinRate } from './ai-routes.js';
 import type { Auth } from './session.js';
 
 // MCP servers (35-mcp-servers S1, S3): a company's servers on Bots › MCPs, the instance's global
-// servers in Platform › AI, and what an agency hides. Discovery runs outside any transaction (the
+// servers in Platform › AI, and what a workspace hides. Discovery runs outside any transaction (the
 // server may take 15 s), then its result is stored only if the row did not change meanwhile.
 
 /** What discovery calls; tests swap it for a local server behind no guard. */
@@ -207,20 +207,24 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
   // ---------------------------------------------------------------- hidden global items (S3)
 
   app.get(
-    '/agency-ai-hidden',
-    authed(async (_req, _reply, auth) => scoped(auth, (tx) => getHidden(tx, actorOf(auth)))),
+    '/companies/:id/ai-hidden',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getHidden(tx, actorOf(auth), idParam(req))),
+    ),
   );
 
   app.get(
-    '/agency-ai-hidden/tools',
-    authed(async (_req, _reply, auth) => scoped(auth, (tx) => getHiddenTools(tx, actorOf(auth)))),
+    '/companies/:id/ai-hidden/tools',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getHiddenTools(tx, actorOf(auth), idParam(req))),
+    ),
   );
 
   app.put(
-    '/agency-ai-hidden',
+    '/companies/:id/ai-hidden',
     authed(async (req, _reply, auth) => {
       const body = parse(hiddenBody, req.body);
-      return scoped(auth, (tx) => setHidden(tx, actorOf(auth), body));
+      return scoped(auth, (tx) => setHidden(tx, actorOf(auth), idParam(req), body));
     }),
   );
 

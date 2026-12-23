@@ -285,7 +285,7 @@ erDiagram
   ai_agents ||--o{ ai_agent_mcp_tools : ticks
   mcp_servers ||--o{ ai_agent_mcp_tools : offers
   ai_global_mcp_servers ||--o{ ai_agent_mcp_tools : offers
-  agencies ||--o{ agency_ai_hidden : hides
+  companies ||--o{ workspace_ai_hidden : hides
   companies ||--o{ kb_documents : has
   kb_documents ||--o{ kb_chunks : "split into"
   ai_agents ||--o{ ai_usage : meters

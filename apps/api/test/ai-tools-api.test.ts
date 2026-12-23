@@ -184,7 +184,7 @@ describe('18-ai-tools S3: skills', () => {
   it('creates, lists and edits a company skill; names are unique ignoring case (20, 21)', async () => {
     const bruno = await as('bruno');
     const empty = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
-    expect(empty).toEqual({ skills: [], global: [], canHide: false });
+    expect(empty).toEqual({ skills: [], global: [] });
     const res = await bruno.post('/ai-skills', { companyId: id.x, ...skill('Entrega') });
     expect(res.statusCode).toBe(201);
     skillId = res.json().id;

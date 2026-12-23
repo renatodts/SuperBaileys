@@ -17,7 +17,8 @@ export const skills: Record<keyof typeof en, string> = {
   skill: 'Skill',
   agents: 'Agentes',
   globalSkills: 'Skills globais',
-  showToTheAgency: 'Mostrar para a organização',
+  fromThePlatform:
+    'Estas vêm da plataforma. Desligue uma para que nenhum agente deste workspace possa usá-la.',
   deleteTheSkillNameItIs:
     'Excluir a skill {name}? Ela sai de {agents} {agents, plural, one {agente} other {agentes}}.',
   nCharacters: '{n} caracteres',
@@ -25,8 +26,7 @@ export const skills: Record<keyof typeof en, string> = {
   content: 'Conteúdo',
   acceptsMarkdown: 'Aceita Markdown.',
   couldntLoadTheSkills: 'Não foi possível carregar as skills.',
-  noSkillsYet: 'Nenhuma skill ainda.',
-  hiddenByTheAgency: '· Escondida pela organização',
+  noSkillsYet: 'Este workspace ainda não tem skills próprias.',
   whatASkillIs:
     'Uma instrução longa que o agente de IA lê só quando precisa, como a política de trocas.',
 };

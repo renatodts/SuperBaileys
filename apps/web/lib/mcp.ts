@@ -1,5 +1,5 @@
 // MCP servers (35-mcp-servers): the shapes of `/mcp-servers`, `/admin/ai/mcp` and
-// `/agency-ai-hidden`, and the Portuguese text of every code they answer (criteria 8, 9).
+// `/companies/:id/ai-hidden`, and the Portuguese text of every code they answer (criteria 8, 9).
 
 import type { Translate } from './i18n';
 
@@ -35,7 +35,6 @@ export interface McpServer {
 export interface McpLists {
   items: McpServer[];
   globals: McpServer[];
-  canHide: boolean;
 }
 
 export interface HiddenLists {
@@ -44,8 +43,8 @@ export interface HiddenLists {
   tools: string[];
 }
 
-/** A default tool on the agency panel (`GET /agency-ai-hidden/tools`). */
-export interface AgencyToolItem {
+/** A default tool on the workspace's page (`GET /companies/:id/ai-hidden/tools`). */
+export interface HiddenToolItem {
   id: string;
   label: string;
   about: string;
@@ -181,14 +180,16 @@ export function togglePick(list: McpPick[], p: McpPick, on: boolean): McpPick[] 
     : rest;
 }
 
-/** Hides or shows one global item for the whole agency (criterion 25); masters only. */
+/** Hides or shows one global item in one workspace (criterion 25); its admins. */
 export async function setHiddenItem(
   call: <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>,
+  companyId: string,
   kind: keyof HiddenLists,
   id: string,
   hide: boolean,
 ): Promise<HiddenLists> {
-  const h = await call<HiddenLists>('/agency-ai-hidden');
+  const path = `/companies/${companyId}/ai-hidden`;
+  const h = await call<HiddenLists>(path);
   const list = hide ? [...new Set([...h[kind], id])] : h[kind].filter((x) => x !== id);
-  return call<HiddenLists>('/agency-ai-hidden', { method: 'PUT', body: { ...h, [kind]: list } });
+  return call<HiddenLists>(path, { method: 'PUT', body: { ...h, [kind]: list } });
 }

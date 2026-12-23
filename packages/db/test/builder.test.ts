@@ -19,7 +19,6 @@ import type { Actor, InboxError } from '../src/inbox.js';
 import { createPipeline } from '../src/pipelines.js';
 import {
   agencies,
-  agencyAiHidden,
   aiAgents,
   aiConnections,
   aiGlobalSkills,
@@ -37,6 +36,7 @@ import {
   users,
   waGroups,
   waNumbers,
+  workspaceAiHidden,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -142,8 +142,8 @@ beforeAll(async () => {
       ])
       .returning();
     await tx
-      .insert(agencyAiHidden)
-      .values({ agencyId: a.id, kind: 'skill', ref: hidden?.id as string });
+      .insert(workspaceAiHidden)
+      .values({ workspaceId: x.id, kind: 'skill', ref: hidden?.id as string });
     Object.assign(id, {
       agency: a.id,
       x: x.id,
@@ -758,8 +758,8 @@ describe('tools renamed since (95-english-terms)', () => {
     const d = await withTools(['calculator']);
     const old = await changeOf(d, {}, { tools: ['calculadora', 'data_hora'] });
     await owner.db.execute(
-      sql`insert into agency_ai_hidden (agency_id, kind, ref)
-          values (${id.agency}, 'tool', 'calculadora')`,
+      sql`insert into workspace_ai_hidden (workspace_id, kind, ref)
+          values (${id.x}, 'tool', 'calculadora')`,
     );
     try {
       const draft = builderDraftSchema.parse(old) as BuilderDraft;
@@ -767,7 +767,7 @@ describe('tools renamed since (95-english-terms)', () => {
       expect((await agentRow(idsOf(d).agent))?.tools).toEqual(['date_time', 'calculator']);
       expect(await refused(withTools(['calculator']))).toMatchObject({ code: 'invalid_tools' });
     } finally {
-      await owner.db.execute(sql`delete from agency_ai_hidden`);
+      await owner.db.execute(sql`delete from workspace_ai_hidden`);
     }
   });
 });

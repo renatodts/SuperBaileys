@@ -639,8 +639,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per workspace and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
-  included) with a daily call limit per workspace (default 200, 0 blocks). Organization masters can hide
-  a global MCP server or global skill for their whole organization on its list, and a default tool in
+  included) with a daily call limit per workspace (default 200, 0 blocks). The admins of a workspace can hide
+  a global MCP server or global skill from it on its list, and a default tool in
   Bots › AI agents › Default tools (`/bots/tools`).
 - **Transcription** (`/bots/transcription`) turns a workspace's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.

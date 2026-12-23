@@ -114,30 +114,36 @@ export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | n
 }
 
 export const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
-  hidden: 'Escondida pela agência',
+  hidden: 'Escondida neste workspace',
   no_search_provider: 'A busca na web precisa de um provedor configurado pelo administrador',
 };
 
-export interface AgencyToolItem {
+export interface HiddenToolItem {
   id: string;
   label: string;
   about: string;
   hidden: boolean;
   /** On for an agent that does not say otherwise. */
   globalOn: boolean;
-  /** Why no agent can use it whatever the agency picks (installation settings), if so. */
+  /** Why no agent can use it whatever the workspace picks (installation settings), if so. */
   reason?: string;
   /** The panel says it in the reader's language (65-i18n-web criterion 10). */
   reasonCode?: Unavailable;
 }
 
 /**
- * `GET /agency-ai-hidden/tools`: the default tools with the agency's hide flag, for the
- * agency-wide panel on "Bots › AI agents › Default tools" (masters only; no company needed).
+ * `GET /companies/:id/ai-hidden/tools`: the default tools with the workspace's hide flag, for
+ * "Bots › AI agents › Default tools" (its admins).
  */
-export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem[]> {
-  if (!a.isMaster) throw new InboxError(403, 'forbidden');
-  const h = await readHidden(tx, a.agencyId);
+export async function getHiddenTools(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+): Promise<HiddenToolItem[]> {
+  const role = a.roleIn(companyId);
+  if (!role) throw new InboxError(404, 'not_found');
+  if (role !== 'admin') throw new InboxError(403, 'forbidden');
+  const h = await readHidden(tx, companyId);
   const settings = await readAiSettings(tx);
   const on = globalTools(settings);
   return DEFAULT_TOOLS.map((id) => {
@@ -163,13 +169,13 @@ export interface ToolItem {
   globalOn: boolean;
   reason?: string;
   reasonCode?: Unavailable;
-  /** A default tool the agency hid (35-mcp-servers criterion 27). */
+  /** A default tool the workspace hid (35-mcp-servers criterion 27). */
   hidden?: boolean;
 }
 
 /**
  * `GET /ai-tools` (criterion 1): every tool, CRM first, with what is available; `hidden` = the
- * default tools the agency hid (35-mcp-servers criteria 25, 27).
+ * default tools the workspace hid (35-mcp-servers criteria 25, 27).
  */
 export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new Set()): ToolItem[] {
   const on = globalTools(s);
@@ -188,7 +194,7 @@ export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new 
   });
 }
 
-/** Of the tools an agent has on, those a turn offers (criteria 4, 7), without those the agency hid. */
+/** Of the tools an agent has on, those a turn offers (criteria 4, 7), without those the workspace hid. */
 export function offeredTools(
   ticked: readonly string[],
   s: AiSettingsRow,
@@ -442,7 +448,7 @@ export async function toolSetup(
     })
     .from(companies)
     .where(eq(companies.id, companyId));
-  const hidden = co ? await readHidden(tx, co.agencyId) : null;
+  const hidden = co ? await readHidden(tx, companyId) : null;
   const autofill = (co?.aiAutofill ?? true) && !options.contactAutofillOff;
   const on = resolveTools(choice, globalTools(settings)).filter(
     (t) => !options.noCrm || !isCrmTool(t),
@@ -456,7 +462,7 @@ export async function toolSetup(
     const at = offered.indexOf(KNOWLEDGE_TOOL);
     if (at >= 0) offered.splice(at, 1);
   }
-  // a global skill the agency hid is not offered; its tick stays (35-mcp-servers criterion 25)
+  // a global skill the workspace hid is not offered; its tick stays (35-mcp-servers criterion 25)
   const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
   const deals = offered.some((t) => DEAL_TOOLS.includes(t as ToolId));

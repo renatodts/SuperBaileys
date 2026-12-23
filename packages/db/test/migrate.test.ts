@@ -26,6 +26,17 @@ async function tables(url: string): Promise<string[]> {
   }
 }
 
+/** The real migrations that come before the one with this number. */
+function migrationsBefore(idx: number): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sb-migrations-'));
+  cpSync(defaultMigrationsDir, dir, { recursive: true });
+  const journalPath = join(dir, 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < idx);
+  writeFileSync(journalPath, JSON.stringify(journal));
+  return dir;
+}
+
 /** A copy of the real migrations plus one more. */
 function extraMigrationsDir(statements: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'sb-migrations-'));
@@ -110,6 +121,7 @@ describe('runMigrations (criterion 8)', () => {
       'wa_group_participants',
       'wa_groups',
       'wa_numbers',
+      'workspace_ai_hidden',
     ]);
   });
 
@@ -212,13 +224,7 @@ describe('panel language (65-i18n-web criterion 2a)', () => {
   it('keeps Portuguese for accounts that existed, and leaves new ones unset', async () => {
     const db = await createTestDatabase({ migrate: false });
     dbs.push(db);
-    const dir = mkdtempSync(join(tmpdir(), 'sb-migrations-'));
-    cpSync(defaultMigrationsDir, dir, { recursive: true });
-    const journalPath = join(dir, 'meta', '_journal.json');
-    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-    journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < 53);
-    writeFileSync(journalPath, JSON.stringify(journal));
-    await runMigrations(db.ownerUrl, dir);
+    await runMigrations(db.ownerUrl, migrationsBefore(53));
     const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
     try {
       await sql`insert into users (name, email, password_hash) values ('Old', 'old@x.com', 'x')`;
@@ -230,6 +236,36 @@ describe('panel language (65-i18n-web criterion 2a)', () => {
         ['New', null],
       ]);
       await expect(sql`update users set locale = 'fr'`).rejects.toThrow('users_locale_check');
+    } finally {
+      await sql.end();
+    }
+  });
+});
+
+describe('from organizations to workspaces (118-workspaces-only)', () => {
+  it('hides in each workspace what its organization hid, also when v0.1.0 changes it later', async () => {
+    const db = await createTestDatabase({ migrate: false });
+    dbs.push(db);
+    await runMigrations(db.ownerUrl, migrationsBefore(80));
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    const hidden = async () =>
+      (
+        await sql`select c.name, h.ref from workspace_ai_hidden h
+          join companies c on c.id = h.workspace_id order by 1, 2`
+      ).map((r) => `${r.name} ${r.ref}`);
+    try {
+      await sql`with a as (insert into agencies (name, slug) values ('A', 'a'), ('B', 'b') returning id, name)
+        insert into companies (agency_id, name)
+          select id, name || n from a, generate_series(1, 2) n`;
+      await sql`insert into agency_ai_hidden (agency_id, kind, ref)
+        select id, 'tool', 'calculadora' from agencies where name = 'A'`;
+      await runMigrations(db.ownerUrl);
+      expect(await hidden()).toEqual(['A1 calculadora', 'A2 calculadora']);
+      await sql`delete from agency_ai_hidden`;
+      await sql`insert into agency_ai_hidden (agency_id, kind, ref)
+        select id, 'tool', 'ler_pagina' from agencies where name = 'B'`;
+      await sql`insert into companies (agency_id, name) select id, 'B3' from agencies where name = 'B'`;
+      expect(await hidden()).toEqual(['B1 ler_pagina', 'B2 ler_pagina', 'B3 ler_pagina']);
     } finally {
       await sql.end();
     }
@@ -267,7 +303,7 @@ describe('rls coverage (criterion 22)', () => {
       `);
       const gaps = await findRlsGaps(sql);
       expect(gaps).toEqual([
-        'half: has company_id but no policy checks app_company_visible',
+        'half: has a company but no policy checks app_company_visible',
         'leaky: row level security not enabled',
         'leaky: row level security not forced',
         'leaky: no policy',

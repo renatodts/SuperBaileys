@@ -16,19 +16,19 @@ import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
 import {
-  agencyAiHidden,
   aiAgentMcpTools,
   aiGlobalMcpServers,
   aiGlobalSkills,
   companies,
   type McpToolRow,
   mcpServers,
+  workspaceAiHidden,
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // MCP servers of AI agents (35-mcp-servers, AD-052): a company's servers, written by its admins
 // and masters; the instance's global servers, written by the super-admin through the owner pool;
-// the agents' tool picks; what an agency hides. Network calls are the caller's (packages/ai).
+// the agents' tool picks; what a workspace hides. Network calls are the caller's (packages/ai).
 
 export const MCP_CIPHER_INFO = 'mcp_servers/v1';
 export const MCP_SERVERS_PER_COMPANY = 20;
@@ -103,7 +103,7 @@ const aadOf = (kind: McpKind, id: string) =>
 export const MCP_REASON = {
   schema: 'O servidor não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',
   name: 'Nome longo demais para a IA',
-  hidden: 'Escondido pela agência',
+  hidden: 'Escondido neste workspace',
   gone: 'Não existe mais no servidor; descubra as ferramentas de novo',
 } as const;
 export type McpReason = keyof typeof MCP_REASON;
@@ -281,12 +281,12 @@ export interface HiddenSets {
   tool: Set<string>;
 }
 
-/** What an agency hid (criteria 25, 29); read per turn. */
-export async function readHidden(tx: Tx, agencyId: string): Promise<HiddenSets> {
+/** What a workspace hid (criteria 25, 29); read per turn. */
+export async function readHidden(tx: Tx, companyId: string): Promise<HiddenSets> {
   const rows = await tx
-    .select({ kind: agencyAiHidden.kind, ref: agencyAiHidden.ref })
-    .from(agencyAiHidden)
-    .where(eq(agencyAiHidden.agencyId, agencyId));
+    .select({ kind: workspaceAiHidden.kind, ref: workspaceAiHidden.ref })
+    .from(workspaceAiHidden)
+    .where(eq(workspaceAiHidden.workspaceId, companyId));
   const out: HiddenSets = { mcp: new Set(), skill: new Set(), tool: new Set() };
   for (const r of rows) {
     if (r.kind === 'mcp' || r.kind === 'skill' || r.kind === 'tool') out[r.kind].add(r.ref);
@@ -306,15 +306,20 @@ const listsOf = (h: HiddenSets): HiddenLists => ({
   tools: DEFAULT_TOOLS.filter((t) => h.tool.has(t)),
 });
 
-/** `GET /agency-ai-hidden` (criterion 28): masters only. */
-export async function getHidden(tx: Tx, a: AiActor): Promise<HiddenLists> {
-  if (!a.isMaster) throw new InboxError(403, 'forbidden');
-  return listsOf(await readHidden(tx, a.agencyId));
+/** `GET /companies/:id/ai-hidden` (criterion 28): the workspace's admins. */
+export async function getHidden(tx: Tx, a: AiActor, companyId: string): Promise<HiddenLists> {
+  requireAdminOf(a, companyId);
+  return listsOf(await readHidden(tx, companyId));
 }
 
-/** `PUT /agency-ai-hidden` (criteria 25, 28): replaces the lists, one audit row. */
-export async function setHidden(tx: Tx, a: AiActor, input: HiddenLists): Promise<HiddenLists> {
-  if (!a.isMaster) throw new InboxError(403, 'forbidden');
+/** `PUT /companies/:id/ai-hidden` (criteria 25, 28): replaces the lists, one audit row. */
+export async function setHidden(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  input: HiddenLists,
+): Promise<HiddenLists> {
+  requireAdminOf(a, companyId);
   const invalid = () => new InboxError(400, 'invalid_hidden');
   const uniq = (xs: string[]) => new Set(xs).size === xs.length;
   if (!uniq(input.mcp) || !uniq(input.skills) || !uniq(input.tools)) throw invalid();
@@ -334,21 +339,22 @@ export async function setHidden(tx: Tx, a: AiActor, input: HiddenLists): Promise
       .where(inArray(aiGlobalSkills.id, input.skills));
     if (rows.length !== input.skills.length) throw invalid();
   }
-  const before = listsOf(await readHidden(tx, a.agencyId));
-  await tx.delete(agencyAiHidden).where(eq(agencyAiHidden.agencyId, a.agencyId));
+  const before = listsOf(await readHidden(tx, companyId));
+  await tx.delete(workspaceAiHidden).where(eq(workspaceAiHidden.workspaceId, companyId));
   const rows = [
     ...input.mcp.map((ref) => ({ kind: 'mcp', ref })),
     ...input.skills.map((ref) => ({ kind: 'skill', ref })),
     ...input.tools.map((ref) => ({ kind: 'tool', ref })),
-  ].map((r) => ({ ...r, agencyId: a.agencyId }));
-  if (rows.length > 0) await tx.insert(agencyAiHidden).values(rows);
-  const after = listsOf(await readHidden(tx, a.agencyId));
+  ].map((r) => ({ ...r, workspaceId: companyId }));
+  if (rows.length > 0) await tx.insert(workspaceAiHidden).values(rows);
+  const after = listsOf(await readHidden(tx, companyId));
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     await audit(tx, a, {
       agencyId: a.agencyId,
-      action: 'agency_ai_hidden.update',
-      targetType: 'agency',
-      targetId: a.agencyId,
+      companyId,
+      action: 'workspace_ai_hidden.update',
+      targetType: 'company',
+      targetId: companyId,
       detail: { mcp: after.mcp, skills: after.skills, tools: after.tools },
     });
   }
@@ -362,7 +368,7 @@ export async function listMcpServers(
   tx: Tx,
   a: AiActor,
   companyId: string,
-): Promise<{ items: McpServerView[]; globals: McpServerView[]; canHide: boolean }> {
+): Promise<{ items: McpServerView[]; globals: McpServerView[] }> {
   requireAdminOf(a, companyId);
   const rows = await tx
     .select()
@@ -374,18 +380,15 @@ export async function listMcpServers(
     'company',
     rows.map((r) => r.id),
   );
-  const hidden = await readHidden(tx, a.agencyId);
+  const hidden = await readHidden(tx, companyId);
   const glob = await tx
     .select()
     .from(aiGlobalMcpServers)
     .orderBy(asc(aiGlobalMcpServers.name), asc(aiGlobalMcpServers.id));
   return {
     items: rows.map((r) => companyView(r, counts.get(r.id) ?? 0)),
-    // a company admin never sees a hidden global; a master sees it to show it again
-    globals: glob
-      .filter((r) => a.isMaster || !hidden.mcp.has(r.id))
-      .map((r) => agencyView(r, hidden.mcp.has(r.id))),
-    canHide: a.isMaster,
+    // a hidden one stays in the list, to be shown again
+    globals: glob.map((r) => agencyView(r, hidden.mcp.has(r.id))),
   };
 }
 
@@ -830,9 +833,6 @@ export async function updateGlobalMcp(
 export async function deleteGlobalMcp(tx: Tx, a: AuditActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalMcpServers).where(eq(aiGlobalMcpServers.id, id));
-  await tx
-    .delete(agencyAiHidden)
-    .where(and(eq(agencyAiHidden.kind, 'mcp'), eq(agencyAiHidden.ref, id)));
   await audit(tx, a, {
     agencyId: null,
     action: 'ai_global_mcp.delete',
@@ -889,7 +889,7 @@ export interface McpPickView extends McpPick {
 
 /**
  * Checks an agent's MCP picks (criterion 12): at most 30, no repeats, each a usable tool in the
- * cached list of a server of the agent's company or of a global server the agency did not hide.
+ * cached list of a server of the agent's company or of a global server the workspace did not hide.
  */
 export async function checkAgentMcp(
   tx: Tx,
@@ -960,7 +960,7 @@ async function usableServers(
     }
   }
   if (glob.length > 0) {
-    const hidden = await readHidden(tx, agent.agencyId);
+    const hidden = await readHidden(tx, agent.companyId);
     const rows = await tx
       .select({
         id: aiGlobalMcpServers.id,

@@ -1,1 +1,3 @@
 # Tests of v0.1.0 that cannot pass on this branch's database, and why (118-workspaces-only).
+# Compares the exact list of tables: `workspace_ai_hidden` is new.
+db | runMigrations (criterion 8) applies every migration to an empty database

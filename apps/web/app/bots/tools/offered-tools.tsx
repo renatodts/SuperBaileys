@@ -3,36 +3,36 @@
 import { Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
-import { type AgencyToolItem, setHiddenItem } from '../../../lib/mcp';
+import { type HiddenToolItem, setHiddenItem } from '../../../lib/mcp';
 import { toolAbout, toolName, toolReason } from '../../../lib/server-text';
 import { useT } from '../../i18n';
 import { ToolBones } from '../../skeletons';
 import { ErrorLine } from '../../ui';
 
 /**
- * "Default tools" for the whole agency (35-mcp-servers criterion 25): a master hides a default
- * tool from every company and agent of the agency. Agency-wide, so it is not on each agent's
- * page.
+ * "Default tools" of a workspace (35-mcp-servers criterion 25): its admins hide a default tool from
+ * every agent of it. For all its agents, so it is not on each agent's page.
  */
-export function AgencyTools() {
+export function OfferedTools({ companyId }: { companyId: string }) {
   const tr = useT();
-  const [items, setItems] = useState<AgencyToolItem[] | null>(null);
+  const [items, setItems] = useState<HiddenToolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const setError = useToast('error');
 
   useEffect(() => {
-    api<AgencyToolItem[]>('/agency-ai-hidden/tools')
+    if (!companyId) return;
+    api<HiddenToolItem[]>(`/companies/${companyId}/ai-hidden/tools`)
       .then(setItems)
       .catch(() => setFailed(true));
-  }, []);
+  }, [companyId]);
 
   // the box follows the api: it changes only after the save answered OK (38 criterion 2)
   async function toggle(id: string, show: boolean) {
     setBusy(id);
     setError(null);
     try {
-      const h = await setHiddenItem(api, 'tools', id, !show);
+      const h = await setHiddenItem(api, companyId, 'tools', id, !show);
       setItems((prev) => prev?.map((t) => ({ ...t, hidden: h.tools.includes(t.id) })) ?? prev);
     } catch {
       setError(tr('common.couldntSaveTryAgain'));
@@ -42,10 +42,7 @@ export function AgencyTools() {
   }
 
   return (
-    <section
-      className="bot-box agency-tools"
-      aria-label={tr('connections.defaultToolsOfTheAgency')}
-    >
+    <section className="bot-box offered" aria-label={tr('connections.defaultToolsOfTheWorkspace')}>
       <h2>{tr('common.defaultTools')}</h2>
       <p className="muted">{tr('connections.chooseTheDefaultToolsThatThe')}</p>
       <ErrorLine error={failed ? tr('connections.couldntLoadTheTools') : null} />
