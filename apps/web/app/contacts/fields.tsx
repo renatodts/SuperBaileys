@@ -626,7 +626,11 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                                 one: f.uses === 1 ? words.one : words.many,
                               }),
                               onSelect: () =>
-                                void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' }), false, f.label),
+                                void run(
+                                  () => api(`${words.path}/${f.id}`, { method: 'DELETE' }),
+                                  false,
+                                  f.label,
+                                ),
                             },
                           ]}
                         />
