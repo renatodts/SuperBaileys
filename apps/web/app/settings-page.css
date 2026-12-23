@@ -319,14 +319,14 @@ button.settings-back {
 }
 
 /* an account of the platform: where it works, and its numbers */
-.page .account-panel :is(h3, h4) {
+.page .account-details :is(h3, h4) {
   margin: 0;
 }
-.page .account-panel h3 {
+.page .account-details h3 {
   margin-top: 8px;
   font-size: 15px;
 }
-.account-panel h4 {
+.account-details h4 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -338,36 +338,36 @@ button.settings-back {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.account-panel ul,
-.account-panel dl {
+.account-details ul,
+.account-details dl {
   display: grid;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.account-panel li,
-.account-panel dl > div {
+.account-details li,
+.account-details dl > div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
-.account-panel li > :last-child,
-.account-panel dd {
+.account-details li > :last-child,
+.account-details dd {
   flex: none;
   margin: 0;
   text-align: right;
 }
-.account-panel li .badge {
+.account-details li .badge {
   margin-left: 8px;
 }
-.account-panel > button {
+.account-details > button {
   margin-top: 8px;
 }
-.account-panel dt {
+.account-details dt {
   color: var(--muted);
 }
-.account-panel dd {
+.account-details dd {
   font-weight: 600;
 }
 

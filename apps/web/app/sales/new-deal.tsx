@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import {
   type ReactNode,
   useCallback,
@@ -48,8 +49,9 @@ import { FieldInput } from '../contacts/field-input';
 import { DiscardDialog } from '../discard';
 import { rich, useT } from '../i18n';
 import { MoneyInput } from '../money-input';
+import { FieldBones, PickBones } from '../skeletons';
 import { ErrorLine, Hint, Modal } from '../ui';
-import { NextStep, useSale } from './[id]/step';
+import { NextStep, SaleSkeleton, useSale } from './[id]/step';
 import { ContactPicker } from './contact-picker';
 import { useFunnels } from './funnels';
 import { PickList } from './pick-list';
@@ -58,6 +60,9 @@ import { TermsFields } from './terms-fields';
 /** A refusal that says the store, its products or the company's fields are not those on screen. */
 const isStale = (err: ApiError) =>
   /^(store_|invalid_items|invalid_terms|invalid_field|received_locked)/.test(err.code ?? '');
+
+/** Companies whose form had no store: only the shape shown while it is read again follows it. */
+const noStore = new Set<string>();
 
 /** The form's data and the store's products; the store is only read when there is one (criterion 8). */
 function useDealForm(companyId: string) {
@@ -77,6 +82,8 @@ function useDealForm(companyId: string) {
       const f = await api<DealForm>(`/companies/${companyId}/deal-form`);
       if (!current()) return;
       setForm(f);
+      if (f.store) noStore.delete(companyId);
+      else noStore.add(companyId);
       setFailed(false);
       let read: StoreCatalog | null = null;
       let reason: string | null = null;
@@ -310,9 +317,17 @@ export function NewDealForm({
         )}
 
         {reading && !catalog && (
-          <p className="muted" aria-busy="true">
-            {form && !form.store ? tr('common.loading') : tr('newDeal.checking')}
-          </p>
+          // one skeleton for both reads: with a store its products come, else the value alone
+          <Skeleton {...(form?.store ? { label: tr('newDeal.checking') } : {})}>
+            {(form ? form.store : !noStore.has(companyId)) ? (
+              <section className="new-deal-products">
+                <h3>{tr('store.products')}</h3>
+                <PickBones />
+              </section>
+            ) : (
+              <FieldBones n={1} />
+            )}
+          </Skeleton>
         )}
         {!reading && (unread || failed) && (
           <p className="product-mark" role="status">
@@ -579,11 +594,8 @@ function CreatedDialog({
       }
     >
       {existed && <p role="status">{tr('newDeal.existed')}</p>}
-      {!deal && (
-        <p className={failed ? 'error' : 'muted'} aria-busy={!failed || undefined}>
-          {failed ? tr('newDeal.couldntOpen') : tr('common.loading')}
-        </p>
-      )}
+      {!deal &&
+        (failed ? <p className="error">{tr('newDeal.couldntOpen')}</p> : <CreatedSkeleton />)}
       {deal && (
         <>
           <p className="new-deal-total">
@@ -604,6 +616,24 @@ function CreatedDialog({
         </>
       )}
     </Modal>
+  );
+}
+
+function CreatedSkeleton() {
+  return (
+    <Skeleton>
+      <p className="new-deal-total">
+        <span>
+          <Bone w={170} />
+        </span>
+        <strong>
+          <Bone w={90} />
+        </strong>
+      </p>
+      <section className="next-step">
+        <SaleSkeleton />
+      </section>
+    </Skeleton>
   );
 }
 
