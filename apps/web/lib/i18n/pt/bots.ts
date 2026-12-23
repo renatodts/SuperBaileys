@@ -101,7 +101,7 @@ export const bots: Record<keyof typeof en, string> = {
   theBotKeepsAnsweringButThe:
     'O bot continua respondendo, mas a IA não salva campos nem mexe em etiquetas.',
   turnedOffForTheWholeCompany:
-    'Desligado para toda a empresa em Bots › Agentes de IA › Ferramentas padrão.',
+    'Desligado para toda a empresa em Bots › Agentes de IA › Configurações.',
   flows: 'Fluxos',
   skills: 'Skills',
   knowledgeBase: 'Base de conhecimento',
