@@ -62,5 +62,8 @@ export const domains = {
     "This looks like your site's address. If you continue, the site on it stops opening when you change the DNS.",
   currentKeepsWorkingUntilTheNew:
     '{current} keeps working until the new address is ready. After that, it no longer opens your panel and people need to use the new address.',
+  byHandHint:
+    'It takes effect as soon as you save. Its DNS and HTTPS must be set up on the server, as the installation guide explains.',
+  byHandReplaces: '{current} stops opening this panel as soon as you save.',
   companyDomainsUnavailable: 'Custom domains are not available on this installation yet.',
 } as const;

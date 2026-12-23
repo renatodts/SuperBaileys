@@ -67,11 +67,11 @@ private again.
 ## First conversation
 
 SuperBaileys uses **Agency** for the top-level workspace and **Company** for the space that
-holds numbers, contacts and conversations. Individuals and businesses can start with one of each.
+holds numbers, contacts and conversations. Individuals and businesses start with one of each.
 Agencies managing several clients can create one company per client and assign access separately.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
-   code from the API's `first-install` log line, your account details and a company name.
+   code from the API's `first-install` log line, how you will use it, your account details and a name.
    On a fresh installation, setup creates the default agency and company with that name, makes
    you the agency master and company admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
@@ -79,7 +79,19 @@ Agencies managing several clients can create one company per client and assign a
 3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
    when you need to keep client conversations and contacts separate.
 
-To give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
+How you will use it is the **operation mode**, and the panel shows only what it needs:
+
+| Mode       | For                                        | Shows                                       |
+| ---------- | ------------------------------------------ | ------------------------------------------- |
+| Individual | one person or one small company            | one company, one brand                      |
+| Business   | one business with one or more companies    | the list of companies                       |
+| Agencies   | an agency with clients, or several of them | companies and agencies, as before the modes |
+
+The super-admin changes it in **Settings → Platform → Operation mode** at any time; nothing is deleted. A smaller
+mode needs a single active agency and, for Individual, a single active company: archive or block the others first.
+Installations older than the modes start as Agencies, and so do those that skip the setup page.
+
+In the Agencies mode, to give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -180,7 +192,7 @@ There are two ways to set a domain:
 | Way                                       | For                    | Who does the work                                                   | Needs                                                |
 | ----------------------------------------- | ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
 | [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | an agency              | the operator, for each domain                                       | access to the proxy                                  |
+| [By hand](#domains-by-hand)               | a company or an agency | the operator, for each domain                                       | access to the proxy                                  |
 
 ### Domains from the panel
 
@@ -229,13 +241,13 @@ Traefik 3.8 and Coolify 4.7.13.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears; live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin who is a master still sets domains by hand); live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets a domain at once,
+The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
 without the TXT proof.
 
 ### Domains by hand
@@ -243,10 +255,13 @@ without the TXT proof.
 <details>
 <summary>Configure a custom domain in DNS and Coolify</summary>
 
-For each agency domain, the operator:
+For each domain, the operator:
 
-1. **Settings → Agency → (the agency) → Details → Custom domain**: enter the host only (no `https://`, no path)
-   and save. You cannot use the host you are on now; the main host never belongs to an agency.
+1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
+   company or the agency, enter the host only (no `https://`, no path) and save. This works
+   while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
+   **Settings → Agency → (the agency) → Details → Custom domain**, always.
+   Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
@@ -508,6 +523,11 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
 - `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its companies connect only to
   [test stores](store-contract.md#test-stores), and production only to real ones.
+- [Domains from the panel](#domains-from-the-panel) have their own TLS edge there, `superbaileys-dev-edge`
+  (`/infra/coolify/edge.dev.yml`), beside production's on the same Traefik. It gets only hosts whose first label
+  ends in `-dev`, such as `shop-dev.example.com`; any other unknown host goes to production's edge, which
+  refuses it. So a domain tested in dev must have such a name, and a client's production domain must not. The
+  target host is `superbaileys-dev.criadordetecnologia.com.br`. Deploy the edge by hand, only when its files change.
 - Every container has a memory limit and a lower CPU share. Builds have no limit.
 - On an empty dev database, open `/setup` on the dev host once; the code is in the api's log.
 

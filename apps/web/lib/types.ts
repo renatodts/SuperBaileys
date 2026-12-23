@@ -4,7 +4,7 @@ import type { Special } from './special';
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  agencies: { id: string; name: string }[];
+  agencies: { id: string; name: string; isMaster: boolean }[];
   activeAgencyId: string | null;
   companies: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isMaster: boolean;

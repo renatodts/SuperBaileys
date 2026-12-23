@@ -25,13 +25,13 @@ and agency already hide with one item; the screens that create and list them do 
 
 ## Must never
 
-| Must never                                                                 | Mechanism                                                                                          | Criterion |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------- |
-| A smaller mode hides an active company or agency                           | one advisory lock, taken before any row lock: exclusive to change the mode and to add an agency, shared to add a company | 2, 4, 5, 6 |
-| An installation that exists changes how it looks                           | the migration sets `agencies`                                                                      | 1         |
-| Somebody but the super-admin changes the mode                              | `superAdmin` route; the runtime role cannot write the table                                        | 3         |
-| A brand or domain in use becomes impossible to reach                       | the picker of Brand and domain comes back when the company has its own                             | 11        |
-| The mode gives or takes access                                             | no permission reads it; only creating, unarchiving and unblocking are refused                      | 6         |
+| Must never                                           | Mechanism                                                                                                                | Criterion  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| A smaller mode hides an active company or agency     | one advisory lock, taken before any row lock: exclusive to change the mode and to add an agency, shared to add a company | 2, 4, 5, 6 |
+| An installation that exists changes how it looks     | the migration sets `agencies`                                                                                            | 1          |
+| Somebody but the super-admin changes the mode        | `superAdmin` route; the runtime role cannot write the table                                                              | 3          |
+| A brand or domain in use becomes impossible to reach | the picker of Brand and domain comes back when the company has its own                                                   | 11         |
+| The mode gives or takes access                       | no permission reads it; only creating, unarchiving and unblocking are refused                                            | 6          |
 
 ## Shape
 
@@ -95,14 +95,14 @@ and agency already hide with one item; the screens that create and list them do 
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                   |
-| ----------------- | -------- | --------------------------------------------------------------------------------------- |
-| Audit sentence    | yes      | `instance.mode_changed`, both languages                                                 |
-| Tenant isolation  | yes      | no `agency_id`; writes revoked in `ensureAppRole`                                       |
-| Access            | yes      | criterion 3, api test                                                                   |
-| Error texts       | yes      | three codes in `accountErrorText`; the CLI's words                                      |
-| Migration         | yes      | a new table; the version in production ignores it                                       |
-| Screen or control | yes      | `ModeCards`, both sizes, keyboard                                                       |
-| Copy              | yes      | both catalogs                                                                           |
-| Docs              | yes      | user guide, self-hosting, README, architecture, AGENTS of db and web                    |
-| Decisions         | yes      | AD-111                                                                                  |
+| Item              | Applies? | Where                                                                |
+| ----------------- | -------- | -------------------------------------------------------------------- |
+| Audit sentence    | yes      | `instance.mode_changed`, both languages                              |
+| Tenant isolation  | yes      | no `agency_id`; writes revoked in `ensureAppRole`                    |
+| Access            | yes      | criterion 3, api test                                                |
+| Error texts       | yes      | three codes in `accountErrorText`; the CLI's words                   |
+| Migration         | yes      | a new table; the version in production ignores it                    |
+| Screen or control | yes      | `ModeCards`, both sizes, keyboard                                    |
+| Copy              | yes      | both catalogs                                                        |
+| Docs              | yes      | user guide, self-hosting, README, architecture, AGENTS of db and web |
+| Decisions         | yes      | AD-111                                                               |

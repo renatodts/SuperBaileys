@@ -17,6 +17,12 @@ export function openAgency(id: string) {
   window.location.assign(`/settings/agency?${new URLSearchParams({ tab, agency: id })}`);
 }
 
+/** Opens the brand or the domain of another agency of the person, which becomes the active one. */
+export async function openAgencyBrand(id: string, tab: string): Promise<void> {
+  await api('/me/agency', { method: 'POST', body: { agencyId: id } });
+  window.location.assign(`/settings/brand?${new URLSearchParams({ tab, company: 'agency' })}`);
+}
+
 /**
  * The agency on screen in the Agency category (82-settings-page criteria 20, 21). Picking one the
  * person works in also makes it the active one, as in the top bar, so Companies, Masters and Audit

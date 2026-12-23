@@ -128,7 +128,7 @@ it('a company has a panel of its own with any part of it, an unfinished domain t
 
 it('the phone menu names the only company outside of agencies (criterion 12)', () => {
   const me = {
-    agencies: [{ id: 'a', name: 'Grupo' }],
+    agencies: [{ id: 'a', name: 'Grupo', isMaster: true }],
     activeAgencyId: 'a',
     companies: master.companies,
   };

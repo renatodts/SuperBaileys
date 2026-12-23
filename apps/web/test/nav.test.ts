@@ -52,8 +52,8 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
 describe('activeAgencyName (criterion 21)', () => {
   it('names the active agency', () => {
     const agencies = [
-      { id: 'a1', name: 'Agência Sul' },
-      { id: 'a2', name: 'Agência Norte' },
+      { id: 'a1', name: 'Agência Sul', isMaster: true },
+      { id: 'a2', name: 'Agência Norte', isMaster: true },
     ];
     expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Agência Norte');
     expect(activeAgencyName({ agencies, activeAgencyId: null })).toBeNull();
@@ -63,7 +63,7 @@ describe('activeAgencyName (criterion 21)', () => {
 describe('placeName (80-company-brand criterion 14)', () => {
   it('names the company only on a domain with its brand', () => {
     const me = {
-      agencies: [{ id: 'a', name: 'Agência' }],
+      agencies: [{ id: 'a', name: 'Agência', isMaster: false }],
       activeAgencyId: 'a',
       companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }],
     };

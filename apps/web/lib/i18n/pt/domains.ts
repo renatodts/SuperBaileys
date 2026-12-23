@@ -67,5 +67,8 @@ export const domains: Record<keyof typeof en, string> = {
     'Este parece ser o endereço do seu site. Se continuar, o site que está nele deixa de abrir quando você mudar o DNS.',
   currentKeepsWorkingUntilTheNew:
     '{current} continua funcionando até o novo endereço ficar pronto. Depois disso, ele deixa de abrir o seu painel e as pessoas precisam usar o novo endereço.',
+  byHandHint:
+    'Vale assim que você salvar. O DNS e o HTTPS dele precisam estar configurados no servidor, como explica o guia de instalação.',
+  byHandReplaces: '{current} deixa de abrir este painel assim que você salvar.',
   companyDomainsUnavailable: 'O domínio próprio ainda não está disponível nesta instalação.',
 };
