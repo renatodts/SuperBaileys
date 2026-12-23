@@ -10,9 +10,10 @@ import {
   isMacPlatform,
   type Place,
   SHORTCUT_GROUPS,
-  SHORTCUTS,
   type ShortcutId,
+  type ShortcutScope,
   shortcutLabels,
+  shortcutsOf,
 } from '../lib/shortcuts';
 import { useT } from './i18n';
 import { Modal } from './ui';
@@ -142,26 +143,41 @@ export function Tip({
   );
 }
 
-/** The list of every shortcut (criterion 15), grouped, read from the registry. */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+/** The list of the screen's shortcuts (criterion 15), grouped, read from the registry. */
+export function ShortcutsDialog({
+  scope = 'inbox',
+  onClose,
+}: {
+  scope?: ShortcutScope;
+  onClose: () => void;
+}) {
   const tr = useT();
   const mac = useMac();
+  const listed = shortcutsOf(scope);
+  // the editor has too many for one column
+  const long = scope === 'editor';
   return (
-    <Modal label={tr('shell.keyboardShortcuts')} onClose={onClose}>
-      <div className="shortcuts">
+    <Modal
+      label={tr('shell.keyboardShortcuts')}
+      size={long ? 'wide' : 'normal'}
+      onClose={onClose}
+    >
+      <div className={long ? 'shortcuts long' : 'shortcuts'}>
         <strong>{tr('shell.keyboardShortcuts')}</strong>
-        {SHORTCUT_GROUPS.map((g) => (
+        {SHORTCUT_GROUPS.filter((g) => listed.some((s) => s.group === g)).map((g) => (
           <section key={g} aria-label={groupLabels(tr)[g]}>
             <h3>{groupLabels(tr)[g]}</h3>
             <dl>
-              {SHORTCUTS.filter((s) => s.group === g).map((s) => (
-                <div key={s.id}>
-                  <dt>{shortcutLabels(tr)[s.id]}</dt>
-                  <dd>
-                    <Keycaps id={s.id} mac={mac} />
-                  </dd>
-                </div>
-              ))}
+              {listed
+                .filter((s) => s.group === g)
+                .map((s) => (
+                  <div key={s.id}>
+                    <dt>{shortcutLabels(tr)[s.id]}</dt>
+                    <dd>
+                      <Keycaps id={s.id} mac={mac} />
+                    </dd>
+                  </div>
+                ))}
             </dl>
           </section>
         ))}

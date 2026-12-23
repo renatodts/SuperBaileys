@@ -64,9 +64,6 @@
 .page .bot-box > .row-actions {
   margin-top: 16px;
 }
-.bot-editor .sales-head {
-  margin-bottom: 16px;
-}
 /* a name is never cut in the middle to save room */
 .page.bots :is(th, td) {
   overflow-wrap: break-word;
@@ -84,17 +81,6 @@
 /* the pages of a flow and of an AI agent keep every tab mounted */
 .bot-editor [hidden] {
   display: none;
-}
-.page.bot-editor > .side-panel-host .tabs,
-.page.bot-editor .tabs {
-  margin: 0 0 14px;
-}
-.bot-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  min-width: 0;
 }
 .bot-box {
   background: var(--glass);
