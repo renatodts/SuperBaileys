@@ -38,6 +38,7 @@ import {
 } from './schema.js';
 
 import { companyStore, type DealPayment, paymentSql } from './store-orders.js';
+import { escapeLike } from './text.js';
 
 // Sales funnel (09-sales, AD-029): every rule that decides what a user sees or may change lives
 // here, so the db and api tests reach it. Routes call these inside `withTenant` (RLS, AD-003).
@@ -77,8 +78,6 @@ export interface DealFilters {
   /** Won deals of the store not paid yet, or paid and canceled later (71-store-orders 23-25). */
   payment?: DealPayment;
 }
-
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // ------------------------------------------------------------------ validation
 
