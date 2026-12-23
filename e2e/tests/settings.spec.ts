@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 82-settings-page: one page with a menu of categories, a company at the top and tabs.
 
@@ -129,8 +129,12 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
   await check(own, 'attendant');
   // the name is saved with its own button
   await own.getByLabel('Nome de exibição').fill('Caio Lima');
-  await own.getByRole('button', { name: 'Salvar' }).click();
-  await expect(own.getByRole('status')).toHaveText('Salvo.');
+  const save = own.getByRole('button', { name: 'Salvar' });
+  const before = await save.boundingBox();
+  await save.click();
+  // the answer floats: nothing moves (104-toasts criterion 1)
+  await expect(toastSaying(own, 'Salvo.')).toBeVisible();
+  expect(await save.boundingBox()).toEqual(before);
   await expect(own.locator('.topbar')).toContainText('Caio Lima');
   const me = (await (await own.request.get('/api/me')).json()) as { user: { id: string } };
   await context.close();

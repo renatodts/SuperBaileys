@@ -63,6 +63,10 @@ export function seeded(): Seeded {
   return JSON.parse(raw) as Seeded;
 }
 
+/** What an action answered, in a toast over the page (104-toasts, AD-123). */
+export const toastSaying = (page: Page, text: string | RegExp) =>
+  page.locator('.toast').filter({ hasText: text });
+
 /** Opens the filters of the conversation list and gives one of them (95-ux-review criterion 1). */
 export async function inboxFilter(page: Page, name: string) {
   await page.getByRole('button', { name: /^Filtros/ }).click();

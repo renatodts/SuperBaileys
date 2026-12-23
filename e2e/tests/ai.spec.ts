@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, toastSaying } from '../fixtures.js';
 
 // 13-ai-agents in the browser: the Bots tabs (criterion 30), "AI connections" (1-7, 28, 33) and
 // an AI agent's editor with "Test" (17-19, 22, 26), against a fake OpenAI-compatible provider
@@ -84,7 +84,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByLabel('Endereço base').fill(base);
   await form.getByLabel('Chave da API').fill(KEY);
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Conexão adicionada.');
+  await expect(toastSaying(page, 'Conexão adicionada.')).toBeVisible();
 
   const row = page.locator('.ai-list > li', { hasText: `Fake ${tag}` });
   await expect(row).toContainText('Chave ••••1234');
@@ -143,7 +143,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await page.goto(agentUrl);
   await openTab('Ferramentas');
   await expect(images).toBeChecked();

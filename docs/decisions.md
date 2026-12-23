@@ -167,4 +167,5 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
 - AD-118 - A flow gains no variable that nothing fills: one pure file says what each step can use, for the web and the api; checked only on save, and only for what is new
 - AD-119 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"
+- AD-123 - What an action answers is a toast in the top layer (`useToast` of `@superbaileys/ui`), never a line that moves the page; errors of a form stay beside it
 - AD-122 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow

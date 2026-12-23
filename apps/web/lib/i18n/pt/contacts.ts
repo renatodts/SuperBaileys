@@ -232,7 +232,7 @@ export const contacts: Record<keyof typeof en, string> = {
   theyArentTheSamePerson: 'Não são a mesma pessoa',
   thereAreMoreDuplicatesTheyShow:
     'Há mais duplicados. Eles aparecem aqui conforme você resolve estes.',
-  doneForAiAgentsToUse: '{done} Para os agentes de IA usarem a etiqueta, marque-a em',
+  doneForAiAgentsToUse: '{done} Para os agentes de IA usarem a etiqueta, marque-a no agente.',
   thereAreTooManyOpenSuggestions:
     'Há sugestões demais em aberto. Aplique ou descarte algumas para receber novas.',
   noSuggestedTags: 'Nenhuma etiqueta sugerida.',
