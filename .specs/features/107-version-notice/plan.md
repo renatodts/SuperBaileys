@@ -12,6 +12,7 @@ dot too; in the line of criterion 11 the version itself is the link. The AD numb
 **Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, `AGENTS.md` of api and web - all updated; README and
 ui-guidelines needed nothing.
 **Visual gate:** failed on clarity at first (a silent failure, a warning that did not say why), fixed; the phone's dot and links too.
+Passed on the second look, by another fresh agent.
 **Review:** sent at 3a9fac0
 **Fix pass:** done - both findings: the latest known version stays in the line after a failed lookup; the last lookup is also kept in the process,
 so a Redis that refuses writes does not make every opening ask GitHub. Saving it is no longer waited for, which keeps the answer under 5 s.
