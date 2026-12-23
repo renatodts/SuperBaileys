@@ -392,7 +392,7 @@ const EMPTY: SkillDraft = { name: '', when: '', content: '' };
 function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => Promise<void> }) {
   const tr = useT();
   const [editing, setEditing] = useState<{ id: string | null; draft: SkillDraft } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
 
   async function open(id: string) {
     setError(null);
@@ -442,7 +442,6 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
           <Icon name="plus" /> {tr('admin.newSkill')}
         </button>
       </div>
-      <ErrorLine error={error} />
       {skills.length === 0 ? (
         <p className="muted">{tr('admin.noGlobalSkillsYet')}</p>
       ) : (

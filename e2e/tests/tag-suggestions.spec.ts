@@ -77,7 +77,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await noSideScroll(page);
   await page.screenshot({ path: info.outputPath('join.png') });
   await join.getByRole('button', { name: 'Juntar etiquetas' }).click();
-  await expect(toastSaying(page, 'Etiquetas juntadas')).toBeVisible();
+  await expect(toastSaying(page, /^Etiquetas juntadas/)).toBeVisible();
   await expect(pair).toHaveCount(0);
 
   // the contact has both tags, and its history says who did it
