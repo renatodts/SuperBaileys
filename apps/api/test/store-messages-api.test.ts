@@ -344,6 +344,19 @@ describe('a sale the store asks for (79-store-sales)', () => {
     expect(JSON.stringify(list) + logs.join('')).not.toMatch(/Marina|98888/);
   });
 
+  it('takes a buyer with only an e-mail, and nobody without one (93-store-email-buyer)', async () => {
+    const contact = { id: null, name: null, whatsapp: null, email: 'olga@x.test' };
+    expect(await sale(newSale({ contact, shippingCents: null }))).toMatchObject({
+      status: 200,
+      body: { sale: { contact: { name: null, whatsapp: null, email: 'olga@x.test' } } },
+    });
+    const nobody = { ...contact, name: 'Olga', email: '' };
+    expect(await sale(newSale({ contact: nobody }))).toMatchObject({
+      status: 422,
+      body: { error: 'invalid' },
+    });
+  });
+
   it('says why in words, and names the product (4)', async () => {
     const [shirt] = sim.state.products;
     if (!shirt) throw new Error('no product');
