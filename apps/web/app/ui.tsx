@@ -1,7 +1,7 @@
 'use client';
 
-import { Menu, Modal, useToast } from '@superbaileys/ui';
-import { type ReactNode, useEffect, useState } from 'react';
+import { Menu, Modal, skeletonsNavigated, useToast } from '@superbaileys/ui';
+import { type ReactNode, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { domainLinkLabel } from '../lib/brand';
 import { clearSessions } from '../lib/builder';
@@ -371,6 +371,7 @@ export function ErrorLine({ error }: { error: string | null }) {
   );
 }
 
+/** The tabs of a page. A filter that looks like tabs is not one: what it loads is never held (AD-119). */
 export function Tabs<T extends string>({
   tabs,
   value,
@@ -380,6 +381,13 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (t: T) => void;
 }) {
+  const shown = useRef(value);
+  // before the skeletons of the new tab, whoever changed it
+  useInsertionEffect(() => {
+    if (shown.current === value) return;
+    shown.current = value;
+    skeletonsNavigated('tab');
+  }, [value]);
   return (
     <div className="tabs">
       {tabs.map((t) => (

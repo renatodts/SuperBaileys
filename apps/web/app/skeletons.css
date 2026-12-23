@@ -24,6 +24,13 @@
   justify-content: flex-end;
   overflow: hidden;
 }
+/* another chat with a fast answer never flashes empty bubbles: they come with their bars (skeleton.css) */
+.ui-skeleton:not([data-held]) .bubble {
+  animation: ui-bone-in 0.2s 0.15s ease-out backwards;
+}
+.ui-skeleton textarea {
+  resize: none;
+}
 /* the names shrink with their row, as their texts do */
 .ui-skeleton .picker-list button > * {
   min-width: 0;
@@ -31,4 +38,9 @@
 .ui-skeleton .ui-switch-text {
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton:not([data-held]) .bubble {
+    animation-duration: 0.01s;
+  }
 }

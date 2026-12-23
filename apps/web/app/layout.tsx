@@ -6,6 +6,7 @@ import { loadBrand, loadLocale, loadTheme } from '../lib/server';
 import { themeAttribute } from '../lib/theme';
 import { BrandProvider } from './brand';
 import { I18nProvider } from './i18n';
+import { PageOpened } from './page-opened';
 import { ThemeProvider } from './theme';
 import '@superbaileys/ui/card.css';
 import '@superbaileys/ui/chips.css';
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale} data-theme={themeAttribute(theme)} style={brandVars(brand)}>
       <body>
         <I18nProvider locale={locale} saved={saved} currency={currency}>
+          <PageOpened />
           <BrandProvider brand={brand}>
             <ThemeProvider initial={theme}>{children}</ThemeProvider>
           </BrandProvider>

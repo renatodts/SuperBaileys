@@ -2,41 +2,61 @@
 declare const process: { env: Record<string, string | undefined> };
 
 /**
- * How long a skeleton stays once it appears, even when the answer is already here (AD-119). Only the
- * browser tests build with another value, so that they do not wait a second on every screen.
+ * How long the skeletons of a new page or tab stay, even when the answer is already here (AD-119). Any
+ * other skeleton leaves as soon as its answer comes. Only the browser tests build with another value, so
+ * that they do not wait on every page.
  */
-export const SKELETON_MIN_MS = Number(process.env.NEXT_PUBLIC_SKELETON_MIN_MS ?? 1000);
+export const SKELETON_MIN_MS = Number(process.env.NEXT_PUBLIC_SKELETON_MIN_MS ?? 500);
 
-/** React takes one out and puts the next in the same update. */
-const SAME_MOMENT_MS = 50;
+/** From a new page or tab to its first skeleton; after it, what appears is of something else. */
+const TO_FIRST_MS = { page: 1000, tab: 200 };
+/** The skeletons of one update, or one that takes the place of another, appear together. */
+const TOGETHER_MS = 50;
 
-/** Which skeletons are on screen and since when; `SkeletonClock` is a class only to be tested alone. */
+/** Which skeletons are held and since when; `SkeletonClock` is a class only to be tested alone. */
 export class SkeletonClock {
-  private readonly shown = new Set<{ since: number }>();
-  /** The last one to leave, for the one that takes its place at once. */
-  private left = { since: 0, at: Number.NEGATIVE_INFINITY };
+  private readonly held = new Set<{ since: number }>();
+  /** The last page or tab opened: until when its first skeleton may appear, and when it did. */
+  private opened: { until: number; first: number | null } = { until: 0, first: null };
+  /** The held skeleton that left last: what takes its place at once goes on with its time. */
+  private gone: { at: number; since: number } | null = null;
   private last: { until: number; done: Promise<void> } | null = null;
 
-  /**
-   * A skeleton appeared; call what it returns when it leaves. One that comes as another leaves (the
-   * sections of a page that was a skeleton itself) goes on with its time: the person sees only one wait.
-   */
-  appeared(): () => void {
+  /** A page or a tab of the navigation opened; its skeletons have not appeared yet. */
+  navigated(to: 'page' | 'tab'): void {
+    this.opened = { until: performance.now() + TO_FIRST_MS[to], first: null };
+    this.gone = null;
+  }
+
+  /** A skeleton appeared: `held` says if it stays for its time; call `left` when it leaves. */
+  appeared(): { held: boolean; left: () => void } {
     const now = performance.now();
-    const one = { since: now - this.left.at < SAME_MOMENT_MS ? this.left.since : now };
-    this.shown.add(one);
-    return () => {
-      this.shown.delete(one);
-      this.left = { since: one.since, at: performance.now() };
+    if (this.opened.first === null && now <= this.opened.until) this.opened.first = now;
+    const { first } = this.opened;
+    const since =
+      this.gone && now - this.gone.at <= TOGETHER_MS
+        ? this.gone.since
+        : first !== null && now - first <= TOGETHER_MS
+          ? now
+          : null;
+    if (since === null) return { held: false, left: () => {} };
+    const one = { since };
+    this.held.add(one);
+    return {
+      held: true,
+      left: () => {
+        this.held.delete(one);
+        this.gone = { at: performance.now(), since };
+      },
     };
   }
 
   /**
-   * Resolves when each skeleton on screen now has had its time; at once when there is none. Who asks
+   * Resolves when each held skeleton on screen has had its time; at once when there is none. Who asks
    * later never goes first, so an older answer cannot land on top of a newer one.
    */
   async settled(): Promise<void> {
-    const until = Math.max(0, ...[...this.shown].map((s) => s.since + SKELETON_MIN_MS));
+    const until = Math.max(0, ...[...this.held].map((s) => s.since + SKELETON_MIN_MS));
     const now = performance.now();
     if (until > now && until > (this.last?.until ?? 0)) {
       const mine = {
@@ -54,5 +74,7 @@ export class SkeletonClock {
 
 const clock = new SkeletonClock();
 export const skeletonAppeared = () => clock.appeared();
-/** For the one place that reads data: an answer waits here before it replaces a skeleton. */
+/** Call it before the skeletons of the new page or tab appear, as in an insertion effect. */
+export const skeletonsNavigated = (to: 'page' | 'tab') => clock.navigated(to);
+/** For the one place that reads data: an answer waits here before it replaces a held skeleton. */
 export const skeletonsSettled = () => clock.settled();
