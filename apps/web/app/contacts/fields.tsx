@@ -10,6 +10,7 @@ import {
   SkeletonTable,
   SortableList,
   Switch,
+  useToast,
 } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
@@ -456,7 +457,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const words = fieldWords(tr).contact;
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { fields, reload } = useFields(companyId, 'contact');
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   // "New field" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
@@ -533,7 +534,6 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
           onCreated={reload}
         />
       )}
-      {!creating && <ErrorLine error={error} />}
       {!fields && (
         <SkeletonTable
           cols={[

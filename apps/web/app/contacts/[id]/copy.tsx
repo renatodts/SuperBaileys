@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { privacyErrorText } from '../../../lib/privacy';
@@ -9,7 +10,7 @@ import { useT } from '../../i18n';
 export function useContactCopy(contactId: string) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
 
   async function download() {
     setBusy(true);
@@ -28,5 +29,5 @@ export function useContactCopy(contactId: string) {
     }
   }
 
-  return { busy, error, download };
+  return { busy, download };
 }

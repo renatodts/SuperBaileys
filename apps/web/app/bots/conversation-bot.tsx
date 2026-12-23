@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { botBlockedText, botOnResolveLabels } from '../../lib/bots';
 import { api } from '../../lib/client';
@@ -29,7 +29,7 @@ export function ConversationBot({
   const tr = useT();
   const [on, setOn] = useState(!bot.off);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   useEffect(() => setOn(!bot.off), [bot.off]);
 
   async function toggle(next: boolean) {
@@ -79,11 +79,6 @@ export function ConversationBot({
           ))}
         </select>
       </label>
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
     </div>
   );
 }

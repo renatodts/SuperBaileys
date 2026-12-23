@@ -15,7 +15,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `lib/mode.ts` - what each operation mode shows (AD-111): `severalAgencies(me)`, `severalCompanies(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
 - `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
-- `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
+- `app/ui.tsx` - `useRunner`, `ErrorLine`, `CopyButton`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/skeletons.tsx` - the shapes of loading several screens share (AD-119)
@@ -66,7 +66,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 - Do not write a user-facing text in the code, or translate one a customer or the model reads
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
-- Do not show "Saved" or a done state before the api answered OK
+- Do not show "Saved" or a done state before the api answered OK, nor in a line of the page: it is a toast (AD-123)
 - Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
   from `@superbaileys/ui`; reorder with `SortableList`, never with arrow buttons
 - Do not register a key outside `lib/shortcuts.ts` (the arrows of `Tour` are its own: it is a native modal dialog)

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Card, Menu, Skeleton } from '@superbaileys/ui';
+import { Bone, Card, Menu, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
@@ -135,7 +135,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
 
 function useAction(reload: () => void) {
   const tr = useT();
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [busy, setBusy] = useState(false);
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
     setError(null);
@@ -159,7 +159,7 @@ function useAction(reload: () => void) {
       setBusy(false);
     }
   }
-  return { error, busy, run };
+  return { busy, run };
 }
 
 /** In a panel it leaves out the history and what deletes it, and beside a conversation also what that shows. */
@@ -184,7 +184,7 @@ export function DealBody({
   const inChat = conversationId !== undefined;
   const apart = beside ? { target: '_blank', rel: 'noopener' } : {};
   const Title = beside ? 'h2' : 'h1';
-  const { error, busy, run } = useAction(reload);
+  const { busy, run } = useAction(reload);
   const [losing, setLosing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -269,7 +269,6 @@ export function DealBody({
           onProducts: () => setEditing(true),
         }}
       />
-      <ErrorLine error={error} />
 
       <div className={hasProducts ? 'deal-grid' : undefined}>
         <ProductsCard

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, ChipsInput, SkeletonTable } from '@superbaileys/ui';
+import { Bone, ChipsInput, SkeletonTable, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { crmErrorText, type TagDef, type TagView, tagColors } from '../../lib/crm';
@@ -62,7 +62,7 @@ export function TagEditor({
 }) {
   const tr = useT();
   const { tags: all } = useTags(companyId);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [busy, setBusy] = useState(false);
 
   async function set(tagId: string, on: boolean) {
@@ -100,7 +100,6 @@ export function TagEditor({
           }}
         />
       )}
-      <ErrorLine error={error} />
     </div>
   );
 }
@@ -111,6 +110,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
+  const refuse = useToast('error');
   const [editing, setEditing] = useState<string | null>(null);
   // "New tag" in a dialog (48-screen-layout criterion 19)
   const [creating, setCreating] = useState(false);
@@ -123,12 +123,14 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
+    refuse(null);
     try {
       await fn();
       await reload();
       return true;
     } catch (err) {
-      setError(errorOf(tr, err));
+      // beside the form of "New tag"; what is done in the list has no place of its own
+      (creating ? setError : refuse)(errorOf(tr, err));
       return false;
     }
   }
@@ -217,7 +219,6 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
           </form>
         </Modal>
       )}
-      {!creating && <ErrorLine error={error} />}
       {!tags && (
         <SkeletonTable
           cols={[

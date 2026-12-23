@@ -24,6 +24,9 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   card goes and which step is shown are pure rules in `src/tour-place.ts`
 - `Skeleton`, `Bone`, `Bones`, `SkeletonTable` (`src/skeleton.tsx`): the shape of what is loading, drawn with
   the real elements and classes (AD-119); the shapes are inert, the word for a screen reader is outside them
+- `Toaster`, `toast`, `useToast` (`src/toaster.tsx`): what an action answered, over the page and out of its layout
+  (AD-123). One box in the top layer that moves into the modal dialog in front and back; how long, how many and where
+  are pure rules in `src/toast.ts`, with the clocks
 - `UiTextProvider` (`src/text.tsx`): the few words the components say, English unless the app gives
   its own (`apps/web/app/i18n.tsx` does, AD-084)
 
@@ -42,7 +45,7 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 ## How to test it
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
-  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`) and
+  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`, `test/toast.test.ts`) and
   one render test (`test/skeleton.test.tsx`)
 - In a browser: `pnpm e2e tests/drawer.spec.ts` (drawer, on the phone) and
   `pnpm e2e tests/board.spec.ts` (sorting); look at the side panel and the section nav by hand

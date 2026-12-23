@@ -1,7 +1,7 @@
 'use client';
 
-import { Menu, Modal } from '@superbaileys/ui';
-import { type ReactNode, useState } from 'react';
+import { Menu, Modal, toast, useToast } from '@superbaileys/ui';
+import { type ReactNode, useEffect, useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { domainLinkLabel } from '../lib/brand';
 import { clearSessions } from '../lib/builder';
@@ -72,6 +72,46 @@ export function EmptyState({
   );
 }
 
+/**
+ * Copies a value and says so in itself for two seconds, always as wide as the longer of its two words
+ * (104-toasts); what could not be copied is said in a toast.
+ */
+export function CopyButton({
+  value,
+  label,
+  className,
+}: {
+  value: string;
+  label: string;
+  className?: string;
+}) {
+  const tr = useT();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const later = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(later);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className={`copy-button${className ? ` ${className}` : ''}`}
+      aria-live="polite"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+        } catch {
+          toast.error(tr('chat.couldntCopy'));
+        }
+      }}
+    >
+      <span aria-hidden={copied}>{label}</span>
+      <span aria-hidden={!copied}>{tr('common.copied')}</span>
+    </button>
+  );
+}
+
 /** A link shown once, with "Copy link" (criteria 5, 19, 30). */
 export function OnceLink({
   url,
@@ -86,15 +126,6 @@ export function OnceLink({
   altUrl?: string | null;
 }) {
   const tr = useT();
-  const [copied, setCopied] = useState<string | null>(null);
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(value);
-    } catch {
-      setCopied(null);
-    }
-  }
   return (
     <div className="once" role="status">
       <code>{url}</code>
@@ -106,14 +137,8 @@ export function OnceLink({
       )}
       <p className="muted">{note}</p>
       <div className="row-actions">
-        <button type="button" className="primary" onClick={() => void copy(url)}>
-          {copied === url ? tr('common.copied') : tr('shell.copyLink')}
-        </button>
-        {altUrl && (
-          <button type="button" onClick={() => void copy(altUrl)}>
-            {copied === altUrl ? tr('common.copied') : tr('shell.copyDomainLink')}
-          </button>
-        )}
+        <CopyButton className="primary" value={url} label={tr('shell.copyLink')} />
+        {altUrl && <CopyButton value={altUrl} label={tr('shell.copyDomainLink')} />}
         <button type="button" onClick={onClose}>
           {tr('common.close')}
         </button>
@@ -250,10 +275,15 @@ export function ConfirmButton({
   );
 }
 
-/** Runs an api call, turning its error into the screen's message. */
-export function useRunner() {
+/**
+ * Runs an api call, turning its error into the screen's message: beside the form it is of (`ErrorLine`),
+ * or, for an action with no form (`'toast'`), in a toast.
+ */
+export function useRunner(place: 'form' | 'toast' = 'form') {
   const tr = useT();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setLine] = useState<string | null>(null);
+  const setToast = useToast('error');
+  const setError = place === 'toast' ? setToast : setLine;
   const [busy, setBusy] = useState(false);
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     setError(null);

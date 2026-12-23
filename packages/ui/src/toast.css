@@ -1,0 +1,126 @@
+/* Toasts (104-toasts, AD-123). Tokens come from apps/web/app/base.css. */
+.toasts {
+  position: fixed;
+  inset: 16px 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 12px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: visible;
+  /* only the cards take a press */
+  pointer-events: none;
+}
+.toast-list,
+.toast-list > [aria-live] {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.toast-list > [aria-live]:empty {
+  display: contents;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: min(420px, 100%);
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--solid);
+  box-shadow:
+    0 10px 34px #0d233126,
+    0 2px 6px #0d23311a;
+  animation: toast-in 0.18s ease-out;
+}
+.toast p {
+  flex: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.toast-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--success);
+}
+.toast-warning .toast-icon {
+  color: var(--amber);
+}
+.toast-error .toast-icon {
+  color: var(--alert);
+}
+.toast .toast-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.toast .toast-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.toast .toast-action {
+  flex: none;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.toast-still {
+  animation: none;
+}
+.toast.toast-leaving {
+  animation: toast-out 0.16s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 820px) {
+  .toast .toast-close {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast.toast-leaving {
+    animation: none;
+  }
+}
