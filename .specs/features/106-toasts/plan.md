@@ -1,4 +1,4 @@
-# 104-toasts
+# 106-toasts
 
 What the panel answers to an action ("Saved.", "Agency created.") shows in a toast that floats over the screen, instead of a line that pushes the content down.
 Renato asked for it on 2026-12-23 16:19 UTC, for the whole platform. It follows AD-054, AD-057, AD-084 and AD-119. Dev only.
@@ -10,6 +10,11 @@ the request is done only with S3.
 **Break the plan:** round 1 - critical: 2, high: 7 - all taken: one box moved by hand with the clocks outside React (5); what must be acted on is a warning and a toast may carry a link (4, 8); `say(null)`
 closes only its own (4); the agency's answers are in S2 (8); a success survives a full page load (2); the sync of history closes, or stays open when there is nothing to sync (8); the flow editor keeps
 its floating words with Undo (11); no `role="status"` on the box, so tests of other threads keep working (6); below the header of what is in front (3).
+
+**Side effects check:** every row below done for S1 and S2; web and ui unit tests and the whole browser suite, desktop and phone.
+**Docs check:** ui-guidelines, web patterns, decisions index, STATE and the `AGENTS.md` of ui and web; README and user guide needed no change.
+**Review:** approved with fixes by a fresh reviewer (`review.md`): one high, two medium, five low; and the visual check of screenshots.
+**Fix pass:** done, all eight and the findings of the visual check.
 
 ## Problem
 

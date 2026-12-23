@@ -4,7 +4,7 @@ import { createToasts, lifeOf, type Toast, toastTop, withToast } from '../src/to
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-// 104-toasts criteria 2, 4: a success leaves by itself, an error waits to be closed
+// 106-toasts criteria 2, 4: a success leaves by itself, an error waits to be closed
 test('a success goes away, stops while someone reads, and an error stays', () => {
   const t = createToasts();
   t.add('success', 'Saved.');

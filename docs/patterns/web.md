@@ -23,7 +23,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 
 ## Running an action
 
-- Say that it worked in a toast (AD-123): `const say = useToast('success')` from `@superbaileys/ui`, `say(null)` before
+- Say that it worked in a toast (AD-125): `const say = useToast('success')` from `@superbaileys/ui`, `say(null)` before
   the call and `say(tr('common.saved'))` after the api answered; never a line that pushes the page. Outside a
   component, `toast.success(text)`. A success outlives the form it closes and even a full page load.
 - For an action with no form of its own (a row's menu, a switch), `useRunner('toast')` or `useToast('error')`.

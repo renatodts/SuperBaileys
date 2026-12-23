@@ -482,7 +482,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   }
 
   /** `form`: the error goes in the panel being filled; else, in a toast. */
-  async function run(fn: () => Promise<unknown>, form = false) {
+  async function run(fn: () => Promise<unknown>, form = false, deleting?: string) {
     setError(null);
     refuse(null);
     try {
@@ -490,7 +490,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
       await reload();
       return true;
     } catch (err) {
-      (form ? setError : refuse)(errorOf(tr, err));
+      (form ? setError : refuse)(errorOf(tr, err, deleting));
       return false;
     }
   }
@@ -626,7 +626,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                                 one: f.uses === 1 ? words.one : words.many,
                               }),
                               onSelect: () =>
-                                void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' })),
+                                void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' }), false, f.label),
                             },
                           ]}
                         />

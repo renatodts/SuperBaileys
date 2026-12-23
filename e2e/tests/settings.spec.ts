@@ -132,7 +132,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
   const save = own.getByRole('button', { name: 'Salvar' });
   const before = await save.boundingBox();
   await save.click();
-  // the answer floats: nothing moves (104-toasts criterion 1)
+  // the answer floats: nothing moves (106-toasts criterion 1)
   await expect(toastSaying(own, 'Salvo.')).toBeVisible();
   expect(await save.boundingBox()).toEqual(before);
   await expect(own.locator('.topbar')).toContainText('Caio Lima');

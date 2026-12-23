@@ -25,7 +25,7 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `Skeleton`, `Bone`, `Bones`, `SkeletonTable` (`src/skeleton.tsx`): the shape of what is loading, drawn with
   the real elements and classes (AD-119); the shapes are inert, the word for a screen reader is outside them
 - `Toaster`, `toast`, `useToast` (`src/toaster.tsx`): what an action answered, over the page and out of its layout
-  (AD-123). One box in the top layer that moves into the modal dialog in front and back; how long, how many and where
+  (AD-125). One box in the top layer that moves into the modal dialog in front and back; how long, how many and where
   are pure rules in `src/toast.ts`, with the clocks
 - `UiTextProvider` (`src/text.tsx`): the few words the components say, English unless the app gives
   its own (`apps/web/app/i18n.tsx` does, AD-084)

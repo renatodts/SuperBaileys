@@ -1,4 +1,4 @@
-// The rules and the list of the toasts (104-toasts, AD-123): what stays, for how long and where.
+// The rules and the list of the toasts (106-toasts, AD-125): what stays, for how long and where.
 // `toaster.tsx` draws them.
 
 export type ToastKind = 'success' | 'warning' | 'error';

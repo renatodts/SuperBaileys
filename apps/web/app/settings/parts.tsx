@@ -31,7 +31,7 @@ export interface AgencyChoice {
   failed: boolean;
   /** While the active agency changes. */
   busy: boolean;
-  /** Always null since 104-toasts: `setNotice` says it in a toast. */
+  /** Always null since 106-toasts: `setNotice` says it in a toast. */
   notice: { id: string; text: string } | null;
   setNotice: (notice: { id: string; text: string } | null) => void;
   picked: Agency | null;
@@ -90,7 +90,7 @@ export function InCompany({ children }: { children: (companyId: string) => React
 
 /**
  * Says a success in a toast. The first value was the line it drew, and is always null: the screens that
- * still draw it move to `useToast('success')` as their threads end (104-toasts criterion 12).
+ * still draw it move to `useToast('success')` as their threads end (106-toasts criterion 12).
  */
 export function useNotice() {
   return [null, useToast('success')] as const;
