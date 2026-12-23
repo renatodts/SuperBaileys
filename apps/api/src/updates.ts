@@ -2,7 +2,7 @@ import { VERSION } from '@superbaileys/config';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 
-// New versions of SuperBaileys (107-version-notice, AD-125). An installation learns of them from the
+// New versions of SuperBaileys (107-version-notice, AD-126). An installation learns of them from the
 // GitHub Releases of the repository, without a token. The request is the same for every installation:
 // nothing about this one leaves it. Installed versions keep reading this address, the tags `vX.Y.Z` and
 // the line `## Breaking changes`, so none of the three can change.
@@ -44,6 +44,8 @@ export interface VersionInfo {
   update: boolean;
   /** The installed one is `latest`, said only by a lookup that worked within the hour. */
   upToDate: boolean;
+  /** The last lookup worked. */
+  checked: boolean;
   /** The versions after the installed one that break something, newest first. */
   breaking: VersionLink[];
   guideUrl: string;
@@ -88,8 +90,8 @@ const link = ({ tag }: { tag: string }): VersionLink => ({
   url: `https://github.com/${REPOSITORY}/releases/tag/${tag}`,
 });
 
-/** What is said of the installed version (criteria 6, 7). `fresh`: the list is of this hour. */
-export function versionInfo(installed: string, releases: Release[], fresh: boolean): VersionInfo {
+/** What is said of the installed version (criteria 6, 7). `checked`: the list is of this hour. */
+export function versionInfo(installed: string, releases: Release[], checked: boolean): VersionInfo {
   const current = installed && installed !== '0.0.0' ? installed : null;
   const newest = releases[0];
   const m = INSTALLED.exec(installed);
@@ -105,7 +107,8 @@ export function versionInfo(installed: string, releases: Release[], fresh: boole
     current,
     latest: newest ? link(newest) : null,
     update: newer.length > 0,
-    upToDate: fresh && newest?.tag === installed,
+    upToDate: checked && newest?.tag === installed,
+    checked,
     breaking: newer.filter((r) => r.breaking).map(link),
     guideUrl: GUIDE_URL,
   };

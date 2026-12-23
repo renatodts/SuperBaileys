@@ -11,6 +11,16 @@ const PHONE = '(max-width: 820px)';
 /** The first category that is not of one company: a line goes before it. */
 const isWide = (s: SettingsSection) => s.id === 'agency' || s.id === 'platform';
 
+/** The dot of a category with an update to see. */
+function Mark() {
+  const tr = useT();
+  return (
+    <span className="settings-mark">
+      <span className="sr">{tr('version.updateAvailable')}</span>
+    </span>
+  );
+}
+
 function Links({
   sections,
   current,
@@ -27,7 +37,6 @@ function Links({
   /** In the drawer, the category that is open only closes it. */
   onCurrent?: () => void;
 }) {
-  const tr = useT();
   const first = sections.find(isWide);
   return sections.map((s) => (
     <Fragment key={s.id}>
@@ -44,11 +53,7 @@ function Links({
       >
         <Icon name={s.icon} />
         {s.label}
-        {s.id === marked && (
-          <span className="settings-mark">
-            <span className="sr">{tr('version.updateAvailable')}</span>
-          </span>
-        )}
+        {s.id === marked && <Mark />}
       </Link>
     </Fragment>
   ));
@@ -100,6 +105,8 @@ export function SettingsDrawer({
           <small>{tr('settings.settings')}</small>
           <strong>{current.label}</strong>
         </span>
+        {/* on the category itself the notice is in sight */}
+        {marked && marked !== current.id && <Mark />}
         <Icon name="down" />
       </button>
       <Drawer

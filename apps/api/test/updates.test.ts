@@ -139,7 +139,11 @@ describe('createUpdates', () => {
   ])('%s: keeps what it knew and waits an hour (criterion 4)', async (_name, answer) => {
     const { fetch, make } = setup(answer, old());
     expect(await make('v1.0.0')()).toMatchObject({ update: true });
-    expect(await make('v1.1.0')()).toMatchObject({ update: false, upToDate: false });
+    expect(await make('v1.1.0')()).toMatchObject({
+      update: false,
+      upToDate: false,
+      checked: false,
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

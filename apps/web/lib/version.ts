@@ -5,6 +5,8 @@ export interface VersionInfo {
   /** There is a version newer than the installed one. */
   update: boolean;
   upToDate: boolean;
+  /** GitHub answered the last time it was asked. */
+  checked: boolean;
   /** Versions after the installed one to read about before updating. */
   breaking: VersionLink[];
   guideUrl: string;
@@ -21,6 +23,7 @@ export const UNKNOWN_VERSION: VersionInfo = {
   latest: null,
   update: false,
   upToDate: false,
+  checked: false,
   breaking: [],
   guideUrl: '',
 };
