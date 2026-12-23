@@ -1,11 +1,13 @@
 'use client';
 
+import { Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { ContactDetail } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useT } from '../../i18n';
+import { MessagesSkeleton } from '../../skeletons';
 import { EmptyState } from '../../ui';
 
 /** Goes on to the contact's latest conversation, or to the contact when there is none (criterion 6). */
@@ -35,9 +37,11 @@ export function OpenConversation({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="inbox" />
       <main className="page">
         {problem === null && (
-          <p className="muted" aria-busy="true">
-            {tr('inbox.openingConversation')}
-          </p>
+          <Skeleton label={tr('inbox.openingConversation')}>
+            <div className="timeline">
+              <MessagesSkeleton />
+            </div>
+          </Skeleton>
         )}
         {problem === 'missing' && (
           <EmptyState icon="contacts" title={tr('contacts.contactNotFound')} />

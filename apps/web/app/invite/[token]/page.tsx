@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { use, useEffect, useState } from 'react';
 import { accountErrorText, type InviteRole, inviteGone, roleLabels } from '../../../lib/accounts';
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
@@ -8,6 +9,7 @@ import { ApiError, api } from '../../../lib/client';
 import { type Mode, severalAgencies } from '../../../lib/mode';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
+import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
 interface InvitationView {
@@ -86,7 +88,27 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
       </main>
     );
   }
-  if (!view || me === undefined) return null;
+  if (!view || me === undefined) {
+    return (
+      <main className="login">
+        <Skeleton>
+          <form>
+            <BrandMark size="login" />
+            <h1>
+              <Bone w="80%" />
+            </h1>
+            <p>
+              <Bone w="45%" />
+              <br />
+              <Bone w="60%" />
+            </p>
+            <FieldBones n={2} />
+            <Bone kind="button" w="100%" />
+          </form>
+        </Skeleton>
+      </main>
+    );
+  }
 
   const brand = brandOrDefault(view.brand);
   const style = brandVars(brand);

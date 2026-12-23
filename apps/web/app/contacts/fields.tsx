@@ -1,11 +1,13 @@
 'use client';
 
 import {
+  Bone,
   Card,
   ChipsInput,
   chipLabels,
   chipsOf,
   SidePanel,
+  SkeletonTable,
   SortableList,
   Switch,
 } from '@superbaileys/ui';
@@ -532,7 +534,25 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
         />
       )}
       {!creating && <ErrorLine error={error} />}
-      {!fields && <p className="muted">{tr('contacts.loadingFields')}</p>}
+      {!fields && (
+        <SkeletonTable
+          cols={[
+            { className: 'sort-cell', cell: () => <Bone w={16} /> },
+            {},
+            {},
+            {},
+            { cell: () => <Bone w={24} /> },
+            {
+              cell: () => (
+                <span className="row-actions">
+                  <Bone kind="button" w={70} />
+                  <Bone kind="button" w={76} />
+                </span>
+              ),
+            },
+          ]}
+        />
+      )}
       {fields && fields.length === 0 && (
         <EmptyState icon="note" title={tr('contacts.noFieldsYet')} />
       )}

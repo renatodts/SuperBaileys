@@ -1,5 +1,6 @@
 'use client';
 
+import { SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lacksCompany } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
@@ -245,9 +246,7 @@ function ContactList({
         </p>
       )}
       {!data && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('contacts.loadingContacts')}
-        </p>
+        <SkeletonTable cols={manyCompanies ? [{}, {}, {}, {}] : [{}, {}, {}]} rows={8} />
       )}
       {data && data.total === 0 && (
         <EmptyState

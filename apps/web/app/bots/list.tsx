@@ -1,5 +1,6 @@
 'use client';
 
+import { SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { type AgentList, botErrorText, entrySummary } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
@@ -91,7 +92,14 @@ export function BotList({ me }: { me: Me }) {
         {failed ? (
           <p className="empty">{tr('bots.couldntLoadTheBots')}</p>
         ) : list === null ? (
-          <p className="empty">{tr('common.loading')}</p>
+          <SkeletonTable
+            cols={[
+              { label: tr('common.flow') },
+              { label: tr('bots.state') },
+              { label: tr('bots.whenItStepsIn') },
+              { label: tr('flow.whereItIsInUse') },
+            ]}
+          />
         ) : list.items.length === 0 ? (
           <EmptyState icon="bot" title={tr('bots.noFlowsYet')} text={tr('bots.whatAFlowDoes')} />
         ) : (

@@ -1,0 +1,303 @@
+'use client';
+
+// The shapes several screens show while they load (102-loading-skeletons). Each is drawn with the
+// elements and classes of what replaces it; a shape of one screen only stays in that screen.
+import { Bone, Bones, boneWidth, Card, Skeleton } from '@superbaileys/ui';
+import type { ReactNode } from 'react';
+import { useT } from './i18n';
+import { Icon } from './visual';
+
+/** The list of conversations. */
+export function ConversationsSkeleton() {
+  return (
+    <Skeleton>
+      <ul>
+        <Bones n={8}>
+          {(i) => (
+            <li>
+              <div className="thread-row">
+                <span className="avatar">
+                  <Bone kind="circle" w={42} />
+                </span>
+                <span className="row1">
+                  <span className="name">
+                    <Bone w={90 + ((i * 37) % 70)} />
+                  </span>
+                  <span className="time">
+                    <Bone w={34} />
+                  </span>
+                </span>
+                <span className="preview">
+                  <Bone w={boneWidth(i)} />
+                </span>
+                <span className="meta">
+                  <span className="tag">
+                    <Bone w={56} />
+                  </span>
+                  <span>
+                    <Bone w={70} />
+                  </span>
+                </span>
+              </div>
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
+  );
+}
+
+/** A few messages, theirs and ours. */
+export function MessagesSkeleton({ n = 6 }: { n?: number }) {
+  return (
+    <Bones n={n}>
+      {(i) => (
+        <div className={i % 3 === 1 ? 'bubble out' : 'bubble'}>
+          <div>
+            <Bone w={120 + ((i * 83) % 170)} />
+          </div>
+          <div className="foot">
+            <Bone w={32} />
+          </div>
+        </div>
+      )}
+    </Bones>
+  );
+}
+
+/** A conversation being opened: its header, messages and message box. The way back works meanwhile. */
+export function ChatSkeleton({ onBack }: { onBack: () => void }) {
+  const tr = useT();
+  return (
+    <section className="chat" aria-label={tr('common.conversation')}>
+      <header>
+        <button type="button" className="back" onClick={onBack}>
+          <Icon name="back" />
+          <span className="sr">{tr('common.conversations')}</span>
+        </button>
+        <Skeleton>
+          <span className="avatar">
+            <Bone kind="circle" w="100%" h={36} />
+          </span>
+          <div className="contact">
+            <h2>
+              <Bone w={150} />
+            </h2>
+            <div className="sub">
+              <Bone w={190} />
+              <span className="owner">
+                <Bone w={110} />
+              </span>
+            </div>
+          </div>
+          <div className="actions">
+            <Bone kind="button" w={92} />
+            <Bone kind="button" w={92} />
+          </div>
+        </Skeleton>
+      </header>
+      <Skeleton label="">
+        <div className="chat-body">
+          <div className="chat-main">
+            <div className="timeline timeline-loading">
+              <MessagesSkeleton />
+            </div>
+            <div className="composer">
+              <textarea disabled />
+              <div className="bar">
+                <Bone kind="button" w={110} />
+                <span className="spacer" />
+                <Bone kind="button" w={92} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </Skeleton>
+    </section>
+  );
+}
+
+/** Who did what and when, on a contact or a deal. */
+export function ActivitySkeleton() {
+  return (
+    <Skeleton>
+      <ul className="activity">
+        <Bones n={4}>
+          {(i) => (
+            <li>
+              <Bone w={`${35 + ((i * 13) % 30)}%`} />
+              <Bone w={96} />
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
+  );
+}
+
+/** A label over its field, `n` times. */
+export function FieldBones({ n }: { n: number }) {
+  return (
+    <Bones n={n}>
+      {(i) => (
+        <div className="bone-field">
+          <Bone w={70 + ((i * 29) % 50)} />
+          <Bone kind="field" w="100%" />
+        </div>
+      )}
+    </Bones>
+  );
+}
+
+/** Names with their value under them, as in `dl.facts`. */
+export function FactBones({ n }: { n: number }) {
+  return (
+    <dl className="facts">
+      <Bones n={n}>
+        {(i) => (
+          <div>
+            <dt>
+              <Bone w={62} />
+            </dt>
+            <dd>
+              <Bone w={86 + ((i * 31) % 50)} />
+            </dd>
+          </div>
+        )}
+      </Bones>
+    </dl>
+  );
+}
+
+/** A card with a title still unknown. */
+export function CardBones({ children, action }: { children: ReactNode; action?: number }) {
+  return (
+    <Card title={<Bone w={110} />} actions={action ? <Bone kind="button" w={action} /> : undefined}>
+      {children}
+    </Card>
+  );
+}
+
+/** Rows of a name and a line under it, in the list the classes say. */
+export function PairsSkeleton({
+  n = 4,
+  list,
+  row,
+  label,
+}: {
+  n?: number;
+  /** Class of the list. */
+  list: string;
+  /** Around the two lines, when the real row is a button. */
+  row?: string;
+  label?: string;
+}) {
+  return (
+    <Skeleton {...(label ? { label } : {})}>
+      <ul className={list}>
+        <Bones n={n}>
+          {(i) => {
+            const lines = (
+              <>
+                <strong>
+                  <Bone w={110 + ((i * 41) % 80)} />
+                </strong>
+                <span className="muted">
+                  <Bone w={96} />
+                </span>
+              </>
+            );
+            return (
+              <li>
+                {row === undefined ? (
+                  lines
+                ) : (
+                  <button type="button" className={row}>
+                    {lines}
+                  </button>
+                )}
+              </li>
+            );
+          }}
+        </Bones>
+      </ul>
+    </Skeleton>
+  );
+}
+
+/** The cards of deals of a list or of a column. */
+export function DealBones({ n, card }: { n: number; card?: boolean }) {
+  return (
+    <Bones n={n}>
+      {(i) => (
+        <li className={card ? 'card' : undefined}>
+          <div className="deal-bone">
+            <strong className="deal-title">
+              <Bone w={boneWidth(i)} />
+            </strong>
+            <span className="muted">
+              <Bone w="50%" />
+            </span>
+            <span className="deal-meta">
+              <Bone w={62} />
+              <Bone w={48} />
+            </span>
+          </div>
+        </li>
+      )}
+    </Bones>
+  );
+}
+
+/** The one list of Settings (`Rows`). */
+export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted?: boolean }) {
+  return (
+    <Skeleton>
+      <table className={sorted ? 'rows rows-sorted' : 'rows'}>
+        <thead>
+          <tr>
+            {sorted && <th className="sort-cell" />}
+            <th>
+              <Bone w={64} />
+            </th>
+            {state && (
+              <th>
+                <Bone w={48} />
+              </th>
+            )}
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <Bones n={5}>
+            {(i) => (
+              <tr>
+                {sorted && (
+                  <td className="sort-cell">
+                    <Bone w={16} />
+                  </td>
+                )}
+                <td>
+                  <Bone w={boneWidth(i)} />
+                  <div className="muted">
+                    <Bone w="35%" />
+                  </div>
+                </td>
+                {state && (
+                  <td>
+                    <Bone w={64} />
+                  </td>
+                )}
+                <td className="row-end">
+                  <button type="button" className="row-open">
+                    <Bone w={12} />
+                  </button>
+                </td>
+              </tr>
+            )}
+          </Bones>
+        </tbody>
+      </table>
+    </Skeleton>
+  );
+}
