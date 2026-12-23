@@ -1,5 +1,7 @@
 'use client';
 
+import { skeletonsSettled } from '@superbaileys/ui';
+
 /** Browser-side calls to the api through the web proxy, always with the CSRF header (AD-017). */
 export class ApiError extends Error {
   constructor(
@@ -31,6 +33,8 @@ export async function api<T>(
   }
   if (res.status === 204) return undefined as T;
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  // what is read takes the place of a skeleton, which stays for a second at least (AD-119); a failure too
+  if ((init.method ?? 'GET') === 'GET') await skeletonsSettled();
   if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
   return body as T;
 }

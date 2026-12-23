@@ -376,3 +376,57 @@ export function ItemsSkeleton() {
     </Skeleton>
   );
 }
+
+/** The products to pick from, under the search. */
+export function PickBones() {
+  return (
+    <>
+      <Bone kind="field" w="100%" />
+      <ul className="product-list pick-list">
+        <Bones n={5}>
+          {(i) => (
+            <li>
+              <div className="product-name">
+                <Bone w={130 + ((i * 47) % 90)} />
+                <span className="muted">
+                  <Bone w={96} />
+                </span>
+              </div>
+              <Bone kind="button" w={92} />
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </>
+  );
+}
+
+/** The operation modes as cards (`ModeCards`). */
+export function ModeBones() {
+  return (
+    <div className="mode-cards">
+      <div className="mode-legend">
+        <Bone w={150} />
+      </div>
+      <div>
+        <Bones n={3}>
+          {() => (
+            // the real card is a label around its control
+            <div className="mode-card mode-shape">
+              <span className="mode-icon">
+                <Bone kind="circle" w={26} />
+              </span>
+              <strong>
+                <Bone w={92} />
+              </strong>
+              <span className="muted">
+                <Bone w="100%" />
+                <Bone w="70%" />
+              </span>
+            </div>
+          )}
+        </Bones>
+      </div>
+    </div>
+  );
+}

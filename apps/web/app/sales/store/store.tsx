@@ -24,6 +24,7 @@ import { useNumbers, useRealtime } from '../../chrome';
 import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
 import { Rows } from '../../settings/parts';
+import { RowsSkeleton } from '../../skeletons';
 import { ErrorLine, Hint, Modal } from '../../ui';
 import { ContactsCard } from './contacts-card';
 import { CompanyEvents } from './events';
@@ -93,11 +94,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
           </button>
         </p>
       )}
-      {!failed && store === undefined && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
-      )}
+      {!failed && store === undefined && <RowsSkeleton state={false} />}
       {store === null && (
         <Card title={tr('store.connectionData')}>
           <p className="sale-muted">{tr('store.intro')}</p>
