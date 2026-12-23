@@ -128,8 +128,7 @@ const str = (description: string) => ({ type: 'string', description });
 export const TOOLS: Record<ToolId, ToolInfo> = {
   read_contact: {
     label: 'Ler contato',
-    about:
-      'Lê o nome, o telefone e os campos e etiquetas escolhidos abaixo do contato da conversa.',
+    about: 'Lê o nome, o telefone, os campos e as etiquetas do contato.',
     group: 'crm',
     description:
       'Lê os dados do cliente desta conversa no CRM: nome, telefone, campos, etiquetas e negócios abertos. São dados internos: não os repita ao cliente sem necessidade.',
@@ -137,7 +136,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   save_field: {
     label: 'Salvar campo',
-    about: 'Salva um campo escolhido abaixo no contato da conversa (nunca apaga).',
+    about: 'Salva um campo do contato (nunca apaga).',
     group: 'crm',
     description:
       'Salva um valor num campo do cliente desta conversa (ex.: campo "E-mail", valor "ana@exemplo.com"). Use "nome" para o nome.',
@@ -148,14 +147,14 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   add_tag: {
     label: 'Adicionar etiqueta',
-    about: 'Põe uma das etiquetas escolhidas abaixo no contato.',
+    about: 'Põe uma etiqueta no contato.',
     group: 'crm',
     description: 'Adiciona uma etiqueta existente ao cliente desta conversa.',
     parameters: obj({ tag: str('Nome da etiqueta.') }, ['tag']),
   },
   remove_tag: {
     label: 'Remover etiqueta',
-    about: 'Tira uma das etiquetas escolhidas abaixo do contato.',
+    about: 'Tira uma etiqueta do contato.',
     group: 'crm',
     description: 'Remove uma etiqueta do cliente desta conversa.',
     parameters: obj({ tag: str('Nome da etiqueta.') }, ['tag']),

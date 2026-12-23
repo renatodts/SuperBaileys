@@ -129,6 +129,7 @@ export const ai: Record<keyof typeof en, string> = {
     'Um agente de IA conversa com o cliente seguindo as suas instruções, dentro de um fluxo.',
   advanced: 'Avançado',
   usingTheGlobalDefault: 'Usando o padrão global',
+  setInThisAgent: 'Definido neste agente',
   useDefault: 'Usar padrão',
   useDefaultName: 'Usar padrão: {name}',
   editName: 'Editar {name}',

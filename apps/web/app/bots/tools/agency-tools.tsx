@@ -54,27 +54,31 @@ export function AgencyTools() {
           <ToolBones n={5} />
         </Skeleton>
       )}
-      {items?.map((t) => (
-        <Switch
-          key={t.id}
-          className="tool-row"
-          label={<b>{toolName(tr, t)}</b>}
-          description={
-            <>
-              {toolAbout(tr, t)}
-              <span className="tool-reason">
-                {tr('connections.globalDefaultState', {
-                  state: t.globalOn ? tr('ai.enabled') : tr('ai.disabled'),
-                })}
-              </span>
-              {t.reason && <span className="tool-reason">{toolReason(tr, t)}</span>}
-            </>
-          }
-          checked={!t.hidden}
-          busy={busy !== null}
-          onChange={(on) => void toggle(t.id, on)}
-        />
-      ))}
+      {items && (
+        <div className="tool-list">
+          {items.map((t) => (
+            <Switch
+              key={t.id}
+              className="tool-row"
+              label={<b>{toolName(tr, t)}</b>}
+              description={
+                <>
+                  {toolAbout(tr, t)}
+                  <span className="tool-reason">
+                    {tr('connections.globalDefaultState', {
+                      state: t.globalOn ? tr('ai.enabled') : tr('ai.disabled'),
+                    })}
+                  </span>
+                  {t.reason && <span className="tool-reason">{toolReason(tr, t)}</span>}
+                </>
+              }
+              checked={!t.hidden}
+              busy={busy !== null}
+              onChange={(on) => void toggle(t.id, on)}
+            />
+          ))}
+        </div>
+      )}
       <ErrorLine error={error} />
     </section>
   );

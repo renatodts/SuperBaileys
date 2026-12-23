@@ -326,21 +326,21 @@ export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted
 /** Tools to turn on or off, each with the line that explains it. */
 export function ToolBones({ n }: { n: number }) {
   return (
-    <Bones n={n}>
-      {(i) => (
-        <span className="ui-switch tool-row">
-          <Bone kind="button" w={38} h={22} />
-          <span className="ui-switch-text">
-            <Bone w={110 + ((i * 53) % 80)} />
-            <span className="ui-switch-desc">
-              <Bone w={240 + ((i * 71) % 120)} />
-              <br />
-              <Bone w={110} />
+    <div className="tool-list">
+      <Bones n={n}>
+        {(i) => (
+          <span className="ui-switch tool-row">
+            <Bone kind="button" w={38} h={22} />
+            <span className="ui-switch-text">
+              <Bone w={110 + ((i * 53) % 80)} />
+              <span className="ui-switch-desc">
+                <Bone w={180 + ((i * 71) % 90)} />
+              </span>
             </span>
           </span>
-        </span>
-      )}
-    </Bones>
+        )}
+      </Bones>
+    </div>
   );
 }
 
