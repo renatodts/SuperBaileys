@@ -587,6 +587,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model.
+  After you resolve a conversation, the customer's next message starts a new service: the agent knows what was
+  said before as short quotes, but does not act on an old request. When someone of the team had the conversation and
+  lets the bot back in without resolving, only messages nobody answered are still open for it.
 - **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
   tools for selected contact fields and tags, deal creation and movement (in any of the workspace's
   funnels, by name), time, calculations,
