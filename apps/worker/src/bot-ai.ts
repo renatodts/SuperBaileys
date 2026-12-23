@@ -1,11 +1,13 @@
 import {
   type AiClient,
+  CHECK_MAX_MS,
   type ChatMessage,
   createAiClient,
   imageMessage,
   pageContent,
   parsePrivateHosts,
   readPage,
+  runBotTurn,
   runToolLoop,
   searchContent,
   searchWeb,
@@ -14,14 +16,13 @@ import {
 } from '@superbaileys/ai';
 import {
   type AiPromptMessage,
-  botFollowUp,
+  type CheckStatus,
   createToolExecutor,
   currentCall,
   isRouteCall,
   limitedSearch,
   readAiAnswer,
   readLinkedPage,
-  settleFollowUp,
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
@@ -47,6 +48,7 @@ import {
   runCrmTool,
   searchConfigOf,
   searchKnowledge,
+  turnIsCurrent,
   withTenant,
 } from '@superbaileys/db';
 import {
@@ -164,8 +166,8 @@ export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): A
 
 const slotsKey = (companyId: string) => `bot-ai:slots:${companyId}`;
 // above the worst turn: 60 s of calls plus a last model call (capped at AI_BOT_TIMEOUT_MS, 30 s,
-// whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1)
-const AI_SLOT_LIFETIME_MS = 240_000;
+// whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1), then the check of the answer
+const AI_SLOT_LIFETIME_MS = 240_000 + CHECK_MAX_MS;
 
 /**
  * The turn's messages for the model, each photo beside its text. One that is not ready in time
@@ -202,6 +204,10 @@ export async function processBotAi(
   /** How many photos went with the turn, and whether it went on without them (76 criterion 9). */
   images?: number;
   imagesDropped?: boolean;
+  /** What the check of the answer did, and what it spent (114 criterion 8). */
+  check?: CheckStatus;
+  checkCalls?: number;
+  checkTokens?: number;
 }> {
   const parsed = botAiSchema.safeParse(data);
   if (!parsed.success) throw new UnrecoverableError('invalid bot.ai payload');
@@ -277,6 +283,10 @@ export async function processBotAi(
       },
     };
     const mcpEntries = new Map(call.mcp.map((e) => [e.modelName, e]));
+    const knowledge = (query: string) =>
+      withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+        searchKnowledge(tx, ref.companyId, query),
+      );
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
@@ -317,14 +327,7 @@ export async function processBotAi(
         return r;
       },
       // 36-knowledge-base criteria 9, 12: read only, under the conversation's tenant
-      knowledge: async (query) => ({
-        content: await withTenant(
-          db,
-          { agencyId: ref.agencyId, companyIds: [ref.companyId] },
-          (tx) => searchKnowledge(tx, ref.companyId, query),
-        ),
-        ok: true,
-      }),
+      knowledge: async (query) => ({ content: await knowledge(query), ok: true }),
       ...(turnMcp
         ? {
             mcp: async (name: string, args: Record<string, unknown>) => {
@@ -342,8 +345,7 @@ export async function processBotAi(
         : {}),
     });
     const seen = await withPhotos(call.messages, options.readPhoto);
-    const loop = await runToolLoop({
-      rename: currentCall,
+    const loop = await runBotTurn({
       client: options.client,
       conn: call.conn,
       request: {
@@ -358,13 +360,27 @@ export async function processBotAi(
       imagesFit: (tokens) => tokens < call.photoTokensLeft,
       onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
       retryDelayMs: options.retryDelayMs ?? AI_RETRY_DELAY_MS,
-      followUp: botFollowUp(call.tools.map((t) => t.name)),
+      ...(call.checkTokensLeft !== undefined
+        ? {
+            check: {
+              tokensLeft: call.checkTokensLeft,
+              readOnlyMcp: new Set(call.mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
+              knowledge,
+              current: () => turnIsCurrent(db, ref),
+              onCall: (u) => recordBotUsage(db, { ...usage, ...u }, new Date(), 'check'),
+            },
+          }
+        : {}),
     });
     const spent = {
       calls: loop.calls,
       tokens: loop.tokens,
       ...(seen.images > 0 ? { images: seen.images } : {}),
       ...(loop.imagesDropped ? { imagesDropped: true } : {}),
+      ...(loop.kind === 'answer' && loop.check ? { check: loop.check.status } : {}),
+      ...(loop.kind === 'answer' && loop.checkSpent
+        ? { checkCalls: loop.checkSpent.calls, checkTokens: loop.checkSpent.tokens }
+        : {}),
     };
     // a write tool found the conversation changed: nothing is applied (criterion 14)
     if (loop.kind === 'stopped') return { status: 'skip', ...spent };
@@ -375,7 +391,7 @@ export async function processBotAi(
     let final: AiResult;
     if (loop.kind === 'error') final = { error: loop.code, ...extras };
     else {
-      const choice = readAiAnswer(call.step, settleFollowUp(loop));
+      const choice = readAiAnswer(call.step, loop.answer);
       final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
     const applied: BotOutcome = await applyAiTurn(db, ref, call, final, deferred);

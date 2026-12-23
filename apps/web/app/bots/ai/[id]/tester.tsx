@@ -2,17 +2,26 @@
 
 import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
 import { useRef, useState } from 'react';
-import { aiErrorText, aiFailureText, type ChatResult, toolLineText } from '../../../../lib/ai';
+import {
+  aiErrorText,
+  aiFailureText,
+  type ChatResult,
+  type ReplyCheck,
+  toolLineText,
+} from '../../../../lib/ai';
+
 import { ApiError, api } from '../../../../lib/client';
 import { restoreText } from '../../../../lib/composer';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
 import type { McpPick } from '../../../../lib/mcp';
 import { useT } from '../../../i18n';
+import { CheckLine } from '../../check-line';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'tool';
+  who: 'bot' | 'customer' | 'system' | 'tool' | 'checked';
   text: string;
+  check?: ReplyCheck;
   meta?: string;
 }
 
@@ -33,6 +42,7 @@ export interface AgentDraft {
   dealFields: string[];
   skillIds: string[];
   mcpTools: McpPick[];
+  checkReplies: boolean;
 }
 
 const lengthText = (tr: Translate) => tr('ai.theTokenLimitRanOutBefore');
@@ -95,6 +105,7 @@ export function AiTester({
         setLines((l) => [
           ...l,
           ...used,
+          ...(r.check ? [{ who: 'checked' as const, text: '', check: r.check }] : []),
           {
             who: r.reply.trim() ? 'bot' : 'system',
             text: reply,
@@ -161,12 +172,16 @@ export function AiTester({
         onJump={() => box.current?.focus()}
       >
         {lines.length === 0 && <p className="muted tester-intro">{tr('ai.talksToTheAgentAsIt')}</p>}
-        {lines.map((l, i) => (
-          <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
-            {l.text}
-            {l.meta && <small className="tline-meta">{l.meta}</small>}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.check ? (
+            <CheckLine key={`${i.toString()}-check`} check={l.check} />
+          ) : (
+            <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
+              {l.text}
+              {l.meta && <small className="tline-meta">{l.meta}</small>}
+            </div>
+          ),
+        )}
         {busy && <div className="tline system">{tr('ai.thinking')}</div>}
       </ChatScroll>
       <form onSubmit={send} className="tester-input">

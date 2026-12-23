@@ -3,7 +3,7 @@
 
 import type { StepTrace } from '@superbaileys/bot-engine/trace';
 import type { Outside } from '@superbaileys/bot-engine/variables';
-import type { ToolLine } from './ai';
+import type { ReplyCheck, ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
 import type { Translate } from './i18n';
 import { httpFailure } from './server-text';
@@ -202,6 +202,8 @@ export interface SimAi {
   durationMs: number;
   tools?: ToolLine[];
   asked?: { model: string; instructions?: string; goal?: string; messages: number };
+  /** What the check of the answer did (114-check-before-answer criterion 10). */
+  check?: ReplyCheck;
 }
 
 /** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */

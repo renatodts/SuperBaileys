@@ -471,7 +471,7 @@ export async function runBuilderTurn(
       if (fixing || s.valid === start) throw err;
       // what was already written stays beside the error
       d.failed(err);
-      return { kind: 'error', code: 'internal', tools: [], calls: 0, tokens: 0 };
+      return { kind: 'error', code: 'internal', messages: [], tools: [], calls: 0, tokens: 0 };
     });
     const failed = loop.kind === 'error' && !(loop.held && !fixing);
     if (!failed && s.working !== s.valid && (await trial(s.working)) === null) {

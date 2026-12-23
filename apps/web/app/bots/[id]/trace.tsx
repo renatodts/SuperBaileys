@@ -20,6 +20,7 @@ import {
 import { useT } from '../../i18n';
 import { EmptyState } from '../../ui';
 import { Icon } from '../../visual';
+import { CheckLine } from '../check-line';
 import { StepIcon } from './blocks';
 
 // The "Trace" tab of a flow's test (116-flow-test-trace): one line per step, opened on demand. Its
@@ -89,6 +90,12 @@ function Details({
           {why.map((t) => (
             <p key={t}>{t}</p>
           ))}
+        </section>
+      )}
+      {ai?.check && (
+        <section>
+          <h4>{tr('trace.checkedAnswer')}</h4>
+          <CheckLine check={ai.check} />
         </section>
       )}
       {step.via && (

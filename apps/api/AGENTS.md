@@ -28,7 +28,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - AD-021 - ffmpeg only here, bounded by `FFMPEG_TIMEOUT_MS` / `FFMPEG_CONCURRENCY`; video and stickers have one slot each (AD-077)
 - AD-053 - PDF parsing only in the child process (memory cap, 20 s, one at a time), never in the api process
 - AD-025 - audit row in the same transaction as the change
-- AD-034, AD-038 - outbound AI calls only through `@superbaileys/ai`
+- AD-034, AD-038 - outbound AI calls only through `@superbaileys/ai`; AD-137 - both AI tests answer with `runBotTurn`, as the worker does
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How a route looks

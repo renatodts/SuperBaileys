@@ -1,4 +1,5 @@
 /** Model providers for AI agents (13-ai-agents, AD-034): OpenAI-compatible client, presets, URL guard. */
+export * from './bot-turn.js';
 export * from './client.js';
 export * from './errors.js';
 export * from './guard.js';

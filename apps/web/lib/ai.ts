@@ -96,6 +96,7 @@ export interface AiAgentDetail {
   mcpTools: McpPickView[];
   /** 76-ai-vision criterion 1 */
   readImages: boolean;
+  checkReplies: boolean;
   updatedAt: string;
 }
 
@@ -176,6 +177,15 @@ export interface AiFailure {
 export type TestResult =
   { ok: true; via: 'models' | 'chat'; count: number; models: string[] } | AiFailure;
 
+/** What the check of an answer did before it left (114-check-before-answer criterion 10). */
+export interface ReplyCheck {
+  status: 'ok' | 'fixed' | 'kept' | 'handed_off' | 'skipped';
+  problems: string[];
+  /** The answer before the correction. */
+  first?: string;
+  reason?: 'limit' | 'failed';
+}
+
 export type ChatResult =
   | {
       ok: true;
@@ -185,6 +195,7 @@ export type ChatResult =
       completionTokens: number;
       durationMs: number;
       tools?: ToolLine[];
+      check?: ReplyCheck;
     }
   | AiFailure;
 

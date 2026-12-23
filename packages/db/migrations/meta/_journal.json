@@ -554,6 +554,13 @@
       "when": 1798048178203,
       "tag": "0078_store_sending_paused",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798058490701,
+      "tag": "0079_strong_king_cobra",
+      "breakpoints": true
     }
   ]
 }

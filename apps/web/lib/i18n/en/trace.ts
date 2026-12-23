@@ -82,6 +82,7 @@ export const trace = {
   otherWays: 'Other ways',
   whatItHad: 'What it had',
   whatItSent: 'What it wrote',
+  checkedAnswer: 'Checked before answering',
   aiDetails: 'What the AI received',
   callDetails: 'The call',
   nothingElse: 'Nothing kept so far',

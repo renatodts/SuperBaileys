@@ -514,19 +514,38 @@ describe('S1: the AI step on a real conversation', () => {
   it('60 calls in a run end it as limit (20a)', async () => {
     const ref = await aiTurnFor('oi');
     for (let i = 0; i < AI_CALLS_PER_RUN; i++) {
-      await recordBotUsage(app.db, {
-        agencyId: id.agency,
-        companyId: id.x,
-        aiAgentId: id.ai,
-        connectionId: id.conn,
-        runId: ref.runId,
-        model: 'm1',
-        promptTokens: 1,
-        completionTokens: 1,
-        durationMs: 1,
-        outcome: 'ok',
-      });
+      await recordBotUsage(
+        app.db,
+        {
+          agencyId: id.agency,
+          companyId: id.x,
+          aiAgentId: id.ai,
+          connectionId: id.conn,
+          runId: ref.runId,
+          model: 'm1',
+          promptTokens: 1,
+          completionTokens: 1,
+          durationMs: 1,
+          outcome: 'ok',
+        },
+        new Date(),
+        i === 0 ? 'check' : 'bot',
+      );
     }
+    // one of them read an answer again, which no cap counts (114-check-before-answer criterion 6)
+    expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('call');
+    await recordBotUsage(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      aiAgentId: id.ai,
+      connectionId: id.conn,
+      runId: ref.runId,
+      model: 'm1',
+      promptTokens: 1,
+      completionTokens: 1,
+      durationMs: 1,
+      outcome: 'ok',
+    });
     expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('done');
     expect((await runOf((await conv()).id))?.endReason).toBe('limit');
   });

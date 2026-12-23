@@ -340,9 +340,13 @@ describe('the AI step in the worker', () => {
 
 // 18-ai-tools S1: the tool loop in a real turn (criteria 4, 6, 8, 8a, 10, 11).
 describe('tools in the worker', () => {
+  // these answers state amounts: their check has its own tests below (114-check-before-answer)
   const setTools = (tools: string[]) =>
     withSystem(owner.db, (tx) =>
-      tx.update(schema.aiAgents).set({ tools }).where(eq(schema.aiAgents.id, aiAgentId)),
+      tx
+        .update(schema.aiAgents)
+        .set({ tools, checkReplies: false })
+        .where(eq(schema.aiAgents.id, aiAgentId)),
     );
   const toolCall = (name: string, args: string, extra: Record<string, unknown> = {}) => ({
     json: {
@@ -1959,5 +1963,147 @@ describe('76-ai-vision: a turn with photos', () => {
     } finally {
       await limit(2_000_000);
     }
+  });
+});
+
+describe('114-check-before-answer: the answer is read again before it leaves', () => {
+  const says = (content: string | null, call?: { name: string; args: unknown }) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content,
+            ...(call
+              ? {
+                  tool_calls: [
+                    {
+                      id: 'c1',
+                      type: 'function',
+                      function: { name: call.name, arguments: JSON.stringify(call.args) },
+                    },
+                  ],
+                }
+              : {}),
+          },
+          finish_reason: call ? 'tool_calls' : 'stop',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+  const verdict = (...what: string[]) =>
+    says(null, {
+      name: 'verdict',
+      args: { problems: what.map((w) => ({ what: w, fix: 'Corrija.' })) },
+    });
+  const play = async (replies: object[], ask = 'quanto custa o X2?') => {
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.aiAgents)
+        .set({ tools: [], checkReplies: true })
+        .where(eq(schema.aiAgents.id, aiAgentId)),
+    );
+    const job = await direct(phone(), ask);
+    provider.requests.length = 0;
+    let n = 0;
+    provider.on('/chat/completions', () => replies[n++] as never);
+    const r = await processBotAi(app.db, job, options());
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.conversationId, job.conversationId)),
+    );
+    return { job, r, out: rows.filter((m) => m.direction === 'out').map((m) => m.text), rows };
+  };
+
+  it('a wrong price is corrected; the calls are metered apart (4, 6, 8)', async () => {
+    const { job, r, out } = await play([
+      says('O X2 custa R$ 99,00.'),
+      verdict('Nenhuma fonte dá esse preço.'),
+      says('Vou confirmar o valor com a equipe.'),
+    ]);
+    expect(out).toEqual(['Vou confirmar o valor com a equipe.']);
+    expect(r).toMatchObject({
+      status: 'reply',
+      calls: 1,
+      check: 'fixed',
+      checkCalls: 2,
+      checkTokens: 24,
+    });
+    // the result of a job is logged: codes and counts only
+    expect(JSON.stringify(r)).not.toContain('preço');
+    expect((await usageOf(job.runId)).map((u) => u.source).sort()).toEqual([
+      'bot',
+      'check',
+      'check',
+    ]);
+  });
+
+  it('a reader that fails lets the answer go; small talk is not read (1, 3)', async () => {
+    const down = await play([says('O X2 custa R$ 99,00.'), { status: 500, json: {} }]);
+    expect(down.out).toEqual(['O X2 custa R$ 99,00.']);
+    expect(down.r).toMatchObject({ status: 'reply', check: 'skipped' });
+    const talk = await play([says('Oi! Tudo bem?')], 'oi');
+    expect(talk.r.check).toBeUndefined();
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it('a correction that fails calls a person, who reads why (5)', async () => {
+    const { job, r, out, rows } = await play([
+      says('Pronto, seu pedido foi registrado!'),
+      verdict('Nenhuma ferramenta registrou o pedido.'),
+      { status: 500, json: {} },
+      { status: 500, json: {} },
+    ]);
+    expect(out).toEqual(['Vou passar você para alguém da nossa equipe, que continua daqui.']);
+    expect(r).toMatchObject({ status: 'route', check: 'handed_off' });
+    expect((await runOf(job.runId))?.endReason).toBe('handoff');
+    expect(JSON.stringify(rows.map((m) => [m.text, m.payload]))).toContain(
+      'Nenhuma ferramenta registrou o pedido.',
+    );
+  });
+
+  it('a person who takes over during the check is not talked over (plan review)', async () => {
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.aiAgents)
+        .set({ tools: [], checkReplies: true })
+        .where(eq(schema.aiAgents.id, aiAgentId)),
+    );
+    const job = await direct(phone(), 'quanto custa o X2?');
+    const real = options();
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1 ? says('Custa R$ 99,00.') : verdict('Preço sem fonte.'),
+    );
+    const r = await processBotAi(app.db, job, {
+      ...real,
+      client: {
+        ...real.client,
+        chat: async (conn, request) => {
+          const answer = await real.client.chat(conn, request);
+          if (request.tools?.some((t) => t.name === 'verdict')) {
+            await withSystem(owner.db, (tx) =>
+              tx
+                .update(schema.conversations)
+                .set({ ownerType: 'user', ownerUserId: actor.id })
+                .where(eq(schema.conversations.id, job.conversationId)),
+            );
+          }
+          return answer;
+        },
+      },
+    });
+    // no correction was asked for and nothing left
+    expect([r.status, n]).toEqual(['reply', 2]);
+    const sent = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.conversationId, job.conversationId)),
+    );
+    expect(sent.filter((m) => m.direction === 'out')).toEqual([]);
   });
 });

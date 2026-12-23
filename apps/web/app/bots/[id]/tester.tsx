@@ -2,7 +2,7 @@
 
 import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
 import { useEffect, useRef, useState } from 'react';
-import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
+import { aiErrorText, aiFailureText, type ReplyCheck, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
@@ -29,11 +29,14 @@ import {
   traceLine,
 } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
+import { CheckLine } from '../check-line';
 import { Trace } from './trace';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system';
+  who: 'bot' | 'customer' | 'system' | 'checked';
   text: string;
+  /** What the AI's check of its answer did (114-check-before-answer criterion 10). */
+  check?: ReplyCheck;
   /** A call's answer, under its line (51-http-integrations criterion 20). */
   call?: SimHttpCall;
 }
@@ -154,7 +157,7 @@ export function Tester({
 
   const transcriptOf = (all: Line[]) =>
     all
-      .filter((l) => l.who !== 'system')
+      .filter((l) => l.who === 'bot' || l.who === 'customer')
       .slice(-30)
       .map((l) => ({ role: l.who === 'customer' ? 'customer' : 'bot', text: l.text }));
 
@@ -201,6 +204,7 @@ export function Tester({
     const before: Line[] = [
       ...all,
       ...toolLines,
+      ...(r.ai.check ? [{ who: 'checked' as const, text: '', check: r.ai.check }] : []),
       ...(r.route
         ? [{ who: 'system' as const, text: tr('flow.aiChoseTheRouteRoute', { route: r.route }) }]
         : []),
@@ -396,12 +400,16 @@ export function Tester({
         {lines.length === 0 && (
           <p className="muted tester-intro">{tr('flow.simulatesTheFlowAsItIs')}</p>
         )}
-        {lines.map((l, i) => (
-          <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
-            {l.text}
-            {l.call && <CallAnswer call={l.call} />}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.check ? (
+            <CheckLine key={`${i.toString()}-check`} check={l.check} />
+          ) : (
+            <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
+              {l.text}
+              {l.call && <CallAnswer call={l.call} />}
+            </div>
+          ),
+        )}
       </ChatScroll>
       {/* the conversation says its own news; here, the last step does */}
       <p className="sr" role="status">

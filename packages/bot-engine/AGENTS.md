@@ -21,6 +21,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/builder-checks.ts` - faults of a proposal found without a model: blocks nothing reaches, loops with no way out (AD-130)
 - `src/builder-review.ts` - texts and tools of the reader that checks a proposal and of the writers of a big request (AD-130)
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
+- `src/reply-check.ts` - which answers are read again before they leave, what the reader is told, the notice of the correction and the texts when it fails (AD-137)
 - `src/tools.ts` - tool catalog, `resolveTools` (what an agent has on: forced or by the global default, AD-120), pure tools (date and time, calculator), executor
 - `src/tool-names.ts` - the only place with the tools' old names: maps ids at rest, older panels' lists, planned writes and calls (AD-115)
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools

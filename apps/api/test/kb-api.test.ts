@@ -444,6 +444,7 @@ describe('"Test" runs search_knowledge for real (criteria 8, 11, 23)', () => {
           maxTokens: 200,
           tools: ['search_knowledge'],
           skillIds: [],
+          checkReplies: false,
         },
         messages: [{ role: 'user', content: 'qual o prazo de troca?' }],
       })

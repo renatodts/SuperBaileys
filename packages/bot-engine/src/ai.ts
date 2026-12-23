@@ -16,7 +16,7 @@ export const AI_REPLY_MAX = 4096;
 /** Outside `route_`, so no route of a flow can have its name. */
 export const ATTENDANT_TOOL = 'hand_off';
 /** The summary beside a route's fields: a field's name has no capital (`VAR_NAME`). */
-const SUMMARY_ARG = 'Summary';
+export const SUMMARY_ARG = 'Summary';
 /** Closes a request whose last message is not the customer's (criterion 10a, break H1). */
 export const NO_NEW_CUSTOMER_MESSAGE =
   '(O cliente ainda não respondeu. Continue a conversa conforme o objetivo da etapa.)';

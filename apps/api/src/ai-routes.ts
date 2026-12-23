@@ -1,13 +1,16 @@
 import {
   type AiClient,
   AiError,
+  type BotTurnInput,
+  type CallUsage,
+  CHECK_MAX_MS,
   type Connection,
   PRESETS,
+  runBotTurn,
   runToolLoop,
   TURN_LIMITS,
 } from '@superbaileys/ai';
 import {
-  botFollowUp,
   crmMemoryOf,
   currentCall,
   currentToolIds,
@@ -17,7 +20,6 @@ import {
   linksIn,
   maskSecrets,
   readAiAnswer,
-  settleFollowUp,
 } from '@superbaileys/bot-engine';
 import {
   type AiActor,
@@ -28,6 +30,7 @@ import {
   checkAgentDraft,
   checkAgentMcp,
   checkAgentTools,
+  checkTokensLeft,
   checkTranscript,
   createAiAgent,
   createConnection,
@@ -68,6 +71,7 @@ import {
   updateSkill,
   usageReport,
   useConnection,
+  usedThisMonth,
 } from '@superbaileys/db';
 import { takeSlot } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -175,6 +179,7 @@ const agentPatch = z
     skillIds: z.array(z.string().max(100)).max(100).optional(),
     mcpTools: z.array(mcpPick).max(200).optional(),
     readImages: z.boolean().optional(),
+    checkReplies: z.boolean().optional(),
   })
   .strict();
 const testBody = z
@@ -193,6 +198,7 @@ const testBody = z
         dealFields: z.array(z.string().max(200)).max(500).default([]),
         skillIds: z.array(z.string().max(100)).max(100).default([]),
         mcpTools: z.array(mcpPick).max(200).default([]),
+        checkReplies: z.boolean().default(true),
       })
       .strict(),
     messages: z
@@ -258,7 +264,7 @@ export async function withinRate(redis: Redis, key: string, limit: number): Prom
 
 /** How long a test call's slot can live: the loop's deadline, one last call, a margin (21 criterion 3). */
 export const testSlotLifetimeMs = (timeoutMs: number) =>
-  TURN_LIMITS.deadlineMs + timeoutMs + 60_000;
+  TURN_LIMITS.deadlineMs + timeoutMs + 60_000 + CHECK_MAX_MS;
 
 const aiFailure = (err: unknown) => {
   if (err instanceof AiError) return err.toJSON();
@@ -490,6 +496,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         model: string;
         setup: Awaited<ReturnType<typeof toolSetup>>;
         mcp: McpEntry[];
+        checkTokens: number;
       };
       try {
         prepared = await scoped(auth, async (tx) => {
@@ -499,6 +506,10 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
             companyIds: companyIdsOf(auth),
           });
           await assertWithinBudget(tx, body.companyId, draft.connectionId, used.budget);
+          const checkTokens = checkTokensLeft(
+            used.budget,
+            await usedThisMonth(tx, body.companyId, draft.connectionId),
+          );
           let agentId: string | null = null;
           if (body.agentId) {
             const saved = await getAiAgent(tx, a, body.agentId).catch(() => null);
@@ -520,7 +531,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           const mcp = await mcpSetup(tx, owner, picks);
           setup.specs.push(...mcp.specs);
           setup.offered.push(...mcp.entries.map((e) => e.modelName));
-          return { used, agentId, model: draft.model, setup, mcp: mcp.entries };
+          return { used, agentId, model: draft.model, setup, mcp: mcp.entries, checkTokens };
         });
       } catch (err) {
         return aiFailure(err);
@@ -562,8 +573,23 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         .filter((m) => m.role === 'user')
         .flatMap((m) => linksIn(m.content));
       const usage = { promptTokens: 0, completionTokens: 0 };
-      const loop = await runToolLoop({
-        rename: currentCall,
+      const knowledge = (q: string) => scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q));
+      const record = async (u: CallUsage) => {
+        usage.promptTokens += u.promptTokens;
+        usage.completionTokens += u.completionTokens;
+        await scoped(auth, (tx) =>
+          recordUsage(tx, {
+            agencyId: a.agencyId,
+            companyId: body.companyId,
+            agentId: prepared.agentId,
+            connectionId: agent.connectionId,
+            source: 'test',
+            model: prepared.model,
+            ...u,
+          }),
+        );
+      };
+      const loop = await runBotTurn({
         client,
         conn: prepared.used.conn,
         request: {
@@ -580,30 +606,15 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           timeZone: setup.timeZone,
           currency: setup.currency,
           io: withLinks(toolIo(body.companyId, links, setup.settings), links),
-          knowledge: async (q) => ({
-            content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),
-            ok: true,
-          }),
+          knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
           mcp: testMcp.exec,
         }),
-        onCall: async (u) => {
-          usage.promptTokens += u.promptTokens;
-          usage.completionTokens += u.completionTokens;
-          await scoped(auth, (tx) =>
-            recordUsage(tx, {
-              agencyId: a.agencyId,
-              companyId: body.companyId,
-              agentId: prepared.agentId,
-              connectionId: agent.connectionId,
-              source: 'test',
-              model: prepared.model,
-              ...u,
-            }),
-          );
-        },
+        onCall: record,
         retryDelayMs: 0,
         testing: true,
-        followUp: botFollowUp(setup.specs.map((t) => t.name)),
+        ...(agent.checkReplies
+          ? { check: checkOf(prepared.checkTokens, prepared.mcp, knowledge, record) }
+          : {}),
       }).finally(async () => {
         await testMcp.close();
         await release();
@@ -617,7 +628,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           tools,
         };
       }
-      const answer = settleFollowUp(loop);
+      const { answer, check } = loop;
       return {
         ok: true,
         reply: answer.text,
@@ -625,6 +636,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ...usage,
         durationMs,
         tools,
+        ...(check ? { check } : {}),
       };
     }),
   );
@@ -722,8 +734,23 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         read: (fn) => scoped(auth, fn),
         ...(c.mcpOpen ? { open: c.mcpOpen } : {}),
       });
-      const loop = await runToolLoop({
-        rename: currentCall,
+      const knowledge = (q: string) => scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q));
+      const record = async (u: CallUsage) => {
+        usage.promptTokens += u.promptTokens;
+        usage.completionTokens += u.completionTokens;
+        await scoped(auth, (tx) =>
+          recordUsage(tx, {
+            agencyId: a.agencyId,
+            companyId: body.companyId,
+            agentId: call.aiAgentId,
+            connectionId: call.connectionId,
+            source: 'test',
+            model: call.model,
+            ...u,
+          }),
+        );
+      };
+      const loop = await runBotTurn({
         client,
         conn: call.conn,
         request: {
@@ -740,30 +767,15 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           timeZone: call.timeZone,
           currency: call.currency,
           io,
-          knowledge: async (q) => ({
-            content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),
-            ok: true,
-          }),
+          knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
           mcp: testMcp.exec,
         }),
-        onCall: async (u) => {
-          usage.promptTokens += u.promptTokens;
-          usage.completionTokens += u.completionTokens;
-          await scoped(auth, (tx) =>
-            recordUsage(tx, {
-              agencyId: a.agencyId,
-              companyId: body.companyId,
-              agentId: call.aiAgentId,
-              connectionId: call.connectionId,
-              source: 'test',
-              model: call.model,
-              ...u,
-            }),
-          );
-        },
+        onCall: record,
         retryDelayMs: 0,
         testing: true,
-        followUp: botFollowUp(call.tools.map((t) => t.name)),
+        ...(call.checkTokensLeft !== undefined
+          ? { check: checkOf(call.checkTokensLeft, call.mcp, knowledge, record) }
+          : {}),
       }).finally(async () => {
         await testMcp.close();
         await release();
@@ -773,7 +785,19 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       // before the texts are cut, so no piece of one is left
       const used = maskSecrets(loop.tools, simSecrets(body.state));
       const tools = withDetails(toolLines(used, testMcp.labels), used);
-      const ai = { agentName: call.aiAgentName, ...usage, durationMs, tools, asked: call.asked };
+      // what the reader found, and the first answer, may quote a secret too
+      const check =
+        loop.kind === 'answer' && loop.check
+          ? { check: maskSecrets(loop.check, simSecrets(body.state)) }
+          : {};
+      const ai = {
+        agentName: call.aiAgentName,
+        ...usage,
+        durationMs,
+        tools,
+        asked: call.asked,
+        ...check,
+      };
       if (loop.kind !== 'answer') {
         const code = loop.kind === 'error' ? loop.code : 'empty_answer';
         return {
@@ -782,7 +806,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           ai,
         };
       }
-      const choice = readAiAnswer(call.step, settleFollowUp(loop));
+      const choice = readAiAnswer(call.step, loop.answer);
       if (!choice) return { ok: false, code: 'empty_answer', tools, ai };
       const sim = await scoped(auth, (tx) =>
         simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName, urls),
@@ -866,6 +890,19 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 }
+
+/** The check of a test's answer: a real turn's, with the test's own usage rows (AD-137). */
+const checkOf = (
+  tokensLeft: number,
+  mcp: readonly McpEntry[],
+  knowledge: (query: string) => Promise<string>,
+  onCall: (usage: CallUsage) => Promise<void>,
+): NonNullable<BotTurnInput['check']> => ({
+  tokensLeft,
+  readOnlyMcp: new Set(mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
+  knowledge,
+  onCall,
+});
 
 /** Search results become readable links of the same test (criterion 26a). */
 function withLinks(io: TestToolIo, links: string[], urls: string[] = []): TestToolIo {

@@ -132,6 +132,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-093 - Daily check of a store's orders (`store-check`, by a point, weekly from the start) and `store_events`, 30 days of what went and came, ids and codes only
 - AD-094 - A flow hands over to an inbox queue: `queue` step and `queueId` of the `ai` step, carried in the run's state, applied only by `endRun`, held as a person's transfer
 - AD-095 - A queue's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `queue` step or a person's transfer makes one, at most 3 runs in 24 h between bots
+- AD-137 - An AI agent's risky answer is read again before the customer gets it: a rule picks which, one reader call, one correction with no writes, one turn for real service and both tests
 - AD-096 - Photos in AI turns: off per agent, model marked on the connection or declared by the provider, newest photos only and none a person already answered, asked again without them on a refusal, no copy stored
 - AD-097 - The store gets, with a contact, `https://<panel>/c/<contact>`, which opens the latest conversation; its domain is the one the store calls with a good signature, applied by the sender
 - AD-098 - A message the store's panel asks for: one for each `requestId`, 200 always once written, result written only by a trigger, links hidden from the models by hash, test stores only to listed numbers

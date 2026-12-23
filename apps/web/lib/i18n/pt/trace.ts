@@ -85,6 +85,7 @@ export const trace: Record<keyof typeof en, string> = {
   otherWays: 'Outros caminhos',
   whatItHad: 'O que a etapa tinha',
   whatItSent: 'O que escreveu',
+  checkedAnswer: 'Conferência da resposta',
   aiDetails: 'O que a IA recebeu',
   callDetails: 'A chamada',
   nothingElse: 'Nenhum dado guardado até aqui',

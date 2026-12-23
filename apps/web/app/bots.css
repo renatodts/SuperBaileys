@@ -265,6 +265,75 @@ button.link {
   border-radius: 4px;
   padding: 4px 10px;
 }
+/* 114-check-before-answer criterion 10: what the check of the answer did, close to that answer */
+.tline.checked {
+  align-self: flex-start;
+  margin: 4px 0 -4px;
+  padding: 4px 10px;
+  font-size: 0.85em;
+  color: var(--muted);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  white-space: normal;
+}
+.tline.checked.warn {
+  border-left-color: var(--amber);
+}
+.tline.checked.off {
+  border-left-color: var(--edge);
+}
+.tline.checked strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tline.checked.warn strong {
+  color: var(--amber);
+}
+.tline.checked ul {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--ink);
+}
+.tline.checked summary {
+  display: inline-flex;
+  align-items: center;
+  margin-block: 4px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--ink);
+  list-style: none;
+  text-decoration: none;
+}
+.tline.checked summary::-webkit-details-marker {
+  display: none;
+}
+.tline.checked details[open] .closed,
+.tline.checked details:not([open]) .opened {
+  display: none;
+}
+.tline.checked details p {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  white-space: pre-wrap;
+}
+.tline.checked em {
+  display: block;
+}
+@media (max-width: 820px) {
+  .tline.checked summary {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+}
+/* a setting of another kind under the numbers of the Advanced tab */
+.agent-check {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
 /* 51-http-integrations criterion 20: another system's answer, and the question before a change */
 .tline details {
   margin-top: 6px;

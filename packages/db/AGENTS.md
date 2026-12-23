@@ -49,6 +49,7 @@ all call these functions, so a rule is written once and tested here.
 - AD-018, AD-024 - tenant context and manage scope
 - AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
 - AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-065..AD-067, AD-069, AD-072, AD-073, AD-074, AD-075, AD-076, AD-079, AD-080, AD-081, AD-082, AD-087, AD-088, AD-094, AD-095 - the rules of each area
+- AD-137 - a cap of model calls counts with `countedCalls()`, which leaves out the check of an answer
 - Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle), and only types from `@superbaileys/store/contract`
 - Index and full text: [decisions](../../docs/decisions.md)
 
