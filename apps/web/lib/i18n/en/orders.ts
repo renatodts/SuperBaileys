@@ -65,6 +65,5 @@ export const orders = {
   address: 'Incoming webhook URL',
   addressHint: 'Enter it in the store, with the incoming webhook secret.',
   copy: 'Copy',
-  copied: 'Copied.',
   copyFailed: "Couldn't copy. Select the URL and copy it.",
 } as const;
