@@ -75,7 +75,8 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   // back to the agency's
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveValue(name);
-  await page.getByRole('button', { name: 'Usar a marca da agência' }).click();
+  await page.getByRole('button', { name: 'Mais opções de Marca' }).click();
+  await page.getByRole('menuitem', { name: 'Usar a marca da agência' }).click();
   await page
     .getByRole('dialog', { name: 'Usar a marca da agência' })
     .getByRole('button', { name: 'Usar a marca da agência' })
