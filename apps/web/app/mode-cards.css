@@ -71,12 +71,48 @@
   outline: 3px solid light-dark(#3274a0, #85caff);
   outline-offset: 2px;
 }
-.mode-cards > div > label.mode-card:has(input:disabled) {
-  border-color: var(--line);
-  cursor: not-allowed;
+.mode-card.blocked .mode-icon {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
-.mode-card:has(input:disabled) :is(strong, .mode-icon) {
-  opacity: 0.5;
+.mode-cards > div > label.mode-card.blocked:hover,
+.mode-cards > div > label.mode-card.tried {
+  border-color: var(--muted);
+}
+.mode-why {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.mode-why svg {
+  margin-top: 2px;
+}
+/* `scrollIntoView` leaves it some room */
+.mode-answer {
+  scroll-margin: 16px;
+}
+/* Why the mode that was pressed cannot be picked, and the way to free it. */
+.mode-help {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: 14px;
+  background: var(--solid);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.mode-help p {
+  margin: 0;
+}
+.mode-help a {
+  justify-self: start;
+  margin-top: 6px;
 }
 .login form.setup {
   width: min(720px, 100%);
@@ -104,5 +140,8 @@
   }
   .mode-card strong {
     align-self: end;
+  }
+  .mode-why {
+    grid-column: 2;
   }
 }

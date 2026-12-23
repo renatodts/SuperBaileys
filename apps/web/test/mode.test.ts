@@ -5,6 +5,7 @@ import {
   MODES,
   type ModeState,
   modeBlocked,
+  modeHelp,
   modeOf,
   setupNameLabel,
   severalAgencies,
@@ -94,10 +95,39 @@ describe('the modes', () => {
     const now = (mode: ModeState['mode'], agencies: number, companies: number) =>
       MODES.map((m) => modeBlocked(pt, m, { mode, agencies, companies }));
     expect(now('agencies', 1, 1)).toEqual([null, null, null]);
-    expect(now('agencies', 1, 3)).toEqual(['Há 3 empresas ativas.', null, null]);
-    expect(now('agencies', 2, 2)).toEqual(['Há 2 agências ativas.', 'Há 2 agências ativas.', null]);
-    expect(now('agencies', 0, 0)).toEqual(['Não há agência ativa.', 'Não há agência ativa.', null]);
+    expect(now('agencies', 1, 3)).toEqual([
+      'Precisa de uma só empresa ativa. Hoje são 3.',
+      null,
+      null,
+    ]);
+    expect(now('agencies', 2, 2)).toEqual([
+      'Precisa de uma só agência ativa. Hoje são 2.',
+      'Precisa de uma só agência ativa. Hoje são 2.',
+      null,
+    ]);
+    expect(now('agencies', 0, 0)).toEqual([
+      'Precisa de uma agência ativa. Hoje não há nenhuma.',
+      'Precisa de uma agência ativa. Hoje não há nenhuma.',
+      null,
+    ]);
     expect(now('individual', 1, 0)).toEqual([null, null, null]);
+  });
+  it('that are blocked say how to free them, and where (criterion 14)', () => {
+    const help = (mode: ModeState['mode'], agencies: number, companies: number, isMaster = true) =>
+      modeHelp(pt, { isMaster }, mode, { mode: 'agencies', agencies, companies });
+    expect(help('business', 1, 3)).toBeNull();
+    expect(help('business', 2, 3)).toEqual({
+      title: 'Ainda não dá para mudar para Empresas',
+      why: 'Este modo funciona com só uma agência. Há 2 agências ativas.',
+      how: 'Escolha cada agência que você não usa e bloqueie, até sobrar uma. As pessoas dela perdem o acesso, mas nada é apagado.',
+      link: { href: '/settings/agency?tab=details', label: 'Ver agências' },
+    });
+    expect(help('individual', 1, 3)?.link?.href).toBe('/settings/agency?tab=companies');
+    // only a master has the list of companies
+    expect(help('individual', 1, 3, false)).toMatchObject({
+      how: 'Peça a um master da agência para deixar só uma empresa ativa. Nada é apagado.',
+      link: null,
+    });
   });
   it('ask for the name of what the person has (criterion 7)', () => {
     expect([null, ...MODES].map((m) => setupNameLabel(pt, m))).toEqual([
