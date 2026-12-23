@@ -173,8 +173,11 @@ const openBuilder = async (page: Page) => {
 };
 
 test('builds a bot by conversation, changes it and undoes it', async ({ page }, info) => {
-  const tag = info.project.name;
-  const phone = tag === 'phone';
+  // the longest walk of the suite: a busy runner takes it past the usual limit
+  test.slow();
+  // a retry meets what the first try left behind: its names are its own
+  const tag = info.retry ? `${info.project.name}-r${info.retry}` : info.project.name;
+  const phone = info.project.name === 'phone';
   const { companyId } = seeded();
   await login(page);
   const conn = await page.request.post('/api/ai-connections', {
