@@ -15,12 +15,14 @@ import {
   type Db,
   findUserByEmail,
   findUserForAdmin,
+  getAccount,
   getAgencyItem,
   InboxError,
   type InvitationView,
   insertInvitation,
   insertReset,
   isEmail,
+  listAccounts,
   listAgencies,
   listAudit,
   listCompanies,
@@ -268,6 +270,35 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     }),
   );
 
+  // 90-account-list: every account of the installation, and what one of them may do
+  app.get(
+    '/admin/accounts',
+    superAdmin(async (req) => {
+      const q = z
+        .object({
+          q: z.string().max(320).optional(),
+          page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+        })
+        .safeParse(req.query);
+      if (!q.success) throw new InboxError(400, 'invalid_request');
+      return sys((tx) =>
+        listAccounts(tx, {
+          ...(q.data.q !== undefined ? { q: q.data.q } : {}),
+          ...(q.data.page !== undefined ? { page: q.data.page } : {}),
+        }),
+      );
+    }),
+  );
+  app.get(
+    '/admin/accounts/:id',
+    superAdmin(async (req) => {
+      const id = param(req, 'id');
+      return sys((tx) => getAccount(tx, id));
+    }),
+  );
+
+  // Read only by the panel of v1.0.0 and before, which may still be up while the api is newer
+  // (AD-030); nothing calls it since 90-account-list.
   app.get(
     '/admin/users',
     superAdmin(async (req) => {
