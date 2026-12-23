@@ -2,21 +2,21 @@
 
 ## Code (fresh reviewer, 2026-12-23)
 
-| # | Severity | Finding | Outcome |
-| - | -------- | ------- | ------- |
-| 1 | medium | An order paid outside the store and canceled with no word of a refund counted as given back | fixed, tested |
-| 2 | medium | The plan's table still had "Back to closed sale" for canceled orders | the plan was old: the product-owner agent had removed it |
-| 3 | medium | Money marked as received was not mentioned once there was an order | fixed, tested |
-| 4 | medium | Docs missing | written |
-| 5 | low | An old page could lose a sale somebody had just closed | fixed: `from` in the patch, tested |
-| 6 | low | After won to lost the old link stayed until the next read | fixed |
-| 7 | low | A canceled order could speak for a newer sale if a store dropped its number | accepted: only a store that forgets the number of its own order |
-| 8 | low | The notes of the menu could be wrong before the reads end | fixed: both items wait |
-| 9 | low | A failed read of the orders shows the order as paid | accepted: it is what the sale says |
-| 10 | low | A canceled order still has the note of money received | right as it is; plan corrected |
-| 11 | low | Counts, events and privacy texts still say "won deal" | accepted: the criterion is limited to the status itself |
-| 12 | low | Dead status words | removed |
-| 13 | low | Test gaps | the lines and `from` are tested; the waiting state and the menu of a won deal have no test of their own |
+| #   | Severity | Finding                                                                                     | Outcome                                                                                                 |
+| --- | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | medium   | An order paid outside the store and canceled with no word of a refund counted as given back | fixed, tested                                                                                           |
+| 2   | medium   | The plan's table still had "Back to closed sale" for canceled orders                        | the plan was old: the product-owner agent had removed it                                                |
+| 3   | medium   | Money marked as received was not mentioned once there was an order                          | fixed, tested                                                                                           |
+| 4   | medium   | Docs missing                                                                                | written                                                                                                 |
+| 5   | low      | An old page could lose a sale somebody had just closed                                      | fixed: `from` in the patch, tested                                                                      |
+| 6   | low      | After won to lost the old link stayed until the next read                                   | fixed                                                                                                   |
+| 7   | low      | A canceled order could speak for a newer sale if a store dropped its number                 | accepted: only a store that forgets the number of its own order                                         |
+| 8   | low      | The notes of the menu could be wrong before the reads end                                   | fixed: both items wait                                                                                  |
+| 9   | low      | A failed read of the orders shows the order as paid                                         | accepted: it is what the sale says                                                                      |
+| 10  | low      | A canceled order still has the note of money received                                       | right as it is; plan corrected                                                                          |
+| 11  | low      | Counts, events and privacy texts still say "won deal"                                       | accepted: the criterion is limited to the status itself                                                 |
+| 12  | low      | Dead status words                                                                           | removed                                                                                                 |
+| 13  | low      | Test gaps                                                                                   | the lines and `from` are tested; the waiting state and the menu of a won deal have no test of their own |
 
 ## Screens (fresh reviewer, 14 states, both languages, sizes and themes)
 
