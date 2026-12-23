@@ -6,6 +6,7 @@ import type { ContactDetail } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useT } from '../../i18n';
+import { EmptyState } from '../../ui';
 
 /** Goes on to the contact's latest conversation, or to the contact when there is none (criterion 6). */
 export function OpenConversation({ me, id }: { me: Me; id: string }) {
@@ -38,7 +39,9 @@ export function OpenConversation({ me, id }: { me: Me; id: string }) {
             {tr('inbox.openingConversation')}
           </p>
         )}
-        {problem === 'missing' && <p className="empty">{tr('contacts.contactNotFound')}</p>}
+        {problem === 'missing' && (
+          <EmptyState icon="contacts" title={tr('contacts.contactNotFound')} />
+        )}
         {problem === 'failed' && (
           <p className="error" role="alert">
             {tr('contacts.couldntLoadTheContact')}{' '}

@@ -32,7 +32,7 @@ import {
 } from '../../lib/privacy';
 import { useT } from '../i18n';
 import { ContactPicker } from '../sales/contact-picker';
-import { ErrorLine, Modal } from '../ui';
+import { EmptyState, ErrorLine, Modal } from '../ui';
 import { AddButton, Rows, useNotice } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -254,7 +254,7 @@ function Requests({
         </button>
       )}
       {!list && !error && <p className="muted">{tr('common.loading')}</p>}
-      {list?.items.length === 0 && <p className="empty">{tr('privacy.noRequests')}</p>}
+      {list?.items.length === 0 && <EmptyState icon="lock" title={tr('privacy.noRequests')} />}
       {list && list.items.length > 0 && (
         <ul className="privacy-list">
           {list.items.map((r) => (

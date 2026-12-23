@@ -19,7 +19,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
-import { ErrorLine, Modal } from '../ui';
+import { EmptyState, ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
 /**
@@ -374,7 +374,9 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
           {tr('contacts.lookingForDuplicates')}
         </p>
       )}
-      {data?.items.length === 0 && <p className="empty">{tr('contacts.noDuplicateContacts')}</p>}
+      {data?.items.length === 0 && (
+        <EmptyState icon="tick" title={tr('contacts.noDuplicateContacts')} />
+      )}
       {data && data.items.length > 0 && (
         <ul className="history-list duplicates">
           {data.items.map((p) => (

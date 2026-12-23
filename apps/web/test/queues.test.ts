@@ -61,7 +61,7 @@ describe('receiving (criteria 18, 23)', () => {
     const mine = [queue('a', 'x', { mine: true, full: true })];
     expect(receivesByTurns(mine)).toBe(true);
     expect(fullText(pt, mine, true)).toContain('limite');
-    expect(fullText(pt, mine, false)).toBeNull();
+    expect(fullText(pt, mine, false)).toContain('não recebe');
     expect(fullText(pt, list, true)).toBeNull();
   });
 });

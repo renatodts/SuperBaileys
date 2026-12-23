@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, inboxFilter, seeded } from '../fixtures.js';
 
 // 58-inbox-queues in the browser: queues in Settings, a number's queue, the inbox filter, moving a
 // conversation, and the switch of round-robin. The round-robin itself runs in the worker, which
@@ -111,7 +111,7 @@ test('a conversation moves to a queue and the list filters by it (5, 7) @phone',
     await expect(chat.locator('header')).toContainText('Aguardando');
 
     await page.goto('/');
-    const filter = page.getByRole('combobox', { name: 'Fila' });
+    const filter = await inboxFilter(page, 'Fila');
     const rows = page.locator('.thread-row');
     await filter.selectOption({ label: name });
     await expect(rows).toHaveCount(1);
@@ -133,6 +133,8 @@ test('a conversation moves to a queue and the list filters by it (5, 7) @phone',
   // no queue left: no control (7)
   await page.reload();
   await expect(page.locator('.thread-row').first()).toBeVisible();
+  const filters = page.getByRole('button', { name: /^Filtros/ });
+  if (await filters.isVisible()) await filters.click();
   await expect(page.getByRole('combobox', { name: 'Fila' })).toHaveCount(0);
 });
 

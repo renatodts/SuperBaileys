@@ -1,4 +1,5 @@
 export const queues = {
+  notReceiving: 'You are not receiving new conversations.',
   youAreAtTheLimitOf:
     'You are at the limit of open conversations. Resolve some to receive new ones.',
   oneOfThePeopleNoLonger: 'One of the people no longer serves this company. Refresh the page.',

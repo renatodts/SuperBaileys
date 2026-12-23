@@ -22,11 +22,14 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
   const [error, setError] = useState<string | null>(null);
   const [holder, setHolder] = useState<string | null>(null);
   if (!contact.phone && !contact.onWhatsApp) return null;
+  const latest = contact.conversations[0];
+  // with a conversation open on a number, only the others start one (95-ux-review criterion 5)
   const usable = (numbers ?? []).filter(
     (n) =>
       n.company.id === contact.company.id &&
       n.desiredState === 'running' &&
-      n.status === 'connected',
+      n.status === 'connected' &&
+      !contact.conversations.some((c) => c.number.id === n.id),
   );
 
   async function start(numberId: string) {
@@ -71,16 +74,28 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
   );
   return (
     <div className="start-conversation">
-      <button
-        type="button"
-        className="primary"
-        disabled={busy || usable.length === 0}
-        onClick={press}
-      >
-        <Icon name="chat" />
-        {busy ? tr('contacts.opening') : tr('contacts.startConversation')}
-      </button>
-      {numbers && usable.length === 0 && (
+      {latest && (
+        <a className="button primary" href={`/?c=${latest.id}`}>
+          <Icon name="chat" />
+          {tr('contacts.openConversation')}
+        </a>
+      )}
+      {(!latest || usable.length > 0) && (
+        <button
+          type="button"
+          className={latest ? undefined : 'primary'}
+          disabled={busy || usable.length === 0}
+          onClick={press}
+        >
+          {!latest && <Icon name="chat" />}
+          {busy
+            ? tr('contacts.opening')
+            : latest
+              ? tr('contacts.startOnAnotherNumber')
+              : tr('contacts.startConversation')}
+        </button>
+      )}
+      {!latest && numbers && usable.length === 0 && (
         <p className="muted">
           {rich(
             tr,

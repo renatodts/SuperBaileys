@@ -292,7 +292,7 @@ export function NextStep({
         acted.current = Date.now();
       }}
       aria-label={tr('dealPage.nextStep')}
-      className={step.alert ? 'next-step next-step-alert' : 'next-step'}
+      className={`next-step${step.alert ? ' next-step-alert' : ''}${deal.status === 'lost' ? ' next-step-lost' : ''}`}
     >
       {step.progress && (
         <ol className="sale-way" aria-label={tr('dealPage.way')}>

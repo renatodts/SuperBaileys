@@ -14,7 +14,7 @@ describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
     expect(markReadApplies({ status: 'resolved', owner: { type: 'none', id: null } }, me)).toBe(
       false,
     );
-    expect(markReadLabel(pt)).toBe('Marcar como lida');
+    expect(markReadLabel(pt)).toBe('Marcar como lida no WhatsApp');
   });
 
   it('calls /read only with the tab visible and something unread (criterion 16)', () => {

@@ -24,7 +24,7 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   await expect(chat).toBeVisible();
   await expect(chat.getByText('3 participantes')).toBeVisible();
   await expect(chat.locator('.bubble .sender').first()).toHaveText('Ana do grupo');
-  await expect(chat.getByRole('button', { name: 'Ver contato' })).toHaveCount(0);
+  await expect(chat.locator('header .contact-link')).toHaveCount(0);
 
   await chatAction(page, 'Grupo');
   const panel = page.getByRole('complementary', { name: 'Grupo' });

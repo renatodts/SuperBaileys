@@ -20,7 +20,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../ui';
 import { ColorSelect, useTags } from './tags';
 
 const textOf = (tr: Translate, err: unknown) =>
@@ -128,7 +128,7 @@ export function SuggestedTags({
           >
             {data.full && <p className="notice">{tr('contacts.thereAreTooManyOpenSuggestions')}</p>}
             {data.names.length === 0 ? (
-              <p className="empty">{tr('contacts.noSuggestedTags')}</p>
+              <EmptyState icon="spark" title={tr('contacts.noSuggestedTags')} />
             ) : (
               <ul className="history-list suggestion-list">
                 {data.names.map((s) => (
@@ -163,7 +163,7 @@ export function SuggestedTags({
             description={tr('contacts.tagsThatMayMeanTheSame')}
           >
             {data.pairs.length === 0 ? (
-              <p className="empty">{tr('contacts.noSimilarTags')}</p>
+              <EmptyState icon="tag" title={tr('contacts.noSimilarTags')} />
             ) : (
               <ul className="history-list suggestion-list">
                 {data.pairs.map((p) => (

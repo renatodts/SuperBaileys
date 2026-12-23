@@ -42,7 +42,9 @@ const paths = {
   bot: 'M5 8h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2ZM12 8V4m-1 0h2M9 13h.01M15 13h.01M9 17h6',
 };
 
-export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {
+export type IconName = keyof typeof paths;
+
+export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
   return (
     <svg
       aria-hidden="true"
