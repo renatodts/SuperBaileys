@@ -289,6 +289,22 @@ export interface SuggestionFilter {
 export const contactCount = (tr: Translate, n: number) =>
   tr('contacts.contactCount', { count: numberText(tr, n), n });
 
+/** At most this many pairs come from the api: there may be more. */
+const PAIRS_MAX = 100;
+
+/** What waits for a decision, in one line; null when nothing does (113-tags-one-tab). */
+export function reviewText(
+  tr: Translate,
+  s: { names: readonly unknown[]; pairs: readonly unknown[] },
+): string | null {
+  const [n, p] = [s.names.length, s.pairs.length];
+  const names = numberText(tr, n);
+  const pairs = `${numberText(tr, p)}${p >= PAIRS_MAX ? '+' : ''}`;
+  if (n && p) return tr('contacts.suggestedTagsAndPairs', { names, n, pairs, p });
+  if (n) return tr('contacts.suggestedTagCount', { names, n });
+  return p ? tr('contacts.similarPairCount', { pairs, p }) : null;
+}
+
 export const pairReason = (tr: Translate, r: TagPair['reason']) =>
   ({ spelling: tr('contacts.similarSpelling'), words: tr('contacts.wordsInCommon') })[r];
 
@@ -317,7 +333,7 @@ export function sameTagName(a: string, b: string): boolean {
 const foldTag = (s: string) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** `crmErrorText` for the suggestions tab, where what was not found is a suggestion. */
+/** `crmErrorText` for the review of suggestions, where what was not found is a suggestion. */
 export function suggestionErrorText(
   tr: Translate,
   code: string | undefined,

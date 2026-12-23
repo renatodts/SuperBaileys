@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Card, Skeleton, useToast } from '@superbaileys/ui';
+import { useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -16,9 +16,7 @@ import {
   type TagSuggestions,
 } from '../../lib/crm';
 import type { Translate } from '../../lib/i18n';
-import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { EmptyState, ErrorLine, Modal, MoreMenu } from '../ui';
 import { ColorSelect, useTags } from './tags';
@@ -28,26 +26,14 @@ const textOf = (tr: Translate, err: unknown) =>
     ? suggestionErrorText(tr, err.code, err.body)
     : suggestionErrorText(tr, undefined);
 
-/** The "Suggested tags" tab (64-tag-suggestions criteria 8-13): company admins only. */
-export function SuggestedTags({
-  companies,
-  userId,
-  onShowContacts,
-}: {
-  companies: Me['companies'];
-  userId: string;
-  onShowContacts: (filter: SuggestionFilter) => void;
-}) {
+/** What waits for a decision in one company (64-tag-suggestions criterion 8), kept fresh. */
+export function useTagSuggestions(companyId: string) {
   const tr = useT();
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
-  const [data, setData] = useState<TagSuggestions | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const say = useToast('success');
-  const refuse = useToast('error');
-  const [applying, setApplying] = useState<SuggestedTag | null>(null);
-  const [joining, setJoining] = useState<TagPair | null>(null);
-  const [busy, setBusy] = useState(false);
-
+  const [read, setRead] = useState<{
+    of: string;
+    data: TagSuggestions | null;
+    error: string | null;
+  } | null>(null);
   // a slower answer, or one of the company shown before, never replaces a newer one
   const asked = useRef(0);
   const load = useCallback(async () => {
@@ -55,190 +41,199 @@ export function SuggestedTags({
     asked.current += 1;
     const mine = asked.current;
     try {
-      const next = await api<TagSuggestions>(
+      const data = await api<TagSuggestions>(
         `/tag-suggestions?companyId=${encodeURIComponent(companyId)}`,
       );
+      if (mine === asked.current) setRead({ of: companyId, data, error: null });
+    } catch {
       if (mine !== asked.current) return;
-      setData(next);
-      setError(null);
-    } catch (err) {
-      if (mine === asked.current) setError(textOf(tr, err));
+      const error = tr('contacts.couldntLoadTheSuggestions');
+      // a refresh that failed keeps what is on screen
+      setRead((r) => (r?.of === companyId && r.data ? r : { of: companyId, data: null, error }));
     }
   }, [companyId, tr]);
   useEffect(() => {
-    setData(null);
-    refuse(null);
     void load();
-  }, [load, refuse]);
+  }, [load]);
   useRealtime(
     (e) => {
       if (e.kind === 'contact') void load();
     },
     () => void load(),
   );
+  const mine = read?.of === companyId ? read : null;
+  return { data: mine?.data ?? null, error: mine?.error ?? null, reload: load };
+}
+
+/** Suggested names and similar tags, to decide one by one (64-tag-suggestions criteria 8-13). */
+export function ReviewTags({
+  companyId,
+  data,
+  reload,
+  onTagsChanged,
+  onShowContacts,
+  onClose,
+}: {
+  companyId: string;
+  data: TagSuggestions;
+  reload: () => Promise<void>;
+  onTagsChanged: () => Promise<void>;
+  onShowContacts: (filter: SuggestionFilter) => void;
+  onClose: () => void;
+}) {
+  const tr = useT();
+  const say = useToast('success');
+  const refuse = useToast('error');
+  const [applying, setApplying] = useState<SuggestedTag | null>(null);
+  const [joining, setJoining] = useState<TagPair | null>(null);
+  const [busy, setBusy] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLButtonElement>(null);
+
+  // the row decided leaves with the focus: it goes on to the row that took its place
+  const decided = useRef<number | null>(null);
+  const goOn = (id: string) => {
+    decided.current = [...data.names, ...data.pairs].findIndex((x) => x.id === id);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `data` is when a row may have left
+  useEffect(() => {
+    const at = decided.current;
+    decided.current = null;
+    if (at === null || document.activeElement !== document.body) return;
+    const rows = body.current?.querySelectorAll('.suggestion-list > li') ?? [];
+    const next = rows[Math.min(at, rows.length - 1)]?.querySelector('button');
+    (next ?? foot.current)?.focus();
+  }, [data]);
 
   /** An agent uses a tag only when it is on in the agent: the way there comes with the answer. */
-  const done = (text: string) =>
+  function done(text: string) {
     say(tr('contacts.doneForAiAgentsToUse', { done: text }), {
       label: tr('common.aiAgents'),
       href: '/bots/ai',
     });
+    void reload();
+    void onTagsChanged();
+  }
 
-  async function dismiss(path: string) {
+  async function dismiss(id: string, path: string) {
     if (busy) return;
     setBusy(true);
     refuse(null);
     let failed: string | null = null;
     try {
       await api(path, { method: 'POST' });
+      goOn(id);
     } catch (err) {
       failed = textOf(tr, err);
     }
-    await load();
+    await reload();
     if (failed) refuse(failed);
     setBusy(false);
   }
 
   return (
-    <section className="suggested-tags" aria-label={tr('contacts.suggestedTags')}>
-      {companies.length > 1 && (
-        <div className="contact-filters">
-          <select
-            aria-label={tr('common.company')}
-            value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
-          >
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      <ErrorLine error={error} />
-      {!data && !error && (
-        <Skeleton>
-          <Bones n={2}>
-            {() => (
-              <Card title={<Bone w={130} />} description={<Bone w="60%" />}>
-                <ul className="history-list suggestion-list">
-                  <Bones n={2}>
-                    {(i) => (
-                      <li>
-                        <div className="suggestion-name">
-                          <strong>
-                            <Bone w={90 + i * 40} />
-                          </strong>
-                          <Bone w={70} />
-                        </div>
-                        <div className="row-actions">
-                          <Bone kind="button" w={86} />
-                          <Bone kind="button" w={110} />
-                        </div>
-                      </li>
-                    )}
-                  </Bones>
-                </ul>
-              </Card>
-            )}
-          </Bones>
-        </Skeleton>
-      )}
-      {data && (
-        <>
-          <Card
-            title={tr('contacts.newTags')}
-            description={tr('contacts.namesThatAiAgentsSuggestedDuring')}
-          >
+    <Modal
+      label={tr('contacts.reviewTags')}
+      title={tr('contacts.reviewTags')}
+      size="wide"
+      onClose={onClose}
+      footer={
+        <button type="button" ref={foot} onClick={onClose}>
+          {tr('common.close')}
+        </button>
+      }
+    >
+      <div className="suggested-tags" ref={body}>
+        {data.names.length === 0 && data.pairs.length === 0 && (
+          <EmptyState icon="tag" title={tr('contacts.nothingToReview')} />
+        )}
+        {data.names.length > 0 && (
+          <section aria-label={tr('contacts.newTags')}>
+            <h3>{tr('contacts.newTags')}</h3>
+            <p className="muted">{tr('contacts.namesThatAiAgentsSuggestedDuring')}</p>
             {data.full && <p className="notice">{tr('contacts.thereAreTooManyOpenSuggestions')}</p>}
-            {data.names.length === 0 ? (
-              <EmptyState icon="spark" title={tr('contacts.noSuggestedTags')} />
-            ) : (
-              <ul className="history-list suggestion-list">
-                {data.names.map((s) => (
-                  <li key={s.id}>
-                    <div className="suggestion-name">
-                      <strong>{s.name}</strong>
-                      <span className="muted">{contactCount(tr, s.contacts)}</span>
-                    </div>
-                    <div className="row-actions">
-                      <button type="button" className="primary" onClick={() => setApplying(s)}>
-                        {tr('common.apply')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onShowContacts({ id: s.id, name: s.name, companyId })}
-                      >
-                        {tr('contacts.seeContacts')}
-                      </button>
-                      <MoreMenu
-                        name={s.name}
-                        items={[
-                          {
-                            id: 'dismiss',
-                            label: tr('contacts.discard'),
-                            danger: true,
-                            question: tr('contacts.dismissTheSuggestionSNoContact', { s: s.name }),
-                            onSelect: () => dismiss(`/tag-suggestions/${s.id}/dismiss`),
-                          },
-                        ]}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card
-            title={tr('contacts.similarTags')}
-            description={tr('contacts.tagsThatMayMeanTheSame')}
-          >
-            {data.pairs.length === 0 ? (
-              <EmptyState icon="tag" title={tr('contacts.noSimilarTags')} />
-            ) : (
-              <ul className="history-list suggestion-list">
-                {data.pairs.map((p) => (
-                  <li key={p.id}>
-                    <div className="suggestion-name">
-                      <span className="chips">
-                        {p.tags.map((t) => (
-                          <span key={t.id} className={`chip tag-${t.color}`}>
-                            {t.name}
-                          </span>
-                        ))}
-                      </span>
-                      <span className="muted">{pairReason(tr, p.reason)}</span>
-                    </div>
-                    <div className="row-actions">
-                      <button type="button" className="primary" onClick={() => setJoining(p)}>
-                        {tr('contacts.join')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void dismiss(`/tag-merges/${p.id}/dismiss`)}
-                      >
-                        {tr('contacts.keepSeparate')}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </>
-      )}
+            <ul className="suggestion-list">
+              {data.names.map((s) => (
+                <li key={s.id}>
+                  <div className="suggestion-name">
+                    <strong>{s.name}</strong>
+                    <span className="muted">{contactCount(tr, s.contacts)}</span>
+                  </div>
+                  <div className="row-actions">
+                    <button type="button" className="primary" onClick={() => setApplying(s)}>
+                      {tr('common.apply')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onShowContacts({ id: s.id, name: s.name, companyId })}
+                    >
+                      {tr('contacts.seeContacts')}
+                    </button>
+                    <MoreMenu
+                      name={s.name}
+                      items={[
+                        {
+                          id: 'dismiss',
+                          label: tr('contacts.discard'),
+                          danger: true,
+                          question: tr('contacts.dismissTheSuggestionSNoContact', { s: s.name }),
+                          onSelect: () => dismiss(s.id, `/tag-suggestions/${s.id}/dismiss`),
+                        },
+                      ]}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {data.pairs.length > 0 && (
+          <section aria-label={tr('contacts.similarTags')}>
+            <h3>{tr('contacts.similarTags')}</h3>
+            <p className="muted">{tr('contacts.tagsThatMayMeanTheSame')}</p>
+            <ul className="suggestion-list">
+              {data.pairs.map((p) => (
+                <li key={p.id}>
+                  <div className="suggestion-name">
+                    <span className="chips">
+                      {p.tags.map((t) => (
+                        <span key={t.id} className={`chip tag-${t.color}`}>
+                          {t.name}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="muted">{pairReason(tr, p.reason)}</span>
+                  </div>
+                  <div className="row-actions">
+                    <button type="button" className="primary" onClick={() => setJoining(p)}>
+                      {tr('contacts.join')}
+                    </button>
+                    <button
+                      type="button"
+                      // not `disabled`: that would drop the focus
+                      aria-disabled={busy}
+                      onClick={() => void dismiss(p.id, `/tag-merges/${p.id}/dismiss`)}
+                    >
+                      {tr('contacts.keepSeparate')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      {/* inside this dialog, so what they say and where they close to is over it */}
       {applying && (
         <ApplyDialog
           suggestion={applying}
           companyId={companyId}
           onClose={() => setApplying(null)}
-          onStale={load}
+          onStale={reload}
           onDone={(text) => {
+            goOn(applying.id);
             setApplying(null);
             done(text);
-            void load();
           }}
         />
       )}
@@ -246,15 +241,15 @@ export function SuggestedTags({
         <JoinDialog
           pair={joining}
           onClose={() => setJoining(null)}
-          onStale={load}
+          onStale={reload}
           onDone={(text) => {
+            goOn(joining.id);
             setJoining(null);
             done(text);
-            void load();
           }}
         />
       )}
-    </section>
+    </Modal>
   );
 }
 

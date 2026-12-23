@@ -12,6 +12,7 @@ import {
   keyFromLabel,
   pairUseText,
   phoneLabel,
+  reviewText,
   sameTagName,
   statusLabel,
   suggestionErrorText,
@@ -268,6 +269,15 @@ describe('suggested and similar tags (64-tag-suggestions)', () => {
         'Os agentes Ana, Bia passam a usar a etiqueta que fica.',
       ],
     );
+  });
+
+  it('says what waits for a decision (113-tags-one-tab 2)', () => {
+    const text = (names: number, pairs: number) =>
+      reviewText(pt, { names: Array(names).fill(0), pairs: Array(pairs).fill(0) });
+    expect(text(0, 0)).toBeNull();
+    expect(text(1, 0)).toBe('1 etiqueta sugerida');
+    expect(text(0, 100)).toBe('100+ pares de etiquetas parecidas');
+    expect(text(3, 1)).toBe('3 etiquetas sugeridas e 1 par de etiquetas parecidas');
   });
 
   it('names a decided suggestion and falls back to the CRM texts', () => {
