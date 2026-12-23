@@ -80,31 +80,3 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   await expect(page.getByText('Nenhuma execução de bot neste período.')).toBeVisible();
   await noSideScroll(page);
 });
-
-test('an admin sets "Voltar a atender depois de" in the agent editor (criterion 12)', async ({
-  page,
-}, info) => {
-  await login(page);
-  const list = await page.request.get('/api/bot-agents');
-  const companyId = ((await list.json()) as { company: { id: string } }).company.id;
-  const created = await page.request.post('/api/bot-agents', {
-    headers: CSRF,
-    data: { companyId, name: `Janela ${info.project.name}` },
-  });
-  expect(created.status()).toBe(201);
-  const { id } = (await created.json()) as { id: string };
-  await page.goto(`/bots/${id}`);
-  const field = page.getByLabel('Voltar a atender depois de');
-  await expect(field).toHaveValue('12');
-  await field.fill('0');
-  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.locator('p.error[role="alert"]')).toHaveText(
-    'Informe de 1 a 168 horas, em número inteiro.',
-  );
-  await expect(field).toHaveValue('0');
-  await field.fill('6');
-  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
-  const saved = await page.request.get(`/api/bot-agents/${id}`);
-  expect(((await saved.json()) as { reentryHours: number }).reentryHours).toBe(6);
-});

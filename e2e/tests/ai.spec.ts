@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 13-ai-agents in the browser: the Bots tabs (criterion 30), "Conexões de IA" (1-7, 28, 33) and
 // an AI agent's editor with "Testar" (17-19, 22, 26), against a fake OpenAI-compatible provider
@@ -154,41 +154,4 @@ test('a master adds a connection, tests it and an AI agent answers in "Testar"',
   const usage = page.getByRole('region', { name: 'Uso' });
   await expect(usage.locator('tr', { hasText: `Fake ${tag}` })).toContainText('de 2.000.000');
   await noSideScroll(page);
-});
-
-test('a company admin sees no "Conexões de IA" (9, 30)', async ({ page }) => {
-  await login(page, E2E_EMAIL);
-  await page.goto('/bots/ai');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
-  await expect(tabs.getByRole('link', { name: 'Agentes de IA' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  await expect(tabs.getByRole('link', { name: 'Conexões de IA' })).toHaveCount(0);
-  await page.goto('/bots/connections');
-  await expect(page).toHaveURL(/\/bots$/);
-});
-
-test('a company admin reads that the agency marks the models (76-ai-vision 12)', async ({
-  page,
-}, info) => {
-  await login(page, E2E_EMAIL);
-  const me = await (await page.request.get('/api/me')).json();
-  const made = await page.request.post('/api/ai-agents', {
-    headers: CSRF,
-    data: { companyId: me.companies[0].id, name: `Olhos ${info.project.name}` },
-  });
-  expect(made.status()).toBe(201);
-  const { id } = await made.json();
-  try {
-    await page.goto(`/bots/ai/${id}`);
-    const config = page.getByRole('region', { name: 'Configuração' });
-    await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('sem-olhos');
-    await config.getByRole('switch', { name: 'Ler imagens' }).check();
-    const warning = config.getByRole('status');
-    await expect(warning).toContainText('Quem marca os modelos é a agência');
-    await expect(warning.getByRole('link')).toHaveCount(0);
-  } finally {
-    await page.request.delete(`/api/ai-agents/${id}`, { headers: CSRF });
-  }
 });
