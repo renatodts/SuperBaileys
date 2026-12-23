@@ -71,7 +71,7 @@ export const webhooks = {
   latestCalls: 'Latest calls',
   noCalls: 'No calls.',
   whatsappNumber: 'WhatsApp number',
-  chooseANumber: 'Choose a number',
+  chooseANumber: 'Choose a WhatsApp number',
   phoneField: 'Phone field',
   phonesFromOutsideBrazilComeWith: 'Phones from outside Brazil come with + and the country code.',
   nameField: 'Name field',

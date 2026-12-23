@@ -10,7 +10,7 @@ import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 import { openAgency } from './agency-choice';
-import { AddButton, useSettings } from './parts';
+import { useSettings } from './parts';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
 export interface Agency {
@@ -82,29 +82,52 @@ function usageLine(tr: Translate, a: Agency): string {
     .join(' · ');
 }
 
-/**
- * Agency › Details, for the super-admin (05-accounts criteria 4, 5, 9-11; 82-settings-page
- * criteria 19 to 22): the agency picked at the top, and the button that adds one.
- */
-export function AgencyDetails() {
+/** "New agency", beside the picker of agencies in every tab (82-settings-page criterion 19). */
+export function NewAgencyButton() {
   const tr = useT();
-  const { me, agencies, showLink } = useSettings();
-  // said of one agency, so it never shows under another
-  const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
+  const { agencies, showLink } = useSettings();
   const [adding, setAdding] = useState(false);
-  const { list, failed, picked, reload, pick } = agencies;
-
   return (
     <>
-      {severalAgencies(me) && (
-        <AddButton
-          label={tr('admin.newAgency')}
-          onClick={() => {
-            setNotice(null);
-            setAdding(true);
+      <button
+        className="primary"
+        type="button"
+        disabled={agencies.busy}
+        onClick={() => {
+          agencies.setNotice(null);
+          setAdding(true);
+        }}
+      >
+        {tr('admin.newAgency')}
+      </button>
+      {adding && (
+        <NewAgency
+          onClose={() => setAdding(false)}
+          onCreated={async ({ id, name }, url) => {
+            setAdding(false);
+            agencies.setNotice({ id, text: tr('admin.agencyCreated') });
+            if (url) showLink({ url, alt: null, note: `${name}: ${onceNote(tr)}` });
+            await agencies.reload();
+            // with no invitation the person is its master
+            await agencies.pick(id, !url);
           }}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * Agency › Details, for the super-admin (05-accounts criteria 4, 5, 9-11; 82-settings-page
+ * criteria 19 to 22): the agency picked at the top.
+ */
+export function AgencyDetails() {
+  const tr = useT();
+  const { agencies } = useSettings();
+  const { list, failed, picked, reload, notice, setNotice } = agencies;
+
+  return (
+    <>
       {notice && notice.id === picked?.id && (
         <p className="ok" role="status">
           {notice.text}
@@ -128,19 +151,6 @@ export function AgencyDetails() {
         <p className={list ? 'empty' : 'muted'}>
           {list ? tr('admin.noAgenciesYet') : tr('common.loading')}
         </p>
-      )}
-      {adding && (
-        <NewAgency
-          onClose={() => setAdding(false)}
-          onCreated={async ({ id, name }, url) => {
-            setAdding(false);
-            setNotice({ id, text: tr('admin.agencyCreated') });
-            if (url) showLink({ url, alt: null, note: `${name}: ${onceNote(tr)}` });
-            await reload();
-            // with no invitation the person is its master
-            await pick(id, !url);
-          }}
-        />
       )}
     </>
   );
@@ -395,7 +405,7 @@ function EditAgency({
           {!blocked ? (
             several && (
               <ConfirmButton
-                className="danger-quiet"
+                className="danger"
                 label={tr('admin.block')}
                 question={tr('admin.blockAThePeopleInThe', { a: a.name })}
                 onConfirm={() => setStatus('block')}

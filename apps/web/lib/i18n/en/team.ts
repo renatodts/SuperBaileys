@@ -21,7 +21,7 @@ export const team = {
   removeLogo: 'Remove logo',
   removeTheLogoTheAppName: 'Remove the logo? The app name will be shown on its own.',
   archiveCTheAttendantsLoseAccess:
-    'Archive {c}? The attendants lose access to it and its numbers are paused.',
+    'Archive {c}? The attendants lose access to it and its WhatsApp numbers are paused.',
   changeToAttendantInCYou: "Change to attendant in {c}? You stop managing this company's team.",
   leaveCYouLoseAccessTo:
     'Leave {c}? You lose access to this company, and the conversations you handle there go back to the queue.',

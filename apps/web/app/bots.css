@@ -51,18 +51,18 @@
 .bot-editor .bot-box {
   margin-block: 0 14px;
 }
-.page.bots .bot-box,
-.bot-editor .bot-box {
-  padding-top: 20px;
-}
-.page.bots .bot-box > h2,
-.bot-editor .bot-box > h2,
+/* a box has its own room at the top: no title or row adds to it */
+.page .bot-box > :first-child,
 .bot-editor .ui-card h2,
-.bot-editor .tester h2 {
+.page .tester h2 {
   margin-top: 0;
 }
-.page.bots .ai-row {
-  padding-top: 0;
+.page .bot-box > :last-child {
+  margin-bottom: 0;
+}
+.page .bot-box > p + form,
+.page .bot-box > .row-actions {
+  margin-top: 16px;
 }
 .bot-editor .sales-head {
   margin-bottom: 16px;
@@ -101,7 +101,7 @@
   border: 1px solid var(--rim);
   box-shadow: var(--shine);
   border-radius: 18px;
-  padding: 4px 22px 22px;
+  padding: 20px 22px 22px;
   margin-block: 18px;
 }
 .bot-grid {
@@ -227,7 +227,7 @@ button.link {
   border: 1px solid var(--rim);
   box-shadow: var(--shine);
   border-radius: 18px;
-  padding: 4px 18px 18px;
+  padding: 16px 18px 18px;
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 40px);
@@ -383,7 +383,6 @@ button.link {
   justify-content: space-between;
   align-items: center;
   gap: 10px 18px;
-  padding-top: 16px;
 }
 .ai-row strong {
   font-size: 1.05em;
