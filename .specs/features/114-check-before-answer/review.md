@@ -32,3 +32,18 @@ switch says that the AI corrects, and the first answer has its label on a line o
 
 Third round, by another fresh reviewer (12 screenshots): passed on the three questions. After it, the Trace tab of a flow's test (AD-135) landed on main and shows the check inside the AI's entry, with secrets hidden as in
 the rest of the trace; a fresh reviewer looked at it too.
+
+## Measurement with a real model (dev, 2026-12-23)
+
+`apps/worker/test/reply-check.eval.ts` in the dev worker, model `chatgpt/gpt-6.1-sol`, one run: 20 right and 10 wrong risky answers of a made-up store, written by the feature's author.
+
+| What                                     | Target     | Result   |
+| ---------------------------------------- | ---------- | -------- |
+| Right answers flagged                    | at most 2  | 0 of 20  |
+| Wrong answers caught and changed         | at least 8 | 10 of 10 |
+| Median added time, answer left as it was | none       | 1.6 s    |
+| Median added time, answer corrected      | none       | 4.8 s    |
+| Longest                                  | 40 s       | 6.5 s    |
+| Median tokens of the check               | none       | 3,400    |
+
+The prompt stays as it is. The wrong answers were clear ones (a price, a date, a thing not done), so real conversations with long instructions may do worse. In one correction the agent took a flow route with no text, as it may in any turn: the route's next step speaks to the customer.
