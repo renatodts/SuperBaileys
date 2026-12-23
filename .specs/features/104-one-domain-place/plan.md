@@ -7,7 +7,8 @@ A domain is changed in one place, and no two agencies or companies can have or r
 master counts as unsaved. Accepted: see Out.
 **Side effects check:** the rows below; api, database and browser tests.
 **Docs check:** self-hosting guide, 82-settings-page (19, 21), STATE, decisions index; the user guide needed no change.
-**Review:** pending
+**Review:** fresh reviewer, 2 medium and 3 low, all fixed or stated in Out. Visual gate on 12 real screenshots: clear, easy and organized,
+all pass; its notes on the question and on the place of the error are taken.
 
 ## Request
 
@@ -58,6 +59,8 @@ unique (indexes and the trigger of AD-100): two agencies can register the same h
 
 - While the version before runs against the new trigger, or after a rollback, a repeated registration answers 500 there; nothing is written.
 - With registration switched off, one left from before still holds its host until its 7 days end.
+- Whoever registers the same host again and again keeps it from others. A company's registration is cancelled by its admin or a master of
+  its agency, not by a super-admin who is neither.
 - A blocked agency may register a domain, but gets no certificate until it is unblocked, as before.
 
 - `PATCH /admin/agencies/:id` still takes `domain`: the web of the version before sends it during a deploy. Remove it after the next version.

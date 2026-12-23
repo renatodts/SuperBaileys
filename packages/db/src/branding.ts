@@ -554,13 +554,14 @@ export async function setAgencyDomain(
     throw new InboxError(422, 'domain_in_use');
   }
   if ((a.domain ?? null) === domain) return;
-  if (!(await writePanelHost(tx, { agencyId: id, companyId: null }, { domain })))
-    throw new InboxError(409, 'domain_taken');
-  // The operator vouches for this host, so a pending claim of the same one is settled.
+  // The operator vouches for this host, so a pending claim of the same one is settled; first, because
+  // only a proven one may pass over somebody else's.
   await tx
     .update(agencies)
     .set({ domainSetup: sql`${agencies.domainSetup} - 'claim'` })
     .where(sql`${agencies.id} = ${id} and ${agencies.domainSetup}->'claim'->>'domain' = ${domain}`);
+  if (!(await writePanelHost(tx, { agencyId: id, companyId: null }, { domain })))
+    throw new InboxError(409, 'domain_taken');
   await audit(tx, actor, {
     agencyId: id,
     action: 'agency.domain_set',

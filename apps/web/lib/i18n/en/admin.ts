@@ -58,7 +58,9 @@ export const admin = {
   customDomain: 'Custom domain',
   noDomain: 'No domain',
   manageDomain: 'Manage domain',
-  unsavedIsLost: "The changes you made here and didn't save will be lost.",
+  unsavedIsLost:
+    "You are going to this agency's domain. What you changed here and didn't save will be lost.",
+  leaveWithoutSavingAsk: 'Leave without saving?',
   leaveWithoutSaving: 'Leave without saving',
   mastersEmail: "Master's email",
   generateMasterLink: 'Generate master link',

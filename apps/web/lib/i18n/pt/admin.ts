@@ -62,7 +62,9 @@ export const admin: Record<keyof typeof en, string> = {
   customDomain: 'Domínio próprio',
   noDomain: 'Nenhum domínio',
   manageDomain: 'Gerenciar domínio',
-  unsavedIsLost: 'As alterações que você fez aqui e não salvou serão perdidas.',
+  unsavedIsLost:
+    'Você vai para o domínio desta agência. O que mudou aqui e não foi salvo será perdido.',
+  leaveWithoutSavingAsk: 'Sair sem salvar?',
   leaveWithoutSaving: 'Sair sem salvar',
   mastersEmail: 'E-mail do master',
   generateMasterLink: 'Gerar link de master',

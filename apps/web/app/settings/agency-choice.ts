@@ -5,6 +5,7 @@ import { api } from '../../lib/client';
 import { agenciesShown } from '../../lib/mode';
 import { agencyOf } from '../../lib/settings';
 import type { Me } from '../../lib/types';
+import { useBrand } from '../brand';
 import type { Agency } from './agency';
 import type { AgencyChoice } from './parts';
 
@@ -38,9 +39,11 @@ export function useAgencyChoice(
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<AgencyChoice['notice']>(null);
-  // a link to an agency of theirs opens the active one: the top bar may have changed it since
+  // a link to an agency of theirs opens the active one: the top bar may have changed it since. On a
+  // custom domain the active one never changes, so there the link says what was on screen
+  const { pinned } = useBrand();
   const [chosen, setChosen] = useState(() =>
-    me.agencies.some((a) => a.id === wanted) ? null : wanted,
+    !pinned && me.agencies.some((a) => a.id === wanted) ? null : wanted,
   );
   const reload = useCallback(async () => {
     const r = await api<Agency[]>('/admin/agencies').catch(() => null);

@@ -350,8 +350,9 @@ export async function setDomainByHand(
   // neither the host in use becomes a domain, nor is the domain in use taken from under the person
   const here = hostOf(requestHost);
   if (domain === here || p.domain === here) throw new InboxError(422, 'domain_in_use');
-  if (!(await writePanelHost(tx, p, { domain }))) throw new InboxError(409, 'domain_taken');
+  // its own registration goes first: only one that was proven may pass over somebody else's
   await store(tx, p, {});
+  if (!(await writePanelHost(tx, p, { domain }))) throw new InboxError(409, 'domain_taken');
   await audit(tx, m, {
     ...panelTarget(p, { from: p.domain, to: domain }),
     action: companyId ? 'company.domain_set' : 'agency.domain_set',
