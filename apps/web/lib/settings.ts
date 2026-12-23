@@ -20,6 +20,9 @@ export interface SettingsSection {
 
 type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam'>;
 
+/** The one tab of an agency that the super-admin does not work in. */
+export const AGENCY_DETAILS = 'details';
+
 /** The categories of a person, in order: the one list for the menu and for the page's guard. */
 export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection[] {
   const list: SettingsSection[] = [
@@ -67,15 +70,20 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         ],
       },
     );
-  if (me.isMaster)
+  if (me.isMaster || me.isSuperAdmin)
     list.push({
       id: 'agency',
       label: tr('common.agency'),
       icon: 'company',
       tabs: [
-        { id: 'companies', label: tr('settings.companies') },
-        { id: 'masters', label: tr('settings.masters') },
-        { id: 'audit', label: tr('common.audit') },
+        ...(me.isSuperAdmin ? [{ id: AGENCY_DETAILS, label: tr('settings.details') }] : []),
+        ...(me.isMaster
+          ? [
+              { id: 'companies', label: tr('settings.companies') },
+              { id: 'masters', label: tr('settings.masters') },
+              { id: 'audit', label: tr('common.audit') },
+            ]
+          : []),
       ],
     });
   if (me.isSuperAdmin)
@@ -84,7 +92,6 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       label: tr('settings.platform'),
       icon: 'admin',
       tabs: [
-        { id: 'agencies', label: tr('settings.agencies') },
         { id: 'accounts', label: tr('settings.accounts') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
@@ -98,7 +105,17 @@ export const hasSettings = (me: SettingsMe) => me.canManageTeam || me.isSuperAdm
 
 /** Where `/settings` opens (criterion 3). */
 export const settingsHome = (me: SettingsMe) =>
-  `/settings/${me.canManageTeam ? 'people' : me.isSuperAdmin ? 'platform' : 'profile'}`;
+  `/settings/${me.canManageTeam ? 'people' : me.isSuperAdmin ? 'agency' : 'profile'}`;
+
+/** The agency to show: the chosen one while it exists, else the active one, else the first. */
+export const agencyOf = (
+  active: string | null,
+  list: readonly { id: string }[] | null,
+  chosen: string | null,
+): string | null =>
+  chosen && (!list || list.some((a) => a.id === chosen))
+    ? chosen
+    : (active ?? list?.[0]?.id ?? null);
 
 const SECTION_IDS: readonly string[] = [
   'profile',
