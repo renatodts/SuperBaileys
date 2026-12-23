@@ -89,11 +89,12 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
 
   if (!view)
     return error ? <ErrorLine error={error} /> : <p className="muted">{tr('common.loading')}</p>;
-  const { live, claim, enabled } = view;
+  const { live, claim, byHand = false } = view;
+  const canEdit = view.enabled || byHand;
   const register = live ? tr('domains.changeDomain') : tr('domains.registerDomain');
   return (
     <>
-      {enabled && !claim && (
+      {canEdit && !claim && (
         <TabAction>
           <button type="button" className="primary" onClick={() => setAdding(true)}>
             {register}
@@ -103,7 +104,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
       {!adding && <ErrorLine error={error} />}
       {!live && !claim && (
         <p className="empty">
-          {enabled
+          {canEdit
             ? tr('domains.noDomainRegistered')
             : company
               ? tr('domains.companyDomainsUnavailable')
@@ -145,7 +146,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           actions={<StatusBadge status={live.status} />}
         >
           <Problems problems={live.problems} />
-          {enabled ? (
+          {canEdit ? (
             <div className="row-actions">
               {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
               <ConfirmButton
@@ -165,6 +166,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
       {adding && (
         <AddDomain
           current={live?.domain ?? null}
+          byHand={byHand}
           busy={busy}
           error={error}
           onClose={() => {
@@ -285,12 +287,14 @@ function Copyable({ label, of, value }: { label: string; of: string; value: stri
 
 function AddDomain({
   current,
+  byHand,
   busy,
   error,
   onClose,
   onSave,
 }: {
   current: string | null;
+  byHand: boolean;
   busy: boolean;
   error: string | null;
   onClose: () => void;
@@ -307,7 +311,7 @@ function AddDomain({
       footer={
         <>
           <button className="primary" type="submit" form="add-domain" disabled={busy}>
-            {busy ? tr('common.saving') : tr('domains.continue')}
+            {busy ? tr('common.saving') : byHand ? tr('common.save') : tr('domains.continue')}
           </button>
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
@@ -337,12 +341,20 @@ function AddDomain({
             maxLength={253}
             required
           />
-          <span className="muted">{tr('domains.useASubdomainLikePanelYourcompany')}</span>
+          <span className="muted">
+            {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourcompany')}
+          </span>
         </label>
         {looksLikeRoot(domain) && (
           <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>
         )}
-        {current && <p>{tr('domains.currentKeepsWorkingUntilTheNew', { current })}</p>}
+        {current && (
+          <p>
+            {byHand
+              ? tr('domains.byHandReplaces', { current })
+              : tr('domains.currentKeepsWorkingUntilTheNew', { current })}
+          </p>
+        )}
         <ErrorLine error={error} />
       </form>
     </Modal>

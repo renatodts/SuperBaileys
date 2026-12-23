@@ -283,7 +283,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     const only = { agencyId: id.a, companyId: id.x };
     const at = (u: string) => loadAccess(app.db, u, id.b, only);
     expect(await at(who.mara)).toEqual({
-      agencies: [{ id: id.a, name: 'sol' }],
+      agencies: [{ id: id.a, name: 'sol', isMaster: false }],
       activeAgencyId: id.a,
       isMaster: false,
       companies: [{ id: id.x, name: 'Xis', role: 'admin' }],
@@ -303,6 +303,16 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(await tlsAllowed(app.db, D)).toBe(false);
     await status(id.x, 'active');
     expect(await tlsAllowed(app.db, D)).toBe(true);
+  });
+  it('says of which agencies the person is a master', async () => {
+    const works = { agencyId: id.a, companyId: id.x, userId: who.bob, role: 'admin' as const };
+    await owner.db.insert(companyMembers).values(works);
+    const { agencies: list } = await loadAccess(app.db, who.bob, id.a);
+    await owner.db.delete(companyMembers).where(eq(companyMembers.userId, who.bob));
+    expect(list).toEqual([
+      { id: id.b, name: 'lua', isMaster: true },
+      { id: id.a, name: 'sol', isMaster: false },
+    ]);
   });
   it('the previous version pins such a host to the agency', async () => {
     const rows = (await app.db.execute(

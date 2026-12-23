@@ -143,7 +143,7 @@ Data: none - screens only. States: none - nothing moves through states.
 15. Brand SHALL show name, colour and logo beside a live preview of the sign-in card, one Save, and, when the company set something of its own, a quiet
     "Use the agency's brand", which asks and clears the logo, then name and colour; if one fails, the page shows what is saved and the error. A logo is saved when chosen and has its own
     "Remove logo" (asks), as today. The preview shows the logo a visitor would see, the agency's included. The picker has
-    "Agency default" for masters only; there the quiet button is "Back to default" and keeps the logo. Domain, in its own tab, has the address as the title with its state, one line of what to do, the records, then the actions; copy buttons, problems, alternatives, register, change and remove stay.
+    two groups, Companies and, for masters only, Agencies (Renato 2026-12-23: he did not find the agency under "Agency default"), each agency by its name; picking another agency makes it the active one. There the quiet button is "Back to default" and keeps the logo. Domain, in its own tab, has the address as the title with its state, one line of what to do, the records, then the actions; copy buttons, problems, alternatives, register, change and remove stay.
 16. Platform: Agencies lists name with usage (companies, numbers, people, each with its limit when there is one) and Active or Blocked; "New agency" adds one; the chevron opens today's
     panel, which gains the identifier. Accounts is today's search by e-mail. AI lists default
     tools, web search, global skills and global MCP servers with their state; the chevron opens that one alone, with a way back. The version stays at the end.
