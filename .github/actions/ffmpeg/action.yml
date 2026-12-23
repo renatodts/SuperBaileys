@@ -1,0 +1,17 @@
+# FFmpeg for voice notes and audio conversion (AD-021), for the jobs that run the code that calls it.
+name: FFmpeg
+description: Installs FFmpeg unless the machine has it
+runs:
+  using: composite
+  steps:
+    # Ubuntu's mirror sometimes sends a few KB a second and held a job for 10 minutes. A download that takes
+    # more than 90 seconds starts again and keeps the packages it has. Only the download is cut, never dpkg.
+    - shell: bash
+      run: |
+        command -v ffmpeg && exit 0
+        for try in 1 2 3; do
+          sudo timeout 60 apt-get update -q &&
+            sudo timeout 90 apt-get install -yq --download-only --no-install-recommends ffmpeg && break
+          echo "::warning::the download of FFmpeg was too slow or failed (try $try of 3)"
+        done
+        sudo timeout 300 apt-get install -yq --no-install-recommends ffmpeg
