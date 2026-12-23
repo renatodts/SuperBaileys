@@ -132,6 +132,6 @@ describe('the check on the store page', () => {
     );
     const failed = checkLine(pt, status({ at, code: 'unauthorized', nextAt: at }));
     expect(failed.alert).toBe(true);
-    expect(failed.text).toMatch(/Confira a chave de leitura.*Próxima tentativa em/);
+    expect(failed.text).toMatch(/Confira a chave de API da loja.*Próxima tentativa em/);
   });
 });
