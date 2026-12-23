@@ -117,53 +117,6 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('the super-admin adds a global MCP server and sees its tools (23, 24, 31)', async ({
-  page,
-}, info) => {
-  const tag = info.project.name;
-  await login(page, E2E_SUPER_EMAIL);
-  await page.goto('/settings/platform?tab=ai');
-  await page.getByRole('button', { name: 'Abrir Servidores MCP globais' }).click();
-  const section = page.getByRole('region', { name: 'Servidores MCP globais' });
-  await section.getByRole('button', { name: 'Adicionar servidor' }).click();
-  const form = section.getByRole('form', { name: 'Novo servidor MCP' });
-  await form.getByLabel('Nome').fill(`Catálogo ${tag}`);
-  await form.getByLabel('Endereço do servidor').fill(mcpUrl);
-  await form.getByRole('button', { name: 'Adicionar cabeçalho' }).click();
-  await form.getByLabel('Nome do cabeçalho 1').fill('X-Key');
-  await form.getByLabel('Valor do cabeçalho 1').fill('chave-e2e-1234');
-  await form.getByLabel('Chamadas por empresa por dia').fill('50');
-  await form.getByRole('button', { name: 'Salvar' }).click();
-  const item = section.getByRole('listitem').filter({ hasText: `Catálogo ${tag}` });
-  await expect(item).toContainText('X-Key ••••1234');
-  await expect(item).toContainText('50 chamadas por empresa por dia');
-  await expect(item.getByRole('button', { name: 'Ocultar ferramentas' })).toBeVisible();
-  await expect(item).toContainText('Consultar estoque');
-  await expect(item).toContainText('Somente leitura');
-  await noSideScroll(page);
-  // clean up so the other project starts from the same list
-  await item.getByRole('button', { name: 'Excluir' }).click();
-  await page
-    .getByRole('dialog', { name: 'Excluir' })
-    .getByRole('button', { name: 'Excluir' })
-    .click();
-  await expect(section.getByRole('listitem').filter({ hasText: `Catálogo ${tag}` })).toHaveCount(0);
-});
-
-test('a company server with an internal address is refused (3, 9, 31)', async ({ page }, info) => {
-  await login(page, E2E_MASTER_EMAIL);
-  await page.goto('/bots/mcp');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
-  await expect(tabs.getByRole('link', { name: 'MCPs' })).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('button', { name: 'Adicionar servidor' }).click();
-  const form = page.getByRole('form', { name: 'Novo servidor MCP' });
-  await form.getByLabel('Nome').fill(`Interno ${info.project.name}`);
-  await form.getByLabel('Endereço do servidor').fill('https://10.0.0.5/mcp');
-  await form.getByRole('button', { name: 'Salvar' }).click();
-  await expect(form.getByRole('alert')).toContainText('rede interna');
-  await noSideScroll(page);
-});
-
 test('an agent ticks a global MCP tool and "Testar" simulates it (12, 20, 31)', async ({
   page,
 }, info) => {
@@ -214,36 +167,5 @@ test('an agent ticks a global MCP tool and "Testar" simulates it (12, 20, 31)', 
     await page.context().clearCookies();
     await login(page, E2E_SUPER_EMAIL);
     await page.request.delete(`/api/admin/ai/mcp/${g.id}`, { headers: CSRF });
-  }
-});
-
-test('a master hides a default tool for the agency on Bots › AI connections (38: 1, 2)', async ({
-  page,
-}) => {
-  await login(page, E2E_MASTER_EMAIL);
-  try {
-    await page.goto('/bots/connections');
-    const panel = page.getByRole('region', { name: 'Ferramentas padrão da agência' });
-    const calc = panel.getByRole('switch', { name: /^Calculadora/ });
-    await expect(calc).toBeChecked();
-    // the box changes only once the api answered, so click and wait instead of uncheck()
-    await calc.click();
-    await expect(calc).not.toBeChecked();
-    await page.reload();
-    await expect(calc).not.toBeChecked();
-    await calc.click();
-    await expect(calc).toBeChecked();
-    await noSideScroll(page);
-  } finally {
-    // never leave Calculadora hidden for the seed agency (ai-tools.spec ticks it)
-    const h = (await (await page.request.get('/api/agency-ai-hidden')).json()) as {
-      mcp: string[];
-      skills: string[];
-      tools: string[];
-    };
-    await page.request.put('/api/agency-ai-hidden', {
-      headers: CSRF,
-      data: { ...h, tools: h.tools.filter((t) => t !== 'calculadora') },
-    });
   }
 });

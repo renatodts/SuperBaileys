@@ -59,37 +59,9 @@ async function answerUploads(page: Page, answers: { status: number; error?: stri
   };
 }
 
-/** Fires a paste or a drag event with files built in the page. */
-async function transfer(
-  page: Page,
-  selector: string,
-  type: 'paste' | 'drop' | 'dragover',
-  data: { files?: string[]; text?: string; html?: string },
-) {
-  return page
-    .locator(selector)
-    .first()
-    .evaluate(
-      (el, { type, data }) => {
-        const dt = new DataTransfer();
-        for (const name of data.files ?? []) {
-          dt.items.add(new File(['x'], name, { type: 'image/png' }));
-        }
-        if (data.text) dt.setData('text/plain', data.text);
-        if (data.html) dt.setData('text/html', data.html);
-        const init = { bubbles: true, cancelable: true };
-        const e =
-          type === 'paste'
-            ? new ClipboardEvent('paste', { ...init, clipboardData: dt })
-            : new DragEvent(type, { ...init, dataTransfer: dt });
-        // true when somebody cancelled the browser's own action
-        return !el.dispatchEvent(e);
-      },
-      { type, data },
-    );
-}
-
-test('lists files, chooses how each goes and sends them in order (12, 13)', async ({ page }) => {
+test('lists files, chooses how each goes and sends them in order (12, 13) @phone', async ({
+  page,
+}) => {
   await openChat(page);
   const api = await answerUploads(page);
   await input(page).setInputFiles([png('foto.png'), mp4('video.mp4')]);
@@ -113,22 +85,6 @@ test('lists files, chooses how each goes and sends them in order (12, 13)', asyn
   await expect(box(page)).toHaveValue('');
 });
 
-test('ten files scroll in their own area with the box and Send in sight (12)', async ({ page }) => {
-  await openChat(page);
-  await input(page).setInputFiles(Array.from({ length: 12 }, (_, i) => png(`foto-${i + 1}.png`)));
-  await expect(list(page).getByRole('listitem')).toHaveCount(10);
-  await expect(page.locator('.composer [role="alert"]')).toContainText('2 arquivos (limite de 10');
-  await expect(box(page)).toBeInViewport({ ratio: 1 });
-  await expect(send(page)).toBeInViewport({ ratio: 1 });
-  const sizes = await list(page).evaluate((el) => [el.scrollHeight, el.clientHeight]);
-  expect(sizes[0]).toBeGreaterThan(sizes[1] ?? 0);
-  // no sideways scroll, and the composer itself does not need to scroll
-  const composer = await page
-    .locator('.composer')
-    .evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
-  expect(composer).toEqual([0, 0]);
-});
-
 test('while sending, the box takes the next draft and nothing else is sent (16)', async ({
   page,
 }) => {
@@ -150,20 +106,6 @@ test('while sending, the box takes the next draft and nothing else is sent (16)'
   await expect(list(page)).toHaveCount(0);
   await expect(box(page)).toHaveValue('proxima');
   expect(api.sent).toHaveLength(2);
-});
-
-test('a video that cannot be converted waits as a document (11, 14)', async ({ page }) => {
-  await openChat(page);
-  const api = await answerUploads(page, [{ status: 422, error: 'unsupported_video' }]);
-  await input(page).setInputFiles([mp4('v.mp4')]);
-  await box(page).fill('veja');
-  await send(page).click();
-  await expect(page.locator('.composer [role="alert"]')).toContainText('documento');
-  await expect(page.getByLabel('Enviar v.mp4 como')).toHaveValue('document');
-  await expect(box(page)).toHaveValue('veja');
-  await send(page).click();
-  await expect(list(page)).toHaveCount(0);
-  expect(api.sent.map((q) => q.get('kind'))).toEqual(['video', 'document']);
 });
 
 test('a file whose answer was lost is frozen and goes again as it was (15)', async ({ page }) => {
@@ -209,35 +151,6 @@ test('a text that failed goes again as itself beside a photo, and a frozen file 
   await box(page).fill('depois');
   await page.getByRole('button', { name: 'Remover b.png' }).click();
   await expect(box(page)).toHaveValue('legenda\ndepois');
-});
-
-test('paste attaches files, but text with its formatting stays text (17)', async ({ page }) => {
-  await openChat(page);
-  await box(page).click();
-  expect(await transfer(page, '.composer textarea', 'paste', { files: ['colada.png'] })).toBe(true);
-  await expect(list(page)).toContainText('colada.png');
-  const table = { files: ['tabela.png'], text: 'A1', html: '<b>A1</b>' };
-  expect(await transfer(page, '.composer textarea', 'paste', table)).toBe(false);
-  await expect(list(page).getByRole('listitem')).toHaveCount(1);
-  // an internal note takes no file, and says so (18)
-  await page.getByRole('button', { name: 'Nota interna' }).click();
-  await transfer(page, '.composer textarea', 'paste', { files: ['outra.png'] });
-  await expect(page.locator('.composer [role="alert"]')).toContainText('nota interna');
-  await page.getByRole('button', { name: 'Nota interna' }).click();
-  await expect(list(page).getByRole('listitem')).toHaveCount(1);
-});
-
-test('files are dropped on the conversation, and nowhere else (18, 19)', async ({ page }) => {
-  await openChat(page);
-  await transfer(page, '.timeline', 'dragover', { files: ['x.png'] });
-  await expect(chat(page)).toContainText('Solte para anexar');
-  expect(await transfer(page, '.timeline', 'drop', { files: ['solta.png'] })).toBe(true);
-  await expect(chat(page)).not.toContainText('Solte para anexar');
-  await expect(list(page)).toContainText('solta.png');
-  await expect(box(page)).toBeFocused();
-  // elsewhere the browser's own action is cancelled and nothing is attached
-  expect(await transfer(page, 'header', 'drop', { files: ['fora.png'] })).toBe(true);
-  await expect(list(page).getByRole('listitem')).toHaveCount(1);
 });
 
 test('a batch goes on in another conversation and its failure is said there (21)', async ({

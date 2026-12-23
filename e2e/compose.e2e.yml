@@ -1,6 +1,6 @@
 # Browser end-to-end tests only (10-chat-voice-deals door 1). Its own project, no fixed host
 # ports and no named volumes: `pnpm e2e` removes it with `down -v` when the run ends.
-name: superbaileys-e2e
+name: superbaileys-e2e # run.mjs adds the Playwright project
 services:
   postgres:
     image: postgres:17-alpine
