@@ -5,7 +5,7 @@ export const storeMessages = {
   number: 'WhatsApp number for new conversations',
   numberHint:
     'Whoever already has a conversation gets it by the number of that conversation. If the number is disconnected, nothing is sent and the store is told.',
-  noNumber: 'None: only who already has a conversation receives',
+  noNumber: 'Only who already has a conversation',
   numberGone: 'A number that is no longer here',
   testNumbers: 'WhatsApp test numbers',
   testNumbersHint:

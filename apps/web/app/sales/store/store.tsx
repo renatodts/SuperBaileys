@@ -12,8 +12,9 @@ import {
   type StoreSecret,
   type StoreTest,
   type StoreView,
-  secretHint,
   secretLabels,
+  secretState,
+  secretUses,
   storeErrorText,
 } from '../../../lib/store';
 import type { StoreContacts } from '../../../lib/store-contacts';
@@ -186,12 +187,19 @@ function StoreParts({
         <Modal
           label={title}
           title={title}
-          size={opened === 'events' ? 'wide' : 'normal'}
+          size="wide"
           onClose={() => (dirty ? setAsking(true) : close())}
         >
           <div className="store-part">
             {opened === 'connection' && <Connection companyId={companyId} {...of} />}
-            {opened === 'sales' && <SalesCard companyId={companyId} queue={queue} {...of} />}
+            {opened === 'sales' && (
+              <SalesCard
+                companyId={companyId}
+                queue={queue}
+                onConnection={() => onOpen('connection')}
+                {...of}
+              />
+            )}
             {opened === 'messages' && (
               <MessagesCard companyId={companyId} numbers={numbers} test={test} {...of} />
             )}
@@ -240,11 +248,13 @@ function ConnectionForm({
   store,
   onSaved,
   onDirty,
+  onCancel,
 }: {
   companyId: string;
   store: StoreView | null;
   onSaved: (s: StoreView) => void;
   onDirty?: (dirty: boolean) => void;
+  onCancel?: () => void;
 }) {
   const tr = useT();
   // null until typed: the page then shows, and never sends, the address there is now
@@ -304,12 +314,13 @@ function ConnectionForm({
             type="password"
             autoComplete="new-password"
             aria-describedby={`store-${key}-help`}
+            placeholder={secretState(tr, key, store, address)}
             value={secrets[key]}
             maxLength={600}
             required={key === 'readKey' && !store}
             onChange={(e) => setSecrets((s) => ({ ...s, [key]: e.target.value }))}
           />
-          <Hint id={`store-${key}-help`}>{secretHint(tr, key, store, address)}</Hint>
+          <Hint id={`store-${key}-help`}>{tr(secretUses[key])}</Hint>
         </label>
       ))}
       <ErrorLine error={saveError} />
@@ -317,6 +328,11 @@ function ConnectionForm({
         <button type="submit" className="primary" disabled={busy || !dirty}>
           {busy ? tr('common.saving') : tr('common.save')}
         </button>
+        {onCancel && (
+          <button type="button" disabled={busy} onClick={onCancel}>
+            {tr('common.cancel')}
+          </button>
+        )}
       </div>
     </form>
   );
@@ -337,16 +353,13 @@ function Connection({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
   const setStateError = useToast('error');
   const [tested, setTested] = useState<StoreTest | null>(null);
-  const changed = useCallback(
-    (d: boolean) => {
-      setDirty(d);
-      onDirty(d);
-    },
-    [onDirty],
-  );
+  const stopEditing = () => {
+    setEditing(false);
+    onDirty(false);
+  };
 
   async function test() {
     setBusy('test');
@@ -383,6 +396,24 @@ function Connection({
     }
   }
 
+  if (editing) {
+    return (
+      <ConnectionForm
+        companyId={companyId}
+        store={store}
+        onDirty={onDirty}
+        onCancel={stopEditing}
+        onSaved={(s) => {
+          stopEditing();
+          onStore(s);
+          setTested(null);
+          setStateError(null);
+          // a new address or key may stop or free what waits to be sent
+          void reload();
+        }}
+      />
+    );
+  }
   return (
     <>
       <p
@@ -393,33 +424,38 @@ function Connection({
             : 'store-check'
         }
       >
-        {dirty ? tr('store.saveBeforeTesting') : checkText(tr, store.check, tested)}
+        {checkText(tr, store.check, tested)}
       </p>
       <Switch
         label={tr('store.storeOn')}
-        description={tr('store.storeOnHint')}
+        description={tr(store.sales.paused ? 'store.storeOnPausedHint' : 'store.storeOnHint')}
         checked={store.active}
         busy={busy === 'active'}
-        disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
+        disabled={busy !== null && busy !== 'active'}
         onChange={(active) => void turn(active)}
       />
+      <dl className="store-data">
+        <div>
+          <dt>{tr('store.address')}</dt>
+          <dd>{store.baseUrl}</dd>
+        </div>
+        {STORE_SECRETS.map((key) => (
+          <div key={key}>
+            <dt>{secretLabels(tr)[key]}</dt>
+            <dd className={store.secrets[key] ? undefined : 'sale-alert'}>
+              {tr(store.secrets[key] ? 'store.isFilled' : 'store.isMissing')}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <div className="row-actions">
-        <button type="button" disabled={busy !== null || dirty} onClick={() => void test()}>
+        <button type="button" disabled={busy !== null} onClick={() => void test()}>
           {busy === 'test' ? tr('store.testing') : tr('store.test')}
         </button>
+        <button type="button" disabled={busy !== null} onClick={() => setEditing(true)}>
+          {tr('store.editData')}
+        </button>
       </div>
-      <ConnectionForm
-        companyId={companyId}
-        store={store}
-        onDirty={changed}
-        onSaved={(s) => {
-          onStore(s);
-          setTested(null);
-          setStateError(null);
-          // a new address or key may stop or free what waits to be sent
-          void reload();
-        }}
-      />
     </>
   );
 }

@@ -32,47 +32,45 @@ export function MessagesCard({
   // null until changed: the page then shows what is saved now
   const [number, setNumber] = useState<string | null>(null);
   const [list, setList] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'tell' | null>(null);
+  const [tell, setTell] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const refuse = useToast('error');
   const say = useToast('success');
   const shownNumber = number ?? rules.defaultNumberId ?? '';
   const shownList = list ?? rules.testNumbers.join('\n');
+  const shownTell = tell ?? rules.tellMessages;
   const dirty =
-    shownNumber !== (rules.defaultNumberId ?? '') || shownList !== rules.testNumbers.join('\n');
+    shownTell !== rules.tellMessages ||
+    shownNumber !== (rules.defaultNumberId ?? '') ||
+    shownList !== rules.testNumbers.join('\n');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
-  async function change(what: 'save' | 'tell', body: object) {
-    setBusy(what);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(null);
-    refuse(null);
     say(null);
     try {
+      const body = {
+        ...(number === null ? {} : { defaultNumberId: number || null }),
+        ...(test && list !== null ? { testNumbers: linesOf(list) } : {}),
+        ...(tell === null ? {} : { tellMessages: tell }),
+      };
       onStore(await api<StoreView>(`/stores/${store.id}/messages`, { method: 'PATCH', body }));
-      return true;
+      setNumber(null);
+      setList(null);
+      setTell(null);
+      say(tr('common.saved'));
     } catch (err) {
-      // beside the form when it is about the form
-      (what === 'save' ? setError : refuse)(
+      setError(
         err instanceof ApiError
           ? storeErrorText(tr, err.code, err.body)
           : storeErrorText(tr, undefined),
       );
-      return false;
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const body = {
-      defaultNumberId: shownNumber || null,
-      ...(test ? { testNumbers: linesOf(shownList) } : {}),
-    };
-    if (busy || !(await change('save', body))) return;
-    setNumber(null);
-    setList(null);
-    say(tr('common.saved'));
   }
 
   return (
@@ -84,7 +82,9 @@ export function MessagesCard({
           <select
             aria-describedby="store-number-help"
             value={shownNumber}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) =>
+              setNumber(e.target.value === (rules.defaultNumberId ?? '') ? null : e.target.value)
+            }
           >
             {numberChoices(tr, numbers, companyId, rules.defaultNumberId).map((o) => (
               <option key={o.value} value={o.value}>
@@ -103,26 +103,27 @@ export function MessagesCard({
               inputMode="tel"
               value={shownList}
               maxLength={2000}
-              onChange={(e) => setList(e.target.value)}
+              onChange={(e) =>
+                setList(e.target.value === rules.testNumbers.join('\n') ? null : e.target.value)
+              }
             />
             <Hint id="store-test-numbers-help">{tr('storeMessages.testNumbersHint')}</Hint>
           </label>
         )}
+        <Switch
+          label={tr('storeMessages.tell')}
+          description={tr('storeMessages.tellHint')}
+          checked={shownTell}
+          disabled={busy}
+          onChange={(on) => setTell(on === rules.tellMessages ? null : on)}
+        />
         <ErrorLine error={error} />
         <div className="row-actions">
-          <button type="submit" className="primary" disabled={busy !== null || !dirty}>
-            {busy === 'save' ? tr('common.saving') : tr('common.save')}
+          <button type="submit" className="primary" disabled={busy || !dirty}>
+            {busy ? tr('common.saving') : tr('common.save')}
           </button>
         </div>
       </form>
-      <Switch
-        label={tr('storeMessages.tell')}
-        description={tr('storeMessages.tellHint')}
-        checked={rules.tellMessages}
-        busy={busy === 'tell'}
-        disabled={busy === 'save'}
-        onChange={(on) => void change('tell', { tellMessages: on })}
-      />
     </>
   );
 }

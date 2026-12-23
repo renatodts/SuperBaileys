@@ -25,6 +25,7 @@ import {
 } from '../src/schema.js';
 import {
   createStore,
+  endSending,
   STORE_CIPHER_INFO,
   startSending,
   storeToStart,
@@ -141,6 +142,7 @@ beforeEach(async () => {
   ).id;
   const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
   await inX((tx) => turnStoreOn(tx, admin, read, info.name, limits));
+  await inX((tx) => endSending(tx, admin, storeId));
 });
 const startUp = async () => {
   const read = await inX((tx) => storeToStart(tx, admin, cipher, storeId));

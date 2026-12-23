@@ -235,6 +235,7 @@ describe('the connection of a company', () => {
       messages: { defaultNumberId: null, testNumbers: [], tellMessages: false },
       sales: {
         sending: false,
+        paused: false,
         agentDiscountPercent: 10,
         agentsMarkReceived: false,
         emailField: null,
@@ -353,12 +354,14 @@ describe('the connection of a company', () => {
     const mine = rows.filter((r) => r.targetId === s.id);
     expect(mine.map((r) => r.action)).toEqual([
       'store.off',
+      'store.sending_on',
       'store.on',
       'store.update',
+      'store.sending_on',
       'store.on',
       'store.create',
     ]);
-    expect(mine[2]?.detail).toEqual({
+    expect(mine[3]?.detail).toEqual({
       changed: ['baseUrl', 'readKey'],
       address: `${ADDRESS}/v2`,
       turnedOff: true,

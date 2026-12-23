@@ -236,7 +236,7 @@ describe('the sale in words (19)', () => {
     expect(waiting).not.toHaveProperty('time');
     expect(texts(sale({ status: 'given_up', code: 'busy' })).status).toContain('3 dias');
     expect(texts(sale({ status: 'off', state: null }))).toEqual({
-      status: expect.stringContaining('O envio está desligado'),
+      status: expect.stringContaining('Nada está sendo enviado'),
     });
     expect(texts(sale({ status: 'sending', won: false, state: null })).status).toContain(
       'cancelada',
