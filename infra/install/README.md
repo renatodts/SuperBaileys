@@ -3,25 +3,17 @@
 Install, update, back up and restore on a server of your own, without the source code and without compiling.
 These files are all it needs: `docker-compose.yml`, `.env.example`, `superbaileys.sh`, `CHANGELOG.md` and this guide.
 
-**You need** Linux on x86-64 with 2 GB of free memory, Docker with Compose 2.23.1 or newer, `openssl`, and access
-to the images.
+**You need** Linux on x86-64 with 2 GB of free memory, Docker with Compose 2.23.1 or newer, and `openssl`.
 
 ## Install
 
-1. **Sign in** to the registry. Skip this if the images are public by now. While they are private, tell your GitHub user to whoever gives you access, then
-   create a classic token at https://github.com/settings/tokens with only `read:packages`. It is the password here:
-
-   ```sh
-   docker login ghcr.io -u <your GitHub user>
-   ```
-
-2. **Take the files** out of an image, in an empty folder:
+1. **Take the files** out of an image, in an empty folder:
 
    ```sh
    docker run --rm --pull always ghcr.io/renatodts/superbaileys-api:stable tar -c -C /install . | tar -x
    ```
 
-3. **Make the settings and start.** `init` writes `.env` with new random secrets and the exact version. Look at
+2. **Make the settings and start.** `init` writes `.env` with new random secrets and the exact version. Look at
    it before you start, and keep a copy in a safe place: without its `APP_SECRET` every WhatsApp number must be
    linked again and every saved key typed again.
 
@@ -31,7 +23,7 @@ to the images.
    docker compose logs api
    ```
 
-4. **Open** `http://<server>:3000/setup` and enter the one-time code of the `first-install` line of that log.
+3. **Open** `http://<server>:3000/setup` and enter the one-time code of the `first-install` line of that log.
 
 For the internet, put a reverse proxy with HTTPS in front of port 3000 (`WEB_PORT`), and let it send
 `X-Forwarded-Proto: https`. Or set `PANEL_DOMAIN` in `.env` and start with
