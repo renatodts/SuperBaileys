@@ -511,6 +511,11 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
 - `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its companies connect only to
   [test stores](store-contract.md#test-stores), and production only to real ones.
+- [Domains from the panel](#domains-from-the-panel) have their own TLS edge there, `superbaileys-dev-edge`
+  (`/infra/coolify/edge.dev.yml`), beside production's on the same Traefik. It gets only hosts whose first label
+  ends in `-dev`, such as `shop-dev.example.com`; any other unknown host goes to production's edge, which
+  refuses it. So a domain tested in dev must have such a name, and a client's production domain must not. The
+  target host is `superbaileys-dev.criadordetecnologia.com.br`. Deploy the edge by hand, only when its files change.
 - Every container has a memory limit and a lower CPU share. Builds have no limit.
 - On an empty dev database, open `/setup` on the dev host once; the code is in the api's log.
 
