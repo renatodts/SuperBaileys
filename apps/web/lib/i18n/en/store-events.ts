@@ -53,8 +53,8 @@ export const storeEvents = {
   endless:
     'The store kept answering without ever reaching the end. Tell who takes care of the store.',
   changedMeanwhile: 'The connection was changed at that moment.',
-  noFeedKey: 'Our read key is not filled in, in Connection.',
-  badFeedKey: 'The key was wrong. Check that our read key is the same on both sides.',
+  noFeedKey: "This platform's API key is not filled in, in Connection.",
+  badFeedKey: "The key was wrong. Check that this platform's API key is the same on both sides.",
   cannotRetry: 'This no longer waits. The list was updated.',
   // the check, on the card of the orders
   checkNow: 'Check now',
