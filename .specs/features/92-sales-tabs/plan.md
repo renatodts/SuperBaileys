@@ -21,14 +21,14 @@ buttons, four of them settings touched once. When this ships, one list has every
 
 ## Must never
 
-| Must never                                                                | Mechanism                                                                                                          | Criterion |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------- |
-| A sale is counted or listed twice, or an order is on neither side         | the rule of AD-108 over the company: an order has no row only when it is the one that speaks for a won deal        | 2         |
-| A row says other than the page of its deal, or a filter other than its row | one SQL expression gives the state, used by the row, the filters, the counts and the sums                          | 3, 4      |
-| Money is shown as paid that nobody said was paid                          | only what is paid now, or a won deal outside the store, whose closing is all there is to know                       | 5         |
-| An old address Renato has in hand stops working                           | redirects, with the company                                                                                        | 13        |
-| Something that could be done before is gone                               | criterion 14 lists it                                                                                              | 14        |
-| Another company's sales are read                                          | `assertMember` and RLS, as the board                                                                               | 1         |
+| Must never                                                                 | Mechanism                                                                                                   | Criterion |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------- |
+| A sale is counted or listed twice, or an order is on neither side          | the rule of AD-108 over the company: an order has no row only when it is the one that speaks for a won deal | 2         |
+| A row says other than the page of its deal, or a filter other than its row | one SQL expression gives the state, used by the row, the filters, the counts and the sums                   | 3, 4      |
+| Money is shown as paid that nobody said was paid                           | only what is paid now, or a won deal outside the store, whose closing is all there is to know               | 5         |
+| An old address Renato has in hand stops working                            | redirects, with the company                                                                                 | 13        |
+| Something that could be done before is gone                                | criterion 14 lists it                                                                                       | 14        |
+| Another company's sales are read                                           | `assertMember` and RLS, as the board                                                                        | 1         |
 
 ## Shape
 
@@ -50,17 +50,17 @@ buttons, four of them settings touched once. When this ships, one list has every
    of any other deal has its own row and leads to the deal.
 3. One state for each row, the first that holds:
 
-   | State       | When                                                                                            | The row says          |
-   | ----------- | ----------------------------------------------------------------------------------------------- | --------------------- |
-   | `attention` | the page of the deal says so; or its order is being canceled or was not delivered                | attention, or the order's state |
-   | `paid`      | the order is paid; or the store says "ordered" and no order came yet                            | the order's state     |
-   | `link`      | the customer has not got the link as it is now, by the rule of the deal's page                  | link to send          |
-   | `waiting`   | the order waits for payment; or the store waits for the customer, also after an order that ended unpaid | awaiting payment |
-   | `returned`  | the order was paid and then canceled                                                            | canceled              |
-   | `canceled`  | the order expired or was canceled unpaid; or the store canceled the sale                        | the order's state     |
-   | `sending`   | it is a sale of the store, which has not answered yet                                           | on its way to the store |
-   | `done`      | won, with no order and no sale in the store of now                                              | sale closed           |
-   | `other`     | an order in a state this version does not know                                                  | the order's state     |
+   | State       | When                                                                                                    | The row says                    |
+   | ----------- | ------------------------------------------------------------------------------------------------------- | ------------------------------- |
+   | `attention` | the page of the deal says so; or its order is being canceled or was not delivered                       | attention, or the order's state |
+   | `paid`      | the order is paid; or the store says "ordered" and no order came yet                                    | the order's state               |
+   | `link`      | the customer has not got the link as it is now, by the rule of the deal's page                          | link to send                    |
+   | `waiting`   | the order waits for payment; or the store waits for the customer, also after an order that ended unpaid | awaiting payment                |
+   | `returned`  | the order was paid and then canceled                                                                    | canceled                        |
+   | `canceled`  | the order expired or was canceled unpaid; or the store canceled the sale                                | the order's state               |
+   | `sending`   | it is a sale of the store, which has not answered yet                                                   | on its way to the store         |
+   | `done`      | won, with no order and no sale in the store of now                                                      | sale closed                     |
+   | `other`     | an order in a state this version does not know                                                          | the order's state               |
 
 4. Filters: a state, `none` (an order without contact, whatever its state), the person's own deals, a contact (of the deal or of its order), and a search by title,
    contact, buyer, phone or order number. `counts` has the number of each under the other filters, with page 1 only.
@@ -100,17 +100,17 @@ S1 (1-5), S2 (6-11), S3 (12-15), then docs and e2e.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                          |
-| ----------------- | -------- | ------------------------------------------------------------------------------ |
-| Audit sentence    | no       | no new action                                                                  |
-| Tenant isolation  | yes      | 1: no table; read under RLS                                                    |
-| Access            | yes      | 1, 13, 15                                                                      |
-| Error texts       | no       | no new code                                                                    |
-| Realtime          | yes      | 11: listens for `deal`, `order` and `contact`; `deal` is also published when a link fails |
-| Migration         | yes      | 1: only an index                                                               |
-| Screen or control | yes      | 6-15                                                                           |
-| Copy              | yes      | both catalogs; keys of what goes are removed                                   |
-| Contact data      | no       | reads only                                                                     |
+| Item              | Applies? | Where                                                                                                               |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence    | no       | no new action                                                                                                       |
+| Tenant isolation  | yes      | 1: no table; read under RLS                                                                                         |
+| Access            | yes      | 1, 13, 15                                                                                                           |
+| Error texts       | no       | no new code                                                                                                         |
+| Realtime          | yes      | 11: listens for `deal`, `order` and `contact`; `deal` is also published when a link fails                           |
+| Migration         | yes      | 1: only an index                                                                                                    |
+| Screen or control | yes      | 6-15                                                                                                                |
+| Copy              | yes      | both catalogs; keys of what goes are removed                                                                        |
+| Contact data      | no       | reads only                                                                                                          |
 | Decisions         | yes      | AD-112: closed sales are one list with one state (replaces the filter of AD-090 (4)); settings of sales in Settings |
 
 ## Out of scope
