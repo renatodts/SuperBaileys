@@ -175,8 +175,6 @@ export interface CompanySale {
   askedBy: string | null;
   /** The order carries no sale of ours. */
   site: boolean;
-  /** The customer has the link and can still use it. */
-  linkSent: boolean;
   trouble: boolean;
   order: OrderView | null;
 }
@@ -247,8 +245,7 @@ const companyRows = (companyId: string) => sql`
         when o.id is null and sale.sale_state = 'canceled' then 'canceled'
         when o.id is null and sale.in_store and sale.sale_state is null then 'sending'
         when o.id is null and sale.in_store is not true then 'done'
-        else 'other' end as state,
-      coalesce(link.open and link.sent, false) as link_sent
+        else 'other' end as state
     from deals d
     left join lateral (${SALE}) sale on true
     left join lateral (select o.* from store_orders o
@@ -260,7 +257,7 @@ const companyRows = (companyId: string) => sql`
       and (d.status = 'won' or d.status = 'lost' and coalesce(sale.trouble, false))),
   listed as materialized (
     select 'deal' as kind, id, at, state, id as deal_id, title, status, value_cents, contact_id,
-      order_contact, owner_user_id, conversation_id, order_id, false as site, link_sent, trouble
+      order_contact, owner_user_id, conversation_id, order_id, false as site, trouble
     from closed
     union all
     select 'order', o.id, o.ordered_at,
@@ -270,7 +267,7 @@ const companyRows = (companyId: string) => sql`
         ${orderEnd(sql`o`)}
         else 'other' end,
       d.id, d.title, d.status, (o.data ->> 'totalCents')::bigint, o.contact_id,
-      null, d.owner_user_id, d.conversation_id, o.id, o.sale_id is null, false, false
+      null, d.owner_user_id, d.conversation_id, o.id, o.sale_id is null, false
     from store_orders o
     left join deals d on d.id::text = o.sale_id and d.company_id = o.company_id
     where o.company_id = ${companyId}::uuid
@@ -328,7 +325,6 @@ interface CompanyRow extends Record<string, unknown> {
   asked_by: string | null;
   order_id: string | null;
   site: boolean;
-  link_sent: boolean;
   trouble: boolean;
   total: number;
 }
@@ -396,7 +392,6 @@ export async function companySales(
       inConversation: r.conversation_id !== null,
       askedBy: r.asked_by,
       site: r.site,
-      linkSent: r.link_sent,
       trouble: r.trouble,
       order: orderOf.get(r.order_id ?? '') ?? null,
     })),

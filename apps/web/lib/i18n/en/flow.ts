@@ -214,13 +214,13 @@ export const flow = {
     'The bot answers outside these hours. E.g. 08:00-12:00 and 13:00-18:00. A blank day is closed all day.',
   checkTheMarkedHours: 'Check the marked hours.',
   noNumberOrGroupUsesThis:
-    'No number, queue or group uses this bot. Choose it on a number or a queue for it to start answering.',
-  goToNumbers: 'Go to Numbers',
+    'No WhatsApp number, queue or group uses this bot. Choose it on a number or a queue for it to start answering.',
+  goToNumbers: 'Go to WhatsApp numbers',
   builderPreview: 'AI preview',
   backToMyFlow: 'Back to my flow',
   startsAt: 'Starts at',
   theNumbersAndGroupsAreLeft:
-    'The numbers and groups are left without a bot and the ongoing conversations go to "Waiting".',
+    'The WhatsApp numbers and groups are left without a bot and the ongoing conversations go to "Waiting".',
   dealTitle: 'Title',
   dealValue: 'Amount in reais',
   dealStageName: 'Stage name',

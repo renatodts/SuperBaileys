@@ -53,7 +53,8 @@ export const chat = {
   thereAreNoOlderMessagesOn: 'There are no older messages on WhatsApp.',
   earlierMessagesOfThisConversationCant:
     "Earlier messages of this conversation can't be fetched right now.",
-  theNumberIsDisconnectedConnectIt: 'The number is disconnected. Connect it and try again.',
+  theNumberIsDisconnectedConnectIt:
+    'The WhatsApp number is disconnected. Connect it and try again.',
   theMessageNeedsBetween1And: 'The message needs between 1 and 4096 characters.',
   thisPersonDoesntServeThisCompany: "This person doesn't serve this company.",
   thisQueueNoLongerExistsRefresh: 'This queue no longer exists. Refresh the page.',

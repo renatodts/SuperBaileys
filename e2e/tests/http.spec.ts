@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 51-http-integrations in the browser (criterion 35), at 1280x800 and 390x844: a credential saved
 // and never shown again, an "HTTP request" block that uses it, and "Test" asking before a
@@ -130,7 +130,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   // in use: the vault refuses to delete it (criterion 4)
   await page.goto('/bots/credentials');
   await expect(item).toContainText('Usada em 1 fluxo');
-  await item.getByRole('button', { name: 'Excluir' }).click();
+  await moreOption(item, 'Excluir');
   const ask = page.getByRole('dialog', { name: 'Excluir' });
   await ask.getByRole('button', { name: 'Excluir' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'em uso' })).toContainText(

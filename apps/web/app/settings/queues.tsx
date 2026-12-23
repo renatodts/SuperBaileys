@@ -16,7 +16,7 @@ import {
   queueErrorText,
 } from '../../lib/queues';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
+import { ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -179,6 +179,27 @@ function QueueDialog({
       label={title}
       title={title}
       onClose={onClose}
+      actions={
+        queue && (
+          <MoreMenu
+            name={queue.name}
+            items={[
+              {
+                id: 'delete',
+                label: tr('common.delete'),
+                danger: true,
+                question: queue.flows?.length
+                  ? tr('queues.deleteTheQueueUsedByFlows', {
+                      q: queue.name,
+                      flows: joinNames(tr, queue.flows),
+                    })
+                  : tr('queues.deleteTheQueueQItsConversations', { q: queue.name }),
+                onSelect: () => remove(queue.id),
+              },
+            ]}
+          />
+        )
+      }
       footer={
         <>
           <button className="primary" type="submit" form="queue" disabled={busy || !people}>
@@ -187,23 +208,6 @@ function QueueDialog({
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
           </button>
-          {queue && (
-            <span className="apart">
-              <ConfirmButton
-                className="danger"
-                label={tr('common.delete')}
-                question={
-                  queue.flows?.length
-                    ? tr('queues.deleteTheQueueUsedByFlows', {
-                        q: queue.name,
-                        flows: joinNames(tr, queue.flows),
-                      })
-                    : tr('queues.deleteTheQueueQItsConversations', { q: queue.name })
-                }
-                onConfirm={() => remove(queue.id)}
-              />
-            </span>
-          )}
         </>
       }
     >
