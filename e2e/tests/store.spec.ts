@@ -5,7 +5,7 @@ import {
   type SimStore,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded, toastSaying } from '../fixtures.js';
 
 // 69-store-products and 70-store-sale-link: the store page and the store's products on a deal, against the simulated
 // store, at 1280x800 and 390x844. A connection is never deleted, so the second size finds the
@@ -125,7 +125,6 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     const toggle = connection.getByRole('switch', { name: 'Loja ligada' });
     sim.state.info.test = false;
     await toggle.click();
-    await expect(connection.getByRole('alert')).toContainText('não é do mesmo ambiente');
     await expect(connection.locator('.store-check')).toContainText('não é do mesmo ambiente');
     await expect(toggle).not.toBeChecked();
     sim.reset();
@@ -314,7 +313,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     // another one for each size: the second finds what the first saved
     await percent.fill(isPhone(page) ? '20' : '15');
     await card.getByRole('button', { name: 'Salvar' }).click();
-    await expect(card.getByText('Salvo.')).toBeVisible();
+    await expect(toastSaying(page, 'Salvo.')).toBeVisible();
     await fits(page);
     await page.screenshot({ path: test.info().outputPath('store.png'), fullPage: true });
 
@@ -396,7 +395,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
       .grantPermissions(['clipboard-read', 'clipboard-write'])
       .catch(() => undefined);
     await section.getByRole('button', { name: 'Copiar link' }).click();
-    await expect(section.getByText('Link copiado.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Copiado' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
     await expect(section.getByText(`Para Bruna Compra ${project}`)).toBeVisible();
     const send = section.getByRole('button', { name: 'Enviar no WhatsApp' });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type StoreView, storeErrorText } from '../../../lib/store';
@@ -34,7 +34,8 @@ export function MessagesCard({
   const [list, setList] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'tell' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const refuse = useToast('error');
+  const say = useToast('success');
   const shownNumber = number ?? rules.defaultNumberId ?? '';
   const shownList = list ?? rules.testNumbers.join('\n');
   const dirty =
@@ -44,12 +45,14 @@ export function MessagesCard({
   async function change(what: 'save' | 'tell', body: object) {
     setBusy(what);
     setError(null);
-    setSaved(false);
+    refuse(null);
+    say(null);
     try {
       onStore(await api<StoreView>(`/stores/${store.id}/messages`, { method: 'PATCH', body }));
       return true;
     } catch (err) {
-      setError(
+      // beside the form when it is about the form
+      (what === 'save' ? setError : refuse)(
         err instanceof ApiError
           ? storeErrorText(tr, err.code, err.body)
           : storeErrorText(tr, undefined),
@@ -69,7 +72,7 @@ export function MessagesCard({
     if (busy || !(await change('save', body))) return;
     setNumber(null);
     setList(null);
-    setSaved(true);
+    say(tr('common.saved'));
   }
 
   return (
@@ -105,15 +108,11 @@ export function MessagesCard({
             <Hint id="store-test-numbers-help">{tr('storeMessages.testNumbersHint')}</Hint>
           </label>
         )}
+        <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy !== null || !dirty}>
             {busy === 'save' ? tr('common.saving') : tr('common.save')}
           </button>
-          {saved && !dirty && (
-            <span className="muted" role="status">
-              {tr('common.saved')}
-            </span>
-          )}
         </div>
       </form>
       <Switch
@@ -124,7 +123,6 @@ export function MessagesCard({
         disabled={busy === 'save'}
         onChange={(on) => void change('tell', { tellMessages: on })}
       />
-      <ErrorLine error={error} />
     </>
   );
 }

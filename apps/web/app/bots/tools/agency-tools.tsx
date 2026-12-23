@@ -1,6 +1,6 @@
 'use client';
 
-import { Skeleton, Switch } from '@superbaileys/ui';
+import { Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { type AgencyToolItem, setHiddenItem } from '../../../lib/mcp';
@@ -19,7 +19,7 @@ export function AgencyTools() {
   const [items, setItems] = useState<AgencyToolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
 
   useEffect(() => {
     api<AgencyToolItem[]>('/agency-ai-hidden/tools')
@@ -84,7 +84,6 @@ export function AgencyTools() {
           ))}
         </div>
       )}
-      <ErrorLine error={error} />
     </section>
   );
 }

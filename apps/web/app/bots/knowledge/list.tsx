@@ -21,7 +21,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { EmptyState, ErrorLine, Modal, MoreMenu } from '../../ui';
+import { EmptyState, Modal, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
