@@ -286,6 +286,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
 
   async function setStatus(to: 'block' | 'unblock') {
     agencies.say(null);
+    setError(null);
     const r = await action.run(() => api(`/admin/agencies/${a.id}/${to}`, { method: 'POST' }));
     if (!r) return;
     // it was the active one: the session is now of another agency, or of none
@@ -404,7 +405,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
         <ErrorLine error={error} />
         <div className="row-actions">
           {(named || limited) && (
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy || action.busy}>
               {busy ? tr('common.saving') : tr('common.save')}
             </button>
           )}

@@ -179,6 +179,8 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           busy={busy}
           error={error}
           onClose={() => {
+            // its answer has no other place to be read
+            if (busy) return;
             setError(null);
             setAdding(false);
           }}

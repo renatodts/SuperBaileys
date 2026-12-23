@@ -108,7 +108,7 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
   const { me, showLink } = useSettings();
   const [account, setAccount] = useState<AccountDetails | null>(null);
   const [failed, setFailed] = useState(false);
-  const { error, busy, run } = useRunner();
+  const { busy, run } = useRunner('toast');
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -186,7 +186,6 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         ))}
       </dl>
-      <ErrorLine error={error} />
       <button type="button" disabled={busy} onClick={() => void reset()}>
         {tr('admin.generateNewPasswordLink')}
       </button>
