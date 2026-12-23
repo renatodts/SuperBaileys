@@ -1,7 +1,7 @@
 # Flow editor as a full-page canvas
 
 **Approved**: 2026-12-23 - product-owner proxy: "APPROVE with 3 conditions. Nothing needs to go to Renato." (Approved by proxy under Renato's standing authorization of 2026-12-20)
-**Settled mid-build:** "Delete flow" moves from Settings to "More options" of the header, as a `danger` item that asks first; dividers are `Sep` (PR 123, ui-guidelines Components 8)
+**Settled mid-build:** "Delete flow" moves from Settings to "More options" of the header, as a `danger` item that asks first; dividers are `Sep` (PR 123, ui-guidelines Components 8). The page has its own board (`board.tsx`, `blocks.tsx`, `palette.tsx`) and `FlowCanvas` stays as the read-only drawing of the builder's previews, since the two shared only the blocks. The library's box over a selection is hidden by CSS, not turned off in its store, and Space is our own listener (the library's also took the key from buttons). `Menu` of `packages/ui` gained `ContextMenu`, `hint` and opening upward
 **Review:** pending
 **Fix pass:** pending
 **Side effects check:** pending
@@ -41,7 +41,7 @@ and undoes, adds a block where an arrow is dropped, and does the frequent things
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
 | `@xyflow/react` 13.1.0 (installed): `panOnScroll` pans with the wheel, `ctrlKey` + wheel (also a trackpad pinch) zooms, `zoomActivationKeyCode` turns the wheel into zoom while held (needed for ⌘)                                                                                                                                                                       | doc         | read in the installed source, `createPanOnScrollHandler` and `createFilter` of `@xyflow/system` 1.0.2, 2026-12-23 |
 | `selectionOnDrag` draws a box only when the left button does not pan (`panOnDrag={[1]}`); touch still pans; holding `panActivationKeyCode` (Space) pans with the left button                                                                                                                                                                                              | doc         | `Pane/index.tsx`, `FlowRenderer/index.tsx` of the installed source                                                |
-| Space or a left-button pan never starts on a draggable block (`nopan`), so `nodesDraggable` goes off while Space is held or Hand is on; after a selection box the library lays `NodesSelection` over the blocks with its own pointer events and no click, so the page turns it off (`nodesSelectionActive: false` on selection end) and drags the selection by its blocks | doc         | `xypanzoom/filter.ts`, `NodeWrapper/index.tsx`, `NodesSelection/index.tsx`, `base.css:243`                        |
+| Space or a left-button pan never starts on a draggable block (`nopan`), so `nodesDraggable` goes off while Space is held or Hand is on; after a selection box the library lays `NodesSelection` over the blocks with its own pointer events and no click, so the page hides it (CSS) and drags the selection by its blocks | doc         | `xypanzoom/filter.ts`, `NodeWrapper/index.tsx`, `NodesSelection/index.tsx`, `base.css:243`                        |
 | `onConnectEnd` runs also when the arrow is dropped on nothing; `MiniMap` takes `pannable` and `zoomable`                                                                                                                                                                                                                                                                  | doc         | `dist/index.d.ts` of the installed package                                                                        |
 | `deleteKeyCode`, `disableKeyboardA11y` null/true keep the library from deleting or moving blocks by itself                                                                                                                                                                                                                                                                | doc         | `useGlobalKeyHandler.ts`, `NodeWrapper/index.tsx`                                                                 |
 
@@ -52,14 +52,14 @@ they are; only `/bots/:id` changes its layout. Rules that change an outcome (his
 removing several, nudging, which key does what) are pure functions in `apps/web/lib`, unit tested.
 
 1. `/bots/:id` -> `AgentEditor` (exists) draws a shell with no side rail: the canvas fills the window, the bars float
-2. `FlowCanvas` (exists) gains a `page` variant; the builder's previews keep the embedded one
+2. the canvas of the page is `FlowBoard` (new, `board.tsx`); the builder's previews keep the old drawing, now only read
 3. a key -> `editorShortcut` in `lib/shortcuts.ts` (exists) -> the handler of the matching button
 4. an edit -> `lib/canvas.ts` (exists) returns the new `{flow, positions}` -> `lib/flow-history.ts` (new) records it -> the draft
 5. out: "Save" as today: `PATCH /bot-agents/:id` with `flow` and `layout` only when they changed
 
 ```mermaid
 flowchart LR
-    P[AgentEditor] --> B[FlowCanvas]
+    P[AgentEditor] --> B[FlowBoard]
     B --> S[lib/shortcuts.ts]
     S --> E[edit in lib/canvas.ts]
     E --> H[lib/flow-history.ts]
@@ -87,7 +87,7 @@ None - nothing consumed outside.
 
 None - no schema, contract or dependency. The rule "shortcuts never use Ctrl or ⌘" (AD-037) and "the
 board's only key is Delete on an arrow, blocks go only by Remove" (AD-063) are superseded for the flow
-editor by a new decision (AD-118, number confirmed at merge).
+editor by a new decision (AD-121).
 
 ## Criteria
 
@@ -177,7 +177,7 @@ editor by a new decision (AD-118, number confirmed at merge).
 | Screen or control                                                                                       | yes      | 1-23, both sizes, light and dark             |
 | Copy                                                                                                    | yes      | every new text in both catalogs              |
 | Access                                                                                                  | yes      | 20                                           |
-| Decisions                                                                                               | yes      | AD-118 supersedes parts of AD-037 and AD-063 |
+| Decisions                                                                                               | yes      | AD-121 supersedes parts of AD-037 and AD-063 |
 | Docs                                                                                                    | yes      | 24                                           |
 | Deploy                                                                                                  | yes      | dev after the merge; production by version   |
 | Queue presence                                                                                          | yes      | 1                                            |

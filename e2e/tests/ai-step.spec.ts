@@ -162,10 +162,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await noSideScroll(page);
 
   // "Test": the agent speaks first, then picks the route when the customer decides
-  await page
-    .getByRole('toolbar', { name: 'Quadro do fluxo' })
-    .getByRole('button', { name: 'Testar' })
-    .click();
+  await page.getByRole('button', { name: 'Testar', exact: true }).click();
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByRole('button', { name: 'Começar teste' }).click();
   await expect(tester.locator('.tline.bot')).toContainText('Olá! Qual cor você prefere?');

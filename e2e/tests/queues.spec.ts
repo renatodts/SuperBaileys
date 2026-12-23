@@ -205,10 +205,7 @@ test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion
 
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
-    await page
-      .getByRole('toolbar', { name: 'Quadro do fluxo' })
-      .getByRole('button', { name: 'Testar' })
-      .click();
+    await page.getByRole('button', { name: 'Testar', exact: true }).click();
     const tester = page.getByRole('complementary', { name: 'Testar' });
     await tester.getByRole('button', { name: 'Começar teste' }).click();
     await expect(tester).toContainText('Seu nome?');

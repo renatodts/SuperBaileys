@@ -245,7 +245,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   // the new bot is off and linked to nothing (criterion 17)
   await panel.getByRole('link', { name: `Loja ${tag}` }).click();
   await expect(page.getByRole('heading', { name: `Loja ${tag}` })).toBeVisible();
-  await expect(page.locator('.sales-head .badge')).toHaveText('Inativo');
+  await expect(page.getByRole('switch', { name: 'Ativo' })).not.toBeChecked();
   await expect(page.locator('.react-flow__node')).toHaveCount(4);
   await noSideScroll(page);
 

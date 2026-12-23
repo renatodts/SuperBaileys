@@ -101,10 +101,7 @@ test('the block fills owner, date and fields, and "Test" says them (1, 7)', asyn
   await expect(panel.getByRole('combobox', { name: 'Origem', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Fechar' }).click();
 
-  await page
-    .getByRole('toolbar', { name: 'Quadro do fluxo' })
-    .getByRole('button', { name: 'Testar' })
-    .click();
+  await page.getByRole('button', { name: 'Testar', exact: true }).click();
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByRole('button', { name: 'Começar teste' }).click();
   await expect(tester).toContainText('Criaria o negócio Pedido');
