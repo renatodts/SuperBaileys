@@ -169,8 +169,9 @@ What an erasure does with each place:
 
 ### S5 - Requests (B)
 
-17. Settings → Service → Privacy, for admins, is one list: requests (with how many are open), how long to keep, who receives data, company details; each
-    opens its panel. Requests come open first, with kind, contact, received date, deadline and late ones marked.
+17. Settings → Privacy, for admins, is one list: requests (with how many are open), how long to keep, who receives data, company details; each
+    opens its panel. Requests come open first, with kind, contact, received date, deadline and late ones marked. It is a category of its
+    own in the menu, with no tabs (2026-12-23: as the third tab of Service, Renato looked for it twice and did not find it).
 18. "Register request": kind (access, copy, correction, erasure, objection, other), contact, received on. Deadline by the company's law: 15 days
     (LGPD) or one month (GDPR); LGPD by default.
 19. Closing says done or refused, with a reason from a list (legal duty to keep, identity not proven, repeated request).
@@ -239,13 +240,13 @@ What an erasure does with each place:
 
 ## Assumptions
 
-| Assumption                               | Chosen default                               | Rationale                                              | Confirmed? |
-| ---------------------------------------- | -------------------------------------------- | ------------------------------------------------------ | ---------- |
-| Won deals                                | erased too, with the number shown before     | Renato's scope says deals; the store keeps its order   | y (PO)     |
-| Orders of the store                      | stay without the person                      | records of money that the law makes a company keep     | y (PO)     |
-| A message sent before and arriving after | dropped                                      | it is data from before the erasure                     | y (PO)     |
-| Where Privacy lives                      | a tab in Service                             | few categories, as Renato approved in 82-settings-page | y (PO)     |
-| Retention erases idle contacts           | yes, only without messages, deals and orders | a phone book without purpose is what art. 15 ends      | y (PO)     |
+| Assumption                               | Chosen default                               | Rationale                                            | Confirmed? |
+| ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | ---------- |
+| Won deals                                | erased too, with the number shown before     | Renato's scope says deals; the store keeps its order | y (PO)     |
+| Orders of the store                      | stay without the person                      | records of money that the law makes a company keep   | y (PO)     |
+| A message sent before and arriving after | dropped                                      | it is data from before the erasure                   | y (PO)     |
+| Where Privacy lives                      | its own category in Settings                 | a tab of Service at first; Renato did not find it    | changed    |
+| Retention erases idle contacts           | yes, only without messages, deals and orders | a phone book without purpose is what art. 15 ends    | y (PO)     |
 
 ## Checks
 

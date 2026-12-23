@@ -11,8 +11,8 @@
 ## Problem
 
 In a group conversation the chat list preview shows a mention as the raw user part of the
-mentioned JID: Renato saw "@15380277915842 blz?" for a message that the conversation itself shows
-as "@+55 43 93618-4467 blz?" (backlog item `mention-preview`, his report of 2026-12-21 03:59 UTC).
+mentioned JID: Renato saw "@10000000000001 blz?" for a message that the conversation itself shows
+as "@+55 11 9000-0001 blz?" (backlog item `mention-preview`, his report of 2026-12-21 03:59 UTC).
 WhatsApp puts `@<user>` in the text and the JID in `contextInfo.mentionedJid`; for LID-addressed
 participants the user part is the LID number, which means nothing to an attendant. The timeline
 already resolves these tokens to names (24-wa-groups criterion 16, `mentionSegments` in
@@ -73,7 +73,7 @@ Reuses `nameBook` (`packages/db/src/groups.ts`), `previewOf` and the three place
    participant name, else formatted phone, else "Participant"), after the sender prefix
    (24-wa-groups criterion 5).
 2. WHEN the mentioned JID is a LID whose participant has a phone `altJid` and no name THEN the
-   preview SHALL show the formatted phone (`@+55 43 93618-4467`), as the conversation does.
+   preview SHALL show the formatted phone (`@+55 11 9000-0001`), as the conversation does.
 3. Text that is not a mention SHALL stay as typed: digits not in `mentions`, digits without `@`,
    longer digit runs that only start with a mentioned user, and "@todos" (mention-all keeps its
    text in both the conversation and the preview). The token rule is the timeline's: an `@<user>`

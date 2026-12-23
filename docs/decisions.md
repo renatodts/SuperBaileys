@@ -72,6 +72,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
 - AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
 - AD-100 - Brand and domain of each company, the agency's as the default; a company's domain opens that company alone
+- AD-124 - A domain is changed in one place and has one owner; a registration holds its host for 7 days
 - AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simulate an attendant" typing; chat states go to the contact's LID
 - AD-071 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
 - AD-072 - "Reconsidered": a planned turn's actions wait for its last message; a customer message re-evaluates a planned AI reply; MCP writes run now or after the send
@@ -170,3 +171,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-119 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"
 - AD-122 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow
 - AD-123 - The address of a webhook is kept encrypted and shown again to who can change it; new webhooks start with the fields `phone` and `name`
+- AD-125 - What an action answers is a toast in the top layer (`useToast` of `@superbaileys/ui`), never a line that moves the page; errors of a form stay beside it

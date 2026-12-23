@@ -18,5 +18,6 @@ what to do about it. They are collected into CHANGELOG.md when a version is prep
 ## Checklist
 
 - [ ] `pr-checks` passes
+- [ ] Visual review of every screen changed, or no screen changed (`.specs/ui-guidelines.md#visual-review`)
 - [ ] Docs changed in the same PR where behavior changed (`docs/docs-maintenance.md`)
 - [ ] Code, docs and commits in English; product text in Portuguese (AD-041)

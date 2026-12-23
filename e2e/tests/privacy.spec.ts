@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded, toastSaying } from '../fixtures.js';
 
 // 93-privacy criteria 14 to 18 in the browser: the copy of a person's data is downloaded, and a
 // request is registered, answered and leaves the count. The rules are in the db and api tests.
@@ -44,7 +44,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await expect(out).toBeChecked();
   await page.screenshot({ path: info.outputPath('contact.png'), fullPage: true });
 
-  await page.goto(`/settings/service?tab=privacy&company=${s.companyId}`);
+  await page.goto(`/settings/privacy?tab=privacy&company=${s.companyId}`);
   const requests = page.getByRole('button', { name: 'Abrir Pedidos' });
   await requests.click();
   await page.getByRole('button', { name: 'Registrar pedido' }).click();
@@ -79,7 +79,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await page.screenshot({ path: info.outputPath('details.png') });
   await details.getByRole('button', { name: 'Salvar' }).click();
   await expect(details).toBeHidden();
-  await expect(page.getByText('Salvo.')).toBeVisible();
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('privacy.png') });
 
   // the record of processing has what was just written

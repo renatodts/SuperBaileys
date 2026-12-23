@@ -19,13 +19,18 @@ Install SuperBaileys, connect a test number and manage access for yourself, a bu
 
 Install a **version**, `vX.Y.Z`: it went through every test and runs in the project's own production. The branch `main` is
 code in development: it can break, and it can change the database in a way that no version reads yet. Pick a
-version in the [changelog](../CHANGELOG.md); every version after `v1.0.0` also has its page under
-[Releases](https://github.com/renatodts/SuperBaileys/releases). There are two ways:
+version under [Releases](https://github.com/renatodts/SuperBaileys/releases); while that page is empty, the first one,
+`v0.1.0`, is not out yet. What each one changes is also in the [changelog](../CHANGELOG.md).
 
-| Way                                                | Needs                                              | Versions      |
-| -------------------------------------------------- | -------------------------------------------------- | ------------- |
-| [Published images](#install-from-published-images) | 2 GB of free memory, x86-64                        | from `v1.1.0` |
-| [Compile a version](#compile-a-version)            | Git, several GB of memory and disk for each update | all           |
+A number that starts with 0, `v0.Y.Z`, means beta: a new Y may have breaking changes, a new Z only fixes. Read the notes
+before each update, even a small one. `v1.0.0` will be the first stable version.
+
+There are two ways:
+
+| Way                                                | Needs                                              |
+| -------------------------------------------------- | -------------------------------------------------- |
+| [Published images](#install-from-published-images) | 2 GB of free memory, x86-64                        |
+| [Compile a version](#compile-a-version)            | Git, several GB of memory and disk for each update |
 
 Both need Docker with Compose on Linux. Only the web service publishes a host port (`WEB_PORT`, default `3000`). It
 proxies `/api/*` to the API. For public access, terminate TLS at a reverse proxy and set
@@ -40,10 +45,10 @@ restore. It travels inside the api image with the other files of the install. Li
 
 ### Compile a version
 
-Take the code of the version you picked, here `v1.0.0`:
+Take the code of the version you picked, here `v0.1.0`:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/renatodts/SuperBaileys.git
+git clone --branch v0.1.0 https://github.com/renatodts/SuperBaileys.git
 cd SuperBaileys
 cp .env.example .env
 ```
@@ -59,7 +64,7 @@ docker compose up -d --build
 docker compose logs api
 ```
 
-`APP_VERSION` is what the panel shows as its version, from `v1.1.0` on. The API runs migrations and creates the
+`APP_VERSION` is what the panel shows as its version. The API runs migrations and creates the
 restricted database role `superbaileys_app` on boot.
 
 **Move a compiled install to the images**: this can be an update too, so first read the breaking changes and
@@ -77,10 +82,10 @@ WhatsApp numbers reconnect without a new QR code.
 **Published images**: name the version. The script shows the breaking changes, makes the backup and updates.
 
 ```sh
-./superbaileys.sh update v1.2.0
+./superbaileys.sh update v0.2.0
 ```
 
-**Compiled**: run these one by one in the folder of the install, and stop when one fails. `v1.2.0` is the version you picked.
+**Compiled**: run these one by one in the folder of the install, and stop when one fails. `v0.2.0` is the version you picked.
 
 1. Note the version you run, which is where a backup goes back to. Then check that the new one contains your code. An
    install made from `main` can be ahead of it: then it prints "wait", and you stay where you are until a later version.
@@ -88,13 +93,13 @@ WhatsApp numbers reconnect without a new QR code.
    ```sh
    git describe --tags
    git fetch --tags origin
-   git merge-base --is-ancestor HEAD v1.2.0 && echo go || echo wait
+   git merge-base --is-ancestor HEAD v0.2.0 && echo go || echo wait
    ```
 
 2. Compile it while the old one still runs:
 
    ```sh
-   git checkout v1.2.0
+   git checkout v0.2.0
    export APP_VERSION=$(git describe --tags)
    docker compose build
    ```
@@ -333,14 +338,18 @@ Traefik 3.8 and Coolify 4.7.13.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin who is a master still sets domains by hand); live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin still sets [domains by hand](#domains-by-hand)); live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
-without the TXT proof, in the Agencies mode.
+A super-admin registers, changes and removes the domain of any agency too: **Manage domain** in **Settings → Agency → Details** opens it.
+While registration is on, that asks for the same records as everyone's.
+
+A host belongs to one agency or company. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
+register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an agency's registration
+in its **Manage domain**; a company's is cancelled by its admin or a master of its agency.
 
 ### Domains by hand
 
@@ -349,10 +358,10 @@ without the TXT proof, in the Agencies mode.
 
 For each domain, the operator:
 
-1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
+1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency, or **Manage domain** in
+   **Settings → Agency → Details** for any agency: pick the
    company or the agency, enter the host only (no `https://`, no path) and save. This works
-   while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
-   **Settings → Agency → (the agency) → Details → Custom domain**, always, in the Agencies mode.
+   while `CUSTOM_DOMAIN_TARGET` is empty.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
@@ -630,8 +639,8 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 
 ### Releasing a version
 
-Versions are `vX.Y.Z`: Z for fixes, Y for features, X for a large change. While the project is in beta a Y may
-have breaking changes; whatever the number, they are listed in the [changelog](../CHANGELOG.md).
+Versions are `vX.Y.Z`. In beta, X is 0: Y for features and for breaking changes, Z for fixes alone. `v1.0.0` is for when the
+project is stable; from then on breaking changes take a new X. They are always listed in the [changelog](../CHANGELOG.md).
 
 The changelog is where the notes of a version are written (AD-127), and its section becomes the text of the GitHub Release.
 A section has any of `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, each a list. A breaking

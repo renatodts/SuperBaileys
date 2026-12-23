@@ -8,6 +8,8 @@ export const ui: Record<keyof typeof en, string> = {
   position: 'Posição {at} de {count}.',
   moveCanceled: 'Movimento cancelado.',
   listChanged: 'A lista mudou. Movimento cancelado.',
+  messages: 'Avisos',
+  closeMessage: 'Fechar aviso',
   tourCount: '{at} de {count}',
   tourBack: 'Voltar',
   tourNext: 'Avançar',

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, SidePanel, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Bones, SidePanel, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { moneyLabel } from '../../lib/money';
@@ -63,7 +63,7 @@ export function SalesBoard({
   const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
 
   const filterParams = useCallback(() => {
     const p = new URLSearchParams({ status });
@@ -133,6 +133,7 @@ export function SalesBoard({
     const p = filterParams();
     p.set('stageId', stage.id);
     p.set('page', String(Math.floor(stage.items.length / 50) + 1));
+    setError(null);
     try {
       const page = await api<DealPage>(`/deals?${p}`);
       if (cardBusy.current) return;
@@ -233,7 +234,6 @@ export function SalesBoard({
           <div className="sales-filter-panel">{filterControls}</div>
         </SidePanel>
       )}
-      <ErrorLine error={error} />
       {failed && (
         <p className="error" role="alert">
           {tr('sales.couldntLoadThePipeline')}{' '}

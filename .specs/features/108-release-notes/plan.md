@@ -10,7 +10,10 @@ backup for a compiled install: commands in the guide, run on 2026-12-23 with the
 images and shown version start at v1.1.0, said in the guide; M2 `health.ts` takes an empty value as none; M4 generator;
 M5 build context; M6 the draft is checked as if released; M7 notes also in the run's summary; M8 notes of a version that
 never came out go to the next; M9 the guide sends to the changelog first. Cut: the heading "Security", any generator
-**Settled mid-build:** Renato made the images public on 2026-12-23, so the guides ask for no sign-in and lose the steps to give access;
+**Settled mid-build:** the next version is v0.1.0 and not v1.1.0 (Renato, 2026-12-23: "what if we delete the current versions and go
+to 0.something?", translated). The tag v1.0.0 goes away first, or the gate and the channels take v0.1.0 for an older version; no
+script changes for it. Below, "v1.1.0" is this next version;
+Renato made the images public on 2026-12-23, so the guides ask for no sign-in and lose the steps to give access;
 a Y version may have breaking changes while in beta (the change of default tools in v1.1.0 is one)
 **Review:** sent at a852ae1 - 5 medium, 4 low, see [review.md](review.md)
 **Fix pass:** done - all nine
@@ -68,7 +71,7 @@ Release that says what changed and what the operator must do.
 6. Every section of `CHANGELOG.md` passes `notes.sh` in `pnpm ci:check`.
 7. `update` over breaking changes prints them and stops with nothing changed; with `--yes` it goes on; without breaking
    changes nothing is asked.
-8. `CHANGELOG.md` has v1.0.0 and the draft of v1.1.0, from the pull requests merged since.
+8. `CHANGELOG.md` has the draft of v0.1.0, from the pull requests merged since v1.0.0.
 
 ## Side effects
 
