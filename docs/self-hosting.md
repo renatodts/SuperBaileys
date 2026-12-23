@@ -257,7 +257,7 @@ Traefik 3.8 and Coolify 4.7.13.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin who is a master still sets domains by hand); live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin still sets [domains by hand](#domains-by-hand)); live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
@@ -267,8 +267,8 @@ A super-admin registers, changes and removes the domain of any agency too: **Man
 While registration is on, that asks for the same records as everyone's.
 
 A host belongs to one agency or company. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
-register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host, and a super-admin can cancel
-that registration where it was made.
+register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an agency's registration
+in its **Manage domain**; a company's is cancelled by its admin or a master of its agency.
 
 ### Domains by hand
 

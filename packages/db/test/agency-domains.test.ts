@@ -280,6 +280,10 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     await reset();
     await claim(mA, D, 'a', { now: new Date(Date.now() - 8 * 24 * 3600_000) });
     await claim(mB, D, 'b');
+    // by hand there is no proof, so the newer registration is respected
+    expect(
+      await err(sys((tx) => setAgencyDomain(tx, SUPER, mA.agencyId, D, 'app.example.com'))),
+    ).toBe('409 domain_taken');
     // the first one may still prove itself, and then the second learns that it is taken
     const a = { domain: D, token: 'a' };
     const b = { domain: D, token: 'b' };

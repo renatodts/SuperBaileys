@@ -439,8 +439,9 @@ function EditAgency({
       </form>
       {leaving && (
         <ConfirmDialog
-          label={tr('admin.leaveWithoutSaving')}
+          label={tr('admin.leaveWithoutSavingAsk')}
           question={tr('admin.unsavedIsLost')}
+          confirmLabel={tr('admin.leaveWithoutSaving')}
           onConfirm={() => void openDomain()}
           onClose={() => setLeaving(false)}
         />
