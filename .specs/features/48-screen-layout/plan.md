@@ -225,8 +225,8 @@ Typed lists become chips; picked lists keep database ids.
     the page's link (`?companyId=`, as the chat's "See in the funnel" sends) if it is in the list; else
     the company the person last picked on any such page if in the list; else the agency's default
     company (`isDefault`, AD-060, now on `/me` companies) if in the list; else the first
-    - remembered "Romantize", list [`Outra`, Romantize] -> Romantize; link X and remembered Y ->
-      X; remembered id not in list, default "Romantize" -> Romantize; nothing remembered, no
+    - remembered "Riviera", list [`Outra`, Riviera] -> Riviera; link X and remembered Y ->
+      X; remembered id not in list, default "Riviera" -> Riviera; nothing remembered, no
       default -> first
 12. WHEN a person changes the company on a page with a picker THEN the page SHALL remember it
     per user id in the browser (Contacts › Tags, Fields, Import, Sales, Numbers' add dialog, every

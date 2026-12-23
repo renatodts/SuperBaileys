@@ -106,7 +106,7 @@ inventory and no capture table. Instead, these are the screen states checked aga
    is missing, `processTranscribe` writes a usage row (`outcome media_not_stored`, 0 s) through
    `applyTranscription`, and `usageReport` counts every row as a call. Probe (running app, throwaway DB): "Try again" on a stale pending audio whose file is not in S3. The worker logged `status failed, code media_not_stored`,
    `ai_usage` got `transcribe|media_not_stored|0`, and `/api/ai-usage` showed `"calls":1` ("Calls 1") for
-   Romantize/Groq, although no request left the worker. The other refusals in `prepareTranscription` (off, unsupported,
+   Riviera/Groq, although no request left the worker. The other refusals in `prepareTranscription` (off, unsupported,
    budget) write no row, so this one is inconsistent.
 
 ## Notes

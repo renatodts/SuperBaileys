@@ -57,7 +57,7 @@ from those paid and later canceled.
 
 ## External behavior
 
-The contract is the owner's (`/mnt/project-files/store-integration/prompt-romantize.md` over
+The contract is the owner's (`/mnt/project-files/store-integration/store-prompt.md` over
 `contrato-original.md`), accepted in writing by the store's team (`resposta-da-loja.md`); what it means
 here is in `consequencias-da-resposta.md`. All of it is verified against the simulated store.
 

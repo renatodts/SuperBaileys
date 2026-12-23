@@ -612,7 +612,7 @@ export function resultPreview(content: string): string {
 // ------------------------------------------------------------------ URLs (criterion 26a)
 
 const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
-/** A bare domain the customer typed ("romantize.com", "www.store.com.br/x"), not an e-mail. */
+/** A bare domain the customer typed ("riviera.example.com", "www.store.com.br/x"), not an e-mail. */
 const BARE_RE =
   /(?<![@\w./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?::\d{1,5})?(?:\/[^\s<>"'`)\]}]*)?/gi;
 
@@ -620,7 +620,7 @@ const trimEnd = (u: string) => u.replace(/[.,;:!?]+$/, '');
 
 /**
  * The links in a text, without trailing punctuation (criterion 26a). A bare domain counts as
- * a link too and is given as `https://` (Renato 2026-12-21: "Acesse o site da romantize.com").
+ * a link too and is given as `https://` (Renato 2026-12-21: "Acesse o site da riviera.example.com").
  */
 export function linksIn(text: string): string[] {
   const full = (text.match(URL_RE) ?? []).map(trimEnd);

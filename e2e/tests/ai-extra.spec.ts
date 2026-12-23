@@ -39,7 +39,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await page.goto('/bots/ai');
   const companySwitch = page.getByRole('switch', { name: 'Preenchimento automático pela IA' });
   if ((await page.getByLabel('Empresa').count()) > 0) {
-    await page.getByLabel('Empresa').selectOption({ label: 'Romantize' });
+    await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await expect(companySwitch).toBeChecked();
@@ -60,7 +60,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   // restore for the other project (desktop and phone share the seed)
   await page.goto('/bots/ai');
   if ((await page.getByLabel('Empresa').count()) > 0) {
-    await page.getByLabel('Empresa').selectOption({ label: 'Romantize' });
+    await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await companySwitch.click();

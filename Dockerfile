@@ -96,15 +96,17 @@ LABEL traefik.http.services.superbaileys-hooks.loadbalancer.server.port="3000" \
 # the same name from different containers, and the routes above match every host, so dev has its own
 # names, only its own hosts and a higher priority. Never build dev from `web-coolify`.
 FROM web AS web-coolify-dev
+# One more dev host, on another domain: a build variable of the dev web app in Coolify.
+ARG DEV_EXTRA_HOST=panel-dev.invalid
 LABEL traefik.http.services.superbaileys-dev-hooks.loadbalancer.server.port="3000" \
-  traefik.http.routers.superbaileys-dev-hooks.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.romantize.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`${DEV_EXTRA_HOST}`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks.entrypoints="https" \
   traefik.http.routers.superbaileys-dev-hooks.tls="true" \
   traefik.http.routers.superbaileys-dev-hooks.service="superbaileys-dev-hooks" \
   traefik.http.routers.superbaileys-dev-hooks.observability.accesslogs="false" \
   traefik.http.middlewares.superbaileys-dev-hooks-https.redirectscheme.scheme="https" \
-  traefik.http.routers.superbaileys-dev-hooks-http.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.romantize.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks-http.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`${DEV_EXTRA_HOST}`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks-http.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks-http.entrypoints="http" \
   traefik.http.routers.superbaileys-dev-hooks-http.middlewares="superbaileys-dev-hooks-https" \

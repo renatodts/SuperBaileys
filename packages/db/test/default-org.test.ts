@@ -53,7 +53,7 @@ const setup = (over: Partial<Parameters<typeof completeSetup>[1]> = {}) =>
     name: 'Renato',
     email: 'Renato@X.com',
     password: 'longenoughpass',
-    companyName: 'Romantize Ltda',
+    companyName: 'Riviera Ltda',
     ...over,
   });
 
@@ -99,11 +99,11 @@ describe('setup creates the default agency and company (criteria 1-4)', () => {
     expect(r.status).toBe('created');
     if (r.status !== 'created') return;
     const [a] = await owner.db.select().from(agencies);
-    expect(a).toMatchObject({ name: 'Romantize Ltda', slug: 'romantize-ltda', isDefault: true });
+    expect(a).toMatchObject({ name: 'Riviera Ltda', slug: 'riviera-ltda', isDefault: true });
     expect(r.agencyId).toBe(a?.id);
     const cs = await owner.db.select().from(companies);
     expect(cs).toHaveLength(1);
-    expect(cs[0]).toMatchObject({ name: 'Romantize Ltda', isDefault: true, agencyId: a?.id });
+    expect(cs[0]).toMatchObject({ name: 'Riviera Ltda', isDefault: true, agencyId: a?.id });
     const masters = await owner.db.select().from(agencyMembers);
     expect(masters.map((m) => m.userId)).toEqual([r.userId]);
     const members = await owner.db.select().from(companyMembers);
@@ -122,24 +122,24 @@ describe('setup creates the default agency and company (criteria 1-4)', () => {
     const access = await loadAccess(app.db, r.userId, r.agencyId);
     expect(access.activeAgencyId).toBe(a?.id);
     expect(access.isMaster).toBe(true);
-    expect(access.companies.map((c) => c.name)).toEqual(['Romantize Ltda']);
+    expect(access.companies.map((c) => c.name)).toEqual(['Riviera Ltda']);
   });
 
   it('derives the slug: too short gives the default one, a taken slug gets a suffix', async () => {
     expect(slugOf('!!')).toBe('principal');
     expect(slugOf('Ação & Cia')).toBe('acao-cia');
     await owner.db.insert(agencies).values([
-      { name: 'Old', slug: 'romantize-ltda' },
-      { name: 'Old2', slug: 'romantize-ltda-2' },
+      { name: 'Old', slug: 'riviera-ltda' },
+      { name: 'Old2', slug: 'riviera-ltda-2' },
       { name: 'Other', slug: 'other' },
     ]);
-    expect(await freeSlug(owner.db, 'romantize-ltda')).toBe('romantize-ltda-3');
+    expect(await freeSlug(owner.db, 'riviera-ltda')).toBe('riviera-ltda-3');
     expect(await freeSlug(owner.db, 'fresh')).toBe('fresh');
     // three agencies, none default: setup creates its own with a free slug
     const r = await setup();
     expect(r.status).toBe('created');
     const [d] = await owner.db.select().from(agencies).where(eq(agencies.isDefault, true));
-    expect(d?.slug).toBe('romantize-ltda-3');
+    expect(d?.slug).toBe('riviera-ltda-3');
   });
 
   it('refuses a blank company name and creates nothing', async () => {

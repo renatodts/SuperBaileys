@@ -46,7 +46,7 @@ Nothing about a customer or a deal leaves SuperBaileys in this stage: only two r
 ## External behavior
 
 The contract is `docs/store-contract.md` (new), taken from the text Renato approved
-(`/mnt/project-files/store-integration/prompt-romantize.md`). Its routes do not exist in a real store
+(`/mnt/project-files/store-integration/store-prompt.md`). Its routes do not exist in a real store
 yet, so the simulated store is the only thing it can be verified against now; checking a real one is
 left to the dev environment when the store's team says it is up. A store that departs from it gets an
 error with a reason, never a guess.
@@ -246,5 +246,5 @@ charges. Q7 no deletion of a connection - yes. Q8 not in the new-deal form - yes
 ## Sources
 
 - discovery https://claude.ai/artifact/FGqAWRwqcLFBsZeinJPuwz, stage 1 - binding
-- `/mnt/project-files/store-integration/prompt-romantize.md`, then `contrato-original.md` - binding, the first wins
+- `/mnt/project-files/store-integration/store-prompt.md`, then `contrato-original.md` - binding, the first wins
 - `.specs/STATE.md` AD-003, AD-006, AD-034, AD-066, AD-082, AD-084 - binding
