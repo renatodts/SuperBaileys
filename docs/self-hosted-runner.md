@@ -96,7 +96,7 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
 - Memory: over its limit a process of the job is killed (`sudo journalctl -k` on the PC says `oom-kill`).
   The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
   jobs die first, not the owner's programs.
-  `pnpm typecheck` runs two packages at a time for this reason: all at once they take almost 4 GB.
+  `pnpm typecheck` runs one package at a time for this reason: each app takes about 1 GB, and two at once were killed.
 - The 1 GiB of a job's Docker is too little to compile the panel in an image build. `infra/images/build.sh`
   compiles in the job and only packages in Docker (AD-103).
 - Disk: the runners share one file of 60 GiB. When it is full, `setup.sh` empties it.

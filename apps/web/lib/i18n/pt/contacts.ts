@@ -189,7 +189,6 @@ export const contacts: Record<keyof typeof en, string> = {
   theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
   createTag: 'Criar etiqueta',
   tagName: 'Nome da etiqueta',
-  loadingTags: 'Carregando etiquetas…',
   noTagsYet: 'Nenhuma etiqueta ainda.',
   color: 'Cor',
   theCompanyHasNoCustomFields: 'A empresa ainda não tem campos personalizados.',
@@ -197,7 +196,6 @@ export const contacts: Record<keyof typeof en, string> = {
   createField: 'Criar campo',
   fieldName: 'Nome do campo',
   key: 'Chave',
-  loadingFields: 'Carregando campos…',
   noFieldsYet: 'Nenhum campo ainda.',
   order: 'Ordem',
   field: 'Campo',
@@ -222,7 +220,6 @@ export const contacts: Record<keyof typeof en, string> = {
     'Colunas reconhecidas: nome, telefone (ou celular, whatsapp), etiquetas e os campos da empresa. {foreignhint}',
   phone: 'Telefone',
   openContact: 'Abrir contato',
-  loadingContacts: 'Carregando contatos…',
   comparing: 'Comparando…',
   whichContactStays: 'Qual contato fica?',
   staysContactname: 'Vai ficar: <b>{contactName}</b>,',
@@ -237,7 +234,6 @@ export const contacts: Record<keyof typeof en, string> = {
   thereAreMoreDuplicatesTheyShow:
     'Há mais duplicados. Eles aparecem aqui conforme você resolve estes.',
   doneForAiAgentsToUse: '{done} Para os agentes de IA usarem a etiqueta, marque-a em',
-  loadingSuggestions: 'Carregando sugestões…',
   thereAreTooManyOpenSuggestions:
     'Há sugestões demais em aberto. Aplique ou descarte algumas para receber novas.',
   noSuggestedTags: 'Nenhuma etiqueta sugerida.',
@@ -263,10 +259,8 @@ export const contacts: Record<keyof typeof en, string> = {
   noConversationsYet: 'Nenhuma conversa ainda.',
   openInTheInbox: 'Abrir na caixa de entrada',
   couldntLoadTheMessages: 'Não foi possível carregar as mensagens.',
-  loadingMessages: 'Carregando mensagens…',
   loadEarlier: 'Carregar anteriores',
   noMessages: 'Sem mensagens.',
-  loadingActivity: 'Carregando atividade…',
   noChangesRecorded: 'Nenhuma alteração registrada.',
   thisNumberComesFromWhatsappYou: 'Este número vem do WhatsApp: você só pode pôr ou tirar o 9.',
   mergeTheTwo: 'Mesclar os dois',
@@ -274,7 +268,6 @@ export const contacts: Record<keyof typeof en, string> = {
   connectOneOfTheCompanysNumbers:
     'Conecte um número da empresa em <a>Números do WhatsApp</a> para iniciar a conversa.',
   companyNumber: 'Número do WhatsApp da empresa',
-  loadingContact: 'Carregando contato…',
   conversationsAndDeals:
     '{conversations, plural, one {# conversa} other {# conversas}}, {deals, plural, one {# negócio} other {# negócios}}',
   contactCount: '{count} {n, plural, one {contato} other {contatos}}',

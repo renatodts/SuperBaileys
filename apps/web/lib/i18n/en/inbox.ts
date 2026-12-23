@@ -97,7 +97,6 @@ export const inbox = {
   allTags: 'All tags',
   couldntLoadTheConversations: "Couldn't load the conversations.",
   openingConversation: 'Opening the conversation…',
-  loadingConversations: 'Loading conversations…',
   seeWhatsappNumbers: 'See WhatsApp numbers',
   newConversationsWillShowUpHere: 'New conversations will show up here.',
   seeAllConversations: 'See all conversations',
