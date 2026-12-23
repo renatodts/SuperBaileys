@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
@@ -41,7 +42,16 @@ export function PlatformCurrency() {
           {tr('common.tryAgain')}
         </button>
       </div>
-    ) : null;
+    ) : (
+      <Skeleton>
+        <section className="ui-card">
+          <div className="currency-pick">
+            {tr('currency.currency')}
+            <Bone kind="field" w="100%" />
+          </div>
+        </section>
+      </Skeleton>
+    );
 
   async function save(currency: Currency) {
     const r = await run(() =>

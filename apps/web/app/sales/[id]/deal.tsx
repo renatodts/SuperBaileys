@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Menu } from '@superbaileys/ui';
+import { Bone, Card, Menu, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
@@ -11,6 +11,7 @@ import { type DealDetail, dealStatusLabels, ownerLabel, salesErrorText } from '.
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
+import { CardBones, FactBones } from '../../skeletons';
 import { ConfirmDialog, EmptyState, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { DataCard } from './data';
@@ -63,9 +64,42 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
   }
   if (read.deal) return null;
   return (
-    <p className="muted" aria-busy="true">
-      {tr('common.loading')}
-    </p>
+    <Skeleton>
+      <header className="deal-head">
+        <div className="deal-head-text">
+          <h1>
+            <Bone w={240} />
+          </h1>
+          <p className="deal-head-facts">
+            <Bone w={110} />
+            <Bone w={90} />
+            <Bone w={120} />
+          </p>
+        </div>
+        <div className="deal-head-worth">
+          <Bone w={60} />
+          <strong className="deal-worth">
+            <Bone w={120} />
+          </strong>
+        </div>
+      </header>
+      <div className="next-step">
+        <h2>
+          <Bone w={180} />
+        </h2>
+        <div className="step-stage">
+          <Bone w={48} />
+          <Bone kind="field" w={200} />
+        </div>
+        <div className="row-actions">
+          <Bone kind="button" w={150} />
+          <Bone kind="button" w={120} />
+        </div>
+      </div>
+      <CardBones action={90}>
+        <FactBones n={6} list="field-list" />
+      </CardBones>
+    </Skeleton>
   );
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, Skeleton } from '@superbaileys/ui';
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
@@ -19,6 +20,7 @@ import {
   type StoreOrder,
 } from '../../lib/orders';
 import { useT } from '../i18n';
+import { FactBones } from '../skeletons';
 import { ErrorLine, Modal } from '../ui';
 import { ContactPicker } from './contact-picker';
 import { MoreDeals, useMoreFocus } from './deals';
@@ -80,9 +82,17 @@ export function OrderList({
         </p>
       )}
       {!page && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
+        <Skeleton>
+          <ul className="order-list">
+            <Bones n={2}>
+              {() => (
+                <li>
+                  <OrderBones />
+                </li>
+              )}
+            </Bones>
+          </ul>
+        </Skeleton>
       )}
       {page && page.items.length === 0 && <p className="empty">{empty}</p>}
       {page && page.items.length > 0 && (
@@ -274,5 +284,25 @@ function LinkDialog({
       <ContactPicker companyId={companyId} picked={picked} onPick={setPicked} />
       <ErrorLine error={error} />
     </Modal>
+  );
+}
+
+/** One order while it is read. */
+export function OrderBones() {
+  return (
+    <div className="order">
+      <div className="order-head">
+        <strong>
+          <Bone w={90} />
+        </strong>
+        <Bone w={60} />
+        <Bone w={96} />
+      </div>
+      <Bone w="55%" />
+      <FactBones n={3} />
+      <div className="row-actions">
+        <Bone kind="button" w={120} />
+      </div>
+    </div>
   );
 }

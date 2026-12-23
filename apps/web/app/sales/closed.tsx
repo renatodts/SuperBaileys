@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel, Switch } from '@superbaileys/ui';
+import { Bone, Bones, boneWidth, SidePanel, Skeleton, Switch } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -22,7 +22,7 @@ import { useT } from '../i18n';
 import { EmptyState } from '../ui';
 import { DealBody, DealNotice, useDeal } from './[id]/deal';
 import { MoreDeals, useMoreFocus } from './deals';
-import { OrderCard } from './orders';
+import { OrderBones, OrderCard } from './orders';
 import { usePages } from './pages';
 
 type Opened = { kind: 'deal' | 'order'; id: string };
@@ -81,11 +81,19 @@ export function ClosedSales({
   return (
     <>
       {head?.month && <Month month={head.month} store={!!head.store} />}
+      {!head && !failed && <MonthSkeleton />}
       <div className="contact-filters sales-filters">
         {search}
         <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
         {contactChip}
       </div>
+      {!head && !failed && (
+        <Skeleton label="">
+          <div className="sale-chips">
+            <Bones n={5}>{(i) => <Bone kind="button" w={72 + ((i * 37) % 60)} />}</Bones>
+          </div>
+        </Skeleton>
+      )}
       {head?.store && head.counts && (
         <fieldset className="sale-chips">
           <legend className="sr">{tr('closedSales.filter')}</legend>
@@ -111,11 +119,7 @@ export function ClosedSales({
               </button>
             </p>
           )}
-          {!list && !failed && (
-            <p className="muted" aria-busy="true">
-              {tr('common.loading')}
-            </p>
-          )}
+          {!list && !failed && <ClosedSkeleton />}
           {list?.items.length === 0 && (
             <EmptyState
               icon="sales"
@@ -158,6 +162,60 @@ export function ClosedSales({
         </SidePanel>
       </div>
     </>
+  );
+}
+
+/** As for a company with a store, which has the three figures. */
+function MonthSkeleton() {
+  return (
+    <Skeleton label="">
+      <dl className="sale-month">
+        <Bones n={3}>
+          {() => (
+            <div>
+              <dt>
+                <Bone w={100} />
+              </dt>
+              <dd>
+                <Bone w={120} />
+              </dd>
+            </div>
+          )}
+        </Bones>
+      </dl>
+    </Skeleton>
+  );
+}
+
+function ClosedSkeleton() {
+  return (
+    <Skeleton>
+      <ul className="closed-list">
+        <Bones n={7}>
+          {(i) => (
+            <li className="closed-sale">
+              <span className="closed-who">
+                <Bone w={boneWidth(i)} />
+                <Bone w="40%" />
+              </span>
+              <span className="closed-from">
+                <Bone w={110} />
+              </span>
+              <span className="closed-state">
+                <Bone w={80} />
+              </span>
+              <span className="closed-worth">
+                <Bone w={76} />
+                <Bone w={64} />
+              </span>
+              <button type="button" className="closed-open">
+                <Bone w={82} />
+              </button>
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
   );
 }
 
@@ -278,9 +336,9 @@ function OpenedOrder({
     );
   }
   return (
-    <p className="muted" aria-busy="true">
-      {tr('common.loading')}
-    </p>
+    <Skeleton>
+      <OrderBones />
+    </Skeleton>
   );
 }
 

@@ -18,6 +18,7 @@ import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
+import { ItemsSkeleton } from '../../skeletons';
 import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
@@ -214,7 +215,7 @@ export function CredentialsPage({ me }: { me: Me }) {
         />
       )}
       {failed && <p className="empty">{tr('credentials.couldntLoadTheCredentials')}</p>}
-      {!failed && !items && <p className="empty">{tr('common.loading')}</p>}
+      {!failed && !items && <ItemsSkeleton />}
       {!failed && items && (
         <>
           <ErrorLine error={error} />

@@ -102,7 +102,8 @@ All of them come from `@superbaileys/ui`.
    Backspace on an empty box removes the last chip. `restricted` with `suggestions` picks only
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
-   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
+   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`. A right click
+   opens `ContextMenu`, whose actions must also have a button or a key.
    Removing or deleting something is an item of this menu (`danger`, with the `trash` icon, always the
    last), never a loose button or link: beside the title of a page, before the close button of a
    `Modal` or `SidePanel` (`actions`), or at the end of a row (Renato, 2026-12-23). Where one must stay
@@ -141,7 +142,11 @@ All of them come from `@superbaileys/ui`.
     never a bare box: it marks the variables, lists the ones the step can use and names the ones nothing
     fills. A list that opens over a panel or a dialog is a `popover` inside it (the top layer, no
     `z-index`), fits the visible window and takes its own Esc.
-19. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
+19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
+    the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
+    filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
+    is working keeps its own words.
+23. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
 
 ## Focus
@@ -180,13 +185,15 @@ To add a shortcut:
 2. Keys:
    - Alt + a letter (matched by `KeyboardEvent.code`, so a Mac's ⌥ that types a symbol still
      matches), Alt + ↑/↓, or a bare Enter / Esc / ? inside its scope.
+   - The flow editor has its own keys (AD-122, `scope: 'editor'`): bare letters, and Ctrl or ⌘ only for
+     what every editor does with it (save, undo, redo, copy, paste, duplicate, select all). They act only
+     through `editorShortcut`, never while typing, in a dialog or a menu, or with the canvas covered
+     (Ctrl+S is the exception: it saves from a field too). The rest of this list is for every other screen.
    - Never Ctrl or ⌘ (browser and OS shortcuts: reload, close tab, copy, tab search); never
      Alt + ←/→ (back/forward); never the letters E, I, N, U or ` (Option on a Mac types accents
      with them: ⌥N is the tilde dead key).
    - Nothing matches with Ctrl or ⌘ held (AltGr on Windows ABNT2 is Ctrl+Alt), on a dead key, or
      on auto-repeat (holding a key never runs an action many times).
-   - The flow canvas's Delete (Backspace too, for a Mac) removes the selected arrow only, with
-     focus on the board (49-flow-canvas); blocks go only through the panel's "Remove".
    - The unit tests in `apps/web/test/shortcuts.test.ts` walk the registry and fail on a
      forbidden key or two live shortcuts with the same keys.
 3. Scope: dispatch through `shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())`.
@@ -217,6 +224,8 @@ Today's shortcuts (inbox):
 | Voice   | Cancel recording      | Esc               | chat, while recording        |
 | Chats   | Next / previous       | Alt + ↓ / Alt + ↑ | inbox, no draft              |
 | Chats   | Keyboard shortcuts    | ?                 | inbox, outside text fields   |
+
+The flow editor's keys are the `flow-*` entries of the registry; `?` lists them there.
 
 The labels shown on screen come from the catalogs, through `apps/web/lib/shortcuts.ts`.
 

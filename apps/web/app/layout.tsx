@@ -11,12 +11,14 @@ import '@superbaileys/ui/menu.css';
 import '@superbaileys/ui/modal.css';
 import '@superbaileys/ui/section-nav.css';
 import '@superbaileys/ui/side-panel.css';
+import '@superbaileys/ui/skeleton.css';
 import '@superbaileys/ui/sortable.css';
 import '@xyflow/react/dist/base.css';
 import '@superbaileys/ui/switch.css';
 import '@superbaileys/ui/tour.css';
 import './globals.css';
 import './onboarding.css';
+import './skeletons.css';
 
 export const dynamic = 'force-dynamic';
 

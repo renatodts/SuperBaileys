@@ -18,6 +18,7 @@ import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
+import { RowsSkeleton } from '../skeletons';
 import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
@@ -336,7 +337,7 @@ export function Settings({
               />
             )}
             {/* another company or tab starts clean: no open panel, no late answer */}
-            {asking && <p className="muted">{tr('common.loading')}</p>}
+            {!ready && <RowsSkeleton />}
             {ready && (
               <div className="settings-tab" key={`${tab} ${place}`}>
                 {TABS[section.id][tab]?.()}

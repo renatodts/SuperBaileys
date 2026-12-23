@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel, Switch } from '@superbaileys/ui';
+import { Bone, Bones, SidePanel, Skeleton, Switch } from '@superbaileys/ui';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { moneyLabel } from '../../lib/money';
@@ -17,6 +17,7 @@ import {
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
 import { usePhone } from '../phone';
+import { DealBones } from '../skeletons';
 import { ErrorLine } from '../ui';
 import { Icon } from '../visual';
 import { useCardDrag } from './board-drag';
@@ -242,9 +243,30 @@ export function SalesBoard({
         </p>
       )}
       {!board && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
+        <Skeleton>
+          <div className="kanban">
+            <Bones n={4}>
+              {(c) => (
+                <div className="column">
+                  <header>
+                    <h2>
+                      <Bone w={96} />
+                    </h2>
+                    <span className="column-count">
+                      <Bone w={10} />
+                    </span>
+                    <span className="column-total">
+                      <Bone w={72} />
+                    </span>
+                  </header>
+                  <ol className="cards">
+                    <DealBones n={[3, 2, 3, 1][c] ?? 2} card />
+                  </ol>
+                </div>
+              )}
+            </Bones>
+          </div>
+        </Skeleton>
       )}
       {board && (
         <section className="kanban" aria-label={board.pipeline.name} ref={kanban}>

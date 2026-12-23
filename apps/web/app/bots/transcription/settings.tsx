@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
+import { FieldBones } from '../../skeletons';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
@@ -106,7 +107,26 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   return (
     <BotArea me={me} page="transcription" company={company}>
       {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
-      {!failed && (!connections || !setting) && <p className="muted">{tr('common.loading')}</p>}
+      {!failed && (!connections || !setting) && (
+        <section className="bot-box">
+          <h2>{tr('transcription.audioTranscription')}</h2>
+          <Skeleton>
+            <div className="bot-grid">
+              <span className="ui-switch wide">
+                <Bone kind="button" w={38} h={22} />
+                <Bone w={130} />
+              </span>
+              <FieldBones n={2} />
+            </div>
+            <p className="muted">
+              <Bone w="70%" />
+            </p>
+            <div className="row-actions">
+              <Bone kind="button" w={90} />
+            </div>
+          </Skeleton>
+        </section>
+      )}
       {connections && setting && none && (
         // 48-screen-layout criterion 13: no form without a connection, only the empty state
         <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>

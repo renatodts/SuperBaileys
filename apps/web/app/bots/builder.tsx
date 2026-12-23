@@ -76,10 +76,25 @@ function useSheet(): boolean {
 }
 
 /** "✦ Use the builder" (criterion 1): shown only to people who can manage the company's bots. */
-export function BuilderButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+export function BuilderButton({
+  open,
+  disabled,
+  onOpen,
+}: {
+  open: boolean;
+  /** While the page still reads what the builder works on. */
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
   const tr = useT();
   return (
-    <button type="button" className="builder-open" aria-expanded={open} onClick={onOpen}>
+    <button
+      type="button"
+      className="builder-open"
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={onOpen}
+    >
       <Icon name="spark" size={16} /> {tr('builder.useTheBuilder')}
     </button>
   );
@@ -102,6 +117,8 @@ export interface BuilderHostProps {
   onShowFlow?: (item: PreviewItem, names: Preview['names']) => void;
   /** The proposal changed or went: a board showing the old one comes down. */
   onProposalChange?: () => void;
+  /** Tells the page while something is being stored: it saves and edits nothing meanwhile. */
+  onStoring?: (on: boolean) => void;
   children: ReactNode;
 }
 
@@ -120,7 +137,11 @@ export function BuilderHost(props: BuilderHostProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Applying or undoing: the page is read again after it, so nothing is typed there meanwhile. */
-  const [storing, setStoring] = useState(false);
+  const [storing, setStoringNow] = useState(false);
+  function setStoring(on: boolean) {
+    setStoringNow(on);
+    props.onStoring?.(on);
+  }
   const [shown, setShown] = useState<PreviewItem | null>(null);
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -689,18 +710,19 @@ function PreviewRow({ item, onShow }: { item: PreviewItem; onShow: (item: Previe
   );
 }
 
-const nothing = () => undefined;
-
 /** A proposed flow on a read-only board, its new and changed blocks highlighted (criterion 13). */
 export function ProposalBoard({
   item,
   names,
   layout,
+  room,
 }: {
   item: PreviewItem;
   names: Record<string, string>;
   /** The positions on screen; else the stored ones. */
   layout?: PreviewItem['layout'];
+  /** Pixels at each side the page covers with something else. */
+  room?: { top?: number; left?: number; right?: number } | undefined;
 }) {
   const tr = useT();
   const flow = item.flow;
@@ -714,8 +736,6 @@ export function ProposalBoard({
     <FlowCanvas
       flow={flow}
       positions={positions}
-      onChange={nothing}
-      problems={[]}
       names={{
         agents: names,
         flows: names,
@@ -725,15 +745,8 @@ export function ProposalBoard({
         queues: names,
       }}
       entryText={tr('builder.trigger')}
-      canManage={false}
-      highlight={null}
       proposal={light}
-      waiting={null}
-      panel={null}
-      onPanel={nothing}
-      renderStep={() => null}
-      trigger={null}
-      tester={null}
+      room={room}
     />
   );
 }

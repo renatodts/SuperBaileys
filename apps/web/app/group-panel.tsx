@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/client';
 import { participantsLabel } from '../lib/groups';
@@ -7,6 +8,7 @@ import type { GroupPanel as GroupPanelData } from '../lib/types';
 import { useRealtime } from './chrome';
 import { GroupBotSection } from './group-bot';
 import { useT } from './i18n';
+import { FieldBones } from './skeletons';
 import { Icon } from './visual';
 
 const ADMIN_LABEL: Record<GroupPanelData['participants'][number]['admin'], string | null> = {
@@ -78,9 +80,26 @@ export function GroupPanel({
         </p>
       )}
       {!group && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
+        <Skeleton>
+          <div className="panel-bones">
+            <div className="panel-who">
+              <strong>
+                <Bone w={150} />
+              </strong>
+              <Bone w={100} />
+            </div>
+            <FieldBones n={2} />
+            <ul className="participants">
+              <Bones n={6}>
+                {(i) => (
+                  <li>
+                    <Bone w={boneWidth(i)} />
+                  </li>
+                )}
+              </Bones>
+            </ul>
+          </div>
+        </Skeleton>
       )}
       {group && (
         <>
