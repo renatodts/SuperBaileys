@@ -885,10 +885,14 @@ async function undoStored(
       layout?: FlowLayout | null;
     };
     await restore(i, () =>
-      updateAgent(tx, a, i.id, {
-        ...(before as AgentPatch),
-        ...(layout !== undefined ? { layout } : {}),
-      }),
+      updateAgent(
+        tx,
+        a,
+        i.id,
+        { ...(before as AgentPatch), ...(layout !== undefined ? { layout } : {}) },
+        // what was stored before comes back whole, also with a variable nothing fills
+        { checkVariables: false },
+      ),
     );
   }
 
