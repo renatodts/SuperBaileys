@@ -111,7 +111,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('modelo-a');
   await config.getByLabel('Instruções').fill('Você é o vendedor da loja.');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
 
   // 76-ai-vision criteria 1, 2, 12: off, always says where the photos go, warns about the model
   const openTab = (name: string) => page.getByRole('button', { name, exact: true }).click();
@@ -134,7 +134,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await openTab('Instruções');
   await model.fill('modelo-a');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   const agentUrl = page.url();
   await openTab('Ferramentas');
   await warning.getByRole('link', { name: 'Marcar em Conexões de IA' }).click();
