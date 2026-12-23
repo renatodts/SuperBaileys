@@ -19,10 +19,10 @@ import {
   slotAt,
   slotToSwap,
   splitVariables,
-} from '../../../lib/variables';
-import { useT } from '../../i18n';
-import { Tip } from '../../keys';
-import { Icon } from '../../visual';
+} from '../lib/variables';
+import { useT } from './i18n';
+import { Tip } from './keys';
+import { Icon } from './visual';
 
 /** A text with its variables as marks; the ones not in `known` in the alert colour. */
 export function VariableText({
@@ -56,9 +56,10 @@ export function NoVariables({ text }: { text: string }) {
 }
 
 /**
- * A text of a step that takes variables (96-flow-variables criteria 1 to 4): the browser's own text
- * box, with the marks in a layer behind it, and the list of what this step can use. The list is a
- * popover (top layer), a child of the panel's dialog, so it also works while that dialog is modal.
+ * A text that takes variables, of a flow's step or of a quick reply (96-flow-variables criteria 1 to
+ * 4): the browser's own text box, with the marks in a layer behind it, and the list of what this text
+ * can use. The list is a popover (top layer), a child of the dialog the box is in, so it also works
+ * while that dialog is modal.
  */
 export function VariableField({
   label,
@@ -77,7 +78,7 @@ export function VariableField({
   hideLabel?: boolean;
   value: string;
   onChange: (v: string) => void;
-  variables: StepVariables;
+  variables: Pick<StepVariables, 'choices' | 'known'>;
   /** A box of several lines; else one line. */
   rows?: number;
   /** An invalid name is text for another system. */
@@ -128,6 +129,8 @@ export function VariableField({
     const area = field.current?.getBoundingClientRect();
     if (!el || !at || !area) return;
     const v = window.visualViewport;
+    // over a dialog in the middle of the page the list stays between its sides
+    const sides = el.closest('dialog.modal')?.getBoundingClientRect();
     el.style.maxHeight = '';
     const p = placeList(
       {
@@ -138,9 +141,9 @@ export function VariableField({
       },
       { width: el.offsetWidth, height: el.offsetHeight },
       {
-        left: v?.offsetLeft ?? 0,
+        left: sides?.left ?? v?.offsetLeft ?? 0,
         top: v?.offsetTop ?? 0,
-        width: v?.width ?? window.innerWidth,
+        width: sides?.width ?? v?.width ?? window.innerWidth,
         height: v?.height ?? window.innerHeight,
       },
     );
@@ -253,7 +256,7 @@ export function VariableField({
       show(slotToSwap(value, el.selectionStart ?? 0));
     },
   };
-  const groups = (['service', 'contact'] as const).map((g) => ({
+  const groups = (['service', 'contact', undefined] as const).map((g) => ({
     g,
     rows: options.map((o, i) => ({ o, i })).filter(({ o }) => o.group === g),
   }));
@@ -323,38 +326,33 @@ export function VariableField({
           className="var-list"
           onMouseDown={(e) => e.preventDefault()}
         >
-          {groups.map(
-            ({ g, rows: found }) =>
-              found.length > 0 && (
-                // biome-ignore lint/a11y/useSemanticElements: a group of options, not of fields
-                <div
-                  key={g}
-                  role="group"
-                  aria-label={tr(
-                    g === 'contact' ? 'flow.variablesContact' : 'flow.variablesService',
-                  )}
-                >
-                  <p aria-hidden="true">
-                    {tr(g === 'contact' ? 'flow.variablesContact' : 'flow.variablesService')}
-                  </p>
-                  {found.map(({ o, i }) => (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the text box takes the keys
-                    <div
-                      key={o.name}
-                      id={`${id}-${i}`}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={i === active}
-                      onMouseMove={() => setActive(i)}
-                      onClick={() => pick(o.name)}
-                    >
-                      <span>{o.source ?? o.label}</span>
-                      <code>{`{{${o.name}}}`}</code>
-                    </div>
-                  ))}
-                </div>
-              ),
-          )}
+          {groups.map(({ g, rows: found }) => {
+            if (found.length === 0) return null;
+            const items = found.map(({ o, i }) => (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the text box takes the keys
+              <div
+                key={o.name}
+                id={`${id}-${i}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === active}
+                onMouseMove={() => setActive(i)}
+                onClick={() => pick(o.name)}
+              >
+                <span>{o.source ?? o.label}</span>
+                <code>{`{{${o.name}}}`}</code>
+              </div>
+            ));
+            if (!g) return items;
+            const heading = tr(g === 'contact' ? 'flow.variablesContact' : 'flow.variablesService');
+            return (
+              // biome-ignore lint/a11y/useSemanticElements: a group of options, not of fields
+              <div key={g} role="group" aria-label={heading}>
+                <p aria-hidden="true">{heading}</p>
+                {items}
+              </div>
+            );
+          })}
           {options.length === 0 && <p>{tr('flow.noVariableFound')}</p>}
         </div>
       )}

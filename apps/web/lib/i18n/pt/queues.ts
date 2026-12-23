@@ -39,8 +39,8 @@ export const queues: Record<keyof typeof en, string> = {
   couldntLoadTheQuickReplies: 'Não foi possível carregar as respostas rápidas.',
   noQuickRepliesYet: 'Nenhuma resposta rápida ainda.',
   shortcut: 'Atalho',
-  useNomeForTheCustomersName:
-    'Use {{nome}} para o nome do cliente e {{atendente}} para o de quem atende.',
+  typeBracesForAVariable: 'Digite {{ para usar o nome do contato ou de quem atende.',
+  attendantsName: 'Nome de quem atende',
   botAnswersUntil: 'O bot {bot} atende o cliente até alguém assumir.',
   botAnswersOffHours:
     'O bot {bot} atende o cliente fora do horário de atendimento, até alguém assumir.',
