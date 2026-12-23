@@ -142,6 +142,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@superbaileys/bot-engine':
+        specifier: workspace:*
+        version: link:../../packages/bot-engine
       '@superbaileys/ui':
         specifier: workspace:*
         version: link:../../packages/ui

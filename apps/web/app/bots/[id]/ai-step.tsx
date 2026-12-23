@@ -3,8 +3,10 @@
 import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
 import Link from 'next/link';
 import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../../lib/bots';
+import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
+import { NoVariables, VariableField } from './variable-field';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
 type BridgeStep = Extract<Step, { type: 'bridge' }>;
@@ -103,6 +105,7 @@ export function AiStepFields({
   aiAgents,
   queues,
   maxMessages,
+  variables,
   onChange,
 }: {
   id: string;
@@ -111,6 +114,7 @@ export function AiStepFields({
   aiAgents: Choice[];
   queues: Choice[];
   maxMessages: number;
+  variables: StepVariables;
   onChange: (s: Step) => void;
 }) {
   const tr = useT();
@@ -150,16 +154,17 @@ export function AiStepFields({
           onChange={(e) => onChange({ ...step, goal: e.target.value })}
         />
       </label>
-      <label className="wide">
-        {tr('flow.openingMessage')}
-        <textarea
-          rows={2}
-          maxLength={4096}
-          value={step.opening ?? ''}
-          placeholder={tr('flow.withoutAnOpeningTheAgentSpeaks')}
-          onChange={(e) => onChange({ ...step, opening: e.target.value })}
-        />
-      </label>
+      <NoVariables text={step.goal} />
+      <VariableField
+        className="wide"
+        label={tr('flow.openingMessage')}
+        rows={2}
+        maxLength={4096}
+        value={step.opening ?? ''}
+        placeholder={tr('flow.withoutAnOpeningTheAgentSpeaks')}
+        variables={variables}
+        onChange={(opening) => onChange({ ...step, opening })}
+      />
       <fieldset className="wide routes">
         <legend>{tr('flow.routes')}</legend>
         <p className="muted">{tr('flow.theAgentCallsARouteWhen')}</p>

@@ -111,4 +111,4 @@ sales board. Not seen in a browser: service lists (empty in the seed), QR code, 
 columns; "Export CSV" counts with a skeleton. The full browser run also showed that a conversation being opened took the region name "Conversation" of the real one:
 it has no name now.
 
-**Docs check:** `packages/ui/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md`, `ui-guidelines` (Components), AD-118, and the open stages in `STATE.md`.
+**Docs check:** `packages/ui/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md`, `ui-guidelines` (Components), AD-119, and the open stages in `STATE.md`.

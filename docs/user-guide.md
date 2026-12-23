@@ -465,6 +465,10 @@ are in the **Settings** tab.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Variables** in a block's texts are highlighted, in the panel and on the board. Type `{{` or press the
+  button inside the text box to pick one: the list has only what that block can use (what came before
+  it in the flow, webhooks, the contact). Click a highlighted variable to swap it. One that nothing
+  fills is shown in red, and a flow is not saved with a new one.
 - **HTTP request** (a block of the flow) calls another system, such as a shop or a schedule, with
   an `https://` address, optional headers and a JSON body. Variables, the contact's name and
   contact fields work in the path, the query, the headers and the body. Parts of a JSON answer are
