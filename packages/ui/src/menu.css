@@ -13,6 +13,8 @@
   margin: 0;
   min-width: 200px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -37,6 +39,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   box-shadow: none;
 }
@@ -47,6 +50,27 @@
 .ui-menu-item:focus-visible {
   background: var(--hover);
   outline: none;
+}
+/* where the person is, and the choice that holds */
+.ui-menu-item:is([aria-current], [role="menuitemradio"][aria-checked="true"]) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ui-menu-group {
+  display: grid;
+  gap: 2px;
+}
+.ui-menu-heading {
+  padding: 6px 12px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ui-menu-sep {
+  width: calc(100% - 16px);
+  margin: 4px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 /* not `danger`: that is the panel's red button */
 .ui-menu-item.ui-menu-danger {

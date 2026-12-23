@@ -23,6 +23,16 @@
   --dusk: #0b141cb8;
   --radius: 22px;
 }
+/* the theme chosen on this device (AD-127); without one the system's */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+.theme-change * {
+  transition: none !important;
+}
 :root,
 .login,
 .brand-preview {
@@ -353,7 +363,7 @@ img.avatar.photo {
   background-color: var(--glass);
   font-size: 13px;
 }
-.topbar a {
+.topbar a:where(:not(.ui-menu-item)) {
   text-decoration: none;
   color: inherit;
   font-weight: 500;
@@ -365,11 +375,11 @@ img.avatar.photo {
   border: 1px solid transparent;
   border-radius: 14px;
 }
-.topbar a:hover,
+.topbar a:where(:not(.ui-menu-item)):hover,
 .menu-nav a:hover {
   background: var(--hover);
 }
-.topbar a[aria-current],
+.topbar a:where(:not(.ui-menu-item))[aria-current],
 .menu-nav a[aria-current] {
   background: var(--sheet);
   border-color: var(--rim);
@@ -378,7 +388,7 @@ img.avatar.photo {
     0 4px 14px #17263609;
   color: var(--accent);
 }
-.topbar a[aria-current] svg,
+.topbar a:where(:not(.ui-menu-item))[aria-current] svg,
 .menu-nav a[aria-current] svg {
   stroke-width: 2;
 }
@@ -392,15 +402,29 @@ img.avatar.photo {
 .who {
   flex: 1;
   padding: 6px;
+  border: 1px solid transparent;
   border-radius: 18px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
   font-size: 13px;
+  text-align: left;
 }
-.who span:last-child {
+.who.current {
+  background: var(--sheet);
+  border-color: var(--rim);
+  box-shadow: var(--shine);
+  color: var(--accent);
+}
+.who > svg {
+  color: var(--muted);
+}
+.who-name {
+  flex: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.account button,
 .back {
   background: transparent;
   box-shadow: none;
@@ -541,7 +565,8 @@ img.avatar.photo {
     padding: 0;
     border: 0;
   }
-  .who span:last-child {
+  .who-name,
+  .who > svg {
     display: none;
   }
 }

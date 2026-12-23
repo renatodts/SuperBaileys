@@ -1,18 +1,21 @@
 'use client';
 
-import { Drawer } from '@superbaileys/ui';
+import { Drawer, Menu } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
+import type { MessageKey } from '../lib/i18n';
 import { severalCompanies } from '../lib/mode';
 import { navItems, placeName } from '../lib/nav';
 import { listenRealtime } from '../lib/realtime';
+import type { Theme } from '../lib/theme';
 import type { Me, NumberItem } from '../lib/types';
 import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
 import { useT } from './i18n';
 import { usePanelPresence } from './panel-presence';
-import { Avatar, Icon } from './visual';
+import { useTheme } from './theme';
+import { Avatar, Icon, type IconName } from './visual';
 
 export interface RealtimeEvent {
   kind:
@@ -53,6 +56,12 @@ export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: (
 /** The phone layout of the top bar: the drawer replaces the bottom bar (AD-054). */
 const PHONE = '(max-width: 820px)';
 
+const THEME_ITEMS: [Theme, IconName, MessageKey][] = [
+  ['system', 'monitor', 'shell.themeSystem'],
+  ['light', 'sun', 'shell.themeLight'],
+  ['dark', 'moon', 'shell.themeDark'],
+];
+
 export function TopBar({
   me,
   current,
@@ -62,6 +71,7 @@ export function TopBar({
 }) {
   const tr = useT();
   const brand = useBrand();
+  const { theme, setTheme } = useTheme();
   usePanelPresence();
   const items = navItems(tr, me);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -129,25 +139,41 @@ export function TopBar({
       <BrandMark />
       <nav aria-label={tr('shell.main')}>{links(false)}</nav>
       {showAgencies && agencySelect}
-      <div className="account">
-        <a
-          className="who"
-          data-tour="profile"
-          href="/settings/profile"
-          title={tr('settings.myProfile')}
-          aria-current={current === 'profile' ? 'page' : undefined}
-        >
-          <Avatar name={me.user.name} />
-          <span>{me.user.name}</span>
-        </a>
-        <button
-          type="button"
-          aria-label={tr('common.signOut')}
-          title={tr('common.signOut')}
-          onClick={() => void logout()}
-        >
-          <Icon name="logout" />
-        </button>
+      <div className="account" data-tour="profile">
+        <Menu
+          label={tr('shell.accountOf', { name: me.user.name })}
+          className={`who${current === 'profile' ? ' current' : ''}`}
+          icon={
+            <>
+              <Avatar name={me.user.name} />
+              <span className="who-name">{me.user.name}</span>
+              <Icon name="updown" size={16} />
+            </>
+          }
+          items={[
+            {
+              id: 'profile',
+              label: tr('settings.myProfile'),
+              icon: <Icon name="user" />,
+              href: '/settings/profile',
+              current: current === 'profile',
+            },
+            ...THEME_ITEMS.map(([id, icon, label]) => ({
+              id,
+              label: tr(label),
+              icon: <Icon name={icon} />,
+              group: tr('shell.theme'),
+              chosen: theme === id,
+              onSelect: () => setTheme(id),
+            })),
+            {
+              id: 'logout',
+              label: tr('common.signOut'),
+              icon: <Icon name="logout" />,
+              onSelect: () => void logout(),
+            },
+          ]}
+        />
       </div>
       {items.length > 0 && (
         <Drawer
@@ -161,7 +187,7 @@ export function TopBar({
           canSwipe={() =>
             window.matchMedia(PHONE).matches &&
             !!menuButton.current?.checkVisibility() &&
-            !document.querySelector('dialog[open]')
+            !document.querySelector('dialog[open], .ui-menu:popover-open')
           }
         >
           <div className="menu-head">
