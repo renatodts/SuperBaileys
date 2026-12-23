@@ -20,10 +20,6 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 > how something works. Until 1.0, updates may have [breaking changes](CHANGELOG.md).
 > Try it with test data first, and keep backups.
 >
-> It is an independent, third-party tool, not affiliated with WhatsApp or Meta. WhatsApp has policies that
-> restrict such tools and may ban numbers that break its [Terms of Service](https://www.whatsapp.com/legal/terms-of-service).
-> Read them and the [disclaimer](#disclaimer) before you connect a number.
->
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
 > See [Support and feedback](#support-and-feedback).
 
