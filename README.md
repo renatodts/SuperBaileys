@@ -1,6 +1,7 @@
 # ![SuperBaileys — A self-hosted WhatsApp inbox for individuals, businesses and agencies](docs/assets/superbaileys.svg)
 
 <p align="center">
+  <a href="#project-status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-b45309"></a>
   <a href="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE.md"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-17624e"></a>
   <a href="https://github.com/WhiskeySockets/Baileys"><img alt="Baileys 7.2.4" src="https://img.shields.io/badge/Baileys-7.2.4-225668"></a>
@@ -10,7 +11,18 @@
 **SuperBaileys** is a self-hosted WhatsApp inbox for **individuals, businesses and agencies**.
 Link your numbers, reply to messages and keep contact details and sales opportunities alongside each conversation.
 
-[Self-host SuperBaileys](docs/self-hosting.md) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
+<a id="project-status"></a>
+
+> [!WARNING]
+> **SuperBaileys is in beta. Do not use it in production yet.**
+>
+> This is a new project under active development. You may find bugs, and a new version can change
+> how something works. Try it with a test WhatsApp number and data you can afford to lose, and keep backups.
+>
+> Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
+> See [Support and feedback](#support-and-feedback).
+
+[Self-host SuperBaileys](docs/self-hosting.md) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md) · [Get support](#support-and-feedback)
 
 ## Who it's for
 
@@ -70,6 +82,15 @@ SuperBaileys has the features to comply with the GDPR (European Union) and the L
 [Privacy](docs/privacy.md) lists each article with its feature and its limits, with models of a
 [processing agreement](docs/privacy/processing-agreement.md) and an [incident runbook](docs/privacy/incident-runbook.md) for your lawyer to check.
 You host the software, so you answer for your own compliance: your legal basis, privacy notice, contracts and server.
+
+## Support and feedback
+
+[GitHub Issues](https://github.com/renatodts/SuperBaileys/issues) is the official channel for bugs, ideas and questions.
+[Search the existing issues](https://github.com/renatodts/SuperBaileys/issues?q=is%3Aissue) first, then
+[open a new one](https://github.com/renatodts/SuperBaileys/issues/new/choose) and pick the form that fits.
+Leave out passwords, keys, phone numbers and customer messages.
+
+**Found a security problem?** Do not open a public issue with the details. Follow the [security policy](SECURITY.md) to report it in private.
 
 ## Contributing
 
