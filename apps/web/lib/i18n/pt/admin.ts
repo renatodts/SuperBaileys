@@ -35,10 +35,6 @@ export const admin: Record<keyof typeof en, string> = {
   creating: 'Criando…',
   createAgency: 'Criar agência',
   iWillBeTheMasterOf: 'Eu serei o master desta agência',
-  eGPanelYouragencyComThe:
-    'Ex.: painel.suaagencia.com.br. O master da agência também pode cadastrar o domínio e acompanhar o DNS em Configurações › Marca e domínio.',
-  eGPanelYouragencyComAfter:
-    'Ex.: painel.suaagencia.com.br. Depois de salvar, siga o guia de instalação para apontar o DNS e ativar o HTTPS.',
   newMasterLink: 'Novo link de master',
   block: 'Bloquear',
   endsInKeyhint: 'termina em {keyHint}',
@@ -64,6 +60,10 @@ export const admin: Record<keyof typeof en, string> = {
   identifier: 'Identificador',
   emailOfTheFirstMaster: 'E-mail do primeiro master',
   customDomain: 'Domínio próprio',
+  noDomain: 'Nenhum domínio',
+  manageDomain: 'Gerenciar domínio',
+  unsavedIsLost: 'As alterações que você fez aqui e não salvou serão perdidas.',
+  leaveWithoutSaving: 'Sair sem salvar',
   mastersEmail: 'E-mail do master',
   generateMasterLink: 'Gerar link de master',
   unblock: 'Desbloquear',
