@@ -99,6 +99,15 @@ export function checkDay(v: string | null): string | null {
   return parsed.value;
 }
 
+/** The day it is in a time zone, `YYYY-MM-DD`. */
+export const dayIn = (timeZone: string, now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
 /** Whether an open deal's day has passed in the company's time zone (criterion 9). */
 export function isLate(
   d: { status: DealStatus; expectedCloseOn: string | null },
@@ -106,13 +115,7 @@ export function isLate(
   now = new Date(),
 ): boolean {
   if (d.status !== 'open' || !d.expectedCloseOn) return false;
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-  return d.expectedCloseOn < today;
+  return d.expectedCloseOn < dayIn(timeZone, now);
 }
 
 /** The only status changes the state diagram allows (PO condition 1, criterion 21b). */

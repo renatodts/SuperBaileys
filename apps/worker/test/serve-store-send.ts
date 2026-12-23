@@ -1,6 +1,7 @@
 // Only the queues of the stores, for the browser tests (70-store-sale-link): `e2e/run.mjs` starts it
 // instead of the whole worker, whose other queues would change what the other specs look at.
 import { createDb, createSecretCipher, STORE_CIPHER_INFO } from '@superbaileys/db';
+import { announceFlowReads } from '@superbaileys/shared';
 import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { startStoreCheckWorker } from '../src/store-check.js';
@@ -25,7 +26,10 @@ const workers = [
   await startStoreSendWorker(db.db, options),
   await startStoreCheckWorker(db.db, options),
 ];
+// the api stores a deal step with an owner, a date or fields only while a worker reads them
+const stopSaying = await announceFlowReads(redis);
 process.once('SIGTERM', async () => {
+  await stopSaying();
   await Promise.all(workers.map((w) => w.close()));
   await db.sql.end();
   redis.disconnect();

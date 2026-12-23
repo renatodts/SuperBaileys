@@ -14,7 +14,7 @@ import { rich, useT } from '../../../i18n';
 
 export interface ToolChoice {
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  crm: { fields: string[]; tags: string[]; dealFields: string[] };
   skillIds: string[];
   /** 35-mcp-servers criterion 12. */
   mcpTools: McpPick[];
@@ -32,6 +32,7 @@ interface SkillList {
 }
 
 const FIELD_TOOLS = ['ler_contato', 'salvar_campo'];
+const DEAL_TOOLS = ['criar_negocio', 'mover_negocio'];
 const TAG_TOOLS = ['ler_contato', 'adicionar_etiqueta', 'remover_etiqueta'];
 export const SKILLS_MAX = 20;
 
@@ -53,6 +54,7 @@ export function AgentTools({
   const tr = useT();
   const [catalog, setCatalog] = useState<ToolItem[] | null>(null);
   const [fields, setFields] = useState<FieldDef[]>([]);
+  const [dealFields, setDealFields] = useState<FieldDef[]>([]);
   const [tags, setTags] = useState<TagDef[]>([]);
   const [skills, setSkills] = useState<SkillList>({ skills: [], global: [] });
   const [failed, setFailed] = useState(false);
@@ -62,8 +64,10 @@ export function AgentTools({
       api<FieldDef[]>(`/custom-fields?companyId=${companyId}`).catch(() => [] as FieldDef[]),
       api<TagDef[]>(`/tags?companyId=${companyId}`).catch(() => [] as TagDef[]),
       api<SkillList>(`/ai-skills?companyId=${companyId}`).catch(() => ({ skills: [], global: [] })),
+      api<FieldDef[]>(`/deal-fields?companyId=${companyId}`).catch(() => [] as FieldDef[]),
     ])
-      .then(([c, f, t, s]) => {
+      .then(([c, f, t, s, d]) => {
+        setDealFields(d);
         setCatalog(c);
         setFields(f);
         setTags(t);
@@ -92,6 +96,12 @@ export function AgentTools({
     { id: 'nome', label: tr('common.name') },
     ...fields.map((f) => ({ id: f.key, label: f.label })),
   ];
+  const dealChoices = [
+    { id: '$owner', label: tr('ai.dealOwner') },
+    { id: '$closeOn', label: tr('ai.dealCloseOn') },
+    ...dealFields.map((f) => ({ id: f.key, label: f.label })),
+  ];
+  const usesDeals = DEAL_TOOLS.some((t) => ticks.has(t));
   const tagChoices = tags.map((t) => ({ id: t.id, label: t.name }));
 
   return (
@@ -181,6 +191,24 @@ export function AgentTools({
                 }
               />
             )}
+          </div>
+        )}
+        {usesDeals && (
+          <div className="tool-group">
+            <span className="tool-group-title">{tr('ai.dealData')}</span>
+            <ChipsInput
+              label={tr('ai.dealData')}
+              placeholder={tr('ai.searchDealData')}
+              restricted
+              suggestions={dealChoices}
+              items={pickedChips(dealChoices, value.crm.dealFields)}
+              onChange={(items) =>
+                onChange({
+                  ...value,
+                  crm: { ...value.crm, dealFields: items.flatMap((c) => (c.id ? [c.id] : [])) },
+                })
+              }
+            />
           </div>
         )}
         {crmOn && <p className="muted">{tr('ai.theAiDoesntReadDealValues')}</p>}

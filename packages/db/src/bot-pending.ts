@@ -1,6 +1,6 @@
 import type { Effect, RunState } from '@superbaileys/bot-engine';
 import { and, eq, isNull } from 'drizzle-orm';
-import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
+import type { CrmCall, DeferredCrm } from './ai-crm.js';
 import type { McpEntry } from './ai-mcp.js';
 import {
   AI_DEBOUNCE_MS,
@@ -9,14 +9,16 @@ import {
   type BotEvent,
   type BotOutcome,
   changedOf,
+  commitCrm,
   endRun,
   event,
   none,
+  noteNotApplied,
   withActions,
 } from './bot.js';
 import { applyDeals } from './bot-deal.js';
 import type { Tx } from './client.js';
-import { botRuns, contacts, type conversations, messages } from './schema.js';
+import { botRuns, contacts, type conversations } from './schema.js';
 
 // A planned turn's actions wait for its messages (56-bot-reevaluate, AD-072): `applyTurn` keeps
 // them in `bot_runs.state.pending`; the send step of the turn's last message commits them under
@@ -156,29 +158,9 @@ export async function commitPending(
   out.changed = changedOf(c);
   const tenant = { agencyId: c.agencyId, companyId: c.companyId };
   const ref = { ...tenant, conversationId: c.id, runId: run.id, turn: run.turn };
-  const failed: string[] = [];
-  if (p.call) {
-    await lockForWrites(tx, ref, p.crm);
-    for (const d of p.crm) {
-      const r = await commitCrmCall(tx, ref, p.call, d);
-      if (!r.ok) failed.push(d.tool);
-      else if (r.contactChanged && c.contactId) out.contactId = c.contactId;
-    }
-  }
+  const failed = p.call ? await commitCrm(tx, c, ref, p.call, p.crm, out) : [];
   for (const e of p.events) await event(tx, c, e);
-  if (failed.length > 0) {
-    // the reply may say it was done: the attendant must know it was not (break M6)
-    await tx.insert(messages).values({
-      ...tenant,
-      conversationId: c.id,
-      waNumberId: c.waNumberId,
-      direction: 'internal',
-      authorType: 'bot',
-      kind: 'note',
-      text: `Ação do bot não aplicada: ${[...new Set(failed)].join(', ')}`,
-      payload: { botRunId: run.id },
-    });
-  }
+  await noteNotApplied(tx, c, run.id, failed);
   if (!p.group && c.contactId && p.effects.length > 0) {
     const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
     if (contact && (await applyEffects(tx, contact, run.agentName, p.effects))) {
@@ -186,7 +168,7 @@ export async function commitPending(
     }
   }
   const made = p.group ? null : await applyDeals(tx, c, run, p.effects);
-  if (made && made.created.length > 0) out.deals = made.created;
+  if (made && made.created.length > 0) out.deals = [...(out.deals ?? []), ...made.created];
   // CRM writes and `now` MCP calls recorded their actions on the row meanwhile (break M2)
   const [fresh] = await tx.select().from(botRuns).where(eq(botRuns.id, run.id));
   const cur = (fresh?.state ?? run.state) as RunState;

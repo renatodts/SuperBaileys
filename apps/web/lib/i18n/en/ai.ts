@@ -105,7 +105,7 @@ export const ai = {
   showInAiConnections: 'Show in AI connections',
   theCompanyHasNoTagsYet: 'The company has no tags yet.',
   theAiDoesntReadDealValues:
-    "The AI doesn't read deal values, doesn't delete data and doesn't mark deals as won or lost.",
+    "The AI doesn't read the deal's value, doesn't delete data and doesn't mark deals as won or lost.",
   noSkillsYetCreateOneIn: 'No skills yet. Create one in the <a>Skills</a> tab.',
   global: 'global',
   couldntLoadTheAiAgent: "Couldn't load the AI agent.",
@@ -127,4 +127,8 @@ export const ai = {
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
   thisModelIsntMarkedAdmin:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The agency marks the models in the AI connection.",
+  dealData: 'Deal data',
+  searchDealData: 'Search',
+  dealOwner: 'Owner',
+  dealCloseOn: 'Expected close',
 } as const;

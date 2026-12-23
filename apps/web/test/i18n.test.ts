@@ -99,7 +99,9 @@ describe('the catalogs (criterion 7)', () => {
       ...[...preview.matchAll(/\b(?:line|warn|row|diff)\(\s*'(\w+)'/g)].map((m) => m[1]),
       ...[...preview.matchAll(/field: '(\w+)'/g)].map((m) => m[1]),
       ...[...preview.matchAll(/\? '(\w+)' : '(\w+)', \{/g)].flatMap((m) => [m[1], m[2]]),
-      ...[...engine.matchAll(/\{ code: '(gone|otherConnection)' \}/g)].map((m) => m[1]),
+      ...[...engine.matchAll(/\{ code: '(gone|otherConnection|pickOwner|pickCloseOn)' \}/g)].map(
+        (m) => m[1],
+      ),
       ...['day0', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6', 'droppedFrom'],
     ];
     expect([...new Set(codes)].sort()).toEqual(Object.keys(EN.proposal).sort());

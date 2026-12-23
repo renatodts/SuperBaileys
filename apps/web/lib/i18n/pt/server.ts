@@ -89,4 +89,8 @@ export const server: Record<keyof typeof en, string> = {
   httpStatus: 'O sistema respondeu {status}.',
   httpFailed: 'A requisição falhou.',
   loadSkill: 'Carregar skill',
+  withDealData: ' e preencheria: {data}',
+  wouldFillDeal: 'preencheria o negócio {deal}: {data}',
+  dealOwner: 'responsável {owner}',
+  dealCloseOn: 'previsão {date}',
 };

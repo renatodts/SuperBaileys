@@ -78,4 +78,11 @@ export const proposal: Record<keyof typeof en, string> = {
   fields: 'Campos',
   tags: 'Etiquetas',
   droppedFrom: '{name}: {kinds}',
+  dealOwner: 'Responsável: {name}',
+  dealCloseOn: 'Previsão: {when}',
+  inDays: 'em {count} dias',
+  dealField: '{name}: {text}',
+  pickOwner: 'Responsável',
+  pickCloseOn: 'Previsão de fechamento',
+  dealFields: 'Dados do negócio',
 };

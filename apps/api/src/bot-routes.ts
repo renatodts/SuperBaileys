@@ -12,8 +12,10 @@ import {
   updateAgent,
 } from '@superbaileys/db';
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { CrmRouteContext } from './crm-routes.js';
+import { assertWorkerReads } from './flow-guard.js';
 
 // Bot agent routes (11-bot, AD-032). Rules live in `@superbaileys/db` bot-agents.ts and the flow
 // contract in `@superbaileys/bot-engine`; these only parse, scope (AD-018) and publish after the
@@ -118,7 +120,10 @@ const defined = <T extends Record<string, unknown>>(o: T) =>
     [K in keyof T]: Exclude<T[K], undefined>;
   };
 
-export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): void {
+export function registerBotRoutes(
+  app: FastifyInstance,
+  c: CrmRouteContext & { redis: Redis },
+): void {
   const { authed, scoped, idParam } = c;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
@@ -201,7 +206,9 @@ export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       });
       const changed = await scoped(auth, async (tx) => {
         if (patch.flow !== undefined) await assertFlowTags(tx, id, patch.flow);
-        return updateAgent(tx, auth.actor, id, patch);
+        const out = await updateAgent(tx, auth.actor, id, patch);
+        if (patch.flow !== undefined) await assertWorkerReads(tx, c.redis, [id]);
+        return out;
       });
       await publish(changed);
       return { id };
