@@ -3,7 +3,7 @@
 import { createDb, type DbHandle, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { UnrecoverableError } from 'bullmq';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processPrivacy } from '../src/privacy.js';
 
@@ -76,6 +76,32 @@ describe('the sweep', () => {
     expect(await left()).toBe(0);
     expect(deleted.filter((k) => k === 'x0')).toHaveLength(2);
     expect(deleted.filter((k) => k === 'y')).toHaveLength(2);
+  });
+
+  it('applies the time each company chose, with no storage too (25)', async () => {
+    const old = new Date(Date.now() - 400 * 24 * 3_600_000);
+    await withSystem(owner.db, async (tx) => {
+      const [x] = await tx
+        .update(schema.companies)
+        .set({ retentionMonths: 12, retentionFrom: old })
+        .where(eq(schema.companies.name, 'X'))
+        .returning();
+      const [y] = await tx.select().from(schema.companies).where(eq(schema.companies.name, 'Y'));
+      for (const c of [x, y])
+        await tx.insert(schema.contacts).values({
+          agencyId: c?.agencyId as string,
+          companyId: c?.id as string,
+          name: c?.name as string,
+          createdAt: old,
+          updatedAt: old,
+        });
+    });
+    const seen: unknown[] = [];
+    const job = { type: 'privacy.sweep' };
+    await processPrivacy(app.db, job, { store: null, onRetention: (_c, d) => seen.push(d) });
+    expect(seen).toMatchObject([{ contacts: 1, finished: true }]);
+    const left = await withSystem(owner.db, (tx) => tx.select().from(schema.contacts));
+    expect(left.map((c) => c.name)).toEqual(['Y']);
   });
 
   it('refuses a job that is not its own', async () => {

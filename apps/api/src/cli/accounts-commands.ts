@@ -208,23 +208,25 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
           company_active: 'archive the company in the panel first',
           wrong_name: '--confirm must be the name of the company',
         };
-        const company = await shared(
-          () => withSystem(ctx.ownerDb, (tx) => companyToErase(tx, companyId, confirm)),
-          words,
-        );
-        const files = async () => {
+        const files = async (of: { id: string; agencyId: string }) => {
           let n = 0;
-          for (const prefix of companyFilePrefixes(company)) n += await deleteFiles(prefix);
+          for (const prefix of companyFilePrefixes(of)) n += await deleteFiles(prefix);
           return n;
         };
-        // files first: a failure leaves the company, and the command runs again
-        let deleted = await files();
-        await shared(
-          () => withSystem(ctx.ownerDb, (tx) => eraseCompany(tx, CLI_ACTOR, companyId, confirm)),
+        // files first: a failure leaves the company, and the command runs again. The company stays locked
+        // meanwhile, so nobody unarchives it without its files
+        const { company, first } = await shared(
+          () =>
+            withSystem(ctx.ownerDb, async (tx) => {
+              const company = await companyToErase(tx, companyId, confirm);
+              const first = await files(company);
+              await eraseCompany(tx, CLI_ACTOR, companyId, confirm);
+              return { company, first };
+            }),
           words,
         );
         // what a download under way stored meanwhile
-        deleted += await files();
+        const deleted = first + (await files(company));
         ctx.out(`erased: ${companyId}, ${deleted} files`);
         return EXIT.ok;
       }

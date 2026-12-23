@@ -212,6 +212,13 @@ export const recipientText = (tr: Translate, r: Recipient) => ({
   about: [tr(RECIPIENT_KEYS[r.kind]), r.name && r.host].filter(Boolean).join(' · '),
 });
 
+/** A name typed by somebody, as plain text in Markdown. */
+const plain = (v: string) =>
+  v
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_[\]<>#|~&]/g, '\\$&');
+
 /** The record of processing (criterion 29), in Markdown, with what the company still has to write. */
 export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Date()): string {
   const { details: d } = p;
@@ -221,11 +228,11 @@ export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Dat
   return [
     `# ${tr('privacy.recordTitle')}`,
     '',
-    tr('privacy.recordOf', { company: p.company, date: dateText(tr, now) }),
+    tr('privacy.recordOf', { company: plain(p.company), date: dateText(tr, now) }),
     '',
     part('privacy.recordWho', [
-      tr('privacy.recordController', { name: d.controller || missing }),
-      tr('privacy.recordContact', { email: d.contactEmail || missing }),
+      tr('privacy.recordController', { name: plain(d.controller ?? '') || missing }),
+      tr('privacy.recordContact', { email: plain(d.contactEmail ?? '') || missing }),
       tr('privacy.recordLaw', { law: d.law.toUpperCase() }),
       tr('privacy.recordBasis', { basis: d.basis ? tr(BASIS_KEYS[d.basis]) : missing }),
     ]),
@@ -244,7 +251,7 @@ export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Dat
       `${tr('privacy.whatsapp')}: ${tr('privacy.receivesWhatsapp')}`,
       ...p.recipients.map((r) => {
         const { name, about } = recipientText(tr, r);
-        return `${name}: ${about}`;
+        return `${plain(name)}: ${plain(about)}`;
       }),
     ]),
     part('privacy.recordSafety', [

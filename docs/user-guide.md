@@ -404,7 +404,7 @@ counted, not shown, because they are of other people. If the contact is joined t
   open request of that kind, or registers one already done. After an erasure the request stays, without the name.
 - **How long to keep**: messages, files and contacts without activity stay forever unless you choose a time, from 3 months to 5 years. The
   dialog counts what is that old before you confirm. Deleting starts 24 hours later and goes on every day; until then you can change it back.
-  Contacts with a deal, an order or an open request stay, and so do open conversations, without their old messages.
+  Contacts with a deal, an order, an open request, or "Don't send to AI" or "Don't use bot" on stay, and so do open conversations, without their old messages.
 - **Who receives data**: the AI providers, online store and integrations that are on now. Other systems keep their own copy.
 - **Who answers for the data**: the company's law, legal name, e-mail for these requests and legal basis.
 
@@ -412,7 +412,7 @@ counted, not shown, because they are of other people. If the contact is joined t
 long, who receives it and security. What only you know, such as the country of each provider, is listed at its end for you to complete.
 
 **Don't send to AI**, on the contact's page, is for who objects to it. No AI agent reads that person's messages, in groups too, and their voice notes are not
-transcribed; a flow that reaches an AI step hands the conversation to the team. The rest of the bot goes on: **Don't use bot** stops it all.
+transcribed; a flow that reaches an AI step hands the conversation to the team, and a "Deal" step leaves empty what the AI would fill. **Don't use bot** stops the whole bot.
 
 What the features do for each article of the LGPD and the GDPR, and what they do not reach, is in [Privacy](privacy.md).
 

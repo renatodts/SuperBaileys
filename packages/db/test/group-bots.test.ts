@@ -736,10 +736,10 @@ describe('S4: AI turns in a group', () => {
     const { out } = await say('@loja quero ajuda', { mentionsMe: true });
     const ref = out.schedule.ai as AiTurnRef;
     const of = { agencyId: id.agency, companyId: id.x, name: 'Ana', aiOff: true };
-    // only the phone is known, and the group shows the other id
+    // only the phone is known, in the old form, and the group shows the other id
     await withSystem(owner.db, async (tx) => {
       await tx.delete(contacts).where(eq(contacts.phone, '5511911110000'));
-      await tx.insert(contacts).values({ ...of, phone: '5511911110000' });
+      await tx.insert(contacts).values({ ...of, phone: '551111110000' });
     });
     try {
       expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('done');

@@ -321,23 +321,6 @@ type Counterpart =
       privacy: { phone: string | null; values: string[] };
     };
 
-/** The participant's ids, as the group's list pairs them. */
-async function idsOfParticipant(tx: Tx, who: GroupWho): Promise<string[]> {
-  const rows = await tx
-    .select({ jid: waGroupParticipants.jid, alt: waGroupParticipants.altJid })
-    .from(waGroupParticipants)
-    .where(
-      and(
-        eq(waGroupParticipants.groupId, who.group.id),
-        or(
-          eq(waGroupParticipants.jid, who.participant),
-          eq(waGroupParticipants.altJid, who.participant),
-        ),
-      ),
-    );
-  return [who.participant, ...rows.flatMap((r) => [r.jid, ...(r.alt ? [r.alt] : [])])];
-}
-
 export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<Counterpart> {
   if (c.groupId) {
     const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
@@ -399,20 +382,19 @@ export async function prepareAiTurn(
     }
     const { agent, contact, group } = who;
     // before anything of theirs is waited for or read (93-privacy criterion 30)
-    const person = group
-      ? { waIds: await idsOfParticipant(tx, group) }
-      : { contactId: c.contactId };
-    if (await aiIsOff(tx, c.companyId, person)) {
-      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_off'));
-    }
-    // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
-    if (await audioNotReady(tx, c.companyId, c.id)) return { kind: 'wait' };
-    const groupPart = group ? { group } : {};
+    const person = group ? { waIds: [group.participant] } : { contactId: c.contactId };
+    const off = await aiIsOff(tx, c.companyId, person);
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
     const deal = current && !group ? dealStepOf(current.flow, state) : null;
+    if (off && !(current && deal)) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_off'));
+    }
+    // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
+    if (!off && (await audioNotReady(tx, c.companyId, c.id))) return { kind: 'wait' };
+    const groupPart = group ? { group } : {};
     // a "Negócio" step whose fields the AI fills (57-flow-deal-step criterion 7)
-    if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal);
+    if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal, off);
     const step = current ? aiStepOf(current.flow, state) : null;
     if (!current || !step) {
       await endRun(tx, c, run, 'flow_changed');

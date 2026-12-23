@@ -515,28 +515,31 @@ export async function erase(
   }
   for (const v of await takeOut(tx, p, shown, inGroups)) touched.add(v);
   if (p.waIds.length) {
-    await tx
-      .delete(waGroupParticipants)
-      .where(
-        and(
-          eq(waGroupParticipants.companyId, companyId),
-          or(
-            inArray(waGroupParticipants.jid, p.waIds),
-            inArray(waGroupParticipants.altJid, p.waIds),
+    // who is only idle is still in the group, and in the list its bot has
+    if (o.kind === 'request') {
+      await tx
+        .delete(waGroupParticipants)
+        .where(
+          and(
+            eq(waGroupParticipants.companyId, companyId),
+            or(
+              inArray(waGroupParticipants.jid, p.waIds),
+              inArray(waGroupParticipants.altJid, p.waIds),
+            ),
           ),
-        ),
-      );
-    await tx
-      .update(waGroups)
-      .set({
-        botParticipants: sql`array(select x from unnest(${waGroups.botParticipants}) x where x <> all(${array(p.waIds)}))`,
-      })
-      .where(
-        and(
-          eq(waGroups.companyId, companyId),
-          sql`${waGroups.botParticipants} && ${array(p.waIds)}`,
-        ),
-      );
+        );
+      await tx
+        .update(waGroups)
+        .set({
+          botParticipants: sql`array(select x from unnest(${waGroups.botParticipants}) x where x <> all(${array(p.waIds)}))`,
+        })
+        .where(
+          and(
+            eq(waGroups.companyId, companyId),
+            sql`${waGroups.botParticipants} && ${array(p.waIds)}`,
+          ),
+        );
+    }
     await tx
       .delete(waContactNames)
       .where(

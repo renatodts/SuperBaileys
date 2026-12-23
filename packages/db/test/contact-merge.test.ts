@@ -246,6 +246,13 @@ describe('what is refused (criteria 2-4, 24)', () => {
 });
 
 describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
+  it('stays out of the AI when either one was (93-privacy 30)', async () => {
+    const a = await contact({ name: 'Rui', lid: L1 });
+    const b = await contact({ name: 'Rui Lima', phone: NEW, aiOff: true });
+    await merge(a, b);
+    expect((await inX((tx) => getContact(tx, a, admin))).aiOff).toBe(true);
+  });
+
   it('fills what it lacks, keeps what it has, and lists the rest whole', async () => {
     for (const [key, label] of [
       ['cidade', 'Cidade'],

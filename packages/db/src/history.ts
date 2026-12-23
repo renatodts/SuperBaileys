@@ -281,7 +281,10 @@ export async function ingestHistoryBatch(
                   : null;
           const prev = anchorOf(c.historyAnchor);
           const anchor =
-            batch.oldest && (!prev || batch.oldest.timestampMs < prev.timestampMs)
+            // what was left out is asked again if the company keeps more later
+            batch.oldest &&
+            !sorted.some(tooOld) &&
+            (!prev || batch.oldest.timestampMs < prev.timestampMs)
               ? batch.oldest
               : null;
           if (next || anchor) {

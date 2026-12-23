@@ -3,6 +3,7 @@ import {
   type AuditActor,
   assertAnotherAdmin,
   audit,
+  lockAgency,
   type Manager,
   removeMaster,
   removeMember,
@@ -43,11 +44,22 @@ export async function eraseCompany(
   typed: string,
 ): Promise<void> {
   const c = await companyToErase(tx, id, typed);
+  await lockAgency(tx, c.agencyId);
   // its rows of the log name contacts and people
   await tx.delete(auditLog).where(eq(auditLog.companyId, id));
   // a deal holds its contact and its stage, which would refuse to go
   await tx.delete(deals).where(eq(deals.companyId, id));
   await tx.delete(companies).where(eq(companies.id, id));
+  if (c.isDefault) {
+    // every agency has a default company (AD-106)
+    const [next] = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(eq(companies.agencyId, c.agencyId))
+      .orderBy(sql`${companies.status} = 'active' desc`, companies.createdAt)
+      .limit(1);
+    if (next) await tx.update(companies).set({ isDefault: true }).where(eq(companies.id, next.id));
+  }
   await audit(tx, actor, {
     agencyId: null,
     action: 'company.erased',

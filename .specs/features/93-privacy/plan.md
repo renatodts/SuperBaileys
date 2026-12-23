@@ -235,7 +235,7 @@ What an erasure does with each place:
 | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | A form where the person asks by themselves    | identity must be proven; requests arrive by WhatsApp or e-mail and an admin registers them |
 | Erasing from WhatsApp, or from an AI provider | no such call exists; the document says who to ask                                          |
-| Consent campaigns and cookie banners          | the panel has no marketing sends and only a session cookie                                 |
+| Consent campaigns and cookie banners          | the panel has no marketing sends and only cookies for the session and the language         |
 | Other laws (CCPA and others)                  | the same features serve them, but nobody checked each one: not claimed                     |
 
 ## Assumptions
@@ -288,3 +288,17 @@ logs, decisions - the browser test found that "today" was refused where the day 
 the AGENTS files of db, worker and web - new: `docs/privacy.md` and its two models. The contact's page text moved out of "CRM and sales".
 **Side effects check (C):** audit sentence, tenant isolation, access, error texts, queue, migration, screen, copy, logs, contact data, decisions - a company
 with deals could not be deleted (a deal holds its contact and stage), found by the test that looks for a row in every table.
+
+**Review (C), fresh reviewer, one fix pass:** 13 findings (1 high, 4 medium, 8 low), all fixed:
+
+1. High: the idle-contact query read the log again for each contact (82 s for 5,000). Read once and hashed; a test times 4,000 contacts. Files of
+   erased people now go before retention in each sweep.
+2. Retention forgot who objected to AI or to the bot: these contacts stay.
+3. Retention changed a group's members and bot list: only an erasure that was asked for does.
+4. "Don't send to AI" missed a group's other id and the other form of a Brazilian mobile: every id is looked up, for agents and transcription alike.
+5. Missing tests added: the worker's sweep, pending messages, orders, the log, the deal step, a merge, deleting files by prefix.
+6. A deal step ended the flow for who is out of the AI: the deal is made without what the AI would fill.
+7. An order that only carries the person's phone keeps the contact too.
+8. The record said orders go; 9. the document said one cookie; both corrected. 10. Names are escaped in the record.
+9. Erasing a default company makes another one default. 12. The company stays locked while its files go.
+10. History that was too old can be asked of the phone again when more is kept.

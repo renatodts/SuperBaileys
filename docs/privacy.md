@@ -70,19 +70,21 @@ How to use each feature is in the [user guide](user-guide.md#privacy).
 **What the time to keep does not delete**
 
 - Contacts that have a deal or an order, whatever their age, and the deals and orders themselves.
+- Contacts with "Don't send to AI" or "Don't use bot" on, so that the choice still counts when they write again. Erase them by hand if they should go.
 - Groups: the messages go, the group and its members stay.
 - The quoted line of an old message, inside a newer reply.
 - The names of colleagues, in signed messages and in the audit log.
 
 **"Don't send to AI"** stops agents, filling of fields and transcription from then on. What a provider already received stays with it. Integrations
-of a flow still run: use "Don't use bot" to stop the flow. In a group, a person who is out of the AI may still be quoted by others.
+of a flow still run, and a "Deal" step makes the deal without what the AI would fill: use "Don't use bot" to stop the flow. In a group, a person who is out of the AI may still be quoted by others.
 
 ## Security
 
 - Each company's rows are separated in the database itself (row-level security), and access follows roles. See the [data model](architecture.md#data-model).
 - Passwords are stored as scrypt hashes; provider keys, store secrets and WhatsApp sessions are encrypted with keys derived from `APP_SECRET`.
 - Technical logs hold ids and counts, never the text of messages.
-- The panel uses one cookie, for the session, and no analytics or advertising.
+- The panel uses two cookies, for the session and for the language, and keeps a few choices of the screen in the browser. None follows anybody,
+  and there is no analytics or advertising.
 - Messages, contacts and files are **not** encrypted by SuperBaileys at rest: encrypt the disk and the bucket where you host. Serve the panel
   over HTTPS.
 
