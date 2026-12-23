@@ -34,10 +34,10 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  await modes.getByRole('radio', { name: 'Agências' }).check();
+  await modes.getByRole('radio', { name: 'Vários espaços' }).check();
   await expect(page.getByLabel('Nome da agência')).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await expect(modes.getByRole('radio', { name: 'Individual' })).toBeChecked();
+  await expect(modes.getByRole('radio', { name: 'Pessoal' })).toBeChecked();
   await page.getByLabel('Nome do seu espaço').fill('Ana');
   await page.getByLabel('Código de instalação').fill('abc');
   await page.getByLabel('Seu nome', { exact: true }).fill('Ana');
@@ -92,19 +92,19 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   };
 
   await page.goto('/settings/platform?tab=mode');
-  await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Vários espaços' })).toBeChecked();
   await expect(main.getByText(/Precisa de uma só agência ativa\. Hoje são \d+\./)).toHaveCount(2);
   await shot(page, 'blocked');
   // a blocked mode says why, by the mouse and by the keyboard, and stays unpicked (criterion 14)
   const help = main.getByRole('status').filter({ hasText: 'Ainda não dá para mudar' });
   // `force`: it is `aria-disabled`, which Playwright would wait on
-  await page.getByRole('radio', { name: 'Empresas' }).click({ force: true });
-  await expect(help).toContainText('Ainda não dá para mudar para Empresas');
+  await page.getByRole('radio', { name: 'Equipe' }).click({ force: true });
+  await expect(help).toContainText('Ainda não dá para mudar para Equipe');
   await expect(help).toBeInViewport();
   await shot(page, 'blocked-help');
   await page.keyboard.press('ArrowLeft');
-  await expect(help).toContainText('Ainda não dá para mudar para Individual');
-  await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
+  await expect(help).toContainText('Ainda não dá para mudar para Pessoal');
+  await expect(page.getByRole('radio', { name: 'Vários espaços' })).toBeChecked();
   await expect(save).toBeDisabled();
   await help.getByRole('link', { name: 'Ver agências' }).click();
   await expect(page.getByRole('button', { name: /^Mais opções de/ })).toBeVisible();
@@ -112,7 +112,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
 
   for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
   await page.reload();
-  await page.getByRole('radio', { name: 'Empresas' }).check();
+  await page.getByRole('radio', { name: 'Equipe' }).check();
   await save.click();
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
   await page.goto('/settings/agency');
@@ -130,7 +130,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
 
   await page.goto('/settings/platform?tab=mode');
-  await page.getByRole('radio', { name: 'Individual' }).check();
+  await page.getByRole('radio', { name: 'Pessoal' }).check();
   await save.click();
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
   await shot(page, 'individual');
@@ -166,7 +166,7 @@ test('on a phone every press on a blocked mode brings its reason into view @phon
     data: { email: E2E_SUPER_EMAIL, password: E2E_PASSWORD },
   });
   await page.goto('/settings/platform?tab=mode');
-  const individual = page.getByRole('radio', { name: 'Individual' });
+  const individual = page.getByRole('radio', { name: 'Pessoal' });
   const help = page.locator('.mode-help');
   for (let press = 0; press < 2; press++) {
     await page.locator('.settings-tabs').scrollIntoViewIfNeeded();
