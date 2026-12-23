@@ -26,10 +26,11 @@ const ids = (me: typeof attendant) => settingsSections(pt, me).map((s) => s.id);
 describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('follow what the person can manage', () => {
     expect(ids(attendant)).toEqual(['profile']);
-    expect(ids(admin)).toEqual(['profile', 'people', 'service', 'sales', 'brand']);
-    expect(ids(master)).toEqual(['profile', 'people', 'service', 'sales', 'brand', 'agency']);
+    const company = ['profile', 'people', 'service', 'sales', 'brand', 'privacy'];
+    expect(ids(admin)).toEqual(company);
+    expect(ids(master)).toEqual([...company, 'agency']);
     expect(ids({ ...attendant, isSuperAdmin: true })).toEqual(['profile', 'agency', 'platform']);
-    expect(ids({ ...master, isSuperAdmin: true })).toHaveLength(7);
+    expect(ids({ ...master, isSuperAdmin: true })).toHaveLength(8);
   });
   it('are in the main navigation only for who manages something', () => {
     expect([attendant, admin, { ...attendant, isSuperAdmin: true }].map(hasSettings)).toEqual([
