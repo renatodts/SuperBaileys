@@ -84,7 +84,7 @@ export function erasedSentence(
   return tr(DONE[item.action] ?? 'privacy.erasedOther', { who });
 }
 
-// ------------------------------------------------- Settings › Service › Privacy
+// ------------------------------------------------- Settings › Privacy
 
 export const KINDS = ['access', 'copy', 'correction', 'erasure', 'objection', 'other'] as const;
 export type RequestKind = (typeof KINDS)[number];

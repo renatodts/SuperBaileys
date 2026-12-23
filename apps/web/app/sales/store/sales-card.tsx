@@ -26,7 +26,7 @@ export function SalesCard({
   onStore: (s: StoreView) => void;
   /** Something typed is not saved yet. */
   onDirty: (dirty: boolean) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<unknown>;
 }) {
   const tr = useT();
   const { sales } = store;
@@ -38,6 +38,7 @@ export function SalesCard({
   const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const refuse = useToast('error');
   const say = useToast('success');
   const [stopping, setStopping] = useState(false);
 
@@ -72,12 +73,15 @@ export function SalesCard({
     if (busy) return false;
     setBusy(what);
     setError(null);
+    refuse(null);
+    say(null);
     let done = false;
     try {
       await run();
       done = true;
     } catch (err) {
-      setError(
+      // beside the form when it is about the form
+      (what === 'save' ? setError : refuse)(
         err instanceof ApiError
           ? storeErrorText(tr, err.code, err.body)
           : storeErrorText(tr, undefined),

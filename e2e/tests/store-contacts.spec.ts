@@ -70,6 +70,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
     : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
   await call('POST', `/stores/${storeId}/active`, { active: true });
+  await call('POST', `/stores/${storeId}/sending`, { sending: false });
   const changes = `${baseURL}/api/stores/${storeId}/changes`;
   const { name } = await call<{ name: string }>('GET', `/contacts/${contactId}`);
   const deal = await call<{ id: string }>('POST', '/deals', {
@@ -96,7 +97,8 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     await openStorePart(page, companyId, 'Vendas');
     const sending = sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await sending.click();
-    await expect(sending).toBeChecked();
+    await sales.getByRole('button', { name: 'Salvar' }).click();
+    await expect(sales.getByText(/não estão sendo enviados/)).toHaveCount(0);
     await openStorePart(page, companyId, 'Contatos');
     await expect(card.getByText(/^A loja tem \d+ contatos?\.$/)).toBeVisible(SWEEP);
     await expect.poll(() => sim.contacts.get(contactId)?.name, SWEEP).toBe(name);

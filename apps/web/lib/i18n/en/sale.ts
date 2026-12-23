@@ -26,7 +26,7 @@ export const sale = {
   noEmail: 'None: do not send the e-mail',
   emailFieldGone: '{field} (no longer an e-mail field)',
   noEmailFields:
-    'The e-mail does not go yet: contacts have no field of the type e-mail. Create one in Settings, Contacts.',
+    'The e-mail does not go yet: contacts have no field of the type e-mail. Create one in Contacts, Fields.',
   waitingOne: '1 sale waiting to be sent.',
   waitingMany: '{n} sales waiting to be sent.',
   givenUpOne: '1 sale stopped after 3 days of failures.',
@@ -125,7 +125,6 @@ export const sale = {
     'The saved keys can no longer be read. An admin should enter them again in Settings, Sales, Store.',
   // the link
   copy: 'Copy link',
-  copied: 'Link copied.',
   copyFailed: "Couldn't copy. Select the link and copy it.",
   link: 'Purchase link',
   sendLink: 'Send on WhatsApp',

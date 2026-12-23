@@ -26,7 +26,7 @@ export const sale: Record<keyof typeof en, string> = {
   noEmail: 'Nenhum: não enviar o e-mail',
   emailFieldGone: '{field} (não é mais um campo de e-mail)',
   noEmailFields:
-    'O e-mail ainda não vai: os contatos não têm nenhum campo do tipo e-mail. Crie um em Configurações, Contatos.',
+    'O e-mail ainda não vai: os contatos não têm nenhum campo do tipo e-mail. Crie um em Contatos, Campos.',
   waitingOne: '1 venda esperando para ser enviada.',
   waitingMany: '{n} vendas esperando para ser enviadas.',
   givenUpOne: '1 venda parada depois de 3 dias de falhas.',
@@ -115,7 +115,6 @@ export const sale: Record<keyof typeof en, string> = {
   unreadableKeys:
     'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Configurações, Vendas, Loja.',
   copy: 'Copiar link',
-  copied: 'Link copiado.',
   copyFailed: 'Não foi possível copiar. Selecione o link e copie.',
   link: 'Link de compra',
   sendLink: 'Enviar no WhatsApp',

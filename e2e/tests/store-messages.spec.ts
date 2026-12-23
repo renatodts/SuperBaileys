@@ -8,7 +8,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded, toastSaying } from '../fixtures.js';
 
 // 78-store-messages: an admin chooses the number and the test list, and what the store asks shows in the
 // conversation with who asked. At 1280x800 and 390x844. There is no gateway here, so it stays queued.
@@ -85,7 +85,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
     await expect(card.getByRole('alert')).toContainText('Confira os números de teste');
     await card.getByLabel('Números do WhatsApp de teste').fill(`+${phone}`);
     await card.getByRole('button', { name: 'Salvar' }).click();
-    await expect(card.getByText('Salvo')).toBeVisible();
+    await expect(toastSaying(page, 'Salvo.')).toBeVisible();
     await expect(card.getByLabel('Números do WhatsApp de teste')).toHaveValue(phone);
     await expect(card.getByRole('switch', { name: /Avisar a loja/ })).not.toBeChecked();
     const over = await page.evaluate(

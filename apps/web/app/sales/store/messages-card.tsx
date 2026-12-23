@@ -50,6 +50,7 @@ export function MessagesCard({
     if (busy) return;
     setBusy(true);
     setError(null);
+    say(null);
     try {
       const body = {
         ...(number === null ? {} : { defaultNumberId: number || null }),

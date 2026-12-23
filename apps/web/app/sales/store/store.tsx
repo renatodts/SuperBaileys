@@ -45,6 +45,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
   const [opened, setOpened] = useState<StorePart | null>(null);
 
   const latest = useRef(0);
+  /** False when it could not be read. */
   const load = useCallback(async () => {
     const ticket = ++latest.current;
     try {
@@ -56,7 +57,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
         orders: OrdersStatus | null;
         check: CheckStatus | null;
       }>(`/stores?companyId=${companyId}`);
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return true;
       setStore(r.store);
       setTest(r.mode === 'test');
       setQueue(r.queue);
@@ -64,8 +65,10 @@ export function StoreSettings({ companyId }: { companyId: string }) {
       setCheck(r.check);
       setContacts(r.contacts);
       setFailed(false);
+      return true;
     } catch {
       if (ticket === latest.current) setFailed(true);
+      return false;
     }
   }, [companyId]);
 
@@ -146,7 +149,7 @@ function StoreParts({
   opened: StorePart | null;
   onOpen: (p: StorePart | null) => void;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
 }) {
   const tr = useT();
   const { numbers } = useNumbers();
@@ -262,6 +265,7 @@ function ConnectionForm({
     if (busy) return;
     setBusy(true);
     setSaveError(null);
+    say(null);
     try {
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
@@ -335,13 +339,13 @@ function Connection({
   companyId: string;
   store: StoreView;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
 }) {
   const tr = useT();
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
   const [editing, setEditing] = useState(false);
-  const [stateError, setStateError] = useState<string | null>(null);
+  const setStateError = useToast('error');
   const [tested, setTested] = useState<StoreTest | null>(null);
   const stopEditing = () => {
     setEditing(false);
@@ -373,9 +377,11 @@ function Connection({
       // off also stops the sales, and drops those that never left
       await reload();
     } catch (err) {
-      setStateError(errorOf(tr, err));
       // the api kept the failed check, or somebody changed the connection
-      if (err instanceof ApiError && err.status === 409) await reload();
+      const read = err instanceof ApiError && err.status === 409 && (await reload());
+      // a failed check is then said by its own line, above
+      if (!read || !(err instanceof ApiError && err.code === 'store_check_failed'))
+        setStateError(errorOf(tr, err));
     } finally {
       setBusy(null);
     }
@@ -419,7 +425,6 @@ function Connection({
         disabled={busy !== null && busy !== 'active'}
         onChange={(active) => void turn(active)}
       />
-      <ErrorLine error={stateError} />
       <dl className="store-data">
         <div>
           <dt>{tr('store.address')}</dt>
