@@ -15,15 +15,19 @@ function Links({
   sections,
   current,
   company,
+  marked,
   onCurrent,
 }: {
   sections: SettingsSection[];
   current: SectionId;
   /** The picked company goes along to the other categories of a company. */
   company: string | null;
+  /** The category with an update to see, or null. */
+  marked: SectionId | null;
   /** In the drawer, the category that is open only closes it. */
   onCurrent?: () => void;
 }) {
+  const tr = useT();
   const first = sections.find(isWide);
   return sections.map((s) => (
     <Fragment key={s.id}>
@@ -40,6 +44,11 @@ function Links({
       >
         <Icon name={s.icon} />
         {s.label}
+        {s.id === marked && (
+          <span className="settings-mark">
+            <span className="sr">{tr('version.updateAvailable')}</span>
+          </span>
+        )}
       </Link>
     </Fragment>
   ));
@@ -50,6 +59,7 @@ export function SettingsMenu(props: {
   sections: SettingsSection[];
   current: SectionId;
   company: string | null;
+  marked: SectionId | null;
 }) {
   const tr = useT();
   return (
@@ -65,10 +75,12 @@ export function SettingsDrawer({
   sections,
   current,
   company,
+  marked,
 }: {
   sections: SettingsSection[];
   current: SettingsSection;
   company: string | null;
+  marked: SectionId | null;
 }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
@@ -115,6 +127,7 @@ export function SettingsDrawer({
             sections={sections}
             current={current.id}
             company={company}
+            marked={marked}
             onCurrent={() => setOpen(false)}
           />
         </nav>
