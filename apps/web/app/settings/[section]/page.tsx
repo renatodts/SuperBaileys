@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getT, requireMe } from '../../../lib/server';
-import { isSection, one, type Query, settingsSections, tabOf } from '../../../lib/settings';
+import { isSection, one, type Query, settingsSections } from '../../../lib/settings';
 import { Settings } from '../settings';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,7 @@ export default async function SettingsPage({
     <Settings
       me={me}
       section={section}
-      tab={tabOf(current, one(query.tab))}
+      tab={one(query.tab) ?? ''}
       company={one(query.company) ?? null}
       agency={one(query.agency) ?? null}
       version={(section === 'platform' && process.env.APP_VERSION) || null}

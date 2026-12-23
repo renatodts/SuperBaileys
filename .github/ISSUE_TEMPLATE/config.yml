@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/renatodts/SuperBaileys/security/policy
+    about: Do not open a public issue with the details. Read how to report it in private.

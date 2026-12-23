@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, SkeletonTable } from '@superbaileys/ui';
+import { Bone, SkeletonTable, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, uploadFile } from '../../../lib/client';
 import { dateTimeText, numberText } from '../../../lib/dates';
@@ -41,8 +41,8 @@ export function KnowledgeList({ me }: { me: Me }) {
   const companyId = company.id;
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setError = useToast('error');
+  const setNotice = useToast('success');
   const [busy, setBusy] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const fileRef = useRef<HTMLInputElement>(null);
@@ -223,7 +223,6 @@ export function KnowledgeList({ me }: { me: Me }) {
               {busy}
             </p>
           )}
-          <ErrorLine error={error} />
         </Modal>
       )}
       {busy && (
@@ -231,12 +230,6 @@ export function KnowledgeList({ me }: { me: Me }) {
           {busy}
         </p>
       )}
-      {notice && (
-        <p className="muted" role="status">
-          {notice}
-        </p>
-      )}
-      <ErrorLine error={mode.kind === 'view' ? null : error} />
       {failed ? (
         <p className="empty">{tr('knowledge.couldntLoadTheKnowledgeBase')}</p>
       ) : list === null ? (
