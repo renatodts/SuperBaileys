@@ -48,7 +48,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 86-bot-deal-fields against Postgres with RLS: the owner, the expected close date and the deal
+// 87-bot-deal-fields against Postgres with RLS: the owner, the expected close date and the deal
 // fields, by the "Negócio" step and by the AI's deal tools.
 
 let tdb: TestDatabase;

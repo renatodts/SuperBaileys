@@ -666,7 +666,7 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
         return { ds, ts, au, top };
       });
       expect(state.ds).toHaveLength(1);
-      // open boards refresh after the creation and the move, never after the refusal (86, 15)
+      // open boards refresh after the creation and the move, never after the refusal (87, 15)
       expect(seen.filter((e) => e.kind === 'deal').map((e) => e.dealId)).toEqual([
         state.ds[0]?.id,
         state.ds[0]?.id,

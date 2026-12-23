@@ -1523,7 +1523,7 @@ export const aiAgents = pgTable(
     tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
     /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
     crm: jsonb('crm')
-      /** `dealFields`: absent before 86-bot-deal-fields; `$owner`, `$closeOn` or a deal field's key. */
+      /** `dealFields`: absent before 87-bot-deal-fields; `$owner`, `$closeOn` or a deal field's key. */
       .$type<{ fields: string[]; tags: string[]; dealFields?: string[] | undefined }>()
       .notNull()
       .default({ fields: [], tags: [] }),

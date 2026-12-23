@@ -175,10 +175,10 @@ export function offeredTools(
 export interface AgentCrm {
   fields: string[];
   tags: string[];
-  /** `$owner`, `$closeOn` or a key of `deal_fields` (86-bot-deal-fields door 2). */
+  /** `$owner`, `$closeOn` or a key of `deal_fields` (87-bot-deal-fields door 2). */
   dealFields: string[];
 }
-/** The stored or sent picks; those from before 86-bot-deal-fields have no `dealFields`. */
+/** The stored or sent picks; those from before 87-bot-deal-fields have no `dealFields`. */
 export type AgentCrmIn = Omit<AgentCrm, 'dealFields'> & { dealFields?: string[] | undefined };
 
 export const agentCrmOf = (crm: Partial<AgentCrmIn> | null | undefined): AgentCrm => ({

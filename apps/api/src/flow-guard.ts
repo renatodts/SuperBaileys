@@ -6,7 +6,7 @@ import type { Redis } from 'ioredis';
 
 /**
  * Refuses the flows a transaction has just stored when the running worker would refuse them whole
- * (86-bot-deal-fields criterion 17). Read after the write, so every path that stores one is the same.
+ * (87-bot-deal-fields criterion 17). Read after the write, so every path that stores one is the same.
  */
 export async function assertWorkerReads(tx: Tx, redis: Redis, ids: string[]): Promise<void> {
   if (ids.length === 0) return;

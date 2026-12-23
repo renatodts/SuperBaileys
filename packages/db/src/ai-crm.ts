@@ -80,7 +80,7 @@ export type CrmOutcome = ToolOutcome & {
   pipelineId?: string;
   /** The deal created or moved, and the stage a move found it in; kept with a deferred write. */
   deal?: SeenDeal;
-  /** What a committed write left out of a deal, by name (86-bot-deal-fields criterion 13). */
+  /** What a committed write left out of a deal, by name (87-bot-deal-fields criterion 13). */
   leftOut?: string[];
 };
 
@@ -89,7 +89,7 @@ interface SeenDeal {
   stageId?: string;
   /** The person the AI named, whatever their name is by the commit. */
   ownerId?: string;
-  /** The data the write replaces, as they were in the dry run (86-bot-deal-fields criterion 13). */
+  /** The data the write replaces, as they were in the dry run (87-bot-deal-fields criterion 13). */
   was?: DealValues;
 }
 
@@ -121,7 +121,7 @@ export interface DeferredCrm {
    */
   deal?: SeenDeal;
 }
-/** The deal a tool wrote, for the boards open (86-bot-deal-fields criterion 15). */
+/** The deal a tool wrote, for the boards open (87-bot-deal-fields criterion 15). */
 export const dealTouched = (tool: string, r: CrmOutcome): string | undefined =>
   r.ok && DEAL_TOOLS.includes(tool as CrmTool) ? r.deal?.id : undefined;
 
@@ -220,7 +220,7 @@ const storedOf = (d: { closeOn: string | null; values: unknown }, key: string) =
     ? (d.closeOn ?? '')
     : storedText((d.values as Record<string, unknown>)[key] ?? '');
 
-/** The picked data of an open deal, one per line (86-bot-deal-fields criterion 12). */
+/** The picked data of an open deal, one per line (87-bot-deal-fields criterion 12). */
 async function dealLines(tx: Tx, call: AiCall, companyId: string, open: OpenDeal[]) {
   const want = picksOf(call.crm.dealFields ?? []);
   const keys = new Set(want.fields.map((f) => f.key));
@@ -636,7 +636,7 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
 }
 
 /**
- * Writes the data of an open deal, its row locked (86-bot-deal-fields criteria 11, 13), or answers why
+ * Writes the data of an open deal, its row locked (87-bot-deal-fields criteria 11, 13), or answers why
  * nothing was written. An owner is only given to a deal that has none, and a filled date or field
  * changes only when the AI read what is there.
  */
@@ -729,7 +729,7 @@ async function fillDeal(
 
 /**
  * `mover_negocio` (criterion 18): an open deal to another stage, never won or lost, and the data the
- * agent may fill, with or without a stage (86-bot-deal-fields criterion 11).
+ * agent may fill, with or without a stage (87-bot-deal-fields criterion 11).
  */
 async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c } = w;

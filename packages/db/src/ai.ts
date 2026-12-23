@@ -1012,7 +1012,7 @@ export async function updateAiAgent(
     crm: await livePicks(
       tx,
       row.companyId,
-      // a panel from before the deal's data does not send them: they stay (86-bot-deal-fields 9)
+      // a panel from before the deal's data does not send them: they stay (87-bot-deal-fields 9)
       patch.crm
         ? agentCrmOf({ ...patch.crm, dealFields: patch.crm.dealFields ?? row.crm?.dealFields })
         : agentCrmOf(row.crm),

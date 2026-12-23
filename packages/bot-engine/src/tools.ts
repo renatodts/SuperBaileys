@@ -256,7 +256,7 @@ export function dealToolSpec(
     parameters: {
       ...params,
       properties: { ...params.properties, ...props },
-      // the data of a deal may be filled where it is (86-bot-deal-fields criterion 11)
+      // the data of a deal may be filled where it is (87-bot-deal-fields criterion 11)
       required: moves ? [] : params.required,
     },
   };

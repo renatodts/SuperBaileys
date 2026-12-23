@@ -20,7 +20,7 @@ export const DEAL_VALUE_MAX = 99_999_999_999;
 /** AI fills of one run; later visits create with the written fields only (criterion 7). */
 export const DEAL_FILLS_PER_RUN = 3;
 export const DEAL_TOOL = 'registrar_negocio';
-/** How far "in N days" goes, and the deal fields of one step (86-bot-deal-fields criterion 3). */
+/** How far "in N days" goes, and the deal fields of one step (87-bot-deal-fields criterion 3). */
 export const DEAL_DAYS_MAX = 3650;
 export const DEAL_FIELDS_MAX = 50;
 
@@ -32,7 +32,7 @@ export type DealNote = string;
 
 /**
  * Owner, date and fields as the step gives them, not read yet: only the company's data say what fits
- * (86-bot-deal-fields). A field with nothing in it is kept, so a deleted one can be told.
+ * (87-bot-deal-fields). A field with nothing in it is kept, so a deleted one can be told.
  */
 export interface DealData {
   owner?: { id: string } | { name: string };
@@ -70,7 +70,7 @@ export const dealUsesAi = (s: DealStep): boolean =>
     isAi,
   );
 
-/** Whether a flow has a key that a worker older than 86-bot-deal-fields refuses (criterion 17). */
+/** Whether a flow has a key that a worker older than 87-bot-deal-fields refuses (criterion 17). */
 export const usesDealData = (flow: { steps: Record<string, Step> }): boolean =>
   Object.values(flow.steps).some(
     (s) => s.type === 'deal' && Boolean(s.owner || s.closeOn || s.fields),

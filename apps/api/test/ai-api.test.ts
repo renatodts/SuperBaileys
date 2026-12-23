@@ -1063,7 +1063,7 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
       crm: { fields: ['email', 'nome'], tags: [ids.tag] },
     });
     expect(ok.statusCode).toBe(200);
-    // nothing of a deal is picked by default (86-bot-deal-fields criterion 8)
+    // nothing of a deal is picked by default (87-bot-deal-fields criterion 8)
     expect(ok.json().crm).toEqual({
       fields: ['email', 'nome'],
       tags: [ids.tag],

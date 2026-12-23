@@ -1,4 +1,4 @@
-// The step keys of a flow the running worker reads (86-bot-deal-fields criterion 17). A new api runs
+// The step keys of a flow the running worker reads (87-bot-deal-fields criterion 17). A new api runs
 // for some minutes beside the old worker, which refuses a whole flow with a key it does not know: the
 // api saves such a flow only while the worker says it reads it.
 

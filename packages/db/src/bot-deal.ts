@@ -29,7 +29,7 @@ export interface BotDeal {
   stage: DealEffect['stage'];
   /** Absent: the company's default funnel. */
   pipelineId?: string | undefined;
-  /** Owner, date and fields already read for this company (86-bot-deal-fields). */
+  /** Owner, date and fields already read for this company (87-bot-deal-fields). */
   data?: ReadDealData | undefined;
 }
 export type BotDealResult =

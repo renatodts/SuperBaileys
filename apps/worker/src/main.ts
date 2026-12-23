@@ -280,7 +280,7 @@ runMain(logger, async () => {
     redis: () => redis.ping(),
     postgres: () => db.sql`select 1`,
   });
-  // the api saves flows with these keys only while this worker says it reads them (86-bot-deal-fields)
+  // the api saves flows with these keys only while this worker says it reads them (87-bot-deal-fields)
   const stopSaying = await announceFlowReads(redis);
   logger.info({ port: config.PORT }, 'worker running');
 
