@@ -117,6 +117,8 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {
+  // some thirty screens, each until its network rests
+  test.slow();
   await page.goto('/login');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await check(page, '/login');
