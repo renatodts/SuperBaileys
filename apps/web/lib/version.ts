@@ -27,3 +27,15 @@ export const UNKNOWN_VERSION: VersionInfo = {
   breaking: [],
   guideUrl: '',
 };
+
+export type LinePart = 'installed' | 'upToDate' | 'latest' | 'failed' | 'notes';
+
+/** What the quiet line of Platform says, in order; with an update the notice takes its place. */
+export function lineParts(v: VersionInfo): LinePart[] {
+  if (v.update) return [];
+  return [
+    ...(v.current ? (['installed'] as const) : []),
+    ...(v.upToDate ? (['upToDate', 'notes'] as const) : v.latest ? (['latest'] as const) : []),
+    ...(v.checked ? [] : (['failed'] as const)),
+  ];
+}

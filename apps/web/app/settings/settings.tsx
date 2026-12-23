@@ -363,9 +363,7 @@ export function Settings({
                 {TABS[section.id][tab]?.()}
               </div>
             )}
-            {section.id === 'platform' && version && !version.update && (
-              <VersionLine version={version} />
-            )}
+            {section.id === 'platform' && version && <VersionLine version={version} />}
           </div>
         </main>
       </div>
