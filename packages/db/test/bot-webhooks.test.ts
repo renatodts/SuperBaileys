@@ -157,7 +157,16 @@ async function newFlow(flow: Flow, active = true) {
   const f = await inX((tx) =>
     createAgent(tx, actor, { companyId: id.x, name: `Fluxo ${randomUUID().slice(0, 8)}` }),
   );
-  await inX((tx) => updateAgent(tx, actor, f.id, { flow, active, handoffKeywords: ['atendente'] }));
+  // the webhook that gives `pedido` is made after the flow
+  await inX((tx) =>
+    updateAgent(
+      tx,
+      actor,
+      f.id,
+      { flow, active, handoffKeywords: ['atendente'] },
+      { checkVariables: false },
+    ),
+  );
   return f.id;
 }
 const hook = (over: Partial<WebhookPatch> = {}, agentId = id.flow) =>

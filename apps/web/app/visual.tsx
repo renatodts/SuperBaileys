@@ -37,6 +37,8 @@ const paths = {
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   forward: 'M14 5l7 7-7 7M21 12h-9q-8 0-9 8',
   forwardMany: 'M10 5l7 7-7 7M15 5l7 7-7 7M17 12h-6q-7 0-8 8',
+  variable:
+    'M8 4q-3 0-3 3v2q0 3-2 3 2 0 2 3v2q0 3 3 3M16 4q3 0 3 3v2q0 3 2 3-2 0-2 3v2q0 3-3 3M10 9l4 6M14 9l-4 6',
   bolt: 'M13 2 5 14h6l-1 8 8-12h-6Z',
   poll: 'M5 20V10M12 20V4M19 20v-7',
   spark: 'M12 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9Z',
