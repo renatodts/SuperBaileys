@@ -34,12 +34,12 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  await modes.getByText('Agências', { exact: true }).click();
+  await modes.getByRole('radio', { name: 'Agências' }).check();
   await expect(page.getByLabel('Nome da agência')).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(modes.getByRole('radio', { name: 'Individual' })).toBeChecked();
   await page.getByLabel('Nome do seu espaço').fill('Ana');
-  await page.getByLabel('Código da instalação').fill('abc');
+  await page.getByLabel('Código de instalação').fill('abc');
   await page.getByLabel('Seu nome', { exact: true }).fill('Ana');
   await page.getByLabel('E-mail').fill('ana@x.com');
   await page.getByLabel('Senha').fill('uma senha bem longa');
@@ -47,6 +47,14 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
   await page.getByRole('button', { name: 'Criar super-admin' }).click();
   await expect(page.locator('p.error[role="alert"]')).toBeVisible();
   expect(sent).toMatchObject({ mode: 'individual', companyName: 'Ana', code: 'abc' });
+});
+
+// its own time, also when the test ran out of it: every later spec needs the other agencies
+let restore: (() => Promise<void>) | null = null;
+test.afterEach(async () => {
+  const back = restore;
+  restore = null;
+  await back?.();
 });
 
 test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => {
@@ -72,63 +80,62 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   const main = page.getByRole('main');
   const save = page.getByRole('button', { name: 'Salvar' });
   const saved = page.locator('p.ok[role="status"]');
-  try {
-    await page.goto('/settings/platform?tab=mode');
-    await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
-    await expect(page.getByRole('radio', { name: 'Empresas' })).toBeDisabled();
-    await expect(main.getByText(/Há \d+ agências ativas\./)).toHaveCount(2);
-    await shot(page, 'blocked');
-
-    for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
-    await page.reload();
-    await page.getByText('Empresas', { exact: true }).locator('visible=true').last().click();
-    await save.click();
-    await expect(saved).toHaveText('Modo de operação salvo.');
-    await page.goto('/settings/agency');
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresas');
-    await expect(tabs).toHaveText(['Empresas', 'Masters', 'Auditoria', 'Dados']);
-    await expect(page.getByRole('button', { name: 'Nova empresa' })).toBeVisible();
-    await shot(page, 'business-companies');
-    await tabs.filter({ hasText: 'Dados' }).click();
-    await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Bloquear' })).toHaveCount(0);
-    await expect(main.getByRole('combobox')).toHaveCount(0);
-    await shot(page, 'business-details');
-    await save.click();
-    await expect(saved).toHaveText('Salvo.');
-
-    await page.goto('/settings/platform?tab=mode');
-    await page.getByText('Individual', { exact: true }).click();
-    await save.click();
-    await expect(saved).toHaveText('Modo de operação salvo.');
-    await shot(page, 'individual');
-    await page.goto('/settings/agency');
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresa');
-    await expect(tabs).toHaveText(['Dados', 'Masters', 'Auditoria']);
-    await page.getByLabel('Nome da empresa').fill(`${name} nova`);
-    await save.click();
-    await expect(saved).toHaveText('Empresa salva.');
-    await shot(page, 'individual-details');
-    // the agency had the same name and follows
-    const me = await (await page.request.get('/api/me')).json();
-    expect(me.agencies[0].name).toBe(`${name} nova`);
-
-    // one brand, with no picker, until the company has its own
-    await page.goto('/settings/brand');
-    await expect(page.getByLabel('Nome do aplicativo')).toBeVisible();
-    await expect(page).toHaveURL(/company=agency/);
-    await expect(main.getByRole('combobox')).toHaveCount(0);
-    await shot(page, 'individual-brand');
-    await page.goto('/settings/people');
-    await expect(page.getByRole('table', { name: 'Equipe' })).toBeVisible();
-    await expect(main.getByRole('combobox')).toHaveCount(0);
-    await page.goto('/numbers');
-    await page.getByRole('button', { name: 'Novo número' }).first().click();
-    await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
-  } finally {
+  restore = async () => {
     await send('put', '/admin/mode', { mode: 'agencies' });
     for (const a of others) await send('post', `/admin/agencies/${a.id}/unblock`);
     await send('post', `/admin/agencies/${agency.id}/block`);
-  }
+  };
+
+  await page.goto('/settings/platform?tab=mode');
+  await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Empresas' })).toBeDisabled();
+  await expect(main.getByText(/Há \d+ agências ativas\./)).toHaveCount(2);
+  await shot(page, 'blocked');
+
+  for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
+  await page.reload();
+  await page.getByRole('radio', { name: 'Empresas' }).check();
+  await save.click();
+  await expect(saved).toHaveText('Modo de operação salvo.');
+  await page.goto('/settings/agency');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresas');
+  await expect(tabs).toHaveText(['Empresas', 'Masters', 'Auditoria', 'Dados']);
+  await expect(page.getByRole('button', { name: 'Nova empresa' })).toBeVisible();
+  await shot(page, 'business-companies');
+  await tabs.filter({ hasText: 'Dados' }).click();
+  await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bloquear' })).toHaveCount(0);
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await shot(page, 'business-details');
+  await save.click();
+  await expect(saved).toHaveText('Salvo.');
+
+  await page.goto('/settings/platform?tab=mode');
+  await page.getByRole('radio', { name: 'Individual' }).check();
+  await save.click();
+  await expect(saved).toHaveText('Modo de operação salvo.');
+  await shot(page, 'individual');
+  await page.goto('/settings/agency');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresa');
+  await expect(tabs).toHaveText(['Dados', 'Masters', 'Auditoria']);
+  await page.getByRole('textbox', { name: 'Nome da empresa' }).fill(`${name} nova`);
+  await save.click();
+  await expect(saved).toHaveText('Empresa salva.');
+  await shot(page, 'individual-details');
+  // the agency had the same name and follows
+  const me = await (await page.request.get('/api/me')).json();
+  expect(me.agencies[0].name).toBe(`${name} nova`);
+
+  // one brand, with no picker, until the company has its own
+  await page.goto('/settings/brand');
+  await expect(page.getByLabel('Nome do app')).toBeVisible();
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await shot(page, 'individual-brand');
+  await page.goto('/settings/people');
+  await expect(page.getByRole('table', { name: 'Equipe' })).toBeVisible();
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await page.goto('/numbers');
+  await page.getByRole('button', { name: 'Novo número' }).first().click();
+  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
 });

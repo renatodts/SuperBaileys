@@ -16,7 +16,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-.mode-cards .mode-card {
+.mode-cards > div > label.mode-card {
   position: relative;
   display: grid;
   align-content: start;
@@ -55,10 +55,10 @@
   color: var(--accent);
   background: var(--tint);
 }
-.mode-cards .mode-card:hover {
+.mode-cards > div > label.mode-card:hover {
   border-color: var(--accent);
 }
-.mode-cards .mode-card:has(input:checked) {
+.mode-cards > div > label.mode-card:has(input:checked) {
   border-color: var(--accent);
   background: var(--tint);
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -71,7 +71,7 @@
   outline: 3px solid light-dark(#3274a0, #85caff);
   outline-offset: 2px;
 }
-.mode-cards .mode-card:has(input:disabled) {
+.mode-cards > div > label.mode-card:has(input:disabled) {
   border-color: var(--line);
   cursor: not-allowed;
 }
@@ -92,7 +92,7 @@
   .setup-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mode-cards .mode-card {
+  .mode-cards > div > label.mode-card {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 14px;
     align-content: center;
