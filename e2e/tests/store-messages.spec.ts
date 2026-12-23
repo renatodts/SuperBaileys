@@ -8,7 +8,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 78-store-messages: an admin chooses the number and the test list, and what the store asks shows in the
 // conversation with who asked. At 1280x800 and 390x844. There is no gateway here, so it stays queued.
@@ -70,8 +70,10 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
     const ask = () => sendOrder(to, message, { type: 'message.requested' });
     expect(await ask()).toMatchObject({ status: 422, body: { error: 'test_number_only' } });
 
+    // the address in what was told to people before leads to the list (92-sales-tabs)
     await page.goto(`/sales/store?companyId=${companyId}`);
-    const card = page.getByRole('region', { name: 'Mensagens da loja', exact: true });
+    await expect(page).toHaveURL(`/settings/sales?tab=store&company=${companyId}`);
+    const card = await openStorePart(page, companyId, 'Mensagens da loja');
     const number = card.getByLabel('Número para conversas novas');
     await expect(number.getByRole('option')).not.toHaveCount(1);
     const connected = (
@@ -94,8 +96,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
 
     expect(await ask()).toMatchObject({ status: 200, body: { status: 'queued' } });
     // the newest is first; the other size may have left one of its own
-    await page.reload();
-    const events = page.getByRole('region', { name: 'Últimos eventos' });
+    const events = await openStorePart(page, companyId, 'Eventos');
     await events
       .getByRole('listitem')
       .filter({ hasText: 'Mensagem pedida pela loja' })

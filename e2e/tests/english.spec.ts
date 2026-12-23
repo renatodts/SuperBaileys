@@ -87,8 +87,10 @@ async function check(page: Page, where: string) {
 const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/contacts', /^Contacts$/],
   [E2E_EMAIL, '/sales', /^Sales$/],
-  [E2E_EMAIL, '/sales/store', /^Store$/],
-  [E2E_EMAIL, '/sales/store/events', /^Events$/],
+  [E2E_EMAIL, '/sales?tab=closed', /^Closed sales$/],
+  [E2E_EMAIL, '/settings/sales', /^New pipeline$/],
+  [E2E_EMAIL, '/settings/sales?tab=fields', /^New field$/],
+  [E2E_EMAIL, '/settings/sales?tab=store', /^Store$/],
   [E2E_EMAIL, '/numbers', /^WhatsApp numbers$/],
   [E2E_EMAIL, '/settings/profile', /^My profile$/],
   [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],

@@ -7,8 +7,7 @@ const PAGES = [
   '/contacts',
   '/numbers',
   '/sales',
-  '/sales/store',
-  '/sales/orders',
+  '/sales?tab=closed',
   '/bots',
   '/bots/ai',
   '/bots/skills',
@@ -19,6 +18,9 @@ const PAGES = [
   '/bots/transcription',
   '/settings/service?tab=queues',
   '/settings/service?tab=quick-replies',
+  '/settings/sales',
+  '/settings/sales?tab=fields',
+  '/settings/sales?tab=store',
 ];
 
 test('a master of an agency with no company is told to create one', async ({ page }) => {

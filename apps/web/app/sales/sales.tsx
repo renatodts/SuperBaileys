@@ -121,9 +121,7 @@ export function Sales({
     <input
       type="search"
       aria-label={closed ? tr('closedSales.search') : tr('sales.searchDeals')}
-      placeholder={
-        closed ? tr('closedSales.searchHint') : tr('sales.searchByTitleContactOrPhone')
-      }
+      placeholder={closed ? tr('closedSales.searchHint') : tr('sales.searchByTitleContactOrPhone')}
       value={q}
       maxLength={100}
       onChange={(e) => setQ(e.target.value)}

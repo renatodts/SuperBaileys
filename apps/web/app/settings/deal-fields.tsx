@@ -34,7 +34,7 @@ export function DealFields({ companyId }: { companyId: string }) {
     setError(null);
     try {
       await api(`${words.path}/${id}`, { method: 'PATCH', body: { after } });
-      await reload();
+      void reload();
       return true;
     } catch (err) {
       setError(errorOf(tr, err));

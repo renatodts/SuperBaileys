@@ -40,8 +40,7 @@ export const storeEvents = {
   checkReplaced: 'Another check came after it.',
   sendingOff: 'Sending to the store is off.',
   correctIt: 'Correct it and it is sent again by itself.',
-  storeRepeats:
-    'The store sends it again by itself, and "Check now", in Orders, brings the order.',
+  storeRepeats: 'The store sends it again by itself, and "Check now", in Orders, brings the order.',
   storeCorrects:
     'It has to be corrected in the store. After that, the store or the check brings the order.',
   readerRepeats: 'The store reads again by itself.',

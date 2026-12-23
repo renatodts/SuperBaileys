@@ -7,7 +7,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 73-store-check: an order the store never told arrives by the check, and everything that went and came is
 // on the page of events, where an admin tries again what failed. At 1280x800 and 390x844. The store is
@@ -84,22 +84,28 @@ test('the check brings what is missing, and the events say what failed (73-store
   });
   try {
     // turned on: the order from before the connection comes by itself (criteria 1, 2, 8)
-    await page.goto(`/sales/store?companyId=${companyId}`);
-    const card = page.getByRole('region', { name: 'Pedidos', exact: true });
+    const card = await openStorePart(page, companyId, 'Pedidos');
     await expect(card.getByRole('button', { name: 'Conferir agora' })).toHaveCount(0);
-    await page.getByRole('switch', { name: /Loja ligada/ }).click();
+    const connection = await openStorePart(page, companyId, 'Conexão');
+    await connection.getByRole('switch', { name: /Loja ligada/ }).click();
+    await expect(connection.getByRole('switch', { name: /Loja ligada/ })).toBeChecked();
+    await openStorePart(page, companyId, 'Pedidos');
     await expect(card.getByText(/^Última conferência em .* 1 pedido corrigido\.$/)).toBeVisible();
     // no message said so: the order came by the check
     await expect(card.getByText('A loja ainda não enviou nenhum pedido.')).toBeVisible();
-    const latest = page.getByRole('region', { name: 'Últimos eventos' });
+    const latest = await openStorePart(page, companyId, 'Eventos');
     await expect(latest.getByText(`Pedido ${number}`)).toBeVisible();
 
     // one more that nobody told, and the button (criterion 8)
     sim.order({ number: number + 1, customer });
+    await openStorePart(page, companyId, 'Pedidos');
     await card.getByRole('button', { name: 'Conferir agora' }).click();
-    await expect(latest.getByText(`Pedido ${number + 1}`)).toBeVisible();
+    await expect(card.getByText(/^Última conferência em .* 1 pedido corrigido\.$/)).toBeVisible();
     await fits(page);
     await shot('store');
+    await openStorePart(page, companyId, 'Eventos');
+    await expect(latest.getByText(`Pedido ${number + 1}`)).toBeVisible();
+    await openStorePart(page, companyId, 'Pedidos');
 
     // the store is down: the card and the events say why, and trying again works (6, 15)
     sim.state.fault = 500;
@@ -107,10 +113,15 @@ test('the check brings what is missing, and the events say what failed (73-store
     await expect(
       card.getByText(/A conferência dos pedidos falhou\. A loja está com/),
     ).toBeVisible();
-    await latest.getByRole('link', { name: 'Ver todos os eventos' }).click();
-    await expect(page.getByRole('heading', { name: 'Eventos', exact: true })).toBeVisible();
+    // the list says it without opening the part (92-sales-tabs)
+    await card.getByRole('button', { name: 'Fechar' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Pedidos' })).toContainText(
+      'A conferência dos pedidos falhou',
+    );
+    await shot('parts');
+    await openStorePart(page, companyId, 'Eventos');
     await page.getByRole('button', { name: 'Só falhas' }).click();
-    const row = (text: string | RegExp) => page.getByRole('listitem').filter({ hasText: text });
+    const row = (text: string | RegExp) => latest.getByRole('listitem').filter({ hasText: text });
     const failedCheck = row('Aguardando nova tentativa').filter({
       hasText: 'Conferência dos pedidos',
     });
@@ -151,7 +162,7 @@ test('the check brings what is missing, and the events say what failed (73-store
     await sale.getByRole('button', { name: /Tentar de novo/ }).click();
     await expect(sale).toContainText('Feito');
     await expect(sale.getByRole('button')).toHaveCount(0);
-    await expect(page.getByText(/Bruna|venda\//)).toHaveCount(0);
+    await expect(latest.getByText(/Bruna|venda\//)).toHaveCount(0);
 
     // the same page in English (65-i18n-web)
     const english = await browser.newContext({
@@ -161,8 +172,10 @@ test('the check brings what is missing, and the events say what failed (73-store
       storageState: await page.context().storageState(),
     });
     const en = await english.newPage();
+    // the address there was before (92-sales-tabs)
     await en.goto(`/sales/store/events?companyId=${companyId}`);
-    await expect(en.getByRole('heading', { name: 'Events', exact: true })).toBeVisible();
+    await expect(en).toHaveURL(`/settings/sales?tab=store&company=${companyId}`);
+    await openStorePart(en, companyId, 'Events');
     await expect(en.getByText('Check of the orders').first()).toBeVisible();
     await fits(en);
     await shot('english', en);
