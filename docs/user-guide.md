@@ -195,6 +195,10 @@ When a newer version of SuperBaileys is published, the super-admin sees a dot on
 link to what changed, a link to how to update and, when there are any, the breaking changes to read first. With no update, the installed
 version is at the end of the page.
 
+In Platform, **Workspaces** lists every workspace with its WhatsApp numbers and people. Open one to limit how many of each it may have; blank
+is no limit. A limit refuses the next number or person and never takes away what is already there. An invitation that waits counts as a
+person, and somebody in several workspaces counts in each.
+
 In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their organizations and
 workspaces, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a workspace.

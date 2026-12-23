@@ -20,7 +20,7 @@ export const admin = {
   agents: 'Agents',
   globalMcpServers: 'Global MCP servers',
   companies: 'Workspaces',
-  users: 'Users',
+  users: 'People',
   noLimit: 'No limit',
   agencySaved: 'Organization saved.',
   agencyCreated: 'Organization created.',

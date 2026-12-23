@@ -4,6 +4,7 @@ import {
   acceptInvitation,
   addMaster,
   agencyUsage,
+  assertNumberRoom,
   audit,
   createAgency,
   createCompany,
@@ -15,6 +16,7 @@ import {
   listCompanies,
   listInvitations,
   listMembers,
+  listWorkspaces,
   type Manager,
   manageCtx,
   managerOf,
@@ -24,6 +26,7 @@ import {
   setAgencyStatus,
   setCompanyStatus,
   setMemberRole,
+  setWorkspaceLimits,
   updateAgency,
   useReset,
   viewInvitation,
@@ -31,7 +34,7 @@ import {
 import { loadAccess } from '../src/auth.js';
 import { completeSetup, setupNeeded } from '../src/bootstrap.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { InboxError } from '../src/inbox.js';
+import { addNumber, InboxError } from '../src/inbox.js';
 import { verifyPassword } from '../src/password.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
@@ -324,10 +327,11 @@ describe('limits (criteria 13-16)', () => {
     );
   });
 
-  it('users: pending invites count, people already in the agency do not', async () => {
+  it('each company has its own; what is over it stays (118-workspaces-only criterion 12)', async () => {
+    // what an organization had reaches the companies made in it, as the update gives the older ones
     const [ag] = await owner.db
       .insert(agencies)
-      .values({ name: 'U', slug: 'u', limits: { users: 3 } })
+      .values({ name: 'U', slug: 'u', limits: { companies: 9, numbers: 1, users: 2 } })
       .returning();
     if (!ag) throw new Error('seed');
     const [c1, c2] = await owner.db
@@ -337,70 +341,88 @@ describe('limits (criteria 13-16)', () => {
         { agencyId: ag.id, name: 'C2' },
       ])
       .returning();
-    const [boss, p1] = await owner.db
+    const [boss, p1, p2] = await owner.db
       .insert(users)
-      .values([
-        { name: 'Boss', email: 'boss-u@x.com', passwordHash: 'x' },
-        { name: 'P1', email: 'p1-u@x.com', passwordHash: 'x' },
-      ])
+      .values(
+        ['boss-u', 'p1-u', 'p2-u'].map((n) => ({
+          name: n,
+          email: `${n}@x.com`,
+          passwordHash: 'x',
+        })),
+      )
       .returning();
-    if (!c1 || !c2 || !boss || !p1) throw new Error('seed');
+    if (!c1 || !c2 || !boss || !p1 || !p2) throw new Error('seed');
+    expect(c1.limits).toEqual({ numbers: 1, users: 2 });
     await owner.db.insert(agencyMembers).values({ agencyId: ag.id, userId: boss.id });
-    await owner.db
-      .insert(companyMembers)
-      .values({ agencyId: ag.id, companyId: c2.id, userId: p1.id, role: 'admin' });
+    const put = (companyId: string, userId: string) =>
+      owner.db
+        .insert(companyMembers)
+        .values({ agencyId: ag.id, companyId, userId, role: 'admin' as const });
+    await put(c1.id, p1.id);
+    await put(c2.id, p2.id);
     const m = await manager(boss.id);
-    // 2 users + 1 pending -> a 4th person is refused
-    await as(m, (tx) =>
-      createInvitation(tx, m, { email: 'q1@x.com', role: 'agent', companyId: c1.id }),
+    const invite = (email: string, companyId = c1.id, by = m) =>
+      as(by, (tx) => createInvitation(tx, by, { email, role: 'agent', companyId }));
+    // one in it and one invited: full, for its own admin too; the same e-mail again takes no place
+    const link = await invite('q1@x.com');
+    const admin = await manager(p1.id);
+    expect(await err(invite('q2@x.com', c1.id, admin))).toBe('422 limit_reached');
+    const again = await invite('q1@x.com', c1.id, admin);
+    expect(await err(as(m, (tx) => setMemberRole(tx, m, c1.id, p2.id, 'agent')))).toBe(
+      '422 limit_reached',
     );
-    expect(
-      await err(
-        as(m, (tx) =>
-          createInvitation(tx, m, { email: 'q2@x.com', role: 'agent', companyId: c1.id }),
-        ),
-      ),
-    ).toBe('422 limit_reached');
-    // someone already in the agency (only in C2) may be invited to C1 at the limit, also by C2's admin view
-    await as(m, (tx) =>
-      createInvitation(tx, m, { email: 'p1-u@x.com', role: 'agent', companyId: c1.id }),
-    );
-    // a new link for the same pending e-mail replaces the old one and does not count twice
-    await as(m, (tx) =>
-      createInvitation(tx, m, { email: 'q1@x.com', role: 'agent', companyId: c1.id }),
-    );
-  });
+    // a role of somebody in it takes no place, and the other company has its own room
+    await as(m, (tx) => setMemberRole(tx, m, c1.id, p1.id, 'admin'));
+    await invite('q2@x.com', c2.id);
 
-  it('users: an accept over the limit is refused and the invitation stays pending', async () => {
-    const [ag] = await owner.db
-      .insert(agencies)
-      .values({ name: 'V', slug: 'v', limits: {} })
-      .returning();
-    if (!ag) throw new Error('seed');
-    const inv = await withSystem(owner.db, (tx) =>
-      insertInvitation(tx, SUPER, {
-        agencyId: ag.id,
-        companyId: null,
-        email: 'v1@x.com',
-        role: 'master',
-      }),
+    const limit = (limits: { numbers?: number; users?: number }) =>
+      withSystem(owner.db, (tx) => setWorkspaceLimits(tx, SUPER, c1.id, limits));
+    expect(await limit({ users: 1 })).toMatchObject({
+      limits: { users: 1 },
+      usage: { numbers: 0, users: 1, pending: 1 },
+    });
+    const accept = () =>
+      withSystem(owner.db, (tx) =>
+        acceptInvitation(tx, again.token, {
+          sessionUser: null,
+          name: 'Q',
+          password: 'longenoughpass',
+        }),
+      );
+    expect(link.token).not.toBe(again.token);
+    expect(await err(accept())).toBe('422 limit_reached');
+    await limit({ users: 2, numbers: 1 });
+    await accept();
+
+    const number = () =>
+      as(admin, async (tx) => {
+        await assertNumberRoom(tx, ag.id, c1.id);
+        await addNumber(tx, ag.id, c1.id, 'N');
+      });
+    expect((await Promise.all([err(number()), err(number())])).sort()).toEqual([
+      '422 limit_reached',
+      'ok',
+    ]);
+    // nobody waits for another in a circle: a limit, an invitation and a role, each with its log row
+    await limit({ users: 90 });
+    const all = [1, 2, 3, 4].flatMap((n) => [
+      limit({ users: 90 }),
+      invite(`w${n}@x.com`),
+      as(m, (tx) => setMemberRole(tx, m, c1.id, p1.id, 'admin')),
+    ]);
+    expect((await Promise.all(all.map((p) => err(p)))).filter((r) => r !== 'ok')).toEqual([]);
+    await limit({ numbers: 0 });
+    // Personal has no screen for them
+    const mode = (v: 'individual' | 'agencies') =>
+      owner.sql`insert into instance_settings (id, mode) values (1, ${v}) on conflict (id) do update set mode = excluded.mode`;
+    await mode('individual');
+    expect(await err(as(admin, (tx) => assertNumberRoom(tx, ag.id, c1.id)))).toBe('ok');
+    await mode('agencies');
+    expect(await err(as(admin, (tx) => assertNumberRoom(tx, ag.id, c1.id)))).toBe(
+      '422 limit_reached',
     );
-    // Someone is already in the agency, so this is not its first master (criterion 5).
-    await owner.db.insert(agencyMembers).values({ agencyId: ag.id, userId: id.zed });
-    await withSystem(owner.db, (tx) => updateAgency(tx, SUPER, ag.id, { limits: { users: 1 } }));
-    expect(
-      await err(
-        withSystem(owner.db, (tx) =>
-          acceptInvitation(tx, inv.token, {
-            sessionUser: null,
-            name: 'V',
-            password: 'longenoughpass',
-          }),
-        ),
-      ),
-    ).toBe('422 limit_reached');
-    const view = await withSystem(owner.db, (tx) => viewInvitation(tx, inv.token));
-    expect(view.state).toBe('pending');
+    const [seen] = await withSystem(owner.db, (tx) => listWorkspaces(tx, c1.id));
+    expect(seen).toMatchObject({ limits: { numbers: 0 }, usage: { numbers: 1, users: 2 } });
   });
 });
 
@@ -888,31 +910,6 @@ describe('review fixes', () => {
     const p1 = await withTenant(app.db, scope, (tx) => listAudit(tx));
     const p2 = await withTenant(app.db, scope, (tx) => listAudit(tx, p1.nextCursor ?? undefined));
     expect(new Set([...p1.items, ...p2.items].map((i) => i.id)).size).toBe(52);
-  });
-
-  it('users limit 0 still takes the first master (criterion 5)', async () => {
-    const r = await withSystem(owner.db, (tx) =>
-      createAgency(tx, SUPER, {
-        name: 'Zero',
-        slug: 'zero',
-        limits: { users: 0 },
-        masterEmail: 'boss@zero.com',
-      }),
-    );
-    const done = await withSystem(owner.db, (tx) =>
-      acceptInvitation(tx, r.invitation?.token ?? '', {
-        sessionUser: null,
-        name: 'Boss',
-        password: 'a-long-password-1',
-      }),
-    );
-    expect(done.created).toBe(true);
-    const boss = await manager(done.userId);
-    expect(
-      await err(
-        as(boss, (tx) => createInvitation(tx, boss, { email: 'two@zero.com', role: 'master' })),
-      ),
-    ).toBe('422 limit_reached');
   });
 });
 

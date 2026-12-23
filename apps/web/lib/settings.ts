@@ -101,8 +101,13 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       icon: 'admin',
       tabs: [
         { id: 'accounts', label: tr('settings.accounts') },
-        // in Personal the one workspace has the one brand
-        ...(severalCompanies(me) ? [{ id: 'brand', label: tr('settings.defaultBrand') }] : []),
+        // in Personal the one workspace has the one brand, and nobody to limit
+        ...(severalCompanies(me)
+          ? [
+              { id: 'workspaces', label: tr('settings.companies') },
+              { id: 'brand', label: tr('settings.defaultBrand') },
+            ]
+          : []),
         { id: 'connections', label: tr('settings.aiConnections') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },

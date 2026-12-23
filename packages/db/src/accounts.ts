@@ -236,9 +236,16 @@ export async function agencyUsage(tx: Tx | Db, agencyId: string, email?: string)
   };
 }
 
-/** Locks the agency row so two requests cannot both pass a limit (criterion 16). */
+/**
+ * Locks the agency row so two requests cannot both pass a limit (criterion 16). Not `for update`: each
+ * row that names the agency, the log's too, would then wait for it, and deadlock with a company's lock.
+ */
 export async function lockAgency(tx: Tx, agencyId: string) {
-  const [a] = await tx.select().from(agencies).where(eq(agencies.id, agencyId)).for('update');
+  const [a] = await tx
+    .select()
+    .from(agencies)
+    .where(eq(agencies.id, agencyId))
+    .for('no key update');
   if (!a) throw new InboxError(404, 'not_found');
   return a;
 }
@@ -247,14 +254,78 @@ function overLimit(kind: LimitKind, max: number): never {
   throw new InboxError(422, 'limit_reached', { limit: kind, max });
 }
 
-/** Locks the agency and throws 422 `limit_reached` when one more `kind` would pass its limit. */
-export async function assertRoom(tx: Tx, agencyId: string, kind: LimitKind): Promise<void> {
+/** Locks the agency and throws 422 `limit_reached` when one more company would pass its limit. */
+async function assertCompanyRoom(tx: Tx, agencyId: string): Promise<void> {
   const a = await lockAgency(tx, agencyId);
-  const max = parseLimits(a.limits)[kind];
+  const max = parseLimits(a.limits).companies;
   if (max === undefined) return;
-  const u = await agencyUsage(tx, agencyId);
-  const used = kind === 'users' ? u.users + u.pending : u[kind];
-  if (used >= max) overLimit(kind, max);
+  if ((await agencyUsage(tx, agencyId)).companies >= max) overLimit('companies', max);
+}
+
+export interface CompanyUsage {
+  numbers: number;
+  users: number;
+  /** Invited and not in it yet, each e-mail once. */
+  pending: number;
+}
+
+/** What a company uses of its limits. `email`: this person's own invitation is left out. */
+async function companyUsage(tx: Tx, companyId: string, email = ''): Promise<CompanyUsage> {
+  const [r] = (await tx.execute(sql`
+    with members as (
+      select lower(u.email) as email from company_members m join users u on u.id = m.user_id
+      where m.company_id = ${companyId})
+    select (select count(*)::int from wa_numbers where company_id = ${companyId}) as numbers,
+      (select count(*)::int from members) as users,
+      (select count(distinct lower(i.email))::int from invitations i
+        where i.company_id = ${companyId} and i.accepted_at is null and i.revoked_at is null
+          and i.expires_at > now() and lower(i.email) <> ${email}
+          and lower(i.email) not in (select email from members)) as pending`)) as unknown as CompanyUsage[];
+  if (!r) throw new Error('company usage returned nothing');
+  return r;
+}
+
+/** A company's limits, with the agency and the company locked: two requests cannot both pass one. */
+async function lockedLimits(tx: Tx, agencyId: string, companyId: string): Promise<Limits> {
+  await lockAgency(tx, agencyId);
+  const [c] = await tx
+    .select({ limits: companies.limits })
+    .from(companies)
+    .where(and(eq(companies.id, companyId), eq(companies.agencyId, agencyId)))
+    .for('no key update');
+  if (!c) throw new InboxError(404, 'not_found');
+  // Personal has no screen to change them: they wait for the other mode
+  return (await getMode(tx)) === 'individual' ? {} : parseLimits(c.limits);
+}
+
+/** Throws 422 `limit_reached` when one more number would pass the company's limit. */
+export async function assertNumberRoom(tx: Tx, agencyId: string, companyId: string): Promise<void> {
+  const max = (await lockedLimits(tx, agencyId, companyId)).numbers;
+  if (max === undefined) return;
+  if ((await companyUsage(tx, companyId)).numbers >= max) overLimit('numbers', max);
+}
+
+/**
+ * The same for one more person. Somebody already in the company takes no place, and their own
+ * invitation is not counted beside them; `invited`: it counts already, so only who is in counts.
+ */
+async function assertPersonRoom(
+  tx: Tx,
+  agencyId: string,
+  companyId: string,
+  email: string,
+  invited = false,
+): Promise<void> {
+  const max = (await lockedLimits(tx, agencyId, companyId)).users;
+  if (max === undefined) return;
+  const [inside] = await tx
+    .select({ id: companyMembers.id })
+    .from(companyMembers)
+    .innerJoin(users, eq(users.id, companyMembers.userId))
+    .where(and(eq(companyMembers.companyId, companyId), sql`lower(${users.email}) = ${email}`));
+  if (inside) return;
+  const u = await companyUsage(tx, companyId, email);
+  if (u.users + (invited ? 0 : u.pending) >= max) overLimit('users', max);
 }
 
 // ------------------------------------------------------------------ invitations (S5)
@@ -293,14 +364,12 @@ export async function insertInvitation(
     companyId: string | null;
     email: string;
     role: InviteRole;
-    /** The agency's first master, invited with the agency itself: never counted (criterion 5). */
-    firstMaster?: boolean;
   },
   now = new Date(),
 ): Promise<CreatedInvitation> {
   const email = normEmail(input.email);
   if (!isEmail(email)) throw new InboxError(400, 'invalid_request');
-  const agency = await lockAgency(tx, input.agencyId);
+  await lockAgency(tx, input.agencyId);
   let companyName: string | null = null;
   if (input.companyId) {
     const [c] = await tx
@@ -331,25 +400,7 @@ export async function insertInvitation(
             );
     if (has.length > 0) throw new InboxError(409, 'already_member');
   }
-  const usage = await agencyUsage(tx, input.agencyId, email);
-  const max = parseLimits(agency.limits).users;
-  if (max !== undefined && !usage.emailInAgency && !input.firstMaster) {
-    // Pending links for this same e-mail are replaced or reused, so they do not count twice.
-    const [own] = await tx
-      .select({ n: sql<number>`count(*)::int` })
-      .from(invitations)
-      .where(
-        and(
-          eq(invitations.agencyId, input.agencyId),
-          sql`lower(${invitations.email}) = ${email}`,
-          isNull(invitations.acceptedAt),
-          isNull(invitations.revokedAt),
-          gt(invitations.expiresAt, now),
-        ),
-      );
-    const pendingOthers = usage.pending - ((own?.n ?? 0) > 0 ? 1 : 0);
-    if (usage.users + pendingOthers >= max) overLimit('users', max);
-  }
+  if (input.companyId) await assertPersonRoom(tx, input.agencyId, input.companyId, email);
   await tx
     .update(invitations)
     .set({ revokedAt: now })
@@ -610,13 +661,7 @@ export async function acceptInvitation(
     userId = '';
     userName = name;
   }
-  const usage = await agencyUsage(tx, i.agencyId, i.email);
-  const max = parseLimits(agency.limits).users;
-  // An agency with nobody in it yet may always take its first master (criterion 5, limit 0).
-  const firstMaster = i.role === 'master' && usage.users === 0;
-  if (max !== undefined && !usage.emailInAgency && !firstMaster && usage.users >= max) {
-    overLimit('users', max);
-  }
+  if (i.companyId) await assertPersonRoom(tx, i.agencyId, i.companyId, i.email, true);
   if (!existing) {
     const u = await createUser(tx, {
       email: i.email,
@@ -875,7 +920,7 @@ export async function createCompany(tx: Tx, m: Manager, name: string) {
   requireMaster(m);
   companyName(name);
   await lockModeForCompany(tx);
-  await assertRoom(tx, m.agencyId, 'companies');
+  await assertCompanyRoom(tx, m.agencyId);
   return insertCompany(tx, m, m.agencyId, name);
 }
 
@@ -936,7 +981,7 @@ export async function setCompanyStatus(
   if (c.status === status) return c;
   if (status === 'active') {
     await assertModeTakesCompany(tx, m.agencyId);
-    await assertRoom(tx, m.agencyId, 'companies');
+    await assertCompanyRoom(tx, m.agencyId);
   }
   const [row] = await tx
     .update(companies)
@@ -1077,8 +1122,10 @@ export async function setMemberRole(
     });
     return row;
   }
+  await lockAgency(tx, m.agencyId);
   await companyForUpdate(tx, companyId);
-  await userInAgency(tx, m.agencyId, userId);
+  const u = await userInAgency(tx, m.agencyId, userId);
+  await assertPersonRoom(tx, m.agencyId, companyId, normEmail(u.email));
   return upsertCompanyMember(tx, m, { companyId, userId, role });
 }
 
@@ -1384,14 +1431,13 @@ export async function freeSlug(tx: Tx | Db, base: string): Promise<string> {
 
 /** A new agency's default company, with the agency's name: every page of a company needs one. */
 async function insertFirstCompany(tx: Tx, actor: AuditActor, a: { id: string; name: string }) {
-  await assertRoom(tx, a.id, 'companies');
+  await assertCompanyRoom(tx, a.id);
   await insertCompany(tx, actor, a.id, a.name);
 }
 
 /**
  * Creates an agency with its first master (05-accounts criterion 4). With `masterSelf` the
- * super-admin becomes that master at once and no invitation is made (45-default-org criterion 8);
- * their master row counts against `limits.users` like any member.
+ * super-admin becomes that master at once and no invitation is made (45-default-org criterion 8).
  */
 export async function createAgency(
   tx: Tx,
@@ -1402,7 +1448,6 @@ export async function createAgency(
     if (!actor.id) throw new InboxError(400, 'invalid_request');
     const a = await insertAgency(tx, actor, input);
     await insertFirstCompany(tx, actor, a);
-    await assertRoom(tx, a.id, 'users');
     await insertAgencyMaster(tx, actor, a.id, actor.id);
     return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation: null, master: true };
   }
@@ -1415,7 +1460,6 @@ export async function createAgency(
     companyId: null,
     email: masterEmail,
     role: 'master',
-    firstMaster: true,
   });
   return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation, master: false };
 }
@@ -1433,7 +1477,11 @@ export async function updateAgency(
     if (!name || name.length > 80) throw new InboxError(400, 'invalid_request');
     set.name = name;
   }
-  if (input.limits !== undefined) set.limits = parseLimits(input.limits);
+  // the limits of numbers and people are of each company; what v0.1.0 kept here stays for it
+  if (input.limits !== undefined) {
+    const { companies: _, ...rest } = parseLimits(a.limits);
+    set.limits = { ...rest, ...parseLimits(input.limits) };
+  }
   const [row] = await tx.update(agencies).set(set).where(eq(agencies.id, id)).returning();
   if (!row) throw new InboxError(404, 'not_found');
   await audit(tx, actor, {
@@ -1447,6 +1495,69 @@ export async function updateAgency(
     },
   });
   return agencyItem(row, await agencyUsage(tx, id));
+}
+
+/** A company as the super-admin sees it: never what is in its conversations. */
+export interface WorkspaceItem {
+  id: string;
+  name: string;
+  agencyId: string;
+  agencyName: string;
+  status: 'active' | 'archived';
+  limits: Omit<Limits, 'companies'>;
+  usage: CompanyUsage;
+}
+
+/** Every company of the installation, for the super-admin. Owner connection only. */
+export async function listWorkspaces(tx: Tx, id?: string): Promise<WorkspaceItem[]> {
+  const rows = await tx
+    .select({ c: companies, agencyName: agencies.name })
+    .from(companies)
+    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
+    .where(id ? eq(companies.id, id) : undefined)
+    .orderBy(asc(companies.name), asc(agencies.name), asc(companies.id));
+  const out: WorkspaceItem[] = [];
+  for (const { c, agencyName } of rows) {
+    const { companies: _, ...limits } = parseLimits(c.limits);
+    out.push({
+      id: c.id,
+      name: c.name,
+      agencyId: c.agencyId,
+      agencyName,
+      status: c.status,
+      limits,
+      usage: await companyUsage(tx, c.id),
+    });
+  }
+  return out;
+}
+
+/** The super-admin sets what a company may have; what it has over that stays (118 criterion 12). */
+export async function setWorkspaceLimits(
+  tx: Tx,
+  actor: AuditActor,
+  id: string,
+  input: Omit<Limits, 'companies'>,
+): Promise<WorkspaceItem> {
+  const [found] = await tx
+    .select({ agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, id));
+  if (!found) throw new InboxError(404, 'not_found');
+  await lockAgency(tx, found.agencyId);
+  const c = await companyForUpdate(tx, id);
+  const from = parseLimits(c.limits);
+  const { companies: _, ...to } = parseLimits(input);
+  await tx.update(companies).set({ limits: to, updatedAt: new Date() }).where(eq(companies.id, id));
+  await audit(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.id,
+    action: 'company.limits_changed',
+    targetType: 'company',
+    targetId: c.id,
+    detail: { name: c.name, from, to },
+  });
+  return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
 }
 
 /** Block or unblock (criteria 10, 11): only the status flips; numbers follow `wa_numbers_to_run()`. */

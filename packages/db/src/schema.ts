@@ -140,6 +140,8 @@ export const companies = pgTable(
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     domain: text('domain'),
     domainSetup: jsonb('domain_setup'),
+    /** The most numbers and users it may have, set by the super-admin (118-workspaces-only); none: no limit. */
+    limits: jsonb('limits').notNull().default(sql`'{}'::jsonb`),
     /** Who answers for the data, and by which law (93-privacy door 6): `privacy-requests.ts`. */
     privacy: jsonb('privacy').notNull().default(sql`'{}'::jsonb`),
     /** Messages, files and idle contacts older than this many months go; null keeps them (93-privacy S6). */

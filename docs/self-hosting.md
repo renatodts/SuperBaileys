@@ -194,12 +194,12 @@ For managed deployments, see [Coolify](#continuous-deployment-coolify) and [cust
 
 ## Accounts and access
 
-| Role                | Scope                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Super-admin         | Runs the installation, creates organizations and AI connections and sets workspace, number and user limits. No billing module. |
-| Organization master | Sees every workspace in the organization and manages its people, brands and domains.                                           |
-| Workspace admin     | Manages the assigned workspace, its agents, WhatsApp numbers and bots.                                                         |
-| Agent               | Handles conversations for the workspaces they belong to.                                                                       |
+| Role                | Scope                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Super-admin         | Runs the installation, creates organizations and AI connections and sets the limits of workspaces, and of numbers and users in each. No billing module. |
+| Organization master | Sees every workspace in the organization and manages its people, brands and domains.                                                                    |
+| Workspace admin     | Manages the assigned workspace, its agents, WhatsApp numbers and bots.                                                                                  |
+| Agent               | Handles conversations for the workspaces they belong to.                                                                                                |
 
 Use **Settings → People → Invitations** for invitations and **Settings → Organization → Audit log** (**Workspaces** or **Workspace** in the smaller modes) for the history of account and
 configuration changes. People can change their password in **My profile → Password** (ten wrong current

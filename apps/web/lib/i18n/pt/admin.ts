@@ -24,7 +24,7 @@ export const admin: Record<keyof typeof en, string> = {
   agents: 'Agentes',
   globalMcpServers: 'Servidores MCP globais',
   companies: 'Workspaces',
-  users: 'Usuários',
+  users: 'Pessoas',
   noLimit: 'Sem limite',
   agencySaved: 'Organização salva.',
   agencyCreated: 'Organização criada.',

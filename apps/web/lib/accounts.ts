@@ -340,6 +340,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoCreatedTheCompanyName', { who, name: s('name') });
     case 'company.renamed':
       return tr('accounts.whoRenamedTheCompanyFromTo', { who, from: s('from'), to: s('to') });
+    case 'company.limits_changed':
+      return tr('accounts.whoChangedTheCompanysLimits', { who, name: s('name') });
     case 'company.archived':
       return tr('accounts.whoArchivedTheCompanyName', { who, name: s('name') });
     case 'company.erased':

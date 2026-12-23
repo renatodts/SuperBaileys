@@ -582,6 +582,13 @@
       "when": 1798067465187,
       "tag": "0082_platform_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798069424619,
+      "tag": "0083_workspace_limits",
+      "breakpoints": true
     }
   ]
 }

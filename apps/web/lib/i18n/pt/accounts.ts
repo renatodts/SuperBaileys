@@ -5,8 +5,8 @@ export const accounts: Record<keyof typeof en, string> = {
   companyAdmin: 'Admin do workspace',
   attendant: 'Atendente',
   companies: 'workspaces',
-  numbers: 'números',
-  users: 'usuários',
+  numbers: 'números do WhatsApp',
+  users: 'pessoas',
   thisLinkIsValidFor7: 'Este link vale por 7 dias e só aparece agora.',
   thisLinkIsValidFor24: 'Este link vale por 24 horas e só aparece agora.',
   thisInvitationHasExpiredWasAlready:
@@ -73,6 +73,7 @@ export const accounts: Record<keyof typeof en, string> = {
   whoUnblockedTheAgencyName: '{who} desbloqueou a organização {name}',
   whoCreatedTheCompanyName: '{who} criou o workspace {name}',
   whoRenamedTheCompanyFromTo: '{who} renomeou o workspace {from} para {to}',
+  whoChangedTheCompanysLimits: '{who} alterou os limites do workspace {name}',
   whoArchivedTheCompanyName: '{who} arquivou o workspace {name}',
   whoErasedTheCompanyName: '{who} apagou o workspace {name} e tudo o que havia nele',
   whoErasedTheAccountOf: '{who} apagou a conta de {name}',

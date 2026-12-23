@@ -42,6 +42,7 @@ import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 import { UpdateNotice, useVersion, VersionLine } from './version';
 import { useWaitingDomains, WaitingDomains } from './waiting-domains';
+import { Workspaces } from './workspaces';
 
 /** What each tab shows. A new category is an entry here and one in `settingsSections`. */
 const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
@@ -78,6 +79,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
   platform: {
     accounts: () => <Accounts />,
+    workspaces: () => <Workspaces />,
     brand: () => <DefaultBrand />,
     connections: () => <PlatformConnections />,
     ai: () => <PlatformAi />,

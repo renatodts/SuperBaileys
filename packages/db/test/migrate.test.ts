@@ -400,6 +400,28 @@ describe('the brand and the domain of an organization (118-workspaces-only)', ()
   });
 });
 
+describe('the limits of an organization (118-workspaces-only criterion 12)', () => {
+  it.each([
+    ['business', { users: 3 }],
+    ['individual', {}],
+  ])('in %s each workspace gets %o', async (mode, limits) => {
+    const db = await createTestDatabase({ migrate: false });
+    dbs.push(db);
+    await runMigrations(db.ownerUrl, migrationsBefore(83));
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    try {
+      await sql.unsafe(`insert into agencies (name, slug, limits) values ('A', 'a', '{"companies": 2, "users": 3}');
+        insert into companies (agency_id, name, status) select id, n, s::company_status from agencies, (values ('X', 'active'), ('Y', 'archived')) v (n, s);
+        insert into instance_settings (id, mode) values (1, '${mode}') on conflict (id) do update set mode = excluded.mode`);
+      await runMigrations(db.ownerUrl);
+      const rows = await sql`select limits from companies`;
+      expect(rows.map((r) => r.limits)).toEqual([limits, limits]);
+    } finally {
+      await sql.end();
+    }
+  });
+});
+
 describe('rls coverage (criterion 22)', () => {
   it('the shipped schema has no gap', async () => {
     const db = await createTestDatabase();
