@@ -169,6 +169,8 @@ async function runStack(project) {
     NODE_ENV: 'test',
     LOG_LEVEL: 'warn',
   };
+  // GitHub's runner ends what a cancelled job leaves running, but only finds processes that have this.
+  if (process.env.RUNNER_TRACKING_ID) base.RUNNER_TRACKING_ID = process.env.RUNNER_TRACKING_ID;
   if (process.env.NODE_EXTRA_CA_CERTS) base.NODE_EXTRA_CA_CERTS = process.env.NODE_EXTRA_CA_CERTS;
   const apiEnv = {
     ...base,
