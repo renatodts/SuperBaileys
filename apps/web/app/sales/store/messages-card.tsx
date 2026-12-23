@@ -82,7 +82,9 @@ export function MessagesCard({
           <select
             aria-describedby="store-number-help"
             value={shownNumber}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) =>
+              setNumber(e.target.value === (rules.defaultNumberId ?? '') ? null : e.target.value)
+            }
           >
             {numberChoices(tr, numbers, companyId, rules.defaultNumberId).map((o) => (
               <option key={o.value} value={o.value}>
@@ -101,7 +103,9 @@ export function MessagesCard({
               inputMode="tel"
               value={shownList}
               maxLength={2000}
-              onChange={(e) => setList(e.target.value)}
+              onChange={(e) =>
+                setList(e.target.value === rules.testNumbers.join('\n') ? null : e.target.value)
+              }
             />
             <Hint id="store-test-numbers-help">{tr('storeMessages.testNumbersHint')}</Hint>
           </label>
@@ -111,7 +115,7 @@ export function MessagesCard({
           description={tr('storeMessages.tellHint')}
           checked={shownTell}
           disabled={busy}
-          onChange={setTell}
+          onChange={(on) => setTell(on === rules.tellMessages ? null : on)}
         />
         <ErrorLine error={error} />
         <div className="row-actions">

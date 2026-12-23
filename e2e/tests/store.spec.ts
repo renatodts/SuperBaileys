@@ -123,7 +123,9 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(connection.getByText('Falta preencher')).toHaveCount(2);
     await connection.getByRole('button', { name: 'Editar dados' }).click();
     await expect(key).toHaveValue('');
-    await expect(form.getByText('Preenchido. Deixe em branco para manter.')).toHaveCount(2);
+    await expect(form.getByPlaceholder('Já preenchido: deixe em branco para manter')).toHaveCount(
+      2,
+    );
     await fits(page);
     await connection.getByRole('button', { name: 'Cancelar' }).click();
 
@@ -330,7 +332,6 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await percent.fill(isPhone(page) ? '20' : '15');
     await card.getByRole('button', { name: 'Salvar' }).click();
     await expect(toastSaying(page, 'Salvo.')).toBeVisible();
-    await expect(card.getByText(/não estão sendo enviados/)).toHaveCount(0);
     await expect(toggle).toBeChecked();
     await fits(page);
     await page.screenshot({ path: test.info().outputPath('store.png'), fullPage: true });
@@ -468,10 +469,10 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await card.getByRole('button', { name: 'Salvar' }).click();
     const stop = page.getByRole('dialog', { name: 'Parar de enviar vendas e contatos' });
     await expect(stop).toContainText('Ainda há 1 venda esperando.');
-    await stop.getByRole('button', { name: 'Parar de enviar' }).click();
+    await stop.getByRole('button', { name: 'Salvar e parar de enviar' }).click();
     await expect(toggle).not.toBeChecked();
     await page.goto(`/sales/${deal.id}`);
-    await expect(section.getByText(/O envio está desligado/)).toBeVisible();
+    await expect(section.getByText(/Nada está sendo enviado/)).toBeVisible();
     await call('POST', `/stores/${storeId}/sending`, { sending: true });
     await call('POST', `/stores/${storeId}/retry`, {});
 

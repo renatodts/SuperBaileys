@@ -6,7 +6,7 @@ import {
   type SimStore,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded, toastSaying } from '../fixtures.js';
 
 // 72-store-contacts: who bought reaches the simulated store and stays current, and the store reads again
 // what it missed at the panel's own address, at 1280x800 and 390x844, in both languages. The store is left
@@ -87,18 +87,19 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     // bought while the sending is off: the page says that the contact goes when it is turned on (3, 12)
     await call('PATCH', `/deals/${deal.id}`, { status: 'won' });
     await openStorePart(page, companyId, 'Vendas');
-    await expect(sales.getByText(/as vendas e os contatos não estão sendo enviados/)).toBeVisible();
+    const sending = sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
+    await expect(sending).not.toBeChecked();
     await openStorePart(page, companyId, 'Contatos');
-    await expect(card.getByText(/ser(á|ão) enviados? quando o envio for ligado/)).toBeVisible();
+    await expect(card.getByText(/ser(á|ão) enviados? quando o envio à loja começar/)).toBeVisible();
     await expect(card.getByLabel('URL da API desta plataforma')).toHaveValue(changes);
     expect(sim.contacts.size).toBe(0);
 
     // turned on: the contact arrives by itself and the page shows it, the old sale does not (3, 11)
     await openStorePart(page, companyId, 'Vendas');
-    const sending = sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await sending.click();
     await sales.getByRole('button', { name: 'Salvar' }).click();
-    await expect(sales.getByText(/não estão sendo enviados/)).toHaveCount(0);
+    await expect(toastSaying(page, 'Salvo.')).toBeVisible();
+    await expect(sending).toBeChecked();
     await openStorePart(page, companyId, 'Contatos');
     await expect(card.getByText(/^A loja tem \d+ contatos?\.$/)).toBeVisible(SWEEP);
     await expect.poll(() => sim.contacts.get(contactId)?.name, SWEEP).toBe(name);

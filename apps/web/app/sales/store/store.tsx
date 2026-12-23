@@ -12,8 +12,9 @@ import {
   type StoreSecret,
   type StoreTest,
   type StoreView,
-  secretHint,
   secretLabels,
+  secretState,
+  secretUses,
   storeErrorText,
 } from '../../../lib/store';
 import type { StoreContacts } from '../../../lib/store-contacts';
@@ -191,7 +192,14 @@ function StoreParts({
         >
           <div className="store-part">
             {opened === 'connection' && <Connection companyId={companyId} {...of} />}
-            {opened === 'sales' && <SalesCard companyId={companyId} queue={queue} {...of} />}
+            {opened === 'sales' && (
+              <SalesCard
+                companyId={companyId}
+                queue={queue}
+                onConnection={() => onOpen('connection')}
+                {...of}
+              />
+            )}
             {opened === 'messages' && (
               <MessagesCard companyId={companyId} numbers={numbers} test={test} {...of} />
             )}
@@ -306,12 +314,13 @@ function ConnectionForm({
             type="password"
             autoComplete="new-password"
             aria-describedby={`store-${key}-help`}
+            placeholder={secretState(tr, key, store, address)}
             value={secrets[key]}
             maxLength={600}
             required={key === 'readKey' && !store}
             onChange={(e) => setSecrets((s) => ({ ...s, [key]: e.target.value }))}
           />
-          <Hint id={`store-${key}-help`}>{secretHint(tr, key, store, address)}</Hint>
+          <Hint id={`store-${key}-help`}>{tr(secretUses[key])}</Hint>
         </label>
       ))}
       <ErrorLine error={saveError} />

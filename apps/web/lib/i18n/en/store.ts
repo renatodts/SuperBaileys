@@ -21,9 +21,9 @@ export const store = {
   feedKey: "This platform's API key",
   feedKeyHint:
     'Lets the store read contacts and sales. Create one and enter the same one in the store.',
-  filled: 'Filled in. Leave it blank to keep it.',
-  notFilled: 'Not filled in yet.',
-  fillAgain: 'Fill it in again: the saved value belongs to the previous URL.',
+  filled: 'Already set: leave blank to keep',
+  notFilled: 'Not set yet',
+  fillAgain: 'Fill it in again: the URL changed',
   storeOn: 'Store on',
   storeOnHint:
     "Shows the store's products in deals, and sends won deals to it with the customer's name, phone and e-mail. To not send, change it in Sales.",

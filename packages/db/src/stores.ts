@@ -192,7 +192,8 @@ const view = (r: Row): StoreView => ({
     : null,
   sales: {
     sending: r.sending,
-    paused: r.sendingPaused,
+    // it sends, whatever a version from before the column left in it
+    paused: r.sendingPaused && !r.sending,
     agentDiscountPercent: r.agentDiscountPercent,
     agentsMarkReceived: r.agentsMarkReceived,
     emailField: r.emailField,
@@ -479,7 +480,7 @@ export async function turnStoreOn(
   await assertStoreCurrency(tx);
   const row = await lockStore(tx, a, read.id);
   if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
-  const starts = !row.active && !row.sendingPaused && row.sendSecret !== null;
+  const starts = !row.sending && !row.sendingPaused && row.sendSecret !== null;
   const after = await setActive(tx, a, row, true, {
     ...checkSet({ ok: true, name, limits }),
     ...(starts ? STARTED : {}),
@@ -667,10 +668,10 @@ export async function storeToStart(
   return toRead(cipher, row);
 }
 
-/** With the store off there is nothing to start: only the choice is kept, for when it is on. */
+/** With the store off, or without the secret, only the choice is kept: it starts when both are there. */
 export async function allowSending(tx: Tx, a: AiActor, id: string): Promise<StoreView | null> {
   const row = await lockStore(tx, a, id);
-  if (row.active) return null;
+  if (row.active && row.sendSecret) return null;
   if (!row.sendingPaused) return view(row);
   const [after] = await tx
     .update(stores)
@@ -708,7 +709,7 @@ export async function startSending(
 /** Nothing goes until an admin turns it on again, also after the store is off and on (AD-128). */
 export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreView> {
   const row = await lockStore(tx, a, id);
-  if (row.sendingPaused) return view(row);
+  if (row.sendingPaused && !row.sending) return view(row);
   const [after] = await tx
     .update(stores)
     .set({ ...(await stopSending(tx, id)), sendingPaused: true, updatedAt: new Date() })

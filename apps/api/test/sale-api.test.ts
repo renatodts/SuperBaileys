@@ -225,7 +225,7 @@ describe('won deals in the store', () => {
     expect((await set(true)).body.sales).toMatchObject({ sending: false, paused: false });
     await bruno('POST', `/stores/${storeId}/active`, { active: true });
     const secretless = await set(true);
-    expect([secretless.status, secretless.body]).toEqual([409, { error: 'store_secret_required' }]);
+    expect(secretless.body.sales).toMatchObject({ sending: false, paused: false });
     const secrets = { sendSecret: SIM_SEND_SECRET };
     const signed = await bruno('PATCH', `/stores/${storeId}`, { secrets });
     expect(signed.body.sales.sending).toBe(true);

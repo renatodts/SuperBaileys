@@ -6,7 +6,6 @@ export const sale = {
   send: 'Send sales and contacts to the store',
   sendHint:
     'A won deal with products goes to the store, which gives back the purchase link. So do the name, phone and e-mail of whoever buys from it, kept up to date.',
-  notSending: 'The store is on, but sales and contacts are not being sent to it.',
   noSecret: 'Nothing is being sent yet: fill in the outgoing webhook secret in Connection.',
   whenOn: 'Sales and contacts will be sent when the store is turned on.',
   sendOffTitle: 'Stop sending sales and contacts',
@@ -15,18 +14,18 @@ export const sale = {
   sendOffWaitingOne: '1 sale is still waiting. If it never reached the store, it will not be sent.',
   sendOffWaiting:
     '{n} sales are still waiting. Those that never reached the store will not be sent.',
-  sendOffConfirm: 'Stop sending',
+  sendOffConfirm: 'Save and stop sending',
   rules: 'Rules of the sales',
   agentDiscount: 'Discount an agent may give (%)',
   agentDiscountHint: 'From 0 to 100. Admins may give up to the limit of the store.',
-  agentDiscountHintMax: 'From 0 to 100. The store accepts up to {max}%, also from admins.',
+  agentDiscountHintMax: 'The store accepts at most {max}%, for admins too.',
   agentsReceive: 'Agents may mark money as received',
   agentsReceiveHint: 'The store releases such an order without charging it.',
   emailField: 'Contact field sent as the e-mail',
   noEmail: 'None: do not send the e-mail',
   emailFieldGone: '{field} (no longer an e-mail field)',
   noEmailFields:
-    'The e-mail does not go yet: contacts have no field of the type e-mail. Create one in Contacts, Fields.',
+    'The e-mail is not sent yet: create a field of the type e-mail in Contacts, Fields.',
   waitingOne: '1 sale waiting to be sent.',
   waitingMany: '{n} sales waiting to be sent.',
   givenUpOne: '1 sale stopped after 3 days of failures.',
@@ -82,7 +81,7 @@ export const sale = {
   sendingLost: 'Telling the store that the sale was canceled…',
   waiting: 'The store does not know the latest change yet. {reason} Next try on {time}.',
   givenUp: 'The store does not know the latest change, after 3 days of tries. {reason}',
-  off: 'Sending is off: the store does not know the latest change. An admin can turn it on in Settings, Sales, Store.',
+  off: 'Nothing is being sent to the store: it does not know the latest change. An admin can check it in Settings, Sales, Store.',
   lastAnswer: 'Last answer of the store, on {time}:',
   tryAgain: 'Try again',
   notSentBefore:

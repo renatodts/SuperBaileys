@@ -19,7 +19,7 @@ import {
   type StoreProduct,
   type StoreView,
   searchRows,
-  secretHint,
+  secretState,
   stockText,
   storeErrorText,
   storeFailureText,
@@ -72,12 +72,12 @@ const catalog = (...products: StoreProduct[]): StoreCatalog => ({
 
 describe('the store page', () => {
   it('says which secrets are filled in and which another address needs again (3, 4)', () => {
-    expect(secretHint(en, 'sendSecret', saved, saved.baseUrl)).toMatch(/Leave it blank/);
-    expect(secretHint(en, 'feedKey', saved, saved.baseUrl)).toMatch(/Not filled in yet/);
-    expect(secretHint(en, 'readKey', null, '')).not.toMatch(/fill/i);
+    expect(secretState(en, 'sendSecret', saved, saved.baseUrl)).toMatch(/leave blank/);
+    expect(secretState(en, 'feedKey', saved, saved.baseUrl)).toMatch(/Not set yet/);
+    expect(secretState(en, 'readKey', null, '')).toBe('');
     expect(movesStore(saved, 'https://store.example/v2')).toBe(false);
     expect(movesStore(saved, 'https://store.example:8443/api')).toBe(true);
-    expect(secretHint(en, 'readKey', saved, 'https://other.example')).toMatch(/again/);
+    expect(secretState(en, 'readKey', saved, 'https://other.example')).toMatch(/again/);
   });
 
   it('puts the last test in words (8, 9)', () => {

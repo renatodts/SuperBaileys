@@ -22,9 +22,9 @@ export const store: Record<keyof typeof en, string> = {
     'Valida os eventos que a loja nos envia. Use o mesmo valor do webhook de saída da loja. Começa com whsec_.',
   feedKey: 'Chave de API desta plataforma',
   feedKeyHint: 'Permite à loja consultar contatos e vendas. Crie uma e cadastre a mesma na loja.',
-  filled: 'Preenchido. Deixe em branco para manter.',
-  notFilled: 'Ainda não preenchido.',
-  fillAgain: 'Preencha de novo: o valor salvo é da URL anterior.',
+  filled: 'Já preenchido: deixe em branco para manter',
+  notFilled: 'Ainda não preenchido',
+  fillAgain: 'Preencha de novo: a URL mudou',
   storeOn: 'Loja ligada',
   storeOnHint:
     'Mostra os produtos da loja nos negócios e envia a ela os negócios ganhos, com o nome, o telefone e o e-mail do cliente. Para não enviar, mude em Vendas.',

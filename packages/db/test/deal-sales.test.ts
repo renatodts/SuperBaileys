@@ -309,7 +309,7 @@ describe('turning sending on (S1)', () => {
     expect([await versionOf(), await versionOf(told)]).toEqual([1, undefined]);
     const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
     const on = await inX((tx) => turnStoreOn(tx, admin, read, 'Example', limits));
-    // what an admin chose survives the store going off and on (AD-128)
+    // it was sending, so it sends again (AD-128)
     expect(on.sales).toMatchObject({ sending: true, paused: false, maxDiscountPercent: 50 });
     const moved = await inX((tx) =>
       updateStore(tx, admin, o, storeId, { baseUrl: 'https://store.example/v2' }),
