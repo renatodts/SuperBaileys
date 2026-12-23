@@ -72,8 +72,7 @@ jobs:
             -v "$PWD/infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro" \
             --entrypoint /bin/sh chrislusf/seaweedfs:4.58 /entrypoint.sh
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8333/healthz && break; sleep 2; done
-      - name: ffmpeg (voice notes and audio conversion, AD-021)
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - uses: ./.github/actions/ffmpeg
       - run: pnpm verify
       - name: S3 logs on failure
         if: failure()
@@ -98,8 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: ffmpeg (voice notes and audio conversion, AD-021)
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - uses: ./.github/actions/ffmpeg
       - name: Playwright version
         id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
