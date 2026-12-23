@@ -13,7 +13,8 @@ Report security problems in private, as the [security policy](SECURITY.md) expla
 2. Implement the change. Code, docs and commits are in English; product text is in Portuguese (AD-041).
    Use [Conventional Commits](https://www.conventionalcommits.org/).
 3. Run the relevant local checks. `pnpm verify` runs everything `pr-checks` runs plus the
-   service-backed tests and the build; screens also need `pnpm e2e`.
+   service-backed tests and the build; screens also need `pnpm e2e` and the
+   [visual review](.specs/ui-guidelines.md#visual-review).
 4. Push the branch and open a pull request. Fill in the template: summary, base branch, how you tested.
 5. Wait for the required `pr-checks` job to pass. Fix failures on the same branch.
 6. Address review comments. A new push dismisses earlier approvals and reruns the checks.

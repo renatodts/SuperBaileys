@@ -117,7 +117,7 @@ describe('the modes', () => {
       modeHelp(pt, { isMaster }, mode, { mode: 'agencies', agencies, companies });
     expect(help('business', 1, 3)).toBeNull();
     expect(help('business', 2, 3)).toEqual({
-      title: 'Ainda não dá para mudar para Empresas',
+      title: 'Ainda não dá para mudar para Equipe',
       why: 'Este modo funciona com só uma agência. Há 2 agências ativas.',
       how: 'Bloqueie as agências que você não usa, até sobrar só uma. As pessoas das agências bloqueadas perdem o acesso, mas nada é apagado.',
       link: { href: '/settings/agency?tab=details', label: 'Ver agências' },
