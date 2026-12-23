@@ -5,6 +5,7 @@ import { brandVars } from '../lib/brand';
 import { loadBrand, loadLocale } from '../lib/server';
 import { BrandProvider } from './brand';
 import { I18nProvider } from './i18n';
+import { PageOpened } from './page-opened';
 import '@superbaileys/ui/card.css';
 import '@superbaileys/ui/chips.css';
 import '@superbaileys/ui/drawer.css';
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale} style={brandVars(brand)}>
       <body>
         <I18nProvider locale={locale} saved={saved} currency={currency}>
+          <PageOpened />
           <BrandProvider brand={brand}>{children}</BrandProvider>
           <Toaster
             headers=".modal-head, .side-panel-head, .chat-panel > header, .contact-panel > header, .chat > header, .topbar"
