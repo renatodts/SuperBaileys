@@ -83,7 +83,7 @@ async function activeCompanies(tx: Tx, agencyId: string): Promise<number> {
 
 /**
  * Before an agency becomes active: a new one, or `id` when it is unblocked. Owner connection. Call it
- * before any row lock.
+ * before any row lock, or with `lockMode` already taken before that lock.
  */
 export async function assertModeTakesAgency(tx: Tx, id?: string): Promise<void> {
   await lockMode(tx);

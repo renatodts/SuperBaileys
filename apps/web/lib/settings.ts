@@ -2,7 +2,7 @@
 // addresses go. Pure, so the tests reach them; the api refuses on its own.
 
 import type { Translate } from './i18n';
-import { modeOf } from './mode';
+import { modeOf, severalCompanies } from './mode';
 import type { Me } from './types';
 
 export type SectionId = 'profile' | 'people' | 'service' | 'brand' | 'agency' | 'platform';
@@ -106,7 +106,7 @@ function agencySection(tr: Translate, me: SettingsMe): SettingsSection {
       label: tr('common.company'),
       tabs: [
         ...(none ? [companies] : []),
-        ...(none && !me.isSuperAdmin ? [] : [details]),
+        ...(none ? [] : [details]),
         ...(me.isMaster ? rest : []),
       ],
     };
@@ -188,6 +188,13 @@ export const peopleOf = (list: Member[], companyId: string | null) =>
   companyId === null
     ? list
     : list.filter((m) => m.master || m.companies.some((c) => c.id === companyId));
+
+/**
+ * Whose people and invitations a page of `companyId` lists. With one company only there is no picker,
+ * so a master finds there also who is left in an archived one (91-operation-mode criterion 10).
+ */
+export const listedCompany = (me: Pick<Me, 'mode' | 'isMaster'>, companyId: string | null) =>
+  me.isMaster && !severalCompanies(me) ? null : companyId;
 
 /** What a row says of a person: a role, or in how many companies they work (`all`). */
 export function standing(

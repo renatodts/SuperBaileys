@@ -24,7 +24,7 @@ export const mode: Record<keyof typeof en, string> = {
   removeAsMasterAsk: 'Remover {m} como master?',
   forEverybody: 'Para toda a plataforma',
   tooSmall:
-    'Este modo comporta menos agências ou empresas ativas do que existem agora. Atualize a página.',
+    'Este modo comporta menos agências ou empresas ativas do que existem agora. Escolha outro modo.',
   singleAgency: 'O modo de operação permite só uma agência ativa.',
   singleCompany: 'O modo de operação permite só uma empresa ativa.',
   whoChangedTheMode: '{who} mudou o modo de operação de {from} para {to}',

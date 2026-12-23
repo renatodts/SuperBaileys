@@ -16,7 +16,7 @@ import {
 import { completeSetup } from '../src/bootstrap.js';
 import type { Tx } from '../src/client.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { getMode, type Mode, modeCounts, modeFits, setMode } from '../src/mode.js';
+import { getMode, lockMode, type Mode, modeCounts, modeFits, setMode } from '../src/mode.js';
 import { agencies, auditLog, companies, instanceSettings, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -210,6 +210,27 @@ describe('what a mode refuses to add (criterion 6)', () => {
     await Promise.allSettled(
       [m.agencyId, b.id].map((id) => sys((tx) => setAgencyStatus(tx, actor, id, 'active'))),
     );
+    expect((await sys(modeCounts)).agencies).toBe(1);
+  });
+});
+
+describe('an unblock beside a block (criterion 6)', () => {
+  it('checks the mode on the status it changes, not on an older one', async () => {
+    await install();
+    const m = await master();
+    const b = await newAgency('cc');
+    await sys((tx) => setAgencyStatus(tx, actor, b.id, 'blocked'));
+    await sys((tx) => setMode(tx, actor, 'business'));
+    let unblock: Promise<unknown> = Promise.resolve();
+    await sys(async (tx) => {
+      await lockMode(tx);
+      await setAgencyStatus(tx, actor, m.agencyId, 'blocked');
+      // still active for everybody else: it waits, then finds `b` in its place
+      unblock = sys((t) => setAgencyStatus(t, actor, m.agencyId, 'active')).catch((e) => e);
+      await new Promise((r) => setTimeout(r, 200));
+      await setAgencyStatus(tx, actor, b.id, 'active');
+    });
+    expect(await unblock).toMatchObject({ code: 'mode_single_agency' });
     expect((await sys(modeCounts)).agencies).toBe(1);
   });
 });

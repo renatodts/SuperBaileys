@@ -76,7 +76,7 @@ Agencies managing several clients can create one company per client and assign a
    you the agency master and company admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
+3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency** (**Companies** in the Business mode)
    when you need to keep client conversations and contacts separate.
 
 How you will use it is the **operation mode**, and the panel shows only what it needs:
@@ -110,7 +110,7 @@ For managed deployments, see [Coolify](#continuous-deployment-coolify) and [cust
 | Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
 | Agent         | Handles conversations for the companies they belong to.                                                                |
 
-Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** for the history of account and
+Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** (**Companies** or **Company** in the smaller modes) for the history of account and
 configuration changes. People can change their password in **My profile → Password** (ten wrong current
 passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
 password reset link. A company admin can step down to agent or leave a company in **Settings → People**
@@ -248,7 +248,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
 The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
-without the TXT proof.
+without the TXT proof, in the Agencies mode.
 
 ### Domains by hand
 
@@ -260,7 +260,7 @@ For each domain, the operator:
 1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
    company or the agency, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
-   **Settings → Agency → (the agency) → Details → Custom domain**, always.
+   **Settings → Agency → (the agency) → Details → Custom domain**, always, in the Agencies mode.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
