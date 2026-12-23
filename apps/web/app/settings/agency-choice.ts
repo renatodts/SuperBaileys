@@ -1,0 +1,80 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api } from '../../lib/client';
+import { agencyOf } from '../../lib/settings';
+import type { Me } from '../../lib/types';
+import type { Agency } from './agency';
+import type { AgencyChoice } from './parts';
+
+/**
+ * Loads the page on an agency, as the top bar does: the look, the companies and the access of the
+ * whole panel are of the active agency, so nothing of the one before may stay.
+ */
+export function openAgency(id: string) {
+  const tab = new URLSearchParams(window.location.search).get('tab') ?? '';
+  window.location.assign(`/settings/agency?${new URLSearchParams({ tab, agency: id })}`);
+}
+
+/** Opens the brand or the domain of another agency of the person, which becomes the active one. */
+export async function openAgencyBrand(id: string, tab: string): Promise<void> {
+  await api('/me/agency', { method: 'POST', body: { agencyId: id } });
+  window.location.assign(`/settings/brand?${new URLSearchParams({ tab, company: 'agency' })}`);
+}
+
+/**
+ * The agency on screen in the Agency category (82-settings-page criteria 20, 21). Picking one the
+ * person works in also makes it the active one, as in the top bar, so Companies, Masters and Audit
+ * log are always of the agency that the picker names. Any other shows its details alone.
+ */
+export function useAgencyChoice(
+  me: Me,
+  enabled: boolean,
+  wanted: string | null,
+): AgencyChoice & { id: string | null; foreign: boolean } {
+  const [list, setList] = useState<Agency[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // a link to an agency of theirs opens the active one: the top bar may have changed it since
+  const [chosen, setChosen] = useState(() =>
+    me.agencies.some((a) => a.id === wanted) ? null : wanted,
+  );
+  const reload = useCallback(async () => {
+    const r = await api<Agency[]>('/admin/agencies').catch(() => null);
+    if (r) setList(r);
+    setFailed(!r);
+  }, []);
+  useEffect(() => {
+    if (enabled) void reload();
+  }, [enabled, reload]);
+
+  const id = enabled ? agencyOf(me.activeAgencyId, list, chosen) : null;
+  const pick = useCallback(
+    async (to: string, own = me.agencies.some((a) => a.id === to)) => {
+      if (own && to !== me.activeAgencyId) {
+        setBusy(true);
+        // refused on the domain of another agency, or without access: then its details alone
+        const r = await api('/me/agency', { method: 'POST', body: { agencyId: to } }).catch(
+          () => null,
+        );
+        if (r) return openAgency(to);
+        setBusy(false);
+      }
+      setChosen(to);
+    },
+    [me],
+  );
+  return useMemo(
+    () => ({
+      list,
+      failed,
+      busy,
+      picked: list?.find((a) => a.id === id) ?? null,
+      reload,
+      pick,
+      id,
+      foreign: id !== null && id !== me.activeAgencyId,
+    }),
+    [list, failed, busy, reload, pick, id, me.activeAgencyId],
+  );
+}

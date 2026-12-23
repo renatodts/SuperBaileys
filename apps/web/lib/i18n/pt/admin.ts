@@ -28,7 +28,6 @@ export const admin: Record<keyof typeof en, string> = {
   companies: 'Empresas',
   users: 'Usuários',
   noLimit: 'Sem limite',
-  editAgency: 'Editar agência',
   agencySaved: 'Agência salva.',
   agencyCreated: 'Agência criada.',
   active: 'Ativa',

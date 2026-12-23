@@ -63,7 +63,7 @@ describe('activeAgencyName (criterion 21)', () => {
 describe('placeName (80-company-brand criterion 14)', () => {
   it('names the company only on a domain with its brand', () => {
     const me = {
-      agencies: [{ id: 'a', name: 'Agência' }],
+      agencies: [{ id: 'a', name: 'Agência', isMaster: false }],
       activeAgencyId: 'a',
       companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }],
     };

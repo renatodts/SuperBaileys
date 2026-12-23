@@ -3,7 +3,7 @@ import type { Special } from './special';
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  agencies: { id: string; name: string }[];
+  agencies: { id: string; name: string; isMaster: boolean }[];
   activeAgencyId: string | null;
   companies: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isMaster: boolean;
@@ -149,6 +149,10 @@ export interface TimelineItem {
     stage?: string;
     pipeline?: string;
     valueCents?: number;
+    /** 87-bot-deal-fields: what it was born with; fields by name */
+    owner?: string;
+    closeOn?: string;
+    fields?: string[];
     skipped?: string;
     notes?: string[];
   } | null;

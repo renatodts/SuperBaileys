@@ -15,7 +15,8 @@ async function openBrand(page: Page) {
 }
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const place = (page: Page) => page.getByRole('combobox', { name: 'Empresa' });
+const place = (page: Page) => page.getByRole('combobox', { name: /^(Empresa|Agência)$/ });
+const agencies = (page: Page) => place(page).locator('optgroup[label="Agências"] option');
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
 test('a master sets the brand of a company, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
@@ -24,7 +25,8 @@ test('a master sets the brand of a company, and its invitation carries it (crite
 }, info) => {
   await login(page, E2E_MASTER_EMAIL);
   await openBrand(page);
-  await expect(place(page).getByRole('option')).toHaveText([/./, /./, 'Padrão da agência']);
+  await expect(place(page).locator('optgroup[label="Empresas"] option')).toHaveCount(2);
+  const agency = (await agencies(page).first().textContent()) ?? '';
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveAttribute('placeholder', 'SuperBaileys');
   const name = `Loja ${info.project.name}`;
@@ -41,7 +43,9 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await expect(appName(page)).toHaveValue(name);
   await expect(page.locator('.topbar .brand')).toContainText('SuperBaileys');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
-  await place(page).selectOption({ label: 'Padrão da agência' });
+  await place(page).selectOption('agency');
+  await expect(page.getByRole('combobox', { name: 'Agência' })).toBeVisible();
+  await expect(place(page).locator('option:checked')).toHaveText(agency);
   await expect(appName(page)).toHaveValue('');
 
   const companies = (await (await page.request.get('/api/account/companies')).json()) as {
@@ -83,7 +87,7 @@ test('a company admin picks among their companies, never the agency (criteria 2,
   await login(page, E2E_EMAIL);
   await openBrand(page);
   await expect(place(page).getByRole('option')).toHaveCount(2);
-  await expect(place(page).getByRole('option', { name: 'Padrão da agência' })).toHaveCount(0);
+  await expect(agencies(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Domínio', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cadastrar domínio' })).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);

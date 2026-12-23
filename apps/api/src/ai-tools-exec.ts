@@ -1,6 +1,7 @@
 import {
   type CrmTool,
   createToolExecutor,
+  FIELD_ARG,
   resultPreview,
   type SkillRef,
   type ToolOutcome,
@@ -23,12 +24,24 @@ export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolO
   if (tool === 'ler_contato') {
     return { content: SAMPLE_CONTACT, ok: true, simulated: true, args: {} };
   }
+  const data = [
+    ...(args.responsavel ? [`responsável ${args.responsavel}`] : []),
+    ...(args.previsao ? [`previsão ${args.previsao}`] : []),
+    ...Object.entries(args).flatMap(([k, v]) =>
+      k.startsWith(FIELD_ARG) ? [`${k.slice(FIELD_ARG.length)} ${v}`] : [],
+    ),
+  ].join(', ');
+  const deal = args.negocio ? ` ${args.negocio}` : '';
+  const moves = args.etapa
+    ? `moveria o negócio${deal} para a etapa ${args.etapa}${args.funil ? ` do funil ${args.funil}` : ''}`
+    : `atualizaria o negócio${deal}`;
+  const filled = data ? `, com ${data}` : '';
   const would: Record<Exclude<CrmTool, 'ler_contato'>, string> = {
     salvar_campo: `salvaria o campo ${args.campo ?? ''} = ${args.valor ?? ''}`,
     adicionar_etiqueta: `adicionaria a etiqueta ${args.etiqueta ?? ''}`,
     remover_etiqueta: `removeria a etiqueta ${args.etiqueta ?? ''}`,
-    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}${args.funil ? ` no funil ${args.funil}` : ''}`,
-    mover_negocio: `moveria o negócio${args.negocio ? ` ${args.negocio}` : ''} para a etapa ${args.etapa ?? ''}${args.funil ? ` do funil ${args.funil}` : ''}`,
+    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}${args.funil ? ` no funil ${args.funil}` : ''}${filled}`,
+    mover_negocio: `${moves}${filled}`,
     sugerir_etiqueta: `sugeriria à equipe a etiqueta ${args.etiqueta ?? ''}`,
     nota_interna: `escreveria a nota interna "${args.texto ?? ''}"`,
   };

@@ -143,12 +143,35 @@ Data: none - screens only. States: none - nothing moves through states.
 15. Brand SHALL show name, colour and logo beside a live preview of the sign-in card, one Save, and, when the company set something of its own, a quiet
     "Use the agency's brand", which asks and clears the logo, then name and colour; if one fails, the page shows what is saved and the error. A logo is saved when chosen and has its own
     "Remove logo" (asks), as today. The preview shows the logo a visitor would see, the agency's included. The picker has
-    "Agency default" for masters only; there the quiet button is "Back to default" and keeps the logo. Domain, in its own tab, has the address as the title with its state, one line of what to do, the records, then the actions; copy buttons, problems, alternatives, register, change and remove stay.
+    two groups, Companies and, for masters only, Agencies (Renato 2026-12-23: he did not find the agency under "Agency default"), each agency by its name; picking another agency makes it the active one. There the quiet button is "Back to default" and keeps the logo. Domain, in its own tab, has the address as the title with its state, one line of what to do, the records, then the actions; copy buttons, problems, alternatives, register, change and remove stay.
 16. Platform: Agencies lists name with usage (companies, numbers, people, each with its limit when there is one) and Active or Blocked; "New agency" adds one; the chevron opens today's
     panel, which gains the identifier. Accounts is today's search by e-mail. AI lists default
     tools, web search, global skills and global MCP servers with their state; the chevron opens that one alone, with a way back. The version stays at the end.
 17. My profile: Details has name, language and the e-mail; Signature and Password as today. The page keeps today's behaviour after each save.
 18. Every text SHALL be in both catalogs; every screen SHALL work at 1280x800 and 390x844 with no sideways scroll.
+
+### S5: Agencies in the Agency category (amendment, 2026-12-22)
+
+Renato, after using it: "Join Agencies (tab in Platform) in the Agency tab, with a selector and a New agency
+button, similar to New company" (translated). Where this and 1, 3, 4 or 16 disagree, this wins.
+
+**Side effects check:** screens only; no route, table or permission changed. A change of the active agency
+always loads the page again, so nothing read of the one before stays. **Docs check:** user guide, self-hosting guide, ui-guidelines, STATE.
+**Review:** high 1, medium 4, low 6; fixed, or stated in 20 (the one-time link that closes on a
+change of the active agency, a link to an own agency). An agency's own domain
+(3), where the switch is refused, stays without a browser test.
+
+19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
+    usage, limits, domain, state with block or unblock, and "New agency" beside the tabs. Platform keeps Accounts, AI and
+    the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
+20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
+    address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,
+    Masters and Audit log are always of the agency that the picker names. The page loads again then, as from the top bar, and a one-time link closes.
+    A link to one of their own agencies opens the active one. Messages and one-time links name their agency.
+21. An agency that the super-admin does not work in SHALL show Details alone, with the link for a new master: being
+    super-admin opens no agency's companies or people (05-accounts, Must never). Where they are its master, the Masters
+    tab invites and that link is not shown.
+22. A new agency SHALL be the one on screen after it is created; its invitation link stays at the top.
 
 ## Inventory
 
@@ -162,7 +185,7 @@ Every action of the old pages and where it is now.
 | Team > Queues, Quick replies: add, edit, delete                                                                    | Service                                            | 14        |
 | Team > Brand: name, colour, logo, remove logo, back to default; domain                                             | Brand and domain                                   | 15        |
 | Team > Audit log                                                                                                   | Agency > Audit log                                 | 13        |
-| Admin > Agencies: add, edit, limits, domain, master link, block                                                    | Platform > Agencies                                | 16        |
+| Admin > Agencies: add, edit, limits, domain, master link, block                                                    | Agency > Details                                   | 19 to 22  |
 | Admin > People: search, password link                                                                              | Platform > Accounts                                | 16        |
 | Admin > AI: default tools, web search and its test, skills, MCP                                                    | Platform > AI                                      | 16        |
 | Admin > Audit log, version                                                                                         | Platform                                           | 13, 16    |
