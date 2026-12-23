@@ -87,20 +87,7 @@ export function OrderList({
             <Bones n={2}>
               {() => (
                 <li>
-                  <div className="order">
-                    <div className="order-head">
-                      <strong>
-                        <Bone w={90} />
-                      </strong>
-                      <Bone w={60} />
-                      <Bone w={96} />
-                    </div>
-                    <Bone w="55%" />
-                    <FactBones n={3} />
-                    <div className="row-actions">
-                      <Bone kind="button" w={120} />
-                    </div>
-                  </div>
+                  <OrderBones />
                 </li>
               )}
             </Bones>
@@ -297,5 +284,25 @@ function LinkDialog({
       <ContactPicker companyId={companyId} picked={picked} onPick={setPicked} />
       <ErrorLine error={error} />
     </Modal>
+  );
+}
+
+/** One order while it is read. */
+export function OrderBones() {
+  return (
+    <div className="order">
+      <div className="order-head">
+        <strong>
+          <Bone w={90} />
+        </strong>
+        <Bone w={60} />
+        <Bone w={96} />
+      </div>
+      <Bone w="55%" />
+      <FactBones n={3} />
+      <div className="row-actions">
+        <Bone kind="button" w={120} />
+      </div>
+    </div>
   );
 }

@@ -22,7 +22,7 @@ such as a deal the whole page is empty first. A few more draw nothing at all and
 
 | Must never                                                       | Mechanism                                                                                        | Criterion |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------- |
-| Someone clicks or tabs into a thing that is not there yet        | the shapes are `inert` and `aria-hidden`; what works while loading ("Back") stays outside         | 2, 4      |
+| Someone clicks or tabs into a thing that is not there yet        | the shapes are `inert` and `aria-hidden`; what works while loading ("Back") stays outside        | 2, 4      |
 | Someone who cannot see the screen is not told that it is loading | each skeleton has the hidden text "Loading…" beside the inert box, never inside it               | 2         |
 | A failure or an empty list looks like loading for ever           | only the loading branch changes; the failure, the empty state and "Try again" stay as they are   | 4         |
 | A list already on screen turns back into shapes on a refresh     | the skeleton takes only the branch where there is no data yet, the one that shows the text today | 4         |
@@ -71,13 +71,13 @@ CSS. No rule changes an outcome. Data: none.
 
 7. The same as 4 and 6, as each of them merges:
 
-   | Stage | Waits for                                    | Screens                                                                                                            |
-   | ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+   | Stage | Waits for                                    | Screens                                                                                                             |
+   | ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
    | S3    | default of the agents' tools                 | AI agents and their page, skills, connections, credentials, external tools, default tools, transcription, global AI |
-   | S4    | variables in flows, then the full page board | the page of a flow, its webhooks, the empty box of the builder's board                                             |
-   | S5    | closed sales                                 | closed sales and the one opened beside them                                                                        |
-   | S6    | currency of the platform                     | new deal, products and next step of a deal, setup, operation mode, accounts, the store and its events             |
-   | S7    | brand and domain of a company                | brand, domain                                                                                                      |
+   | S4    | variables in flows, then the full page board | the page of a flow, its webhooks, the empty box of the builder's board                                              |
+   | S5    | closed sales                                 | closed sales and the one opened beside them                                                                         |
+   | S6    | currency of the platform                     | new deal, products and next step of a deal, setup, operation mode, accounts, the store and its events               |
+   | S7    | brand and domain of a company                | brand, domain                                                                                                       |
 
 8. When all are done, no visible text says that something is loading (`common.loading`, any `loading*` key and `numbers.historyLoading` are searched in
    `apps/web/app`), and `ui-guidelines` says how a new screen loads.
@@ -86,14 +86,22 @@ CSS. No rule changes an outcome. Data: none.
 
 - What appears only when there is something to say (the banner of a number with a problem, the switch to receive conversations, the store's orders of a contact) keeps appearing late: room kept for it
   would be empty for most people.
+- Closed sales reserve the figures and filters of a company with a store; without one, the room of the filters closes when the list arrives.
 - The number of rows is a guess (5 to 8). What is under a list with another number of rows still moves.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                         |
-| ----------------- | -------- | --------------------------------------------------------------------------------------------- |
-| Screen or control | yes      | 4 to 6, at both sizes, in both themes                                                         |
+| Item              | Applies? | Where                                                                                           |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| Screen or control | yes      | 4 to 6, at both sizes, in both themes                                                           |
 | Copy              | yes      | the unused loading keys go from both catalogs; `ui` gets no new words but the shared "Loading…" |
-| Docs              | yes      | `packages/ui/AGENTS.md`, web patterns, `ui-guidelines` Components                             |
-| Decisions         | yes      | an AD: a loading state is a skeleton with the shape of its content                            |
+| Docs              | yes      | `packages/ui/AGENTS.md`, web patterns, `ui-guidelines` Components                               |
+| Decisions         | yes      | an AD: a loading state is a skeleton with the shape of its content                              |
 | Tests             | yes      | one render test of `Skeleton` (inert, announced outside it); looks are checked by hand (AD-114) |
+
+**Side effects check:** S1, S2, S5 and S7 (2026-12-23), in a browser at 1280x800 and 390x844 with the answers of the api held back: the first row, header, chat header
+and message box moved 8 px or less on every measured screen (conversations, chat, contacts, contact, sales, deal, numbers, flows, knowledge, reports, people, audit log,
+brand). Looked at by hand: the panels of a conversation and of a group, the tabs of Contacts, invitation, new password, closed sales; dark theme on the inbox and the
+sales board. Not seen in a browser: service lists (empty in the seed), QR code, dialogs of numbers and of merging. No route, permission or event changed.
+
+**Docs check:** `packages/ui/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md`, `ui-guidelines` (Components), AD-118, and the open stages in `STATE.md`.
