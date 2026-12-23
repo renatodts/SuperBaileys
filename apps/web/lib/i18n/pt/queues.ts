@@ -4,11 +4,11 @@ export const queues: Record<keyof typeof en, string> = {
   notReceiving: 'Você não recebe conversas novas.',
   youAreAtTheLimitOf:
     'Você está no limite de conversas abertas. Resolva algumas para receber novas.',
-  oneOfThePeopleNoLonger: 'Uma das pessoas não atende mais esta empresa. Atualize a página.',
+  oneOfThePeopleNoLonger: 'Uma das pessoas não atende mais este espaço. Atualize a página.',
   aQueueWithThisNameAlready: 'Já existe uma fila com esse nome.',
-  thisCompanyAlreadyHas50Queues: 'Esta empresa já tem 50 filas. Exclua alguma para criar outra.',
+  thisCompanyAlreadyHas50Queues: 'Este espaço já tem 50 filas. Exclua alguma para criar outra.',
   thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
-  companyQueues: 'Filas da empresa',
+  companyQueues: 'Filas do espaço',
   automatic: 'Automática',
   manual: 'Manual',
   noPeople: 'Sem pessoas',
@@ -18,7 +18,7 @@ export const queues: Record<keyof typeof en, string> = {
   distributeAutomatically: 'Distribuir automaticamente',
   eachNewConversationGoesToOne:
     'Cada conversa nova vai para uma das pessoas da fila que estão com o painel em uso, em rodízio.',
-  companyQuickReplies: 'Respostas rápidas da empresa',
+  companyQuickReplies: 'Respostas rápidas do espaço',
   newQuickReply: 'Nova resposta rápida',
   eGHours: 'Ex.: horario',
   eGHelloNomeWeAre: 'Ex.: Olá, {{nome}}! Atendemos de segunda a sexta, das 8h às 18h.',

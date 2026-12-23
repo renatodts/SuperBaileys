@@ -2,7 +2,7 @@
 # keeps ports 80 and 443 and every host it knows; what it does not know goes, still encrypted, to
 # this Caddy, which asks the api before it gets a certificate. Optional: without it, add each
 # agency domain to the web app by hand. How to turn it on and off: docs/self-hosting.md,
-# "Agency domain".
+# "Organization domain (white-label)".
 # Coolify needs "Preserve repository during deployment" on, for the mounted Caddyfile.
 services:
   edge:

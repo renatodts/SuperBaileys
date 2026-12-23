@@ -74,7 +74,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
 
   await page.getByRole('button', { name: 'Abrir Quem responde pelos dados' }).click();
   const details = page.getByRole('dialog', { name: 'Quem responde pelos dados' });
-  await details.getByLabel('Razão social da empresa').fill('Empresa de Teste LTDA');
+  await details.getByLabel('Razão social ou nome completo').fill('Empresa de Teste LTDA');
   await details.getByLabel('Base legal').selectOption('contract');
   await page.screenshot({ path: info.outputPath('details.png') });
   await details.getByRole('button', { name: 'Salvar' }).click();

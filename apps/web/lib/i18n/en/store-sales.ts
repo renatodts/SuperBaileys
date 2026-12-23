@@ -6,7 +6,7 @@ export const storeSales = {
   lossAsked: 'End of a sale asked for by the store',
   createdWon: '{actorName} created the deal in {stage}{pipeline}, already won',
   gaveUp: '{actorName} gave the sale up in the store; the deal stayed open here',
-  saleNotFound: 'The sale is not one of this company.',
+  saleNotFound: 'The sale is not one of this workspace.',
   saleNotWon: 'The deal had been reopened or lost.',
   saleChanged: 'The sale had changed here since the screen of the store was opened.',
   alreadyPaid: 'The order of the sale was already paid.',

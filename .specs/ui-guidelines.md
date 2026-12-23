@@ -312,6 +312,6 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
 - A button says what happens when it is pressed: one that opens details is "See details", not the action
   that is inside.
 - The operation modes are called Personal, Team and Multiple workspaces. The panel is described by what it organizes
-  (conversations, contacts, people), never by the kind of customer it is for. Agency and Company become Organization and
-  Workspace on screen in a later change of their own; until then keep the current words, and never mix both.
-  Only screen texts change: ids, addresses and the database keep their names (Renato, 2026-12-23).
+  (conversations, contacts, people), never by the kind of customer it is for. An agency is called Organization on screen
+  and in the guides, and a company Workspace. Only texts change: code, commands, addresses and the database keep
+  `agency` and `company` (Renato, 2026-12-23).

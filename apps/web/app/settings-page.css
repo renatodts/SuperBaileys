@@ -590,6 +590,15 @@ button.settings-back {
   }
   .settings-pick label {
     flex: 1;
+    position: relative;
+  }
+  /* the menu right above says it, and the names of the list need the room */
+  .settings-pick label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
   .settings-pick > button {
     min-height: 44px;

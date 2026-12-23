@@ -8,7 +8,7 @@ export const onboarding = {
   viewsTitle: 'Every conversation arrives here',
   viewsText: 'Switch between yours, the ones that wait for someone and the resolved ones.',
   filtersTitle: 'Find it fast',
-  filtersText: 'Show only one company, queue or tag.',
+  filtersText: 'Show only one workspace, queue or tag.',
   chatTitle: 'Answer from here',
   chatText:
     'Open a conversation to answer with text, audio, photos or files. Press ? to see the shortcuts.',

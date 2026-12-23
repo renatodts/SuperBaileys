@@ -11,7 +11,7 @@ export const storeMessages = {
   testNumbersHint:
     'One on each line. This is a test panel: only these numbers receive what the store asks for.',
   invalidNumbers: 'Check the test numbers: one valid phone on each line, up to 50.',
-  invalidNumber: 'This number no longer belongs to the company. Choose another one.',
+  invalidNumber: 'This number no longer belongs to the workspace. Choose another one.',
   tell: 'Tell the store what happened to each message',
   tellHint:
     'Turn it on only when whoever takes care of the store says that it already receives this. Only messages asked for after that are told.',

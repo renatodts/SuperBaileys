@@ -1548,7 +1548,7 @@ export function problemForModel(p: Problem): string {
     missing_stage: 'a etapa não existe nesse funil',
     missing_pipeline: 'o funil não existe',
     missing_queue: 'a fila não existe',
-    missing_owner: 'a pessoa responsável não existe na empresa',
+    missing_owner: 'a pessoa responsável não existe neste espaço',
     unknown_variable: `${(p.names ?? []).join(', ')} não é preenchida antes deste passo; use {{nome}}, a key de um campo do contato ou o que um passo anterior salva. Se ela viria de um webhook que ainda não existe, deixe-a de fora e avise a pessoa em missing`,
   };
   return `${at}${text[p.code]}`;

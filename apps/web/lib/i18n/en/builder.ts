@@ -10,21 +10,22 @@ export const builder = {
   saveYourChangesBeforeUsingThe: 'Save your changes before using the AI.',
   toUseTheBuilderAddAn: 'To use the AI, add an AI connection with a model.',
   toUseTheBuilderAskThe:
-    'To use the AI, ask the agency master to add an AI connection with a model.',
+    'To use the AI, ask the organization master to add an AI connection with a model.',
   theRequestIsTooBigTo: 'The request is too big to do at once. Try splitting it into parts.',
   theBuilderHasUsedItsShare:
-    "The AI has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or ask the agency master to raise the limit.",
+    "The AI has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or ask the organization master to raise the limit.",
   theProviderTookTooLongTo:
     'The provider took too long to answer. Try splitting the request into parts.',
   theBuilderCouldntAnswer: "The AI couldn't answer.",
   anItem: 'An item',
   tooManyMessagesInARow: 'Too many messages in a row. Wait a minute.',
   theBuilderIsAlreadyWorkingOn:
-    'The AI is already working on other requests from this company. Wait for one of them to finish.',
+    'The AI is already working on other requests from this workspace. Wait for one of them to finish.',
   thisProposalHasAlreadyBeenApplied: 'This proposal has already been applied.',
   thisChangeCanNoLongerBe: 'This change can no longer be undone.',
   thisModelIsNoLongerAvailable: 'This model is no longer available. Choose another and send again.',
-  theCompanyHasReachedTheLimit: 'The company has reached the limit of bots (20) or AI agents (50).',
+  theCompanyHasReachedTheLimit:
+    'The workspace has reached the limit of bots (20) or AI agents (50).',
   theProposalHasAValueThat: "The proposal has a value that can't be saved. Ask the AI to redo it.",
   undoTheLastChangeApplied: 'Undo the last change applied?',
   new: 'new',

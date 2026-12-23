@@ -1,6 +1,6 @@
 export const connections = {
   globalDefaultState: 'Global default: {state}',
-  defaultToolsOfTheAgency: 'Default tools of the agency',
+  defaultToolsOfTheAgency: 'Default tools of the organization',
   couldntLoadTheTools: "Couldn't load the tools.",
   unreadableKeyEnterItAgain: 'Unreadable key, enter it again',
   noKey: 'No key',
@@ -34,16 +34,16 @@ export const connections = {
   formattokensOfFormattokens2: '{formatTokens} of {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} of {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
-    "Turn a tool off so that no agent of the agency's companies can use it.",
+    "Turn a tool off so that no agent of the organization's workspaces can use it.",
   theAgencysAiProvidersWithThe:
-    "The agency's AI providers, with the agency's key. The AI agents of every company choose one of these connections.",
+    "The organization's AI providers, with the organization's key. The AI agents of every workspace choose one of these connections.",
   provider: 'Provider',
   baseUrl: 'Base URL',
   apiKey: 'API key',
   useAnApiTokenWithThe: 'Use an API token with the Workers AI permission.',
   defaultModel: 'Default model',
-  monthlyTokenLimitPerCompany: 'Monthly token limit per company',
-  audioMinutesPerCompanyAMonth: 'Audio minutes per company a month',
+  monthlyTokenLimitPerCompany: 'Monthly token limit per workspace',
+  audioMinutesPerCompanyAMonth: 'Audio minutes per workspace a month',
   removeKey: 'Remove key',
   couldntLoadTheConnections: "Couldn't load the connections.",
   noAiConnectionsYet: 'No AI connections yet.',

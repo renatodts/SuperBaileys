@@ -219,8 +219,9 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 
 ## Data model
 
-An agency groups one or more companies. A solo user or a business can use one company, while an
-agency can keep each client in a separate company. See [first setup](self-hosting.md#first-conversation).
+The panel calls an agency Organization and a company Workspace; code and tables keep `agency` and `company`.
+
+An agency groups one or more companies: one is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
 
 Three tenancy levels (AD-003): instance rows have no tenant; agency rows carry `agency_id`;
 company rows carry `agency_id` and `company_id`, with composite foreign keys so a row names only
@@ -346,4 +347,4 @@ Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 Domains of companies and agencies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
 still encrypted, to a Caddy (`infra/coolify/edge.yml`, in dev `edge.dev.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
-then forwards to web. Setup: [agency domain](self-hosting.md#agency-domain-white-label).
+then forwards to web. Setup: [agency domain](self-hosting.md#organization-domain-white-label).

@@ -38,8 +38,8 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   // the company switch turns it off for everyone; the contact's own choice is kept
   await page.goto('/bots/ai');
   const companySwitch = page.getByRole('switch', { name: 'Preenchimento automático pela IA' });
-  if ((await page.getByLabel('Empresa').count()) > 0) {
-    await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
+  if ((await page.getByLabel('Espaço').count()) > 0) {
+    await page.getByLabel('Espaço').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await expect(companySwitch).toBeChecked();
@@ -54,13 +54,13 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
     .getByRole('switch', { name: 'IA não altera este contato' });
   await expect(again).toBeDisabled();
   await expect(
-    page.getByText('Desligado para toda a empresa em Bots › Agentes de IA › Configurações.'),
+    page.getByText('Desligado para todo o espaço em Bots › Agentes de IA › Configurações.'),
   ).toBeVisible();
 
   // restore for the other project (desktop and phone share the seed)
   await page.goto('/bots/ai');
-  if ((await page.getByLabel('Empresa').count()) > 0) {
-    await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
+  if ((await page.getByLabel('Espaço').count()) > 0) {
+    await page.getByLabel('Espaço').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await companySwitch.click();

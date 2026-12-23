@@ -319,7 +319,7 @@ export function Settings({
                 <div className="settings-pick">
                   {agencies.list && agencies.list.length > 1 && (
                     <label>
-                      {tr('common.agency')}
+                      <span>{tr('common.agency')}</span>
                       <select
                         value={agencies.id ?? ''}
                         disabled={agencies.busy}
