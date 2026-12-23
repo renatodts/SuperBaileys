@@ -13,7 +13,7 @@ import {
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { NoCompany, Tabs } from '../ui';
+import { NoCompany, Pager, Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
@@ -150,8 +150,6 @@ function ContactList({
     () => void load(),
   );
 
-  const from = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const to = data ? Math.min(data.total, data.page * data.pageSize) : 0;
   const searching = query.trim() !== '' || tagId !== '' || companyId !== '' || !!suggestion;
 
   return (
@@ -283,21 +281,7 @@ function ContactList({
               </tbody>
             </table>
           </div>
-          <div className="pager">
-            <span className="muted">
-              {tr('contacts.showingFromToOfTotal', { from, to, total: data.total })}
-            </span>
-            {data.total > data.pageSize && (
-              <span className="row-actions">
-                <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                  {tr('contacts.previous')}
-                </button>
-                <button type="button" disabled={to >= data.total} onClick={() => setPage(page + 1)}>
-                  {tr('contacts.next')}
-                </button>
-              </span>
-            )}
-          </div>
+          <Pager data={data} current={page} onPage={setPage} />
         </>
       )}
     </section>

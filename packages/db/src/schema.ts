@@ -477,6 +477,7 @@ export const conversations = pgTable(
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('conversations_contact_idx').on(t.contactId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
+    index('conversations_owner_idx').on(t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
     index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
       .on(t.companyId, t.autoAssignedAt)
@@ -543,6 +544,9 @@ export const messages = pgTable(
       .on(t.clientMessageId)
       .where(sql`${t.clientMessageId} is not null`),
     index('messages_conversation_idx').on(t.conversationId, t.createdAt),
+    index('messages_author_idx')
+      .on(t.authorUserId, t.createdAt)
+      .where(sql`${t.authorUserId} is not null`),
   ],
 );
 
@@ -611,7 +615,14 @@ export const auditLog = pgTable(
     detail: jsonb('detail').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
   },
-  (t) => [index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id)],
+  (t) => [
+    index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id),
+    index('audit_log_actor_idx').on(t.actorUserId, t.createdAt),
+    // whether the customer has the link of a sale (92-sales-tabs)
+    index('audit_log_link_send_idx')
+      .on(t.targetId, t.createdAt.desc())
+      .where(sql`action = 'deal.link_send'`),
+  ],
 );
 
 // CRM (08-crm, AD-028). Company-scoped RLS and composite tenant FKs live in the hand-written

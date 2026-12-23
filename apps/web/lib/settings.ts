@@ -4,12 +4,13 @@
 import type { Translate } from './i18n';
 import type { Me } from './types';
 
-export type SectionId = 'profile' | 'people' | 'service' | 'brand' | 'agency' | 'platform';
+export type SectionId =
+  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'agency' | 'platform';
 
 export interface SettingsSection {
   id: SectionId;
   label: string;
-  icon: 'user' | 'team' | 'chat' | 'brand' | 'company' | 'admin';
+  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'company' | 'admin';
   tabs: { id: string; label: string }[];
   /**
    * It works in the company picked at its top. `all` and `agency` add a master's extra option:
@@ -58,6 +59,17 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
           { id: 'queues', label: tr('settings.queues') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
           { id: 'privacy', label: tr('privacy.privacy') },
+        ],
+      },
+      {
+        id: 'sales',
+        label: tr('sales.sales'),
+        icon: 'sales',
+        company: true,
+        tabs: [
+          { id: 'pipelines', label: tr('sales.pipelines') },
+          { id: 'fields', label: tr('sales.fields') },
+          { id: 'store', label: tr('store.store') },
         ],
       },
       {
@@ -122,6 +134,7 @@ const SECTION_IDS: readonly string[] = [
   'profile',
   'people',
   'service',
+  'sales',
   'brand',
   'agency',
   'platform',
@@ -156,6 +169,20 @@ export function teamAddress(query: Query): string {
   const company = one(query.company);
   const q = new URLSearchParams({ tab, ...(company ? { company } : {}) });
   return `/settings/${section}?${q}`;
+}
+
+/**
+ * The new address of `/sales/fields`, `/sales/store` and its events (92-sales-tabs criterion 13); who
+ * manages no company goes to Sales.
+ */
+export function salesSettingsAddress(
+  me: Pick<Me, 'companies'>,
+  tab: 'fields' | 'store',
+  query: Query,
+): string {
+  if (!me.companies.some((c) => c.role === 'admin')) return '/sales';
+  const company = one(query.companyId);
+  return `/settings/sales?${new URLSearchParams({ tab, ...(company ? { company } : {}) })}`;
 }
 
 export interface Member {

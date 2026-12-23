@@ -3,7 +3,7 @@
 import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
-import type { PickableCompany } from '../../../lib/company-choice';
+import type { Translate } from '../../../lib/i18n';
 import type { OrdersStatus } from '../../../lib/orders';
 import type { StoreQueue } from '../../../lib/sale';
 import {
@@ -18,32 +18,22 @@ import {
 } from '../../../lib/store';
 import type { StoreContacts } from '../../../lib/store-contacts';
 import type { CheckStatus } from '../../../lib/store-events';
-import { useRealtime } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
+import { numberChoices } from '../../../lib/store-messages';
+import { type StorePart, storeParts } from '../../../lib/store-parts';
+import { useNumbers, useRealtime } from '../../chrome';
+import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
-import { ErrorLine, Hint } from '../../ui';
+import { Rows } from '../../settings/parts';
+import { ErrorLine, Hint, Modal } from '../../ui';
 import { ContactsCard } from './contacts-card';
-import { EventsCard } from './events-card';
+import { CompanyEvents } from './events';
 import { MessagesCard } from './messages-card';
 import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
-interface Company extends PickableCompany {
-  name: string;
-}
-
-/** The store page (69-store-products S2): the data of the connection, its test, on and off. */
-export function StoreSettings({
-  companies,
-  userId,
-  wanted,
-}: {
-  companies: Company[];
-  userId: string;
-  wanted: string | undefined;
-}) {
+/** Sales › Store (69-store-products S2, 92-sales-tabs criterion 12): the connection, then what goes and comes. */
+export function StoreSettings({ companyId }: { companyId: string }) {
   const tr = useT();
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
   const [store, setStore] = useState<StoreView | null | undefined>(undefined);
   const [queue, setQueue] = useState<StoreQueue | null>(null);
   const [orders, setOrders] = useState<OrdersStatus | null>(null);
@@ -51,12 +41,10 @@ export function StoreSettings({
   const [check, setCheck] = useState<CheckStatus | null>(null);
   const [test, setTest] = useState(false);
   const [failed, setFailed] = useState(false);
-  const shown = useRef(companyId);
-  shown.current = companyId;
+  const [opened, setOpened] = useState<StorePart | null>(null);
 
   const latest = useRef(0);
   const load = useCallback(async () => {
-    if (!companyId) return;
     const ticket = ++latest.current;
     try {
       const r = await api<{
@@ -97,18 +85,6 @@ export function StoreSettings({
 
   return (
     <>
-      {companies.length > 1 && (
-        <label className="company-pick">
-          {tr('common.company')}
-          <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {failed && store === undefined && (
         <p className="error" role="alert">
           {tr('store.couldntLoad')}{' '}
@@ -122,23 +98,125 @@ export function StoreSettings({
           {tr('common.loading')}
         </p>
       )}
-      {/* a later read that fails keeps what is being typed */}
-      {store !== undefined && (
-        <Connection
-          key={companyId}
-          companyId={companyId}
-          store={store}
-          test={test}
-          queue={queue}
-          orders={orders}
-          contacts={contacts}
-          check={check}
-          onStore={(id, s) => {
-            // an answer that arrives after the company was changed belongs to the other one
-            if (shown.current === id) setStore(s);
-          }}
+      {store === null && (
+        <Card title={tr('store.connectionData')}>
+          <p className="sale-muted">{tr('store.intro')}</p>
+          <ConnectionForm
+            companyId={companyId}
+            store={null}
+            onSaved={(s) => {
+              setStore(s);
+              // what comes next is to test it and turn it on
+              setOpened('connection');
+              void load();
+            }}
+          />
+        </Card>
+      )}
+      {store && (
+        <StoreParts
+          {...{ companyId, store, queue, orders, contacts, check, test, opened }}
+          onOpen={setOpened}
+          onStore={setStore}
           reload={load}
         />
+      )}
+    </>
+  );
+}
+
+function StoreParts({
+  companyId,
+  store,
+  test,
+  queue,
+  orders,
+  contacts,
+  check,
+  opened,
+  onOpen,
+  onStore,
+  reload,
+}: {
+  companyId: string;
+  store: StoreView;
+  /** Nothing is real in this install. */
+  test: boolean;
+  queue: StoreQueue | null;
+  orders: OrdersStatus | null;
+  contacts: StoreContacts | null;
+  check: CheckStatus | null;
+  opened: StorePart | null;
+  onOpen: (p: StorePart | null) => void;
+  onStore: (s: StoreView) => void;
+  reload: () => Promise<void>;
+}) {
+  const tr = useT();
+  const { numbers } = useNumbers();
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const number = numberChoices(tr, numbers, companyId, store.messages.defaultNumberId).find(
+    (o) => o.value === (store.messages.defaultNumberId ?? ''),
+  );
+  const parts = storeParts(tr, { store, queue, orders, contacts, check, number: number?.label });
+  const title = parts.find((p) => p.id === opened)?.name ?? '';
+  const close = () => {
+    setAsking(false);
+    setDirty(false);
+    onOpen(null);
+  };
+  const of = { store, onStore, reload, onDirty: setDirty };
+  return (
+    <>
+      <Rows
+        label={tr('store.store')}
+        head={[tr('store.store')]}
+        empty=""
+        items={parts.map((p) => ({
+          id: p.id,
+          name: p.name,
+          sub: p.text && <span className={p.alert ? 'sale-alert' : undefined}>{p.text}</span>,
+          open: {
+            label: tr('store.openPart', { part: p.name }),
+            onOpen: () => onOpen(p.id),
+          },
+        }))}
+      />
+      {opened && (
+        <Modal
+          label={title}
+          title={title}
+          size={opened === 'events' ? 'wide' : 'normal'}
+          onClose={() => (dirty ? setAsking(true) : close())}
+        >
+          <div className="store-part">
+            {opened === 'connection' && <Connection companyId={companyId} {...of} />}
+            {opened === 'sales' && <SalesCard companyId={companyId} queue={queue} {...of} />}
+            {opened === 'messages' && (
+              <MessagesCard companyId={companyId} numbers={numbers} test={test} {...of} />
+            )}
+            {opened === 'contacts' && (
+              <ContactsCard store={store} contacts={contacts} reload={reload} />
+            )}
+            {opened === 'orders' && (
+              <OrdersCard
+                companyId={companyId}
+                store={store}
+                orders={orders}
+                check={check}
+                reload={reload}
+              />
+            )}
+            {opened === 'events' && <CompanyEvents companyId={companyId} />}
+          </div>
+          {asking && (
+            <DiscardDialog
+              text={tr('dealPage.discard')}
+              onDiscard={close}
+              onKeep={() => setAsking(false)}
+            />
+          )}
+        </Modal>
       )}
     </>
   );
@@ -151,98 +229,156 @@ const NO_SECRETS: Record<StoreSecret, string> = {
   feedKey: '',
 };
 
-function Connection({
+function errorOf(tr: Translate, err: unknown) {
+  return err instanceof ApiError
+    ? storeErrorText(tr, err.code, err.body)
+    : storeErrorText(tr, undefined);
+}
+
+function ConnectionForm({
   companyId,
   store,
-  test: testInstall,
-  queue,
-  orders,
-  contacts,
-  check,
-  onStore,
-  reload,
+  onSaved,
+  onDirty,
 }: {
   companyId: string;
   store: StoreView | null;
-  test: boolean;
-  queue: StoreQueue | null;
-  orders: OrdersStatus | null;
-  contacts: StoreContacts | null;
-  check: CheckStatus | null;
-  onStore: (companyId: string, s: StoreView) => void;
-  reload: () => Promise<void>;
+  onSaved: (s: StoreView) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const tr = useT();
   // null until typed: the page then shows, and never sends, the address there is now
   const [typed, setTyped] = useState<string | null>(null);
   const address = typed ?? store?.baseUrl ?? '';
   const [secrets, setSecrets] = useState(NO_SECRETS);
-  const [busy, setBusy] = useState<'save' | 'test' | 'active' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [stateError, setStateError] = useState<string | null>(null);
-  const [tested, setTested] = useState<StoreTest | null>(null);
   const dirty =
     address.trim() !== (store?.baseUrl ?? '') || STORE_SECRETS.some((k) => secrets[k] !== '');
-
-  const errorOf = (err: unknown) =>
-    err instanceof ApiError
-      ? storeErrorText(tr, err.code, err.body)
-      : storeErrorText(tr, undefined);
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    setBusy('save');
+    setBusy(true);
     setSaveError(null);
-    setStateError(null);
     setSaved(false);
     try {
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
         ? await api<StoreView>(`/stores/${store.id}`, { method: 'PATCH', body })
         : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
-      onStore(companyId, view);
       setTyped(null);
       setSecrets(NO_SECRETS);
-      setTested(null);
       setSaved(true);
-      // a new address or key may stop or free what waits to be sent
-      await reload();
+      onSaved(view);
     } catch (err) {
-      setSaveError(errorOf(err));
+      setSaveError(errorOf(tr, err));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
-  async function test(id: string) {
+  return (
+    <form className="store-form" onSubmit={save} aria-label={tr('store.connectionData')}>
+      <label>
+        {tr('store.address')}
+        <input
+          aria-describedby="store-address-help"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://"
+          value={address}
+          maxLength={400}
+          required
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <Hint id="store-address-help">{tr('store.addressHint')}</Hint>
+      </label>
+      {STORE_SECRETS.map((key) => (
+        <label key={key}>
+          {secretLabels(tr)[key]}
+          <input
+            type="password"
+            autoComplete="new-password"
+            aria-describedby={`store-${key}-help`}
+            value={secrets[key]}
+            maxLength={600}
+            required={key === 'readKey' && !store}
+            onChange={(e) => setSecrets((s) => ({ ...s, [key]: e.target.value }))}
+          />
+          <Hint id={`store-${key}-help`}>{secretHint(tr, key, store, address)}</Hint>
+        </label>
+      ))}
+      <ErrorLine error={saveError} />
+      <div className="row-actions">
+        <button type="submit" className="primary" disabled={busy || !dirty}>
+          {busy ? tr('common.saving') : tr('common.save')}
+        </button>
+        {saved && !dirty && (
+          <span className="muted" role="status">
+            {tr('common.saved')}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function Connection({
+  companyId,
+  store,
+  onStore,
+  reload,
+  onDirty,
+}: {
+  companyId: string;
+  store: StoreView;
+  onStore: (s: StoreView) => void;
+  reload: () => Promise<void>;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const tr = useT();
+  const [busy, setBusy] = useState<'test' | 'active' | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [tested, setTested] = useState<StoreTest | null>(null);
+  const changed = useCallback(
+    (d: boolean) => {
+      setDirty(d);
+      onDirty(d);
+    },
+    [onDirty],
+  );
+
+  async function test() {
     setBusy('test');
     setStateError(null);
     try {
-      const r = await api<StoreTest>(`/stores/${id}/test`, { method: 'POST', body: {} });
+      const r = await api<StoreTest>(`/stores/${store.id}/test`, { method: 'POST', body: {} });
       setTested(r);
-      onStore(companyId, r.view);
+      onStore(r.view);
     } catch (err) {
-      setStateError(errorOf(err));
+      setStateError(errorOf(tr, err));
     } finally {
       setBusy(null);
     }
   }
 
-  async function turn(current: StoreView, active: boolean) {
+  async function turn(active: boolean) {
     setBusy('active');
     setStateError(null);
     setTested(null);
     try {
       onStore(
-        companyId,
-        await api<StoreView>(`/stores/${current.id}/active`, { method: 'POST', body: { active } }),
+        await api<StoreView>(`/stores/${store.id}/active`, { method: 'POST', body: { active } }),
       );
       // off also stops the sales, and drops those that never left
       await reload();
     } catch (err) {
-      setStateError(errorOf(err));
+      setStateError(errorOf(tr, err));
       // the api kept the failed check, or somebody changed the connection
       if (err instanceof ApiError && err.status === 409) await reload();
     } finally {
@@ -252,113 +388,42 @@ function Connection({
 
   return (
     <>
-      <Card title={tr('store.connectionData')}>
-        <form className="store-form" onSubmit={save} aria-label={tr('store.connectionData')}>
-          <label>
-            {tr('store.address')}
-            <input
-              aria-describedby="store-address-help"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://"
-              value={address}
-              maxLength={400}
-              required
-              onChange={(e) => setTyped(e.target.value)}
-            />
-            <Hint id="store-address-help">{tr('store.addressHint')}</Hint>
-          </label>
-          {STORE_SECRETS.map((key) => (
-            <label key={key}>
-              {secretLabels(tr)[key]}
-              <input
-                type="password"
-                autoComplete="new-password"
-                aria-describedby={`store-${key}-help`}
-                value={secrets[key]}
-                maxLength={600}
-                required={key === 'readKey' && !store}
-                onChange={(e) => setSecrets((s) => ({ ...s, [key]: e.target.value }))}
-              />
-              <Hint id={`store-${key}-help`}>{secretHint(tr, key, store, address)}</Hint>
-            </label>
-          ))}
-          <ErrorLine error={saveError} />
-          <div className="row-actions">
-            <button type="submit" className="primary" disabled={busy !== null || !dirty}>
-              {busy === 'save' ? tr('common.saving') : tr('common.save')}
-            </button>
-            {saved && !dirty && (
-              <span className="muted" role="status">
-                {tr('common.saved')}
-              </span>
-            )}
-          </div>
-        </form>
-      </Card>
-      {store && (
-        <Card
-          title={tr('store.connection')}
-          actions={
-            <button
-              type="button"
-              disabled={busy !== null || dirty}
-              onClick={() => void test(store.id)}
-            >
-              {busy === 'test' ? tr('store.testing') : tr('store.test')}
-            </button>
-          }
-        >
-          <p
-            role="status"
-            className={
-              (tested ? !tested.ok : store.check?.code)
-                ? 'store-check store-check-failed'
-                : 'store-check'
-            }
-          >
-            {dirty ? tr('store.saveBeforeTesting') : checkText(tr, store.check, tested)}
-          </p>
-          <Switch
-            label={tr('store.storeOn')}
-            description={tr('store.storeOnHint')}
-            checked={store.active}
-            busy={busy === 'active'}
-            disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
-            onChange={(active) => void turn(store, active)}
-          />
-          <ErrorLine error={stateError} />
-        </Card>
-      )}
-      {store && (
-        <SalesCard
-          companyId={companyId}
-          store={store}
-          queue={queue}
-          onStore={(s) => onStore(companyId, s)}
-          reload={reload}
-        />
-      )}
-      {store && (
-        <MessagesCard
-          companyId={companyId}
-          store={store}
-          test={testInstall}
-          onStore={(s) => onStore(companyId, s)}
-        />
-      )}
-      {store && <ContactsCard store={store} contacts={contacts} reload={reload} />}
-      {store && (
-        <OrdersCard
-          companyId={companyId}
-          store={store}
-          orders={orders}
-          check={check}
-          reload={reload}
-        />
-      )}
-      {store && <EventsCard companyId={companyId} />}
+      <p
+        role="status"
+        className={
+          (tested ? !tested.ok : store.check?.code)
+            ? 'store-check store-check-failed'
+            : 'store-check'
+        }
+      >
+        {dirty ? tr('store.saveBeforeTesting') : checkText(tr, store.check, tested)}
+      </p>
+      <Switch
+        label={tr('store.storeOn')}
+        description={tr('store.storeOnHint')}
+        checked={store.active}
+        busy={busy === 'active'}
+        disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
+        onChange={(active) => void turn(active)}
+      />
+      <ErrorLine error={stateError} />
+      <div className="row-actions">
+        <button type="button" disabled={busy !== null || dirty} onClick={() => void test()}>
+          {busy === 'test' ? tr('store.testing') : tr('store.test')}
+        </button>
+      </div>
+      <ConnectionForm
+        companyId={companyId}
+        store={store}
+        onDirty={changed}
+        onSaved={(s) => {
+          onStore(s);
+          setTested(null);
+          setStateError(null);
+          // a new address or key may stop or free what waits to be sent
+          void reload();
+        }}
+      />
     </>
   );
 }

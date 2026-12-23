@@ -5,7 +5,6 @@ import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 // and 390x844. Each test removes its funnels, deals and fields: other specs expect one funnel.
 
 const CSRF = { 'x-sb-csrf': '1' };
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 820;
 
 async function login(page: Page) {
   const res = await page.request.post('/api/auth/login', {
@@ -23,11 +22,11 @@ async function post(page: Page, url: string, data: object): Promise<{ id: string
 const del = (page: Page, url: string) =>
   page.request.delete(`/api${url}`, { headers: CSRF, failOnStatusCode: true });
 
-/** An admin action of the Sales header: a button, or an item of "Mais opções" on a phone. */
-async function manage(page: Page, name: string) {
-  if (!isPhone(page)) return page.getByRole('button', { name, exact: true }).click();
-  await page.getByRole('button', { name: 'Mais opções' }).click();
-  await page.getByRole('menuitem', { name }).click();
+/** From Sales to its settings, by the one link in the header (92-sales-tabs). */
+async function configure(page: Page, tab: string) {
+  await page.getByRole('link', { name: 'Configurar' }).click();
+  await expect(page).toHaveURL(/\/settings\/sales/);
+  await page.getByRole('main').getByRole('button', { name: tab, exact: true }).click();
 }
 
 /** The page never scrolls sideways at this size. */
@@ -66,24 +65,47 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     const selector = page.getByRole('combobox', { name: 'Funil' });
     await expect(selector).toHaveCount(0);
 
-    await manage(page, 'Funis');
-    const dialog = page.getByRole('dialog', { name: 'Funis' });
-    await expect(dialog.getByRole('textbox', { name: /^Nome do funil/ })).toHaveCount(1);
-    await expect(dialog.getByText('Padrão', { exact: true })).toBeVisible();
-    await dialog.getByLabel('Novo funil').fill('Pós-venda');
-    await dialog.getByRole('button', { name: 'Adicionar' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Nome do funil Pós-venda' })).toBeVisible();
-    await dialog.getByLabel('Novo funil').fill('pós-venda');
-    await dialog.getByRole('button', { name: 'Adicionar' }).click();
-    await expect(dialog.getByText('Já existe um funil com esse nome.')).toBeVisible();
+    await configure(page, 'Funis');
+    const rows = page
+      .getByRole('table', { name: 'Funis' })
+      .getByRole('button', { name: /^Editar/ });
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByText('Padrão', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Novo funil' }).click();
+    const create = page.getByRole('dialog', { name: 'Novo funil' });
+    await create.getByLabel('Nome').fill('Pós-venda');
+    await create.getByRole('button', { name: 'Adicionar' }).click();
+    // its stages come next
+    const dialog = page.getByRole('dialog', { name: 'Editar Pós-venda' });
+    await expect(dialog.getByRole('textbox', { name: /^Nome da etapa/ })).toHaveCount(4);
+    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await expect(rows).toHaveCount(2);
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath('pipelines.png') });
+    await page.getByRole('button', { name: 'Novo funil' }).click();
+    await create.getByLabel('Nome').fill('pós-venda');
+    await create.getByRole('button', { name: 'Adicionar' }).click();
+    await expect(create.getByText('Já existe um funil com esse nome.')).toBeVisible();
+    await create.getByRole('button', { name: 'Cancelar' }).click();
     // making it the default asks first (criterion 3); this time the person gives up
+    await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath('pipeline.png') });
+    // a stage typed and not added is not lost without a word
+    await dialog.getByLabel('Nova etapa').fill('Suporte');
+    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    const discard = page.getByRole('dialog', { name: 'Descartar' });
+    await discard.getByRole('button', { name: 'Continuar editando' }).click();
+    await expect(dialog.getByLabel('Nova etapa')).toHaveValue('Suporte');
+    await dialog.getByLabel('Nova etapa').fill('');
     await dialog.getByRole('button', { name: 'Tornar padrão' }).click();
     const ask = page.getByRole('dialog', { name: 'Tornar padrão' });
     await expect(ask.getByText('Os negócios ficam onde estão.')).toBeVisible();
     await ask.getByRole('button', { name: 'Cancelar' }).click();
-    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
 
     // the other funnel on screen, and the new deal starts in it (criteria 5, 8)
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
     await expect(selector).toBeVisible();
     await selector.selectOption({ label: 'Pós-venda (0)' });
     await expect(page.getByRole('region', { name: 'Pós-venda' })).toBeVisible();
@@ -117,10 +139,13 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await expect(selector.locator('option:checked')).toHaveText('Pós-venda (1)');
 
     // a funnel with a deal is not deleted, and the screen says why (criterion 4)
-    await manage(page, 'Funis');
-    await dialog.getByRole('button', { name: 'Excluir Pós-venda' }).click();
+    await configure(page, 'Funis');
+    await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
+    const remove = dialog.locator('footer').getByRole('button', { name: 'Excluir', exact: true });
+    await remove.click();
     await expect(dialog.getByText('Este funil tem 1 negócio aberto.')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
 
     // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)
     await card.getByRole('link').click();
@@ -144,13 +169,15 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
 
     // now empty, it goes; the remembered funnel is forgotten and the default opens (criterion 5)
     await page.goto(`/sales?companyId=${otherCompanyId}`);
-    await manage(page, 'Funis');
-    await dialog.getByRole('button', { name: 'Excluir Pós-venda' }).click();
+    await configure(page, 'Funis');
+    await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
+    await remove.click();
     const sure = page.getByRole('dialog', { name: 'Excluir funil' });
     await expect(sure.getByText('Excluir o funil "Pós-venda" e as etapas dele?')).toBeVisible();
     await sure.getByRole('button', { name: 'Excluir' }).click();
-    await expect(dialog.getByRole('textbox', { name: /^Nome do funil/ })).toHaveCount(1);
-    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(rows).toHaveCount(1);
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
     await expect(selector).toHaveCount(0);
     await expect(page.locator('.kanban .card').filter({ hasText: title })).toBeVisible();
   } finally {
@@ -308,15 +335,17 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
   const deal = await post(page, '/deals', { contactId: contact.id, title: `${tag} campos` });
   try {
     await page.goto(`/sales?companyId=${otherCompanyId}`);
-    await manage(page, 'Campos do negócio');
-    const section = page.getByRole('region', { name: 'Campos do negócio' });
-    await expect(section.getByRole('combobox', { name: 'Empresa' })).toHaveValue(otherCompanyId);
-    await section.getByRole('button', { name: 'Novo campo' }).click();
+    await configure(page, 'Campos');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('combobox', { name: 'Empresa' })).toHaveValue(otherCompanyId);
+    await main.getByRole('button', { name: 'Novo campo' }).click();
     const form = page.getByRole('dialog', { name: 'Novo campo' });
     await form.getByLabel('Nome do campo').fill('Mensalidade');
     await form.getByLabel('Tipo').selectOption({ label: 'Valor em reais' });
     await form.getByRole('button', { name: 'Criar campo' }).click();
-    await expect(section.getByRole('cell', { name: 'Mensalidade', exact: true })).toBeVisible();
+    const edit = main.getByRole('button', { name: 'Editar Mensalidade' });
+    await expect(edit).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('fields.png') });
     await fits(page);
 
     await page.goto(`/sales/${deal.id}`);
@@ -367,13 +396,16 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await expect(page.locator('.activity')).toContainText('alterou o campo "Mensalidade"');
 
     // the deletion says how many deals hold a value (criterion 14)
-    await page.goto('/sales/fields');
-    await section.getByRole('combobox', { name: 'Empresa' }).selectOption(otherCompanyId);
-    await section.getByRole('button', { name: 'Excluir', exact: true }).click();
+    // the address there was before (92-sales-tabs)
+    await page.goto(`/sales/fields?companyId=${otherCompanyId}`);
+    await expect(page).toHaveURL(`/settings/sales?tab=fields&company=${otherCompanyId}`);
+    await edit.click();
+    const field = page.getByRole('dialog', { name: 'Editar Mensalidade' });
+    await field.getByRole('button', { name: 'Excluir', exact: true }).click();
     const ask = page.getByRole('dialog', { name: 'Excluir' });
     await expect(ask.getByText('será apagado de 1 negócio.')).toBeVisible();
     await ask.getByRole('button', { name: 'Excluir' }).click();
-    await expect(section.getByText('Nenhum campo ainda.')).toBeVisible();
+    await expect(main.getByText('Nenhum campo ainda.')).toBeVisible();
   } finally {
     const r = await page.request.get(`/api/deal-fields?companyId=${otherCompanyId}`);
     for (const f of (await r.json()) as { id: string }[]) await del(page, `/deal-fields/${f.id}`);

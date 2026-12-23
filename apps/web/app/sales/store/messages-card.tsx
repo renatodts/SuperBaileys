@@ -1,30 +1,34 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
-import { useState } from 'react';
+import { Switch } from '@superbaileys/ui';
+import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type StoreView, storeErrorText } from '../../../lib/store';
 import { linesOf, numberChoices } from '../../../lib/store-messages';
-import { useNumbers } from '../../chrome';
+import type { NumberItem } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
 
 /** What the store's panel may ask to be sent on WhatsApp (78-store-messages criteria 6-8). */
 export function MessagesCard({
   companyId,
+  numbers,
   store,
   test,
   onStore,
+  onDirty,
 }: {
   companyId: string;
+  numbers: NumberItem[] | null;
   store: StoreView;
   /** Nothing is real in this install: only the numbers of the list receive. */
   test: boolean;
   onStore: (s: StoreView) => void;
+  /** Something typed is not saved yet. */
+  onDirty: (dirty: boolean) => void;
 }) {
   const tr = useT();
   const { messages: rules } = store;
-  const { numbers } = useNumbers();
   // null until changed: the page then shows what is saved now
   const [number, setNumber] = useState<string | null>(null);
   const [list, setList] = useState<string | null>(null);
@@ -35,6 +39,7 @@ export function MessagesCard({
   const shownList = list ?? rules.testNumbers.join('\n');
   const dirty =
     shownNumber !== (rules.defaultNumberId ?? '') || shownList !== rules.testNumbers.join('\n');
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   async function change(what: 'save' | 'tell', body: object) {
     setBusy(what);
@@ -68,7 +73,7 @@ export function MessagesCard({
   }
 
   return (
-    <Card title={tr('storeMessages.title')}>
+    <>
       <p className="sale-muted">{tr('storeMessages.about')}</p>
       <form className="store-form" onSubmit={save} aria-label={tr('storeMessages.title')}>
         <label>
@@ -120,6 +125,6 @@ export function MessagesCard({
         onChange={(on) => void change('tell', { tellMessages: on })}
       />
       <ErrorLine error={error} />
-    </Card>
+    </>
   );
 }
