@@ -37,7 +37,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       icon: 'user',
       tabs: [
         { id: 'details', label: tr('settings.details') },
-        { id: 'signature', label: tr('settings.signature') },
+        { id: 'signature', label: tr('common.conversations') },
         { id: 'password', label: tr('common.password') },
       ],
     },

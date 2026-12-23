@@ -39,7 +39,7 @@ import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { PrivacyAdmin } from './privacy';
-import { Details, Password, Signature } from './profile';
+import { Conversations, Details, Password } from './profile';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 import { UpdateNotice, useVersion, VersionLine } from './version';
@@ -48,7 +48,8 @@ import { UpdateNotice, useVersion, VersionLine } from './version';
 const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   profile: {
     details: () => <Details />,
-    signature: () => <Signature />,
+    // the id is older than the other choices of this tab: links keep it
+    signature: () => <Conversations />,
     password: () => <Password />,
   },
   people: { team: () => <Team />, invitations: () => <Invitations /> },

@@ -22,8 +22,6 @@ export const inbox: Record<keyof typeof en, string> = {
   thisCompanyAlreadyHas200Quick:
     'Este workspace já tem 200 respostas rápidas. Exclua alguma para criar outra.',
   thisReplyNoLongerExistsRefresh: 'Essa resposta não existe mais. Atualize a página.',
-  markAsRead: 'Marcar como lida no WhatsApp',
-  markAsReadInTheConversations: 'Marcar como lida nos meus atendimentos',
   quickReplies: 'Respostas rápidas',
   chooseAQuickReply: 'Escolher resposta rápida',
   searchQuickReplies: 'Buscar resposta rápida',
@@ -76,6 +74,7 @@ export const inbox: Record<keyof typeof en, string> = {
   image: 'Imagem',
   resolveConversation: 'Resolver conversa',
   rememberMyChoice: 'Lembrar minha escolha',
+  changeItLaterInMyProfile: 'Mude depois em Meu perfil, Conversas.',
   aIsViewing: '{a} está vendo',
   aAndBAreViewing: '{a} e {b} estão vendo',
   aBAndNamesMoreAre: '{a}, {b} e mais {names} estão vendo',
