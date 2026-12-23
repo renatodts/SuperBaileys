@@ -39,6 +39,7 @@ import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Translate } from '../../../lib/i18n';
 import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
+import { knownVariables, liveOutside, stepVariables } from '../../../lib/variables';
 import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
 import { TopBar } from '../../chrome';
 import { useT } from '../../i18n';
@@ -137,6 +138,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     }
   }, [id]);
 
+  const [fieldsRead, setFieldsRead] = useState(false);
   const load = useCallback(async () => {
     try {
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
@@ -153,6 +155,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       ]);
       setTags(t);
       setFields(f);
+      setFieldsRead(true);
       // "AI chat" and "Go to another bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
@@ -196,6 +199,24 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         ? weekdays(tr).some((d) => parseRanges((draft.hours[d.key] ?? []).join(',')) === null)
         : false,
     [draft, tr],
+  );
+
+  const flowNow = draft?.flow;
+  const outside = useMemo(
+    () => liveOutside(agent?.outside, Array.isArray(webhooks) ? webhooks : null),
+    [agent, webhooks],
+  );
+  /** Which variables each step can use; nothing is called missing before the fields were read. */
+  const known = useMemo(
+    () =>
+      flowNow && fieldsRead && agent?.outside
+        ? knownVariables(
+            flowNow,
+            outside,
+            fields.map((f) => f.key),
+          )
+        : undefined,
+    [flowNow, fieldsRead, agent, outside, fields],
   );
 
   if (failed) {
@@ -246,8 +267,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setNotice(ok);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
-        setProblems((err.body.problems as Problem[] | undefined) ?? []);
+        const found = (err.body.problems as Problem[] | undefined) ?? [];
+        setProblems(found);
         setTab('flow');
+        // the variable may be far from the block that was changed: show where it is
+        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId;
+        if (lost) showPanel({ kind: 'step', id: lost });
       } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) setTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
@@ -468,6 +493,16 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 waiting={waiting}
                 panel={panel}
                 onPanel={showPanel}
+                known={known}
+                onRemoveStep={
+                  canManage
+                    ? (stepId) => {
+                        const r = removeBlock(draft.flow, draft.positions, stepId);
+                        setPanel(null);
+                        setFlow(r.flow, r.positions);
+                      }
+                    : undefined
+                }
                 renderStep={(stepId) => (
                   <StepFields
                     id={stepId}
@@ -486,14 +521,10 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     queues={queues}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
+                    variables={stepVariables(tr, draft.flow, stepId, outside, fields, known)}
                     readOnly={!canManage}
                     onChange={(s) => setStep(stepId, s)}
                     onStart={() => setFlow({ ...draft.flow, start: stepId })}
-                    onRemove={() => {
-                      const r = removeBlock(draft.flow, draft.positions, stepId);
-                      setPanel(null);
-                      setFlow(r.flow, r.positions);
-                    }}
                   />
                 )}
                 trigger={
