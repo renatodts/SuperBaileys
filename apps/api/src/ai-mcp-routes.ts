@@ -56,7 +56,7 @@ export interface McpRouteContext {
   discover?: McpDiscover;
 }
 
-/** "Descobrir ferramentas" per company (or per super-admin) per minute (plan Surface). */
+/** "Discover tools" per company (or per super-admin) per minute (plan Surface). */
 export const DISCOVER_PER_MINUTE = 10;
 /** The status stored when the headers cannot be decrypted (the instance key changed). */
 export const KEY_UNREADABLE = 'mcp_key_unreadable';

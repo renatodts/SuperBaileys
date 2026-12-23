@@ -12,7 +12,7 @@ import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
 import { CompanyAutofill } from './autofill';
 
-/** "Bots › Agentes de IA" (13-ai-agents criteria 16, 17): the company's AI agents. */
+/** "Bots › AI agents" (13-ai-agents criteria 16, 17): the company's AI agents. */
 export function AiAgentList({ me }: { me: Me }) {
   const tr = useT();
   const companies = me.companies

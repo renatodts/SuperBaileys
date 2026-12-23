@@ -59,7 +59,7 @@ const keyLabel = (tr: Translate, c: Connection) =>
       ? tr('connections.keyKeyhint', { keyHint: c.keyHint ?? '' })
       : tr('connections.noKey');
 
-/** "Bots › Conexões de IA" (13-ai-agents S1, S4): masters only. */
+/** "Bots › AI connections" (13-ai-agents S1, S4): masters only. */
 export function Connections({ me }: { me: Me }) {
   const tr = useT();
   const [presets, setPresets] = useState<Preset[]>([]);

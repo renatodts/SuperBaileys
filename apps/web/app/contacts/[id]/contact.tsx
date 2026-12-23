@@ -57,7 +57,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
     (e) => {
       if (e.kind === 'contact' && (!e.contactId || e.contactId === id)) void load();
       if (e.kind === 'conversation' || e.kind === 'message') void load();
-      // 09-sales criterion 34: a deal of this contact turns "Excluir" off (review finding 1)
+      // 09-sales criterion 34: a deal of this contact turns "Delete" off (review finding 1)
       if (e.kind === 'deal' && e.contactId === id) void load();
     },
     () => void load(),
@@ -188,7 +188,7 @@ function ContactBody({
   );
 }
 
-/** "Excluir contato" (criteria 50, 51): only offered for a contact that never wrote. */
+/** "Delete contact" (criteria 50, 51): only offered for a contact that never wrote. */
 function DeleteContact({ contact }: { contact: ContactDetail }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);

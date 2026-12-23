@@ -16,7 +16,7 @@ import {
 import { dealPreview } from './deal-step';
 import type { Translate } from './i18n';
 
-/** The fixed "Gatilho" block's id; also its key in the stored layout (door 1). */
+/** The fixed "Trigger" block's id; also its key in the stored layout (door 1). */
 export const TRIGGER_ID = '$trigger';
 export const COORD_MAX = 100_000;
 
@@ -32,7 +32,7 @@ export interface FlowLayout {
   nodes: Positions;
 }
 
-/** A path entry of "Testar" (door 3). */
+/** A path entry of "Test" (door 3). */
 export interface Visit {
   id: string;
   via?: string;
@@ -146,8 +146,8 @@ export function blockSize(tr: Translate, step: Step): { w: number; h: number } {
 const LINE_H = 22;
 
 /**
- * A block's size with the warning lines it shows ("Nenhum bloco leva a este.", "Escolha para
- * onde vai"); `orphans` comes from unreachableSteps (review 3).
+ * A block's size with the warning lines it shows ("No block leads to this one.", "Choose where it
+ * goes"); `orphans` comes from unreachableSteps (review 3).
  */
 export function stepSize(
   tr: Translate,
@@ -161,7 +161,7 @@ export function stepSize(
   return { w: size.w, h: size.h + lines * LINE_H };
 }
 
-/** Measured heights by block id, from the board, so "Organizar" spaces what is really drawn. */
+/** Measured heights by block id, from the board, so "Tidy up" spaces what is really drawn. */
 export type Heights = Record<string, number | undefined>;
 
 const COL_GAP = 90;
@@ -461,7 +461,7 @@ function conditionText(
   return `${what} ${op} ${w.value ?? ''}`.trim();
 }
 
-/** Outputs that must point somewhere and do not ("Escolha para onde vai", criterion 1). */
+/** Outputs that must point somewhere and do not ("Choose where it goes", criterion 1). */
 export function missingOutputs(tr: Translate, step: Step): boolean {
   return outputsOf(tr, step).some((o) => o.required && !o.target);
 }

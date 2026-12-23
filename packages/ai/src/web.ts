@@ -4,7 +4,7 @@ import { Agent, fetch } from 'undici';
 import { guardedLookup, isBlockedAddress, normalizeBaseUrl } from './guard.js';
 import { clip } from './text.js';
 
-// "Ler página" and "Busca na web" (18-ai-tools S4, criteria 26-27, 31, 33): the only tools that
+// "Read page" and "Web search" (18-ai-tools S4, criteria 26-27, 31, 33): the only tools that
 // reach the internet. Pages go through a guard with an EMPTY private list, so no internal host is
 // ever readable, AI_PRIVATE_HOSTS included; the search provider's key never leaves this module.
 
@@ -218,7 +218,7 @@ export type SearchCode =
 
 export type SearchResult = { ok: true; results: SearchHit[] } | { ok: false; code: SearchCode };
 
-/** "Testar busca" texts (criterion 33). */
+/** "Test search" texts (criterion 33). */
 export const SEARCH_CODE_TEXT: Record<SearchCode, string> = {
   search_auth: 'A chave foi recusada pelo provedor.',
   search_limit: 'O provedor recusou por limite de uso.',

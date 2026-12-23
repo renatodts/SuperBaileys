@@ -616,8 +616,8 @@ prices, refuse one sale, have a sale paid or its link expired, or keep an order 
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
-sale, and `/comprar` buys on its site; both tell the order. `/mensagem?para=<number>&texto=<text>` asks for a WhatsApp message.
-`/vender?para=<number>&nome=<name>` asks for a sale, with `venda=<id>&versao=<n>` it changes one, and with `desistir=<id>` it gives one
+sale, and `/buy` buys on its site; both tell the order. `/message?to=<number>&text=<text>` asks for a WhatsApp message.
+`/sell?to=<number>&name=<name>` asks for a sale, with `sale=<id>&version=<n>` it changes one, and with `lost=<id>` it gives one
 up. It also reads what changed here every 30 seconds.
 
 ## Changing it

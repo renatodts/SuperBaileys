@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function BotReportsPage() {
   const me = await requireMe();
-  // 33-bot-fixes-reports criterion 18: company admins and agency masters, like "Fluxos"
+  // 33-bot-fixes-reports criterion 18: company admins and agency masters, like "Flows"
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <BotReports me={me} />;
 }

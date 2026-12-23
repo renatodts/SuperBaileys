@@ -34,7 +34,7 @@ export interface Brand {
   pinned: boolean;
 }
 
-/** What a manager reads and edits in the "Marca" tab, of the agency or of a company. */
+/** What a manager reads and edits in the "Brand" tab, of the agency or of a company. */
 export interface BrandingSettings {
   appName: string | null;
   color: string | null;

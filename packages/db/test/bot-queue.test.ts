@@ -356,7 +356,7 @@ describe('the step (3-6)', () => {
   });
 });
 
-describe('with "Simular atendente" (7)', () => {
+describe('with "Simulate an attendant" (7)', () => {
   it('moves when the last message leaves', async () => {
     await setFlow(menuFlow(), { simulate: true });
     await customer('oi');
@@ -604,7 +604,7 @@ describe('groups (9)', () => {
 });
 
 describe('around it (11, 14)', () => {
-  it('"Testar" names the queue and changes nothing', async () => {
+  it('"Test" names the queue and changes nothing', async () => {
     const run = (flow: Flow) => inX((tx) => simulate(tx, actor, { companyId: id.x, flow }));
     const r = await run(flowOf({ f: toQueue() }, 'f'));
     expect(r).toMatchObject({

@@ -588,7 +588,7 @@ export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<
 }
 
 /**
- * The connection ready for `@superbaileys/ai`, decrypted. `forTest` (masters' "Testar") needs a
+ * The connection ready for `@superbaileys/ai`, decrypted. `forTest` (masters' "Test") needs a
  * master; otherwise a master or an admin of some company may use it (criteria 9, 19, 22).
  */
 export async function useConnection(
@@ -935,7 +935,7 @@ export interface AiAgentDraft {
   maxTokens: number;
 }
 
-/** Validates an agent's settings (criterion 18); shared by save and "Testar". */
+/** Validates an agent's settings (criterion 18); shared by save and "Test". */
 export async function checkAgentDraft(
   tx: Tx,
   a: AiActor,
@@ -1121,7 +1121,7 @@ export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<voi
   });
 }
 
-// ------------------------------------------------------------------ "Testar" input (criterion 23)
+// ------------------------------------------------------------------ "Test" input (criterion 23)
 
 export interface TestMessage {
   role: 'user' | 'assistant';
@@ -1146,7 +1146,7 @@ export interface AiAutofill {
   enabled: boolean;
 }
 
-/** The company's "Preenchimento automático pela IA" (admins of the company and masters). */
+/** The company's "AI autofill" (admins of the company and masters). */
 export async function getAiAutofill(tx: Tx, a: AiActor, companyId: string): Promise<AiAutofill> {
   requireAdminOf(a, companyId);
   const [co] = await tx

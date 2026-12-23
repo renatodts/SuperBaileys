@@ -93,7 +93,7 @@ export const mcpRepeatText = (entry: { status: string; result?: string }) =>
     ? 'erro: esta chamada já foi feita nesta conversa; não sei se terminou'
     : `erro: esta chamada já foi feita nesta conversa; resultado: ${entry.result ?? ''}`;
 
-/** "Testar" for a tool that may change something (criterion 20). */
+/** "Test" for a tool that may change something (criterion 20). */
 export const mcpSimulatedText = (tool: string, server: string) =>
   `teste: nada foi executado (numa conversa real: chamaria ${tool} no servidor ${server})`;
 

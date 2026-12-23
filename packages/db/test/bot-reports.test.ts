@@ -180,7 +180,7 @@ beforeAll(async () => {
   await run({ agentId: T, agentName: 'Triagem', startedAt: '2026-12-08T02:30:00Z', reason: 'end' });
   await run({ agentId: T, agentName: 'Triagem', startedAt: '2026-12-08T03:10:00Z', reason: 'end' });
   await run({ agentId: T, agentName: 'Triagem', startedAt: '2026-12-01T02:50:00Z', reason: 'end' });
-  // bridged from Triagem into Vendas, finished there
+  // bridged from the first flow into the second, finished there
   await run({
     agentId: T,
     agentName: 'Triagem',

@@ -72,6 +72,6 @@ export const domainLinkLabel = (tr: Translate) => tr('shell.onTheCustomDomainOnc
  */
 export const lacksCompany = (me: Pick<Me, 'companies'>) => me.companies.length === 0;
 
-/** Conversas and Números only for someone who can work in a company (criterion 26). */
+/** Conversations and Numbers only for someone who can work in a company (criterion 26). */
 export const canWork = (me: Pick<Me, 'activeAgencyId' | 'companies' | 'isMaster'>) =>
   !!me.activeAgencyId && (me.companies.length > 0 || me.isMaster);

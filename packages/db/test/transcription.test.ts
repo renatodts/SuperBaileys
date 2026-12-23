@@ -374,7 +374,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     ).toBeNull();
   });
 
-  it('"Transcrever" refuses busy, done, off and not stored; a failed or stale one gets a new attempt', async () => {
+  it('"Transcribe" refuses busy, done, off and not stored; a failed or stale one gets a new attempt', async () => {
     await enable();
     const { m } = await receivedAudio();
     const first = await inX((tx) => queueTranscription(tx, m.id, { manual: true }));
@@ -422,7 +422,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     });
   });
 
-  it('"Transcrever" covers a history audio once its file is stored', async () => {
+  it('"Transcribe" covers a history audio once its file is stored', async () => {
     await enable();
     const { m } = await receivedAudio({ history: true, store: false });
     await withSystem(owner.db, (tx) =>
@@ -700,7 +700,7 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     expect(transcriptView('text', { transcript: { status: 'done', text: 'x' } }, false)).toBeNull();
   });
 
-  it('listMessages returns the transcript and whether "Transcrever" applies', async () => {
+  it('listMessages returns the transcript and whether "Transcribe" applies', async () => {
     await enable();
     const { m } = await receivedAudio();
     const page = await inX((tx) => listMessages(tx, m.conversationId));

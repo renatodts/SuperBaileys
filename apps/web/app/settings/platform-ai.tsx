@@ -22,7 +22,7 @@ import { Icon } from '../visual';
 import { Rows, useSettings } from './parts';
 
 // Platform › AI (18-ai-tools criteria 25, 28-33, 36, 42): the instance's default tools, web search
-// and global skills. The search key is write-only: the page sees only "termina em 1a2b".
+// and global skills. The search key is write-only: the page sees only "ends in 1a2b".
 
 type Provider = 'none' | 'tavily' | 'searxng';
 

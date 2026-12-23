@@ -62,7 +62,7 @@ import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
 import { PHOTOS_TIMEOUT_MS, type PhotoReader } from './images.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
-// The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
+// The "AI chat" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
 
 /** AI turns in flight per company (criterion 20b, break H4). */
@@ -83,7 +83,7 @@ export interface BotAiOptions extends BotDeliveryOptions {
   retryDelayMs?: number;
   /** Tools that reach outside (18-ai-tools S2, S4); tests replace them. */
   tools?: TurnToolIo;
-  /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "indisponível". */
+  /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "unavailable". */
   mcp?: McpTurnOptions;
   /** The customers' photos (76-ai-vision); absent = they stay as markers. */
   readPhoto?: PhotoReader;
@@ -114,7 +114,7 @@ export const webOptions = (privateHostsEnv: string): WebOptions => ({
 });
 
 /**
- * "Ler página" and "Busca na web" of real turns (18-ai-tools criteria 26-27, 31-33, 39): the link
+ * "Read page" and "Web search" of real turns (18-ai-tools criteria 26-27, 31-33, 39): the link
  * rule, the contact's data and both limits around the guarded fetchers.
  */
 export function webTools(o: {
@@ -264,7 +264,7 @@ export async function processBotAi(
     let contactChanged = false;
     if (options.mcp && call.mcp.length > 0) mcpTurn = createMcpTurn(db, ref, call, options.mcp);
     const turnMcp = mcpTurn;
-    // "Simular atendente": tool writes wait for the reply to leave (56-bot-reevaluate S3)
+    // "Simulate an attendant": tool writes wait for the reply to leave (56-bot-reevaluate S3)
     const deferred: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall } = {
       crm: [],
       mcp: [],

@@ -468,25 +468,25 @@ try {
       })
       .returning();
     if (!conversation5) throw new Error('seed');
-    // 33-bot-fixes-reports: ended bot runs of two flows, yesterday, for Bots › Relatórios
-    const [triagem, vendas] = await tx
+    // 33-bot-fixes-reports: ended bot runs of two flows, yesterday, for Bots › Reports
+    const [triage, sales] = await tx
       .insert(schema.botAgents)
       .values([
         { agencyId: agency.id, companyId: main.id, name: 'Triagem', flow: {}, flowVersion: 1 },
         { agencyId: agency.id, companyId: main.id, name: 'Vendas', flow: {}, flowVersion: 1 },
       ])
       .returning();
-    if (!triagem || !vendas) throw new Error('seed');
+    if (!triage || !sales) throw new Error('seed');
     const day = Date.now() - 86_400_000;
     const ended: [string, string, string, string | null][] = [
-      [triagem.id, 'Triagem', 'end', null],
-      [triagem.id, 'Triagem', 'end', null],
-      [triagem.id, 'Triagem', 'handoff', null],
-      [triagem.id, 'Triagem', 'customer_asked', null],
-      [triagem.id, 'Triagem', 'idle', null],
-      [triagem.id, 'Triagem', 'human', null],
-      [triagem.id, 'Triagem', 'end', vendas.id],
-      [vendas.id, 'Vendas', 'limit', null],
+      [triage.id, 'Triagem', 'end', null],
+      [triage.id, 'Triagem', 'end', null],
+      [triage.id, 'Triagem', 'handoff', null],
+      [triage.id, 'Triagem', 'customer_asked', null],
+      [triage.id, 'Triagem', 'idle', null],
+      [triage.id, 'Triagem', 'human', null],
+      [triage.id, 'Triagem', 'end', sales.id],
+      [sales.id, 'Vendas', 'limit', null],
     ];
     await tx.insert(schema.botRuns).values(
       ended.map(([agentId, agentName, endReason, flowId], i) => ({

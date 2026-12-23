@@ -49,7 +49,7 @@ import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 87-bot-deal-fields against Postgres with RLS: the owner, the expected close date and the deal
-// fields, by the "Negócio" step and by the AI's deal tools.
+// fields, by the "Deal" step and by the AI's deal tools.
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -204,7 +204,7 @@ beforeEach(() => {
   phone = `55119${String(20_000_000 + seq)}`;
 });
 
-/** The number's bot with these steps; `simulate` = "Simular atendente" of one second. */
+/** The number's bot with these steps; `simulate` = "Simulate an attendant" of one second. */
 async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
   await inX((tx) =>
     updateAgent(tx, actor, mainId, {
@@ -422,7 +422,7 @@ describe('the step (4, 5, 7)', () => {
     }
   });
 
-  it('"Testar" says them with the values and creates nothing', async () => {
+  it('"Test" says them with the values and creates nothing', async () => {
     const flow = flowOf({
       neg: deal({
         owner: { from: 'user', id: id.rui },

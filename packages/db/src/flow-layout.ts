@@ -4,7 +4,7 @@ import { STEP_ID, STEP_LIMIT } from '@superbaileys/bot-engine';
 // `bot_agents.layout`, never inside the flow JSON: the engine never reads it.
 
 export const LAYOUT_VERSION = 1;
-/** The key of the canvas's fixed "Gatilho" block. */
+/** The key of the canvas's fixed "Trigger" block. */
 export const TRIGGER_KEY = '$trigger';
 export const LAYOUT_COORD_MAX = 100_000;
 

@@ -92,6 +92,8 @@ Three pull requests: (1) the tools (S1, S2); (2) code texts, `docs/`, the `AGENT
 
 **Docs check:** pull request 1 updated `packages/bot-engine/AGENTS.md`, `docs/decisions.md` and `.specs/STATE.md`; `docs/architecture.md` names no tool, so it stays.
 
+**Docs check:** pull request 2 updated `docs/docs-maintenance.md` (what the check enforces), `docs/store-contract.md` (addresses of the simulated store), and the panel texts that `docs/` and the `AGENTS.md` files quoted. The migration `0037` keeps its comment: an applied migration never changes.
+
 **Break round (2026-12-23):** 11 findings, none critical. Taken: ids stay at rest in this version (1, 2, 8), route fields apart (3), one normalisation of the model's answer (4), deferred `offered` (5), map then dedupe then validate (6), builder both sides (7), guard by word list (9), stored route names stay (10), identifiers by review (11).
 
 **No MCP tools of our own:** the platform is only a client of other people's MCP servers (AD-052); their tools keep the names their servers give, behind the prefix `mcp_`. The internal tools the item means are the agents', the flow steps' and the builder's.

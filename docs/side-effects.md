@@ -51,7 +51,7 @@ Reviews of features 01-18 caught these more than once; check them on every chang
 
 - **A retried job acts twice** (16-ai-step findings 1-3, 02 finding 4): a second AI reply, a
   second send, a message after a handoff. Re-check state under a lock; test the retry.
-- **The screen says done when the api refused** (10, 13 findings 2-3): "Salvo." after a 400, a
+- **The screen says done when the api refused** (10, 13 findings 2-3): "Saved." after a 400, a
   card moved after a refused stage change.
 - **Stale controls after an action** (09 finding 1): a button that no longer applies stays.
 - **A concurrent edit is overwritten** (08 findings 1-2): an import or a field save replaces what a

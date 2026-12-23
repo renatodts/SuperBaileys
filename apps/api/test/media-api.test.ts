@@ -1058,7 +1058,7 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
     expect(job?.data).toMatchObject({ to: GROUP, mentions: [BIA_LID] });
   });
 
-  it('a group document waits for Baixar: the fetch queues a job with the author, once (criterion 13)', async () => {
+  it('a group document waits for "Download": the fetch queues a job with the author, once (criterion 13)', async () => {
     const { messageId } = await groupIn({
       kind: 'document',
       text: undefined,

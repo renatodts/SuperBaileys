@@ -264,7 +264,7 @@ describe('mergeProposal (criterion 7)', () => {
     expect(d.items[0]?.patch).toEqual({ skillIds: [u(39), u(31)] });
   });
 
-  it('waits for the steps of a new flow only while `continua`', () => {
+  it('waits for the steps of a new flow only while `more`', () => {
     const args = { summary: 'x', flows: [{ target: 'new:b', name: 'B' }] };
     expect(merge({ ...args, more: true })).toMatchObject({ ok: true, more: true });
     expect(bad(merge(args))).toContain('faltam os passos');
@@ -382,7 +382,7 @@ describe('the preview (criterion 11)', () => {
   it('calls an item live when an active bot reaches it, now or in the proposal', () => {
     const cat = catalog();
     (cat.flows[0] as { active: boolean }).active = true;
-    // stored: Vendas (active) -> Lia
+    // stored: the first flow (active) -> Lia
     const a = ok(
       merge({ summary: 'x', agents: [{ target: 'A1', instructions: 'F' }] }, undefined, cat),
     );
@@ -390,7 +390,7 @@ describe('the preview (criterion 11)', () => {
       code: 'agentIsLive',
       values: { name: 'Lia' },
     });
-    // proposed: Vendas (active) -> a new, "inactive" flow
+    // proposed: the first flow (active) -> a new, "inactive" flow
     const d = ok(
       merge(
         {
@@ -479,7 +479,7 @@ describe('the draft schema (door 3)', () => {
   });
 });
 
-describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
+describe('the "Deal" step (57-flow-deal-step criterion 14)', () => {
   const bot = (deal: Record<string, unknown>) => ({
     flows: [
       {

@@ -81,7 +81,7 @@ const errText = (tr: Translate, err: unknown) =>
     'agent',
   );
 
-/** The AI agent editor (13-ai-agents criteria 18-20) with "Testar" (22-27). */
+/** The AI agent editor (13-ai-agents criteria 18-20) with "Test" (22-27). */
 export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const tr = useT();
   const [agent, setAgent] = useState<AiAgentDetail | null>(null);

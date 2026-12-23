@@ -17,7 +17,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
-// 18-ai-tools through the api: skills (S3) and Admin › IA (S4), against real Postgres, Redis and
+// 18-ai-tools through the api: skills (S3) and Admin › AI (S4), against real Postgres, Redis and
 // a fake provider.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -251,7 +251,7 @@ describe('18-ai-tools S3: skills', () => {
     for (const s of ids) await bruno.del(`/ai-skills/${s}`);
   });
 
-  it('"Testar" offers load_skill and answers the skill content (24)', async () => {
+  it('"Test" offers load_skill and answers the skill content (24)', async () => {
     const bruno = await as('bruno');
     let n = 0;
     p.on('/chat/completions', () =>
@@ -310,7 +310,7 @@ describe('18-ai-tools S3: skills', () => {
     const first = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(first.messages[0].content).toContain('- Entrega: Quando o cliente perguntar de entrega');
     expect(first.messages[0].content).toContain('chame load_skill');
-    // Testar ends its prompt like the worker does
+    // "Test" ends its prompt like the worker does
     expect(first.messages[0].content.endsWith(`${TOOL_DATA_NOTICE}\n\n${DISCRETION_NOTICE}`)).toBe(
       true,
     );
@@ -323,7 +323,7 @@ describe('18-ai-tools S3: skills', () => {
     expect(results[1].content).toBe('erro: skill não existe. Skills: Entrega, Tom de voz');
   });
 
-  it('"Testar" follows up an announced action, and keeps the text the model confirms (55: 6)', async () => {
+  it('"Test" follows up an announced action, and keeps the text the model confirms (55: 6)', async () => {
     const bruno = await as('bruno');
     const run = async (...replies: string[]) => {
       let n = 0;
@@ -370,7 +370,7 @@ describe('18-ai-tools S3: skills', () => {
   });
 });
 
-describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () => {
+describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
   const KEY = 'tvly-dev-SECRETkey1a2b';
   const tavilyHits = () => ({
     json: {
@@ -427,7 +427,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect(tools.find((t: { id: string }) => t.id === 'search_web').available).toBe(true);
   });
 
-  it('"Testar busca" shows results or the provider error text, never the key (33)', async () => {
+  it('"Test search" shows results or the provider error text, never the key (33)', async () => {
     const sara = await as('sara');
     p.on('/tavily', tavilyHits());
     const ok = (await sara.post('/admin/ai/search-test', { query: 'velas' })).json();
@@ -505,7 +505,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     await sara.patch('/admin/ai', { disabledTools: [] });
   });
 
-  it('"Testar" searches for real, reads a found page, refuses other links, counts the day (26a, 32, 34, 43)', async () => {
+  it('"Test" searches for real, reads a found page, refuses other links, counts the day (26a, 32, 34, 43)', async () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
     await sara.patch('/admin/ai', {
@@ -608,7 +608,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     await sara.patch('/admin/ai', { search: { provider: 'none' } });
   });
 
-  it('"Testar busca" counts in the month (review 5)', async () => {
+  it('"Test search" counts in the month (review 5)', async () => {
     const sara = await as('sara');
     await sara.patch('/admin/ai', {
       search: { provider: 'tavily', key: KEY, dailyPerCompany: 5, monthlyInstance: 1 },

@@ -37,7 +37,7 @@ export interface AiAdminContext {
   web: WebOptions;
 }
 
-/** "Testar busca" calls per super-admin per minute (plan Surface). */
+/** "Test search" calls per super-admin per minute (plan Surface). */
 export const SEARCH_TESTS_PER_MINUTE = 10;
 
 const settingsPatch = z
@@ -105,7 +105,7 @@ export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): 
     }),
   );
 
-  // "Testar busca" (criterion 33): the stored provider, a code and its text, never the key
+  // "Test search" (criterion 33): the stored provider, a code and its text, never the key
   app.post(
     '/admin/ai/search-test',
     superAdmin(async (req, _reply, actor) => {

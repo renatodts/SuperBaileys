@@ -20,7 +20,7 @@ import { TabAction } from './parts';
 const CHECK_EVERY_MS = 15_000;
 
 /**
- * "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
+ * "Custom domain" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
  * is `/account` for the agency or `/account/companies/<id>` (80-company-brand); the page draws
  * it again for another place, so that it starts clean.
  */

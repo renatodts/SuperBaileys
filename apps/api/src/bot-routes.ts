@@ -179,7 +179,7 @@ export function registerBotRoutes(
     }),
   );
 
-  // Registered before `/bot-agents/:id` routes: "Testar" (criteria 33, 34) writes nothing.
+  // Registered before `/bot-agents/:id` routes: "Test" (criteria 33, 34) writes nothing.
   app.post(
     '/bot-agents/simulate',
     authed(async (req, _reply, auth) => {

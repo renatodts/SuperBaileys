@@ -1090,7 +1090,7 @@ export interface Released {
 
 /**
  * Removes a company membership (criterion 24) and gives the person's open conversations of that
- * company back to the queue, with a history line by the remover, in the same transaction.
+ * company back to the queue, with a history line of who removed it, in the same transaction.
  */
 export async function removeMember(
   tx: Tx,
@@ -1298,7 +1298,7 @@ export async function useReset(tx: Tx, token: string, password: string, now = ne
   );
 }
 
-/** "Meu perfil": a new password ends every other session and keeps this one (criterion 31). */
+/** "My profile": a new password ends every other session and keeps this one (criterion 31). */
 export async function changeOwnPassword(
   tx: Tx | Db,
   userId: string,

@@ -8,7 +8,7 @@ import { topPosition } from './deals.js';
 import { companyFunnels, lockStage } from './pipelines.js';
 import { contacts, type conversations, deals } from './schema.js';
 
-// Deals a bot creates (57-flow-deal-step, AD-073): the one insert shared by the "Negócio" step of a
+// Deals a bot creates (57-flow-deal-step, AD-073): the one insert shared by the "Deal" step of a
 // flow and the AI's `create_deal` (18-ai-tools), so both follow the same caps and stage rules.
 
 /** Deals one run may create, by the flow and its AI together (18-ai-tools criterion 17). */

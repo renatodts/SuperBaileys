@@ -98,9 +98,9 @@ export interface AgentDetail extends AgentItem {
   companyId: string;
   flow: Flow;
   maxMessages: number;
-  /** "Voltar a atender depois de" (33-bot-fixes-reports criterion 12, AD-050). */
+  /** "Answer again after" (33-bot-fixes-reports criterion 12, AD-050). */
   reentryHours: number;
-  /** "Simular atendente" (43-bot-typing criterion 2). */
+  /** "Simulate an attendant" (43-bot-typing criterion 2). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   /** Block positions of the flow canvas (49-flow-canvas criterion 13); null = auto layout. */
@@ -647,7 +647,7 @@ export async function setNumberBot(
   return { ...out, numbers: true };
 }
 
-/** "Não usar bot" (criterion 30): any member; an active run of the contact ends at once. */
+/** "Don't use bot" (criterion 30): any member; an active run of the contact ends at once. */
 export async function setContactBotDisabled(
   tx: Tx,
   actor: Actor,
@@ -682,7 +682,7 @@ export async function setContactBotDisabled(
 }
 
 /**
- * "IA não altera este contato" (34-ai-extra-tools criterion 8) and "Don't send to AI" (93-privacy criterion 30):
+ * "AI doesn't change this contact" (34-ai-extra-tools criterion 8) and "Don't send to AI" (93-privacy criterion 30):
  * any member of the company. Each touches only its own column: no run ends here, and an AI turn asks before it reads.
  */
 export async function setContactAi(
@@ -711,7 +711,7 @@ export async function setContactAi(
   return { agencyId: c.agencyId, companyId: c.companyId, contactId };
 }
 
-// ------------------------------------------------------------------ "Testar" (S4, criteria 33, 34)
+// ------------------------------------------------------------------ "Test" (S4, criteria 33, 34)
 
 export interface SimState {
   run: RunState;
@@ -722,7 +722,7 @@ export interface SimState {
   ended: boolean;
 }
 
-/** A deal "Testar" would create: no write, the stage by name (57-flow-deal-step criterion 13). */
+/** A deal "Test" would create: no write, the stage by name (57-flow-deal-step criterion 13). */
 export interface SimDeal {
   title: string;
   stage: string | null;
@@ -830,7 +830,7 @@ async function simDeals(tx: Tx, companyId: string, result: TurnResult) {
   return { deals };
 }
 
-/** The fill of a "Negócio" step in "Testar" (57 criterion 13), or the reason there was none. */
+/** The fill of a "Deal" step in "Test" (57 criterion 13), or the reason there was none. */
 export async function simulateDealFill(
   tx: Tx,
   actor: Actor,
@@ -953,7 +953,7 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
   return finishSim(tx, input, prev, ctx, result);
 }
 
-/** The AI turn of "Testar" (criterion 32): the model's choice applied to the simulated run. */
+/** The AI turn of "Test" (criterion 32): the model's choice applied to the simulated run. */
 export async function simulateAiChoice(
   tx: Tx,
   actor: Actor,

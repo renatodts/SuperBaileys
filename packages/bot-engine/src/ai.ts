@@ -2,8 +2,8 @@ import type { AiStep } from './flow.js';
 import type { AiChoice } from './run.js';
 import { clip } from './text.js';
 
-// The "Chat com IA" contract with the model (16-ai-step door 4): the prompt, one tool per route
-// and the reading of the answer. Pure, so the worker and the flow "Testar" build the same request.
+// The "AI chat" contract with the model (16-ai-step door 4): the prompt, one tool per route
+// and the reading of the answer. Pure, so the worker and the flow "Test" build the same request.
 // Types mirror the AI client package structurally; this package never imports it (criterion 22).
 
 /** Messages of the conversation the model sees (criterion 10). */
@@ -136,7 +136,7 @@ export interface CrmMemory {
   addTag: boolean;
   /** The agent may suggest a new tag to the team (64-tag-suggestions). */
   suggestTag?: boolean;
-  /** Labels of the fields the agent may fill; null when unknown (the agent's "Testar"). */
+  /** Labels of the fields the agent may fill; null when unknown (the agent's "Test"). */
   fields: readonly string[] | null;
   /** What the fields accept, as `Plano: uma destas opções…` (61-crm-tools criterion 20). */
   formats: readonly string[];
@@ -240,7 +240,7 @@ export const DISCRETION_NOTICE = [
 export const SKILL_HINT =
   'Para usar uma skill, chame load_skill com o nome dela antes de responder.';
 
-/** The prompt parts of skills, actions and the data notice; the agent "Testar" uses them too. */
+/** The prompt parts of skills, actions and the data notice; the agent "Test" uses them too. */
 export function extrasParts(extras: PromptExtras): string[] {
   const parts: string[] = [];
   if (extras.skills && extras.skills.length > 0) {

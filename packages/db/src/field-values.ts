@@ -9,7 +9,7 @@ import type { customFields } from './schema.js';
 import { CONTROL_CHARS, fold } from './text.js';
 
 // What a custom field accepts and how it is stored (08-crm criterion 26, 61-crm-tools criterion
-// 17). The contact page, the import, flows, "Testar" and the AI all go through `parseFieldValue`.
+// 17). The contact page, the import, flows, "Test" and the AI all go through `parseFieldValue`.
 
 export const FIELD_TYPES = [
   'text',
@@ -45,7 +45,7 @@ const isRealDate = (s: string) => {
   return d.toISOString().slice(0, 10) === s;
 };
 
-/** `loja.com/a` -> `https://loja.com/a`; null when it is not a web address. */
+/** `store.com/a` -> `https://store.com/a`; null when it is not a web address. */
 function webAddress(v: string): string | null {
   const address = /^https?:\/\//i.test(v) ? v : `https://${v}`;
   if (/\s/.test(address) || address.length > FIELD_TEXT_MAX) return null;

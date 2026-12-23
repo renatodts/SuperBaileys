@@ -1,4 +1,4 @@
-/* Bot by flow (11-bot): the agents list, the agent page, its step cards and "Testar". */
+/* Bot by flow (11-bot): the agents list, the agent page, its step cards and "Test". */
 .company-pick {
   max-width: 320px;
   margin-block: 12px;
@@ -404,7 +404,7 @@ button.link {
   gap: 4px;
 }
 
-/* 33-bot-fixes-reports: "Bots > Relatórios" */
+/* 33-bot-fixes-reports: "Bots › Reports" */
 .report-filters {
   display: flex;
   flex-wrap: wrap;
@@ -605,7 +605,7 @@ button.link {
   }
 }
 
-/* 36-knowledge-base: Bots › Base de conhecimento */
+/* 36-knowledge-base: Bots › Knowledge base */
 .kb-warning {
   color: var(--amber);
   max-width: 760px;
@@ -633,7 +633,7 @@ button.link {
   opacity: 0.6;
   pointer-events: none;
 }
-/* "Simular atendente" (43-bot-typing criterion 15). */
+/* "Simulate an attendant" (43-bot-typing criterion 15). */
 .bot-grid .simulate {
   display: grid;
   gap: 6px;

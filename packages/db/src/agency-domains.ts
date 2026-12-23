@@ -185,7 +185,7 @@ export function addressResult(found: readonly string[], target: readonly string[
   return 'elsewhere';
 }
 
-/** `painel.agencia.com.br` in `agencia.com.br` -> `painel`; the zone itself -> `@` (criterion 14). */
+/** `panel.agency.com.br` in `agency.com.br` -> `panel`; the zone itself -> `@` (criterion 14). */
 export function nameInZone(name: string, zone: string | null): string | null {
   if (!zone) return null;
   if (name === zone) return '@';

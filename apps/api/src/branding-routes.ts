@@ -25,7 +25,7 @@ import type { MediaDeps } from './media-routes.js';
 import { PANEL_BASES, panelManaging } from './panel-routes.js';
 import { type Auth, authenticate, requestHost } from './session.js';
 
-// White-label (06-white-label, AD-026): the public brand of a request, the "Marca" settings of the
+// White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of the
 // agency and of each company (80-company-brand, AD-100) and the logo files. Rules live in
 // `@superbaileys/db` branding.ts.
 

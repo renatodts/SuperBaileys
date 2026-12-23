@@ -322,13 +322,13 @@ export interface NameBook {
   contactOf(jid: string, altJid?: string | null): string | null;
 }
 
-/** Group files fetched at once, like in a one-to-one chat; the rest wait for "Baixar" (AD-043). */
+/** Group files fetched at once, like in a one-to-one chat; the rest wait for "Download" (AD-043). */
 export const GROUP_AUTO_FETCH_KINDS: readonly string[] = ['image', 'sticker'];
 export const groupAutoFetch = (kind: string) => GROUP_AUTO_FETCH_KINDS.includes(kind);
 
 /**
  * Builds the names of a group's people: CRM contact (by `jid` or `lid`), else the participant's
- * push name, else the phone, else "Participante" (criterion 6).
+ * push name, else the phone, else a generic word (criterion 6).
  */
 export async function nameBook(
   tx: Tx,
@@ -581,7 +581,7 @@ async function contactChatJid(tx: Tx, contactId: string | null): Promise<string 
 }
 
 /**
- * "Baixar" / "Tentar de novo" of a file WhatsApp may still have, in any chat (24-wa-groups 29, 38;
+ * "Download" / "Try again" of a file WhatsApp may still have, in any chat (24-wa-groups 29, 38;
  * 59-inbox-media-v2 criteria 2, 3): it becomes `pending` and its fetch is returned for the caller to
  * queue after the commit. 404 when the caller cannot see it, 409 `not_on_demand` when
  * `canFetchMedia` says no, 409 `not_connected` when the number has no session to download it.

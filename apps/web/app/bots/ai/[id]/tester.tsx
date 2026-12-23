@@ -35,7 +35,7 @@ export interface AgentDraft {
 const lengthText = (tr: Translate) => tr('ai.theTokenLimitRanOutBefore');
 const noAnswerText = (tr: Translate) => tr('ai.theModelDidntAnswerWithText');
 
-/** "Testar" (13-ai-agents criteria 22-27): the draft as it is on screen; the transcript stays in the page. */
+/** "Test" (13-ai-agents criteria 22-27): the draft as it is on screen; the transcript stays in the page. */
 export function AiTester({
   companyId,
   agentId,

@@ -70,7 +70,7 @@ export interface DealItem {
 
 export interface DealFilters {
   status?: DealStatus;
-  /** Only deals owned by this user (criterion 22a, "Meus negócios"). */
+  /** Only deals owned by this user (criterion 22a, "My deals"). */
   ownerId?: string;
   q?: string;
   /** Only deals of this contact (10-chat-voice-deals criterion 13a): by id, never by text. */

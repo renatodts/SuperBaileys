@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
 // 36-knowledge-base through the api: text, PDF and page documents, access, limits, the PDF
-// child process, and "Testar" calling `search_knowledge` for real, against real Postgres and Redis,
+// child process, and "Test" calling `search_knowledge` for real, against real Postgres and Redis,
 // a fake provider and a local page server.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -395,7 +395,7 @@ describe('pages (criteria 19, 20)', () => {
   });
 });
 
-describe('Testar runs search_knowledge for real (criteria 8, 11, 23)', () => {
+describe('"Test" runs search_knowledge for real (criteria 8, 11, 23)', () => {
   it('offers the tool, returns passages and calls the provider only for the chat', async () => {
     const bruno = await as('bruno');
     let n = 0;

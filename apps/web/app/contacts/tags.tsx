@@ -105,14 +105,14 @@ export function TagEditor({
   );
 }
 
-/** The "Etiquetas" tab (criteria 14-17): company admins and masters only. */
+/** The "Tags" tab (criteria 14-17): company admins and masters only. */
 export function TagsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
   const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  // "Nova etiqueta" in a dialog (48-screen-layout criterion 19)
+  // "New tag" in a dialog (48-screen-layout criterion 19)
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
 

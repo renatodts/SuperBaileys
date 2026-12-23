@@ -561,8 +561,8 @@ describe('S5: the new types where they are stored (17, 18)', () => {
   it('a list is saved in the order of the options and audited as text', async () => {
     await plans(['Ouro', 'Prata', 'Bronze']);
     const c = await contact();
-    const save = (planos: unknown) =>
-      inX((tx) => updateContact(tx, c, ana, { fields: { planos } }));
+    const save = (picked: unknown) =>
+      inX((tx) => updateContact(tx, c, ana, { fields: { planos: picked } }));
     await save(['Bronze', 'Ouro']);
     expect((await row(c))?.customFields).toEqual({ planos: ['Ouro', 'Bronze'] });
     expect(await save('Ouro\nBronze')).toBeNull();

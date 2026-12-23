@@ -23,7 +23,7 @@ import { TagsAdmin, useTags } from './tags';
 
 type Tab = 'contacts' | 'tags' | 'suggested' | 'fields' | 'duplicates';
 
-/** "Contatos" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
+/** "Contacts" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
   const tr = useT();
   const managed = me.companies.filter((c) => c.role === 'admin');

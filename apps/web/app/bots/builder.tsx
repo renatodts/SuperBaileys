@@ -47,7 +47,7 @@ import { useT } from '../i18n';
 import { ConfirmButton } from '../ui';
 import { Icon } from '../visual';
 
-// The bot builder's panel, preview and "Ver no canvas" (50-bot-builder criteria 1, 5, 10-17, 21).
+// The bot builder's panel, preview and "See on the canvas" (50-bot-builder criteria 1, 5, 10-17, 21).
 // Used by the flows list, a flow's page and an AI agent's page.
 
 const FlowCanvas = dynamic(() => import('./[id]/canvas').then((m) => m.FlowCanvas), {
@@ -75,7 +75,7 @@ function useSheet(): boolean {
   return sheet;
 }
 
-/** "✦ Usar o builder" (criterion 1): shown only to people who can manage the company's bots. */
+/** "✦ Use the builder" (criterion 1): shown only to people who can manage the company's bots. */
 export function BuilderButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const tr = useT();
   return (
@@ -553,7 +553,7 @@ function NewConversation({
   );
 }
 
-/** "Prévia das mudanças" (criterion 11): what the api computed, never the model's words alone. */
+/** "Preview of the changes" (criterion 11): what the api computed, never the model's words alone. */
 function PreviewCard({
   preview,
   canApply,

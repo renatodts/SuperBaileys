@@ -1,5 +1,5 @@
 // The owner, the expected close date and the deal fields as arguments of a tool (87-bot-deal-fields
-// door 3): one shape for the fill of the "Negócio" step and the AI's two deal tools.
+// door 3): one shape for the fill of the "Deal" step and the AI's two deal tools.
 
 /** A deal field's argument is this and its key. */
 export const FIELD_ARG = 'field_';
@@ -12,7 +12,7 @@ const ARG_MAX = 2000;
 export interface DealDataSpec {
   /** Names of the people who may own the deal; absent = the owner is not asked for. */
   owner?: { names: readonly string[]; about?: string | undefined };
-  /** `today` as the model reads it, like "terça-feira, 2026-12-22". */
+  /** `today` as the model reads it, like `terça-feira, 2026-12-22`. */
   closeOn?: { today: string; about?: string | undefined };
   fields: readonly { key: string; label: string; hint: string; about?: string | undefined }[];
 }

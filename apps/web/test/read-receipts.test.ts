@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { markReadApplies, markReadLabel, shouldCallRead } from '../lib/read-receipts';
 import { pt } from './tr';
 
-describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
+describe('"Mark as read" in the panel (07-read-receipts)', () => {
   const me = 'u1';
   it('applies only to the owner of an open conversation; elsewhere the switch carries the hint (criteria 14, 15)', () => {
     expect(markReadApplies({ status: 'open', owner: { type: 'user', id: me } }, me)).toBe(true);

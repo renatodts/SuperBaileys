@@ -76,7 +76,7 @@ export function transcriptView(
 }
 
 /**
- * Whether "Transcrever" / "Tentar de novo" applies (criterion 23), with transcription on: a
+ * Whether "Transcribe" / "Try again" applies (criterion 23), with transcription on: a
  * stored, live audio with no transcript, a failed one or a stale pending one.
  */
 export function canTranscribe(
@@ -251,7 +251,7 @@ export async function putTranscriptionSetting(
   if (model.length > 200) throw new InboxError(400, 'invalid_model');
   if (!input.connectionId) {
     if (input.enabled) throw new InboxError(400, 'connection_required');
-    // "Nenhuma" (46-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
+    // "None" (46-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
     // holds the connection; a delete of that connection may have cleared it already
     const existing = await settingRow(tx, companyId, true);
     if (existing) {
@@ -339,7 +339,7 @@ export interface TranscribeJobRef {
 }
 
 export interface QueueOptions {
-  /** "Transcrever" or "Tentar de novo": refusals are errors, and a failed or stale one restarts. */
+  /** "Transcribe" or "Try again": refusals are errors, and a failed or stale one restarts. */
   manual?: boolean;
   now?: Date;
 }

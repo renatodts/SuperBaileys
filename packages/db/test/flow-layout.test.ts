@@ -9,7 +9,7 @@ import { agencies, auditLog, botAgents, companies, users } from '../src/schema.j
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 49-flow-canvas: canvas positions per bot (door 1, criterion 13) and the "Testar" path (door 3,
+// 49-flow-canvas: canvas positions per bot (door 1, criterion 13) and the "Test" path (door 3,
 // criterion 11), against a real Postgres with RLS.
 
 let tdb: TestDatabase;

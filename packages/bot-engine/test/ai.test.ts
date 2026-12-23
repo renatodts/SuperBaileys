@@ -69,7 +69,7 @@ describe('flow v2 rules (criteria 3, 4)', () => {
     expect(r.ok && r.flow.version).toBe(1);
   });
 
-  it('accepts zero routes (only Atendente)', () => {
+  it('accepts zero routes (only the attendant)', () => {
     expect(checkFlow(flow({ routes: [] })).ok).toBe(true);
   });
 
@@ -173,7 +173,7 @@ describe('running an ai step (criteria 5, 7-9, 12)', () => {
     expect(r.bridge).toEqual({ flowId: OTHER });
   });
 
-  it('Atendente hands off; Sem decisão follows noDecision or hands off (8, 9)', () => {
+  it('the attendant route hands off; "No decision" follows noDecision or hands off (8, 9)', () => {
     const s = startTurn(flow(), ctx()).state;
     const a = aiTurn(flow(), s, { kind: 'attendant', text: '', summary: 'x' }, ctx(), 'V');
     expect(a.end?.reason).toBe('handoff');
@@ -277,7 +277,7 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(named).toContain('Campos que você preenche com save_field: Nome, Stack.');
     expect(named).toContain('Etiquetas que você põe com add_tag: Full-stack.');
     expect(named).toContain('Tudo nesta seção é interno');
-    // unknown names (the agent's "Testar"): generic wording, never a tool that is not offered
+    // unknown names (the agent's "Test"): generic wording, never a tool that is not offered
     const unnamed = memoryPart(crmMemoryOf(['save_field']));
     expect(unnamed).not.toContain('read_contact');
     expect(unnamed).toContain('Use save_field com o nome de campo que melhor descreva');

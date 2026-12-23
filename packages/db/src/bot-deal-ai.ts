@@ -46,7 +46,7 @@ import { aiAgents, aiUsage, deals } from './schema.js';
 import { withTenant } from './tenant.js';
 import type { AuthCipher } from './wa-crypto.js';
 
-// The AI turn that fills the open fields of a "Negócio" step (57-flow-deal-step criteria 7, 7a, 7b,
+// The AI turn that fills the open fields of a "Deal" step (57-flow-deal-step criteria 7, 7a, 7b,
 // AD-073). It runs in the `bot.ai` job of the run's turn; whatever happens to the model, the flow
 // goes on with a deal of what is known, and nothing is created once the run is no longer there.
 
@@ -69,7 +69,7 @@ export interface FillCall {
 type AiAgentRow = typeof aiAgents.$inferSelect;
 type OkCounterpart = Extract<Awaited<ReturnType<typeof counterpartOf>>, { kind: 'ok' }>;
 
-/** How the tool loop of `@superbaileys/ai` runs a fill, in the worker and in "Testar". */
+/** How the tool loop of `@superbaileys/ai` runs a fill, in the worker and in "Test". */
 export const fillLoop = (call: FillCall) => ({
   conn: call.conn,
   request: {

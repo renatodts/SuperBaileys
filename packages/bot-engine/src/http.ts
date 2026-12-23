@@ -2,7 +2,7 @@ import { storedText } from './field-text.js';
 import type { ProblemCode, Step } from './flow.js';
 import { VAR_NAME } from './flow.js';
 
-// The "Requisição HTTP" step (51-http-integrations door 2): its rules, the request built from its
+// The "HTTP request" step (51-http-integrations door 2): its rules, the request built from its
 // template and the run's variables, and what the answer leaves in variables. Pure: the call itself
 // is `sendHttp` of packages/ai, the credential is added by the caller.
 
@@ -116,7 +116,7 @@ export const isJsonPath = (path: string) =>
     !path.split('.').some((p) => p === '') &&
     path.search(CONTROL) === -1);
 
-/** "Salvar da resposta" and a webhook's variables: valid paths, distinct variable names. */
+/** "Save from the response" and a webhook's variables: valid paths, distinct variable names. */
 export function savesOk(saves: { path: string; name: string }[]): boolean {
   return (
     saves.length <= HTTP_SAVES_MAX &&

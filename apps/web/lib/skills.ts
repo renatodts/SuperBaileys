@@ -44,7 +44,7 @@ const errorTexts = (tr: Translate): Record<string, string> => ({
 export const skillErrorText = (tr: Translate, code?: string) =>
   (code && errorTexts(tr)[code]) || tr('skills.theSkillCouldntBeSaved');
 
-/** "Ela sai de N agentes." (criteria 22, 25). */
+/** "It leaves N agents." (criteria 22, 25). */
 export function deleteQuestion(tr: Translate, name: string, agents: number) {
   return tr('skills.deleteTheSkillNameItIs', { name, agents });
 }

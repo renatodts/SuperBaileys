@@ -10,7 +10,7 @@ import { Icon } from '../../visual';
 import { errorOf } from '../tags';
 
 /**
- * "Iniciar conversa" (61-crm-tools S1): opens the chat of this contact on one of the company's
+ * "Start conversation" (61-crm-tools S1): opens the chat of this contact on one of the company's
  * numbers. Nothing is sent; the attendant writes the first message in the inbox.
  */
 export function StartConversation({ contact }: { contact: ContactDetail }) {

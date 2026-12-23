@@ -20,7 +20,7 @@ import { buildApp } from '../src/app.js';
 import { inOneMinute } from './one-minute.js';
 
 // 51-http-integrations through the api: the vault's access and answers (criteria 1-4) and
-// "Testar" of an HTTP step (criterion 20). The call is pointed at a local server; the guard
+// "Test" of an HTTP step (criterion 20). The call is pointed at a local server; the guard
 // itself is covered in packages/ai.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -239,7 +239,7 @@ describe('the vault', () => {
   });
 });
 
-describe('"Testar" of a call (20)', () => {
+describe('"Test" of a call (20)', () => {
   let cid = '';
   const flow = (over: Record<string, unknown> = {}) =>
     ({
@@ -296,7 +296,7 @@ describe('"Testar" of a call (20)', () => {
     expect(seen).toMatchObject([{ method: 'DELETE' }]);
   });
 
-  it('shows a failure in words and takes "Deu erro"', async () => {
+  it('shows a failure in words and takes "Failed"', async () => {
     const f = flow({ url: 'https://api.loja.com/falha' });
     const r = (await test(f, (await start(f)).state)).json();
     expect(r.ended).toMatchObject({ reason: 'http_error' });

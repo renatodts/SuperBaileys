@@ -118,8 +118,8 @@ describe('the request (criterion 11)', () => {
     expect(r?.url).toBe('https://api.loja.com/pedidos/a%2Fb%3Fc%23d?q=x%26admin%3D1%20%C3%A9');
   });
 
-  it.each(['', '.', '..'])('makes no request when a path part becomes "%s"', (numero) => {
-    expect(buildRequest(step(), values({ numero, busca: 'x' }))).toBeNull();
+  it.each(['', '.', '..'])('makes no request when a path part becomes "%s"', (part) => {
+    expect(buildRequest(step(), values({ numero: part, busca: 'x' }))).toBeNull();
   });
   it('a part with fixed text around the variable may be empty; so may the query', () => {
     const r = buildRequest(step({ url: 'https://a.com/p-{{x}}/?q={{y}}' }), values({}));

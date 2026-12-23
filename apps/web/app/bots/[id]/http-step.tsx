@@ -15,7 +15,7 @@ import { useT } from '../../i18n';
 import { Hint } from '../../ui';
 import { Icon } from '../../visual';
 
-/** "Requisição HTTP" (51-http-integrations criterion 7), without its two "vai para" fields. */
+/** "HTTP request" (51-http-integrations criterion 7), without its two "goes to" fields. */
 export function HttpStepFields({
   step,
   credentials,

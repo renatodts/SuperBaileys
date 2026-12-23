@@ -13,8 +13,8 @@ import { Icon } from './visual';
 
 /**
  * Writes and sends a poll (62-special-messages criterion 12). One field per answer, not chips:
- * answers are long, their order counts and "Avó" and "Avô" are different. A refusal keeps what was
- * typed; while it sends, the dialog stays.
+ * answers are long, their order counts, and two of them may differ by one accent only. A refusal
+ * keeps what was typed; while it sends, the dialog stays.
  */
 export function PollDialog({
   conversationId,

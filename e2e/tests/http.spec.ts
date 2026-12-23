@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 51-http-integrations in the browser (criterion 35), at 1280x800 and 390x844: a credential saved
-// and never shown again, a "Requisição HTTP" block that uses it, and "Testar" asking before a
+// and never shown again, an "HTTP request" block that uses it, and "Test" asking before a
 // call that may change data. The guard refuses every local address, so the one real call of this
 // test is the refused one; answers from a server are covered in the api and worker tests.
 
@@ -115,7 +115,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
 
-  // "Testar" (criterion 20): asks before a POST, makes the GET at once
+  // "Test" (criterion 20): asks before a POST, makes the GET at once
   await page.getByRole('button', { name: 'Testar', exact: true }).click();
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByRole('button', { name: 'Começar teste' }).click();

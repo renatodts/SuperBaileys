@@ -98,7 +98,7 @@ function ReportView({ report, done }: { report: ImportReport; done: boolean }) {
   );
 }
 
-/** "Importar CSV" (criteria 32-42): a dry run first, then the same file for real. */
+/** "Import CSV" (criteria 32-42): a dry run first, then the same file for real. */
 export function ImportButton({
   companies,
   userId,
@@ -253,7 +253,7 @@ export function ImportButton({
   );
 }
 
-/** "Novo contato" (criteria 43, 43a): any member; a known phone offers the existing contact. */
+/** "New contact" (criteria 43, 43a): any member; a known phone offers the existing contact. */
 export function NewContactButton({
   companies,
   userId,

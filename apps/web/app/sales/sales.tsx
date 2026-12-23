@@ -54,7 +54,7 @@ export function Sales({
   const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
   const funnel = useFunnelChoice(me.user.id, companyId, wantedPipeline);
   const [tab, setTab] = useState<Tab>(wantedTab);
-  // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Limpar"
+  // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Clear"
   const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
     wantedContact && UUID.test(wantedContact) ? { id: wantedContact, label: null } : null,
   );

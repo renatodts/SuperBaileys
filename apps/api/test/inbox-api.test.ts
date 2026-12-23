@@ -395,7 +395,7 @@ describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
     ).toEqual(['take', 'transfer', 'release', 'resolve']);
   });
 
-  it('resolve answers the bot question; the switch and "Ao resolver" (12-bot-resolve)', async () => {
+  it('resolve answers the bot question; the switch and "When resolving" (12-bot-resolve)', async () => {
     const conv = await newConversation();
     const other = await newConversation(id.ny, id.y);
     const ana = api(await login('ana'));

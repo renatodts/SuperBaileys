@@ -224,7 +224,7 @@ describe('the call of a run', () => {
     expect(await events(false)).toEqual([]);
   });
 
-  it('an error takes "Deu erro", or hands off with the reason (10)', async () => {
+  it('an error takes "Failed", or hands off with the reason (10)', async () => {
     await setFlow({ error: 'falha' });
     const a = await waiting();
     await prepare(a);
