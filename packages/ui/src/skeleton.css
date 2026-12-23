@@ -1,0 +1,66 @@
+/* The shape of what is loading (102-loading-skeletons). Tokens come from apps/web/app/base.css. */
+.ui-skeleton {
+  display: contents;
+}
+.ui-skeleton-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ui-bone {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.72em;
+  border-radius: 6px;
+  vertical-align: baseline;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  /* a fast answer never flashes: the room is there from the start, the bars come a moment later */
+  animation:
+    ui-bone-in 0.2s 0.12s ease-out backwards,
+    ui-bone-pulse 1.5s 0.32s ease-in-out infinite;
+}
+.ui-bone-button,
+.ui-bone-field,
+.ui-bone-block {
+  display: block;
+  flex: none;
+}
+.ui-bone-button {
+  height: 36px;
+  border-radius: 99px;
+}
+.ui-bone-field {
+  height: 41px;
+  border-radius: 12px;
+}
+.ui-bone-block {
+  border-radius: 14px;
+}
+.ui-bone-circle {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+}
+@keyframes ui-bone-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-bone-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 820px) {
+  .ui-bone-button {
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-bone {
+    animation: none;
+  }
+}
