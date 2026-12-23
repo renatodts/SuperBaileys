@@ -276,7 +276,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();
     // the whole row opens it, not only its button
-    await mine.getByText(`Bruna Compra ${project}`).click();
+    await mine.click({ position: { x: 40, y: 20 } });
     await expect(
       page.locator('.side-panel').getByRole('article', { name: `Pedido ${paid.number}` }),
     ).toBeVisible();
