@@ -1,7 +1,8 @@
 import { dateTimeText } from './dates';
 import { errorText } from './format';
 import type { MessageKey, Translate } from './i18n';
-import { type DealStatus, moneyInput, moneyLabel, parseMoney } from './sales';
+import { moneyInput, moneyLabel, parseMoney } from './money';
+import type { DealStatus } from './sales';
 import {
   type DealProduct,
   type DealProducts,

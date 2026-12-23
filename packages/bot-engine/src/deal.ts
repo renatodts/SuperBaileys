@@ -1,5 +1,6 @@
 import type { AiPromptMessage, AiToolCall, AiToolSpec, ContextMessage } from './ai.js';
 import { AI_CONTEXT_MAX, contextText } from './ai.js';
+import { type Currency, currencyName, withoutCurrency } from './currency.js';
 import { argText, type DealDataSpec, dealDataProps, FIELD_ARG } from './deal-data.js';
 import type { ProblemCode, Step } from './flow.js';
 import { fold, type RunContext, type RunState, render } from './run.js';
@@ -107,15 +108,12 @@ export function dealStepProblems(step: DealStep): ProblemCode[] {
 }
 
 /**
- * Reais as cents (criterion 8): "349,90", "349.9", "R$ 1.234,56", "1,234.56", "1.234" (a lone
+ * An amount in the platform's currency as cents (criterion 8): "349,90", "349.9", "R$ 1.234,56", "1,234.56", "1.234" (a lone
  * separator before exactly three digits splits thousands); null when it is not a valid amount,
  * as two numbers with a space between them or "0.125".
  */
-export function parseMoney(raw: string): number | null {
-  const v = raw
-    .trim()
-    .replace(/^R\$\s*/i, '')
-    .replace(/\s*reais$/i, '');
+export function parseMoney(raw: string, currency: Currency): number | null {
+  const v = withoutCurrency(raw, currency);
   const m = /^(\d{1,3}(?:([.,])\d{3})+|\d{1,12})(?:([.,])(\d{1,2}))?$/.exec(v);
   if (!m) return null;
   const [, int = '', group, decimal, dec = ''] = m;
@@ -155,7 +153,7 @@ export function dealEffect(
   if (step.value) {
     const raw = read(step.value, filled.value);
     if (raw) {
-      valueCents = parseMoney(raw);
+      valueCents = parseMoney(raw, ctx.currency);
       if (valueCents === null) out.push('value');
     }
   }
@@ -249,6 +247,7 @@ export function dealStepOf(
 export function dealTool(
   step: DealStep,
   stageNames: readonly string[],
+  currency: Currency,
   data?: DealDataSpec,
 ): AiToolSpec {
   const properties: Record<string, unknown> = {};
@@ -265,7 +264,11 @@ export function dealTool(
   if (step.value?.from === 'ai') {
     Object.assign(
       properties,
-      add('value', step.value, 'Valor total em reais, só o número, como 349,90.'),
+      add(
+        'value',
+        step.value,
+        `Valor total em ${currencyName(currency)}, só o número, como 349,90.`,
+      ),
     );
   }
   if (step.stage?.from === 'ai') {

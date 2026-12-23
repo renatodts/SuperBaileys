@@ -25,6 +25,7 @@ import type { AiActor } from './ai.js';
 import { readHidden } from './ai-mcp.js';
 import { dealDataSpec, picksOf, realPicks } from './bot-deal-data.js';
 import type { Tx } from './client.js';
+import { getCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { knowledgeTitles } from './knowledge.js';
 import { companyFunnels } from './pipelines.js';
@@ -426,16 +427,18 @@ export async function toolSetup(
   const dealData = deals
     ? await dealDataSpec(tx, companyId, picksOf(options.dealFields ?? []))
     : undefined;
+  const currency = await getCurrency(tx);
   const specs: AiToolSpec[] = offered.map((t) =>
     t === SKILL_TOOL
       ? skillToolSpec(skills.map((sk) => sk.name))
       : t === KNOWLEDGE_TOOL
         ? knowledgeToolSpec(titles)
         : DEAL_TOOLS.includes(t as ToolId)
-          ? dealToolSpec(t as ToolId, funnels, dealData)
+          ? dealToolSpec(t as ToolId, funnels, currency, dealData)
           : toolSpec(t as ToolId),
   );
-  return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
+  const timeZone = co?.timezone ?? 'America/Sao_Paulo';
+  return { settings, offered, skills, specs, currency, timeZone };
 }
 
 // ------------------------------------------------------------------ Platform › AI (criteria 28-36, 42)

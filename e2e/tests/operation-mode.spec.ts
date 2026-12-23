@@ -43,10 +43,16 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
   await page.getByLabel('Seu nome', { exact: true }).fill('Ana');
   await page.getByLabel('E-mail').fill('ana@x.com');
   await page.getByLabel('Senha').fill('uma senha bem longa');
+  await page.getByLabel('Moeda').selectOption({ label: 'Dólar americano (US$)' });
   await shot(page, 'setup');
   await page.getByRole('button', { name: 'Criar super-admin' }).click();
   await expect(page.locator('p.error[role="alert"]')).toBeVisible();
-  expect(sent).toMatchObject({ mode: 'individual', companyName: 'Ana', code: 'abc' });
+  expect(sent).toMatchObject({
+    mode: 'individual',
+    companyName: 'Ana',
+    code: 'abc',
+    currency: 'USD',
+  });
 });
 
 // its own time, also when the test ran out of it: every later spec needs the other agencies

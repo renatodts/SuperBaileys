@@ -186,6 +186,26 @@ textarea {
   width: 100%;
   min-height: 41px;
 }
+.money {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.money-mark {
+  position: absolute;
+  inset: 0 auto 0 14px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.money-mark::before {
+  content: attr(data-mark);
+}
+.money > input {
+  padding-left: calc(22px + var(--mark));
+  font-variant-numeric: tabular-nums;
+}
 input[type="checkbox"] {
   accent-color: var(--accent);
   width: 16px;

@@ -2,6 +2,7 @@
 // key ("inbox.send"); the areas are the files in `en/` and `pt/`. Screens get `tr` from `useT()`
 // (`app/i18n.tsx`), pages from `getT()` (`lib/server.ts`), and pure functions take it as their
 // first parameter.
+import type { Currency } from './currency';
 import { en } from './en';
 import type { Locale } from './locale';
 import { formatMessage, type Values } from './message';
@@ -17,6 +18,8 @@ export interface Translate {
   locale: Locale;
   /** The tag `Intl` takes for dates and numbers. */
   intl: 'en-US' | 'pt-BR';
+  /** What every amount of the platform is in (AD-118). */
+  currency: Currency;
 }
 
 const CATALOGS: Record<Locale, Record<string, Record<string, string>>> = { en, 'pt-BR': pt };
@@ -27,13 +30,21 @@ export function messageOf(locale: Locale, key: MessageKey): string {
   return CATALOGS[locale][key.slice(0, dot)]?.[key.slice(dot + 1)] ?? key;
 }
 
-const make = (locale: Locale): Translate =>
+const make = (locale: Locale, currency: Currency): Translate =>
   Object.assign(
     (key: MessageKey, values?: Values) => formatMessage(messageOf(locale, key), values),
-    { locale, intl: locale === 'en' ? ('en-US' as const) : locale },
+    { locale, intl: locale === 'en' ? ('en-US' as const) : locale, currency },
   );
 
-const TRANSLATORS: Record<Locale, Translate> = { en: make('en'), 'pt-BR': make('pt-BR') };
+const TRANSLATORS = new Map<string, Translate>();
 
-/** The same function for the same language, so it is safe in the dependencies of a hook. */
-export const translator = (locale: Locale): Translate => TRANSLATORS[locale];
+/** The same function for the same language and currency, so it is safe in the dependencies of a hook. */
+export function translator(locale: Locale, currency: Currency = 'BRL'): Translate {
+  const id = `${locale} ${currency}`;
+  let tr = TRANSLATORS.get(id);
+  if (!tr) {
+    tr = make(locale, currency);
+    TRANSLATORS.set(id, tr);
+  }
+  return tr;
+}

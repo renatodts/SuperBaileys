@@ -5,6 +5,7 @@ import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
+import { assertStoreCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { normalizePhone } from './phone.js';
 import { companies, customFields, dealSales, stores, waNumbers } from './schema.js';
@@ -446,6 +447,7 @@ export async function turnStoreOn(
   name: string,
   limits?: StoreLimits,
 ): Promise<StoreView> {
+  await assertStoreCurrency(tx);
   const row = await lockStore(tx, a, read.id);
   if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
   return setActive(tx, a, row, true, checkSet({ ok: true, name, limits }));

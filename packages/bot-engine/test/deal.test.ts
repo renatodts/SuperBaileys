@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CURRENCIES, type Currency, moneyText } from '../src/currency.js';
 import {
   cleanTitle,
   DEAL_TOOL,
@@ -26,6 +27,7 @@ const step = (over: Partial<DealStep> = {}): DealStep => ({
 const ctx = (over: Partial<RunContext> = {}): RunContext => ({
   name: 'Bia',
   fields: { cidade: 'Lins' },
+  currency: 'BRL',
   tagIds: new Set(),
   parseField: () => 'missing',
   ...over,
@@ -70,7 +72,7 @@ describe('values and titles (8, 8a)', () => {
     ['0', 0],
     ['999999999,99', 99_999_999_999],
   ])('reads %s', (raw, cents) => {
-    expect(parseMoney(raw)).toBe(cents);
+    expect(parseMoney(raw, 'BRL')).toBe(cents);
   });
   it.each([
     '',
@@ -89,7 +91,28 @@ describe('values and titles (8, 8a)', () => {
     '0.125',
     '0,500',
   ])('refuses %j', (raw) => {
-    expect(parseMoney(raw)).toBeNull();
+    expect(parseMoney(raw, 'BRL')).toBeNull();
+  });
+
+  // 96-platform-currency criterion 10
+  it.each<[string, Currency, number | null]>([
+    ['US$ 50', 'USD', 5000],
+    ['$1,234.50', 'USD', 123450],
+    ['50 dólares', 'USD', 5000],
+    ['50', 'USD', 5000],
+    ['R$ 50', 'USD', null],
+    ['50 reais', 'USD', null],
+    ['US$ 50', 'BRL', null],
+    ['$50', 'BRL', null],
+    ['US$ 50', 'UYU', null],
+    ['50 €', 'EUR', 5000],
+    ['S/ 50', 'PEN', 5000],
+  ])('reads %s in %s as %s', (raw, currency, cents) => {
+    expect(parseMoney(raw, currency)).toBe(cents);
+  });
+  it.each(CURRENCIES)('reads back what it writes in %s', (currency) => {
+    expect(moneyText(1234.5, currency)).toContain('1.234,50');
+    expect(parseMoney(moneyText(1234.5, currency), currency)).toBe(123450);
   });
 
   it('cleans a title to one line and never splits an emoji', () => {
@@ -272,6 +295,7 @@ describe('the request of a fill (7)', () => {
     const tool = dealTool(
       step({ value: { from: 'ai', about: 'o total' }, stage: { from: 'ai' }, agentId: AGENT }),
       ['Novo', 'Proposta'],
+      'BRL',
     );
     const props = tool.parameters.properties as Record<string, { enum?: string[] }>;
     expect(Object.keys(props)).toEqual(['value', 'stage']);

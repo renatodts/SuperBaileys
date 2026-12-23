@@ -127,6 +127,8 @@ All of them come from `@superbaileys/ui`.
 17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
     a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
     of the menu gets one step, a new button does not.
+18. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-118): the currency's symbol inside it, no hint about
+    the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
 
 ## Focus
 

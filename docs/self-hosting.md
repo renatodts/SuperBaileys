@@ -87,9 +87,12 @@ How you will use it is the **operation mode**, and the panel shows only what it 
 | Business   | one business with one or more companies    | the list of companies                       |
 | Agencies   | an agency with clients, or several of them | companies and agencies, as before the modes |
 
-The super-admin changes it in **Settings → Platform → Operation mode** at any time; nothing is deleted. A smaller
+The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. A smaller
 mode needs a single active agency and, for Individual, a single active company: archive or block the others first.
 Installations older than the modes start as Agencies, and so do those that skip the setup page.
+
+The setup page also asks for the **currency** of the platform, changed later in the same place. Installations older than this choice
+work in reais.
 
 In the Agencies mode, to give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
 its first master or select yourself as master to skip the invitation.

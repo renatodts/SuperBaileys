@@ -16,8 +16,8 @@ import {
   saleWho,
 } from '../../lib/closed-sales';
 import { dateText } from '../../lib/dates';
+import { moneyLabel, storeMoneyLabel } from '../../lib/money';
 import type { StoreOrder } from '../../lib/orders';
-import { moneyLabel } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
 import { EmptyState } from '../ui';
@@ -195,7 +195,11 @@ function SaleRow({
       <span className="closed-from">{saleFrom(tr, s)}</span>
       <span className={`closed-state order-${state.tone}`}>{state.text}</span>
       <span className="closed-worth">
-        {s.valueCents !== null && <strong>{moneyLabel(tr, s.valueCents)}</strong>}
+        {s.valueCents !== null && (
+          <strong>
+            {s.kind === 'order' ? storeMoneyLabel(tr, s.valueCents) : moneyLabel(tr, s.valueCents)}
+          </strong>
+        )}
         <span>{dateText(tr, s.at)}</span>
       </span>
       {/* the button covers the row: the whole of it opens the sale */}

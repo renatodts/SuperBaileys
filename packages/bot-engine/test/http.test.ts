@@ -25,6 +25,7 @@ const values = (vars: Record<string, string>) =>
 const ctx = () => ({
   name: 'Bia',
   fields: {},
+  currency: 'BRL' as const,
   tagIds: new Set<string>(),
   parseField: () => 'missing' as const,
 });

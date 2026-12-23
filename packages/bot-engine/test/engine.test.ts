@@ -17,6 +17,7 @@ function ctx(over: Partial<RunContext> = {}): RunContext {
   return {
     name: 'Ana',
     fields: {},
+    currency: 'BRL',
     tagIds: new Set(),
     parseField: (key, raw) => {
       if (key === 'idade')

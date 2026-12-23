@@ -5,19 +5,19 @@ import { type ReactNode, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
 import { fieldsToSend, invalidFieldText } from '../../../lib/field-input';
+import { moneyInput, parseMoney } from '../../../lib/money';
 import {
   type DealDetail,
   dayLabel,
   dealChanges,
-  moneyInput,
   ownerLabel,
-  parseMoney,
   salesErrorText,
 } from '../../../lib/sales';
 import { FieldInput, inputValue } from '../../contacts/field-input';
 import { FieldText } from '../../contacts/fields';
 import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
+import { MoneyInput } from '../../money-input';
 import { ErrorLine, Hint, Modal } from '../../ui';
 import { StageOptions } from '../funnels';
 
@@ -128,7 +128,9 @@ function DataDialog({
     stageId: deal.stage.id,
   }));
   const [fields] = useState(() =>
-    Object.fromEntries(deal.definitions.map((d) => [d.key, inputValue(tr, deal.fields[d.key])])),
+    Object.fromEntries(
+      deal.definitions.map((d) => [d.key, inputValue(tr, deal.fields[d.key], d.type)]),
+    ),
   );
   const [form, setForm] = useState(opened);
   const [draft, setDraft] = useState<Record<string, string>>(fields);
@@ -226,14 +228,7 @@ function DataDialog({
           {!hasProducts && (
             <label>
               {tr('common.value')}
-              <input
-                aria-describedby="deal-value-help"
-                inputMode="decimal"
-                placeholder={tr('sales.n000')}
-                value={form.value}
-                onChange={(e) => type({ value: e.target.value })}
-              />
-              <Hint id="deal-value-help">{tr('sales.inReais')}</Hint>
+              <MoneyInput value={form.value} onChange={(value) => type({ value })} />
             </label>
           )}
           <label>

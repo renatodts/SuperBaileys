@@ -9,7 +9,7 @@ import { ModeCards } from '../mode-cards';
 import { ErrorLine, useRunner } from '../ui';
 import { useNotice } from './parts';
 
-/** Platform › Operation mode (91-operation-mode criterion 8). */
+/** Platform › General: the operation mode (91-operation-mode criterion 8). */
 export function OperationMode() {
   const tr = useT();
   const router = useRouter();
@@ -55,7 +55,6 @@ export function OperationMode() {
     <form className="ui-card" onSubmit={(e) => void save(e)} aria-label={tr('mode.operationMode')}>
       <ModeCards
         legend={tr('mode.operationMode')}
-        hideLegend
         value={mode}
         onChange={(m) => {
           setNotice(null);

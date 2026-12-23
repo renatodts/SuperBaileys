@@ -6,19 +6,22 @@
 import { UiTextProvider } from '@superbaileys/ui';
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo } from 'react';
 import { type MessageKey, messageOf, type Translate, translator } from '../lib/i18n';
+import { type Currency, currencyCookie } from '../lib/i18n/currency';
 import { type Locale, localeCookie } from '../lib/i18n/locale';
 import { formatMessage, type Values } from '../lib/i18n/message';
 
-const LocaleContext = createContext<Locale>('en');
+const TranslateContext = createContext<Translate>(translator('en'));
 
 export function I18nProvider({
   locale,
   saved,
+  currency,
   children,
 }: {
   locale: Locale;
   /** The signed-in person's choice; `undefined` when nobody is signed in, or it is unknown. */
   saved: Locale | null | undefined;
+  currency: Currency;
   children: ReactNode;
 }) {
   // the browser remembers the choice for the pages shown before signing in (criterion 4)
@@ -26,7 +29,11 @@ export function I18nProvider({
     // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing in some browsers
     if (saved !== undefined) document.cookie = localeCookie(saved);
   }, [saved]);
-  const tr = translator(locale);
+  useEffect(() => {
+    // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing in some browsers
+    if (saved !== undefined) document.cookie = currencyCookie(currency);
+  }, [saved, currency]);
+  const tr = translator(locale, currency);
   const ui = useMemo(
     () => ({
       close: tr('common.close'),
@@ -48,14 +55,14 @@ export function I18nProvider({
     [tr],
   );
   return (
-    <LocaleContext.Provider value={locale}>
+    <TranslateContext.Provider value={tr}>
       <UiTextProvider value={ui}>{children}</UiTextProvider>
-    </LocaleContext.Provider>
+    </TranslateContext.Provider>
   );
 }
 
 /** The texts of the page's language: `tr('inbox.send')`. */
-export const useT = (): Translate => translator(useContext(LocaleContext));
+export const useT = (): Translate => useContext(TranslateContext);
 
 /**
  * A text with parts the screen wraps in an element: `<b>...</b>` in the catalog is drawn by the `b`

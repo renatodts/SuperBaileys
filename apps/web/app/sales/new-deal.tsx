@@ -12,6 +12,7 @@ import {
 import { ApiError, api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
 import { DealDrafts, hasTyped, type MadeDeal } from '../../lib/deal-drafts';
+import { moneyLabel } from '../../lib/money';
 import {
   anyPicked,
   type DealForm,
@@ -32,7 +33,6 @@ import {
   dayLabel,
   dealStatusLabels,
   keepPlace,
-  moneyLabel,
   salesErrorText,
 } from '../../lib/sales';
 import {
@@ -47,6 +47,7 @@ import { useRealtime } from '../chrome';
 import { FieldInput } from '../contacts/field-input';
 import { DiscardDialog } from '../discard';
 import { rich, useT } from '../i18n';
+import { MoneyInput } from '../money-input';
 import { ErrorLine, Hint, Modal } from '../ui';
 import { NextStep, useSale } from './[id]/step';
 import { ContactPicker } from './contact-picker';
@@ -366,14 +367,7 @@ export function NewDealForm({
         {showValue && (
           <label>
             {tr('common.value')}
-            <input
-              aria-describedby="new-deal-value-help"
-              inputMode="decimal"
-              placeholder={tr('sales.n000')}
-              value={value}
-              onChange={(e) => type({ value: e.target.value })}
-            />
-            <Hint id="new-deal-value-help">{tr('sales.inReais')}</Hint>
+            <MoneyInput value={value} onChange={(value) => type({ value })} />
           </label>
         )}
 

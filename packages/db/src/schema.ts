@@ -1930,6 +1930,8 @@ export const instanceSettings = pgTable('instance_settings', {
   id: integer('id').primaryKey(),
   /** `individual`, `business` or `agencies` (AD-111). */
   mode: text('mode').notNull().default('agencies'),
+  /** One of `CURRENCIES` (AD-118); every stored amount is in it, in hundredths. */
+  currency: text('currency').notNull().default('BRL'),
   updatedAt: updatedAt(),
 });
 

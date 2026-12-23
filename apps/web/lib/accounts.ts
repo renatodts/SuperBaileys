@@ -2,8 +2,10 @@
 
 import { dateText, dateTimeText, dayMonthText, numberText, timeText } from './dates';
 import type { Translate } from './i18n';
+import { isCurrency } from './i18n/currency';
 import { joinNames } from './join-names';
 import { MODES, modeText } from './mode';
+import { currencyText } from './money';
 import { erasedSentence, privacySentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
@@ -139,6 +141,8 @@ export function accountErrorText(
     case 'limit_reached':
       return limitText(tr, body.limit as LimitKind, Number(body.max));
     // 91-operation-mode criteria 4 to 6
+    case 'currency_store':
+      return tr('currency.storeOn');
     case 'mode_too_small':
       return tr('mode.tooSmall');
     case 'mode_single_agency':
@@ -227,6 +231,8 @@ const modeWord = (tr: Translate, m: unknown) => {
   const known = MODES.find((x) => x === m);
   return known ? modeText(tr, known).name : String(m ?? '');
 };
+const currencyWord = (tr: Translate, c: unknown) =>
+  isCurrency(c) ? currencyText(tr, c) : String(c ?? '');
 const roleWord = (tr: Translate, r: unknown) => roleLabels(tr)[r as InviteRole] ?? String(r ?? '');
 
 const credentialParts = (tr: Translate): Record<string, string> => ({
@@ -271,6 +277,12 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         who,
         from: modeWord(tr, d.from),
         to: modeWord(tr, d.to),
+      });
+    case 'instance.currency_changed':
+      return tr('currency.whoChanged', {
+        who,
+        from: currencyWord(tr, d.from),
+        to: currencyWord(tr, d.to),
       });
     case 'agency.created':
       return tr('accounts.whoCreatedTheAgencyName', { who, name: s('name') });

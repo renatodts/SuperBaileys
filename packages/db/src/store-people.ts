@@ -253,6 +253,6 @@ export async function emailFields(tx: Tx, s: StoreRow, email: string | null) {
 
 /** The address as an e-mail field keeps it; null when it is not one. */
 export function emailValue(email: string | null) {
-  const parsed = parseFieldValue({ type: 'email', options: [] }, email);
+  const parsed = parseFieldValue({ type: 'email' }, email);
   return parsed.ok ? parsed.value : null;
 }

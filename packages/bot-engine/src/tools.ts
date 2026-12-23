@@ -1,4 +1,5 @@
 import type { AiToolSpec } from './ai.js';
+import { type Currency, currencyName } from './currency.js';
 import { argText, type DealDataSpec, dealDataProps, FIELD_ARG } from './deal-data.js';
 import { isMcpName, mcpArgs } from './mcp-tools.js';
 import { clip } from './text.js';
@@ -131,7 +132,8 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     parameters: obj(
       {
         title: str('Título do negócio, ex.: "2 velas aromáticas".'),
-        value: str('Valor em reais, ex.: "349,90". Opcional.'),
+        // `dealToolSpec` says which currency
+        value: str('Valor, só o número, ex.: "349,90". Opcional.'),
       },
       ['title'],
     ),
@@ -239,10 +241,11 @@ export const DEAL_TOOLS: readonly ToolId[] = ['create_deal', 'move_deal'];
 export function dealToolSpec(
   id: ToolId,
   funnels: readonly { name: string; isDefault: boolean }[],
+  currency: Currency,
   data?: DealDataSpec,
 ): AiToolSpec {
   const props = data ? dealDataProps(data) : {};
-  const base = funnelToolSpec(id, funnels);
+  const base = inCurrency(funnelToolSpec(id, funnels), currency);
   if (Object.keys(props).length === 0) return base;
   const params = base.parameters as { properties: Record<string, unknown>; required: string[] };
   const moves = id === 'move_deal';
@@ -260,6 +263,14 @@ export function dealToolSpec(
       required: moves ? [] : params.required,
     },
   };
+}
+
+/** The amount of a deal in the platform's currency (96-platform-currency criterion 10). */
+function inCurrency(spec: AiToolSpec, currency: Currency): AiToolSpec {
+  const params = spec.parameters as { properties: Record<string, unknown> };
+  if (!('value' in params.properties)) return spec;
+  const value = str(`Valor em ${currencyName(currency)}, ex.: "349,90". Opcional.`);
+  return { ...spec, parameters: { ...params, properties: { ...params.properties, value } } };
 }
 
 function funnelToolSpec(

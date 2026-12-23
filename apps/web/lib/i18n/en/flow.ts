@@ -222,7 +222,7 @@ export const flow = {
   theNumbersAndGroupsAreLeft:
     'The numbers and groups are left without a bot and the ongoing conversations go to "Waiting".',
   dealTitle: 'Title',
-  dealValue: 'Amount in reais',
+  dealValue: 'Amount',
   dealStageName: 'Stage name',
   dealOwner: 'Owner',
   dealNobody: 'Nobody',
