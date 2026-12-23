@@ -143,17 +143,19 @@ export function AgentTools({
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>
-            {catalog
-              .filter((t) => t.group === g.id)
-              .map((t) => (
-                <ToolRow
-                  key={t.id}
-                  tool={t}
-                  state={toolState(value, t)}
-                  isMaster={isMaster}
-                  onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
-                />
-              ))}
+            <div className="tool-list">
+              {catalog
+                .filter((t) => t.group === g.id)
+                .map((t) => (
+                  <ToolRow
+                    key={t.id}
+                    tool={t}
+                    state={toolState(value, t)}
+                    isMaster={isMaster}
+                    onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
+                  />
+                ))}
+            </div>
           </fieldset>
         ))}
         {usesFields && (
@@ -234,7 +236,9 @@ export function AgentTools({
             )}
           </p>
         )}
-        {skills.skills.map(skillSwitch)}
+        {skills.skills.length > 0 && (
+          <div className="tool-list">{skills.skills.map(skillSwitch)}</div>
+        )}
         {globalSkills.length > 0 && (
           <GlobalList
             title={tr('ai.globalSkills')}
@@ -245,13 +249,13 @@ export function AgentTools({
               tone: ticked.has(s.id) ? 'on' : 'off',
             }))}
           >
-            {globalSkills.map(skillSwitch)}
+            <div className="tool-list">{globalSkills.map(skillSwitch)}</div>
           </GlobalList>
         )}
         {hiddenSkills.length > 0 && (
           <fieldset className="tool-group">
             <legend>{tr('mcp.unavailable')}</legend>
-            {hiddenSkills.map(skillSwitch)}
+            <div className="tool-list">{hiddenSkills.map(skillSwitch)}</div>
           </fieldset>
         )}
       </Card>

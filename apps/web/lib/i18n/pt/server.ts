@@ -2,14 +2,13 @@ import type { server as en } from '../en/server';
 
 export const server: Record<keyof typeof en, string> = {
   readContact: 'Ler contato',
-  readContactAbout:
-    'Lê o nome, o telefone e os campos e etiquetas escolhidos abaixo do contato da conversa.',
+  readContactAbout: 'Lê o nome, o telefone, os campos e as etiquetas do contato.',
   saveField: 'Salvar campo',
-  saveFieldAbout: 'Salva um campo escolhido abaixo no contato da conversa (nunca apaga).',
+  saveFieldAbout: 'Salva um campo do contato (nunca apaga).',
   addTag: 'Adicionar etiqueta',
-  addTagAbout: 'Põe uma das etiquetas escolhidas abaixo no contato.',
+  addTagAbout: 'Põe uma etiqueta no contato.',
   removeTag: 'Remover etiqueta',
-  removeTagAbout: 'Tira uma das etiquetas escolhidas abaixo do contato.',
+  removeTagAbout: 'Tira uma etiqueta do contato.',
   createDeal: 'Criar negócio',
   createDealAbout: 'Abre um negócio no funil, na primeira etapa (até 3 por conversa do bot).',
   moveDeal: 'Mover negócio',
