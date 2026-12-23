@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
-import type { DealStatus, SalesTab } from '../../lib/sales';
+import type { DealStatus, FunnelCount, SalesTab } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
@@ -52,6 +52,7 @@ export function Sales({
   // 48-screen-layout criterion 11: the link's company, else the remembered one, the default, the first
   const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
   const funnel = useFunnelChoice(me.user.id, companyId, wantedPipeline);
+  const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   const [tab, setTab] = useState<SalesTab>(wantedTab);
   // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Clear"
   const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
@@ -154,6 +155,7 @@ export function Sales({
                 onChange={(e) => {
                   funnel.unlink();
                   shown.current = null;
+                  setFunnels([]);
                   // the contact of the link is not of the other company
                   clearContact();
                   setCompanyId(e.target.value);
@@ -193,6 +195,8 @@ export function Sales({
             key={`${companyId} ${tab}`}
             {...shared}
             funnel={funnel}
+            funnels={funnels}
+            setFunnels={setFunnels}
             onFunnel={openFunnel}
             shown={shown}
             status={tab}

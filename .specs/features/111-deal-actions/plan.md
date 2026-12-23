@@ -84,8 +84,8 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 ### One switch in Sales (second pull request)
 
-12. Sales has one switch: "In negotiation", "Won", "Lost" (Renato was offered it on 2026-12-23 19:55 UTC; it amends 92-sales-tabs criterion 7). Lost is the same board; `?tab=lost` opens it, and a lost deal goes
-    back to it. The search, the company, "My deals" and the contact of a link hold in the three. On a phone "My deals" is in sight, as in Won: no button opens a panel for one switch.
+12. Sales has one switch: "In negotiation", "Won", "Lost" (Renato was offered it on 2026-12-23 19:55 UTC; it amends 92-sales-tabs criterion 7 and 48-screen-layout criterion 20). Lost is the same board; `?tab=lost` opens it, and a lost deal goes
+    back to it. The search, the company, "Only mine" and the contact of a link hold in the three. On a phone "Only mine" is in sight, as in Won: no button opens a panel for one switch.
 
 ## Must never
 

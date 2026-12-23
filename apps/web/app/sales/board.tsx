@@ -21,6 +21,8 @@ import type { useFunnelChoice } from './funnels';
 export function SalesBoard({
   companyId,
   funnel,
+  funnels,
+  setFunnels,
   onFunnel,
   status,
   mine,
@@ -34,6 +36,9 @@ export function SalesBoard({
 }: {
   companyId: string;
   funnel: ReturnType<typeof useFunnelChoice>;
+  /** Kept outside, so that the choice stays on screen from one tab to the other. */
+  funnels: FunnelCount[];
+  setFunnels: (f: FunnelCount[]) => void;
   onFunnel: (id: string) => void;
   status: 'open' | 'lost';
   mine: boolean;
@@ -48,7 +53,6 @@ export function SalesBoard({
   shown: RefObject<string | null>;
 }) {
   const tr = useT();
-  const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
@@ -89,7 +93,7 @@ export function SalesBoard({
       if (err instanceof ApiError && err.code === 'pipeline_not_found') forget();
       else setFailed(true);
     }
-  }, [companyId, funnelId, forget, filterParams, shown]);
+  }, [companyId, funnelId, forget, filterParams, shown, setFunnels]);
 
   // what runs later reads the funnel on screen by then, not the one it started with
   loadRef.current = load;
@@ -183,7 +187,7 @@ export function SalesBoard({
         {search}
         <div className="filter-group">
           <Sep />
-          <Switch label={tr('sales.myDeals')} checked={mine} onChange={onMine} />
+          <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
         </div>
       </div>
       {contactChip}
