@@ -33,6 +33,8 @@ export const common: Record<keyof typeof en, string> = {
   signOut: 'Sair',
   saved: 'Salvo.',
   couldntSave: 'Não foi possível salvar.',
+  couldntDeleteWhat: 'Não foi possível excluir “{what}”. Tente de novo.',
+  couldntSaveWhat: 'Não foi possível salvar “{what}”. Tente de novo.',
   loading: 'Carregando…',
   loadMore: 'Carregar mais',
   deals: 'Negócios',
