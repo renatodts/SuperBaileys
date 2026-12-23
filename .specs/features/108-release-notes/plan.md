@@ -10,7 +10,8 @@ backup for a compiled install: commands in the guide, run on 2026-12-23 with the
 images and shown version start at v1.1.0, said in the guide; M2 `health.ts` takes an empty value as none; M4 generator;
 M5 build context; M6 the draft is checked as if released; M7 notes also in the run's summary; M8 notes of a version that
 never came out go to the next; M9 the guide sends to the changelog first. Cut: the heading "Security", any generator
-**Settled mid-build:** a Y version may have breaking changes while in beta (the change of default tools in v1.1.0 is one)
+**Settled mid-build:** Renato made the images public on 2026-12-23, so the guides ask for no sign-in and lose the steps to give access;
+a Y version may have breaking changes while in beta (the change of default tools in v1.1.0 is one)
 **Review:** sent at a852ae1 - 5 medium, 4 low, see [review.md](review.md)
 **Fix pass:** done - all nine
 
@@ -23,7 +24,7 @@ Renato, 2026-12-23 (translated): "adjust the installation and Docker to use the 
 (unstable)", and "for each new version on GitHub with tags, publish the changelog of the version, with breaking changes and
 the other changes". Today the guide says `docker compose up -d --build` in whatever was cloned, which is `main`. The Release
 of a version gets GitHub's list of pull requests, which says nothing to who runs an install, and it can exist
-before the images of that version do. The repository became public on 2026-12-23; the images are still private.
+before the images of that version do. The repository became public on 2026-12-23 and the images some minutes later.
 
 When this ships, every way to install or update that the guides describe ends on a version, and each version has a
 Release that says what changed and what the operator must do.
@@ -81,6 +82,5 @@ Release that says what changed and what the operator must do.
 
 ## Out of scope
 
-Tagging or publishing v1.1.0, which waits for the owner; making the images public, which is his choice and cannot be
-undone; the notice in the panel and the beta notice of the README, in other threads; a Release for v1.0.0. Whether the
+Tagging or publishing v1.1.0, which waits for the owner; the notice in the panel and the beta notice of the README, in other threads; a Release for v1.0.0. Whether the
 token of `release` may create a Release (403 in v1.0.0) is still proven only by the next tag.

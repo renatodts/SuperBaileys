@@ -24,7 +24,7 @@ version in the [changelog](../CHANGELOG.md); every version after `v1.0.0` also h
 
 | Way                                                | Needs                                              | Versions      |
 | -------------------------------------------------- | -------------------------------------------------- | ------------- |
-| [Published images](#install-from-published-images) | access to the images; 2 GB of free memory          | from `v1.1.0` |
+| [Published images](#install-from-published-images) | 2 GB of free memory, x86-64                        | from `v1.1.0` |
 | [Compile a version](#compile-a-version)            | Git, several GB of memory and disk for each update | all           |
 
 Both need Docker with Compose on Linux. Only the web service publishes a host port (`WEB_PORT`, default `3000`). It
@@ -34,7 +34,7 @@ proxies `/api/*` to the API. For public access, terminate TLS at a reverse proxy
 ### Install from published images
 
 Each version is published as four images, so a server installs and updates SuperBaileys without the source code and
-without compiling (AD-103). They are private for now: ask the maintainer for [access](#give-someone-access-to-the-images). The guide for whoever installs is
+without compiling (AD-103). They are public: no account is needed. The guide for whoever installs is
 [`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
 restore. It travels inside the api image with the other files of the install. LiteLLM is not part of that install.
 
@@ -67,19 +67,6 @@ restricted database role `superbaileys_app` on boot.
 your `.env` there, with `SUPERBAILEYS_VERSION` (an exact version, never older than the code you run) and
 `COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
 deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
-
-### Give someone access to the images
-
-While the images are private, the owner opens **Package settings** on GitHub, once for each of the four packages
-(`superbaileys-api`, `superbaileys-worker`, `superbaileys-wa-gateway`, `superbaileys-web`):
-
-1. Under **Manage Actions access**, add this repository with the role **Write**, or the next version cannot publish.
-2. Under **Manage access**, turn off the access inherited from the repository.
-
-Then, for each person, in each package: **Manage access** → invite with the role **Read**. Never add them to the
-repository instead: that gives write access, and code execution on the
-[runner](self-hosted-runner.md#security). Send them the first two steps of the guide. A package that is made public can never be
-private again.
 
 ## Update
 

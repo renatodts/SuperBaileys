@@ -215,7 +215,7 @@ jobs:
           fi
           infra/coolify/deploy.sh
 
-  # The images of a version for installs that do not compile (AD-103), private on ghcr.io: `<app>:v1.2.3`, and
+  # The images of a version for installs that do not compile (AD-103), public on ghcr.io: `<app>:v1.2.3`, and
   # the channels `stable` and `next`. A version gets them only after production runs it, a release candidate
   # after the tests. The job `release` waits for it. It needs Docker, which the deploy runner lacks.
   images:
