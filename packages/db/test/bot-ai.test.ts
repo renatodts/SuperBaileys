@@ -3,7 +3,7 @@ import type { Flow } from '@superbaileys/bot-engine';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteAiAgent } from '../src/ai.js';
-import { botOnInbound } from '../src/bot.js';
+import { botOnInbound, botOnTimeout } from '../src/bot.js';
 import {
   createAgent,
   deleteAgent,
@@ -20,7 +20,14 @@ import {
   recordBotUsage,
 } from '../src/bot-ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
+import {
+  type Actor,
+  type InboundMessage,
+  ingestInbound,
+  resolveConversation,
+  setConversationBot,
+  takeConversation,
+} from '../src/inbox.js';
 import {
   agencies,
   aiAgents,
@@ -956,6 +963,17 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     expect(await keysOf(await asked('quanto custa este?'))).toEqual([sent.at(-1)?.key]);
   });
 
+  it('one of a resolved service stays as its marker (115-service-border 7)', async () => {
+    await photo('meu comprovante');
+    const c = await conv();
+    await inX((tx) => resolveConversation(tx, c.id, actor, { bot: true }));
+    const ref = await asked('e ai');
+    expect(await keysOf(ref)).toEqual([]);
+    expect((await callOf(ref)).messages[1]?.content).toContain(
+      '- Cliente: [imagem] meu comprovante',
+    );
+  });
+
   it('never a deleted one, a sticker, nor one a person already answered (4)', async () => {
     const first = await photo('olha', {}, 60);
     const c = await conv();
@@ -1031,5 +1049,128 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     expect(await keysOf(ref)).toEqual([]);
     expect(before).toBeLessThanOrEqual(budget * 0.9);
     await withSystem(owner.db, (tx) => tx.delete(aiUsage).where(eq(aiUsage.companyId, id.x)));
+  });
+});
+
+describe('115-service-border: a new service does not act on the one before', () => {
+  const ON_SCREEN = '1';
+  const requestOf = async (ref: AiTurnRef) => {
+    const p = await prepareAiTurn(app.db, cipher, ref);
+    if (p.kind !== 'call') throw new Error(p.kind);
+    // the turns the model answers, and the block of what was said before
+    const [, ...rest] = p.call.messages.map((m) => m.content);
+    const history = rest[0]?.startsWith('[Histórico') ? rest.shift() : undefined;
+    return { turns: rest, history };
+  };
+  const choose = (ref: AiTurnRef, choice: Parameters<typeof applyAiTurn>[3]) =>
+    applyAiTurn(app.db, ref, { aiAgentName: 'Vendas', stepId: 'vendas' }, choice);
+  /** The bot may enter again, with no line in the history: as its re-entry hours do. */
+  const openWindow = (conversationId: string) =>
+    withSystem(owner.db, (tx) =>
+      tx
+        .update(conversations)
+        .set({ botHold: false, botSince: new Date() })
+        .where(eq(conversations.id, conversationId)),
+    );
+  /** The next message, in a second of its own: one of the same second sorts before the bot's answer. */
+  const later = async (text: string, seconds: number) => {
+    const { out } = await customer(text, { timestamp: Math.floor(Date.now() / 1000) + seconds });
+    return refOf(out.schedule.ai as never);
+  };
+  /** The customer asks for a person; `farewell` is empty when the AI hands over in silence. */
+  const handedOver = async (farewell: string) => {
+    const ref = await aiTurnFor(ON_SCREEN);
+    await choose(ref, {
+      choice: { kind: 'attendant', text: farewell, summary: 'quer uma pessoa' },
+    });
+    return ref.conversationId;
+  };
+
+  it.each(['Já vou chamar um atendente.', ''])(
+    'resolved with the bot on: only the new message is a turn (1, farewell "%s")',
+    async (farewell) => {
+      const conversationId = await handedOver(farewell);
+      await inX((tx) => resolveConversation(tx, conversationId, actor, { bot: true }));
+      // in the same second as the resolve, as WhatsApp tells it
+      const { turns, history } = await requestOf(await aiTurnFor('e ai'));
+      expect(turns).toEqual(['e ai']);
+      expect(history).toContain('encerrados:\n- Cliente: 1');
+      expect(history).not.toContain('em aberto');
+    },
+  );
+
+  it('a message sent before the resolve that arrives after it is the new service (1)', async () => {
+    const conversationId = await handedOver('Já vou chamar.');
+    await inX((tx) => resolveConversation(tx, conversationId, actor, { bot: true }));
+    const { out } = await customer('e ai', { timestamp: Math.floor(Date.now() / 1000) - 20 });
+    expect((await requestOf(refOf(out.schedule.ai as never))).turns).toEqual(['e ai']);
+  });
+
+  it('a flow that resolved takes its goodbye along (3)', async () => {
+    const flow = mainFlow();
+    (flow.steps as Record<string, unknown>).fim = { type: 'end', text: 'Até logo!', resolve: true };
+    await inX((tx) => updateAgent(tx, actor, mainId, { flow }));
+    const ref = await aiTurnFor('comprei');
+    await choose(ref, {
+      choice: { kind: 'route', name: 'fechado', text: '', vars: { produto: 'X2' }, summary: null },
+    });
+    const c = await conv();
+    expect(c.status).toBe('resolved');
+    await openWindow(c.id);
+    const { turns, history } = await requestOf(await aiTurnFor('oi'));
+    expect(turns).toEqual(['oi']);
+    expect(history).toContain('- Cliente: comprei\n- Empresa: Até logo!');
+  });
+
+  it('let back in without a resolve: only what was answered is history (4)', async () => {
+    const conversationId = await handedOver('Já vou chamar um atendente.');
+    await customer('quanto custa o X2?');
+    await inX((tx) => setConversationBot(tx, conversationId, actor, true));
+    const ref = await aiTurnFor('?');
+    const { turns, history } = await requestOf(ref);
+    expect(turns).toEqual(['quanto custa o X2?', '?']);
+    expect(history).toContain('em aberto:\n- Cliente: 1\n- Empresa: Já vou chamar um atendente.');
+    // switching on what already serves cuts nothing of the run
+    await choose(ref, { choice: { kind: 'reply', text: 'R$ 100' } });
+    await inX((tx) => setConversationBot(tx, conversationId, actor, true));
+    expect((await requestOf(await later('quero', 2))).turns).toEqual([
+      'quanto custa o X2?',
+      '?',
+      'R$ 100',
+      'quero',
+    ]);
+  });
+
+  it('a hand over with no person in between is the same service (5)', async () => {
+    const conversationId = await handedOver('Já vou chamar um atendente.');
+    // what the entry of a queue with its own bot leaves (75-queue-bot): no hold, no history line
+    await openWindow(conversationId);
+    const { turns, history } = await requestOf(await later('é sobre o X2', 2));
+    expect(turns).toEqual(['1', 'Já vou chamar um atendente.', 'é sobre o X2']);
+    expect(history).toBeUndefined();
+  });
+
+  it('a timer of the resolved service starts nothing in the new one (8)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, mainId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const old = (
+      await customer('quero um atendente', { timestamp: Math.floor(Date.now() / 1000) - 30 })
+    ).out.schedule.timeout;
+    const { id: conversationId } = await conv();
+    await inX((tx) => resolveConversation(tx, conversationId, actor, { bot: true }));
+    const fresh = (await customer('e ai')).out.schedule.timeout;
+    const fire = (t: typeof old) =>
+      botOnTimeout(app.db, {
+        agencyId: id.agency,
+        companyId: id.x,
+        conversationId,
+        messageId: t?.messageId as string,
+      });
+    expect((await fire(old)).schedule.ai).toBeUndefined();
+    expect((await conv()).ownerType).toBe('none');
+    const started = await fire(fresh);
+    expect((await requestOf(refOf(started.schedule.ai as never))).turns).toEqual(['e ai']);
+    await inX((tx) => updateAgent(tx, actor, mainId, { entry: { mode: 'always' } }));
   });
 });

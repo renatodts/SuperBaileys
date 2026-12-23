@@ -90,6 +90,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { type Earlier, earlierOf } from './service-border.js';
 import { withTenant } from './tenant.js';
 import { audioNotReady, transcriptText } from './transcription.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
@@ -458,12 +459,19 @@ export async function prepareAiTurn(
       );
     }
     const rows = group ? await groupContextRows(tx, c, run) : await contextRows(tx, c.id);
+    const earlier = await earlierOf(tx, c.id, run, rows);
     const photos =
       link.readsImages && link.photoTokensLeft > 0
-        ? await photosOf(tx, c.id, rows, { wait: !group })
+        ? await photosOf(
+            tx,
+            c.id,
+            // a photo of an earlier service is only its marker (115-service-border criterion 7)
+            rows.filter((m) => !earlier.has(m.id)),
+            { wait: !group },
+          )
         : new Map<string, string>();
     if (!photos) return { kind: 'wait' };
-    const context = await contextFrom(tx, c.companyId, rows, photos);
+    const context = await contextFrom(tx, c.companyId, rows, { photos, earlier });
     const t = await turnTools(tx, aiAgent, c.companyId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
@@ -533,11 +541,18 @@ function asContext(
 
 /**
  * The conversation as the model may see it (criteria 10, 11): only this conversation's
- * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first.
+ * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first, each marked
+ * when it was said before the service `run` is in (115-service-border).
  */
-export async function contextOf(tx: Tx, conversationId: string): Promise<ContextMessage[]> {
+export async function contextOf(
+  tx: Tx,
+  conversationId: string,
+  run: Pick<Run, 'startedAt'>,
+): Promise<ContextMessage[]> {
   const rows = await contextRows(tx, conversationId);
-  return rows[0] ? contextFrom(tx, rows[0].companyId, rows) : [];
+  if (!rows[0]) return [];
+  const earlier = await earlierOf(tx, conversationId, run, rows);
+  return contextFrom(tx, rows[0].companyId, rows, { earlier });
 }
 
 type ContextRow = Pick<
@@ -550,11 +565,12 @@ async function contextFrom(
   tx: Tx,
   companyId: string,
   rows: ContextRow[],
-  photos?: ReadonlyMap<string, string>,
+  o: { photos?: ReadonlyMap<string, string>; earlier: ReadonlyMap<string, Earlier> },
 ): Promise<ContextMessage[]> {
   const context = rows.map((m) => {
-    const image = photos?.get(m.id);
-    return { ...asContext(m), ...(image ? { image } : {}) };
+    const image = o.photos?.get(m.id);
+    const earlier = o.earlier.get(m.id);
+    return { ...asContext(m), ...(image ? { image } : {}), ...(earlier ? { earlier } : {}) };
   });
   // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
   return hideSaleLinks(tx, companyId, context);
@@ -620,6 +636,7 @@ async function contextRows(tx: Tx, conversationId: string) {
       id: messages.id,
       authorType: messages.authorType,
       createdAt: messages.createdAt,
+      botTurnAt: messages.botTurnAt,
       companyId: messages.companyId,
       direction: messages.direction,
       kind: messages.kind,
