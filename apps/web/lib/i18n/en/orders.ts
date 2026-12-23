@@ -1,6 +1,5 @@
 export const orders = {
   orders: 'Orders',
-  ordersActive: 'Orders: {n} in progress',
   storeOrders: 'Store orders',
   about: "What the company's customers bought in the online store.",
   noOrders: 'No orders yet.',

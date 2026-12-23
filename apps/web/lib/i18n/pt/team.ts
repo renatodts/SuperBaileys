@@ -51,7 +51,6 @@ export const team: Record<keyof typeof en, string> = {
   logo: 'Logo',
   uploadLogo: 'Enviar logo',
   pngJpegOrWebpOfUp: 'PNG, JPEG ou WebP de até 512 KB.',
-  agencyDefault: 'Padrão da agência',
   removeTheCompanyLogo: 'Remover o logo desta empresa?',
   couldntLoadTheBrand: 'Não foi possível carregar a marca. Atualize a página.',
 };

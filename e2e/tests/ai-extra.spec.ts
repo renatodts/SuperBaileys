@@ -7,6 +7,14 @@ import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();
 
+/** The Contact tab, which a wide screen keeps open from one visit to the next (88-chat-sales-panel 7). */
+async function openContact(page: Page) {
+  const panel = page.getByRole('complementary', { name: 'Contato' });
+  await expect(page.locator('.chat > header')).toBeVisible();
+  if (!(await panel.isVisible())) await chatAction(page, 'Contato');
+  await expect(panel).toBeVisible();
+}
+
 async function login(page: Page) {
   const res = await page.request.post('/api/auth/login', {
     headers: CSRF,
@@ -49,7 +57,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await expect(companySwitch).not.toBeChecked();
 
   await page.goto(`/?c=${s.secondConversationId}`);
-  await chatAction(page, 'Contato');
+  await openContact(page);
   const again = page
     .getByRole('complementary', { name: 'Contato' })
     .getByRole('switch', { name: 'IA não altera este contato' });
@@ -66,7 +74,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await companySwitch.click();
   await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
   await page.goto(`/?c=${s.secondConversationId}`);
-  await chatAction(page, 'Contato');
+  await openContact(page);
   const last = page
     .getByRole('complementary', { name: 'Contato' })
     .getByRole('switch', { name: 'IA não altera este contato' });

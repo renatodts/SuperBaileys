@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, type MenuItem, SidePanel, Switch } from '@superbaileys/ui';
+import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
 import {
   useCallback,
   useEffect,
@@ -20,6 +20,7 @@ import {
 } from '../lib/attachments';
 import { resolveChoice } from '../lib/bots';
 import { lacksCompany } from '../lib/brand';
+import { type PanelTab, readPanel, salesButtonLabel, writePanel } from '../lib/chat-panel';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
   ContentId,
@@ -32,6 +33,7 @@ import {
   SendIds,
   takeText,
 } from '../lib/composer';
+import type { DealDrafts } from '../lib/deal-drafts';
 import {
   BOT_STOPPED_REASONS,
   botSayLabel,
@@ -62,7 +64,6 @@ import {
   picksIn,
 } from '../lib/groups';
 import type { Translate } from '../lib/i18n';
-import { ordersCountLabel, storeName } from '../lib/orders';
 import {
   type Draft,
   inFront,
@@ -126,10 +127,12 @@ import type {
 import { typingText, viewersText } from '../lib/viewing';
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { AttachmentList } from './attachment-list';
+import { ChatPanel, useDocked } from './chat-panel/panel';
+import { SalesTab, useClosedSales } from './chat-panel/sales';
 import { useChatPresence } from './chat-presence';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactAvatar } from './contacts/avatar';
-import { ContactPanel } from './contacts/panel';
+import { ContactTab } from './contacts/panel';
 import { photoSrc, usePhotoCheck } from './contacts/photo';
 import { useTags } from './contacts/tags';
 import { GroupPanel } from './group-panel';
@@ -139,8 +142,7 @@ import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
 import { PollDialog } from './poll-dialog';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
-import { ChatDeals } from './sales/chat-deals';
-import { OrderList, useOrders } from './sales/orders';
+import { newDealDrafts } from './sales/new-deal';
 import { SpecialCard } from './special-card';
 import { Modal, NoCompany } from './ui';
 import { Icon, QuietScene } from './visual';
@@ -229,10 +231,12 @@ export function Inbox({ me }: { me: Me }) {
   // the person opens another (59-inbox-media-v2 criterion 21).
   const [outbox] = useState(() => new Outbox<TimelineItem>(outboxDeps(tr)));
   const drafts = useSyncExternalStore(outbox.subscribe, outbox.list, () => NO_DRAFTS);
+  // new deals being filled in and saved, per conversation (88-chat-sales-panel criterion 9)
+  const [dealDrafts] = useState(newDealDrafts);
   const stopped = drafts.filter((d) => d.unseen && d.id !== selected);
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
-      if (outbox.hasWork()) e.preventDefault();
+      if (outbox.hasWork() || dealDrafts.hasWork()) e.preventDefault();
     };
     // a file dropped beside the conversation would make the browser leave the page (criterion 19)
     const over = (e: DragEvent) => {
@@ -251,7 +255,7 @@ export function Inbox({ me }: { me: Me }) {
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  }, [outbox]);
+  }, [outbox, dealDrafts]);
   const [help, setHelp] = useState(false);
   const helpReturn = useRef<Element | null>(null);
   const openHelp = useCallback(() => {
@@ -607,6 +611,7 @@ export function Inbox({ me }: { me: Me }) {
             carried={draft.current?.id === selected ? draft.current : null}
             onMoved={moveTo}
             outbox={outbox}
+            dealDrafts={dealDrafts}
             onShowShortcuts={openHelp}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
@@ -646,6 +651,7 @@ function Chat({
   carried,
   onMoved,
   outbox,
+  dealDrafts,
   onShowShortcuts,
   onBack,
   onChanged,
@@ -662,6 +668,7 @@ function Chat({
   carried: { text: string; note: boolean } | null;
   onMoved: (id: string, text: string, note: boolean) => void;
   outbox: Outbox<TimelineItem>;
+  dealDrafts: DealDrafts;
   onShowShortcuts: () => void;
   onBack: () => void;
   onChanged: () => void;
@@ -669,14 +676,12 @@ function Chat({
   const tr = useT();
   const [detail, setDetail] = useState<Detail | null>(null);
   const contactId = detail?.contact?.id;
-  const orders = useOrders(contactId ? { contactId } : null);
+  const closedSales = useClosedSales(contactId);
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savingMarkRead, setSavingMarkRead] = useState(false);
   const phone = usePhone();
-  const [dealsOpen, setDealsOpen] = useState(false);
-  const [dealsCount, setDealsCount] = useState(0);
   const [text, setText] = useState(carried?.text ?? '');
   const [noteMode, setNoteMode] = useState(carried?.note ?? false);
   const written = useRef({ text, noteMode });
@@ -689,11 +694,27 @@ function Chat({
   const [busy, setBusy] = useState(false);
   const [askBot, setAskBot] = useState(false);
   const presence = useChatPresence(id);
-  const [panel, setPanel] = useState(false);
-  const closePanel = useCallback(() => setPanel(false), []);
-  // 71-store-orders criteria 15, 16: the contact's orders, beside the messages
-  const [ordersOpen, setOrdersOpen] = useState(false);
-  const closeOrders = useCallback(() => setOrdersOpen(false), []);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const closeGroup = useCallback(() => setGroupOpen(false), []);
+  // beside the messages the panel is as the person left it; over them it starts closed (88 criterion 7)
+  const docked = useDocked();
+  const [panel, setPanel] = useState<PanelTab | null>(() =>
+    docked ? readPanel(window.localStorage, me.user.id) : null,
+  );
+  const [panelAsked, setPanelAsked] = useState(false);
+  const header = useRef<HTMLDivElement | null>(null);
+  const showPanel = (tab: PanelTab | null) => {
+    setPanelAsked(true);
+    setPanel(tab);
+    if (docked) writePanel(window.localStorage, me.user.id, tab);
+  };
+  const closePanel = (inside: boolean) => {
+    if (inside) {
+      const its = `[data-panel="${panel}"], [aria-haspopup="menu"]`;
+      header.current?.querySelector<HTMLElement>(its)?.focus();
+    }
+    showPanel(null);
+  };
   // Group mentions (24-wa-groups criterion 17): participants for the `@` list, what was picked.
   const [people, setPeople] = useState<GroupPanelData['participants']>([]);
   const picked = useRef<PickedMention[]>([]);
@@ -792,13 +813,14 @@ function Chat({
         const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
         if (typeof to === 'string') {
           outbox.move(id, to);
+          dealDrafts.move(id, to);
           onMoved(to, written.current.text, written.current.noteMode);
           return;
         }
         setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
       }
     },
-    [id, onMoved, outbox, tr],
+    [id, onMoved, outbox, dealDrafts, tr],
   );
 
   // The tab becoming visible again counts as reading (criterion 16).
@@ -1488,34 +1510,16 @@ function Chat({
   // every other one, in today's order, and "Marcar como lida" in "Mais opções".
   const phonePrimary = actions.find((a) => a.primary) ?? actions.find((a) => a.resolves);
   const phoneMenu: MenuItem[] = [];
-  // one panel at a time over the messages
-  const togglePanel = () => {
-    setOrdersOpen(false);
-    setPanel((v) => !v);
-  };
-  const toggleOrders = (open: boolean) => {
-    if (open) setPanel(false);
-    setOrdersOpen(open);
-  };
-  const activeOrders = orders.page?.active ?? 0;
-  const hasOrders = (orders.page?.total ?? 0) > 0;
-  const ordersLabel = ordersCountLabel(tr, activeOrders);
+  const goingOn = closedSales.list?.goingOn ?? 0;
+  const salesLabel = salesButtonLabel(tr, goingOn);
   if (detail?.contact) {
-    phoneMenu.push({
-      id: 'deals',
-      label: dealsCount ? tr('inbox.dealsDealscountOpen', { dealsCount }) : tr('common.deals'),
-      onSelect: () => setDealsOpen(true),
-    });
+    phoneMenu.push(
+      { id: 'contact', label: tr('common.contact'), onSelect: () => showPanel('contact') },
+      { id: 'sales', label: salesLabel, onSelect: () => showPanel('sales') },
+    );
   }
-  if (hasOrders) {
-    phoneMenu.push({ id: 'orders', label: ordersLabel, onSelect: () => toggleOrders(true) });
-  }
-  if (detail) {
-    phoneMenu.push({
-      id: 'panel',
-      label: detail.group ? tr('common.group') : tr('common.contact'),
-      onSelect: togglePanel,
-    });
+  if (detail?.group) {
+    phoneMenu.push({ id: 'panel', label: tr('common.group'), onSelect: () => setGroupOpen(true) });
   }
   for (const a of actions) {
     if (a !== phonePrimary) {
@@ -1608,7 +1612,7 @@ function Chat({
           </div>
         </div>
         {phone ? (
-          <div className="actions">
+          <div className="actions" ref={header}>
             {phonePrimary && (
               <button
                 type="button"
@@ -1621,20 +1625,9 @@ function Chat({
               </button>
             )}
             <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />
-            {detail.contact && (
-              <ChatDeals
-                userId={me.user.id}
-                contact={detail.contact}
-                companyId={detail.company.id}
-                conversationId={detail.id}
-                open={dealsOpen}
-                onOpenChange={setDealsOpen}
-                onCount={setDealsCount}
-              />
-            )}
           </div>
         ) : (
-          <div className="actions">
+          <div className="actions" ref={header}>
             <Tip label={markReadHint(tr)} off={markReadHere}>
               <Switch
                 className="mark-read"
@@ -1649,39 +1642,46 @@ function Chat({
               </span>
             </Tip>
             {detail.contact && (
-              <ChatDeals
-                userId={me.user.id}
-                contact={detail.contact}
-                companyId={detail.company.id}
-                conversationId={detail.id}
-              />
+              <>
+                <button
+                  type="button"
+                  data-panel="contact"
+                  aria-expanded={panel === 'contact'}
+                  className={panel === 'contact' ? 'pressed' : undefined}
+                  onClick={() => showPanel(panel === 'contact' ? null : 'contact')}
+                >
+                  <Icon name="contacts" size={16} />
+                  {tr('common.contact')}
+                </button>
+                <button
+                  type="button"
+                  data-panel="sales"
+                  aria-expanded={panel === 'sales'}
+                  aria-label={salesLabel}
+                  className={panel === 'sales' ? 'chat-sales-button pressed' : 'chat-sales-button'}
+                  onClick={() => showPanel(panel === 'sales' ? null : 'sales')}
+                >
+                  <Icon name="sales" size={16} />
+                  {tr('sales.sales')}
+                  {goingOn > 0 && (
+                    <span className="count-badge" aria-hidden="true">
+                      {goingOn}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
-            {hasOrders && (
+            {detail.group && (
               <button
                 type="button"
-                className={ordersOpen ? 'chat-deals-button pressed' : 'chat-deals-button'}
-                aria-expanded={ordersOpen}
-                aria-label={ordersLabel}
-                onClick={() => toggleOrders(!ordersOpen)}
+                aria-expanded={groupOpen}
+                className={groupOpen ? 'pressed' : undefined}
+                onClick={() => setGroupOpen((v) => !v)}
               >
-                <Icon name="box" size={16} />
-                <span className="chat-deals-word">{tr('orders.orders')}</span>
-                {activeOrders > 0 && (
-                  <span className="count-badge" aria-hidden="true">
-                    {activeOrders}
-                  </span>
-                )}
+                <Icon name="contacts" size={16} />
+                {tr('common.group')}
               </button>
             )}
-            <button
-              type="button"
-              aria-expanded={panel}
-              onClick={togglePanel}
-              className={panel ? 'pressed' : undefined}
-            >
-              <Icon name="contacts" size={16} />
-              {detail.group ? tr('common.group') : tr('common.contact')}
-            </button>
             {actions.map((a) => (
               <button
                 key={a.label}
@@ -1697,401 +1697,431 @@ function Chat({
           </div>
         )}
       </header>
-      {panel && detail.group && <GroupPanel conversationId={detail.id} onClose={closePanel} />}
-      {panel && detail.contact && (
-        <ContactPanel
-          userId={me.user.id}
-          contactId={detail.contact.id}
-          conversationId={detail.id}
-          {...(detail.bot
-            ? {
-                conversationBot: {
-                  bot: detail.bot,
-                  ownerType: detail.owner.type,
-                  pref: botPref,
-                  onPrefChange: onBotPrefChange,
-                  onChanged: () => void refresh(),
-                },
-              }
-            : {})}
-          onClose={closePanel}
-        />
-      )}
-      <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
-        {hasMore ? (
-          <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>
-            {tr('inbox.earlierMessages')}
-          </button>
-        ) : (
-          detail.history && (
-            <HistoryTop state={detail.history.state} onRequest={() => void requestHistory()} />
-          )
-        )}
-        {messages.map((m, i) => (
-          <Bubble
-            key={m.id}
-            m={m}
-            showSender={
-              !!m.sender &&
-              (messages[i - 1]?.sender?.jid !== m.sender.jid || messages[i - 1]?.kind === 'event')
-            }
-            onDownload={() => void fetchMedia(m.id)}
-            onTranscribe={() => transcribe(m.id)}
-            onReply={
-              !noteMode && can?.reply
-                ? () => {
-                    setReplyTo(m);
-                    focusBox();
-                  }
-                : undefined
-            }
-          />
-        ))}
-        <div ref={bottom} />
-      </div>
-      <div className={`composer${noteMode ? ' note-mode' : ''}`}>
-        {ownTyping.shown && !noteMode && (
-          <p className="own-typing" aria-live="polite">
-            {tr('inbox.theCustomerSeesTyping')}
-          </p>
-        )}
-        {(error || draft?.error) && (
-          <p className="error" role="alert">
-            {error ?? draft?.error}
-          </p>
-        )}
-        {replyTo && !noteMode && (
-          <div className="replying">
-            <span>
-              {tr('inbox.replyingToText', { text: replyTo.text ?? kindLabel(tr, replyTo) ?? '' })}
-            </span>
-            <Tip label={tr('inbox.cancelReply')} shortcut="cancel-reply">
+      {groupOpen && detail.group && <GroupPanel conversationId={detail.id} onClose={closeGroup} />}
+      <div className="chat-body">
+        <div className="chat-main">
+          <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
+            {hasMore ? (
               <button
                 type="button"
-                className="link"
-                aria-keyshortcuts={ariaKeys('cancel-reply')}
-                onClick={() => {
-                  setReplyTo(null);
-                  focusBox();
-                }}
+                onClick={() => void loadOlder()}
+                style={{ alignSelf: 'center' }}
               >
-                {tr('inbox.cancel')}
+                {tr('inbox.earlierMessages')}
               </button>
-            </Tip>
-          </div>
-        )}
-        {blocked && !noteMode && (
-          <p className="group-blocked" role="status">
-            {blocked}
-          </p>
-        )}
-        {options.length > 0 && (
-          <div
-            id="mention-list"
-            className="mention-list"
-            role="listbox"
-            aria-label={tr('inbox.mention')}
-          >
-            {options.map((o, i) => (
-              <div
-                key={o.kind === 'all' ? 'all' : o.jid}
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === mentionIndex}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pickMention(o);
-                }}
-              >
-                <strong>{o.label}</strong>
-                {o.kind === 'all' ? (
-                  <span className="muted"> {tr('inbox.mentionEveryoneInTheGroup')}</span>
-                ) : (
-                  o.phone && o.phone !== o.label && <span className="muted"> {o.phone}</span>
-                )}
-              </div>
+            ) : (
+              detail.history && (
+                <HistoryTop state={detail.history.state} onRequest={() => void requestHistory()} />
+              )
+            )}
+            {messages.map((m, i) => (
+              <Bubble
+                key={m.id}
+                m={m}
+                showSender={
+                  !!m.sender &&
+                  (messages[i - 1]?.sender?.jid !== m.sender.jid ||
+                    messages[i - 1]?.kind === 'event')
+                }
+                onDownload={() => void fetchMedia(m.id)}
+                onTranscribe={() => transcribe(m.id)}
+                onReply={
+                  !noteMode && can?.reply
+                    ? () => {
+                        setReplyTo(m);
+                        focusBox();
+                      }
+                    : undefined
+                }
+              />
             ))}
+            <div ref={bottom} />
           </div>
-        )}
-        {slashOpen && (
-          <QuickReplyList
-            id="quick-list"
-            options={slashOptions}
-            index={quickIndex}
-            state={quickState}
-            onPick={pickReply}
-            onRetry={() => void quick.load()}
-          />
-        )}
-        {picker && !noteMode && !boxDisabled && (
-          <QuickReplyPicker
-            list={quick.list ?? []}
-            state={quickState}
-            canManage={me.companies.some((c) => c.id === detail.company.id && c.role === 'admin')}
-            onPick={pickReply}
-            onRetry={() => void quick.load()}
-            onClose={() => {
-              setPicker(false);
-              focusBox();
-            }}
-          />
-        )}
-        <textarea
-          ref={box}
-          title={tr('inbox.enterToSendShiftEnterFor')}
-          aria-label={noteMode ? tr('inbox.internalNote') : tr('inbox.message')}
-          placeholder={
-            noteMode
-              ? tr('inbox.internalNoteOnlyTheTeamSees')
-              : blocked
-                ? tr('inbox.blockedYouCanLeaveAnInternal', { blocked })
-                : can?.reply
-                  ? tr('inbox.writeAMessage')
-                  : tr('inbox.someoneElseIsHandlingThisYou')
-          }
-          value={text}
-          maxLength={4096}
-          onPaste={(e) => {
-            if (!pasteAttaches(e.clipboardData)) return;
-            e.preventDefault();
-            attach(Array.from(e.clipboardData.files));
-          }}
-          onChange={(e) => {
-            setText(e.target.value);
-            ownTyping.keystroke();
-            setQuickClosed(null);
-            setQuickIndex(0);
-            if (e.target.value === '/' && !noteMode) void quick.load();
-            if (isGroup && !noteMode) {
-              setMention(mentionQuery(e.target.value, e.target.selectionStart ?? 0));
-              setMentionIndex(0);
-            }
-          }}
-          aria-autocomplete="list"
-          aria-controls={
-            options.length ? 'mention-list' : slashOptions.length ? 'quick-list' : undefined
-          }
-          aria-activedescendant={slashOptions.length ? `quick-list-${quickIndex}` : undefined}
-          onKeyDown={(e) => {
-            // The `/` list (57-inbox-replies criterion 7): Enter picks and never sends.
-            if (slashOpen) {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                setQuickClosed(text);
-                return;
-              }
-              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && slashOptions.length) {
-                e.preventDefault();
-                const step = e.key === 'ArrowDown' ? 1 : -1;
-                setQuickIndex((i) => (i + step + slashOptions.length) % slashOptions.length);
-                return;
-              }
-              if (e.key === 'Tab' && !e.shiftKey && heldBySlash()) {
-                e.preventDefault();
-                return;
-              }
-            }
-            // The `@` list (criterion 17): arrows move, Enter or Tab picks, Escape closes.
-            if (options.length) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                const step = e.key === 'ArrowDown' ? 1 : -1;
-                setMentionIndex((i) => (i + step + options.length) % options.length);
-                return;
-              }
-              if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault();
-                const o = options[mentionIndex] ?? options[0];
-                if (o) pickMention(o);
-                return;
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                setMention(null);
-                return;
-              }
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          disabled={boxDisabled}
-        />
-        {batch && (
-          <p className="batch" role="status">
-            {batchText(tr, batch)}
-          </p>
-        )}
-        {files.length > 0 && !noteMode && (
-          <AttachmentList
-            files={files}
-            disabled={running}
-            onSendAs={(key, as) => {
-              // focus stays on the choice: the arrow keys change it one step at a time
-              outbox.setAs(id, key, as);
-            }}
-            onRemove={(key) => {
-              setError(null);
-              outbox.remove(id, key);
-              focusBox();
-            }}
-          />
-        )}
-        <div className="bar">
-          {!noteMode && recorder === 'idle' && (
-            <>
-              <input
-                ref={fileInput}
-                type="file"
-                hidden
-                multiple
-                aria-label={tr('inbox.files')}
-                onChange={(e) => {
-                  const picks = Array.from(e.target.files ?? []);
-                  // the same file may be picked again after it was removed
-                  e.target.value = '';
-                  attach(picks);
-                }}
-              />
-              <Tip label={tr('inbox.attachFile')} shortcut="attach">
-                <button
-                  type="button"
-                  aria-label={tr('inbox.attachFile')}
-                  aria-keyshortcuts={ariaKeys('attach')}
-                  disabled={!mayAttach}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Icon name="attach" />
-                </button>
-              </Tip>
-              <Tip label={tr('inbox.poll')}>
-                <button
-                  type="button"
-                  aria-label={tr('inbox.poll')}
-                  aria-haspopup="dialog"
-                  disabled={!mayAttach}
-                  onClick={() => setPolling(true)}
-                >
-                  <Icon name="poll" />
-                </button>
-              </Tip>
-              <Tip label={tr('inbox.quickRepliesTypeInTheMessage')}>
-                <button
-                  type="button"
-                  aria-label={tr('inbox.quickReplies')}
-                  aria-expanded={picker}
-                  disabled={boxDisabled}
-                  onClick={() => {
-                    if (picker) {
-                      setPicker(false);
-                      focusBox();
-                      return;
-                    }
-                    void quick.load();
-                    setPicker(true);
-                  }}
-                >
-                  <Icon name="bolt" />
-                </button>
-              </Tip>
-            </>
-          )}
-          {recorder !== 'idle' ? (
-            <span className="recording" role="status">
-              <span className="dot" aria-hidden="true" />{' '}
-              {recorder === 'starting'
-                ? tr('inbox.openingTheMicrophone')
-                : tr('inbox.recordingFloorPadstart', {
-                    floor: Math.floor(seconds / 60),
-                    padStart: String(seconds % 60).padStart(2, '0'),
+          <div className={`composer${noteMode ? ' note-mode' : ''}`}>
+            {ownTyping.shown && !noteMode && (
+              <p className="own-typing" aria-live="polite">
+                {tr('inbox.theCustomerSeesTyping')}
+              </p>
+            )}
+            {(error || draft?.error) && (
+              <p className="error" role="alert">
+                {error ?? draft?.error}
+              </p>
+            )}
+            {replyTo && !noteMode && (
+              <div className="replying">
+                <span>
+                  {tr('inbox.replyingToText', {
+                    text: replyTo.text ?? kindLabel(tr, replyTo) ?? '',
                   })}
-              <Tip label={tr('inbox.cancelRecording')} shortcut="cancel-recording">
-                <button
-                  type="button"
-                  aria-keyshortcuts={ariaKeys('cancel-recording')}
-                  onClick={() => voice.current?.finish(false)}
-                >
-                  {tr('common.cancel')}
-                </button>
-              </Tip>
-            </span>
-          ) : (
-            <Tip label={tr('inbox.internalNoteOnlyTheTeamSees')}>
-              <button
-                type="button"
-                className="note-toggle"
-                aria-pressed={noteMode}
-                onClick={() => {
-                  setNoteMode(!noteMode);
+                </span>
+                <Tip label={tr('inbox.cancelReply')} shortcut="cancel-reply">
+                  <button
+                    type="button"
+                    className="link"
+                    aria-keyshortcuts={ariaKeys('cancel-reply')}
+                    onClick={() => {
+                      setReplyTo(null);
+                      focusBox();
+                    }}
+                  >
+                    {tr('inbox.cancel')}
+                  </button>
+                </Tip>
+              </div>
+            )}
+            {blocked && !noteMode && (
+              <p className="group-blocked" role="status">
+                {blocked}
+              </p>
+            )}
+            {options.length > 0 && (
+              <div
+                id="mention-list"
+                className="mention-list"
+                role="listbox"
+                aria-label={tr('inbox.mention')}
+              >
+                {options.map((o, i) => (
+                  <div
+                    key={o.kind === 'all' ? 'all' : o.jid}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === mentionIndex}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pickMention(o);
+                    }}
+                  >
+                    <strong>{o.label}</strong>
+                    {o.kind === 'all' ? (
+                      <span className="muted"> {tr('inbox.mentionEveryoneInTheGroup')}</span>
+                    ) : (
+                      o.phone && o.phone !== o.label && <span className="muted"> {o.phone}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {slashOpen && (
+              <QuickReplyList
+                id="quick-list"
+                options={slashOptions}
+                index={quickIndex}
+                state={quickState}
+                onPick={pickReply}
+                onRetry={() => void quick.load()}
+              />
+            )}
+            {picker && !noteMode && !boxDisabled && (
+              <QuickReplyPicker
+                list={quick.list ?? []}
+                state={quickState}
+                canManage={me.companies.some(
+                  (c) => c.id === detail.company.id && c.role === 'admin',
+                )}
+                onPick={pickReply}
+                onRetry={() => void quick.load()}
+                onClose={() => {
+                  setPicker(false);
                   focusBox();
                 }}
-              >
-                <Icon name="note" size={16} />
-
-                {tr('inbox.internalNote')}
-              </button>
-            </Tip>
-          )}
-          <span className="spacer" />
-          <Tip label={tr('inbox.keyboardShortcuts')} shortcut="help">
-            <button
-              type="button"
-              className="keys-button"
-              aria-label={tr('inbox.keyboardShortcuts')}
-              aria-keyshortcuts={ariaKeys('help')}
-              aria-haspopup="dialog"
-              onClick={onShowShortcuts}
-            >
-              <Icon name="keyboard" />
-            </button>
-          </Tip>
-          <Tip label={primaryTip(tr)[action].label} shortcut={primaryTip(tr)[action].shortcut}>
-            <button
-              ref={primaryButton}
-              type="button"
-              className={`primary${action === 'record' ? ' mic' : ''}`}
-              disabled={primaryDisabled}
-              aria-label={action === 'record' ? tr('inbox.recordAudio') : undefined}
-              aria-keyshortcuts={ariaKeys(primaryTip(tr)[action].shortcut)}
-              onClick={primary}
-            >
-              {action !== 'record' && (
-                <span className={action === 'send' ? 'send-label' : undefined}>
-                  {composerLabels(tr)[action]}
-                </span>
-              )}
-              <Icon
-                name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
-                size={16}
               />
-            </button>
-          </Tip>
+            )}
+            <textarea
+              ref={box}
+              title={tr('inbox.enterToSendShiftEnterFor')}
+              aria-label={noteMode ? tr('inbox.internalNote') : tr('inbox.message')}
+              placeholder={
+                noteMode
+                  ? tr('inbox.internalNoteOnlyTheTeamSees')
+                  : blocked
+                    ? tr('inbox.blockedYouCanLeaveAnInternal', { blocked })
+                    : can?.reply
+                      ? tr('inbox.writeAMessage')
+                      : tr('inbox.someoneElseIsHandlingThisYou')
+              }
+              value={text}
+              maxLength={4096}
+              onPaste={(e) => {
+                if (!pasteAttaches(e.clipboardData)) return;
+                e.preventDefault();
+                attach(Array.from(e.clipboardData.files));
+              }}
+              onChange={(e) => {
+                setText(e.target.value);
+                ownTyping.keystroke();
+                setQuickClosed(null);
+                setQuickIndex(0);
+                if (e.target.value === '/' && !noteMode) void quick.load();
+                if (isGroup && !noteMode) {
+                  setMention(mentionQuery(e.target.value, e.target.selectionStart ?? 0));
+                  setMentionIndex(0);
+                }
+              }}
+              aria-autocomplete="list"
+              aria-controls={
+                options.length ? 'mention-list' : slashOptions.length ? 'quick-list' : undefined
+              }
+              aria-activedescendant={slashOptions.length ? `quick-list-${quickIndex}` : undefined}
+              onKeyDown={(e) => {
+                // The `/` list (57-inbox-replies criterion 7): Enter picks and never sends.
+                if (slashOpen) {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setQuickClosed(text);
+                    return;
+                  }
+                  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && slashOptions.length) {
+                    e.preventDefault();
+                    const step = e.key === 'ArrowDown' ? 1 : -1;
+                    setQuickIndex((i) => (i + step + slashOptions.length) % slashOptions.length);
+                    return;
+                  }
+                  if (e.key === 'Tab' && !e.shiftKey && heldBySlash()) {
+                    e.preventDefault();
+                    return;
+                  }
+                }
+                // The `@` list (criterion 17): arrows move, Enter or Tab picks, Escape closes.
+                if (options.length) {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    const step = e.key === 'ArrowDown' ? 1 : -1;
+                    setMentionIndex((i) => (i + step + options.length) % options.length);
+                    return;
+                  }
+                  if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    const o = options[mentionIndex] ?? options[0];
+                    if (o) pickMention(o);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMention(null);
+                    return;
+                  }
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              disabled={boxDisabled}
+            />
+            {batch && (
+              <p className="batch" role="status">
+                {batchText(tr, batch)}
+              </p>
+            )}
+            {files.length > 0 && !noteMode && (
+              <AttachmentList
+                files={files}
+                disabled={running}
+                onSendAs={(key, as) => {
+                  // focus stays on the choice: the arrow keys change it one step at a time
+                  outbox.setAs(id, key, as);
+                }}
+                onRemove={(key) => {
+                  setError(null);
+                  outbox.remove(id, key);
+                  focusBox();
+                }}
+              />
+            )}
+            <div className="bar">
+              {!noteMode && recorder === 'idle' && (
+                <>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    hidden
+                    multiple
+                    aria-label={tr('inbox.files')}
+                    onChange={(e) => {
+                      const picks = Array.from(e.target.files ?? []);
+                      // the same file may be picked again after it was removed
+                      e.target.value = '';
+                      attach(picks);
+                    }}
+                  />
+                  <Tip label={tr('inbox.attachFile')} shortcut="attach">
+                    <button
+                      type="button"
+                      aria-label={tr('inbox.attachFile')}
+                      aria-keyshortcuts={ariaKeys('attach')}
+                      disabled={!mayAttach}
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <Icon name="attach" />
+                    </button>
+                  </Tip>
+                  <Tip label={tr('inbox.poll')}>
+                    <button
+                      type="button"
+                      aria-label={tr('inbox.poll')}
+                      aria-haspopup="dialog"
+                      disabled={!mayAttach}
+                      onClick={() => setPolling(true)}
+                    >
+                      <Icon name="poll" />
+                    </button>
+                  </Tip>
+                  <Tip label={tr('inbox.quickRepliesTypeInTheMessage')}>
+                    <button
+                      type="button"
+                      aria-label={tr('inbox.quickReplies')}
+                      aria-expanded={picker}
+                      disabled={boxDisabled}
+                      onClick={() => {
+                        if (picker) {
+                          setPicker(false);
+                          focusBox();
+                          return;
+                        }
+                        void quick.load();
+                        setPicker(true);
+                      }}
+                    >
+                      <Icon name="bolt" />
+                    </button>
+                  </Tip>
+                </>
+              )}
+              {recorder !== 'idle' ? (
+                <span className="recording" role="status">
+                  <span className="dot" aria-hidden="true" />{' '}
+                  {recorder === 'starting'
+                    ? tr('inbox.openingTheMicrophone')
+                    : tr('inbox.recordingFloorPadstart', {
+                        floor: Math.floor(seconds / 60),
+                        padStart: String(seconds % 60).padStart(2, '0'),
+                      })}
+                  <Tip label={tr('inbox.cancelRecording')} shortcut="cancel-recording">
+                    <button
+                      type="button"
+                      aria-keyshortcuts={ariaKeys('cancel-recording')}
+                      onClick={() => voice.current?.finish(false)}
+                    >
+                      {tr('common.cancel')}
+                    </button>
+                  </Tip>
+                </span>
+              ) : (
+                <Tip label={tr('inbox.internalNoteOnlyTheTeamSees')}>
+                  <button
+                    type="button"
+                    className="note-toggle"
+                    aria-pressed={noteMode}
+                    onClick={() => {
+                      setNoteMode(!noteMode);
+                      focusBox();
+                    }}
+                  >
+                    <Icon name="note" size={16} />
+
+                    {tr('inbox.internalNote')}
+                  </button>
+                </Tip>
+              )}
+              <span className="spacer" />
+              <Tip label={tr('inbox.keyboardShortcuts')} shortcut="help">
+                <button
+                  type="button"
+                  className="keys-button"
+                  aria-label={tr('inbox.keyboardShortcuts')}
+                  aria-keyshortcuts={ariaKeys('help')}
+                  aria-haspopup="dialog"
+                  onClick={onShowShortcuts}
+                >
+                  <Icon name="keyboard" />
+                </button>
+              </Tip>
+              <Tip label={primaryTip(tr)[action].label} shortcut={primaryTip(tr)[action].shortcut}>
+                <button
+                  ref={primaryButton}
+                  type="button"
+                  className={`primary${action === 'record' ? ' mic' : ''}`}
+                  disabled={primaryDisabled}
+                  aria-label={action === 'record' ? tr('inbox.recordAudio') : undefined}
+                  aria-keyshortcuts={ariaKeys(primaryTip(tr)[action].shortcut)}
+                  onClick={primary}
+                >
+                  {action !== 'record' && (
+                    <span className={action === 'send' ? 'send-label' : undefined}>
+                      {composerLabels(tr)[action]}
+                    </span>
+                  )}
+                  <Icon
+                    name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
+                    size={16}
+                  />
+                </button>
+              </Tip>
+            </div>
+          </div>
+          {polling && (
+            <PollDialog
+              conversationId={id}
+              ids={pollIds.current}
+              onClose={() => setPolling(false)}
+              onSent={() => {
+                // closed first: the dialog hands focus to its button, then the box takes it
+                flushSync(() => setPolling(false));
+                focusBox('if-allowed');
+                onChanged();
+                void refresh();
+              }}
+            />
+          )}
+          {askBot && detail.bot && (
+            <ResolveBotDialog
+              off={detail.bot.off}
+              onAnswer={(bot, remember) => void answerBot(bot, remember)}
+              onCancel={() => setAskBot(false)}
+            />
+          )}
         </div>
+        {panel && detail.contact && (
+          <ChatPanel
+            tab={panel}
+            onTab={showPanel}
+            onClose={closePanel}
+            docked={docked}
+            focusFirst={panelAsked && !docked}
+            contact={
+              <ContactTab
+                contactId={detail.contact.id}
+                conversationId={detail.id}
+                {...(detail.bot
+                  ? {
+                      conversationBot: {
+                        bot: detail.bot,
+                        ownerType: detail.owner.type,
+                        pref: botPref,
+                        onPrefChange: onBotPrefChange,
+                        onChanged: () => void refresh(),
+                      },
+                    }
+                  : {})}
+              />
+            }
+            sales={
+              <SalesTab
+                drafts={dealDrafts}
+                conversationId={detail.id}
+                contact={detail.contact}
+                companyId={detail.company.id}
+                userId={me.user.id}
+                closed={closedSales}
+              />
+            }
+          />
+        )}
       </div>
-      {polling && (
-        <PollDialog
-          conversationId={id}
-          ids={pollIds.current}
-          onClose={() => setPolling(false)}
-          onSent={() => {
-            // closed first: the dialog hands focus to its button, then the box takes it
-            flushSync(() => setPolling(false));
-            focusBox('if-allowed');
-            onChanged();
-            void refresh();
-          }}
-        />
-      )}
-      {askBot && detail.bot && (
-        <ResolveBotDialog
-          off={detail.bot.off}
-          onAnswer={(bot, remember) => void answerBot(bot, remember)}
-          onCancel={() => setAskBot(false)}
-        />
-      )}
       {transferring && (
         <Modal label={tr('inbox.transferConversation')} onClose={() => setTransferring(null)}>
           {transferring.queues.length > 0 && <strong>{tr('inbox.transferToTheQueue')}</strong>}
@@ -2136,16 +2166,6 @@ function Chat({
             {tr('common.cancel')}
           </button>
         </Modal>
-      )}
-      {(hasOrders || ordersOpen) && (
-        <SidePanel open={ordersOpen} onClose={closeOrders} title={storeName(tr, orders.page)}>
-          <OrderList
-            orders={orders}
-            companyId={detail.company.id}
-            newTab
-            empty={tr('orders.noOrders')}
-          />
-        </SidePanel>
       )}
     </section>
   );

@@ -24,6 +24,7 @@ export * from './bot-webhooks.js';
 export * from './branding.js';
 export * from './builder.js';
 export * from './client.js';
+export { type ClosedSale, type ClosedSales, contactSales } from './closed-sales.js';
 export * from './contact-merge.js';
 export * from './contact-names.js';
 export * from './contact-photo.js';

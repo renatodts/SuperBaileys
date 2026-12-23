@@ -34,7 +34,7 @@ export interface AccessCompany {
 }
 
 export interface Access {
-  agencies: { id: string; name: string }[];
+  agencies: { id: string; name: string; isMaster: boolean }[];
   /** Null when the user has no active agency left (blocked, archived, removed). */
   activeAgencyId: string | null;
   isMaster: boolean;
@@ -170,15 +170,16 @@ export async function loadAccess(
   )) as unknown as AccessRow[];
   const agencyNames = new Map<string, string>();
   for (const r of rows) agencyNames.set(r.agency_id, r.agency_name);
+  const masterOf = new Set(rows.filter((r) => r.role === 'master').map((r) => r.agency_id));
   const agencyList = [...agencyNames]
-    .map(([id, name]) => ({ id, name }))
+    .map(([id, name]) => ({ id, name, isMaster: !only && masterOf.has(id) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const preferred = only ? only.agencyId : preferredAgencyId;
   const activeAgencyId =
     preferred && agencyNames.has(preferred) ? preferred : only ? null : (agencyList[0]?.id ?? null);
   if (!activeAgencyId) return noAccess();
   const mine = rows.filter((r) => r.agency_id === activeAgencyId);
-  const isMaster = mine.some((r) => r.role === 'master');
+  const isMaster = masterOf.has(activeAgencyId);
   let list: AccessCompany[];
   if (isMaster) {
     list = await withTenant(appDb, { agencyId: activeAgencyId, companyIds: '*' }, (tx) =>
