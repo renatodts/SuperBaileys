@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
-import type { VersionInfo } from '../../lib/version';
+import { type LinePart, lineParts, type VersionInfo } from '../../lib/version';
 import { useT } from '../i18n';
 import { Icon } from '../visual';
 
@@ -81,20 +81,24 @@ export function UpdateNotice({ version }: { version: VersionInfo }) {
 /** The quiet line at the end of Platform (criteria 10 to 12). */
 export function VersionLine({ version: v }: { version: VersionInfo }) {
   const tr = useT();
-  const parts = [
-    v.current && <span key="current">{tr('admin.version', { version: v.current })}</span>,
-    v.upToDate && <span key="state">{tr('version.upToDate')}</span>,
-    !v.upToDate && v.latest && (
-      <span key="latest">
+  const parts = lineParts(v);
+  if (parts.length === 0) return null;
+  const text: Record<LinePart, ReactNode> = {
+    installed: tr('admin.version', { version: v.current ?? '' }),
+    upToDate: tr('version.upToDate'),
+    notes: v.latest && <Out href={v.latest.url}>{tr('version.seeWhatChanged')}</Out>,
+    latest: v.latest && (
+      <>
         {tr('version.latest')} <Out href={v.latest.url}>{v.latest.tag}</Out>
-      </span>
+      </>
     ),
-    !v.checked && <span key="failed">{tr('version.couldntCheck')}</span>,
-    v.upToDate && v.latest && (
-      <Out key="notes" href={v.latest.url}>
-        {tr('version.seeWhatChanged')}
-      </Out>
-    ),
-  ].filter(Boolean);
-  return parts.length > 0 ? <p className="muted version-line">{parts}</p> : null;
+    failed: tr('version.couldntCheck'),
+  };
+  return (
+    <p className="muted version-line">
+      {parts.map((p) => (
+        <span key={p}>{text[p]}</span>
+      ))}
+    </p>
+  );
 }
