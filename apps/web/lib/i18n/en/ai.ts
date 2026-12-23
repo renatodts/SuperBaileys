@@ -1,7 +1,7 @@
 export const ai = {
   simulated: ' (simulated)',
   conversationsSentToThisAgentAre:
-    'The chosen provider processes the conversations, with the key and account of your agency.',
+    'The chosen provider processes the conversations, with the key and account of your organization.',
   theProviderRefusedTheKey: 'The provider refused the key.',
   modelNotFoundInThisConnection: 'Model not found in this connection.',
   theProviderRefusedBecauseOfA: 'The provider refused because of a usage or credit limit.',
@@ -15,7 +15,7 @@ export const ai = {
     "This provider doesn't list models. Enter the default model and test again.",
   theProviderAnsweredInAnUnexpected: 'The provider answered in an unexpected format.',
   stillInUseInAnArchived:
-    'Still in use in an archived company. Unarchive the company, change its connection and try again.',
+    'Still in use in an archived workspace. Unarchive the workspace, change its connection and try again.',
   byTheAgent: 'by the agent',
   byTheAgents: 'by the agents',
   thisConnectionIsStillInUse: 'This connection is still in use. Refresh the page.',
@@ -32,7 +32,7 @@ export const ai = {
   theTemperatureGoesFrom0To:
     'The temperature goes from 0 to 2, with up to two decimal places, or stays blank.',
   theMaximumNumberOfTokensGoes: 'The maximum number of tokens goes from 1 to 8,000.',
-  chooseOneOfTheAgencysConnections: "Choose one of the agency's connections.",
+  chooseOneOfTheAgencysConnections: "Choose one of the organization's connections.",
   oneOfTheToolsDoesntExist: "One of the tools doesn't exist. Refresh the page.",
   aChosenFieldOrTagNo: 'A chosen field or tag no longer exists. Refresh the page.',
   chooseUpTo20SkillsThat: 'Choose up to 20 skills that exist.',
@@ -42,20 +42,20 @@ export const ai = {
   aConnectionWithThisNameAlready: 'A connection with this name already exists.',
   anAgentWithThisNameAlready: 'An agent with this name already exists.',
   theModelDidntAnswerWithText: "(the model didn't answer with text)",
-  askTheAgencyMasterToAdd: 'Ask the agency master to add an AI connection.',
-  limitOf20ConnectionsPerAgency: 'Limit of 20 connections per agency.',
-  limitOf50AiAgentsPer: 'Limit of 50 AI agents per company.',
+  askTheAgencyMasterToAdd: 'Ask the organization master to add an AI connection.',
+  limitOf20ConnectionsPerAgency: 'Limit of 20 connections per organization.',
+  limitOf50AiAgentsPer: 'Limit of 50 AI agents per workspace.',
   tooManyTestsInARow: 'Too many tests in a row. Wait a minute.',
   tooManyModelRequestsWaitA: 'Too many model requests. Wait a minute.',
   waitForThePreviousTestTo: 'Wait for the previous test to finish.',
   thisCompanyHasReachedTheMonthly:
-    'This company has reached the monthly token limit of this connection. Ask the agency master to raise it.',
+    'This workspace has reached the monthly token limit of this connection. Ask the organization master to raise it.',
   theTestConversationIsOverThe:
     'The test conversation is over the limit (30 messages of up to 4,000 characters).',
   notFound: 'Not found.',
   aiAutofill: 'AI autofill',
   letsTheAgentsFillContacts:
-    "Lets the agents save fields and change tags on this company's contacts.",
+    "Lets the agents save fields and change tags on this workspace's contacts.",
   agentSettings: 'AI agent settings',
   whoFills: 'Which agents fill contacts',
   eachAgentNeedsItsTools:
@@ -73,9 +73,9 @@ export const ai = {
   fillPaused: 'Paused',
   unavailable: 'Unavailable',
   noAgentFillsUntil:
-    'Autofill is off in this company. No agent fills anything until you turn on the switch above.',
+    'Autofill is off in this workspace. No agent fills anything until you turn on the switch above.',
   offByAutofill:
-    'AI autofill is off in this company. Save field and the tag tools have no effect until you turn it on.',
+    'AI autofill is off in this workspace. Save field and the tag tools have no effect until you turn it on.',
   openSettings: 'Open settings',
   newAiAgent: 'New AI agent',
   agent: 'Agent',
@@ -100,7 +100,7 @@ export const ai = {
   byAgentsAgent: 'by {agents} {agents, plural, one {agent} other {agents}}',
   byTheAudioTranscriptionOfListed: 'by the audio transcription of {listed}',
   byTheAudioTranscriptionOfTranscriptions:
-    'by the audio transcription of {transcriptions} {transcriptions, plural, one {company} other {companies}}',
+    'by the audio transcription of {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
   inUsePartsChangeTheConnection: 'In use {parts}. Change the connection before deleting it.',
   usedInFlowsFlowSRemove:
     'Used in {flows, plural, one {# flow} other {# flows}}. Remove the agent from the steps before deleting it.',
@@ -117,7 +117,7 @@ export const ai = {
     'Talks to the agent as it is on screen, without saving. Each message uses tokens from the connection.',
   thinking: 'Thinking…',
   couldntLoadTheTools: "Couldn't load the tools.",
-  theCompanyHasNoTagsYet: 'The company has no tags yet.',
+  theCompanyHasNoTagsYet: 'The workspace has no tags yet.',
   theAiDoesntReadDealValues:
     "The AI doesn't read the deal's value, doesn't delete data and doesn't mark deals as won or lost.",
   noSkillsYetCreateOneIn: 'No skills yet. Create one in the <a>Skills</a> tab.',
@@ -138,7 +138,7 @@ export const ai = {
   thisModelIsntMarkedMaster:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
   thisModelIsntMarkedAdmin:
-    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The agency marks the models in the AI connection.",
+    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The organization marks the models in the AI connection.",
   dealData: 'Deal data',
   searchDealData: 'Search',
   dealOwner: 'Owner',

@@ -13,11 +13,11 @@ export const skills: Record<keyof typeof en, string> = {
   couldntDeleteTheSkill: 'Não foi possível excluir a skill.',
   editSkill: 'Editar skill',
   newSkill: 'Nova skill',
-  companySkills: 'Skills da empresa',
+  companySkills: 'Skills do workspace',
   skill: 'Skill',
   agents: 'Agentes',
   globalSkills: 'Skills globais',
-  showToTheAgency: 'Mostrar para a agência',
+  showToTheAgency: 'Mostrar para a organização',
   deleteTheSkillNameItIs:
     'Excluir a skill {name}? Ela sai de {agents} {agents, plural, one {agente} other {agentes}}.',
   nCharacters: '{n} caracteres',
@@ -26,7 +26,7 @@ export const skills: Record<keyof typeof en, string> = {
   acceptsMarkdown: 'Aceita Markdown.',
   couldntLoadTheSkills: 'Não foi possível carregar as skills.',
   noSkillsYet: 'Nenhuma skill ainda.',
-  hiddenByTheAgency: '· Escondida pela agência',
+  hiddenByTheAgency: '· Escondida pela organização',
   whatASkillIs:
     'Uma instrução longa que o agente de IA lê só quando precisa, como a política de trocas.',
 };

@@ -19,4 +19,4 @@ body:
     attributes:
       label: Version
       description: If it matters for the question. The platform administrator sees it at the end of Settings → Platform.
-      placeholder: v1.0.0
+      placeholder: v0.1.0

@@ -8,7 +8,7 @@ export const storeSales: Record<keyof typeof en, string> = {
   lossAsked: 'Desistência de venda pedida pela loja',
   createdWon: '{actorName} criou o negócio em {stage}{pipeline}, já ganho',
   gaveUp: '{actorName} desistiu da venda na loja; o negócio continuou aberto aqui',
-  saleNotFound: 'A venda não é desta empresa.',
+  saleNotFound: 'A venda não é deste workspace.',
   saleNotWon: 'O negócio tinha sido reaberto ou perdido.',
   saleChanged: 'A venda mudou aqui depois que a tela da loja foi aberta.',
   alreadyPaid: 'O pedido da venda já estava pago.',

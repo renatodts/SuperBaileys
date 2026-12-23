@@ -22,23 +22,22 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
   });
   await page.goto('/setup');
   const modes = page.getByRole('group', { name: 'Como você vai usar?' });
-  await expect(modes.getByRole('radio')).toHaveCount(3);
+  await expect(modes.getByRole('radio')).toHaveCount(2);
   await expect(modes.getByRole('radio', { checked: true })).toHaveCount(0);
   await shot(page, 'setup-empty');
   // side by side, or a list on a phone; never wider than the screen
   const tops = await page
     .locator('.mode-card')
     .evaluateAll((l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().top))).size);
-  expect(tops).toBe(test.info().project.name === 'phone' ? 3 : 1);
+  expect(tops).toBe(test.info().project.name === 'phone' ? 2 : 1);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  await modes.getByRole('radio', { name: 'Vários espaços' }).check();
-  await expect(page.getByLabel('Nome da agência')).toBeVisible();
+  await modes.getByRole('radio', { name: 'Workspaces' }).check();
   await page.keyboard.press('ArrowRight');
   await expect(modes.getByRole('radio', { name: 'Pessoal' })).toBeChecked();
-  await page.getByLabel('Nome do seu espaço').fill('Ana');
+  await page.getByLabel('Nome do seu workspace').fill('Ana');
   await page.getByLabel('Código de instalação').fill('abc');
   await page.getByLabel('Seu nome', { exact: true }).fill('Ana');
   await page.getByLabel('E-mail').fill('ana@x.com');
@@ -92,37 +91,44 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   };
 
   await page.goto('/settings/platform?tab=mode');
-  await expect(page.getByRole('radio', { name: 'Vários espaços' })).toBeChecked();
-  await expect(main.getByText(/Precisa de uma só agência ativa\. Hoje são \d+\./)).toHaveCount(2);
+  await expect(page.getByRole('radio', { name: 'Várias organizações' })).toBeChecked();
+  await expect(main.getByText(/Precisa de uma só organização ativa\. Hoje são \d+\./)).toHaveCount(
+    2,
+  );
   await shot(page, 'blocked');
   // a blocked mode says why, by the mouse and by the keyboard, and stays unpicked (criterion 14)
   const help = main.getByRole('status').filter({ hasText: 'Ainda não dá para mudar' });
   // `force`: it is `aria-disabled`, which Playwright would wait on
-  await page.getByRole('radio', { name: 'Equipe' }).click({ force: true });
-  await expect(help).toContainText('Ainda não dá para mudar para Equipe');
+  await page.getByRole('radio', { name: 'Workspaces' }).click({ force: true });
+  await expect(help).toContainText('Ainda não dá para mudar para Workspaces');
   await expect(help).toBeInViewport();
   await shot(page, 'blocked-help');
   await page.keyboard.press('ArrowLeft');
   await expect(help).toContainText('Ainda não dá para mudar para Pessoal');
-  await expect(page.getByRole('radio', { name: 'Vários espaços' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Várias organizações' })).toBeChecked();
   await expect(save).toBeDisabled();
-  await help.getByRole('link', { name: 'Ver agências' }).click();
+  await help.getByRole('link', { name: 'Ver organizações' }).click();
   await expect(page.getByRole('button', { name: /^Mais opções de/ })).toBeVisible();
   await page.goto('/settings/platform?tab=mode');
 
   for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
   await page.reload();
-  await page.getByRole('radio', { name: 'Equipe' }).check();
+  await page.getByRole('radio', { name: 'Workspaces' }).check();
+  await expect(main.getByText(/deixa de aparecer aqui/)).toBeVisible();
+  await shot(page, 'leaving-agencies');
   await save.click();
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
+  // a mode for one organization no longer offers the one for several
+  await expect(main.getByRole('radio')).toHaveCount(2);
+  await shot(page, 'business');
   await page.goto('/settings/agency');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresas');
-  await expect(tabs).toHaveText(['Empresas', 'Masters', 'Auditoria', 'Dados']);
-  await expect(page.getByRole('button', { name: 'Nova empresa' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Workspaces');
+  await expect(tabs).toHaveText(['Workspaces', 'Masters', 'Auditoria', 'Dados']);
+  await expect(page.getByRole('button', { name: 'Novo workspace' })).toBeVisible();
   await shot(page, 'business-companies');
   await tabs.filter({ hasText: 'Dados' }).click();
   await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Nova organização' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Mais opções de/ })).toHaveCount(0);
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await shot(page, 'business-details');
@@ -135,11 +141,11 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
   await shot(page, 'individual');
   await page.goto('/settings/agency');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresa');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Workspace');
   await expect(tabs).toHaveText(['Dados', 'Masters', 'Auditoria']);
-  await page.getByRole('textbox', { name: 'Nome da empresa' }).fill(`${name} nova`);
+  await page.getByRole('textbox', { name: 'Nome do workspace' }).fill(`${name} nova`);
   await save.click();
-  await expect(toastSaying(page, 'Empresa salva.')).toBeVisible();
+  await expect(toastSaying(page, 'Workspace salvo.')).toBeVisible();
   await shot(page, 'individual-details');
   // the agency had the same name and follows
   const me = await (await page.request.get('/api/me')).json();

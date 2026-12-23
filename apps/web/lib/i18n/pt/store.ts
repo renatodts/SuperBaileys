@@ -3,7 +3,7 @@ import type { store as en } from '../en/store';
 export const store: Record<keyof typeof en, string> = {
   store: 'Loja',
   intro:
-    'Conecte a loja virtual da empresa para vender os produtos dela nos seus negócios. Com ela ligada, os negócios ganhos vão para a loja com o nome, o telefone e o endereço de e-mail do cliente.',
+    'Conecte a loja virtual para vender os produtos dela nos seus negócios. Com ela ligada, os negócios ganhos vão para a loja com o nome, o telefone e o endereço de e-mail do cliente.',
   openPart: 'Abrir {part}',
   on: 'Ligada',
   off: 'Desligada',
@@ -62,7 +62,7 @@ export const store: Record<keyof typeof en, string> = {
   invalidKey: '{field}: informe de 16 a 500 caracteres, sem espaços nem acentos.',
   repeated: '{field}: este valor já está em outro campo. Cada um precisa do seu.',
   keyRequired: 'Informe a chave de API da loja.',
-  storeExists: 'Esta empresa já tem uma loja. Recarregue a página.',
+  storeExists: 'Este workspace já tem uma loja. Recarregue a página.',
   storeChanged: 'A conexão mudou enquanto isso. Tente de novo.',
   rateLimited: 'Muitas leituras da loja em pouco tempo. Aguarde um minuto.',
   storeOff: 'A loja está desligada. Um admin pode ligar em Configurações, Vendas, Loja.',

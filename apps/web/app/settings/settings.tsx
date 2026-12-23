@@ -13,6 +13,7 @@ import {
   tabOf,
 } from '../../lib/settings';
 import type { Me } from '../../lib/types';
+import type { VersionInfo } from '../../lib/version';
 import { AuditList } from '../audit';
 import { useBrand } from '../brand';
 import { TopBar } from '../chrome';
@@ -41,6 +42,7 @@ import { PrivacyAdmin } from './privacy';
 import { Details, Password, Signature } from './profile';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
+import { UpdateNotice, useVersion, VersionLine } from './version';
 
 /** What each tab shows. A new category is an entry here and one in `settingsSections`. */
 const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
@@ -113,7 +115,7 @@ export function Settings({
   tab: firstTab,
   company: wanted,
   agency: wantedAgency,
-  version,
+  version: read,
 }: {
   me: Me;
   section: SectionId;
@@ -122,7 +124,8 @@ export function Settings({
   company: string | null;
   /** The agency of the link, for the super-admin. */
   agency: string | null;
-  version: string | null;
+  /** Read before Platform is drawn; the other pages read it after, for the dot on the menu. */
+  version: VersionInfo | null;
 }) {
   const tr = useT();
   const [edited, setEdited] = useState<Me | null>(null);
@@ -147,6 +150,8 @@ export function Settings({
       : found;
   const [wantedTab, setTab] = useState(firstTab);
   const tab = section ? tabOf(section, wantedTab) : '';
+  const version = useVersion(read, me.isSuperAdmin);
+  const marked = version?.update ? 'platform' : null;
   const [link, setLink] = useHeldLink();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -277,11 +282,29 @@ export function Settings({
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">
-        <TopBar me={me} current={alone ? 'profile' : 'settings'} />
+        <TopBar
+          me={me}
+          current={alone ? 'profile' : 'settings'}
+          onProfile={section.id === 'profile'}
+        />
         <main className={`page settings${alone ? ' settings-alone' : ''}`}>
-          {!alone && <SettingsMenu sections={sections} current={section.id} company={companyId} />}
+          {!alone && (
+            <SettingsMenu
+              sections={sections}
+              current={section.id}
+              company={companyId}
+              marked={marked}
+            />
+          )}
           <div className="settings-body">
-            {!alone && <SettingsDrawer sections={sections} current={section} company={companyId} />}
+            {!alone && (
+              <SettingsDrawer
+                sections={sections}
+                current={section}
+                company={companyId}
+                marked={marked}
+              />
+            )}
             <div className="settings-head" ref={top}>
               <h1>{section.label}</h1>
               {section.company && options.length > 1 && (
@@ -319,7 +342,7 @@ export function Settings({
                 <div className="settings-pick">
                   {agencies.list && agencies.list.length > 1 && (
                     <label>
-                      {tr('common.agency')}
+                      <span>{tr('common.agency')}</span>
                       <select
                         value={agencies.id ?? ''}
                         disabled={agencies.busy}
@@ -338,6 +361,7 @@ export function Settings({
               )}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
+            {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
             {!noTabs && (
               <div className="settings-tabs">
                 <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
@@ -359,7 +383,7 @@ export function Settings({
                 {TABS[section.id][tab]?.()}
               </div>
             )}
-            {version && <p className="muted">{tr('admin.version', { version })}</p>}
+            {section.id === 'platform' && version && <VersionLine version={version} />}
           </div>
         </main>
       </div>

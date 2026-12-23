@@ -18,7 +18,7 @@ async function login(page: Page, email: string) {
 test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
 
 const agencyPicker = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: 'Agência' });
+  page.getByRole('main').getByRole('combobox', { name: 'Organização' });
 
 test('a new agency of the super-admin opens with every tab; blocked, only its details @phone', async ({
   page,
@@ -26,18 +26,18 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
   const name = `Nova ${info.project.name} ${info.retry}`;
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/settings/agency');
-  await page.getByRole('button', { name: 'Nova agência' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Nova agência' });
+  await page.getByRole('button', { name: 'Nova organização' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova organização' });
   await dialog.getByLabel('Nome', { exact: true }).fill(name);
-  await dialog.getByLabel('Eu serei o master desta agência').check();
-  await dialog.getByRole('button', { name: 'Criar agência' }).click();
+  await dialog.getByLabel('Eu serei o master desta organização').check();
+  await dialog.getByRole('button', { name: 'Criar organização' }).click();
   await expect(agencyPicker(page).locator('option:checked')).toHaveText(name);
   const tabs = page.locator('.settings-body .tabs button');
-  await expect(tabs).toHaveText(['Dados', 'Empresas', 'Masters', 'Auditoria']);
+  await expect(tabs).toHaveText(['Dados', 'Workspaces', 'Masters', 'Auditoria']);
   await tabs.filter({ hasText: 'Masters' }).click();
   await expect(page.getByRole('table', { name: 'Masters' }).getByRole('row')).toHaveCount(2);
   // the button stays beside the picker in every tab, in one line at both sizes
-  const add = page.getByRole('button', { name: 'Nova agência' });
+  const add = page.getByRole('button', { name: 'Nova organização' });
   const [a, b] = await Promise.all([agencyPicker(page).boundingBox(), add.boundingBox()]);
   if (!a || !b) throw new Error('not on screen');
   expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);

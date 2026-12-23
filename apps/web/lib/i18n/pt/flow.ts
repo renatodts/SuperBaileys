@@ -54,7 +54,7 @@ export const flow: Record<keyof typeof en, string> = {
   noDecisionGoesTo: 'Sem decisão vai para',
   queueNamed: 'Fila {queue}',
   queueNotFound: 'Fila não encontrada',
-  noQueueInThisCompany: 'Esta empresa ainda não tem filas. Crie uma em',
+  noQueueInThisCompany: 'Este workspace ainda não tem filas. Crie uma em',
   ifNobodyIsAvailableTheCustomer:
     'Se ninguém estiver disponível, o cliente espera na fila. Use a mensagem para avisar o que vem a seguir.',
   queueForTheAttendant: 'Fila do atendente',
@@ -124,7 +124,7 @@ export const flow: Record<keyof typeof en, string> = {
   start2: 'Início',
   noBlockLeadsToThisOne: 'Nenhum bloco leva a este.',
   tidyUp: 'Organizar',
-  aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA nesta empresa. Crie um em',
+  aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA neste workspace. Crie um em',
   aiAgent: 'Agente de IA',
   choose: 'Escolha',
   goalOfThisStep: 'Objetivo desta etapa',
@@ -141,7 +141,7 @@ export const flow: Record<keyof typeof en, string> = {
   theBotsMessageLimitMaxmessagesIs:
     'O limite de mensagens do bot ({maxMessages}) é menor que o máximo de respostas desta etapa.',
   theConversationContinuesInTheFlow: 'A conversa continua no fluxo {target}, com as variáveis.',
-  noOtherFlowInThisCompany: 'Nenhum outro fluxo nesta empresa.',
+  noOtherFlowInThisCompany: 'Nenhum outro fluxo neste workspace.',
   nameInstructionForTheAi: '{name}: orientação para a IA',
   createsADealForTheCustomer:
     'Cria um negócio do cliente no funil de vendas, depois que a mensagem do bot é enviada. Em grupos, este passo é pulado. Um negócio aberto com o mesmo título não é repetido.',
@@ -152,7 +152,7 @@ export const flow: Record<keyof typeof en, string> = {
   defaultPipeline: 'Funil padrão',
   pipelineStage: 'Etapa do funil',
   firstStage: 'Primeira etapa',
-  noAiAgentInThisCompany: 'Nenhum agente de IA nesta empresa. Crie um em',
+  noAiAgentInThisCompany: 'Nenhum agente de IA neste workspace. Crie um em',
   method: 'Método',
   address: 'Endereço',
   credential: 'Credencial',

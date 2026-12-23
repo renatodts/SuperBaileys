@@ -30,7 +30,7 @@ What to do when personal data may have leaked, been lost or been changed: LGPD a
 | LGPD | ANPD: 3 business days from knowing that personal data was affected, when the incident may cause relevant risk or harm | the same 3 business days                   |
 | GDPR | the authority of the country: 72 hours from knowing, unless a risk to people is unlikely                              | without undue delay, when the risk is high |
 
-The LGPD term is of Resolution CD/ANPD 15/2024, which doubles it for small processing agents. The **controller** gives these notices. A **processor** (an agency) tells each company
+The LGPD term is of Resolution CD/ANPD 15/2024, which doubles it for small processing agents. The **controller** gives these notices. A **processor** (who runs it for others) tells each company
 it serves without undue delay, inside the hours its contract says. When something is still unknown, give the notice in time and complete it later.
 
 Write down the time you came to know: every deadline counts from it.
@@ -52,9 +52,9 @@ Write down the time you came to know: every deadline counts from it.
 
 ## What was reached
 
-- **Settings → Agency → Audit log** says what each account did: downloads of a person's data, exports of contacts, erasures, changes of access.
+- **Settings → Organization → Audit log** says what each account did: downloads of a person's data, exports of contacts, erasures, changes of access.
 - Access logs of the reverse proxy say which addresses were opened, if you keep them. The software does not log who only read a conversation.
-- Count the people and the companies, and list the kinds of data: messages, files, phones, documents.
+- Count the people and the workspaces, and list the kinds of data: messages, files, phones, documents.
 - Judge the risk: health or money data, passwords in messages, minors, how easy it is to know who is who, and whether the data was encrypted and the key safe.
 
 ## Tell

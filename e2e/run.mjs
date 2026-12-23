@@ -253,7 +253,7 @@ let ran = false;
 try {
   if (process.env.E2E_SKIP_BUILD !== '1') {
     log('building api and web');
-    // a skeleton stays for a second (AD-119), which would double the run
+    // the skeletons of a new page or tab stay for a moment (AD-119), which would add up on every page
     process.env.NEXT_PUBLIC_SKELETON_MIN_MS = '0';
     run('pnpm', ['--filter', '@superbaileys/api', '--filter', '@superbaileys/web', 'build']);
   }

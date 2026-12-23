@@ -2,7 +2,7 @@
 
 import { Bone, Skeleton } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { api } from '../../lib/client';
+import { ApiError, api } from '../../lib/client';
 import { type Mode, setupNameLabel } from '../../lib/mode';
 import { currencyOptions } from '../../lib/money';
 import { BrandMark } from '../brand';
@@ -20,6 +20,8 @@ export default function SetupPage() {
   const tr = useT();
   const [needed, setNeeded] = useState<boolean | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
+  // organizations made by the command line before the setup fit only the mode for several
+  const [several, setSeveral] = useState(false);
   const { error, busy, run } = useRunner();
 
   useEffect(() => {
@@ -46,6 +48,9 @@ export default function SetupPage() {
           mode,
           currency: String(f.get('currency') ?? ''),
         },
+      }).catch((err: unknown) => {
+        if (err instanceof ApiError && err.code === 'mode_too_small') setSeveral(true);
+        throw err;
       }),
     );
     // 45-default-org criterion 4: the super-admin can work right away
@@ -82,7 +87,12 @@ export default function SetupPage() {
         <p className="muted">
           {rich(tr, 'auth.createTheSuperAdminAccountOf', {}, { code: (c) => <code>{c}</code> })}
         </p>
-        <ModeCards legend={tr('mode.howWillYouUse')} value={mode} onChange={setMode} />
+        <ModeCards
+          legend={tr('mode.howWillYouUse')}
+          several={several}
+          value={mode}
+          onChange={setMode}
+        />
         <div className="setup-fields">
           <label>
             {setupNameLabel(tr, mode)}

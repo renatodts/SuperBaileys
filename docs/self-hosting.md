@@ -1,25 +1,56 @@
 # Self-hosting SuperBaileys
 
-Install SuperBaileys, connect a test number and manage access for yourself, a business or an agency.
+Install SuperBaileys, connect a test number and manage access for yourself or a team.
 
 | Section                                                                 | What                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------ |
-| [Install (self-hosted)](#install-self-hosted)                           | Docker Compose and first sign-in           |
-| [Install from published images](#install-from-published-images)         | Install and update without compiling       |
+| [Install (self-hosted)](#install-self-hosted)                           | A version, from images or compiled         |
+| [Update](#update)                                                       | Move to a newer version, back up, go back  |
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
+| [New versions](#new-versions)                                           | the notice of a new version                |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
-| [Online stores](#online-stores)                                         | Which stores companies may connect         |
-| [Agency domain (white-label)](#agency-domain-white-label)               | Branding and custom domains                |
+| [Online stores](#online-stores)                                         | Which stores workspaces may connect        |
+| [Organization domain (white-label)](#organization-domain-white-label)   | Branding and custom domains                |
 | [WhatsApp numbers (Baileys gateway)](#whatsapp-numbers-baileys-gateway) | Linking, history sync and the WhatsApp CLI |
 | [Go-live check with a real phone](#go-live-check-with-a-real-phone)     | Check a test number before going live      |
 | [Continuous deployment (Coolify)](#continuous-deployment-coolify)       | Deploy and update a managed installation   |
 
 ## Install (self-hosted)
 
-From the repository root, create a configuration file for a new Docker Compose installation.
+Install a **version**, `vX.Y.Z`: it went through every test and runs in the project's own production. The branch `main` is
+code in development: it can break, and it can change the database in a way that no version reads yet. Pick a
+version under [Releases](https://github.com/renatodts/SuperBaileys/releases); while that page is empty, the first one,
+`v0.1.0`, is not out yet. What each one changes is also in the [changelog](../CHANGELOG.md).
+
+A number that starts with 0, `v0.Y.Z`, means beta: a new Y may have breaking changes, a new Z only fixes. Read the notes
+before each update, even a small one. `v1.0.0` will be the first stable version.
+
+There are two ways:
+
+| Way                                                | Needs                                              |
+| -------------------------------------------------- | -------------------------------------------------- |
+| [Published images](#install-from-published-images) | 2 GB of free memory, x86-64                        |
+| [Compile a version](#compile-a-version)            | Git, several GB of memory and disk for each update |
+
+Both need Docker with Compose on Linux. Only the web service publishes a host port (`WEB_PORT`, default `3000`). It
+proxies `/api/*` to the API. For public access, terminate TLS at a reverse proxy and set
+`X-Forwarded-Proto: https` so the session cookie is `Secure`.
+
+### Install from published images
+
+Each version is published as four images, so a server installs and updates SuperBaileys without the source code and
+without compiling (AD-103). They are public: no account is needed. The guide for whoever installs is
+[`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
+restore. It travels inside the api image with the other files of the install. LiteLLM is not part of that install.
+
+### Compile a version
+
+Take the code of the version you picked, here `v0.1.0`:
 
 ```sh
+git clone --branch v0.1.0 https://github.com/renatodts/SuperBaileys.git
+cd SuperBaileys
 cp .env.example .env
 ```
 
@@ -29,104 +60,157 @@ Use a random `APP_SECRET` of at least 32 characters and keep a secure backup. Ch
 stored WhatsApp credentials and AI provider keys unreadable. Production rejects example secrets.
 
 ```sh
+export APP_VERSION=$(git describe --tags)
 docker compose up -d --build
 docker compose logs api
 ```
 
-The API runs migrations and creates the restricted database role `superbaileys_app` on boot.
-Only the web service publishes a host port (`WEB_PORT`, default `3000`). It proxies `/api/*`
-to the API. For public access, terminate TLS at a reverse proxy and set `X-Forwarded-Proto: https`
-so the session cookie is `Secure`.
+`APP_VERSION` is what the panel shows as its version. The API runs migrations and creates the
+restricted database role `superbaileys_app` on boot.
 
-## Install from published images
-
-Each version is published as four private images, so a server installs and updates SuperBaileys without the
-source code and without compiling (AD-103). The guide for whoever installs is
-[`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
-restore. It travels inside the api image with the other files of the install, so they need no access to this
-repository. LiteLLM is not part of that install.
-
-**Move an install that compiles here to the images**: in a new folder take the files as the guide says and put
+**Move a compiled install to the images**: this can be an update too, so first read the breaking changes and
+[make a backup](#back-up-a-compiled-install). Then, in a new folder take the files as the guide of the images says and put
 your `.env` there, with `SUPERBAILEYS_VERSION` (an exact version, never older than the code you run) and
 `COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
 deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
 
-### Give someone access to the images
+## Update
 
-Once for each of the four packages (`superbaileys-api`, `superbaileys-worker`, `superbaileys-wa-gateway`,
-`superbaileys-web`), the owner opens **Package settings** on GitHub:
+Pick the new version and read **Breaking changes** in the [changelog](../CHANGELOG.md), for every version after yours.
+An older version cannot read a newer database, so the only way back is the backup. The panel is away for some minutes;
+WhatsApp numbers reconnect without a new QR code.
 
-1. Under **Manage Actions access**, add this repository with the role **Write**, or the next version cannot publish.
-2. Under **Manage access**, turn off the access inherited from the repository.
+**Published images**: name the version. The script shows the breaking changes, makes the backup and updates.
 
-Then, for each person, in each package: **Manage access** → invite with the role **Read**. Never add them to the
-repository instead: that gives the source code, with write access, and code execution on the
-[runner](self-hosted-runner.md#security). Send them the first two steps of the guide. A package that is made public can never be
-private again.
+```sh
+./superbaileys.sh update v0.2.0
+```
+
+**Compiled**: run these one by one in the folder of the install, and stop when one fails. `v0.2.0` is the version you picked.
+
+1. Note the version you run, which is where a backup goes back to. Then check that the new one contains your code. An
+   install made from `main` can be ahead of it: then it prints "wait", and you stay where you are until a later version.
+
+   ```sh
+   git describe --tags
+   git fetch --tags origin
+   git merge-base --is-ancestor HEAD v0.2.0 && echo go || echo wait
+   ```
+
+2. Compile it while the old one still runs:
+
+   ```sh
+   git checkout v0.2.0
+   export APP_VERSION=$(git describe --tags)
+   docker compose build
+   ```
+
+3. [Make a backup](#back-up-a-compiled-install), which stops the services. Go on only after "Backup complete".
+4. Start the new version: `docker compose up -d --wait`.
+
+### Back up a compiled install
+
+It saves the database, the files of the conversations and `.env`. Keep the folder private and copy it to another machine.
+Paste the block whole: it ends in "Backup complete" or it failed.
+
+```sh
+dir=$(cd .. && pwd)/superbaileys-backup-$(date +%Y%m%dT%H%M%S)
+mkdir -m 700 "$dir" &&
+docker compose stop web worker wa-gateway api &&
+docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dir/database.dump" &&
+docker compose stop s3 &&
+docker compose run --rm --no-deps -T --entrypoint tar s3 -c -C /data . > "$dir/files.tar" &&
+cp .env "$dir/" &&
+echo "Backup complete: $dir"
+```
+
+`docker compose start` brings the services back as they were, also after a backup or a restore that failed. During an update, `up` would start the
+new version instead.
+
+**To go back**, which loses everything after the backup, check out and compile the version it came from. Then put the
+folder of the backup in `dir` and paste the block. The live data is replaced only after the whole database was read:
+
+```sh
+dir=/path/to/superbaileys-backup-20270101T120000
+test -s "$dir/database.dump" && tar -tf "$dir/files.tar" > /dev/null &&
+docker compose stop web worker wa-gateway api s3 redis &&
+docker compose exec -T postgres sh -c 'dropdb --if-exists -U "$POSTGRES_USER" restoring && createdb -U "$POSTGRES_USER" restoring' &&
+docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d restoring' < "$dir/database.dump" &&
+docker compose exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && psql -q -U "$POSTGRES_USER" -c "alter database restoring rename to \"$POSTGRES_DB\"" postgres' &&
+docker compose run --rm --no-deps -T --entrypoint sh s3 -c 'find /data -mindepth 1 -delete && tar -x -C /data' < "$dir/files.tar" &&
+docker compose run --rm --no-deps -T --entrypoint find redis /data -mindepth 1 -delete &&
+docker compose up -d --wait && echo "Restored"
+```
+
+Messages that waited to be sent are dropped, so none goes out twice. On another server, first
+[install that version](#compile-a-version) with the `.env` of the backup and start it once. Stop the old server before: a number
+must not run in two places.
 
 ## First conversation
 
-SuperBaileys uses **Agency** for the top level, which groups companies, and **Company** for the space that
+SuperBaileys uses **Organization** for the top level, which groups workspaces, and **Workspace** for the space that
 holds numbers, contacts and conversations. You start with one of each.
-To keep groups of conversations apart, create a company for each one and assign access separately.
+To keep groups of conversations apart, create a workspace for each one and assign access separately.
+The commands, the addresses and the database call them `agency` and `company`.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
    code from the API's `first-install` log line, how you will use it, your account details and a name.
-   On a fresh installation, setup creates the default agency and company with that name, makes
-   you the agency master and company admin, and opens your inbox.
+   On a fresh installation, setup creates the default organization and workspace with that name, makes
+   you the organization master and workspace admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency** (**Companies** in the Team mode)
+3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Organization** (called **Workspaces** in a new installation)
    when you need to keep groups of conversations and contacts separate.
 
 How you will use it is the **operation mode**, and the panel shows only what it needs:
 
-| Mode                | For                                                  | Shows                                       |
-| ------------------- | ---------------------------------------------------- | ------------------------------------------- |
-| Personal            | one person                                           | one company, one brand                      |
-| Team                | people who answer together, in one or more companies | the list of companies                       |
-| Multiple workspaces | several agencies, each with its own companies        | companies and agencies, as before the modes |
+| Mode                   | For                                                      | Shows                                             |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------- |
+| Personal               | one person                                               | one workspace, one brand                          |
+| Workspaces             | one or more workspaces, each with its own people         | the list of workspaces                            |
+| Multiple organizations | several organizations, only in installations that use it | workspaces and organizations, as before the modes |
 
 The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. A smaller
-mode needs a single active agency and, for Personal, a single active company: archive or block the others first.
-Installations older than the modes start as Multiple workspaces, and so do those that skip the setup page.
+mode needs a single active organization and, for Personal, a single active workspace: archive or block the others first.
+The setup page offers Personal and Workspaces. Installations older than the modes start as Multiple organizations, and so do
+those that skip the setup page. That mode is offered only while it is in use: after a change to another one, it no longer shows.
 
 The setup page also asks for the **currency** of the platform, changed later in the same place. Installations older than this choice
 work in reais.
 
-In the Multiple workspaces mode, to add another agency, choose **Settings → Agency → New agency**. Invite
+In the Multiple organizations mode, to add another organization, choose **Settings → Organization → New organization**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
-boot, sign in at `/login` instead. This path skips setup. Create an agency as its master:
-it comes with a company of the same name, ready for a number.
+boot, sign in at `/login` instead. This path skips setup. Create an organization as its master:
+it comes with a workspace of the same name, ready for a number.
 
 Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
-For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#agency-domain-white-label).
+For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#organization-domain-white-label).
 
 ## Accounts and access
 
-| Role          | Scope                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Super-admin   | Runs the installation, creates agencies manually and sets company, number and user limits. There is no billing module. |
-| Agency master | Sees every company in the agency and manages people, branding and AI connections.                                      |
-| Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
-| Agent         | Handles conversations for the companies they belong to.                                                                |
+| Role                | Scope                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Super-admin         | Runs the installation, creates organizations manually and sets workspace, number and user limits. There is no billing module. |
+| Organization master | Sees every workspace in the organization and manages people, branding and AI connections.                                     |
+| Workspace admin     | Manages the assigned workspace, its agents, WhatsApp numbers and bots.                                                        |
+| Agent               | Handles conversations for the workspaces they belong to.                                                                      |
 
-Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** (**Companies** or **Company** in the smaller modes) for the history of account and
+Use **Settings → People → Invitations** for invitations and **Settings → Organization → Audit log** (**Workspaces** or **Workspace** in the smaller modes) for the history of account and
 configuration changes. People can change their password in **My profile → Password** (ten wrong current
 passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
-password reset link. A company admin can step down to agent or leave a company in **Settings → People**
-while another admin of that company stays. An invitation into a blocked agency or an archived
-company cannot be accepted until the agency or company is active again; the link stays valid.
+password reset link. A workspace admin can step down to agent or leave a workspace in **Settings → People**
+while another admin of that workspace stays. An invitation into a blocked organization or an archived
+workspace cannot be accepted until the organization or workspace is active again; the link stays valid.
 
-Every agency has a default company, its first one: an agency created in the panel comes with a company
-of the same name (it counts toward the limit of companies and can be renamed), and one made with the CLI gets it with its
-first `company add`. The default company, and
-the installation's default agency (made by setup, or the only one when an older install upgraded), are
+Every organization has a default workspace, its first one: an organization created in the panel comes with a workspace
+of the same name (it counts toward the limit of workspaces and can be renamed), and one made with the CLI gets it with its
+first `company add`. The default workspace, and
+the installation's default organization (made by setup, or the only one when an older install upgraded), are
 listed first and marked "Primary". When setup runs on an install that already has
-a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
-master instead of creating a new one; agencies created with the CLI are never marked as default.
+a default organization (an older install upgraded with exactly one organization), it makes the super-admin its
+master instead of creating a new one; organizations created with the CLI are never marked as default.
 
 <details>
 <summary>Manage accounts from the command line</summary>
@@ -135,29 +219,40 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 (`pnpm accounts <command>` in development,
 `docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
 
-| Command                                                          | What it does                                             |
-| ---------------------------------------------------------------- | -------------------------------------------------------- |
-| `agency add --name <text> --slug <slug>`                         | creates an agency, prints its id                         |
-| `company add --agency <id> --name <text>`                        | creates a company in the agency                          |
-| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once         |
-| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
-| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
-| `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
-| `company erase --company <id> --confirm <name>`                  | deletes an archived company, see below                   |
-| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                    |
+| Command                                                          | What it does                                                     |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `agency add --name <text> --slug <slug>`                         | creates an organization, prints its id                           |
+| `company add --agency <id> --name <text>`                        | creates a workspace in the organization                          |
+| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once                 |
+| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions                 |
+| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a workspace (repeat to change the role)          |
+| `master add --agency <id> --email <e-mail>`                      | makes the user master of the organization (sees every workspace) |
+| `company erase --company <id> --confirm <name>`                  | deletes an archived workspace, see below                         |
+| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                            |
 
 </details>
 
-### Erase a company or an account
+### Erase a workspace or an account
 
-When a client's contract ends, archive the company in the panel and run `company erase` with its exact name. It deletes the files first, then
-contacts, conversations, deals, bots, settings and the company's part of the audit log; one line that it happened stays. It needs the `S3_*` variables, which the
+When a workspace is no longer needed, archive it in the panel and run `company erase` with its exact name. It deletes the files first, then
+contacts, conversations, deals, bots, settings and the workspace's part of the audit log; one line that it happened stays. It needs the `S3_*` variables, which the
 api container has. If it stops halfway, run it again.
 
-`user erase` takes a person out of every company and agency and deletes the account. The audit log keeps their name beside what they did, without the
-e-mail. It refuses the super-admin, and the last admin of a company or last master of an agency: make somebody else one first.
+`user erase` takes a person out of every workspace and organization and deletes the account. The audit log keeps their name beside what they did, without the
+e-mail. It refuses the super-admin, and the last admin of a workspace or last master of an organization: make somebody else one first.
 
 Both cannot be undone, and neither reaches your [backups](privacy.md#what-the-software-does-not-reach).
+
+## New versions
+
+**Settings → Platform** tells the super-admin when a newer version is published, with its changelog and how to update. It never updates by itself.
+
+- To know it, the api reads the public list of releases at `api.github.com`, at most once an hour and only while the super-admin has
+  **Settings** open. The request is the same for every installation: it carries no version, address or data of yours. GitHub sees the
+  address of your server, as with any request.
+- Without internet, or with that address blocked, the end of the page says that it could not check; nothing else changes.
+- It compares the version the image was built with (`APP_VERSION`). A build of `main` or one that does not know its version is told only
+  which version is the latest.
 
 ## Webhooks and access logs
 
@@ -172,43 +267,43 @@ every domain. Keep the request path in the log: Coolify's traffic analytics igno
 
 ## Online stores
 
-A company admin connects an online store in the panel; the store answers the
+A workspace admin connects an online store in the panel; the store answers the
 [store contract](store-contract.md). `STORE_MODE` says which ones this install takes: `production`
 (the default) only real stores, `test` only test ones. `STORE_SIM_HOSTS` lists hosts of
 [simulated stores](store-contract.md#simulated-store) and is refused unless `STORE_MODE=test`.
 Both go in the api and in the worker, which sends the won deals. The secrets of a store are encrypted with `APP_SECRET`: with another one they must be typed again.
 
-## Agency domain (white-label)
+## Organization domain (white-label)
 
-Each company has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by a
-master or an admin of that company. The agency has them too, set by its masters: they are the default
-for what a company leaves unset. The panel, the login, the page title and the favicon follow them.
+Each workspace has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by a
+master or an admin of that workspace. The organization has them too, set by its masters: they are the default
+for what a workspace leaves unset. The panel, the login, the page title and the favicon follow them.
 
-| Where people open the panel | Brand                                                                                                | Who signs in and what they see                                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| A company's domain          | the company's, already on the login page                                                             | that company's people and the agency's masters; everyone sees only that company |
-| The agency's domain         | the agency's; after login, the company's for people who work in one company only                     | the agency's people, with all their companies                                   |
-| The main address            | the product's; after login, the company's for people who work in one company only, else the agency's | everyone. Masters manage the agency here or on its domain, never on a company's |
+| Where people open the panel | Brand                                                                                                          | Who signs in and what they see                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A workspace's domain        | the workspace's, already on the login page                                                                     | that workspace's people and the organization's masters; everyone sees only that workspace |
+| The organization's domain   | the organization's; after login, the workspace's for people who work in one workspace only                     | the organization's people, with all their workspaces                                      |
+| The main address            | the product's; after login, the workspace's for people who work in one workspace only, else the organization's | everyone. Masters manage the organization here or on its domain, never on a workspace's   |
 
-A login made on a company's domain works only there. Invite links get a second copy on the company's
-domain, or on the agency's when the company has none.
+A login made on a workspace's domain works only there. Invite links get a second copy on the workspace's
+domain, or on the organization's when the workspace has none.
 
-To move a domain from the agency to a company, remove it from the agency, on another address than
-the domain itself, and register it for the company with the new TXT record. It opens nothing in
+To move a domain from the organization to a workspace, remove it from the organization, on another address than
+the domain itself, and register it for the workspace with the new TXT record. It opens nothing in
 between, so do it when nobody is working.
 
-An archived company keeps its domain: nobody signs in there and it gets no certificate. To free the
-domain, unarchive the company and remove it.
+An archived workspace keeps its domain: nobody signs in there and it gets no certificate. To free the
+domain, unarchive the workspace and remove it.
 
-Whoever controls the DNS of a domain controls what opens on it. Register only domains of clients you
+Whoever controls the DNS of a domain controls what opens on it. Register only domains of people you
 trust, because masters type their passwords there too.
 
 There are two ways to set a domain:
 
-| Way                                       | For                    | Who does the work                                                   | Needs                                                |
-| ----------------------------------------- | ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
-| [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | a company or an agency | the operator, for each domain                                       | access to the proxy                                  |
+| Way                                       | For                            | Who does the work                                                     | Needs                                                |
+| ----------------------------------------- | ------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------- |
+| [From the panel](#domains-from-the-panel) | a workspace or an organization | a master or the workspace's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
+| [By hand](#domains-by-hand)               | a workspace or an organization | the operator, for each domain                                         | access to the proxy                                  |
 
 ### Domains from the panel
 
@@ -216,12 +311,12 @@ They register the domain, copy a TXT record (proof of control) and a CNAME or A 
 and follow the status: pending, verified, certificate active or error. The panel checks while that
 page is open. The domain replaces the current one only when HTTPS answers on it. The certificate
 comes from the TLS edge, a [Caddy](https://caddyserver.com) that gets one on the first visit to a
-host, only after the api confirms that the domain is verified and its agency and company active. An
-agency, and each company, can verify at most five domains in seven days.
+host, only after the api confirms that the domain is verified and its organization and workspace active. An
+organization, and each workspace, can verify at most five domains in seven days.
 
 Both setups need a **target host**, such as `clients.example.com`: an `A` record to the server's
 public IP, **DNS-only** (not behind Cloudflare's proxy, which would answer error 1014 to other
-accounts and hide the server's address). Agencies point their domains at it.
+accounts and hide the server's address). Organizations point their domains at it.
 
 <details>
 <summary>Turn it on with plain Docker Compose</summary>
@@ -231,7 +326,7 @@ accounts and hide the server's address). Agencies point their domains at it.
    uses them, keep it and add domains by hand.
 3. In `.env` set `PANEL_DOMAIN` (the panel's own host) and `CUSTOM_DOMAIN_TARGET` (the target host).
 4. Run `docker compose --profile domains up -d`. The `edge` service serves both the panel's host and
-   the agencies' domains with HTTPS; a proxy you ran in front of `WEB_PORT` is no longer needed.
+   the organizations' domains with HTTPS; a proxy you ran in front of `WEB_PORT` is no longer needed.
 
 Keep the `edgedata` volume: it holds the certificates, and Let's Encrypt limits how many can be
 requested again.
@@ -263,12 +358,12 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-A super-admin registers, changes and removes the domain of any agency too: **Manage domain** in **Settings → Agency → Details** opens it.
+A super-admin registers, changes and removes the domain of any organization too: **Manage domain** in **Settings → Organization → Details** opens it.
 While registration is on, that asks for the same records as everyone's.
 
-A host belongs to one agency or company. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
-register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an agency's registration
-in its **Manage domain**; a company's is cancelled by its admin or a master of its agency.
+A host belongs to one organization or workspace. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
+register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an organization's registration
+in its **Manage domain**; a workspace's is cancelled by its admin or a master of its organization.
 
 ### Domains by hand
 
@@ -277,24 +372,24 @@ in its **Manage domain**; a company's is cancelled by its admin or a master of i
 
 For each domain, the operator:
 
-1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency, or **Manage domain** in
-   **Settings → Agency → Details** for any agency: pick the
-   company or the agency, enter the host only (no `https://`, no path) and save. This works
+1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the organization, or **Manage domain** in
+   **Settings → Organization → Details** for any organization: pick the
+   workspace or the organization, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
-2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
+2. **DNS (the organization does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
    error 1014 "CNAME Cross-User Banned".
    Before onboarding the first domain, have the deployment owner create a DNS-only target
-   such as `clients.example.com` pointing to the server. Each agency can then use that target.
+   such as `clients.example.com` pointing to the server. Each organization can then use that target.
 3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
    next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
    step 2 must already resolve and ports 80/443 must be open.
 4. **Redeploy**: Coolify applies domains only when the web app is deployed. Press **Redeploy** on
    `superbaileys-web` in Coolify: the app is pinned, so it rebuilds the version already in production
    (check that its Git Commit SHA is a commit, not `HEAD`). The panel stays up (rolling update).
-5. Open `https://<domain>/login`: it should show the agency's logo and name.
+5. Open `https://<domain>/login`: it should show the organization's logo and name.
 
 Removing the domain there stops the pin at once; remove it from Coolify at the next deploy.
 
@@ -308,15 +403,15 @@ number at a time (Redis lock); dropped connections reconnect with backoff (1, 2,
 without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
 `wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
 
-Company admins add and link numbers in **Numbers** (`/numbers`). Operators can do the same from a
+Workspace admins add and link numbers in **Numbers** (`/numbers`). Operators can do the same from a
 terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
 
 | Command                                                                      | What it does                                                                     |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev agency and company (development only)                              |
-| `add --company <id> --label <text>`                                          | registers a number for a company, prints its id                                  |
+| `seed`                                                                       | creates a dev organization and workspace (development only)                      |
+| `add --company <id> --label <text>`                                          | registers a number for a workspace, prints its id                                |
 | `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
 | `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
 | `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
@@ -357,7 +452,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
 
 1. In development, run `pnpm wa seed`, then `pnpm wa add --company <id> --label test` and
    `pnpm wa connect <numberId>`. Scan the QR with WhatsApp → Linked devices and wait for
-   `connected <phone>`. On a Compose installation, use an existing test company and the CLI
+   `connected <phone>`. On a Compose installation, use an existing test workspace and the CLI
    prefix above in place of `pnpm wa` for this checklist. The seed command is development-only.
 2. From another phone, send a text to the number; the worker log shows a `processed` line for
    queue `wa-inbound` with the message id, and `pnpm wa list` shows the number with a recent
@@ -380,7 +475,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
    Business test number, enable the greeting message under **Business tools** and write from a
-   third phone. The greeting shows labelled as an automatic reply and the flow goes on; then type
+   third phone. The greeting shows labelled as an automatic reply, the bot's first message comes
+   after it and the flow goes on; then type
    a message on the business phone and check that the flow ends as an agent takeover. If the
    greeting ends the flow, report it with the gateway's `phone message` log line of that moment
    (names only, no content). From a phone that has not
@@ -546,20 +642,27 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 - The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
   `web-coolify` match every host, so a second app with them would take production's webhooks. Its
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
-- `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its companies connect only to
+  One host on another domain goes in the app's build variable `DEV_EXTRA_HOST` instead of the Dockerfile.
+- `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its workspaces connect only to
   [test stores](store-contract.md#test-stores), and production only to real ones.
 - [Domains from the panel](#domains-from-the-panel) have their own TLS edge there, `superbaileys-dev-edge`
   (`/infra/coolify/edge.dev.yml`), beside production's on the same Traefik. It gets only hosts whose first label
   ends in `-dev`, such as `shop-dev.example.com`; any other unknown host goes to production's edge, which
-  refuses it. So a domain tested in dev must have such a name, and a client's production domain must not. The
+  refuses it. So a domain tested in dev must have such a name, and a production domain must not. The
   target host is `superbaileys-dev.criadordetecnologia.com.br`. Deploy the edge by hand, only when its files change.
 - Every container has a memory limit and a lower CPU share. Builds have no limit.
 - On an empty dev database, open `/setup` on the dev host once; the code is in the api's log.
 
 ### Releasing a version
 
-Versions are `vX.Y.Z`: Z for fixes, Y for features, X for an update that needs manual steps from
-operators, written in the last section of [`infra/install/README.md`](../infra/install/README.md) before the tag.
+Versions are `vX.Y.Z`. In beta, X is 0: Y for features and for breaking changes, Z for fixes alone. `v1.0.0` is for when the
+project is stable; from then on breaking changes take a new X. They are always listed in the [changelog](../CHANGELOG.md).
+
+The changelog is where the notes of a version are written (AD-129), and its section becomes the text of the GitHub Release.
+A section has any of `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, each a list. A breaking
+change is one that asks something from who runs or uses an install, or that changes what already works without anybody
+choosing it; say what to do. The next version is called `## Unreleased: vX.Y.Z`. Other pull requests do not
+edit it, because many run at once: they say it in **Release notes** of their description, and step 3 collects them.
 
 A release candidate, `vX.Y.Z-rc.N`, is optional: its tag runs the tests and publishes
 [images](#install-from-published-images) for test installs (channel `next`), and deploys nothing. Dev already
@@ -568,19 +671,25 @@ has what the next version will contain.
 1. Try the change in dev and check that the `ci` run of the commit on `main` is green.
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
-   or renamed only when the version already in production no longer uses it.
-3. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
+   or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
+   it, compare with the commit production runs, `e2c958fad13cfca4ebf2d8616b57bd07633711c5`.
+3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
+   `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
+   version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
+4. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
    one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
    deploy; the run creates it.
-4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
-   on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
-   does not exist. The job `images` then builds the images, installs them in an empty folder and publishes them
-   as `vX.Y.Z`, `stable` and `next`; if only it fails, production is fine: rerun it. The version shows at the end of **Settings → Platform** and in each container's `/health`.
+5. The `ci` run of the tag tests the commit again, checks the notes and the version (`infra/coolify/release-gate.sh`:
+   on `main`, highest version) and deploys the four apps. The job `images` then builds the images, installs them in an
+   empty folder and publishes them as `vX.Y.Z`, `stable` and `next`. Last, the job `release` creates the GitHub Release when it does
+   not exist: installs read it, so it waits for the images. If only these two fail, production is fine: rerun the
+   failed jobs. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
-so an older tag is refused. Never delete the tag of a published version. In an emergency use Coolify's **Rollback** on the affected app, only when no
+so an older tag is refused. Never delete the tag of a published version. The first `v1.0.0` was the one exception: a clone
+that still has it needs `git tag -d v1.0.0`, and `git push --tags` from there would publish it again and start a deploy. In an emergency use Coolify's **Rollback** on the affected app, only when no
 migration of the bad version removed something the old code needs; the version shown then stays that of
 the bad one until the next release (or change `APP_VERSION` on the app).

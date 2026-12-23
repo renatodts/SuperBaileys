@@ -19,16 +19,16 @@ export const server: Record<keyof typeof en, string> = {
   suggestTag: 'Sugerir etiqueta',
   suggestTagAbout: 'Sugere etiquetas novas numa nota interna, para a equipe aprovar.',
   dateTime: 'Data e hora',
-  dateTimeAbout: 'Informa a data, a hora e o dia da semana no fuso da empresa.',
+  dateTimeAbout: 'Informa a data, a hora e o dia da semana no fuso do workspace.',
   calculator: 'Calculadora',
   calculatorAbout: 'Faz contas, como totais, descontos e parcelas.',
   readPage: 'Ler página',
   readPageAbout: 'Lê o conteúdo de uma página da internet.',
   searchKnowledge: 'Buscar na base',
-  searchKnowledgeAbout: 'Procura nos documentos da Base de conhecimento da empresa.',
+  searchKnowledgeAbout: 'Procura nos documentos da Base de conhecimento do workspace.',
   searchWeb: 'Busca na web',
   searchWebAbout: 'Pesquisa na internet para responder o cliente.',
-  hidden: 'Escondida pela agência',
+  hidden: 'Escondida pela organização',
   noSearchProvider: 'O administrador precisa configurar o provedor de busca',
   mcpSchema:
     'O servidor MCP não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',
@@ -70,6 +70,8 @@ export const server: Record<keyof typeof en, string> = {
   wouldMoveDeal: 'moveria o negócio {deal} para a etapa {stage}{pipeline}',
   wouldSuggestTag: 'sugeriria à equipe a etiqueta {tag}',
   wouldWriteNote: 'escreveria a nota interna "{text}"',
+  agentsOnly:
+    'Escrevi os agentes de IA, mas não consegui montar o fluxo que junta eles. Peça o fluxo de novo.',
   noProposal:
     'Não consegui montar uma proposta válida. Explique de outro jeito ou peça uma parte de cada vez.',
   proposalReady: 'A proposta está pronta.',

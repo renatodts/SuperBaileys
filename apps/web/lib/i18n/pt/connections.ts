@@ -2,7 +2,7 @@ import type { connections as en } from '../en/connections';
 
 export const connections: Record<keyof typeof en, string> = {
   globalDefaultState: 'Padrão global: {state}',
-  defaultToolsOfTheAgency: 'Ferramentas padrão da agência',
+  defaultToolsOfTheAgency: 'Ferramentas padrão da organização',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
   unreadableKeyEnterItAgain: 'Chave ilegível, informe de novo',
   noKey: 'Sem chave',
@@ -36,16 +36,16 @@ export const connections: Record<keyof typeof en, string> = {
   formattokensOfFormattokens2: '{formatTokens} de {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} de {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
-    'Desligue uma ferramenta para que nenhum agente das empresas da agência possa usá-la.',
+    'Desligue uma ferramenta para que nenhum agente dos workspaces da organização possa usá-la.',
   theAgencysAiProvidersWithThe:
-    'Provedores de IA da agência, com a chave da agência. Os agentes de IA de todas as empresas escolhem uma destas conexões.',
+    'Provedores de IA da organização, com a chave da organização. Os agentes de IA de todos os workspaces escolhem uma destas conexões.',
   provider: 'Provedor',
   baseUrl: 'Endereço base',
   apiKey: 'Chave da API',
   useAnApiTokenWithThe: 'Use um token de API com permissão de Workers AI.',
   defaultModel: 'Modelo padrão',
-  monthlyTokenLimitPerCompany: 'Limite mensal de tokens por empresa',
-  audioMinutesPerCompanyAMonth: 'Minutos de áudio por empresa/mês',
+  monthlyTokenLimitPerCompany: 'Limite mensal de tokens por workspace',
+  audioMinutesPerCompanyAMonth: 'Minutos de áudio por workspace/mês',
   removeKey: 'Remover chave',
   couldntLoadTheConnections: 'Não foi possível carregar as conexões.',
   noAiConnectionsYet: 'Nenhuma conexão de IA ainda.',

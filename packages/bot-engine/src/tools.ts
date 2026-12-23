@@ -212,7 +212,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   date_time: {
     label: 'Data e hora',
-    about: 'Informa a data, a hora e o dia da semana no fuso da empresa.',
+    about: 'Informa a data, a hora e o dia da semana no fuso do workspace.',
     group: 'default',
     description: 'Informa a data e a hora atuais no fuso horário da empresa.',
     parameters: obj({}, []),
@@ -235,7 +235,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   search_knowledge: {
     label: 'Buscar na base',
-    about: 'Procura nos documentos da Base de conhecimento da empresa.',
+    about: 'Procura nos documentos da Base de conhecimento do workspace.',
     group: 'default',
     description:
       'Procura nos documentos da empresa (políticas, preços, catálogo, perguntas frequentes) e devolve os trechos mais relevantes. Use antes de responder perguntas sobre a empresa, os produtos ou as regras, e responda só com o que os trechos dizem.',

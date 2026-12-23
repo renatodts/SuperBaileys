@@ -30,6 +30,7 @@ healthy() {
 }
 
 docker run --rm "${PREFIX}api:$VERSION" tar -c -C /install . | tar -x
+[ -s CHANGELOG.md ] || fail "the files of the install have no CHANGELOG.md"
 # A test machine has little disk: smaller volumes for the object storage. Never pull: these are local.
 {
   printf 'services:\n  s3: { environment: { S3_VOLUME_SIZE_MB: "64" } }\n'

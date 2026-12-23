@@ -1,6 +1,8 @@
 /** Bots by flow (11-bot) and the "AI chat" step (16-ai-step): the flow contract, its pure execution, the AI prompt and answer. */
 export * from './ai.js';
 export * from './builder.js';
+export * from './builder-checks.js';
+export * from './builder-review.js';
 export * from './currency.js';
 export * from './deal.js';
 export * from './deal-data.js';

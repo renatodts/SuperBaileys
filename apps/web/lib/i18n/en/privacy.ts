@@ -47,7 +47,7 @@ export const privacy = {
   law: 'Law',
   lgpd: 'LGPD (Brazil), 15 days to answer',
   gdpr: 'GDPR (Europe), one month to answer',
-  controller: "Company's legal name",
+  controller: 'Legal or full name',
   contactEmail: 'E-mail for privacy requests',
   invalidEmail: 'Check the e-mail.',
   basis: 'Legal basis',
@@ -97,7 +97,7 @@ export const privacy = {
   whoAiOn: '{who} allowed sending a contact to AI again',
   erasedAiOff: '{who} changed the use of AI for a contact whose data was erased',
   whoRetention: '{who} chose to keep data for {time}{where}',
-  retentionErased: 'A contact without activity was erased, by how long the company keeps data',
+  retentionErased: 'A contact without activity was erased, by how long the workspace keeps data',
   recordTitle: 'Record of processing',
   recordOf: '{company}, {date}. Records of processing activities (LGPD, art. 37; GDPR, art. 30).',
   recordWho: 'Who answers for the data',
@@ -110,7 +110,7 @@ export const privacy = {
   recordWhyText: 'Customer service and sales on WhatsApp.',
   recordPeople: 'People and data',
   recordPeopleContacts:
-    'Customers and other contacts: name, phone, WhatsApp ids, photo, tags and the fields the company created.',
+    'Customers and other contacts: name, phone, WhatsApp ids, photo, tags and the fields created in the workspace.',
   recordPeopleMessages:
     'Messages, audios, images and files exchanged on WhatsApp, also in groups, transcripts and internal notes.',
   recordPeopleSales: 'Deals, products and store orders.',
@@ -122,12 +122,12 @@ export const privacy = {
   recordRecipients: 'Who receives data',
   recordSafety: 'Security',
   recordSafetyAccess:
-    'Access by role, and each company sees only its own data, also in the database.',
+    'Access by role, and each workspace sees only its own data, also in the database.',
   recordSafetyKeys:
     'Keys of other systems and of WhatsApp sessions are encrypted; passwords are stored as hashes.',
   recordSafetyLogs:
     'Technical logs without the text of messages; an audit log of what the team does.',
-  recordTodo: 'For the company to complete',
+  recordTodo: 'For you to complete',
   recordTodoCountries: 'The country of each system above and what allows the transfer.',
   recordTodoOfficer: 'The data protection officer, when there is one.',
   recordTodoHosting:

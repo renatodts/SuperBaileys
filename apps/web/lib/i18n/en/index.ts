@@ -43,6 +43,7 @@ import { storeSales } from './store-sales';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
+import { version } from './version';
 import { webhooks } from './webhooks';
 
 /** The English texts of the panel, by screen area; the keys every other language must have. */
@@ -92,5 +93,6 @@ export const en = {
   team,
   transcription,
   ui,
+  version,
   webhooks,
 };

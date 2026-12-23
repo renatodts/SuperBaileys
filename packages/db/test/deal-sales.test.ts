@@ -309,7 +309,7 @@ describe('turning sending on (S1)', () => {
     expect([await versionOf(), await versionOf(told)]).toEqual([1, undefined]);
     const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
     const on = await inX((tx) => turnStoreOn(tx, admin, read, 'Example', limits));
-    // it was sending, so it sends again (AD-128)
+    // it was sending, so it sends again (AD-131)
     expect(on.sales).toMatchObject({ sending: true, paused: false, maxDiscountPercent: 50 });
     const moved = await inX((tx) =>
       updateStore(tx, admin, o, storeId, { baseUrl: 'https://store.example/v2' }),
@@ -317,7 +317,7 @@ describe('turning sending on (S1)', () => {
     expect([moved.active, moved.sales.sending]).toEqual([false, false]);
   });
 
-  it('starts with the store, unless an admin chose not to or the secret is missing (AD-128)', async () => {
+  it('starts with the store, unless an admin chose not to or the secret is missing (AD-131)', async () => {
     const turn = async () => {
       await inX((tx) => turnStoreOff(tx, admin, storeId));
       const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));

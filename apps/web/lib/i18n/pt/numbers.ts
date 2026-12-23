@@ -55,12 +55,12 @@ export const numbers: Record<keyof typeof en, string> = {
   details: 'Detalhes',
   addNumber: 'Adicionar número',
   numberNickname: 'Apelido do número',
-  thisCompanyHasNoBotsYet: 'Esta empresa ainda não tem bots.',
+  thisCompanyHasNoBotsYet: 'Este workspace ainda não tem bots.',
   createABot: 'Criar um bot',
   turnOffTheGreetingAndAway:
     'Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para o bot não ser interrompido.',
   unofficialConnection:
-    'Esta conexão usa uma ferramenta de terceiros, sem vínculo com o WhatsApp. O WhatsApp tem políticas que restringem esse tipo de ferramenta e pode banir números que infringirem os Termos de Uso dele. Leia os termos antes de conectar.',
+    'Esta conexão usa uma ferramenta de terceiros, sem vínculo com o WhatsApp. O WhatsApp tem políticas que restringem esse tipo de ferramenta e pode banir números que infringirem os <a>Termos de Uso</a> dele. Leia os termos antes de conectar.',
   whatsappLinkedDevicesLinkADevice: 'WhatsApp → Aparelhos conectados → Conectar um aparelho.',
   statusNumberstatus: 'Status: {numberStatus}…',
   syncRecentHistoryNumber: 'Sincronizar histórico recente: {number}',

@@ -17,7 +17,7 @@ apply. Promise only what you do: the annexes describe the software, and your hos
 
 ## Agreement
 
-Between **[company]**, [registration number, address], the _controller_, and **[agency or operator]**, [registration number, address], the _processor_.
+Between **[company]**, [registration number, address], the _controller_, and **[operator]**, [registration number, address], the _processor_.
 
 1. **Object.** The processor hosts and runs SuperBaileys so that the controller can serve and sell to its customers on WhatsApp. Annex 1 describes the
    processing. This agreement lasts as long as the main contract.
@@ -54,12 +54,12 @@ Between **[company]**, [registration number, address], the _controller_, and **[
 | Sensitive data | [none is asked for; people may write it in messages]                                                                                                             |
 | Kept for       | [the time chosen in Settings → Privacy]                                                                                                                          |
 
-The record that **Download record** makes in the panel has these items for one company, and can be attached here.
+The record that **Download record** makes in the panel has these items for one workspace, and can be attached here.
 
 ## Annex 2: security
 
 - Access by role, with a personal account for each user.
-- Data of each company separated in the database by row-level security.
+- Data of each workspace separated in the database by row-level security.
 - Passwords as hashes; keys of other systems and WhatsApp sessions encrypted.
 - Technical logs without the text of messages, and an audit log of what the team does.
 - [HTTPS in front of the panel.] [Encrypted disks and storage.] [Backups: how often, where, for how long, and when a restore was last tested.]

@@ -40,7 +40,7 @@ export const mcp = {
   discovering: 'Discovering…',
   discoverTools: 'Discover tools',
   mcpTools: 'External tools',
-  showToTheAgency: 'Show to the agency',
+  showToTheAgency: 'Show to the organization',
   theServerAnsweredHttp: 'The MCP server answered {http}.',
   deleteNameAgentsAgentSUse:
     'Delete "{name}"? {agents, plural, one {# agent uses this MCP server and loses} other {# agents use this MCP server and lose}} its tools.',
@@ -53,7 +53,7 @@ export const mcp = {
   toolsToolS: '{tools, plural, one {# tool} other {# tools}}',
   theAddressChangedToAnotherSite:
     'The address of “{name}” changed to another site: enter the value of {dropped} again.',
-  dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} calls a day per company',
+  dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} calls a day per workspace',
   toolsTools: 'Tools ({tools})',
   serverAddress: 'MCP server address',
   remoteMcpServersStreamableHttp: 'Remote MCP servers (Streamable HTTP).',
@@ -61,7 +61,7 @@ export const mcp = {
   addHeader: 'Add header',
   valuesAreStoredEncryptedAndAre:
     'Values are stored encrypted and are never shown again. Leave blank to keep the stored value.',
-  callsADayPerCompany: 'Calls a day per company',
+  callsADayPerCompany: 'Calls a day per workspace',
   from0To1000000: 'From 0 to 100,000; 0 blocks the MCP server.',
   noTools: 'No tools.',
   readOnly: 'Read only',
@@ -72,7 +72,7 @@ export const mcp = {
     "With Simulate an attendant on, an “After sending” action only happens if the bot's answer is sent; “Right away” happens even if the answer is reconsidered.",
   couldntLoadTheMcpServers: "Couldn't load the MCP servers.",
   noMcpServersRegisterOneIn: 'No MCP servers yet. <a>Add an MCP server</a>',
-  hiddenByTheAgency: 'Hidden by the agency',
+  hiddenByTheAgency: 'Hidden by the organization',
   noToolsDiscovered: 'No tools discovered.',
   run: 'Run',
   rightAway: 'Right away',

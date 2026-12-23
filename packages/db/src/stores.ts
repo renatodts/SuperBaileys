@@ -50,7 +50,7 @@ export interface StoreView {
   /** Won deals in the store, and who may do what (70-store-sale-link S1). */
   sales: StoreRules & {
     sending: boolean;
-    /** An admin chose not to send; otherwise it goes whenever the store is on (AD-128). */
+    /** An admin chose not to send; otherwise it goes whenever the store is on (AD-131). */
     paused: boolean;
     /** The store's own limit; null until a good read says it. */
     maxDiscountPercent: number | null;
@@ -352,7 +352,7 @@ export async function updateStore(
   ];
   if (changed.length === 0) return view(row);
   const turnedOff = addressChanged && row.active;
-  // the secret was all that was missing (AD-128)
+  // the secret was all that was missing (AD-131)
   const starts =
     row.active && !addressChanged && !row.sending && !row.sendingPaused && !!typed.sendSecret;
   const [after] = await tx
@@ -468,7 +468,7 @@ export async function recordStoreCheck(
 
 /**
  * Turns a store on with the good read just made of it (criteria 5, 10). It also sends, unless an
- * admin chose not to or the secret that signs is missing (AD-128).
+ * admin chose not to or the secret that signs is missing (AD-131).
  */
 export async function turnStoreOn(
   tx: Tx,
@@ -706,7 +706,7 @@ export async function startSending(
   return view(after as Row);
 }
 
-/** Nothing goes until an admin turns it on again, also after the store is off and on (AD-128). */
+/** Nothing goes until an admin turns it on again, also after the store is off and on (AD-131). */
 export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreView> {
   const row = await lockStore(tx, a, id);
   if (row.sendingPaused && !row.sending) return view(row);

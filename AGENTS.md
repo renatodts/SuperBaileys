@@ -1,8 +1,8 @@
 # SuperBaileys - instructions for coding agents
 
 SuperBaileys is a self-hosted inbox for your WhatsApp conversations.
-It includes CRM, sales pipelines, bots and AI agents. An agency groups one or more
-companies ([setup](docs/self-hosting.md#first-conversation)). TypeScript monorepo (pnpm + turbo):
+It includes CRM, sales pipelines, bots and AI agents. An organization groups one or more
+workspaces; code, addresses and the database call them agency and company ([setup](docs/self-hosting.md#first-conversation)). TypeScript monorepo (pnpm + turbo):
 Next.js panel, Fastify api, BullMQ worker, Baileys gateway, Postgres with row level security,
 Redis, S3. This file routes you to what to read; it does not repeat the rules it links.
 
@@ -22,7 +22,7 @@ Read the rows that match your change, in order, and nothing else until you need 
 | Screen or control           | `.specs/ui-guidelines.md`, `docs/patterns/web.md`, `apps/web/AGENTS.md`                                                                                                                              |
 | Tests                       | `docs/patterns/testing.md`, `e2e/AGENTS.md` for browser tests                                                                                                                                        |
 | Deploy, CI or infra         | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `docs/self-hosted-runner.md`, `.github/workflows/ci.yml`, `CONTRIBUTING.md#branches-and-protection`  |
-| Online store of a company   | `docs/store-contract.md`, `packages/store/AGENTS.md`                                                                                                                                                 |
+| Online store of a workspace | `docs/store-contract.md`, `packages/store/AGENTS.md`                                                                                                                                                 |
 | Docs only                   | `docs/docs-maintenance.md`                                                                                                                                                                           |
 
 ## Rules
@@ -111,4 +111,4 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `e2e`                 | browser tests; `e2e/AGENTS.md`                                                       |
 | `docs/`               | user, hosting and development guides, architecture, decisions and patterns           |
 | `.specs/`             | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`   |
-| `infra/`              | Coolify stacks, LiteLLM config, health check, images of a version, their install     |
+| `infra/`              | Coolify stacks, LiteLLM config, health check, images, notes and install of a version |

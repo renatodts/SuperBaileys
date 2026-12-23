@@ -44,10 +44,13 @@ export function installCompose() {
   text = text.slice(0, start).trimEnd() + text.slice(end);
 
   let images = 0;
-  text = text.replace(/^ {4}build: \{ context: \., target: ([\w-]+) \}$/gm, (_, app) => {
-    images += 1;
-    return `    image: \${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}${app}:\${SUPERBAILEYS_VERSION:?set it in .env}`;
-  });
+  text = text.replace(
+    /^ {4}build: \{ context: \., target: ([\w-]+), args: \{.*\} \}$/gm,
+    (_, app) => {
+      images += 1;
+      return `    image: \${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}${app}:\${SUPERBAILEYS_VERSION:?set it in .env}`;
+    },
+  );
   if (images !== 4) throw new Error(`expected 4 services to build, found ${images}`);
 
   text = replaceOnce(

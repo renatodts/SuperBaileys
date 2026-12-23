@@ -7,7 +7,7 @@ once above a disabled **Save**, which looked as if they needed it. And the dialo
 
 **Side effects check:** the db and api suites of stores, sales, new deals, contacts and feed; the browser specs of the store and of sales.
 
-**Docs check:** `docs/user-guide.md`, `docs/store-contract.md`, AD-128, `.specs/ui-guidelines.md`.
+**Docs check:** `docs/user-guide.md`, `docs/store-contract.md`, AD-131, `.specs/ui-guidelines.md`.
 
 **Review:** see `review.md`.
 

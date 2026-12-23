@@ -9,7 +9,13 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { PRIVACY_QUEUE, REALTIME_CHANNEL, WA_QUEUES, waSendQueueName } from '@superbaileys/shared';
+import {
+  PRIVACY_QUEUE,
+  REALTIME_CHANNEL,
+  SUBSCRIBER_REDIS,
+  WA_QUEUES,
+  waSendQueueName,
+} from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -26,7 +32,7 @@ const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@1
 const run = randomBytes(3).toString('hex');
 const prefix = `test-${run}`;
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const listener = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
 let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;

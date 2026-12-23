@@ -90,7 +90,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/settings/sales', /^New pipeline$/],
   [E2E_EMAIL, '/settings/sales?tab=fields', /^New field$/],
   [E2E_EMAIL, '/settings/sales?tab=store', /^Store$/],
-  [E2E_EMAIL, '/numbers', /^WhatsApp numbers$/],
+  [E2E_EMAIL, '/numbers', /^Devices$/],
   [E2E_EMAIL, '/settings/profile', /^My profile$/],
   [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],
   [E2E_EMAIL, '/settings/profile?tab=password', /^Change password$/],
@@ -106,14 +106,14 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MASTER_EMAIL, '/settings/service?tab=quick-replies', /^New reply$/],
   [E2E_MASTER_EMAIL, '/settings/brand', /^App name$/],
   [E2E_MASTER_EMAIL, '/settings/brand?tab=domain', /^Register domain$/],
-  [E2E_MASTER_EMAIL, '/settings/agency', /^New company$/],
+  [E2E_MASTER_EMAIL, '/settings/agency', /^New workspace$/],
   [E2E_MASTER_EMAIL, '/settings/agency?tab=masters', /^Add master$/],
   [E2E_MASTER_EMAIL, '/settings/agency?tab=audit', /^What happened$/],
-  [E2E_SUPER_EMAIL, '/settings/agency', /^New agency$/],
+  [E2E_SUPER_EMAIL, '/settings/agency', /^New organization$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Permission$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every agency$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every organization$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^Keep groups of conversations apart/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^Independent organizations/],
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {

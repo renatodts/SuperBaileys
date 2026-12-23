@@ -11,7 +11,7 @@ import { ErrorLine, Hint, Modal } from '../../ui';
 
 type Busy = 'save' | 'retry' | null;
 
-/** Won deals in the store: what waits, and one form with one save (70-store-sale-link S1, 28; AD-128). */
+/** Won deals in the store: what waits, and one form with one save (70-store-sale-link S1, 28; AD-131). */
 export function SalesCard({
   companyId,
   store,

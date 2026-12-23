@@ -11,11 +11,11 @@ export const skills = {
   couldntDeleteTheSkill: "Couldn't delete the skill.",
   editSkill: 'Edit skill',
   newSkill: 'New skill',
-  companySkills: 'Company skills',
+  companySkills: 'Workspace skills',
   skill: 'Skill',
   agents: 'Agents',
   globalSkills: 'Global skills',
-  showToTheAgency: 'Show to the agency',
+  showToTheAgency: 'Show to the organization',
   deleteTheSkillNameItIs:
     'Delete the skill {name}? It is removed from {agents} {agents, plural, one {agent} other {agents}}.',
   nCharacters: '{n} characters',
@@ -24,7 +24,7 @@ export const skills = {
   acceptsMarkdown: 'Accepts Markdown.',
   couldntLoadTheSkills: "Couldn't load the skills.",
   noSkillsYet: 'No skills yet.',
-  hiddenByTheAgency: '· Hidden by the agency',
+  hiddenByTheAgency: '· Hidden by the organization',
   whatASkillIs:
     'A long instruction the AI agent reads only when it needs to, like the exchange policy.',
 } as const;

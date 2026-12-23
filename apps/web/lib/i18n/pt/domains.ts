@@ -8,7 +8,7 @@ export const domains: Record<keyof typeof en, string> = {
   weCouldntLookUpTheDns:
     'Não conseguimos consultar o DNS agora. Vamos tentar de novo em instantes.',
   thisDomainIsAlreadyInUse:
-    'Este domínio já está em uso ou em cadastro por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
+    'Este domínio já está em uso ou em cadastro por uma organização ou workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
   weHaventFoundTheTxtRecord: 'Ainda não encontramos o registro TXT.',
   theTxtRecordExistsButWith: 'O registro TXT existe, mas com outro valor. Copie o valor de novo.',
   theDomainDoesntPointAnywhereYet:
@@ -42,7 +42,7 @@ export const domains: Record<keyof typeof en, string> = {
   checkNow: 'Verificar agora',
   found: 'Encontrado',
   continue: 'Continuar',
-  panelYourcompanyCom: 'painel.suaempresa.com.br',
+  panelYourcompanyCom: 'painel.seudominio.com.br',
   theDomainPointsToAnotherAddress:
     'O domínio aponta para outro endereço{found}. Troque pelo valor indicado e apague os registros antigos deste nome.',
   removeDomainItStopsOpeningYour:
@@ -54,7 +54,7 @@ export const domains: Record<keyof typeof en, string> = {
   createTheseRecordsWhereYourDomains:
     'Crie estes registros onde o DNS do seu domínio é gerenciado:',
   thisIsYourDomainsMainAddress:
-    'Este é o endereço principal do seu domínio. Se você já tem um site nele, o site para de abrir quando o registro A mudar. Prefira um subdomínio, como painel.suaempresa.com.br.',
+    'Este é o endereço principal do seu domínio. Se você já tem um site nele, o site para de abrir quando o registro A mudar. Prefira um subdomínio, como painel.seudominio.com.br.',
   yourProviderDoesntAcceptCnameUse:
     'Seu provedor não aceita CNAME? Use o registro {type} no lugar dele',
   someProvidersCompleteTheNameWith:
@@ -62,7 +62,7 @@ export const domains: Record<keyof typeof en, string> = {
   state: 'Situação',
   domain: 'Domínio',
   useASubdomainLikePanelYourcompany:
-    'Use um subdomínio, como painel.suaempresa.com.br. O seu site continua onde está.',
+    'Use um subdomínio, como painel.seudominio.com.br. O seu site continua onde está.',
   thisLooksLikeYourSitesAddress:
     'Este parece ser o endereço do seu site. Se continuar, o site que está nele deixa de abrir quando você mudar o DNS.',
   currentKeepsWorkingUntilTheNew:

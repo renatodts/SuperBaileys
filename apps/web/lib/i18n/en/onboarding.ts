@@ -8,7 +8,7 @@ export const onboarding = {
   viewsTitle: 'Every conversation arrives here',
   viewsText: 'Switch between yours, the ones that wait for someone and the resolved ones.',
   filtersTitle: 'Find it fast',
-  filtersText: 'Show only one company, queue or tag.',
+  filtersText: 'Show only one workspace, queue or tag.',
   chatTitle: 'Answer from here',
   chatText:
     'Open a conversation to answer with text, audio, photos or files. Press ? to see the shortcuts.',
@@ -27,7 +27,7 @@ export const onboarding = {
   menuText: 'Contacts, sales, numbers and more. You can also swipe from the left edge.',
   profileTitle: 'And this is you',
   profileText:
-    'Your name, language and signature. The tour is here too, whenever you want it again.',
+    'Your profile, light or dark theme, and sign out. The tour is in your profile too, to see it again.',
   firstSteps: 'First steps',
   doneOfTotal: '{done} of {total}',
   connectANumber: 'Connect a WhatsApp number',
