@@ -684,20 +684,20 @@ export async function insertAgency(
   return a;
 }
 
-/** Creates a company in an agency and records `company.created`; 404 for an unknown agency. */
-export async function insertCompany(
-  tx: Tx,
-  actor: AuditActor,
-  agencyId: string,
-  name: string,
-  opts: { isDefault?: boolean } = {},
-) {
+/**
+ * Creates a company in an agency and records `company.created`; 404 for an unknown agency. The
+ * agency's first company is its default (AD-106); the lock keeps two creates from both being it.
+ */
+export async function insertCompany(tx: Tx, actor: AuditActor, agencyId: string, name: string) {
   const n = companyName(name);
-  const [a] = await tx.select({ id: agencies.id }).from(agencies).where(eq(agencies.id, agencyId));
-  if (!a) throw new InboxError(404, 'not_found');
+  await lockAgency(tx, agencyId);
+  const [found] = await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(and(eq(companies.agencyId, agencyId), eq(companies.isDefault, true)));
   const [c] = await tx
     .insert(companies)
-    .values({ agencyId, name: n, isDefault: opts.isDefault ?? false })
+    .values({ agencyId, name: n, isDefault: !found })
     .returning();
   if (!c) throw new Error('company insert failed');
   await audit(tx, actor, {
@@ -1347,6 +1347,12 @@ export async function freeSlug(tx: Tx | Db, base: string): Promise<string> {
   }
 }
 
+/** A new agency's default company, with the agency's name: every page of a company needs one. */
+async function insertFirstCompany(tx: Tx, actor: AuditActor, a: { id: string; name: string }) {
+  await assertRoom(tx, a.id, 'companies');
+  await insertCompany(tx, actor, a.id, a.name);
+}
+
 /**
  * Creates an agency with its first master (05-accounts criterion 4). With `masterSelf` the
  * super-admin becomes that master at once and no invitation is made (45-default-org criterion 8);
@@ -1360,6 +1366,7 @@ export async function createAgency(
   if (input.masterSelf) {
     if (!actor.id) throw new InboxError(400, 'invalid_request');
     const a = await insertAgency(tx, actor, input);
+    await insertFirstCompany(tx, actor, a);
     await assertRoom(tx, a.id, 'users');
     await insertAgencyMaster(tx, actor, a.id, actor.id);
     return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation: null, master: true };
@@ -1367,6 +1374,7 @@ export async function createAgency(
   const masterEmail = input.masterEmail ?? '';
   if (!isEmail(normEmail(masterEmail))) throw new InboxError(400, 'invalid_request');
   const a = await insertAgency(tx, actor, input);
+  await insertFirstCompany(tx, actor, a);
   const invitation = await insertInvitation(tx, actor, {
     agencyId: a.id,
     companyId: null,
