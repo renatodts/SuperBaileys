@@ -863,11 +863,6 @@
   overflow: auto;
   padding-left: 1.25rem;
 }
-.danger-zone {
-  border-top: 1px solid var(--line);
-  padding-top: 1rem;
-}
-
 /* Contacts › Fields: the drag handle column and the edit form in the side panel (41-base-components) */
 .page td.sort-cell {
   width: 52px;

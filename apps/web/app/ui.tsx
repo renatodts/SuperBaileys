@@ -169,6 +169,11 @@ export interface MoreItem {
   disabled?: boolean;
   /** Removes something: red, with the bin; the last of the list. */
   danger?: boolean;
+  icon?: ReactNode;
+  /** The keys that do the same. */
+  hint?: ReactNode;
+  /** An option that is on or off. */
+  checked?: boolean;
   /** Runs at once, or after the answer when there is a `question`. */
   onSelect: () => Promise<void> | void;
   question?: string;
@@ -196,7 +201,9 @@ export function MoreMenu({
           label: i.label,
           disabled: i.disabled,
           danger: i.danger,
-          icon: i.danger ? <Icon name="trash" size={16} /> : undefined,
+          hint: i.hint,
+          checked: i.checked,
+          icon: i.danger ? <Icon name="trash" size={16} /> : i.icon,
           onSelect: () => (i.question ? setAsking(i.id) : void i.onSelect()),
         }))}
       />
