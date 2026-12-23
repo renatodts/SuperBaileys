@@ -14,6 +14,7 @@ export const settings = {
   domain: 'Domain',
   companies: 'Companies',
   masters: 'Masters',
+  general: 'General',
   platform: 'Platform',
   limits: 'Limits',
   accounts: 'Accounts',

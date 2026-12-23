@@ -75,9 +75,9 @@ describe('the Agency category', () => {
       'Auditoria',
     ]);
   });
-  it('has the operation mode in Platform, the last tab (criterion 8)', () => {
+  it('is in the last tab of Platform, General (criterion 8, 103-platform-currency 4)', () => {
     const platform = settingsSections(pt, both).find((s) => s.id === 'platform');
-    expect(platform?.tabs.at(-1)).toEqual({ id: 'mode', label: 'Modo de operação' });
+    expect(platform?.tabs.at(-1)).toEqual({ id: 'mode', label: 'Geral' });
   });
 });
 

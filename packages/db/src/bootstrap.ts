@@ -1,3 +1,4 @@
+import type { Currency } from '@superbaileys/bot-engine';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   freeSlug,
@@ -8,6 +9,7 @@ import {
   upsertCompanyMember,
 } from './accounts.js';
 import type { Db } from './client.js';
+import { setCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { lockMode, type Mode, setMode } from './mode.js';
 import { hashPassword } from './password.js';
@@ -65,7 +67,14 @@ export type SetupResult =
  */
 export async function completeSetup(
   ownerDb: Db,
-  input: { name: string; email: string; password: string; companyName: string; mode?: Mode },
+  input: {
+    name: string;
+    email: string;
+    password: string;
+    companyName: string;
+    mode?: Mode;
+    currency?: Currency;
+  },
 ): Promise<SetupResult> {
   const companyName = input.companyName.trim();
   if (!companyName || companyName.length > 80) throw new InboxError(400, 'invalid_request');
@@ -120,6 +129,7 @@ export async function completeSetup(
     if (companyId) await upsertCompanyMember(tx, actor, { companyId, userId: u.id, role: 'admin' });
     // 91-operation-mode criterion 2: agencies the CLI made before may not fit
     await setMode(tx, actor, input.mode ?? 'agencies');
+    if (input.currency) await setCurrency(tx, actor, input.currency);
     return { status: 'created', userId: u.id, agencyId } as const;
   });
 }

@@ -95,7 +95,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         { id: 'accounts', label: tr('settings.accounts') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
-        { id: 'mode', label: tr('mode.operationMode') },
+        { id: 'mode', label: tr('settings.general') },
       ],
     });
   return list;

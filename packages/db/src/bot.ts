@@ -1,3 +1,4 @@
+import type { Currency } from '@superbaileys/bot-engine';
 import {
   ACTIONS_KEPT,
   aiStepOf,
@@ -47,6 +48,7 @@ import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
 import { cut } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { fieldContext, sameValue } from './field-values.js';
 import {
   entryLimit,
@@ -636,7 +638,7 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
     name: customerName(contact),
     fields: { ...(contact.customFields as Record<string, unknown>) },
     tagIds: new Set(tagRows.map((t) => t.tagId)),
-    ...fieldContext(defs),
+    ...fieldContext(defs, await getCurrency(tx)),
   };
 }
 
@@ -644,8 +646,15 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
  * A group run's context (25-group-bots criterion 25): the participant's WhatsApp name, no CRM
  * field or tag; a step that saves a field finds it missing and saves nothing.
  */
-export function groupRunContext(name: string | null): RunContext {
-  return { name, fields: {}, tagIds: new Set(), parseField: () => 'missing', group: true };
+export function groupRunContext(name: string | null, currency: Currency): RunContext {
+  return {
+    currency,
+    name,
+    fields: {},
+    tagIds: new Set(),
+    parseField: () => 'missing',
+    group: true,
+  };
 }
 
 /** Applies the flow's contact writes, recorded in the contact's history as the bot (criterion 26). */
@@ -1431,7 +1440,9 @@ export async function startRun(
       result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state: run.state as RunState },
     });
   }
-  const ctx = group ? groupRunContext(group.name) : await runContext(tx, contact as Contact);
+  const ctx = group
+    ? groupRunContext(group.name, await getCurrency(tx))
+    : await runContext(tx, contact as Contact);
   return applyTurn(tx, {
     c,
     run,
@@ -1790,7 +1801,7 @@ async function groupOnInbound(
     if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
       return none();
     }
-    const ctx = groupRunContext(who.name);
+    const ctx = groupRunContext(who.name, await getCurrency(tx));
     return applyTurn(tx, {
       c,
       run,

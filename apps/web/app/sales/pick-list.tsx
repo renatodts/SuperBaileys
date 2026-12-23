@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { moneyLabel } from '../../lib/sales';
+import { moneyLabel } from '../../lib/money';
 import {
   maxUnits,
   type PickRow,

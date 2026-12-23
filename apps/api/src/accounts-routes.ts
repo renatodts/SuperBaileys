@@ -1,3 +1,4 @@
+import { CURRENCIES } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   acceptInvitation,
@@ -17,6 +18,7 @@ import {
   findUserForAdmin,
   getAccount,
   getAgencyItem,
+  getCurrency,
   getMode,
   InboxError,
   type InvitationView,
@@ -45,10 +47,12 @@ import {
   setAgencyDomain,
   setAgencyStatus,
   setCompanyStatus,
+  setCurrency,
   setMemberRole,
   setMode,
   setSessionAgency,
   setupNeeded,
+  storesOn,
   type Tx,
   updateAgency,
   useReset,
@@ -166,6 +170,8 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         companyName: name80,
         // 91-operation-mode criterion 2
         mode: z.enum(MODES).optional(),
+        // 103-platform-currency criterion 2
+        currency: z.enum(CURRENCIES).optional(),
       }),
       req,
     );
@@ -349,6 +355,26 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return sys(async (tx) => {
         await setMode(tx, actor, b.mode);
         return modeOf(tx);
+      });
+    }),
+  );
+
+  // 103-platform-currency criteria 3 to 5
+  const currencyOf = async (tx: Tx) => ({
+    currency: await getCurrency(tx),
+    stores: await storesOn(tx),
+  });
+  app.get(
+    '/admin/currency',
+    superAdmin(async () => sys(currencyOf)),
+  );
+  app.put(
+    '/admin/currency',
+    superAdmin(async (req, _reply, actor) => {
+      const b = body(z.object({ currency: z.enum(CURRENCIES) }), req);
+      return sys(async (tx) => {
+        await setCurrency(tx, actor, b.currency);
+        return currencyOf(tx);
       });
     }),
   );

@@ -4,6 +4,7 @@ import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
+import { moneyLabel } from '../../../lib/money';
 import { discountOf, NO_TYPED_TERMS } from '../../../lib/new-deal';
 import { saleEdits } from '../../../lib/next-step';
 import {
@@ -16,7 +17,7 @@ import {
   type TypedTerms,
   typedOf,
 } from '../../../lib/sale';
-import { type DealDetail, moneyLabel } from '../../../lib/sales';
+import type { DealDetail } from '../../../lib/sales';
 import {
   hasNewPrices,
   itemsTotal,

@@ -15,6 +15,7 @@ import {
 const ctx = (fields: RunContext['fields']): RunContext => ({
   name: 'Ana',
   fields,
+  currency: 'BRL',
   tagIds: new Set(),
   moneyFields: new Set(['renda']),
   parseField: () => 'missing',
@@ -22,7 +23,7 @@ const ctx = (fields: RunContext['fields']): RunContext => ({
 
 describe('a value as text', () => {
   it('shown: amounts, dates and lists as a person reads them', () => {
-    expect(shownText(1234.5, true)).toBe('R$ 1.234,50');
+    expect(shownText(1234.5, 'BRL')).toBe('R$ 1.234,50');
     expect(shownText(1234.5)).toBe('1234.5');
     expect(shownText('2026-02-28')).toBe('28/02/2026');
     expect(shownText(['A', 'B'])).toBe('A, B');
@@ -63,6 +64,8 @@ describe('in a flow', () => {
     }
     expect(answers('1234', 'equals', 'renda', { renda: 1234.5 })).toEqual(['não']);
     expect(answers('0', 'equals', 'renda', {})).toEqual(['não']);
+    // an amount in another currency equals nothing (103-platform-currency)
+    expect(answers('US$ 1.234,50', 'equals', 'renda', { renda: 1234.5 })).toEqual(['não']);
   });
 
   it('a list contains one of its choices', () => {

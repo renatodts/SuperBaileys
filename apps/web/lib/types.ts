@@ -1,3 +1,4 @@
+import type { Currency } from './i18n/currency';
 import type { Locale } from './i18n/locale';
 import type { Mode } from './mode';
 import type { Special } from './special';
@@ -27,6 +28,8 @@ export interface Me {
   };
   /** The operation mode of the installation (91-operation-mode); read it with `modeOf`. */
   mode?: Mode;
+  /** What every amount is in (AD-121); the api of the version before says none. */
+  currency?: Currency;
 }
 
 /** "When resolving" (12-bot-resolve criterion 5). */

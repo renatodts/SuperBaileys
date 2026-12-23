@@ -11,6 +11,7 @@ import { common } from './common';
 import { connections } from './connections';
 import { contacts } from './contacts';
 import { credentials } from './credentials';
+import { currency } from './currency';
 import { dealPage } from './deal-page';
 import { domains } from './domains';
 import { flow } from './flow';
@@ -59,6 +60,7 @@ export const pt = {
   connections,
   contacts,
   credentials,
+  currency,
   dealPage,
   domains,
   flow,

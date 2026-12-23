@@ -5,14 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
 import { dateText } from '../../../lib/dates';
+import { moneyLabel } from '../../../lib/money';
 import { closingNotes } from '../../../lib/sale';
-import {
-  type DealDetail,
-  dealStatusLabels,
-  moneyLabel,
-  ownerLabel,
-  salesErrorText,
-} from '../../../lib/sales';
+import { type DealDetail, dealStatusLabels, ownerLabel, salesErrorText } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
