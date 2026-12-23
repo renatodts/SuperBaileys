@@ -35,6 +35,8 @@ interface TraceProps {
   /** The number of the entry that is open. */
   open: number | null;
   onOpen: (n: number | null) => void;
+  /** The box pressed: again on an open entry, it comes back into view. */
+  asked: { n: number; seq: number } | null;
   /** Brings a block of the board into view. */
   onShowStep: (id: string) => void;
 }
@@ -70,7 +72,7 @@ function Details({
   flow,
   fieldLabels,
   onShowStep,
-}: { item: TraceItem } & Omit<TraceProps, 'rows' | 'stale' | 'open' | 'onOpen'>) {
+}: { item: TraceItem } & Omit<TraceProps, 'rows' | 'stale' | 'open' | 'onOpen' | 'asked'>) {
   const tr = useT();
   const { step, ai, call } = item;
   const typeOf = (id: string): StepType | undefined =>
@@ -89,9 +91,14 @@ function Details({
           ))}
         </section>
       )}
-      {step.to && (
+      {step.via && (
         <p className="trace-to">
-          {tr('trace.wentTo')} <strong>{stepName(tr, step.to, typeOf(step.to))}</strong>
+          {tr('trace.wentTo')}{' '}
+          <strong>
+            {step.to
+              ? stepName(tr, step.to, typeOf(step.to))
+              : tr('flow.endOfTheFlowAttendantTakes')}
+          </strong>
         </p>
       )}
       {sent.length > 0 && (
@@ -188,14 +195,15 @@ function Details({
   );
 }
 
-export function Trace({ rows, stale, open, onOpen, ...shared }: TraceProps) {
+export function Trace({ rows, stale, open, onOpen, asked, ...shared }: TraceProps) {
   const tr = useT();
   const list = useRef<HTMLOListElement>(null);
   // an entry opened from its block may be far down the list
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a second press of the box scrolls again
   useEffect(() => {
     if (open === null) return;
     list.current?.querySelector(`[data-n="${open}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [open]);
+  }, [open, asked]);
   if (rows.length === 0)
     return (
       <EmptyState icon="list" title={tr('trace.traceEmpty')} text={tr('trace.traceEmptyText')} />
@@ -230,7 +238,7 @@ export function Trace({ rows, stale, open, onOpen, ...shared }: TraceProps) {
                     <StepIcon type={r.step.type} /> {stepName(tr, r.step.id, r.step.type)}
                   </span>
                   <span className="trace-what">
-                    {traceLine(tr, r, shared.names, stale ? null : shared.flow)}
+                    {traceLine(tr, r, shared.names, r.old ? null : shared.flow)}
                   </span>
                 </span>
                 <Icon name="down" size={16} />

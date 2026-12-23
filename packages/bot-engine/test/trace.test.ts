@@ -8,6 +8,7 @@ import {
   maskSecrets,
   type RunContext,
   type StepTrace,
+  savesSecret,
   secretsIn,
   secretsOf,
   startTurn,
@@ -114,7 +115,7 @@ describe('trace of a turn', () => {
       ['fim', 'end', undefined],
       ['ia', 'ai_route', 'route:0'],
       ['h', 'pending', undefined],
-      ['h', 'http', undefined],
+      ['h', 'http', 'error'],
     ]);
     expect(t[0]?.sent).toEqual(['Oi']);
     expect(t[3]?.outs[0]).toEqual({ via: 'route:0', label: 'pagar', when: 'quer pagar', to: 'h' });
@@ -148,5 +149,29 @@ describe('secrets of a trace', () => {
     expect(secretsIn(body)).toEqual(['tok"en-99']);
     expect(maskedPreview(body, [], 40)).toBe('{"data":{"token":"••••","plan":"Pro"},"x');
     expect(maskedPreview('api_key=k-12345&plan=Pro', [], 99)).toBe('api_key=••••&plan=Pro');
+  });
+
+  it('hides them however the other system writes them', () => {
+    for (const body of [
+      '{"access_token":"ab\\/cd+ef==1234"}',
+      '{"access_token":"ab\\u002Fcd1234"}',
+      '{"token":12345678901234567890}',
+      '{"pin":123,"cvv":"987"}',
+      '{"headers":"Authorization: Bearer sk_live_1234"}',
+      '{"body":"{\\"token\\":\\"abcd1234\\"}"}',
+      '{"url":"https://x.com/?access_token=abcd1234"}',
+      'Authorization: Bearer sk_live_1234',
+    ])
+      expect(maskedPreview(body, [], 200), body).not.toMatch(/1234|123|987|ab\\?\/cd/);
+    expect(maskedPreview('{"usage":{"total_tokens":5000}}', [], 99)).toContain('5000');
+  });
+
+  it('knows a variable that keeps a secret, whole, in part or inside an object', () => {
+    const jwt = `ey${'J0'.repeat(400)}`;
+    const secrets = secretsIn(JSON.stringify({ data: { token: 'abc-12345' }, jwt, plan: 'Pro' }));
+    expect(savesSecret('plan', 'Pro', secrets)).toBe(false);
+    expect(savesSecret('data', '{"token":"abc-12345"}', secrets)).toBe(true);
+    expect(savesSecret('x', jwt.slice(0, 500), secrets)).toBe(true);
+    expect(savesSecret('data.token.value', '17', [])).toBe(true);
   });
 });

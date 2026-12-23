@@ -300,13 +300,14 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
     const at: string = id;
     const seen = ctx.trace && seenNow(state, ctx);
     const said = out.texts.length;
-    const note = (why: TraceWhy) =>
-      traceStep(flow, at, state, ctx, why, { sent: out.texts.slice(said), via: v.via, seen });
+    // an output that leads nowhere was still the one taken
+    const note = (why: TraceWhy, via = v.via) =>
+      traceStep(flow, at, state, ctx, why, { sent: out.texts.slice(said), via, seen });
     switch (step.type) {
       case 'message':
         out.texts.push(render(step.text, ctx, state.vars));
         if (step.next) v.via = 'next';
-        note({ code: 'next' });
+        note({ code: 'next' }, 'next');
         id = step.next;
         break;
       case 'menu':
@@ -344,7 +345,7 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
           ctx.tagIds.add(step.tagId);
         }
         if (step.next) v.via = 'next';
-        note({ code: 'tag', tagId: step.tagId, had });
+        note({ code: 'tag', tagId: step.tagId, had }, 'next');
         id = step.next;
         break;
       }
@@ -398,7 +399,10 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
           out.effects.push(dealEffect(step, ctx, state.vars, {}, notes));
         }
         if (step.next) v.via = 'next';
-        note({ code: 'deal', ai: false, ...(dealUsesAi(step) ? { note: 'ai_limit' } : {}) });
+        note(
+          { code: 'deal', ai: false, ...(dealUsesAi(step) ? { note: 'ai_limit' } : {}) },
+          'next',
+        );
         id = step.next;
         break;
       case 'bridge':
@@ -570,7 +574,7 @@ export function answerTurn(
       to: save.to,
       ...(save.to === 'field' ? { key: save.key } : save.to === 'var' ? { key: save.name } : {}),
     },
-    { via: step.next ? 'next' : undefined, seen },
+    { via: 'next', seen },
   );
   if (!step.next) {
     out.end = { reason: 'end', resolve: false };
@@ -651,7 +655,7 @@ export function aiTurn(
       return out;
     case 'no_decision':
       delete state.ai;
-      note({ code: 'ai_limit', max: maxTurnsOf(step) }, '', step.noDecision && 'nodecision');
+      note({ code: 'ai_limit', max: maxTurnsOf(step) }, '', 'nodecision');
       if (!step.noDecision) {
         out.end = { reason: 'handoff', resolve: false };
         state.stepId = null;
@@ -732,7 +736,7 @@ export function httpTurn(
     state,
     ctx,
     { code: 'http', ok: result.ok },
-    { via, seen },
+    { via: result.ok ? 'next' : 'error', seen },
   );
   if (!to) {
     out.end = { reason: result.ok ? 'end' : 'http_error', resolve: false };
@@ -776,7 +780,7 @@ export function dealTurn(
     state,
     ctx,
     { code: 'deal', ai: true, ...(note ? { note } : {}) },
-    { via },
+    { via: 'next' },
   );
   if (!step.next) {
     out.end = { reason: 'end', resolve: false };

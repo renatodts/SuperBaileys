@@ -180,6 +180,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaved(d);
       setHistory(NO_HISTORY);
       setLoads((n) => n + 1);
+      setTestPath([]);
+      setTestState(null);
+      setTestTrace([]);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setFailed(false);

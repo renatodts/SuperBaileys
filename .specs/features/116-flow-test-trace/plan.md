@@ -34,7 +34,8 @@ trace to see what the step had, what it answered and why it took that output.
   as a secret (token, password, secret, key, authorization, in English or Portuguese) is dots in the trace, and so
   is that same value wherever else it shows: a text sent, a reason, a tool's answer. A variable read from a secret
   key of a call's answer counts as secret under any name (`secretVars` in the test's state). Such keys are dots in the
-  shown start of a call's answer. Credentials of the vault, headers, bodies and full addresses of calls are not in the trace:
+  shown start of a call's answer. One limit: a secret of up to 3 characters is hidden where it is kept and where it is the
+  whole text, not inside a sentence, because "1" is in every price. Credentials of the vault, headers, bodies and full addresses of calls are not in the trace:
   only the method and the site, as today. A skill's text is not shown (global ones may be hidden from this person): only its name, as today.
 - **Web**: `apps/web/lib/flow-trace.ts` (pure): adds a turn to the list, joins what the call or the AI told, the
   words of a line, and the box of each block. `trace.tsx`: the tab. `blocks.tsx`: the box over the block.
@@ -97,3 +98,7 @@ boxes (1 to 7, 10). 4. Docs, e2e path extended, visual review.
 | Contact data      | no       | "Test" has no contact and stores nothing                                 |
 | Docs              | yes      | user guide, bot-engine and web AGENTS.md, changelog if it has an open section |
 | Decisions         | yes      | one AD: reasons are recorded by the engine, only in "Test"               |
+
+**Side effects check:** access (the name of a bridged flow is read only after its workspace is checked), screen, copy (both catalogs), logs (none new), docs, decisions (AD-133) - no gap left
+**Docs check:** user-guide.md, bot-engine and web AGENTS.md, STATE.md and decisions.md (AD-133) changed; architecture.md, ui-guidelines.md and db and api AGENTS.md re-read, still true
+**Review:** fresh reviewer, 2026-12-23 - 2 high (secrets written with escapes, cut or inside an object kept by a call), 5 medium, 7 low; one fix pass closed all

@@ -362,7 +362,7 @@ describe('"Test" of a call (20)', () => {
       ['m', 'next', 'next', undefined],
       ['b', 'bridge', undefined, undefined],
       ['h', 'asked', undefined, 'Pós-venda'],
-      ['h', 'saved', undefined, 'Pós-venda'],
+      ['h', 'saved', 'next', 'Pós-venda'],
     ]);
     expect(trace[1].why).toMatchObject({ found: '••••', holds: true });
     expect(trace[2].sent).toEqual(['Chave ••••']);

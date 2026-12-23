@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Flow } from '../lib/bots';
 import type { BlockNames } from '../lib/canvas';
-import { addTurn, isItem, onWaiting, traceBoxes, traceWhy } from '../lib/flow-trace';
+import { addTurn, beforeEdit, isItem, onWaiting, traceBoxes, traceWhy } from '../lib/flow-trace';
 import { translator } from '../lib/i18n';
 
 // 116-flow-test-trace: the list a test leaves, and the box over each block.
@@ -59,6 +59,9 @@ describe('the trace of a test', () => {
       tone: 'bad',
     });
     expect(onWaiting(done, { failed: 'x' })).toEqual(done);
+    // the flow was edited and the test went on: only what ran since has a box
+    const after = addTurn(beforeEdit(done), { trace: [entry('ia', 'ai', { code: 'asked' })] });
+    expect(Object.keys(traceBoxes(tr, after, names, flow))).toEqual(['ia']);
   });
 
   it('a step of another flow has no box, even with the id of one here', () => {

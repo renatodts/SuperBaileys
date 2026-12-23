@@ -29,6 +29,7 @@ import {
   type RunState,
   readSaves,
   type StepTrace,
+  savesSecret,
   secretsIn,
   secretsOf,
   seenNow,
@@ -1135,8 +1136,9 @@ export async function simulateHttpResult(
   const run: RunState = { ...input.state.run, httpCalls: calls };
   const ctx = await simContext(tx, input.companyId, input.state);
   const saved = readSaves(answer.text, step.save);
-  const kept = new Set(hidden);
-  const secret = Object.keys(saved).filter((name) => kept.has(saved[name] as string));
+  const secret = (step.save ?? [])
+    .filter((s) => savesSecret(s.path, saved[s.name] ?? '', hidden))
+    .map((s) => s.name);
   const before = (run.secretVars ?? []).filter((name) => !(name in saved));
   if (secret.length + before.length > 0) run.secretVars = [...before, ...secret];
   else delete run.secretVars;
@@ -1147,9 +1149,16 @@ export async function simulateHttpResult(
     calls > HTTP_CALLS_PER_RUN
       ? { texts: [], effects: [], state: run, end: { reason: 'loop', resolve: false } }
       : httpTurn(flow, run, { ok: answer.ok, vars: saved }, ctx);
-  const secrets = [...simSecrets({ run: turn.state, fields: input.state.fields }), ...hidden];
+  // also what the call has just written over
+  const old = simSecrets(input.state);
+  const secrets = [
+    ...simSecrets({ run: turn.state, fields: input.state.fields }),
+    ...old,
+    ...hidden,
+  ];
+  const all = [...old, ...hidden];
   return {
-    ...(await finishSim(tx, input, { ...input.state, run }, ctx, turn, undefined, hidden)),
+    ...(await finishSim(tx, input, { ...input.state, run }, ctx, turn, undefined, all)),
     saved: maskSecrets(saved, secrets),
     preview: maskedPreview(answer.text, secrets, TEST_PREVIEW_MAX),
   };

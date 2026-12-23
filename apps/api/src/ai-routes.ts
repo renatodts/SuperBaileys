@@ -764,10 +764,9 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       });
       const durationMs = Date.now() - started;
       // a tool may have been given, or have returned, a secret the flow keeps (116 criterion 8)
-      const tools = maskSecrets(
-        withDetails(toolLines(loop.tools, testMcp.labels), loop.tools),
-        simSecrets(body.state),
-      );
+      // before the texts are cut, so no piece of one is left
+      const used = maskSecrets(loop.tools, simSecrets(body.state));
+      const tools = withDetails(toolLines(used, testMcp.labels), used);
       const ai = { agentName: call.aiAgentName, ...usage, durationMs, tools, asked: call.asked };
       if (loop.kind !== 'answer') {
         const code = loop.kind === 'error' ? loop.code : 'empty_answer';

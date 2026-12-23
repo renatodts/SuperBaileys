@@ -19,7 +19,14 @@ import {
 import type { BlockNames, Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 import { simDealText } from '../../../lib/deal-step';
-import { addTurn, onWaiting, type TraceRow } from '../../../lib/flow-trace';
+import {
+  addTurn,
+  beforeEdit,
+  isItem,
+  onWaiting,
+  type TraceRow,
+  traceLine,
+} from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
 import { Trace } from './trace';
 
@@ -99,6 +106,7 @@ export function Tester({
   const [trace, setTrace] = useState<{ flow: Flow; rows: TraceRow[] }>({ flow, rows: [] });
   /** The same rows, for a turn that goes on before the next draw. */
   const rows = useRef<TraceRow[]>([]);
+  const rowsFlow = useRef(flow);
   useEffect(() => {
     if (!asked) return;
     setTab('trace');
@@ -107,9 +115,11 @@ export function Tester({
   const flowNow = useRef(flow);
   flowNow.current = flow;
   const ended = state?.ended === true;
+  const last = trace.rows.at(-1);
 
   function keep(sent: Flow, next: TraceRow[]) {
     rows.current = next;
+    rowsFlow.current = sent;
     setTrace({ flow: sent, rows: next });
     // boxes of a flow edited meanwhile would sit on the wrong blocks
     if (flowNow.current === sent) onTrace?.(next);
@@ -305,7 +315,11 @@ export function Tester({
       keep(
         sent,
         addTurn(
-          input === undefined ? [] : rows.current,
+          input === undefined
+            ? []
+            : rowsFlow.current === sent
+              ? rows.current
+              : beforeEdit(rows.current),
           r,
           input === undefined ? {} : { said: input },
         ),
@@ -371,14 +385,19 @@ export function Tester({
           </div>
         ))}
       </div>
+      {/* the conversation says its own news; here, the last step does */}
+      <p className="sr" role="status">
+        {tab === 'trace' && last && isItem(last) ? traceLine(tr, last, names, flow) : ''}
+      </p>
       <div className="tester-trace" hidden={tab !== 'trace'}>
         <Trace
           rows={trace.rows}
           flow={flow}
-          stale={trace.flow !== flow && trace.rows.length > 0}
+          stale={trace.rows.some((r) => isItem(r) && (r.old || trace.flow !== flow))}
           names={names}
           fieldLabels={fieldLabels}
           open={open}
+          asked={asked}
           onOpen={setOpen}
           onShowStep={onShowStep}
         />

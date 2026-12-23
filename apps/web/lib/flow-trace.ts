@@ -31,6 +31,8 @@ export interface TraceItem {
   failed?: string;
   /** It waits for the person who tests, or was stopped by the limit of AI turns in a row. */
   held?: 'choice' | 'chain';
+  /** It ran before the flow was edited: no box, its block may be another one now. */
+  old?: true;
 }
 /** What the customer wrote, which starts a turn. */
 export interface TraceSaid {
@@ -43,6 +45,10 @@ const itemsOf = (rows: readonly TraceRow[]) => rows.filter(isItem);
 /** The AI or a call is being waited for. */
 export const isRunning = (i: TraceItem): boolean =>
   i.step.why.code === 'pending' && !i.failed && !i.held;
+
+/** The rows of a test that goes on after the flow was edited. */
+export const beforeEdit = (rows: readonly TraceRow[]): TraceRow[] =>
+  rows.map((r) => (isItem(r) ? { ...r, old: true } : r));
 
 /** Adds what a turn did; an answer of the AI or of a call completes the step that waited for it. */
 export function addTurn(
@@ -323,7 +329,7 @@ export function traceBoxes(
 ): Record<string, TraceBox> {
   const boxes: Record<string, TraceBox> = {};
   for (const i of itemsOf(rows)) {
-    if (i.step.flow || !flow.steps[i.step.id]) continue;
+    if (i.old || i.step.flow || !flow.steps[i.step.id]) continue;
     boxes[i.step.id] = { n: i.n, text: traceLine(tr, i, names, flow), tone: toneOf(i) };
   }
   return boxes;

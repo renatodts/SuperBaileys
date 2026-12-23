@@ -154,29 +154,66 @@ export const HIDDEN = '••••';
 /** Shorter than this, a value is hidden only where it is the whole text: "1" is in every price. */
 const WITHIN_MIN = 4;
 const SECRET =
-  /token|senha|passw|passcode|secret|segredo|api[-_ ]?key|authori[sz]ation|autoriza[cç]|credencia|credential|bearer|jwt|cookie|session[-_]?id|(access|private|secret)[-_ ]?key|chave[-_ ]?(de[-_ ]?)?(api|acesso|secreta|privada)|(^|[^a-z])(cvv|cvc|pin|pwd|auth)([^a-z]|$)/i;
+  /token|senha|passw|passcode|secret|segredo|api[-_ ]?key|authori[sz]ation|autoriza[cç]|credencia|credential|bearer|jwt|cookie|signature|session[-_]?id|(access|private|secret)[-_ ]?key|chave[-_ ]?(de[-_ ]?)?(api|acesso|secreta|privada)|c[oó]digo[-_ ]?(de[-_ ]?)?acesso|^chave$|(^|[^a-z])(cvv|cvc|pin|pwd|auth|otp)([^a-z]|$)/i;
+/** "tokens": 5000 is a count, and hiding it would hide every other 5000. */
+const COUNT = /tokens$|count$/i;
 
 /** A variable, a field or a key of an answer whose value is never shown. */
 export const isSecretName = (name: string): boolean => SECRET.test(name);
+const isSecret = (name: string, value: unknown): boolean =>
+  isSecretName(name) && !(COUNT.test(name) && /^\d+$/.test(String(value)));
 
-/** The values under keys that name a secret, in an answer that may not be valid JSON. */
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
+
+/** The values under keys that name a secret, in an answer that may not be JSON, or hold texts that are. */
 export function secretsIn(text: string): string[] {
   const found: string[] = [];
+  const read = (s: string): void => {
+    const json = parsed(s);
+    if (isObject(json)) {
+      walk(json, false);
+      return;
+    }
+    // a page, a form, an address or a cut JSON: `name: value` and `name=value`. Only the name is
+    // consumed: the value of one (`https:`) may hold the next
+    for (const m of s.matchAll(
+      /([\w-]{2,60})(?=["']?\s*[:=>]\s*["']?(?:(?:Bearer|Basic|Token)\s+)?([^\s"'&,;<>]{1,4000}))/gi,
+    ))
+      if (isSecret(m[1] as string, m[2])) found.push(m[2] as string);
+  };
   const walk = (v: unknown, hidden: boolean): void => {
     if (typeof v === 'string' || typeof v === 'number') {
       if (hidden) found.push(String(v));
+      else if (typeof v === 'string') read(v);
     } else if (Array.isArray(v)) for (const x of v) walk(x, hidden);
-    else if (v && typeof v === 'object')
-      for (const [k, x] of Object.entries(v)) walk(x, hidden || isSecretName(k));
+    else if (isObject(v)) for (const [k, x] of Object.entries(v)) walk(x, hidden || isSecret(k, x));
   };
-  try {
-    walk(JSON.parse(text), false);
-  } catch {
-    // a page, a form or a cut JSON: `name: value` and `name=value`
-    for (const m of text.matchAll(/([\w-]{2,60})["']?\s*[:=>]\s*["']?([^\s"'&,;<>]{1,4000})/g))
-      if (isSecretName(m[1] as string)) found.push(m[2] as string);
-  }
+  read(text);
   return found;
+}
+
+/**
+ * Whether a call keeps a secret in a variable: it reads a secret key, or its text is, holds or begins
+ * one (`readSaves` cuts long values, so a token may be kept only in part).
+ */
+export function savesSecret(path: string, value: string, secrets: readonly string[]): boolean {
+  if (!value) return false;
+  if (path.split('.').some((k) => isSecret(k, value))) return true;
+  // a cut object may end in the middle of a secret
+  if (/^[[{]/.test(value) && secrets.length > 0 && !isObject(parsed(value))) return true;
+  return secrets.some(
+    (s) =>
+      s === value ||
+      (s.length >= WITHIN_MIN && value.includes(s)) ||
+      (value.length >= WITHIN_MIN && s.startsWith(value)),
+  );
 }
 
 /** The secret values a test holds: by the name of what keeps them, or marked when they were read. */
@@ -186,8 +223,8 @@ export function secretsOf(
 ): string[] {
   const marked = new Set(state.secretVars ?? []);
   return [
-    ...Object.entries(state.vars).filter(([k]) => marked.has(k) || isSecretName(k)),
-    ...Object.entries(fields).filter(([k]) => isSecretName(k)),
+    ...Object.entries(state.vars).filter(([k, v]) => marked.has(k) || isSecret(k, v)),
+    ...Object.entries(fields).filter(([k, v]) => isSecret(k, v)),
   ].flatMap(([, v]) => (Array.isArray(v) ? v.map(String) : v === null ? [] : [String(v)]));
 }
 
@@ -198,8 +235,12 @@ export function maskSecrets<T>(value: T, secrets: readonly string[]): T {
     const v = s.trim();
     if (!v) continue;
     all.add(v);
-    // as it is written inside a JSON text
-    all.add(JSON.stringify(v).slice(1, -1));
+    // as it is written inside a JSON text or an address
+    const json = JSON.stringify(v).slice(1, -1);
+    all
+      .add(json)
+      .add(json.replaceAll('/', '\\/'))
+      .add(encodeURIComponent(v.replace(/[\ud800-\udfff]/gu, '')));
   }
   // the longest first, so a value inside another does not leave a piece of it
   const long = [...all].filter((s) => s.length >= WITHIN_MIN).sort((a, b) => b.length - a.length);
@@ -220,6 +261,22 @@ export function maskSecrets<T>(value: T, secrets: readonly string[]): T {
   return all.size > 0 ? (walk(value) as T) : value;
 }
 
-/** A call's answer for the person who tests: secrets hidden before it is cut (criterion 8). */
-export const maskedPreview = (text: string, secrets: readonly string[], max: number): string =>
-  maskSecrets(text, [...secretsIn(text), ...secrets]).slice(0, max);
+/**
+ * A call's answer for the person who tests, with its secrets hidden before it is cut (criterion 8). A
+ * JSON is hidden by its keys in the values read and written again, so no escape of the raw text and
+ * no short or rounded value gets through.
+ */
+export function maskedPreview(text: string, secrets: readonly string[], max: number): string {
+  const all = [...secretsIn(text), ...secrets];
+  const json = parsed(text);
+  if (!isObject(json)) return maskSecrets(text, all).slice(0, max);
+  const hide = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(hide);
+    if (isObject(v))
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => [k, x !== null && isSecret(k, x) ? HIDDEN : hide(x)]),
+      );
+    return v;
+  };
+  return JSON.stringify(maskSecrets(hide(json), all)).slice(0, max);
+}
