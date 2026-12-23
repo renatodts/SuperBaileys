@@ -101,7 +101,12 @@ export const wroteInGroup = (waIds: string[]) =>
 export const inGroupsOf = (companyId: string) =>
   sql`${messages.conversationId} in (select v.id from conversations v where v.company_id = ${companyId}::uuid and v.group_id is not null)`;
 
-export async function loadPerson(tx: Tx, actor: Actor, id: string, lock = false): Promise<Contact> {
+export async function loadPerson(
+  tx: Tx,
+  actor: Pick<Actor, 'roleIn'>,
+  id: string,
+  lock = false,
+): Promise<Contact> {
   const query = tx.select().from(contacts).where(eq(contacts.id, id));
   const [c] = await (lock ? query.for('update') : query);
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
@@ -382,6 +387,37 @@ export async function eraseContact(
   id: string,
   o: { personKeys: PersonKeys; seen: { name: string | null; phone: string | null } },
 ): Promise<Erased> {
+  const done = await erase(tx, actor, id, {
+    kind: 'request',
+    check: async ({ contact: c }) => {
+      if (c.name !== o.seen.name || c.phone !== o.seen.phone)
+        throw new InboxError(409, 'contact_changed');
+      return true;
+    },
+    keys: (companyId, p) => [...p.waIds, ...p.emails].map((v) => o.personKeys(companyId, v)),
+    // what they asked for is done
+    before: (contact) => fulfil(tx, actor, contact, 'erasure'),
+  });
+  if (!done) throw new InboxError(409, 'contact_changed');
+  return done;
+}
+
+/** Nobody of the team: what the company's own rule does (`retention.ts`). */
+export type Eraser = Omit<Actor, 'id'> & { id: string | null };
+
+/** `check` runs with everything locked; false leaves the person as they are. */
+export async function erase(
+  tx: Tx,
+  actor: Eraser,
+  id: string,
+  o: {
+    kind: 'request' | 'retention';
+    /** `shown`: the messages in groups where they may be. */
+    check: (p: Person, shown: string[]) => Promise<boolean>;
+    keys?: (companyId: string, p: Person) => string[];
+    before?: (contact: Contact) => Promise<void>;
+  },
+): Promise<Erased | null> {
   const first = await loadPerson(tx, actor, id);
   const { agencyId, companyId } = first;
   const runsOf = (who: Person) =>
@@ -433,14 +469,12 @@ export async function eraseContact(
   await lockAll();
   const contact = await loadPerson(tx, actor, id, true);
   const locked = await lockAll();
-  if (contact.name !== o.seen.name || contact.phone !== o.seen.phone) {
-    throw new InboxError(409, 'contact_changed');
-  }
   const p = await whoIs(tx, contact);
+  if (!(await o.check(p, shown.ids))) return null;
   const counts = await countOf(tx, p, shown);
   const of = { agencyId, companyId };
 
-  await fulfil(tx, actor, contact, 'erasure');
+  await o.before?.(contact);
 
   // the messages they wrote in groups, and what a bot said to them there
   const runIds = groupRuns.map((r) => r.id);
@@ -577,9 +611,9 @@ export async function eraseContact(
 
   await recordErasure(tx, actor, {
     ...of,
-    kind: 'request',
+    kind: o.kind,
     counts,
-    personKeys: [...p.waIds, ...p.emails].map((v) => o.personKeys(companyId, v)),
+    personKeys: o.keys?.(companyId, p) ?? [],
     contactIds: p.contactIds,
     dealIds,
     conversationIds: p.conversationIds,
@@ -591,7 +625,7 @@ export async function eraseContact(
     action: 'contact.erase',
     targetType: 'contact',
     targetId: id,
-    detail: { ...counts },
+    detail: { ...counts, ...(o.kind === 'retention' ? { retention: true } : {}) },
   });
   return {
     ...of,
@@ -645,7 +679,7 @@ export async function recordErasure(
 }
 
 /** Every object in storage that a message may have, a download under way included. */
-function filesOf(m: Message): string[] {
+export function filesOf(m: Message): string[] {
   const { media } = m.payload as { media?: { key?: unknown; status?: unknown } };
   if (!media) return [];
   const { agencyId, companyId, waNumberId: numberId } = m;

@@ -6,6 +6,7 @@ import { companyToday } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { assertCanManage, CONTROL_CHARS } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
+import { type Retention, retentionOf } from './retention.js';
 import {
   aiAgentMcpTools,
   aiAgents,
@@ -60,19 +61,39 @@ async function detailsOf(tx: Tx, companyId: string): Promise<PrivacyDetails> {
   return { ...NOTHING, ...(c.privacy as Partial<PrivacyDetails>) };
 }
 
-/** `GET /companies/:id/privacy`: the company's details, how many requests are open and who receives data. */
+/** `GET /companies/:id/privacy`: the company's details, how many requests are open, who receives data and for how long it is kept. */
 export async function companyPrivacy(
   tx: Tx,
   actor: Actor,
   companyId: string,
-): Promise<{ details: PrivacyDetails; open: number; recipients: Recipient[] }> {
+): Promise<{
+  details: PrivacyDetails;
+  open: number;
+  recipients: Recipient[];
+  retention: Retention;
+  company: string;
+}> {
   assertCanManage(actor, companyId);
   const details = await detailsOf(tx, companyId);
   const [n] = await tx
     .select({ open: count() })
     .from(privacyRequests)
     .where(and(eq(privacyRequests.companyId, companyId), isNull(privacyRequests.outcome)));
-  return { details, open: n?.open ?? 0, recipients: await recipientsOf(tx, companyId) };
+  return {
+    details,
+    open: n?.open ?? 0,
+    recipients: await recipientsOf(tx, companyId),
+    retention: await retentionOf(tx, companyId),
+    company: await nameOf(tx, companyId),
+  };
+}
+
+async function nameOf(tx: Tx, companyId: string): Promise<string> {
+  const [c] = await tx
+    .select({ name: companies.name })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  return c?.name ?? '';
 }
 
 /** `PUT /companies/:id/privacy` (criterion 28). Deadlines already given do not change with the law. */

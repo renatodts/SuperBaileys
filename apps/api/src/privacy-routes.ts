@@ -14,10 +14,13 @@ import {
   personMessages,
   planPersonData,
   previewErasure,
+  previewRetention,
   REQUEST_KINDS,
   REQUEST_OUTCOMES,
+  RETENTION_MONTHS,
   registerRequest,
   savePrivacy,
+  saveRetention,
 } from '@superbaileys/db';
 import { hintPrivacy, removeSends } from '@superbaileys/shared';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
@@ -64,6 +67,7 @@ const requestBody = z
     receivedOn: z.iso.date().refine((v) => v >= '2000-01-01'),
   })
   .strict();
+const monthsBody = z.literal([...RETENTION_MONTHS]);
 const closeBody = z.object({ outcome: z.enum(REQUEST_OUTCOMES) }).strict();
 const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1) });
 
@@ -184,6 +188,21 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
     authed(async (req, _reply, auth) => {
       const body = parse(detailsBody, req.body);
       return scoped(auth, (tx) => savePrivacy(tx, auth.actor, idParam(req), body));
+    }),
+  );
+  // S6: what a time would delete is asked before it is chosen
+  app.get(
+    '/companies/:id/retention/preview',
+    authed(async (req, _reply, auth) => {
+      const { months } = parse(z.object({ months: z.coerce.number().pipe(monthsBody) }), req.query);
+      return scoped(auth, (tx) => previewRetention(tx, auth.actor, idParam(req), months));
+    }),
+  );
+  app.put(
+    '/companies/:id/retention',
+    authed(async (req, _reply, auth) => {
+      const { months } = parse(z.object({ months: monthsBody.nullable() }).strict(), req.body);
+      return scoped(auth, (tx) => saveRetention(tx, auth.actor, idParam(req), months));
     }),
   );
   app.get(

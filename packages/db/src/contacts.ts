@@ -67,7 +67,7 @@ export function canManageCrm(actor: Actor, companyId: string): boolean {
   return actor.roleIn(companyId) === 'admin';
 }
 
-export function assertCanManage(actor: Actor, companyId: string): void {
+export function assertCanManage(actor: Pick<Actor, 'roleIn'>, companyId: string): void {
   const role = actor.roleIn(companyId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
@@ -286,6 +286,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     botDisabled: c.botDisabled,
     /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
     aiAutofillOff: c.aiAutofillOff,
+    aiOff: c.aiOff,
     companyAiAutofill: companyAutofill,
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,

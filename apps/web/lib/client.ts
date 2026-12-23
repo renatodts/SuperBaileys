@@ -47,13 +47,21 @@ export async function downloadFile(path: string, body: unknown, name: string): P
     throw new ApiError(res.status, problem.error as string | undefined, problem);
   }
   const file = await res.blob();
+  saveFile(file, name);
+  return file.size;
+}
+
+/** A text made in the browser, as a file. */
+export const saveText = (text: string, name: string) =>
+  saveFile(new Blob([text], { type: 'text/markdown;charset=utf-8' }), name);
+
+function saveFile(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return file.size;
 }
 
 /** Sends a file as the raw request body (04-inbox-media `POST /conversations/:id/media`). */

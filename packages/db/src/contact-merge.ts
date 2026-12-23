@@ -475,6 +475,7 @@ export async function mergeContacts(
       ...plan.set,
       botDisabled: keep.botDisabled || other.botDisabled,
       aiAutofillOff: keep.aiAutofillOff || other.aiAutofillOff,
+      aiOff: keep.aiOff || other.aiOff,
       // an id WhatsApp showed on either side makes the pair's ids certain (61-crm-tools door 5)
       waIdAsked:
         [keep, other].some((c) => c.waIdAsked) &&

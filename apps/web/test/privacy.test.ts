@@ -5,9 +5,13 @@ import {
   erasedLines,
   erasureNotes,
   isWord,
+  keepsLess,
   type PrivacyRequest,
   privacyErrorText,
+  processingRecord,
   requestState,
+  retentionLines,
+  retentionText,
 } from '../lib/privacy';
 import { en, pt } from './tr';
 
@@ -129,5 +133,66 @@ describe('the copy of the data in the log', () => {
     expect(auditSentence(en, row('contact.data_export', { erased: true }))).toBe(
       'Dora downloaded the data of a contact whose data was erased',
     );
+  });
+});
+
+describe('how long data is kept (23, 24)', () => {
+  it('asks only for a time that deletes more, and says when it starts', () => {
+    expect(keepsLess(null, 12)).toBe(true);
+    expect(keepsLess(24, 12)).toBe(true);
+    expect(keepsLess(12, 24)).toBe(false);
+    expect(keepsLess(12, null)).toBe(false);
+    const now = new Date('2026-12-01T12:00:00Z');
+    expect(retentionText(en, { months: null, from: null }, now)).toBe('Forever');
+    expect(retentionText(pt, { months: 12, from: '2026-11-01T12:00:00Z' }, now)).toBe('12 meses');
+    expect(retentionText(pt, { months: 6, from: '2026-12-02T12:00:00Z' }, now)).toBe(
+      '6 meses, a partir de 02/12/2026',
+    );
+    expect(retentionLines(pt, { messages: 1, files: 0, contacts: 2 })).toEqual([
+      '1 mensagem',
+      '2 contatos sem mensagens, negócios ou pedidos',
+    ]);
+  });
+
+  it('is in the log, and what it erased names nobody', () => {
+    expect(auditSentence(en, row('privacy.retention', { from: null, to: 12 }))).toBe(
+      'Dora chose to keep data for 12 months',
+    );
+    const gone = auditSentence(en, row('contact.erase', { retention: true }));
+    expect(gone).toContain('without activity was erased');
+    expect(gone).not.toContain('Dora');
+    expect(auditSentence(pt, row('contact.ai_off', { from: false, to: true }))).toContain('IA');
+  });
+});
+
+describe('the record of processing (29)', () => {
+  it('has who answers, who receives and for how long, and what the company still has to write', () => {
+    const text = processingRecord(
+      en,
+      {
+        company: 'Shop',
+        open: 0,
+        details: { law: 'gdpr', controller: 'Shop Ltd', contactEmail: '', basis: 'contract' },
+        retention: { months: 24, from: '2026-01-01T00:00:00Z' },
+        recipients: [
+          { kind: 'ai', name: 'Main', host: 'api.example.com' },
+          { kind: 'http', name: '', host: null },
+        ],
+      },
+      new Date('2026-12-01T12:00:00Z'),
+    );
+    for (const part of [
+      '# Record of processing',
+      'Controller: Shop Ltd',
+      'Contact: (not filled in)',
+      'Law: GDPR',
+      '24 months',
+      'Main: AI answers · api.example.com',
+      'Address varies: Bot integration',
+      '## For the company to complete',
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toContain('privacy.');
   });
 });

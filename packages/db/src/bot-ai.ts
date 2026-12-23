@@ -22,7 +22,7 @@ import {
   toolLabel,
   URLS_KEPT,
 } from '@superbaileys/bot-engine';
-import { and, count, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import {
   type AiActor,
   type AiConfig,
@@ -35,6 +35,7 @@ import {
 } from './ai.js';
 import { type CrmCall, type DealsRead, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
+import { aiIsOff } from './ai-off.js';
 import {
   type AgentCrmIn,
   type AiSettingsRow,
@@ -84,6 +85,7 @@ import {
   botAgents,
   contacts,
   messages,
+  waGroupParticipants,
   waGroups,
   waNumbers,
 } from './schema.js';
@@ -123,6 +125,7 @@ export const AI_ERROR_TEXT: Record<string, string> = {
   invalid_url: 'O endereço da conexão é inválido.',
   no_model: 'O agente de IA não tem modelo.',
   empty_answer: 'O modelo não respondeu.',
+  ai_off: 'O contato está marcado para não enviar à IA.',
 };
 
 export interface AiTurnRef extends InboxTenant {
@@ -318,6 +321,23 @@ type Counterpart =
       privacy: { phone: string | null; values: string[] };
     };
 
+/** The participant's ids, as the group's list pairs them. */
+async function idsOfParticipant(tx: Tx, who: GroupWho): Promise<string[]> {
+  const rows = await tx
+    .select({ jid: waGroupParticipants.jid, alt: waGroupParticipants.altJid })
+    .from(waGroupParticipants)
+    .where(
+      and(
+        eq(waGroupParticipants.groupId, who.group.id),
+        or(
+          eq(waGroupParticipants.jid, who.participant),
+          eq(waGroupParticipants.altJid, who.participant),
+        ),
+      ),
+    );
+  return [who.participant, ...rows.flatMap((r) => [r.jid, ...(r.alt ? [r.alt] : [])])];
+}
+
 export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<Counterpart> {
   if (c.groupId) {
     const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
@@ -378,6 +398,13 @@ export async function prepareAiTurn(
       return done({ ...none(), changed: changedOf(c) });
     }
     const { agent, contact, group } = who;
+    // before anything of theirs is waited for or read (93-privacy criterion 30)
+    const person = group
+      ? { waIds: await idsOfParticipant(tx, group) }
+      : { contactId: c.contactId };
+    if (await aiIsOff(tx, c.companyId, person)) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_off'));
+    }
     // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
     if (await audioNotReady(tx, c.companyId, c.id)) return { kind: 'wait' };
     const groupPart = group ? { group } : {};

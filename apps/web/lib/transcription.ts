@@ -14,6 +14,8 @@ export function transcriptReasonText(tr: Translate, reason: string | undefined):
       return tr('transcription.thisMonthsTranscriptionMinutesAreUsed');
     case 'transcription_off':
       return tr('transcription.transcriptionWasTurnedOff');
+    case 'ai_off':
+      return tr('transcription.contactOutOfAi');
     case 'empty_transcript':
       return tr('transcription.noSpeechWasFoundInThe');
     case 'stale':
@@ -47,6 +49,8 @@ export function transcriptionErrorText(tr: Translate, code: string | undefined):
       return tr('transcription.thisAudioHasAlreadyBeenTranscribed');
     case 'transcription_off':
       return tr('transcription.audioTranscriptionIsOffForThis');
+    case 'ai_off':
+      return tr('transcription.contactOutOfAi');
     case 'not_audio':
       return tr('transcription.onlyAudioCanBeTranscribed');
     case 'media_not_stored':

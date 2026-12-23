@@ -3,6 +3,7 @@ import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import { monthRange } from './ai.js';
+import { aiIsOffFor } from './ai-off.js';
 import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError } from './inbox.js';
@@ -363,6 +364,7 @@ export async function queueTranscription(
       id: messages.id,
       agencyId: messages.agencyId,
       companyId: messages.companyId,
+      conversationId: messages.conversationId,
       kind: messages.kind,
       direction: messages.direction,
       payload: messages.payload,
@@ -380,6 +382,7 @@ export async function queueTranscription(
   if (media.status !== 'stored' || !media.key) return refuse(422, 'media_not_stored');
   const setting = await settingRow(tx, m.companyId);
   if (!setting?.enabled) return refuse(409, 'transcription_off');
+  if (await aiIsOffFor(tx, m)) return refuse(409, 'ai_off');
   const current = storedTranscript(m.payload);
   if (current) {
     if (!opts.manual) return null; // a repeated `stored` report never starts a second attempt
@@ -480,6 +483,7 @@ export async function prepareTranscription(
       if (m.deletedAt) return { kind: 'skip' };
       const setting = await settingRow(tx, job.companyId);
       if (!setting?.enabled) return fail('transcription_off');
+      if (await aiIsOffFor(tx, m)) return fail('ai_off');
       const media = mediaOf(m.payload);
       if (media.status !== 'stored' || !media.key) return fail('media_not_stored');
       const fileName = audioFileName(media.mimetype);

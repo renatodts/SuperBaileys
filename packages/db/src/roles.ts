@@ -66,6 +66,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
         `GRANT EXECUTE ON FUNCTION anonymize_audit(uuid, uuid[], uuid[], uuid[], text[], text[]) TO ${APP_ROLE}`,
       );
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION companies_with_files_due() TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION companies_with_retention_due() TO ${APP_ROLE}`);
       // Instance AI settings and global skills: written by the super-admin through the owner pool
       // only (18-ai-tools door 1); every runtime reads them.
       await tx.unsafe(

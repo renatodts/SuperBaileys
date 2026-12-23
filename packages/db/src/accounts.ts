@@ -989,7 +989,7 @@ async function userInAgency(tx: Tx, agencyId: string, userId: string) {
  * while another admin of that company stays. The company row is locked first on every path that
  * changes a membership, so two admins stepping down at once are serialised, never deadlocked.
  */
-async function assertAnotherAdmin(tx: Tx, companyId: string, selfId: string): Promise<void> {
+export async function assertAnotherAdmin(tx: Tx, companyId: string, selfId: string): Promise<void> {
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(companyMembers)

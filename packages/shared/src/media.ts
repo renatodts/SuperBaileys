@@ -5,6 +5,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   ListBucketsCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -233,4 +234,29 @@ export function s3MediaStore(s3: S3Client, bucket: string): MediaStore {
       await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
   };
+}
+
+/** Deletes every object whose key begins with `prefix`; returns how many. For the operator's commands only. */
+export async function deleteFilesUnder(
+  s3: S3Client,
+  bucket: string,
+  prefix: string,
+): Promise<number> {
+  // a bare folder would be everybody's
+  if (!/^[a-z]+\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/$/.test(prefix)) throw new Error('invalid prefix');
+  let deleted = 0;
+  for (;;) {
+    // from the start each time: what was listed is gone
+    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix }));
+    const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
+    if (keys.length === 0) return deleted;
+    for (let i = 0; i < keys.length; i += 20) {
+      await Promise.all(
+        keys
+          .slice(i, i + 20)
+          .map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key }))),
+      );
+    }
+    deleted += keys.length;
+  }
 }

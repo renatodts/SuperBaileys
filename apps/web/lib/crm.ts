@@ -63,6 +63,7 @@ export interface ContactDetail extends ContactItem {
   botDisabled: boolean;
   /** 34-ai-extra-tools criteria 8, 8a. */
   aiAutofillOff: boolean;
+  aiOff: boolean;
   companyAiAutofill: boolean;
   fields: Record<string, unknown>;
   definitions: FieldDef[];
