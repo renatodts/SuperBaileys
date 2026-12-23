@@ -482,8 +482,8 @@
 .composer {
   margin: 0 clamp(12px, 2vw, 32px) 20px;
   padding: 10px 12px;
-  /* 48% of the conversation: the parent leaves out its header, about 65 px */
-  max-height: calc(48% + 32px);
+  /* by the window, since the header of the conversation takes one row or two; the messages keep a quarter */
+  max-height: min(48dvh, 75%);
   overflow: auto;
   flex: none;
   background: var(--sheet);
