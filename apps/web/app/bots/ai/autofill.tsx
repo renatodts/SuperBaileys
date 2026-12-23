@@ -6,8 +6,8 @@ import { api } from '../../../lib/client';
 import { useT } from '../../i18n';
 
 /**
- * "Preenchimento automático pela IA" of one company (34-ai-extra-tools criterion 9): company
- * admins and agency masters. "Salvo." only after the api answered OK.
+ * "AI autofill" of one company (34-ai-extra-tools criterion 9): company
+ * admins and agency masters. "Saved." only after the api answered OK.
  */
 export function CompanyAutofill({ companyId }: { companyId: string }) {
   const tr = useT();

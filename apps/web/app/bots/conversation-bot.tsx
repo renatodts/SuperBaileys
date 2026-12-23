@@ -8,7 +8,7 @@ import type { ConversationBot as Bot, BotOnResolve } from '../../lib/types';
 import { useT } from '../i18n';
 
 /**
- * "Bot nesta conversa" and "Ao resolver" in the chat's contact panel (12-bot-resolve criteria
+ * "Bot in this conversation" and "When resolving" in the chat's contact panel (12-bot-resolve criteria
  * 12, 12a, 14): the switch writes the conversation, the select the user's own preference.
  */
 export function ConversationBot({

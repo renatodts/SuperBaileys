@@ -3,7 +3,7 @@ import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 49-flow-canvas in the browser (criteria 1-11, 15): the flow as a board, a block added from the
 // palette, an arrow made by dragging (desktop) or in the side panel (phone), positions kept after a
-// reload, an arrow removed with Delete, and "Testar" lighting the path the conversation took.
+// reload, an arrow removed with Delete, and "Test" lighting the path the conversation took.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -25,7 +25,7 @@ async function noSideScroll(page: Page) {
 const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const edge = (page: Page, id: string) => page.locator(`.react-flow__edge[data-id="${id}"]`);
 
-test('the flow opens as a board, is edited on it and "Testar" lights the path', async ({
+test('the flow opens as a board, is edited on it and "Test" lights the path', async ({
   page,
 }, info) => {
   const phone = info.project.name === 'phone';
@@ -88,7 +88,7 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
   await expect(node(page, 'passo-1')).toContainText('Obrigado, até logo!');
   await panel.getByRole('button', { name: 'Fechar' }).click();
 
-  // connect "pergunta" → passo-1: by dragging the handle (desktop) or in the panel (criteria 7, 8)
+  // connect the question to the new step: by dragging the handle (desktop) or in the panel (criteria 7, 8)
   if (phone) {
     await page.getByRole('button', { name: /^Pergunta · pergunta/ }).click();
     const p = page.getByRole('dialog', { name: 'Pergunta · pergunta' });
@@ -137,7 +137,7 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
     );
   }
 
-  // "Testar" lights the blocks and arrows the conversation passed (criterion 11)
+  // "Test" lights the blocks and arrows the conversation passed (criterion 11)
   await page
     .getByRole('toolbar', { name: 'Quadro do fluxo' })
     .getByRole('button', { name: 'Testar' })

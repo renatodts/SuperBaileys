@@ -483,7 +483,7 @@ export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: 
 }
 
 /**
- * "Transferir" to a queue (criterion 5): waiting there with no owner, and the bot held until a
+ * "Transfer" to a queue (criterion 5): waiting there with no owner, and the bot held until a
  * person resolves it. The queue's own bot, if it has one, starts (75-queue-bot criterion 5).
  */
 export async function moveToQueue(

@@ -28,7 +28,7 @@ const textOf = (tr: Translate, err: unknown) =>
     ? suggestionErrorText(tr, err.code, err.body)
     : suggestionErrorText(tr, undefined);
 
-/** The "Etiquetas sugeridas" tab (64-tag-suggestions criteria 8-13): company admins only. */
+/** The "Suggested tags" tab (64-tag-suggestions criteria 8-13): company admins only. */
 export function SuggestedTags({
   companies,
   userId,

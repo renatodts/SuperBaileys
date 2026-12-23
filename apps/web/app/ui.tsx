@@ -72,7 +72,7 @@ export function EmptyState({
   );
 }
 
-/** A link shown once, with "Copiar link" (criteria 5, 19, 30). */
+/** A link shown once, with "Copy link" (criteria 5, 19, 30). */
 export function OnceLink({
   url,
   note,

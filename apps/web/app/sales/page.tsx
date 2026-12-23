@@ -27,7 +27,7 @@ export default async function SalesPage({
       </div>
     );
   }
-  // 10-chat-voice-deals criterion 13: "Ver todos no funil" opens on a company and a contact
+  // 10-chat-voice-deals criterion 13: "See all in the pipeline" opens on a company and a contact
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
   return (

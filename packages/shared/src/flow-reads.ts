@@ -9,7 +9,7 @@ interface ReadsRedis {
   del(key: string): Promise<unknown>;
 }
 
-/** Owner, expected close date and deal fields of the "Negócio" step. */
+/** Owner, expected close date and deal fields of the "Deal" step. */
 const DEAL_DATA_KEY = 'flow:reads:deal-data';
 const ALIVE_S = 90;
 const EVERY_MS = 30_000;

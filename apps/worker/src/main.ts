@@ -113,7 +113,7 @@ runMain(logger, async () => {
     );
   }
 
-  // "Chat com IA" turns (16-ai-step): ids, outcome codes and token counts only (criterion 22).
+  // "AI chat" turns (16-ai-step): ids, outcome codes and token counts only (criterion 22).
   const aiWorker = startBotAiWorker(db.db, {
     redis,
     connection: redis,
@@ -145,7 +145,7 @@ runMain(logger, async () => {
     logger.info({ queue: aiWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
   });
 
-  // "Requisição HTTP" turns (51-http-integrations criterion 34): ids, codes and status numbers only.
+  // "HTTP request" turns (51-http-integrations criterion 34): ids, codes and status numbers only.
   const httpWorker = startBotHttpWorker(db.db, {
     redis,
     connection: redis,

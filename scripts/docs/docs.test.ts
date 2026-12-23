@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +13,9 @@ import {
   queueNames,
   type Repo,
   slug,
+  stripFences,
 } from './checks';
+import { checkCode, checkCss, checkHash, checkMarkdown, portuguese } from './english';
 
 // 19-agent-docs (AD-039): the rules on samples first, then the same rules on the repository.
 
@@ -153,6 +156,43 @@ describe('queueNames and checkArchitecture (criterion 28)', () => {
   });
 });
 
+describe('Portuguese in the repository (95-english-terms 13)', () => {
+  it('knows accents and common words, and leaves out names, addresses and tokens', () => {
+    expect(portuguese('/** "Salvar" sends the opções. */')).toEqual(['Salvar', 'opções']);
+    expect(
+      portuguese('In São Paulo `{{nome}}` and `venda` of loja.example.com, https://x.test/pedido'),
+    ).toEqual([]);
+  });
+  it('reads comments and test names of code, never its strings', () => {
+    const code = [
+      "const label = 'Salvar'; // Salvar",
+      'const x = <p>// Enviar {y} // Enviar</p>;',
+      '/*',
+      ' * Enviar */',
+      "it.each([1])('mostra a mensagem', () => { say('mensagem'); /* fila */ });",
+      'it(`envia ${x} sem mensagem`, f);',
+      "test.each(all)('a ' + 'pedido', f);",
+    ].join('\n');
+    expect(checkCode('a.tsx', code)).toEqual([
+      'a.tsx:1: Salvar',
+      'a.tsx:4: Enviar',
+      'a.tsx:5: mensagem',
+      'a.tsx:5: fila',
+      'a.tsx:6: mensagem',
+      'a.tsx:7: pedido',
+    ]);
+  });
+  it('reads the comments of CSS and of files with #, and markdown', () => {
+    expect(checkCss('a.css', 'a[data-label="Ações"] {}\n/* a\n fila */')).toEqual([
+      'a.css:3: fila',
+    ]);
+    expect(checkHash('a.yml', "run: echo 'fila'#x\n  y: 1 # fila")).toEqual(['a.yml:2: fila']);
+    expect(checkMarkdown('a.md', stripFences('```\nfila\n```\nthe fila, `a\nfila`'))).toEqual([
+      'a.md:4: fila',
+    ]);
+  });
+});
+
 // ---- the repository ----
 
 const root = join(import.meta.dirname, '..', '..');
@@ -183,6 +223,11 @@ const globRe = (p: string) =>
 const glob = (p: string) => all.filter((f) => globRe(p).test(f));
 const docFiles = all.filter((f) => f.startsWith('docs/') && f.endsWith('.md'));
 const agentFiles = all.filter((f) => f === 'AGENTS.md' || f.endsWith('/AGENTS.md'));
+/** What git would commit: a file of the machine, like a local note, is nobody's to translate. */
+const tracked = () =>
+  execFileSync('git', ['ls-files', '-zco', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
 const read = (p: string) => repo.read(p) ?? '';
 
 describe('the repository docs', () => {
@@ -211,4 +256,18 @@ describe('the repository docs', () => {
     expect(queues.length).toBeGreaterThan(5);
     expect(checkArchitecture(read('docs/architecture.md'), queues, units)).toEqual([]);
   });
+  it('is in English: comments, test names and markdown (AD-041, 95-english-terms 13)', () => {
+    // `.specs/` is history, translated apart; an applied migration never changes; the map of the
+    // tools' old names is made of them
+    const skip = /^\.specs\/|\/migrations\/|\/tool-names(\.test)?\.ts$|^scripts\/docs\/|\.d\.ts$/;
+    const errors = tracked()
+      .filter((f) => !skip.test(f))
+      .flatMap((f) => {
+        if (/\.(ts|tsx|mjs|js)$/.test(f)) return checkCode(f, read(f));
+        if (f.endsWith('.md')) return checkMarkdown(f, stripFences(read(f)));
+        if (f.endsWith('.css')) return checkCss(f, read(f));
+        return /\.(ya?ml|sh|example)$|Dockerfile/.test(f) ? checkHash(f, read(f)) : [];
+      });
+    expect(errors).toEqual([]);
+  }, 60_000);
 });

@@ -174,7 +174,7 @@ export interface FlowCanvasProps {
   names: BlockNames;
   entryText: string;
   canManage: boolean;
-  /** "Testar" lit path, or a Builder proposal later (criteria 11, 12). */
+  /** "Test" lit path, or a Builder proposal later (criteria 11, 12). */
   highlight: Highlight | null;
   proposal?: Highlight | null;
   waiting: string | null;

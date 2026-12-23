@@ -112,7 +112,7 @@ export function FieldsEditor({
   definitions: FieldDef[];
   values: Record<string, unknown>;
   onSaved: () => void;
-  /** The contact page's "Campos" card, "Editar campos" in its header (48-screen-layout 14). */
+  /** The contact page's "Fields" card, "Edit fields" in its header (48-screen-layout 14). */
   card?: boolean;
 }) {
   const tr = useT();
@@ -455,7 +455,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { fields, reload } = useFields(companyId, 'contact');
   const [error, setError] = useState<string | null>(null);
-  // "Novo campo" in a dialog (48-screen-layout criterion 18)
+  // "New field" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
@@ -469,7 +469,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
     setEditing(f.id);
   }
 
-  /** "Editar" on a field: never throws away what was typed for another one without asking. */
+  /** "Edit" on a field: never throws away what was typed for another one without asking. */
   function edit(f: CompanyField) {
     if (editing === f.id) return;
     if (dirty) setAskDiscard(f.id);

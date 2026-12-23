@@ -573,15 +573,15 @@ describe('S3: custom fields', () => {
         })
       ).statusCode,
     ).toBe(400);
-    const plano = await bruno.post('/custom-fields', {
+    const plan = await bruno.post('/custom-fields', {
       companyId: id.x,
       key: 'plano',
       label: 'Plano',
       type: 'select',
       options: ['Ouro', 'Prata', 'Bronze'],
     });
-    expect(plano.json()).toMatchObject({ position: 1, options: ['Ouro', 'Prata', 'Bronze'] });
-    f.plano = plano.json().id;
+    expect(plan.json()).toMatchObject({ position: 1, options: ['Ouro', 'Prata', 'Bronze'] });
+    f.plano = plan.json().id;
     f.nasc = (
       await bruno.post('/custom-fields', {
         companyId: id.x,
@@ -1005,7 +1005,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('"Novo contato": any member, dedupe in the company only, audited (43, 43a, 44)', async () => {
+  it('"New contact": any member, dedupe in the company only, audited (43, 43a, 44)', async () => {
     const ana = await as('ana');
     events.length = 0;
     const res = await ana.post('/contacts', {
@@ -1044,7 +1044,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     ).toBe(404);
   });
 
-  it('"Excluir contato" only for admins and contacts with no WhatsApp history (50, 51)', async () => {
+  it('"Delete contact" only for admins and contacts with no WhatsApp history (50, 51)', async () => {
     const ana = await as('ana');
     const created = (
       await ana.post('/contacts', { companyId: id.x, name: 'Apagar', phone: '11922220003' })

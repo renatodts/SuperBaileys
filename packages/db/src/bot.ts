@@ -140,7 +140,7 @@ export interface BotSend {
   clientMessageId: string;
   /** In a group: the message the reply quotes (25-group-bots criterion 7). */
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
-  /** "Simular atendente" (43-bot-typing, AD-059): sent by `bot.say` jobs, not at once. */
+  /** "Simulate an attendant" (43-bot-typing, AD-059): sent by `bot.say` jobs, not at once. */
   say?: { conversationId: string; messageId: string; typingAt: string; dueAt: string };
 }
 
@@ -191,7 +191,7 @@ export const changedOf = (c: Conversation): Changed => ({
   conversationId: c.id,
 });
 
-/** "transferiu para atendente" etc. (criterion 31); the web shows the same words. */
+/** Why a run ended (criterion 31), as stored; the web shows the same words in its language. */
 export const END_REASON_TEXT: Record<BotEndReason, string> = {
   handoff: 'transferiu para atendente',
   customer_asked: 'cliente pediu atendente',
@@ -234,7 +234,7 @@ export function joinTexts(texts: string[]): string[] {
  * The message limit of a run (11-bot criterion 21; 33-bot-fixes-reports criteria 5, 6): texts past
  * the limit are cut and the run ends `limit`; a turn that reaches the limit exactly while the run
  * would go on ends `limit` too, so the customer never answers a bot that can no longer reply.
- * A turn that ends the run for another reason keeps that reason. Shared with "Testar".
+ * A turn that ends the run for another reason keeps that reason. Shared with "Test".
  */
 export function capTurn(
   sentBefore: number,
@@ -248,7 +248,7 @@ export function capTurn(
   return { texts, limit: !reason && sentBefore + texts.length >= max };
 }
 
-/** "Resumo do bot" (criterion 9): each collected answer, or a line saying there was none. */
+/** The bot's summary (criterion 9): each collected answer, or a line saying there was none. */
 export function summaryText(state: RunState): string {
   if (state.answers.length === 0) return 'Resumo do bot\nNenhuma informação coletada.';
   const lines = state.answers.map((a) => `${a.question.split('\n')[0]}: ${a.answer}`);
@@ -334,7 +334,7 @@ const NO_QUEUE_REASONS: ReadonlySet<string> = new Set([
 /**
  * The queue a run that ends hands the conversation to (74-flow-queue-step): null when it names
  * none, `gone` when it was deleted since. Locked, so it is not deleted under the caller's write.
- * "Testar" reads the same answer.
+ * "Test" reads the same answer.
  */
 export async function queueAtEnd(
   tx: Tx,
@@ -384,9 +384,9 @@ async function unanswered(tx: Tx, c: Conversation, run: Run, state: RunState): P
 }
 
 /**
- * Ends a run (criteria 9-12, 23, 29, 41; PO condition 2): the "Resumo do bot" note and a
+ * Ends a run (criteria 9-12, 23, 29, 41; PO condition 2): the summary note and a
  * `bot_end` event on every exit but `end` with resolver. With `human` the caller sets the owner;
- * otherwise the conversation goes to "Aguardando" with the bot held, or is resolved.
+ * otherwise the conversation goes to "Waiting" with the bot held, or is resolved.
  */
 export async function endRun(
   tx: Tx,
@@ -496,7 +496,7 @@ export async function endRunForHuman(tx: Tx, conversationId: string): Promise<bo
 
 /**
  * An attendant switched the bot off in this conversation (12-bot-resolve criterion 7): ends the
- * active run as `conversation_off`, with the summary, and the conversation goes to "Aguardando".
+ * active run as `conversation_off`, with the summary, and the conversation goes to "Waiting".
  */
 export async function endRunForConversationOff(tx: Tx, conversationId: string): Promise<boolean> {
   // a handoff farewell still planned after its run ended is cancelled too (43-bot-typing criterion 9)
@@ -511,7 +511,7 @@ export async function endRunForConversationOff(tx: Tx, conversationId: string): 
 
 /**
  * Ends at once every active run the condition selects, as `agent_off` (criteria 23, 30): an agent
- * switched off or deleted, a number unlinked, a contact marked "Não usar bot". Returns the
+ * switched off or deleted, a number unlinked, a contact marked "Don't use bot". Returns the
  * conversations that changed.
  */
 export async function endRunsWhere(
@@ -809,7 +809,7 @@ export function splitTexts(texts: string[]): string[] {
 }
 
 /**
- * The "Simular atendente" settings that apply to a turn (43-bot-typing criterion 3): the agent of
+ * The "Simulate an attendant" settings that apply to a turn (43-bot-typing criterion 3): the agent of
  * the flow the run is on after the turn (a bridged flow's own), else the run's agent; null when off.
  */
 export async function simulationOf(
@@ -856,7 +856,7 @@ export interface TurnInput {
   /** Needed to follow bridges (16-ai-step): the run's context and the current flow's name. */
   ctx?: RunContext;
   flowName?: string;
-  /** Labels the turn's messages "Bot · <agente>" (criterion 24). */
+  /** Labels the turn's messages "Bot · <agent>" (criterion 24). */
   aiAgentName?: string;
   /** The turn came from an AI step: a customer message may re-evaluate it (56 criterion 6). */
   origin?: 'ai';
@@ -945,7 +945,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       quoted,
       plan,
     );
-    // without "Simular atendente" the bot reads right before its reply; with it, its typing
+    // without "Simulate an attendant" the bot reads right before its reply; with it, its typing
     // step reads (AD-074)
     if (out.sends.length > 0 && !plan) out.read = await takeBotReadReceipts(tx, c.id);
   }
@@ -1449,7 +1449,7 @@ export async function startRun(
  * The re-entry window (criterion 40): no run ended within the agent's `reentry_hours` (default
  * 12, AD-050), at most 3 runs per 24 h, and no attendant or phone message
  * within 2 h of `at`. Only what happened strictly after `bot_since` counts (12-bot-resolve
- * criterion 3): an attendant's "Sim" at resolve or a switch-on opens the window.
+ * criterion 3): an attendant's "Yes" at resolve or a switch-on opens the window.
  */
 async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Promise<boolean> {
   const since = (ms: number, botSince: Date | null) => {
@@ -2063,7 +2063,7 @@ async function resumeTimeout(tx: Tx, c: Conversation, ref: TimeoutRef): Promise<
  * `bot.timeout` (criterion 32; PO condition 3): enters only if, at firing, the conversation is
  * still waiting with no owner and not held, no attendant or phone message came after the trigger,
  * the agent is still active, in `after_minutes` and linked to the number, the contact is not
- * "Não usar bot" and the chat is 1:1.
+ * "Don't use bot" and the chat is 1:1.
  */
 export async function botOnTimeout(
   appDb: Db,

@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
-// 13-ai-agents in the browser: the Bots tabs (criterion 30), "Conexões de IA" (1-7, 28, 33) and
-// an AI agent's editor with "Testar" (17-19, 22, 26), against a fake OpenAI-compatible provider
+// 13-ai-agents in the browser: the Bots tabs (criterion 30), "AI connections" (1-7, 28, 33) and
+// an AI agent's editor with "Test" (17-19, 22, 26), against a fake OpenAI-compatible provider
 // on 127.0.0.1 (listed in AI_PRIVATE_HOSTS by run.mjs). Runs at 1280x800 and 390x844 (32).
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -64,7 +64,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('a master adds a connection, tests it and an AI agent answers in "Testar"', async ({
+test('a master adds a connection, tests it and an AI agent answers in "Test"', async ({
   page,
 }, info) => {
   const tag = info.project.name;

@@ -56,7 +56,7 @@ describe('MCP call texts (15, 16b, 16c)', () => {
     );
     expect(mcpCallKey(ID, 'r', { a: 1 })).not.toBe(mcpCallKey(ID, 'r', { a: 2 }));
   });
-  it('answers a repeat with the saved result or "não sei se terminou"', () => {
+  it('answers a repeat with the saved result or "I don\'t know if it finished"', () => {
     expect(mcpRepeatText({ status: 'ok', result: 'reservado' })).toBe(
       'erro: esta chamada já foi feita nesta conversa; resultado: reservado',
     );

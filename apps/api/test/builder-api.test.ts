@@ -355,7 +355,7 @@ describe('a turn', () => {
     expect(bodies()).toHaveLength(1);
   });
 
-  it('builds in parts with `continua`', async () => {
+  it('builds in parts with `more`', async () => {
     script(
       tool('propose', { summary: 'x', agents: proposal.agents, more: true }),
       tool('propose', { summary: 'Pronto.', flows: proposal.flows }),

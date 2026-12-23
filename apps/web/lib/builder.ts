@@ -82,7 +82,7 @@ export interface Line {
   who: 'user' | 'builder' | 'system';
   text: string;
   choices?: string[];
-  /** A failed turn: "Tentar de novo" sends the same conversation. */
+  /** A failed turn: "Try again" sends the same conversation. */
   retry?: boolean;
   links?: { href: string; label: string }[];
   /** What the model reads in place of this line. */
@@ -140,7 +140,7 @@ export function writeSession(store: Store | null, key: string, s: Session): void
     // a full or blocked storage: the conversation lives until the page goes
   }
 }
-/** "Sair" forgets every conversation of the tab (criterion 14). */
+/** "Sign out" forgets every conversation of the tab (criterion 14). */
 export function clearSessions(store: Store | null): void {
   try {
     if (!store) return;
@@ -223,7 +223,7 @@ export const withTurn = (s: Session, turnId: string): Session => ({
 const href = (i: { kind: BuilderKind; id: string }) =>
   i.kind === 'flow' ? `/bots/${i.id}` : `/bots/ai/${i.id}`;
 
-/** After "Aplicar": the proposal is gone, the links stay (criteria 16, 17). */
+/** After "Apply": the proposal is gone, the links stay (criteria 16, 17). */
 export function withApplied(tr: Translate, s: Session, items: AppliedItem[]): Session {
   const hint = items.some((i) => i.created && i.kind === 'flow')
     ? tr('builder.chooseThisBotOnTheNumbers')
@@ -348,7 +348,7 @@ export function builderErrorText(
   }
 }
 
-/** "Desfazer a última aplicação? ..." names what goes and what comes back (criterion 21). */
+/** "Undo the last change applied? ..." names what goes and what comes back (criterion 21). */
 export function undoQuestion(tr: Translate, items: AppliedItem[]): string {
   const names = (created: boolean) =>
     items

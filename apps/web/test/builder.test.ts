@@ -55,7 +55,7 @@ const preview: Preview = { items: [], warnings: ['x'], names: {} };
 const user = (text: string): Line => ({ who: 'user', text });
 
 describe('the stored conversation', () => {
-  it('is kept per person and company, and "Sair" forgets all of them', () => {
+  it('is kept per person and company, and "Sign out" forgets all of them', () => {
     const st = new FakeStorage();
     st.setItem('other', '1');
     const a = { ...emptySession(), lines: [user('oi')], turnId: 't1' };
@@ -119,7 +119,7 @@ describe('the conversation', () => {
     expect(withResult(pt, s, { reply: 'ok', draft: none, preview: null }).preview).toBeNull();
   });
 
-  it('offers "Tentar de novo" for a message whose turn never came, and takes it back', () => {
+  it('offers "Try again" for a message whose turn never came, and takes it back', () => {
     const s = resumed(pt, { ...emptySession(), lines: [user('a')] });
     expect(s.lines.at(-1)).toMatchObject({ retry: true });
     expect(withTurn(s, 't')).toMatchObject({ turnId: 't', lines: [user('a')] });

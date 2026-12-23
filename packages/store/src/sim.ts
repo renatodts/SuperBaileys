@@ -149,8 +149,8 @@ async function bodyOf(req: IncomingMessage): Promise<string | null> {
 }
 
 /**
- * `notify` is where orders are told, for development: opening a sale's link pays it, `/comprar` buys
- * on the site `/mensagem` asks for a WhatsApp message and `/vender` for a sale.
+ * `notify` is where orders are told, for development: opening a sale's link pays it, `/buy` buys
+ * on the site `/message` asks for a WhatsApp message and `/sell` for a sale.
  */
 export async function startSimStore(
   o: { port?: number; notify?: string | undefined } = {},
@@ -289,30 +289,30 @@ export async function startSimStore(
       if (typeof wrong === 'number') return send(wrong, { error: 'simulated' });
       return send(...apply(event, { info, products }, `http://${req.headers.host}`));
     }
-    const bought = o.notify && req.method === 'GET' && /^\/(venda\/([^/]+)|comprar)$/.exec(path);
+    const bought = o.notify && req.method === 'GET' && /^\/(venda\/([^/]+)|buy)$/.exec(path);
     if (o.notify && bought) {
       const id = bought[2] && decodeURIComponent(bought[2]);
       if (id && !sim.sales.has(id)) return send(404, { error: 'not_found' });
       const order = id ? sim.pay(id) : sim.order({ status: 'paid', stage: 'paid' });
       return send(200, { paid: order.number, told: await sendOrder(o.notify, order) });
     }
-    if (o.notify && req.method === 'GET' && path === '/mensagem') {
-      // `?para=<number>&texto=<text>`: what a click in the store's panel asks
+    if (o.notify && req.method === 'GET' && path === '/message') {
+      // `?to=<number>&text=<text>`: what a click in the store's panel asks
       const q = new URL(req.url ?? '', origin).searchParams;
-      const contact = { id: null, name: q.get('nome'), whatsapp: q.get('para') };
-      const message = newMessage({ contact, ...(q.get('texto') ? { text: q.get('texto') } : {}) });
+      const contact = { id: null, name: q.get('name'), whatsapp: q.get('to') };
+      const message = newMessage({ contact, ...(q.get('text') ? { text: q.get('text') } : {}) });
       const answer = await sendOrder(o.notify, message, { type: 'message.requested' });
       return send(200, { requestId: message.requestId, answer });
     }
-    if (o.notify && req.method === 'GET' && path === '/vender') {
-      // `?para=<number>&nome=<name>&email=<address>`: a sale somebody registers in the store's panel;
-      // with `venda=<id>&versao=<n>` it changes that one, and with `desistir=<id>` it gives one up
+    if (o.notify && req.method === 'GET' && path === '/sell') {
+      // `?to=<number>&name=<name>&email=<address>`: a sale somebody registers in the store's panel;
+      // with `sale=<id>&version=<n>` it changes that one, and with `lost=<id>` it gives one up
       const q = new URL(req.url ?? '', origin).searchParams;
-      const [lost, saleId] = [q.get('desistir'), q.get('venda')];
+      const [lost, saleId] = [q.get('lost'), q.get('sale')];
       const asked = newSale({
-        contact: { id: null, name: q.get('nome'), whatsapp: q.get('para'), email: q.get('email') },
-        ...(saleId ? { saleId, saleVersion: Number(q.get('versao')) } : {}),
-        discountCents: Number(q.get('desconto') ?? 0),
+        contact: { id: null, name: q.get('name'), whatsapp: q.get('to'), email: q.get('email') },
+        ...(saleId ? { saleId, saleVersion: Number(q.get('version')) } : {}),
+        discountCents: Number(q.get('discount') ?? 0),
       });
       const { requestId, requestedBy } = asked;
       const answer = lost

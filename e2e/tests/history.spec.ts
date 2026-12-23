@@ -2,8 +2,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 26-history-sync in the browser: the top of the timeline asks WhatsApp for older messages, and
-// the number's "Sincronizar histórico recente" dialog. No gateway runs here, so a request stays
-// "Sincronizando…". Runs at 1280x800 and at 390x844 against the same seed, so the second run
+// the number's "Sync recent history" dialog. No gateway runs here, so a request stays
+// "Syncing…". Runs at 1280x800 and at 390x844 against the same seed, so the second run
 // may find the request already made.
 
 const CSRF = { 'x-sb-csrf': '1' };

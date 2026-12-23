@@ -5,7 +5,7 @@ import type { ProblemCode, Step } from './flow.js';
 import { fold, type RunContext, type RunState, render } from './run.js';
 import { clip, wellFormed } from './text.js';
 
-// The "Negócio" step (57-flow-deal-step, AD-073): its rules, the deal its fields make, and the AI
+// The "Deal" step (57-flow-deal-step, AD-073): its rules, the deal its fields make, and the AI
 // turn that fills the fields left to the AI. Pure: the db layer stores the deal of the effect.
 
 export type DealStep = Extract<Step, { type: 'deal' }>;

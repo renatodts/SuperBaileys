@@ -30,7 +30,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 56-bot-reevaluate (AD-072): with "Simular atendente" on, a turn's actions wait for its last
+// 56-bot-reevaluate (AD-072): with "Simulate an attendant" on, a turn's actions wait for its last
 // message; a customer message re-evaluates a planned AI reply; deferred CRM and MCP writes.
 
 let tdb: TestDatabase;

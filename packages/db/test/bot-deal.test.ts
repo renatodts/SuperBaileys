@@ -52,7 +52,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 57-flow-deal-step (AD-073): the "Negócio" step creates a deal of its fields, after the turn's
+// 57-flow-deal-step (AD-073): the "Deal" step creates a deal of its fields, after the turn's
 // message left, and goes on whatever happens to the AI that fills it.
 
 let tdb: TestDatabase;
@@ -156,7 +156,7 @@ beforeEach(() => {
   phone = `55119${String(20_000_000 + seq)}`;
 });
 
-/** The number's bot with these steps; `simulate` = "Simular atendente" of one second. */
+/** The number's bot with these steps; `simulate` = "Simulate an attendant" of one second. */
 async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
   await inX((tx) =>
     updateAgent(tx, actor, mainId, {
@@ -600,7 +600,7 @@ describe('a deal the AI fills (7, 7a, 7b)', () => {
   });
 });
 
-describe('with "Simular atendente" (9)', () => {
+describe('with "Simulate an attendant" (9)', () => {
   it('message then deal: created only when the last message is sent, once', async () => {
     await setFlow(
       flowOf(

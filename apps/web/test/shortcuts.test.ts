@@ -64,7 +64,7 @@ describe('registry rules (criterion 16)', () => {
     expect(shortcutLabels(pt).record).toBe('Gravar áudio');
   });
 
-  it('has no shortcut for Nota interna, Assumir, Transferir or Resolver (Out of scope)', () => {
+  it('has no shortcut for the internal note, Take, Transfer or Resolve (Out of scope)', () => {
     const labels = Object.values(shortcutLabels(pt)).join(' ').toLowerCase();
     for (const w of ['nota', 'assumir', 'transferir', 'resolver']) expect(labels).not.toContain(w);
   });

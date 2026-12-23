@@ -68,7 +68,7 @@ export function queueLabel(
   return co ? `${q.name} · ${co}` : q.name;
 }
 
-/** "Receber conversas" shows to who is in a queue with round-robin (criterion 18). */
+/** "Receive conversations" shows to who is in a queue with round-robin (criterion 18). */
 export const receivesByTurns = (queues: readonly Queue[]): boolean =>
   queues.some((q) => q.mine && q.autoAssign);
 

@@ -8,7 +8,7 @@ import {
   toolLabel,
 } from '@superbaileys/bot-engine';
 
-// The executor of "Testar" (18-ai-tools criteria 12, 19, 34, 40, 43): the same tools as a real
+// The executor of "Test" (18-ai-tools criteria 12, 19, 34, 40, 43): the same tools as a real
 // turn, but the CRM tools only describe what they would do. Nothing here writes to the CRM.
 
 const SAMPLE_CONTACT = [

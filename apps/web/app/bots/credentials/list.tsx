@@ -161,7 +161,7 @@ function CredentialForm({
   );
 }
 
-/** "Bots › Credenciais" (51-http-integrations criteria 1-4): the company's vault. */
+/** "Bots › Credentials" (51-http-integrations criteria 1-4): the company's vault. */
 export function CredentialsPage({ me }: { me: Me }) {
   const tr = useT();
   const companies = me.companies

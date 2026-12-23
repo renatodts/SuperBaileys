@@ -77,11 +77,11 @@ export type Step =
       next?: string;
     };
 
-/** How a field of "Negócio" is filled (57-flow-deal-step door 1). */
+/** How a field of "Deal" is filled (57-flow-deal-step door 1). */
 export type DealFill = { from: 'text'; text: string } | { from: 'ai'; about?: string };
 export type DealStep = Extract<Step, { type: 'deal' }>;
 
-/** "Requisição HTTP" (51-http-integrations criterion 7). */
+/** "HTTP request" (51-http-integrations criterion 7). */
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const HTTP_HEADERS_MAX = 10;
@@ -92,7 +92,7 @@ export type HttpStep = Extract<Step, { type: 'http' }>;
 export const siteOf = (address: string): string =>
   /^https:\/\/([^/?#\s{}@]+)/i.exec(address.trim())?.[1]?.toLowerCase() ?? '';
 
-/** A route of a "Chat com IA" step (16-ai-step door 1). */
+/** A route of an "AI chat" step (16-ai-step door 1). */
 export interface AiRoute {
   name: string;
   when: string;
@@ -139,7 +139,7 @@ export interface AgentDetail extends AgentItem {
   flow: Flow;
   maxMessages: number;
   reentryHours: number;
-  /** "Simular atendente" (43-bot-typing criterion 15). */
+  /** "Simulate an attendant" (43-bot-typing criterion 15). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   /** Canvas positions (49-flow-canvas door 1); null = automatic. */
@@ -218,7 +218,7 @@ export interface SimHttpCall {
 }
 export type SimHttpResult = SimResult & { call: SimHttpCall };
 
-/** "GET api.loja.com: 200 em 120 ms" */
+/** "GET api.store.com: 200 in 120 ms" */
 export function httpCallText(tr: Translate, c: SimHttpCall): string {
   const what = `${c.method} ${c.site}`;
   if (c.ok && !c.sent) return tr('bots.whatSimulatedResponse', { what });
@@ -292,7 +292,7 @@ export function endText(
   return queue.queueGone ? tr('bots.reasonQueueGone', { reason: why }) : why;
 }
 
-/** A row of "Bots > Relatórios" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
+/** A row of "Bots › Reports" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
 export interface BotReportRow {
   agentId: string | null;
   name: string;
@@ -381,7 +381,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
 export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
 
-/** "produto, valor" -> fields; empty pieces dropped. */
+/** "product, amount" -> fields; empty pieces dropped. */
 export function parseFields(input: string): { name: string }[] {
   return input
     .split(',')
@@ -431,7 +431,7 @@ export function rangeError(tr: Translate, label: string): string | null {
   return parseRanges(label)?.length === 1 ? null : hoursFormatText(tr);
 }
 
-/** "atendente, humano" -> trimmed, deduplicated keywords. */
+/** "attendant, human" -> trimmed, deduplicated keywords. */
 export function parseKeywords(input: string): string[] {
   const out: string[] = [];
   for (const k of input.split(',')) {
@@ -449,7 +449,7 @@ export function newStepId(flow: Flow): string {
   }
 }
 
-/** The empty step of each type, for "Adicionar passo" and a type change. */
+/** The empty step of each type, for "Add block" and a type change. */
 export function blankStep(type: StepType, keep?: Step): Step {
   const text = keep && 'text' in keep && typeof keep.text === 'string' ? keep.text : '';
   switch (type) {
@@ -515,7 +515,7 @@ export function removeStep(flow: Flow, id: string): Flow {
 
 /**
  * The flow as it is sent: empty optional texts and empty `next`s removed so they read as
- * "fim do fluxo"; required links stay empty and the api names them.
+ * "end of the flow"; required links stay empty and the api names them.
  */
 export function cleanFlow(flow: Flow): Flow {
   const steps: Record<string, Step> = {};
@@ -598,7 +598,7 @@ export function unreachableSteps(flow: Flow): string[] {
 }
 
 /**
- * What "Resolver" does (12-bot-resolve criteria 1, 5, 5a; PO condition 1): `plain` resolves as
+ * What "Resolve" does (12-bot-resolve criteria 1, 5, 5a; PO condition 1): `plain` resolves as
  * before; `ask` shows the question; `on`/`off` apply the remembered choice without asking.
  */
 export function resolveChoice(

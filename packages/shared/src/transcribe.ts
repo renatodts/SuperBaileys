@@ -2,7 +2,7 @@ import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 
 // Audio transcription (27-audio-transcription door 2, AD-046): one job per attempt on its own
-// queue, consumed by the worker; the attempt in the id lets "Tentar de novo" queue again while a
+// queue, consumed by the worker; the attempt in the id lets "Try again" queue again while a
 // failed job of the earlier attempt is still kept (break H1).
 
 export const TRANSCRIBE_QUEUE = 'transcribe';

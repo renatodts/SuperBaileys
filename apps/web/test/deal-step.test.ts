@@ -12,7 +12,7 @@ import { dealEventText, dealFunnel, simDealText, withFunnel, withStage } from '.
 import type { Funnel } from '../lib/sales';
 import { pt } from './tr';
 
-// 57-flow-deal-step: the "Negócio" block on the canvas and its words (criteria 1, 2, 12, 13).
+// 57-flow-deal-step: the "Deal" block on the canvas and its words (criteria 1, 2, 12, 13).
 
 const names = {
   agents: {},

@@ -38,7 +38,7 @@ interface Draft {
   model: string;
 }
 
-/** "Bots › Transcrição" (27-audio-transcription criteria 1, 2, 25). */
+/** "Bots › Transcription" (27-audio-transcription criteria 1, 2, 25). */
 export function TranscriptionSettings({ me }: { me: Me }) {
   const tr = useT();
   const companies = me.companies
@@ -62,7 +62,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       ]);
       setConnections(list);
       setSetting(s);
-      // no saved choice shows "Nenhuma" (46-aiconn-delete criterion 7)
+      // no saved choice shows "None" (46-aiconn-delete criterion 7)
       const connectionId = s.connectionId ?? '';
       const preset = list.find((c) => c.id === connectionId)?.preset ?? '';
       setDraft({
@@ -161,8 +161,8 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                       setDraft({ ...draft, enabled: on });
                       return;
                     }
-                    // ticked with "Nenhuma": the first connection that transcribes, else the
-                    // first one, whose "não oferece transcrição" note then shows (criterion 8)
+                    // ticked with "None": the first connection that transcribes, else the
+                    // first one, whose "(doesn't transcribe audio)" note then shows (criterion 8)
                     const pick =
                       connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
                     if (!pick) return;

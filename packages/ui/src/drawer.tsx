@@ -309,7 +309,7 @@ export function Drawer({
         onOpenChange(false);
       }}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the backdrop is a pointer target only; Esc and "Fechar menu" close from the keyboard */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the backdrop is a pointer target only; Esc and "Close menu" close from the keyboard */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
       <div className="drawer-scrim" onClick={() => onOpenChange(false)} />
       <div className="drawer-panel" ref={panelRef}>

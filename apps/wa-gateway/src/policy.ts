@@ -20,7 +20,7 @@ export interface CloseContext {
 
 export const MAX_BACKOFF_MS = 30_000;
 
-/** 1, 2, 4, 8, 16 then 30 seconds (vision: "1, 2, 4, 8 segundos até um teto"). */
+/** 1, 2, 4, 8, 16 then 30 seconds (vision: "1, 2, 4, 8 seconds up to a ceiling"). */
 export const backoffMs = (attempt: number) =>
   Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.max(0, attempt - 1));
 

@@ -8,7 +8,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
-// 11-bot: agent routes, number links, "Testar", "Não usar bot" and the human taking a bot
+// 11-bot: agent routes, number links, "Test", "Don't use bot" and the human taking a bot
 // conversation, through the api against real Postgres and Redis (criteria 1-6, 10, 30, 33-38).
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -323,7 +323,7 @@ describe('bot agents through the api', () => {
     }
   });
 
-  it('"Testar" keeps the queue between turns and the queues tell their flows (74-flow-queue-step 11, 13)', async () => {
+  it('"Test" keeps the queue between turns and the queues tell their flows (74-flow-queue-step 11, 13)', async () => {
     const bruno = await as('bruno');
     const made = await bruno.post('/queues', {
       companyId: id.x,
@@ -377,7 +377,7 @@ describe('bot agents through the api', () => {
     expect((await bruno.del(`/queues/${queueId}`)).statusCode).toBeLessThan(300);
   });
 
-  it('"Testar" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
+  it('"Test" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
     const bruno = await as('bruno');
     const flow = (await bruno.get(`/bot-agents/${agentId}`)).json().flow;
     const first = await bruno.post('/bot-agents/simulate', { companyId: id.x, flow });
@@ -410,7 +410,7 @@ describe('bot agents through the api', () => {
     expect((await olga.get(`/bot-agents?companyId=${id.x}`)).statusCode).toBe(404);
   });
 
-  it('"Não usar bot" on a contact ends its run at once and is audited (30, 38)', async () => {
+  it('"Don\'t use bot" on a contact ends its run at once and is audited (30, 38)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.botRuns).values({
         agencyId: id.agency,

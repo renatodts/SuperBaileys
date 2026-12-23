@@ -56,7 +56,7 @@ function body(raw: unknown): string {
   return v;
 }
 
-/** A skill as stored (criterion 21): name 1-60, "Quando usar" 1-300, content 1-20,000. */
+/** A skill as stored (criterion 21): name 1-60, "When to use" 1-300, content 1-20,000. */
 export function cleanSkill(input: SkillInput): SkillInput {
   return {
     name: oneLine(input.name, SKILL_NAME_MAX),

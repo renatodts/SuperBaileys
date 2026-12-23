@@ -284,7 +284,7 @@ function Side({
   );
 }
 
-/** "Mesclar com outro contato" on the contact's page (criterion 1). */
+/** "Merge with another contact" on the contact's page (criterion 1). */
 export function MergeButton({ contactId, companyId }: { contactId: string; companyId: string }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
@@ -307,7 +307,7 @@ export function MergeButton({ contactId, companyId }: { contactId: string; compa
   );
 }
 
-/** The "Duplicados" tab (criteria 14-16): company admins and masters only. */
+/** The "Duplicates" tab (criteria 14-16): company admins and masters only. */
 export function Duplicates({ companies, userId }: { companies: Me['companies']; userId: string }) {
   const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);

@@ -3,23 +3,23 @@ import { companyKey, pickCompany, readChoice, writeChoice } from '../lib/company
 
 // 48-screen-layout criteria 11, 12.
 
-const outra = { id: 'outra' };
+const other = { id: 'outra' };
 const roma = { id: 'roma' };
 const romaDefault = { id: 'roma', isDefault: true };
 
 describe('pickCompany (criterion 11)', () => {
   it('takes the remembered company when it is in the list', () => {
-    expect(pickCompany([outra, roma], { remembered: 'roma' })).toBe('roma');
+    expect(pickCompany([other, roma], { remembered: 'roma' })).toBe('roma');
   });
   it('takes the link before the remembered one', () => {
-    expect(pickCompany([outra, roma], { wanted: 'outra', remembered: 'roma' })).toBe('outra');
+    expect(pickCompany([other, roma], { wanted: 'outra', remembered: 'roma' })).toBe('outra');
   });
   it('ignores a link or a remembered id that is not in the list', () => {
-    expect(pickCompany([outra, romaDefault], { wanted: 'gone', remembered: 'gone' })).toBe('roma');
+    expect(pickCompany([other, romaDefault], { wanted: 'gone', remembered: 'gone' })).toBe('roma');
   });
   it('falls back to the default company, then to the first', () => {
-    expect(pickCompany([outra, romaDefault])).toBe('roma');
-    expect(pickCompany([outra, roma])).toBe('outra');
+    expect(pickCompany([other, romaDefault])).toBe('roma');
+    expect(pickCompany([other, roma])).toBe('outra');
     expect(pickCompany([])).toBe('');
   });
 });

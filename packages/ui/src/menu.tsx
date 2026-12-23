@@ -14,7 +14,7 @@ export interface MenuItem {
 }
 
 export interface MenuProps {
-  /** Accessible name and tooltip of the button, e.g. "Mais opções". */
+  /** Accessible name and tooltip of the button, e.g. "More options". */
   label: string;
   items: MenuItem[];
   /** The button's content; three dots by default. */

@@ -36,7 +36,7 @@ const fold = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-/** "Todos" first, then the participants matching the query by name or digits (criterion 17). */
+/** "All" first, then the participants matching the query by name or digits (criterion 17). */
 export function mentionOptions(
   tr: Translate,
   participants: GroupPanel['participants'],
@@ -74,7 +74,7 @@ export function insertMention(
 export interface PickedMention {
   /** What was inserted, e.g. `@Ana Souza` or `@todos`. */
   token: string;
-  /** Null for "Todos". */
+  /** Null for "All". */
   jid: string | null;
 }
 
@@ -85,7 +85,7 @@ const WORD_CHAR = /[\p{L}\p{N}_]/u;
 /**
  * Turns the composer text into what WhatsApp needs (criterion 17): each picked `@Name` still in
  * the text becomes `@<user part of the JID>` and its JID goes in `mentions`; `@todos` sets
- * `mentionAll` only when "Todos" was picked. A token counts only as a whole word (`@Ana` never
+ * `mentionAll` only when "All" was picked. A token counts only as a whole word (`@Ana` never
  * matches the start of `@Anabela`), and picks of the same name are used in the order they were
  * picked, so two people called Ana stay two mentions (review F2, F3). Typed mentions that were not
  * picked stay plain text.
@@ -156,7 +156,7 @@ export function mentionSegments(text: string, mentions: TimelineItem['mentions']
   return out;
 }
 
-/** The group header line: "12 participantes" (criterion 19). */
+/** The group header line: "12 participants" (criterion 19). */
 export const participantsLabel = (tr: Translate, n: number | null) =>
   n === null ? tr('common.group') : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
 

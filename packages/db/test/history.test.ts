@@ -229,7 +229,7 @@ describe('storing a history batch (criteria 5-10)', () => {
     expect(await tenant((tx) => whatsappUnreadFor(tx, cid, id.ana))).toBe(1);
   });
 
-  it('a synced file starts on_demand in a one-to-one chat, and "Baixar" queues it to the contact (criterion 10)', async () => {
+  it('a synced file starts on_demand in a one-to-one chat, and "Download" queues it to the contact (criterion 10)', async () => {
     const jid = `${jidSeq()}@s.whatsapp.net`;
     const file = m(jid, {
       kind: 'image',

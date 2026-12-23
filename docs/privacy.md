@@ -10,7 +10,7 @@ What SuperBaileys does for each duty of the two laws, what it cannot do, and wha
 | [Security](#security)                                                 | What protects the data                 |
 | [Your part](#your-part)                                               | What to do before and while you use it |
 
-The LGPD is Brazil's Lei 13.709/2018 and the GDPR is Regulation (EU) 2016/679. This page describes software. It is not legal advice, a
+The LGPD is Brazil's Law 13.709/2018 and the GDPR is Regulation (EU) 2016/679. This page describes software. It is not legal advice, a
 certification or an audit, and installing SuperBaileys does not by itself make a company compliant.
 
 ## Who is who

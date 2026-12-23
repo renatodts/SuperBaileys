@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
 // 13-ai-agents through the api against real Postgres, Redis and a fake OpenAI-compatible
-// provider: connections (S1), AI agents (S2), "Testar" (S3), usage (S4).
+// provider: connections (S1), AI agents (S2), "Test" (S3), usage (S4).
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const run = randomBytes(3).toString('hex');
@@ -261,7 +261,7 @@ describe('S1: connections', () => {
     expect((await olga.post(`/ai-connections/${connId}/test`)).statusCode).toBe(404);
   });
 
-  it('"Testar" lists the models; falls back to a one-token chat (7)', async () => {
+  it('"Test" lists the models; falls back to a one-token chat (7)', async () => {
     const mara = await as('mara');
     expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toEqual({
       ok: true,
@@ -422,7 +422,7 @@ describe('S2: AI agents', () => {
     ]);
   });
 
-  it('duplicates with "(cópia)", deletes, and keeps companies apart (20, 21)', async () => {
+  it('duplicates with "(copy)", deletes, and keeps companies apart (20, 21)', async () => {
     const bruno = await as('bruno');
     const d1 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
     const d2 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
@@ -488,7 +488,7 @@ describe('S2: AI agents', () => {
   });
 });
 
-describe('S3: Testar', () => {
+describe('S3: "Test"', () => {
   it('sends instructions plus transcript, without temperature when empty, and records usage (22, 25)', async () => {
     const bruno = await as('bruno');
     const res = await bruno.post('/ai-agents/test', {
@@ -655,7 +655,7 @@ describe('S3: Testar', () => {
   });
 });
 
-describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () => {
+describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () => {
   it('runs the AI step against the real model, follows the route, records test usage (32, 31)', async () => {
     const yuri = await as('yuri');
     const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Vendedora' })).json().id;
@@ -797,7 +797,7 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
       ).statusCode,
     ).toBe(403);
   });
-  it('"Testar" follows "Sem decisão" after maxTurns, without a model call (33, review 4)', async () => {
+  it('"Test" follows "No decision" after maxTurns, without a model call (33, review 4)', async () => {
     const yuri = await as('yuri');
     const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Curta' })).json().id;
     const flow = {
@@ -841,7 +841,7 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
   });
 });
 
-describe('57-flow-deal-step: "Testar" at a deal step (13)', () => {
+describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
   it('shows the deal it would create, filled by the model or not, and creates none', async () => {
     const yuri = await as('yuri');
     const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Do funil' })).json().id;
@@ -917,7 +917,7 @@ describe('57-flow-deal-step: "Testar" at a deal step (13)', () => {
   });
 });
 
-describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with tools', () => {
+describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tools', () => {
   it('lists the catalog for admins only (1)', async () => {
     const bruno = await as('bruno');
     const list = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
@@ -977,7 +977,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
     expect([test.statusCode, test.json().error]).toEqual([400, 'invalid_tools']);
   });
 
-  it('"Testar" runs the calculator and lists each tool called (12)', async () => {
+  it('"Test" runs the calculator and lists each tool called (12)', async () => {
     const bruno = await as('bruno');
     let n = 0;
     p.on('/chat/completions', () =>
@@ -1036,7 +1036,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
   });
 });
 
-describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
+describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
   it("stores the picked fields and tags and refuses another company's (13a)", async () => {
     const bruno = await as('bruno');
     const ids = await withSystem(owner.db, async (tx) => {
@@ -1368,7 +1368,7 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
   });
 });
 
-describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () => {
+describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
   it('the company switch: admins and masters, 404 elsewhere, audited once (9)', async () => {
     const bruno = await as('bruno');
     const ana = await as('ana');
@@ -1444,7 +1444,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () =>
     expect(rows.map((r) => r.detail)).toEqual([{ from: false, to: true }]);
   });
 
-  it('"Testar" simulates the note and hides fill tools while the company switch is off (6, 7a)', async () => {
+  it('"Test" simulates the note and hides fill tools while the company switch is off (6, 7a)', async () => {
     const bruno = await as('bruno');
     await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
     let n = 0;

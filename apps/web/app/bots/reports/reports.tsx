@@ -29,7 +29,7 @@ function reportErrorText(tr: Translate, code: string | undefined): string {
   return tr('reports.couldntLoadTheReportTryAgain');
 }
 
-/** "Bots > Relatórios" (33-bot-fixes-reports criteria 18-21): runs per flow and period. */
+/** "Bots › Reports" (33-bot-fixes-reports criteria 18-21): runs per flow and period. */
 export function BotReports({ me }: { me: Me }) {
   const tr = useT();
   const companies = me.companies
@@ -77,8 +77,8 @@ export function BotReports({ me }: { me: Me }) {
   );
 
   // a new company, period preset or grouping reloads at once, a custom period too (with the dates
-  // shown); typing a date waits for "Aplicar" (criterion 19, review F2)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: from/to only apply on "Aplicar"
+  // shown); typing a date waits for "Apply" (criterion 19, review F2)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: from/to only apply on "Apply"
   useEffect(() => {
     void load({ preset, from, to, by });
   }, [load, preset, by]);

@@ -40,7 +40,7 @@ export function transcriptReasonText(tr: Translate, reason: string | undefined):
   }
 }
 
-/** Refusals of "Transcrever" and of the settings form (criteria 2, 23, 24). */
+/** Refusals of "Transcribe" and of the settings form (criteria 2, 23, 24). */
 export function transcriptionErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'transcript_busy':
