@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -17,7 +17,6 @@ import {
 } from '../../../lib/store-events';
 import { useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
-import { ErrorLine } from '../../ui';
 
 /** Several events come together: one read shows them all. */
 const SETTLE_MS = 400;
@@ -148,7 +147,7 @@ function EventsSkeleton() {
 function EventRow({ event: e, reload }: { event: StoreEvent; reload: () => Promise<void> }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const state = eventState(tr, e);
   const record = eventRecord(tr, e);
   const detail = eventDetail(tr, e);
@@ -191,7 +190,6 @@ function EventRow({ event: e, reload }: { event: StoreEvent; reload: () => Promi
           </button>
         </div>
       )}
-      <ErrorLine error={error} />
     </li>
   );
 }

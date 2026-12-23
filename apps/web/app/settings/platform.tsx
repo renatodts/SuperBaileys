@@ -14,7 +14,7 @@ import {
 import { api } from '../../lib/client';
 import { severalAgencies } from '../../lib/mode';
 import { useT } from '../i18n';
-import { ErrorLine, Pager, useRunner } from '../ui';
+import { Pager, useRunner } from '../ui';
 import { Rows, useSettings } from './parts';
 
 /** Platform › Accounts: everybody of the installation, and what each one may do (90-account-list). */
@@ -108,7 +108,7 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
   const { me, showLink } = useSettings();
   const [account, setAccount] = useState<AccountDetails | null>(null);
   const [failed, setFailed] = useState(false);
-  const { error, busy, run } = useRunner();
+  const { busy, run } = useRunner('toast');
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -186,7 +186,6 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         ))}
       </dl>
-      <ErrorLine error={error} />
       <button type="button" disabled={busy} onClick={() => void reset()}>
         {tr('admin.generateNewPasswordLink')}
       </button>
