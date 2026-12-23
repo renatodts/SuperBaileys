@@ -90,7 +90,9 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
 ## When a job fails here only
 
 - `sudo: command not found`: the job wants a system package. Add it to `infra/runner/Dockerfile`.
-- Leftover state: caches and tools in the runner's home stay between jobs.
+- Leftover state: caches and tools in the runner's home stay between jobs. The packages (`~/.cache/pnpm-store`)
+  and the browser (`~/.cache/ms-playwright`) are kept there on purpose, instead of GitHub's cache (AD-114).
+  If they look broken, run `setup.sh`: it starts the runners with an empty disk.
 - Memory: over its limit a process of the job is killed (`sudo journalctl -k` on the PC says `oom-kill`).
   The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
   jobs die first, not the owner's programs.

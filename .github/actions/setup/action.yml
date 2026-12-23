@@ -1,0 +1,25 @@
+# pnpm, Node and the packages of the lockfile, for every job that runs the code.
+name: Setup
+description: Installs pnpm, Node and the dependencies
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+    # A self-hosted runner keeps its home between jobs, so its packages stay on its disk: fetching 300 MB
+    # from GitHub's cache took 40 seconds of each job (AD-114). Not in pnpm's own folder, which
+    # action-setup empties.
+    - name: Keep the packages on this machine
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "npm_config_store_dir=$HOME/.cache/pnpm-store" >> "$GITHUB_ENV"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Drop old packages when they pile up
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        if [ "$(du -sm "$npm_config_store_dir" | cut -f1)" -gt 3000 ]; then pnpm store prune; fi

@@ -8,6 +8,7 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 | [Services for tests](#services-for-tests)         | Postgres, Redis, S3, ffmpeg, Docker |
 | [Where a rule is tested](#where-a-rule-is-tested) | picking the layer                   |
 | [Running tests](#running-tests)                   | one file, one package, everything   |
+| [What is essential](#what-is-essential)           | which tests to write, and which not |
 | [Writing a test](#writing-a-test)                 | from the criterion, both sides      |
 
 ## Layers
@@ -55,10 +56,33 @@ same job twice.
   builds, in parallel with `e2e`. Merging into an intermediate branch does not deploy.
 - Everything before pushing a topic branch: `pnpm verify` (lint, typecheck, tests, build, CI script tests, docs check)
 - Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters); CI runs it on
-  every push to `main` and every version tag, and a red test stops the deploy; a failed run keeps screenshots and traces
+  every push to `main` and every version tag, desktop and phone at the same time (`--project=phone` runs one), and a red test stops the deploy; a failed run keeps screenshots and traces
   in the artifact `e2e-results`
-- Database test files run one at a time (`fileParallelism: false`); `pnpm test` runs packages
-  one at a time too (`--concurrency=1`).
+- Test files run at the same time (AD-114): 4 in `packages/db`; in api, worker and wa-gateway one for each
+  address in `TEST_REDIS_URLS` (four in CI, one without the variable), because a pub/sub channel belongs
+  to the whole Redis server. `pnpm test` runs packages one at a time (`--concurrency=1`).
+- A test database is a copy of a template with every migration, `sb_template_<hash>`, made again when a
+  migration or `roles.ts` changes.
+
+## What is essential
+
+The owner wants only essential tests (AD-114). Before you add one, answer both questions; a test that
+fails either is not written, and one you find that fails is deleted.
+
+1. **Would its failure matter?** It protects one of these: who may see or do something, another company's
+   data, money, a message lost, sent twice or sent to the wrong person, data lost, a number's safety on
+   WhatsApp, or the main path of an area (sign in, answer, sell, build a bot, connect a store).
+2. **Is this the cheapest layer that proves it?** A rule is proved in `packages/db`, a pure package or its
+   route, once. The browser proves only that a person gets through the screens.
+
+Browser tests cost the most, over a second each, so they have a tighter limit:
+
+- One test for the main path of an area, not one for each criterion. A new screen inside an area extends the
+  test of its path.
+- Desktop only. Add ` @phone` to the title only when a phone does it another way (drawer, touch, the header's
+  menu, the panel over the messages).
+- Not in the browser: looks, focus, tooltips, shortcuts, the words of an error, a button that waits while it
+  saves, a list that failed to load. Check them by hand while you build the screen.
 
 ## Writing a test
 
@@ -66,3 +90,6 @@ Write it from the criterion and its concrete value, not from the code: both side
 the boundary of a limit, a tie in a sort, the second company that must not see the row, the
 retry that must not act twice. A test changes only with the claim it proves; never edit one to
 make a suite pass.
+
+Other files run beside yours: use a random name or an id of your own database for a Redis key, a queue
+prefix, an S3 key or a port, and never empty a server or count what the whole server holds.

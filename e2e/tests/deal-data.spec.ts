@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 87-bot-deal-fields: the owner, the expected close date and the deal fields in the "Negócio" block,
 // in "Testar" and among an agent's deal data, at 1280x800 and 390x844.
@@ -112,48 +112,4 @@ test('the block fills owner, date and fields, and "Testar" says them (1, 7)', as
   await expect(tester).toContainText('campos: CEP da entrega 01310-100');
   await fits(page);
   await shot(page, 'deal-data-test');
-});
-
-test('an agent gets "Dados do negócio" with a deal tool, nothing picked at first (8)', async ({
-  page,
-}) => {
-  const { companyId } = seeded();
-  await login(page, E2E_MASTER_EMAIL);
-  const conn = await post(page, '/ai-connections', {
-    name: `Dados ${test.info().project.name}`,
-    preset: 'custom',
-    baseUrl: 'http://127.0.0.1:9/v1',
-    apiKey: 'sk-e2e-deal-data',
-  });
-  made.push(`/ai-connections/${conn.id}`);
-  const agent = await post(page, '/ai-agents', {
-    companyId,
-    name: `Dados ${test.info().project.name}`,
-  });
-  made.push(`/ai-agents/${agent.id}`);
-  await page.request.patch(`/api/ai-agents/${agent.id}`, {
-    headers: CSRF,
-    data: { connectionId: conn.id, model: 'modelo-a' },
-    failOnStatusCode: true,
-  });
-  await page.goto(`/bots/ai/${agent.id}`);
-  const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
-  await expect(tools.getByText('Dados do negócio')).toHaveCount(0);
-  await tools.getByRole('switch', { name: /^Criar negócio/ }).check();
-  const picks = tools.getByRole('combobox', { name: 'Dados do negócio' });
-  for (const label of ['Responsável', 'CEP da entrega']) {
-    await picks.fill(label);
-    await page.getByRole('option', { name: label }).click();
-  }
-  await picks.press('Escape');
-  await picks.scrollIntoViewIfNeeded();
-  await fits(page);
-  await shot(page, 'deal-data-agent');
-  await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
-  const saved = await (await page.request.get(`/api/ai-agents/${agent.id}`)).json();
-  expect((saved as { crm: { dealFields: string[] } }).crm.dealFields).toEqual([
-    '$owner',
-    `cep_${test.info().project.name}`,
-  ]);
 });
