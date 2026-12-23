@@ -194,7 +194,9 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           EXPECTED_SHA: ${{ github.sha }}
-        run: infra/coolify/release-gate.sh
+        run: |
+          infra/release/notes.sh "$TAG" > /dev/null
+          infra/coolify/release-gate.sh
       - name: Deploy to production
         id: deploy
         env:
@@ -213,9 +215,9 @@ jobs:
           fi
           infra/coolify/deploy.sh
 
-  # The images of a version for installs that do not compile (AD-103), private on ghcr.io: `<app>:v1.2.3`, and
+  # The images of a version for installs that do not compile (AD-103), public on ghcr.io: `<app>:v1.2.3`, and
   # the channels `stable` and `next`. A version gets them only after production runs it, a release candidate
-  # after the tests. Independent of the job `release`. It needs Docker, which the deploy runner lacks.
+  # after the tests. The job `release` waits for it. It needs Docker, which the deploy runner lacks.
   images:
     needs: [verify, e2e, deploy-production]
     if: >-
@@ -260,21 +262,27 @@ jobs:
             docker image rm -f "$PREFIX$app:$VERSION" "superbaileys-build:$app" || true
           done
 
-  # The GitHub Release exists only for a version that is running in production.
+  # The GitHub Release of a version, with its section of CHANGELOG.md (AD-129). It exists only when production
+  # runs the version and its images can be pulled: installs read the Releases to say that there is a new one.
   release:
-    needs: [deploy-production]
+    needs: [deploy-production, images]
     if: needs.deploy-production.outputs.deployed == 'true'
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
+          notes=$(infra/release/notes.sh "$TAG")
+          # Also here, so a refused Release can be made by hand from it.
+          printf '# %s\n\n%s\n' "$TAG" "$notes" >> "$GITHUB_STEP_SUMMARY"
           # curl and jq: the self-hosted runner has no gh
           api() { curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
           url="$GITHUB_API_URL/repos/$GH_REPO/releases"
@@ -282,10 +290,11 @@ jobs:
           case "$code" in
             200) echo "The release $TAG already exists." ;;
             404)
+              # make_latest "legacy": the highest version is the latest, also when an older one is rerun after it.
               # No target_commitish: the tag exists, so GitHub has no use for it, and with it a token of
               # Actions may be refused when the workflow files of that commit are not those of main.
               api --fail-with-body -o release.json -X POST "$url" \
-                -d "$(jq -n --arg tag "$TAG" '{tag_name: $tag, name: $tag, generate_release_notes: true}')" ||
+                -d "$(jq -n --arg tag "$TAG" --arg notes "$notes" '{tag_name: $tag, name: $tag, body: $notes, make_latest: "legacy"}')" ||
                 { echo "::error::the release was not created: $(jq -r '.message // empty' release.json)"; exit 1; }
               jq -r .html_url release.json
               ;;
