@@ -131,7 +131,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-093 - Daily check of a store's orders (`store-check`, by a point, weekly from the start) and `store_events`, 30 days of what went and came, ids and codes only
 - AD-094 - A flow hands over to an inbox queue: `queue` step and `queueId` of the `ai` step, carried in the run's state, applied only by `endRun`, held as a person's transfer
 - AD-095 - A queue's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `queue` step or a person's transfer makes one, at most 3 runs in 24 h between bots
-- AD-133 - An AI agent's risky answer is read again before the customer gets it: a rule picks which, one reader call, one correction with no writes, one turn for real service and both tests
+- AD-137 - An AI agent's risky answer is read again before the customer gets it: a rule picks which, one reader call, one correction with no writes, one turn for real service and both tests
 - AD-096 - Photos in AI turns: off per agent, model marked on the connection or declared by the provider, newest photos only and none a person already answered, asked again without them on a refusal, no copy stored
 - AD-097 - The store gets, with a contact, `https://<panel>/c/<contact>`, which opens the latest conversation; its domain is the one the store calls with a good signature, applied by the sender
 - AD-098 - A message the store's panel asks for: one for each `requestId`, 200 always once written, result written only by a trigger, links hidden from the models by hash, test stores only to listed numbers
@@ -179,5 +179,6 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-128 - The bot's first message of a run leaves at least 5 s after the customer's, as a planned `bot.say`, so the Business app's greeting comes first; not in groups, webhook runs or AI turns
 - AD-131 - A store that is on sends sales and contacts unless an admin chose not to; that choice survives turning it off and on
 - AD-132 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once
+- AD-133 - A chat scrolls only its messages (`ChatScroll` of `@superbaileys/ui`): the box stays in place, new messages are followed, who scrolled up stays and gets "New messages"
 - AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on

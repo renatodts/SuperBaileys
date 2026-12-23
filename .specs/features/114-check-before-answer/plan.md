@@ -43,7 +43,7 @@ When this ships, an answer that carries risk is read by a second reader before i
 | ------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | 1. Column    | `ai_agents.check_replies` boolean not null default true, for agents that exist too | off for them: Renato asked for it on, without configuring                           |
 | 2. Usage     | `ai_usage.source` also takes `check`                                               | rows of source `bot`: a run would reach its cap of 60 calls in a third of the turns |
-| 3. AD-133    | which answers are checked, what the check may do, what leaves when it fails        |                                                                                     |
+| 3. AD-137    | which answers are checked, what the check may do, what leaves when it fails        |                                                                                     |
 
 ## Criteria
 
@@ -92,7 +92,7 @@ When this ships, an answer that carries risk is read by a second reader before i
 | Contact data      | no       | nothing new is stored; the same provider reads the same content         |
 | Logs              | yes      | 8                                                                       |
 | Paid service      | no       | the connection the agency already has                                   |
-| Docs, decisions   | yes      | AD-133, user guide, architecture, AGENTS of ai, bot-engine, worker, api |
+| Docs, decisions   | yes      | AD-137, user guide, architecture, AGENTS of ai, bot-engine, worker, api |
 
 ## Tests
 

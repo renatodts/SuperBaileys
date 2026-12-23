@@ -447,6 +447,10 @@
     white-space: nowrap;
     padding-inline: 7px;
   }
+  /* its four tabs fit in one line */
+  .page.contacts > .tabs button {
+    flex-basis: auto;
+  }
   .login {
     padding: 16px;
   }
@@ -728,9 +732,56 @@
   display: grid;
   /* a long word never makes it wider than its place */
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 24px;
+}
+.suggested-tags h3,
+.suggested-tags p {
+  margin: 0;
+}
+.suggested-tags p {
+  margin-top: 4px;
+}
+.suggestion-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.suggestion-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.modal .suggestion-list .row-actions {
+  flex-direction: row;
+  margin-top: 0;
+}
+.suggestion-list [aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+/* what waits for a decision, over the list of tags (114-tags-one-tab) */
+.tags-review {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--tint);
+}
+.tags-review > svg {
+  flex: none;
+  color: var(--accent);
+}
+.tags-review > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.tags-review > button {
+  flex: none;
 }
 .suggestion-list > li {
+  padding-block: 14px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

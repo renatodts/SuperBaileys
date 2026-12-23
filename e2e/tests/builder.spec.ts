@@ -337,7 +337,8 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await expect(panel).toContainText('Aplicação desfeita.');
   await expect(text).toHaveValue('Venda velas. Seja amigável.');
   // "New conversation" clears it, also after a reload (criterion 14)
-  await panel.getByRole('button', { name: 'Nova conversa' }).click();
+  await panel.getByRole('button', { name: 'Mais opções de Criar com IA' }).click();
+  await panel.getByRole('menuitem', { name: 'Nova conversa' }).click();
   await expect(panel).not.toContainText('Aplicação desfeita.');
   await page.reload();
   panel = await openBuilder(page);

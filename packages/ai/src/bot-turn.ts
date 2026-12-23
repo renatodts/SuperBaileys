@@ -33,7 +33,7 @@ import {
 } from './loop.js';
 
 // One turn of an AI agent, from the customer's message to the answer that leaves
-// (114-check-before-answer, AD-133): the tool loop, the follow-up (AD-071), the check of the answer
+// (114-check-before-answer, AD-137): the tool loop, the follow-up (AD-071), the check of the answer
 // and its one correction. The worker and both "Test" chats run it, so what is tested is what a
 // customer gets.
 

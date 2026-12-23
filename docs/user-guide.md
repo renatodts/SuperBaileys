@@ -29,6 +29,10 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
+The conversation follows new messages by itself. If you scroll up to read older ones it stays where you are, and a button shows
+**New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
+work the same way.
+
 **Read receipts are opt-in for each agent.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
 the customer's ticks turn blue when the agent opens a conversation assigned to them. With it off, neither opening nor
 replying turns them blue. A bot always marks what it answers.
@@ -241,10 +245,11 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-**Suggested tags** (a tab of **Contacts**, for workspace admins and masters) keeps the tags tidy. An AI
+The **Tags** tab of **Contacts** (for workspace admins and masters) also helps to keep the tags tidy: a notice over the
+list says what waits for a decision, and **Review** opens it. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
-links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
-(change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
+links the contact to the name it suggests. **Review** shows each new name with its contacts; apply it
+(change the name or pick a color first) to put the tag on all of them, or discard it. It also
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
@@ -485,7 +490,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
   "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
-  the blocks and arrows the test conversation passed.
+  the blocks and arrows the test conversation passed. In a long test the path shows its last steps, and one press shows all.
   - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
     minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
   - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or

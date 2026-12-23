@@ -881,7 +881,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
   );
 }
 
-/** The check of a test's answer: a real turn's, with the test's own usage rows (AD-133). */
+/** The check of a test's answer: a real turn's, with the test's own usage rows (AD-137). */
 const checkOf = (
   tokensLeft: number,
   mcp: readonly McpEntry[],

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
+import { useRef, useState } from 'react';
 import {
   aiErrorText,
   aiFailureText,
@@ -8,7 +9,9 @@ import {
   type ReplyCheck,
   toolLineText,
 } from '../../../../lib/ai';
+
 import { ApiError, api } from '../../../../lib/client';
+import { restoreText } from '../../../../lib/composer';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
 import type { McpPick } from '../../../../lib/mcp';
@@ -64,6 +67,8 @@ export function AiTester({
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const chat = useRef<ChatScrollHandle>(null);
+  const box = useRef<HTMLInputElement>(null);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -73,6 +78,7 @@ export function AiTester({
       setError(problem);
       return;
     }
+    chat.current?.toEnd();
     setText('');
     setError(null);
     setBusy(true);
@@ -122,7 +128,7 @@ export function AiTester({
       }
     } catch (err) {
       setLines((l) => l.slice(0, -1));
-      setText(input);
+      setText((now) => restoreText(input, now ? ` ${now}` : now));
       setError(
         aiErrorText(
           tr,
@@ -144,6 +150,7 @@ export function AiTester({
           type="button"
           disabled={busy || lines.length === 0}
           onClick={() => {
+            chat.current?.toEnd();
             setLines([]);
             setTurns([]);
             setError(null);
@@ -152,13 +159,19 @@ export function AiTester({
           {tr('ai.startOver')}
         </button>
       </header>
-      <p className="muted">{tr('ai.talksToTheAgentAsIt')}</p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="tester-lines" aria-live="polite">
+      <ChatScroll
+        className="tester-lines"
+        aria-live="polite"
+        chat={chat}
+        newest={lines.length}
+        onJump={() => box.current?.focus()}
+      >
+        {lines.length === 0 && <p className="muted tester-intro">{tr('ai.talksToTheAgentAsIt')}</p>}
         {lines.map((l, i) =>
           l.check ? (
             <CheckLine key={`${i.toString()}-check`} check={l.check} />
@@ -170,14 +183,14 @@ export function AiTester({
           ),
         )}
         {busy && <div className="tline system">{tr('ai.thinking')}</div>}
-      </div>
+      </ChatScroll>
       <form onSubmit={send} className="tester-input">
         <input
+          ref={box}
           aria-label={tr('ai.customerMessage')}
           value={text}
           maxLength={4000}
           placeholder={tr('ai.writeAsTheCustomer')}
-          disabled={busy}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" disabled={busy || !text.trim()}>

@@ -19,10 +19,9 @@ import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
 import { Duplicates } from './merge';
-import { SuggestedTags } from './suggested-tags';
 import { TagsAdmin, useTags } from './tags';
 
-type Tab = 'contacts' | 'tags' | 'suggested' | 'fields' | 'duplicates';
+type Tab = 'contacts' | 'tags' | 'fields' | 'duplicates';
 
 /** "Contacts" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
@@ -37,7 +36,6 @@ export function Contacts({ me }: { me: Me }) {
   if (managed.length > 0) {
     tabs.push(
       { id: 'tags', label: tr('contacts.tags') },
-      { id: 'suggested', label: tr('contacts.suggestedTags') },
       { id: 'fields', label: tr('contacts.fields') },
       { id: 'duplicates', label: tr('contacts.duplicates') },
     );
@@ -58,9 +56,8 @@ export function Contacts({ me }: { me: Me }) {
             onSuggestionGone={clearSuggestion}
           />
         )}
-        {tab === 'tags' && <TagsAdmin companies={managed} userId={me.user.id} />}
-        {tab === 'suggested' && (
-          <SuggestedTags
+        {tab === 'tags' && (
+          <TagsAdmin
             companies={managed}
             userId={me.user.id}
             onShowContacts={(s) => {

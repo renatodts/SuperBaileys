@@ -633,7 +633,7 @@ export interface UsageRow {
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
-  /** `check`: the check of a bot's answer (AD-133), outside the caps of calls: `countedCalls`. */
+  /** `check`: the check of a bot's answer (AD-137), outside the caps of calls: `countedCalls`. */
   source: 'test' | 'bot' | 'check' | 'transcribe' | 'builder';
   model: string;
   promptTokens: number;

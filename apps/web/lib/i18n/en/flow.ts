@@ -194,6 +194,8 @@ export const flow = {
   simulatesTheFlowAsItIs: 'Simulates the flow as it is on screen. The customer receives nothing.',
   theFlowHasProblems: 'The flow has problems:',
   pathShown: 'Path: {shown}',
+  wholePath: 'See the whole path',
+  lastSteps: 'See only the last steps',
   seeInTheFlow: 'See in the flow',
   thisRequestCanChangeDataIn:
     'This request can change data in the other system. How do you want to test it?',

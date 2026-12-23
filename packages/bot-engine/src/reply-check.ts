@@ -4,7 +4,7 @@ import { clip } from './text.js';
 import { SKILL_TOOL, WRITE_TOOLS } from './tools.js';
 
 // The check of an AI agent's answer before the customer reads it (114-check-before-answer,
-// AD-133): which answers need it, what the reader is told and answers, and what goes back to the
+// AD-137): which answers need it, what the reader is told and answers, and what goes back to the
 // agent. Pure: `runBotTurn` of the AI client package makes the calls, for real turns and for both
 // "Test" chats.
 

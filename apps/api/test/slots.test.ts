@@ -68,7 +68,7 @@ describe('takeSlot', () => {
     expect(ttl).toBeLessThanOrEqual(60_000);
   });
 
-  it('a test slot outlives the loop deadline, the timeout and the check (criterion 3, AD-133)', () => {
+  it('a test slot outlives the loop deadline, the timeout and the check (criterion 3, AD-137)', () => {
     expect(testSlotLifetimeMs(60_000)).toBe(220_000);
     expect(testSlotLifetimeMs(300_000)).toBe(460_000);
   });

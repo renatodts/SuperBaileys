@@ -2,6 +2,8 @@
 
 import {
   Bone,
+  ChatScroll,
+  type ChatScrollHandle,
   Modal,
   SIDE_PANEL_SHEET_MEDIA,
   SidePanel,
@@ -169,7 +171,8 @@ export function BuilderHost(props: BuilderHostProps) {
   const [shown, setShown] = useState<PreviewItem | null>(null);
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const chat = useRef<ChatScrollHandle>(null);
+  const proposal = useRef<HTMLDivElement>(null);
   const s = held?.key === key ? held.s : null;
   const keyNow = useRef(key);
   keyNow.current = key;
@@ -255,12 +258,11 @@ export function BuilderHost(props: BuilderHostProps) {
     changed.current?.();
   }, [current]);
 
-  const count = (s?.lines.length ?? 0) + (turnId ? Math.max(1, steps?.length ?? 0) : 0);
+  // On a phone the proposal is under the messages: a long one is read from its top, warnings first.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per proposal
   useEffect(() => {
-    // the conversation's own scroll only: the page and the sheet stay where the person left them
-    const list = end.current?.parentElement;
-    if (open && list && count > 0) list.scrollTop = list.scrollHeight;
-  }, [open, count]);
+    if (open && sheet && proposal.current) chat.current?.show(proposal.current);
+  }, [open, sheet, current]);
 
   const model = state ? modelFor(state, s?.model ?? null, props.model) : null;
   const blocked = dirty || !model || !!turnId || busy;
@@ -268,6 +270,7 @@ export function BuilderHost(props: BuilderHostProps) {
   async function start(lines: Line[], undo: () => void) {
     if (!s || !model || blocked || sending.current) return;
     sending.current = true;
+    chat.current?.toEnd();
     setError(null);
     setBusy(true);
     try {
@@ -335,6 +338,7 @@ export function BuilderHost(props: BuilderHostProps) {
     setBusy(true);
     setStoring(true);
     setError(null);
+    chat.current?.toEnd();
     focusBox();
     try {
       const r = await api<{ items: AppliedItem[] }>('/bot-builder/apply', {
@@ -407,10 +411,46 @@ export function BuilderHost(props: BuilderHostProps) {
         {open && !sheet && preview}
         {props.children}
       </div>
-      <SidePanel open={open} onClose={() => onOpenChange(false)} title={tr('builder.builder')}>
-        <div
+      <SidePanel
+        open={open}
+        onClose={() => onOpenChange(false)}
+        title={tr('builder.builder')}
+        fill
+        actions={
+          s &&
+          s.lines.length > 0 && (
+            <MoreMenu
+              name={tr('builder.builder')}
+              items={[
+                {
+                  id: 'new',
+                  label: tr('builder.newConversation'),
+                  icon: <Icon name="plus" size={16} />,
+                  disabled: !!turnId || busy,
+                  ...(hasProposal(s)
+                    ? {
+                        question: tr('builder.startAnotherConversationTheCurrentProposal'),
+                        confirmLabel: tr('builder.startAnother'),
+                      }
+                    : {}),
+                  onSelect: () => {
+                    setError(null);
+                    chat.current?.toEnd();
+                    update((x) => ({ ...emptySession(), model: x.model }));
+                  },
+                },
+              ]}
+            />
+          )
+        }
+      >
+        <ChatScroll
           className="builder-lines"
           role="log"
+          chat={chat}
+          // a line that comes as a proposal goes still counts as new
+          newest={(s?.lines.length ?? 0) * 2 + (sheet && preview ? 1 : 0)}
+          onJump={focusBox}
           aria-label={tr('builder.conversationWithTheBuilder')}
         >
           <p className="tline bot">{greetings(tr)[focus?.kind ?? 'list']}</p>
@@ -426,21 +466,34 @@ export function BuilderHost(props: BuilderHostProps) {
             />
           ))}
           {turnId && <Working steps={steps?.length ? steps : [{ code: 'working' }]} />}
-          <div ref={end} />
+          {sheet && preview && <div ref={proposal}>{preview}</div>}
+          {state?.lastApply && !hasProposal(s ?? emptySession()) && (
+            <div className="builder-undo">
+              <p className="muted">{lastApplyText(tr, state.lastApply)}</p>
+              {!busy && !dirty && (
+                <ConfirmButton
+                  label={tr('builder.undo')}
+                  question={undoQuestion(tr, state.lastApply.items)}
+                  onConfirm={() => undoNow((state.lastApply as { id: string }).id)}
+                />
+              )}
+            </div>
+          )}
+        </ChatScroll>
+        <div className="builder-said">
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {dirty && <p className="notice">{unsavedText(tr)}</p>}
+          {state && !model && (
+            <p className="notice">
+              {noModelText(tr, me.isMaster)}{' '}
+              {me.isMaster && <a href="/bots/connections">{tr('builder.openAiConnections')}</a>}
+            </p>
+          )}
         </div>
-        {open && sheet && preview}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {dirty && <p className="notice">{unsavedText(tr)}</p>}
-        {state && !model && (
-          <p className="notice">
-            {noModelText(tr, me.isMaster)}{' '}
-            {me.isMaster && <a href="/bots/connections">{tr('builder.openAiConnections')}</a>}
-          </p>
-        )}
         <form
           className="builder-form"
           onSubmit={(e) => {
@@ -450,7 +503,7 @@ export function BuilderHost(props: BuilderHostProps) {
         >
           <textarea
             ref={box}
-            rows={3}
+            rows={2}
             aria-label={tr('builder.messageToTheBuilder')}
             placeholder={tr('builder.messageToTheBuilder')}
             value={text}
@@ -463,21 +516,9 @@ export function BuilderHost(props: BuilderHostProps) {
               }
             }}
           />
-          <div className="row-actions">
-            <button type="submit" className="primary" disabled={blocked || !text.trim()}>
-              {tr('common.send')}
-            </button>
-            {s && s.lines.length > 0 && (
-              <NewConversation
-                ask={hasProposal(s)}
-                disabled={!!turnId || busy}
-                onNew={() => {
-                  setError(null);
-                  update((x) => ({ ...emptySession(), model: x.model }));
-                }}
-              />
-            )}
-          </div>
+          <button type="submit" className="primary" disabled={blocked || !text.trim()}>
+            {tr('common.send')}
+          </button>
         </form>
         {state && state.models.length > 1 && model && (
           <label className="builder-model">
@@ -503,18 +544,6 @@ export function BuilderHost(props: BuilderHostProps) {
               ))}
             </select>
           </label>
-        )}
-        {state?.lastApply && !hasProposal(s ?? emptySession()) && (
-          <div className="builder-undo">
-            <p className="muted">{lastApplyText(tr, state.lastApply)}</p>
-            {!busy && !dirty && (
-              <ConfirmButton
-                label={tr('builder.undo')}
-                question={undoQuestion(tr, state.lastApply.items)}
-                onConfirm={() => undoNow((state.lastApply as { id: string }).id)}
-              />
-            )}
-          </div>
         )}
       </SidePanel>
       {shown?.flow && (
@@ -643,33 +672,6 @@ function CheckLine({ check }: { check: Check }) {
         </details>
       )}
     </div>
-  );
-}
-
-function NewConversation({
-  ask,
-  disabled,
-  onNew,
-}: {
-  ask: boolean;
-  disabled: boolean;
-  onNew: () => void;
-}) {
-  const tr = useT();
-  if (disabled || !ask) {
-    return (
-      <button type="button" disabled={disabled} onClick={onNew}>
-        {tr('builder.newConversation')}
-      </button>
-    );
-  }
-  return (
-    <ConfirmButton
-      label={tr('builder.newConversation')}
-      question={tr('builder.startAnotherConversationTheCurrentProposal')}
-      confirmLabel={tr('builder.startAnother')}
-      onConfirm={onNew}
-    />
   );
 }
 

@@ -74,7 +74,8 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - `Tabs`, `useRunner`, `ErrorLine` in `app/ui.tsx`; `Icon` in `app/visual.tsx`; `Tip` and
   keycaps in `app/keys.tsx`. From `@superbaileys/ui` (AD-054, AD-057): `Modal`, `Drawer` (phone
   navigation), `SortableList` (reorder by handle, `onMove(id, after)`), `SidePanel` (edit beside a
-  list, a sheet on the phone, or at every size with `over`), `SectionNav` (a page's sections) and `Card` (a titled region).
+  list, a sheet on the phone, or at every size with `over`), `SectionNav` (a page's sections), `Card` (a titled region)
+  and `ChatScroll` (the messages of any chat, AD-133).
 - While data is read, draw a `Skeleton` with the shape of what comes (AD-119): the same elements and classes,
   a `Bone` for each text. Shapes of several screens are in `app/skeletons.tsx`, one screen's stays in its
   file. Only the branch with no data yet draws it: a refresh keeps the list, a failure keeps its words.
