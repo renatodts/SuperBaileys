@@ -34,3 +34,13 @@ Eleven findings, all fixed.
 9. (low) A very short window cut both cards. Fixed: they scroll.
 10. (low) An attendant was told to connect a phone. Fixed: their own text.
 11. (low) A dismissed welcome could come back when the page was left at once. Fixed: `keepalive`.
+
+## After - every screen captured again
+
+281 captures compared with the 247 of the start. One regression found, from S1: the list of products of a deal
+had a letter on each line, because the new rows of the transfer dialog reused its class `pick-list`. Fixed with a
+class of its own (`choice-list`) and a check in `e2e/tests/new-deal.spec.ts`.
+
+The run on `main` after S3 failed in two tests that the branch had not run: the exact answer of `/me` in
+`read-receipts-api.test.ts` did not know `onboarding`, and `knowledge.spec.ts` found the empty list and "Saved" at
+the same time, as both are a status. Both tests fixed; every package's suite ran green after it.
