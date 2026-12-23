@@ -23,9 +23,8 @@ import { History } from './history';
 import { ProductsCard } from './products';
 import { checkBeforeWinning, NextStep, NotesDialog, useSale } from './step';
 
-/** The deal page: what it is worth, its one next step, then what it is made of (85-deal-page). */
-export function DealView({ me, id }: { me: Me; id: string }) {
-  const tr = useT();
+/** The deal as it is now, read again when it changes. */
+export function useDeal(id: string) {
   const [deal, setDeal] = useState<DealDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -47,13 +46,38 @@ export function DealView({ me, id }: { me: Me; id: string }) {
   }, [load]);
   const reload = useCallback(() => void load(), [load]);
 
-  useRealtime(
-    (e) => {
-      if (e.kind === 'deal' && (!e.dealId || e.dealId === id)) void load();
-    },
-    () => void load(),
-  );
+  useRealtime((e) => {
+    if (e.kind === 'deal' && (!e.dealId || e.dealId === id)) void load();
+  }, reload);
+  return { deal: missing ? null : deal, missing, failed, version, reload };
+}
 
+/** What is said while there is no deal to show. */
+export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
+  const tr = useT();
+  if (read.missing) return <p className="empty">{tr('sales.dealNotFound')}</p>;
+  if (read.failed) {
+    return (
+      <p className="error" role="alert">
+        {tr('sales.couldntLoadTheDeal')}{' '}
+        <button type="button" onClick={read.reload}>
+          {tr('common.tryAgain')}
+        </button>
+      </p>
+    );
+  }
+  if (read.deal) return null;
+  return (
+    <p className="muted" aria-busy="true">
+      {tr('common.loading')}
+    </p>
+  );
+}
+
+/** The deal page: what it is worth, its one next step, then what it is made of (85-deal-page). */
+export function DealView({ me, id }: { me: Me; id: string }) {
+  const tr = useT();
+  const read = useDeal(id);
   return (
     <div className="app">
       <TopBar me={me} current="sales" />
@@ -63,26 +87,13 @@ export function DealView({ me, id }: { me: Me; id: string }) {
             <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
-        {missing && <p className="empty">{tr('sales.dealNotFound')}</p>}
-        {failed && (
-          <p className="error" role="alert">
-            {tr('sales.couldntLoadTheDeal')}{' '}
-            <button type="button" onClick={() => void load()}>
-              {tr('common.tryAgain')}
-            </button>
-          </p>
-        )}
-        {!deal && !missing && !failed && (
-          <p className="muted" aria-busy="true">
-            {tr('common.loading')}
-          </p>
-        )}
-        {deal && (
+        <DealNotice read={read} />
+        {read.deal && (
           <DealBody
-            deal={deal}
-            version={version}
+            deal={read.deal}
+            version={read.version}
             severalCompanies={me.companies.length > 1}
-            reload={reload}
+            reload={read.reload}
           />
         )}
       </main>
@@ -119,18 +130,24 @@ function useAction(reload: () => void) {
   return { error, busy, run };
 }
 
-function DealBody({
+/** Beside a conversation it leaves out the history, what deletes it and what that one already shows. */
+export function DealBody({
   deal,
   version,
-  severalCompanies,
+  severalCompanies = false,
+  conversationId,
   reload,
 }: {
   deal: DealDetail;
   version: number;
-  severalCompanies: boolean;
+  severalCompanies?: boolean;
+  /** The conversation the deal is shown beside (87-chat-sales-panel criterion 12). */
+  conversationId?: string;
   reload: () => void;
 }) {
   const tr = useT();
+  const beside = conversationId !== undefined;
+  const Title = beside ? 'h2' : 'h1';
   const { error, busy, run } = useAction(reload);
   const [losing, setLosing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -138,7 +155,7 @@ function DealBody({
   const patch = (body: Record<string, unknown>) =>
     run(() => api(`/deals/${deal.id}`, { method: 'PATCH', body }));
   // 70-store-sale-link: the sale in the store, and what to say before the deal changes it
-  const read = useSale(deal, version, reload);
+  const read = useSale(deal, version, reload, conversationId);
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState<{ to: 'won' | 'open'; notes: string[] } | null>(null);
   const winning = asking?.to === 'won';
@@ -157,7 +174,7 @@ function DealBody({
     ...(deal.status === 'won'
       ? [{ id: 'reopen', label: tr('sales.reopen'), disabled: busy, onSelect: reopen }]
       : []),
-    ...(deal.canDelete
+    ...(deal.canDelete && !beside
       ? [{ id: 'delete', label: tr('sales.deleteDeal'), onSelect: () => setDeleting(true) }]
       : []),
   ];
@@ -166,14 +183,21 @@ function DealBody({
     <>
       <header className="deal-head">
         <div className="deal-head-text">
-          <h1>{deal.title}</h1>
+          <Title>{deal.title}</Title>
           <p className="deal-head-facts">
-            <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
+            {!beside && (
+              <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
+            )}
             <span>{ownerLabel(tr, deal.owner)}</span>
             <span>{tr('dealPage.since', { date: dateText(tr, deal.createdAt) })}</span>
             {severalCompanies && <span>{deal.company.name}</span>}
-            {deal.conversationId && (
+            {deal.conversationId && !beside && (
               <a href={`/?c=${deal.conversationId}`}>{tr('sale.openConversation')}</a>
+            )}
+            {beside && (
+              <a href={`/sales/${deal.id}`} target="_blank" rel="noopener">
+                {tr('chatPanel.openPage')}
+              </a>
             )}
           </p>
         </div>
@@ -193,6 +217,8 @@ function DealBody({
         deal={deal}
         read={read}
         reload={reload}
+        newTab={beside}
+        {...(beside ? { conversationId } : {})}
         page={{
           busy,
           checking,
@@ -213,11 +239,13 @@ function DealBody({
           onEditing={setEditing}
           reload={reload}
         />
-        <DataCard deal={deal} reload={reload} />
+        <DataCard deal={deal} newTab={beside} reload={reload} />
       </div>
-      <Card title={tr('sales.history')}>
-        <History dealId={deal.id} version={version} />
-      </Card>
+      {!beside && (
+        <Card title={tr('sales.history')}>
+          <History dealId={deal.id} version={version} />
+        </Card>
+      )}
 
       {deleting && (
         <ConfirmDialog

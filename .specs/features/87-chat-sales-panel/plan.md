@@ -23,16 +23,16 @@ customer is in three places. When this ships it is in one, beside the messages, 
 
 ## Must never
 
-| Must never                                                                | Mechanism                                                                                                                      | Criterion |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| What was typed in a new deal is lost by opening another conversation      | the draft lives in the inbox by conversation, as the files to send do (AD-077); the form starts from it                        | 9         |
-| A form left while it saved makes the deal twice                           | the inbox owns the request, not the form: the answer closes the draft, a refusal stays with it; same `requestId` (AD-104)      | 9         |
-| The link is sent twice after leaving the deal and coming back             | the message id is kept outside the box, by deal and conversation, until it is known to be sent                                 | 13        |
-| The link goes to another conversation of the contact than the one on screen | `GET sale`, `sale/refresh` and `sale/send` take the conversation; one that is not of the deal's contact is refused             | 13        |
-| A sale is on the list twice, or an order is on neither side               | one query: an order is left out only when it is the one that speaks for a closed deal of the same contact, which shows its state | 2         |
-| Paging skips or repeats a row                                             | the api orders and pages deals and orders together, with a tie-break, and the screen re-reads pages 1..n                       | 3         |
-| A draft in the message box, a file or a recording is lost by the panel    | the box stays mounted whatever the panel shows                                                                                 | 6         |
-| Something that could be done before is gone                               | criterion 14 lists it                                                                                                          | 14        |
+| Must never                                                                  | Mechanism                                                                                                                        | Criterion |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| What was typed in a new deal is lost by opening another conversation        | the draft lives in the inbox by conversation, as the files to send do (AD-077); the form starts from it                          | 9         |
+| A form left while it saved makes the deal twice                             | the inbox owns the request, not the form: the answer closes the draft, a refusal stays with it; same `requestId` (AD-104)        | 9         |
+| The link is sent twice after leaving the deal and coming back               | the message id is kept outside the box, by deal and conversation, until it is known to be sent                                   | 13        |
+| The link goes to another conversation of the contact than the one on screen | `GET sale`, `sale/refresh` and `sale/send` take the conversation; one that is not of the deal's contact is refused               | 13        |
+| A sale is on the list twice, or an order is on neither side                 | one query: an order is left out only when it is the one that speaks for a closed deal of the same contact, which shows its state | 2         |
+| Paging skips or repeats a row                                               | the api orders and pages deals and orders together, with a tie-break, and the screen re-reads pages 1..n                         | 3         |
+| A draft in the message box, a file or a recording is lost by the panel      | the box stays mounted whatever the panel shows                                                                                   | 6         |
+| Something that could be done before is gone                                 | criterion 14 lists it                                                                                                            | 14        |
 
 ## Shape
 
@@ -94,17 +94,17 @@ S1 (1-4), S2 (5-8), S3 (9-15), then docs and e2e.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                              |
-| ----------------- | -------- | ---------------------------------------------------------------------------------- |
-| Audit sentence    | no       | no new action                                                                      |
-| Tenant isolation  | yes      | 1: read under RLS, membership checked; no table                                    |
-| Access            | yes      | 1, 13                                                                              |
-| Error texts       | yes      | 13: `invalid_conversation` in the texts of a sale                                  |
-| Realtime          | yes      | 11: listens for `deal`, `order` and `contact`; nothing new is published            |
-| Migration         | no       |                                                                                    |
-| Screen or control | yes      | 5-15                                                                               |
-| Copy              | yes      | both catalogs; keys of the old dialog removed                                      |
-| Contact data      | no       | reads only; the draft is in memory and goes with the page                          |
+| Item              | Applies? | Where                                                                                  |
+| ----------------- | -------- | -------------------------------------------------------------------------------------- |
+| Audit sentence    | no       | no new action                                                                          |
+| Tenant isolation  | yes      | 1: read under RLS, membership checked; no table                                        |
+| Access            | yes      | 1, 13                                                                                  |
+| Error texts       | yes      | 13: `invalid_conversation` in the texts of a sale                                      |
+| Realtime          | yes      | 11: listens for `deal`, `order` and `contact`; nothing new is published                |
+| Migration         | no       |                                                                                        |
+| Screen or control | yes      | 5-15                                                                                   |
+| Copy              | yes      | both catalogs; keys of the old dialog removed                                          |
+| Contact data      | no       | reads only; the draft is in memory and goes with the page                              |
 | Decisions         | yes      | AD-108: one panel in the conversation; an order stands on its own unless its deal does |
 
 ## Out of scope

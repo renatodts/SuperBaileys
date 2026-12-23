@@ -34,7 +34,7 @@ const deal = (status: StepDeal['status'], over: Partial<StepDeal> = {}): StepDea
 });
 const won = deal('won');
 const LINK = 'https://example.com/v/1';
-const chat = { name: 'Bia', phone: null, conversationId: 'c1', heldBy: null };
+const chat = { name: 'Bia', phone: null, conversationId: 'c1', heldBy: null, noWhatsapp: false };
 const sale = (over: Partial<DealSale> = {}): DealSale => ({
   won: true,
   asked: { created: null, lost: null },
@@ -157,6 +157,9 @@ describe('the one highlighted button (4)', () => {
   it('never offers what the api refuses, and keeps the rest as plain buttons', () => {
     expect(step(won, sale({ link: LINK, sent })).actions).toEqual(['send', 'copy']);
     expect(step(won, sale({ link: LINK, to: { ...chat, heldBy: '' } })).actions).toEqual(['copy']);
+    // 87-chat-sales-panel criterion 13
+    const nowhere = sale({ link: LINK, to: { ...chat, noWhatsapp: true } });
+    expect(step(won, nowhere)).toMatchObject({ primary: 'copy', actions: ['copy'] });
     expect(step(won, sale({ state: 'canceled' })).actions).toEqual([]);
     expect(step(deal('open'), sale({ won: false, can: retry })).actions).toEqual([
       'close',

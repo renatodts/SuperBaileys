@@ -72,7 +72,7 @@ const sale = (over: Partial<DealSale> = {}): DealSale => ({
   link: null,
   answeredAt: '2026-12-22T12:00:00.000Z',
   can: { renew: false, retry: false, refresh: true },
-  to: { name: 'Bia', phone: null, conversationId: null, heldBy: null },
+  to: { name: 'Bia', phone: null, conversationId: null, heldBy: null, noWhatsapp: false },
   sent: null,
   ...over,
 });

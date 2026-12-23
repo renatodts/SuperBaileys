@@ -39,6 +39,8 @@ export interface DealSale {
     conversationId: string | null;
     /** Who answers that conversation instead of this person, who then cannot send in it. */
     heldBy: string | null;
+    /** The contact has no address on WhatsApp (87-chat-sales-panel criterion 13). */
+    noWhatsapp: boolean;
   };
   /** `store`: somebody in the store's panel sent it (81-store-link-sent). */
   sent: {
@@ -388,6 +390,10 @@ export function saleErrorText(
       return tr('sale.noLink');
     case 'no_conversation':
       return tr('sale.noConversation');
+    case 'no_recipient':
+      return tr('sale.noWhatsapp');
+    case 'invalid_conversation':
+      return tr('chatPanel.otherContact');
     case 'cannot_renew':
       return tr('sale.cannotRenew');
     case 'cannot_retry':
@@ -396,7 +402,6 @@ export function saleErrorText(
     case 'store_unavailable':
       return sendFailureText(tr, String(body.code));
     case 'not_owner':
-    case 'no_recipient':
       return errorText(tr, code, body.ownerName as string | null | undefined);
     default:
       return storeErrorText(tr, code, body);

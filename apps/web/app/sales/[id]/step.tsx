@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
 import type { Translate } from '../../../lib/i18n';
@@ -26,6 +26,14 @@ const CHECK_MS = 5000;
 /** Clicks this close to the last message sent are the same click (criterion 24). */
 const SAME_MS = 3000;
 
+/**
+ * The last message with each link, by deal and conversation: the same id until it is sent, and for a
+ * moment after, so that neither a lost answer nor the second click of a double one sends another
+ * (70-store-sale-link criterion 24). Outside the box, which goes away and comes back beside a
+ * conversation (87-chat-sales-panel criterion 13).
+ */
+const lastSent = new Map<string, { id: string; link: string | null; sentAt: number | null }>();
+
 const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? saleErrorText(tr, err.code, err.body) : saleErrorText(tr, undefined);
 
@@ -36,8 +44,16 @@ interface SaleRead {
   unread: string | null;
 }
 
-/** The sale of the deal, read again with it; the store itself is asked once (criterion 21). */
-export function useSale(deal: DealDetail, version: number, reload: () => void): SaleRead {
+/**
+ * The sale of the deal, read again with it; the store itself is asked once (criterion 21). Beside a
+ * conversation, who the link goes to is said of that one.
+ */
+export function useSale(
+  deal: DealDetail,
+  version: number,
+  reload: () => void,
+  conversationId?: string,
+): SaleRead {
   const tr = useT();
   const [sale, setSale] = useState<DealSale | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,6 +61,10 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
   const turn = useRef(0);
   const asked = useRef(false);
   const has = deal.products.hasSale;
+  const beside = useMemo(() => {
+    const body: Record<string, string> = conversationId ? { conversationId } : {};
+    return body;
+  }, [conversationId]);
 
   const ask = useCallback(
     async (of: string | null) => {
@@ -52,7 +72,7 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
       try {
         const r = await api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale/refresh`, {
           method: 'POST',
-          body: {},
+          body: beside,
         });
         if (mine === turn.current) setSale(r.sale);
         // the store's sum may have changed the deal's value
@@ -61,7 +81,7 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
         setUnread({ reason: errorOf(tr, err), of });
       }
     },
-    [deal.id, reload, tr],
+    [deal.id, beside, reload, tr],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: version reads again after each change
@@ -72,7 +92,7 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
       return;
     }
     const mine = ++turn.current;
-    api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale`)
+    api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale?${new URLSearchParams(beside)}`)
       .then((r) => {
         if (mine !== turn.current) return;
         setSale(r.sale);
@@ -84,7 +104,7 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
       .catch(() => {
         if (mine === turn.current) setFailed(true);
       });
-  }, [has, deal.id, version, ask]);
+  }, [has, deal.id, version, beside, ask]);
 
   // 71-store-orders criterion 21: its order changed, so the store has news of the sale
   useRealtime((e) => {
@@ -97,7 +117,7 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
   return { sale, failed, unread: still ? unread.reason : null };
 }
 
-/** What the deal page does for the box; without it, the box is in a dialog and links to the page. */
+/** What the deal page does for the box; without it, the box only has what is of the sale. */
 export interface StepPage {
   busy: boolean;
   /** Being checked with the store before it closes. */
@@ -120,11 +140,17 @@ export function NextStep({
   read,
   reload,
   page,
+  newTab: apart = !page,
+  conversationId,
 }: {
   deal: DealDetail;
   read: SaleRead;
   reload: () => void;
   page?: StepPage;
+  /** Its links open a new tab, so that what is around the box stays. */
+  newTab?: boolean;
+  /** The conversation on screen, which the link is sent to. */
+  conversationId?: string;
 }) {
   const tr = useT();
   const { sale, failed, unread } = read;
@@ -135,9 +161,6 @@ export function NextStep({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'send' | 'renew' | 'retry' | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  // the same id until it is sent, and for a moment after: neither a lost answer nor the second
-  // click of a double one sends another message (70-store-sale-link criterion 24)
-  const message = useRef<{ id: string; sentAt: number | null } | null>(null);
   const box = useRef<HTMLElement | null>(null);
   const acted = useRef(0);
 
@@ -147,12 +170,6 @@ export function NextStep({
     acted.current = 0;
     box.current?.focus({ preventScroll: true });
   });
-
-  // the link that comes after a renewal is another message
-  const purchase = sale?.link ?? null;
-  useEffect(() => {
-    if (purchase === null) message.current = null;
-  }, [purchase]);
 
   // 70-store-sale-link criterion 9: won before the sending was on
   const before =
@@ -175,11 +192,15 @@ export function NextStep({
   }
 
   async function send() {
-    const last = message.current;
-    const again = last && (last.sentAt === null || Date.now() - last.sentAt < SAME_MS);
-    const now = again ? last : { id: randomId(), sentAt: null };
-    message.current = now;
-    if (await act('send', { clientMessageId: now.id })) now.sentAt ??= Date.now();
+    const link = sale?.link ?? null;
+    const key = `${deal.id} ${conversationId ?? ''}`;
+    const last = lastSent.get(key);
+    const again =
+      last?.link === link && (last.sentAt === null || Date.now() - last.sentAt < SAME_MS);
+    const now = again ? last : { id: randomId(), link, sentAt: null };
+    lastSent.set(key, now);
+    const body = { clientMessageId: now.id, ...(conversationId ? { conversationId } : {}) };
+    if (await act('send', body)) now.sentAt ??= Date.now();
   }
 
   async function copy() {
@@ -208,7 +229,7 @@ export function NextStep({
       {label}
     </button>
   );
-  const link = (action: StepAction, label: string, href: string, newTab = !page) => (
+  const link = (action: StepAction, label: string, href: string, newTab = apart) => (
     <a
       key={action}
       className={action === step.primary ? 'button primary' : 'button'}
@@ -316,10 +337,11 @@ export function NextStep({
           </span>
         </div>
       )}
-      {sale?.link && !sale.to.conversationId && (
+      {sale?.link && sale.to.noWhatsapp && <p className="sale-muted">{tr('sale.noWhatsapp')}</p>}
+      {sale?.link && !sale.to.noWhatsapp && !sale.to.conversationId && (
         <p className="sale-muted">{tr('sale.noConversation')}</p>
       )}
-      {sale?.link && sale.to.conversationId && sale.to.heldBy !== null && (
+      {sale?.link && !sale.to.noWhatsapp && sale.to.conversationId && sale.to.heldBy !== null && (
         <p className="sale-muted">
           {tr('dealPage.heldBy', { name: sale.to.heldBy || tr('dealPage.someone') })}
         </p>
@@ -330,8 +352,8 @@ export function NextStep({
             who: sale.sent.by,
             time: dateTimeText(tr, sale.sent.at),
           })}{' '}
-          {sale.sent.conversationId && (
-            <a href={`/?c=${sale.sent.conversationId}`} {...(page ? {} : NEW_TAB)}>
+          {sale.sent.conversationId && sale.sent.conversationId !== conversationId && (
+            <a href={`/?c=${sale.sent.conversationId}`} {...(apart ? NEW_TAB : {})}>
               {tr('sale.openConversation')}
             </a>
           )}
