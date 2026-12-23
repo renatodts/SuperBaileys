@@ -25,7 +25,6 @@ export const admin = {
   companies: 'Companies',
   users: 'Users',
   noLimit: 'No limit',
-  editAgency: 'Edit agency',
   agencySaved: 'Agency saved.',
   agencyCreated: 'Agency created.',
   active: 'Active',
