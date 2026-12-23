@@ -17,6 +17,7 @@ export {
   type SkeletonColumn,
   SkeletonTable,
 } from './skeleton';
+export { SKELETON_MIN_MS, skeletonsSettled } from './skeleton-time';
 export * from './sort';
 export { SortableList, type SortableListProps, type SortableRow } from './sortable';
 export * from './swipe';

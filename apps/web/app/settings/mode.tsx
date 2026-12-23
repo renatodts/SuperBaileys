@@ -1,11 +1,13 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type Mode, type ModeState, modeBlocked } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
+import { ModeBones } from '../skeletons';
 import { ErrorLine, useRunner } from '../ui';
 import { useNotice } from './parts';
 
@@ -36,7 +38,14 @@ export function OperationMode() {
         </button>
       </div>
     ) : (
-      <p className="muted">{tr('common.loading')}</p>
+      <Skeleton>
+        <section className="ui-card">
+          <ModeBones />
+          <div className="row-actions">
+            <Bone kind="button" w={84} />
+          </div>
+        </section>
+      </Skeleton>
     );
 
   const mode = picked ?? state.mode;
