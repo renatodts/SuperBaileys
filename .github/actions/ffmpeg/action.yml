@@ -5,7 +5,7 @@ runs:
   using: composite
   steps:
     # Ubuntu's mirror sometimes sends a few KB a second and held a job for 10 minutes. A download that takes
-    # more than 90 seconds starts again and keeps the packages it has. Only the download is cut, never dpkg.
+    # more than 90 seconds starts again and keeps the packages it has. A cut during the download leaves dpkg alone.
     - shell: bash
       run: |
         command -v ffmpeg && exit 0
