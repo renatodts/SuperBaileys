@@ -50,6 +50,8 @@ export interface AgencyToolItem {
   label: string;
   about: string;
   hidden: boolean;
+  /** On for an agent that does not say otherwise. */
+  globalOn: boolean;
   reason?: string;
   reasonCode?: string;
 }

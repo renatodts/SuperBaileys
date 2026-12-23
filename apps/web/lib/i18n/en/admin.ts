@@ -1,9 +1,6 @@
 export const admin = {
-  dateAndTime: 'Date and time',
-  calculator: 'Calculator',
-  readPage: 'Read page',
+  everyAgentFollowsThis: 'Every AI agent follows this until someone changes the tool in the agent.',
   webSearch: 'Web search',
-  searchTheKnowledgeBase: 'Search the knowledge base',
   checkTheFieldsTavilyNeedsA: 'Check the fields: Tavily needs a key and the limits are numbers.',
   invalidSearxngAddressUseHttpsHttp:
     'Invalid SearXNG address: use https (http only for a host listed in AI_PRIVATE_HOSTS).',
@@ -21,7 +18,7 @@ export const admin = {
   newGlobalSkill: 'New global skill',
   skill: 'Skill',
   agents: 'Agents',
-  globalMcpServers: 'External tools of the installation',
+  globalMcpServers: 'Global MCP servers',
   companies: 'Companies',
   users: 'Users',
   noLimit: 'No limit',
@@ -57,7 +54,7 @@ export const admin = {
   noResults: 'No results.',
   newSkill: 'New skill',
   noGlobalSkillsYet: 'No global skills yet.',
-  couldntLoadTheGlobalMcpServers: "Couldn't load the external tools of the installation.",
+  couldntLoadTheGlobalMcpServers: "Couldn't load the global MCP servers.",
   couldntLoadTheAgencies: "Couldn't load the agencies.",
   noAgenciesYet: 'No agencies yet',
   identifier: 'Identifier',

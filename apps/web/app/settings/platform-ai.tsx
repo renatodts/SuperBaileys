@@ -2,11 +2,12 @@
 
 import { Switch } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { CRM_TOOL_IDS } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
 import { severalAgencies } from '../../lib/mode';
-import { searchFailure } from '../../lib/server-text';
+import { searchFailure, toolName } from '../../lib/server-text';
 import {
   deleteQuestion,
   type SkillDetail,
@@ -27,7 +28,9 @@ import { Rows, useSettings } from './parts';
 type Provider = 'none' | 'tavily' | 'searxng';
 
 interface AdminAi {
+  /** Default tools off by default, and CRM tools on by default (AD-118). */
   disabledTools: string[];
+  crmTools: string[];
   search: {
     provider: 'tavily' | 'searxng' | null;
     url: string | null;
@@ -42,14 +45,7 @@ type SearchTest =
   | { ok: true; results: { title: string; url: string }[] }
   | { ok: false; code: string; text: string };
 
-const defaultTools = (tr: Translate) =>
-  [
-    ['date_time', tr('admin.dateAndTime')],
-    ['calculator', tr('admin.calculator')],
-    ['read_page', tr('admin.readPage')],
-    ['search_web', tr('admin.webSearch')],
-    ['search_knowledge', tr('admin.searchTheKnowledgeBase')],
-  ] as const;
+const DEFAULT_TOOL_IDS = ['date_time', 'calculator', 'read_page', 'search_web', 'search_knowledge'];
 
 const errorTexts = (tr: Translate): Record<string, string> => ({
   invalid_settings: tr('admin.checkTheFieldsTavilyNeedsA'),
@@ -132,7 +128,6 @@ export function PlatformAi() {
     open: { label: tr('settings.openName', { name }), onOpen: () => setPart(id) },
   });
   const search = data?.search.provider;
-  const tools = defaultTools(tr);
   const forAll = severalAgencies(me) ? tr('settings.forEveryAgency') : tr('mode.forEverybody');
   return (
     <div ref={list}>
@@ -146,11 +141,13 @@ export function PlatformAi() {
           data && [
             row(
               'tools',
-              tr('common.defaultTools'),
+              tr('ai.tools'),
               forAll,
               tr('settings.nOfMaxOn', {
-                n: tools.filter(([id]) => !data.disabledTools.includes(id)).length,
-                max: tools.length,
+                n:
+                  data.crmTools.length +
+                  DEFAULT_TOOL_IDS.filter((id) => !data.disabledTools.includes(id)).length,
+                max: CRM_TOOL_IDS.length + DEFAULT_TOOL_IDS.length,
               }),
             ),
             row(
@@ -182,30 +179,46 @@ export function PlatformAi() {
 
 function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => void }) {
   const tr = useT();
-  const [off, setOff] = useState<string[]>(data.disabledTools);
+  const [on, setOn] = useState<string[]>([
+    ...data.crmTools,
+    ...DEFAULT_TOOL_IDS.filter((id) => !data.disabledTools.includes(id)),
+  ]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   async function save() {
     setError(null);
     setSaved(false);
     try {
-      onSaved(await api<AdminAi>('/admin/ai', { method: 'PATCH', body: { disabledTools: off } }));
+      const body = {
+        disabledTools: DEFAULT_TOOL_IDS.filter((id) => !on.includes(id)),
+        crmTools: CRM_TOOL_IDS.filter((id) => on.includes(id)),
+      };
+      onSaved(await api<AdminAi>('/admin/ai', { method: 'PATCH', body }));
       setSaved(true);
     } catch (err) {
       setError(errorOf(tr, err));
     }
   }
   return (
-    <section className="bot-box" aria-label={tr('common.defaultTools')}>
-      <h2>{tr('common.defaultTools')}</h2>
-      {defaultTools(tr).map(([id, label]) => (
-        <Switch
-          key={id}
-          className="tool-row"
-          label={label}
-          checked={!off.includes(id)}
-          onChange={(on) => setOff((o) => (on ? o.filter((x) => x !== id) : [...o, id]))}
-        />
+    <section className="bot-box" aria-label={tr('ai.tools')}>
+      <h2>{tr('ai.tools')}</h2>
+      <p className="muted">{tr('admin.everyAgentFollowsThis')}</p>
+      {[
+        { title: tr('ai.crmAndSales'), ids: CRM_TOOL_IDS },
+        { title: tr('common.defaultTools'), ids: DEFAULT_TOOL_IDS },
+      ].map((g) => (
+        <fieldset key={g.title} className="tool-group">
+          <legend>{g.title}</legend>
+          {g.ids.map((id) => (
+            <Switch
+              key={id}
+              className="tool-row"
+              label={toolName(tr, { id })}
+              checked={on.includes(id)}
+              onChange={(next) => setOn((o) => (next ? [...o, id] : o.filter((x) => x !== id)))}
+            />
+          ))}
+        </fieldset>
       ))}
       <ErrorLine error={error} />
       <div className="row-actions">

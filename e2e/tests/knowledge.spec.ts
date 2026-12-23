@@ -89,7 +89,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await expect(form.getByRole('note')).toContainText('podem citar qualquer trecho');
   await form.getByLabel('Título').fill(title);
   await form.getByLabel('Conteúdo').fill('O prazo para troca é de 7 dias com a nota fiscal.');
-  await form.getByRole('button', { name: 'Salvar' }).click();
+  await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   // the empty list is a status too, until the list is read again
   await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
   const row = page.getByRole('row', { name: new RegExp(title) });
@@ -115,9 +115,9 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await page.goto(`/bots/ai/${id}`);
   await page.getByRole('button', { name: 'Ferramentas', exact: true }).click();
   const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
-  await tools.getByRole('switch', { name: /^Buscar na base/ }).check();
-  await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(tools.locator('.tool-line').filter({ hasText: 'Buscar na base' })).toContainText(
+    'Habilitado',
+  );
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByLabel('Mensagem do cliente').fill('qual o prazo de troca?');
   await tester.getByRole('button', { name: 'Enviar' }).click();

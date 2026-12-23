@@ -1,11 +1,9 @@
 import type { admin as en } from '../en/admin';
 
 export const admin: Record<keyof typeof en, string> = {
-  dateAndTime: 'Data e hora',
-  calculator: 'Calculadora',
-  readPage: 'Ler página',
+  everyAgentFollowsThis:
+    'Todo agente de IA segue este padrão até alguém mudar a ferramenta no próprio agente.',
   webSearch: 'Busca na web',
-  searchTheKnowledgeBase: 'Buscar na base',
   checkTheFieldsTavilyNeedsA:
     'Confira os campos: Tavily precisa de uma chave e os limites são números.',
   invalidSearxngAddressUseHttpsHttp:
@@ -24,7 +22,7 @@ export const admin: Record<keyof typeof en, string> = {
   newGlobalSkill: 'Nova skill global',
   skill: 'Skill',
   agents: 'Agentes',
-  globalMcpServers: 'Ferramentas externas da instalação',
+  globalMcpServers: 'Servidores MCP globais',
   companies: 'Empresas',
   users: 'Usuários',
   noLimit: 'Sem limite',
@@ -60,8 +58,7 @@ export const admin: Record<keyof typeof en, string> = {
   noResults: 'Nenhum resultado.',
   newSkill: 'Nova skill',
   noGlobalSkillsYet: 'Nenhuma skill global ainda.',
-  couldntLoadTheGlobalMcpServers:
-    'Não foi possível carregar as ferramentas externas da instalação.',
+  couldntLoadTheGlobalMcpServers: 'Não foi possível carregar os servidores MCP globais.',
   couldntLoadTheAgencies: 'Não foi possível carregar as agências.',
   noAgenciesYet: 'Nenhuma agência ainda',
   identifier: 'Identificador',

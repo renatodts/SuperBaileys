@@ -70,6 +70,43 @@ export const isCrmTool = (v: string): v is CrmTool => (CRM_TOOLS as readonly str
 export const isDefaultTool = (v: string): v is DefaultTool =>
   (DEFAULT_TOOLS as readonly string[]).includes(v);
 
+/** What an agent says of its tools; a tool in neither list follows the installation (AD-118). */
+export interface AgentToolChoice {
+  /** Forced on. */
+  tools: readonly string[];
+  /** Forced off. */
+  toolsOff: readonly string[];
+}
+
+/** The tools an agent has on: what it forces, and the installation's default for the rest. */
+export const resolveTools = (choice: AgentToolChoice, defaults: ReadonlySet<string>): ToolId[] =>
+  TOOL_IDS.filter(
+    (id) => choice.tools.includes(id) || (defaults.has(id) && !choice.toolsOff.includes(id)),
+  );
+
+/**
+ * The choice that gives exactly the `wanted` tools, changing only the ones whose value changes: a
+ * tool that comes back to the default's value follows it again (96-global-tool-defaults criterion 6).
+ */
+export function chooseTools(
+  wanted: readonly string[],
+  choice: AgentToolChoice,
+  defaults: ReadonlySet<string>,
+): { tools: ToolId[]; toolsOff: ToolId[] } {
+  const now = new Set<string>(resolveTools(choice, defaults));
+  const kept = (id: ToolId) => now.has(id) === wanted.includes(id);
+  return {
+    tools: TOOL_IDS.filter((id) =>
+      kept(id) ? choice.tools.includes(id) : wanted.includes(id) && !defaults.has(id),
+    ),
+    toolsOff: TOOL_IDS.filter((id) =>
+      kept(id)
+        ? choice.toolsOff.includes(id) && !choice.tools.includes(id)
+        : !wanted.includes(id) && defaults.has(id),
+    ),
+  };
+}
+
 export interface ToolInfo {
   label: string;
   /** One line for the agent page (criterion 1). */

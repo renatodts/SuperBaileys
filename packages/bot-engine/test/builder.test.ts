@@ -94,6 +94,7 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
       { id: 'search_knowledge', label: 'Buscar na base', about: 'Procura.' },
       { id: 'search_web', label: 'Busca na web', about: 'Pesquisa.', reason: 'sem provedor' },
     ],
+    defaultTools: [],
     skills: [{ id: u(31), name: 'Trocas', when: 'trocas' }],
     mcp: [],
     fields: [{ key: 'cidade', label: 'Cidade', type: 'text', options: [] }],

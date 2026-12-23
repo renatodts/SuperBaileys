@@ -49,6 +49,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   readImages: a.readImages,
   choice: {
     tools: a.tools,
+    toolsOff: a.toolsOff,
     crm: a.crm,
     skillIds: a.skillIds,
     mcpTools: a.mcpTools.map((t) => ({
@@ -195,6 +196,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           temperature: body.temperature,
           maxTokens: body.maxTokens,
           tools: draft.choice.tools,
+          toolsOff: draft.choice.toolsOff,
           crm: draft.choice.crm,
           skillIds: draft.choice.skillIds,
           mcpTools: draft.choice.mcpTools,
@@ -461,6 +463,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       temperature: checked.temperature,
                       maxTokens: checked.maxTokens,
                       tools: draft.choice.tools,
+                      toolsOff: draft.choice.toolsOff,
                       dealFields: draft.choice.crm.dealFields,
                       skillIds: draft.choice.skillIds,
                       mcpTools: draft.choice.mcpTools,
