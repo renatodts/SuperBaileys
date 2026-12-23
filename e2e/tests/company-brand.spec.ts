@@ -17,8 +17,8 @@ const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 // the top bar has an agency picker of its own
 const place = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: /^(Empresa|Agência)$/ });
-const agencies = (page: Page) => place(page).locator('optgroup[label="Agências"] option');
+  page.getByRole('main').getByRole('combobox', { name: /^(Espaço|Organização)$/ });
+const agencies = (page: Page) => place(page).locator('optgroup[label="Organizações"] option');
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
 test('a master sets the brand of a company, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
@@ -27,7 +27,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
 }, info) => {
   await login(page, E2E_MASTER_EMAIL);
   await openBrand(page);
-  await expect(place(page).locator('optgroup[label="Empresas"] option')).toHaveCount(2);
+  await expect(place(page).locator('optgroup[label="Espaços"] option')).toHaveCount(2);
   const agency = (await agencies(page).first().textContent()) ?? '';
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveAttribute('placeholder', 'SuperBaileys');
@@ -46,7 +46,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await expect(page.locator('.topbar .brand')).toContainText('SuperBaileys');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await place(page).selectOption('agency');
-  await expect(page.getByRole('main').getByRole('combobox', { name: 'Agência' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('combobox', { name: 'Organização' })).toBeVisible();
   await expect(place(page).locator('option:checked')).toHaveText(agency);
   await expect(appName(page)).toHaveValue('');
 
@@ -76,10 +76,10 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveValue(name);
   await page.getByRole('button', { name: 'Mais opções de Marca' }).click();
-  await page.getByRole('menuitem', { name: 'Usar a marca da agência' }).click();
+  await page.getByRole('menuitem', { name: 'Usar a marca da organização' }).click();
   await page
-    .getByRole('dialog', { name: 'Usar a marca da agência' })
-    .getByRole('button', { name: 'Usar a marca da agência' })
+    .getByRole('dialog', { name: 'Usar a marca da organização' })
+    .getByRole('button', { name: 'Usar a marca da organização' })
     .click();
   await expect(appName(page)).toHaveValue('');
 });
@@ -91,7 +91,7 @@ test('an account that exists joins with its password on a custom domain (break H
   await page.route('**/api/invitations/*', (route) =>
     route.fulfill({
       json: {
-        agencyName: 'Agência',
+        agencyName: 'Organização',
         companyName: 'Loja',
         role: 'agent',
         email: 'bia@e2e.test',

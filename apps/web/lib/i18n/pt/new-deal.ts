@@ -9,7 +9,7 @@ export const newDeal: Record<keyof typeof en, string> = {
   noProducts: 'Sem produtos enquanto a loja não responde. {reason}',
   picksWait:
     'Os produtos que você escolheu não são salvos agora. Eles voltam quando a loja responder.',
-  couldntLoad: 'Não foi possível carregar a loja e os campos da empresa.',
+  couldntLoad: 'Não foi possível carregar a loja e os campos do espaço.',
   checking: 'Lendo a loja…',
   noDate: 'sem previsão',
   noValue: 'Sem valor',

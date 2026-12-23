@@ -34,44 +34,44 @@ describe('the Agency category', () => {
   it('stays as it was with agencies, and with an api that says no mode (criterion 13)', () => {
     for (const mode of ['agencies', undefined] as const) {
       expect(agency({ ...both, mode })).toEqual([
-        'Agência',
+        'Organização',
         'Dados',
-        'Empresas',
+        'Espaços',
         'Masters',
         'Auditoria',
       ]);
-      expect(agency({ ...admin, mode })).toEqual(['Agência', 'Dados']);
+      expect(agency({ ...admin, mode })).toEqual(['Organização', 'Dados']);
     }
   });
   it('is about companies in business (criterion 9)', () => {
     expect(agency({ ...both, mode: 'business' })).toEqual([
-      'Empresas',
-      'Empresas',
+      'Espaços',
+      'Espaços',
       'Masters',
       'Auditoria',
       'Dados',
     ]);
     expect(agency({ ...master, mode: 'business' })).toEqual([
-      'Empresas',
-      'Empresas',
+      'Espaços',
+      'Espaços',
       'Masters',
       'Auditoria',
     ]);
-    expect(agency({ ...admin, mode: 'business' })).toEqual(['Empresas', 'Dados']);
+    expect(agency({ ...admin, mode: 'business' })).toEqual(['Espaços', 'Dados']);
   });
   it('is about the one company in individual (criterion 10)', () => {
     for (const me of [both, master])
       expect(agency({ ...me, mode: 'individual' })).toEqual([
-        'Empresa',
+        'Espaço',
         'Dados',
         'Masters',
         'Auditoria',
       ]);
-    expect(agency({ ...admin, mode: 'individual' })).toEqual(['Empresa', 'Dados']);
+    expect(agency({ ...admin, mode: 'individual' })).toEqual(['Espaço', 'Dados']);
     // the one company archived: the list is where it comes back
     expect(agency({ ...master, companies: [], mode: 'individual' })).toEqual([
-      'Empresa',
-      'Empresas',
+      'Espaço',
+      'Espaços',
       'Masters',
       'Auditoria',
     ]);
@@ -96,18 +96,18 @@ describe('the modes', () => {
       MODES.map((m) => modeBlocked(pt, m, { mode, agencies, companies }));
     expect(now('agencies', 1, 1)).toEqual([null, null, null]);
     expect(now('agencies', 1, 3)).toEqual([
-      'Precisa de uma só empresa ativa. Hoje são 3.',
+      'Precisa de um só espaço ativo. Hoje são 3.',
       null,
       null,
     ]);
     expect(now('agencies', 2, 2)).toEqual([
-      'Precisa de uma só agência ativa. Hoje são 2.',
-      'Precisa de uma só agência ativa. Hoje são 2.',
+      'Precisa de uma só organização ativa. Hoje são 2.',
+      'Precisa de uma só organização ativa. Hoje são 2.',
       null,
     ]);
     expect(now('agencies', 0, 0)).toEqual([
-      'Precisa de uma agência ativa. Hoje não há nenhuma.',
-      'Precisa de uma agência ativa. Hoje não há nenhuma.',
+      'Precisa de uma organização ativa. Hoje não há nenhuma.',
+      'Precisa de uma organização ativa. Hoje não há nenhuma.',
       null,
     ]);
     expect(now('individual', 1, 0)).toEqual([null, null, null]);
@@ -118,23 +118,23 @@ describe('the modes', () => {
     expect(help('business', 1, 3)).toBeNull();
     expect(help('business', 2, 3)).toEqual({
       title: 'Ainda não dá para mudar para Equipe',
-      why: 'Este modo funciona com só uma agência. Há 2 agências ativas.',
-      how: 'Bloqueie as agências que você não usa, até sobrar só uma. As pessoas das agências bloqueadas perdem o acesso, mas nada é apagado.',
-      link: { href: '/settings/agency?tab=details', label: 'Ver agências' },
+      why: 'Este modo funciona com só uma organização. Há 2 organizações ativas.',
+      how: 'Bloqueie as organizações que você não usa, até sobrar só uma. As pessoas das organizações bloqueadas perdem o acesso, mas nada é apagado.',
+      link: { href: '/settings/agency?tab=details', label: 'Ver organizações' },
     });
     expect(help('individual', 1, 3)?.link?.href).toBe('/settings/agency?tab=companies');
     // only a master has the list of companies
     expect(help('individual', 1, 3, false)).toMatchObject({
-      how: 'Peça a um master da agência para deixar só uma empresa ativa. Nada é apagado.',
+      how: 'Peça a um master da organização para deixar só um espaço ativo. Nada é apagado.',
       link: null,
     });
   });
   it('ask for the name of what the person has (criterion 7)', () => {
     expect([null, ...MODES].map((m) => setupNameLabel(pt, m))).toEqual([
-      'Nome da sua empresa',
       'Nome do seu espaço',
-      'Nome da sua empresa',
-      'Nome da agência',
+      'Nome do seu espaço',
+      'Nome do seu espaço',
+      'Nome da organização',
     ]);
   });
 });

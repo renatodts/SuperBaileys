@@ -82,7 +82,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
     'page',
   );
   await expect(page.getByRole('note').first()).toContainText('podem citar qualquer trecho');
-  const pick = page.getByLabel('Empresa');
+  const pick = page.getByLabel('Espaço');
   if (await pick.count()) await pick.selectOption(companyId);
   await page.getByRole('button', { name: 'Adicionar texto' }).click();
   const form = page.getByRole('form', { name: 'Novo texto' });

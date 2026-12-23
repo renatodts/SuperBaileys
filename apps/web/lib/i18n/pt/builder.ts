@@ -12,22 +12,22 @@ export const builder: Record<keyof typeof en, string> = {
   saveYourChangesBeforeUsingThe: 'Salve suas mudanças antes de usar a IA.',
   toUseTheBuilderAddAn: 'Para usar a IA, adicione uma conexão de IA com um modelo.',
   toUseTheBuilderAskThe:
-    'Para usar a IA, peça ao master da agência para adicionar uma conexão de IA com um modelo.',
+    'Para usar a IA, peça ao master da organização para adicionar uma conexão de IA com um modelo.',
   theRequestIsTooBigTo: 'O pedido ficou grande demais para uma vez só. Tente dividir em partes.',
   theBuilderHasUsedItsShare:
-    'A IA já usou a parte dela do limite mensal de tokens desta conexão; o resto fica para os bots atenderem. Escolha outro modelo ou peça ao master da agência para aumentar o limite.',
+    'A IA já usou a parte dela do limite mensal de tokens desta conexão; o resto fica para os bots atenderem. Escolha outro modelo ou peça ao master da organização para aumentar o limite.',
   theProviderTookTooLongTo:
     'O provedor demorou demais para responder. Tente dividir o pedido em partes.',
   theBuilderCouldntAnswer: 'A IA não conseguiu responder.',
   anItem: 'Um item',
   tooManyMessagesInARow: 'Muitas mensagens seguidas. Aguarde um minuto.',
   theBuilderIsAlreadyWorkingOn:
-    'A IA já está trabalhando em outros pedidos desta empresa. Aguarde um deles terminar.',
+    'A IA já está trabalhando em outros pedidos deste espaço. Aguarde um deles terminar.',
   thisProposalHasAlreadyBeenApplied: 'Esta proposta já foi aplicada.',
   thisChangeCanNoLongerBe: 'Não dá mais para desfazer esta aplicação.',
   thisModelIsNoLongerAvailable:
     'Este modelo não está mais disponível. Escolha outro e envie de novo.',
-  theCompanyHasReachedTheLimit: 'A empresa chegou ao limite de bots (20) ou de agentes de IA (50).',
+  theCompanyHasReachedTheLimit: 'O espaço chegou ao limite de bots (20) ou de agentes de IA (50).',
   theProposalHasAValueThat:
     'A proposta tem um valor que não pode ser salvo. Peça à IA para refazer.',
   undoTheLastChangeApplied: 'Desfazer a última aplicação?',

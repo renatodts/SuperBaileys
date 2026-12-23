@@ -41,7 +41,7 @@ export function Companies() {
               .join(' · '),
             state:
               c.status === 'active' ? (
-                <span className="badge">{tr('admin.active')}</span>
+                <span className="badge">{tr('common.active')}</span>
               ) : (
                 <span className="badge warn">{tr('team.archived')}</span>
               ),

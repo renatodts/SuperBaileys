@@ -32,7 +32,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
     .getByRole('link', { name: 'Relatórios' })
     .click();
   await expect(page).toHaveURL(/\/bots\/reports$/);
-  await page.getByLabel('Empresa').selectOption({ label: 'Romantize' });
+  await page.getByLabel('Espaço').selectOption({ label: 'Romantize' });
 
   const table = page.getByRole('table', { name: 'Execuções por fluxo' });
   const triage = table.getByRole('row', { name: /Triagem/ });
@@ -76,7 +76,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   // 30 days again, then a company with no runs (criterion 21)
   await page.getByLabel('Período').selectOption('30');
   await expect(page.locator('p.error[role="alert"]')).toHaveCount(0);
-  await page.getByLabel('Empresa').selectOption({ label: 'Outra Empresa' });
+  await page.getByLabel('Espaço').selectOption({ label: 'Outra Empresa' });
   await expect(page.getByText('Nenhuma execução de bot neste período.')).toBeVisible();
   await noSideScroll(page);
 });

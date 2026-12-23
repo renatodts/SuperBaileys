@@ -193,7 +193,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   expect(conn.status()).toBe(201);
 
   await page.goto('/bots');
-  const picker = page.getByRole('combobox', { name: 'Empresa' });
+  const picker = page.getByRole('combobox', { name: 'Espaço' });
   if (await picker.isVisible()) await picker.selectOption(companyId);
   let panel = await openBuilder(page);
   await expect(panel).toContainText('Conte como o bot deve atender.');

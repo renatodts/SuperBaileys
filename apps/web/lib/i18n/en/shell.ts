@@ -15,7 +15,7 @@ export const shell = {
   namesAndNames2: '{names} and {names2}',
   helloUser: 'Hello, {user}',
   youDontHaveAccessToAny:
-    "You don't have access to any company yet. Ask the person in charge of your agency for an invitation.",
+    "You don't have access to any workspace yet. Ask the person in charge of your organization for an invitation.",
   nothingRecordedYet: 'Nothing recorded yet.',
   theNumberNIsDisconnected: 'The WhatsApp number {n} is disconnected.',
   theNumberNCompanyIsDisconnected: 'The WhatsApp number {n} ({company}) is disconnected.',

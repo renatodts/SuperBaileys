@@ -15,7 +15,7 @@ async function login(page: Page, email: string) {
 }
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 820;
 const picker = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: 'Empresa' }).first();
+  page.getByRole('main').getByRole('combobox', { name: 'Espaço' }).first();
 
 /** The menu of categories: beside the content, or the drawer of a phone. */
 async function menu(page: Page) {
@@ -79,17 +79,17 @@ test("a master changes a person's roles in the panel, and links show at the top 
   // the whole row opens it, not only the chevron
   await row.click({ position: { x: 24, y: 24 } });
   const panel = page.getByRole('dialog', { name: `Editar Bia ${info.project.name}` });
-  await panel.getByLabel('Papel em Outra Empresa').selectOption({ label: 'Admin da empresa' });
-  await expect(row).toContainText('Admin da empresa');
-  await panel.getByLabel('Adicionar a empresa').selectOption({ label: 'Romantize' });
+  await panel.getByLabel('Papel em Outra Empresa').selectOption({ label: 'Admin do espaço' });
+  await expect(row).toContainText('Admin do espaço');
+  await panel.getByLabel('Adicionar a um espaço').selectOption({ label: 'Romantize' });
   await panel.getByRole('button', { name: 'Adicionar', exact: true }).click();
   await expect(panel.getByLabel('Papel em Romantize')).toHaveValue('agent');
-  await expect(row).toContainText('2 empresas');
+  await expect(row).toContainText('2 espaços');
   await check(page, 'person');
   for (const c of ['Romantize', 'Outra Empresa']) {
     await panel.getByLabel(`Papel em ${c}`).selectOption({ label: 'Sem acesso' });
     await page
-      .getByRole('dialog', { name: 'Remover da empresa' })
+      .getByRole('dialog', { name: 'Remover do espaço' })
       .getByRole('button', { name: 'Remover' })
       .click();
     if (c === 'Romantize') await expect(panel.getByLabel(`Papel em ${c}`)).toHaveCount(0);

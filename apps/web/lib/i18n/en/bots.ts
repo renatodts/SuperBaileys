@@ -53,8 +53,8 @@ export const bots = {
     'Enter the goal (up to 2000 characters) and a maximum of AI answers between 1 and 50.',
   eachRouteNeedsAUniqueName:
     'Each route needs a unique name with lowercase letters, numbers and _ (not "atendente" or "sem_decisao"), with a "When to use" of up to 300 characters and up to 5 fields; at most 10 routes.',
-  chooseOneOfThisCompanysAi: "Choose one of this company's AI agents.",
-  chooseAnotherFlowOfThisCompany: 'Choose another flow of this company.',
+  chooseOneOfThisCompanysAi: "Choose one of this workspace's AI agents.",
+  chooseAnotherFlowOfThisCompany: 'Choose another flow of this workspace.',
   chooseATagThatExists: 'Choose a tag that exists.',
   chooseAFieldThatExists: 'Choose a field that exists.',
   useAnAddressThatStartsWith:
@@ -89,8 +89,8 @@ export const bots = {
   enter1To168HoursAs: 'Enter 1 to 168 hours, as a whole number.',
   enterAWaitOf1To:
     'Enter a wait of 1 to 120 seconds, in whole numbers, with the minimum less than or equal to the maximum.',
-  theCompanyAlreadyHas20Agents: 'The company already has 20 flows.',
-  onlyCompanyAdminsCanChangeBots: 'Only company admins can change bots.',
+  theCompanyAlreadyHas20Agents: 'The workspace already has 20 flows.',
+  onlyCompanyAdminsCanChangeBots: 'Only workspace admins can change bots.',
   agentNotFound: 'Flow not found.',
   botInThisConversation: 'Bot in this conversation',
   dontUseBot: "Don't use bot",
@@ -98,7 +98,7 @@ export const bots = {
   aiDoesntChangeThisContact: "AI doesn't change this contact",
   theBotKeepsAnsweringButThe:
     "The bot keeps answering, but the AI doesn't save fields or change tags.",
-  turnedOffForTheWholeCompany: 'Turned off for the whole company in Bots › AI agents › Settings.',
+  turnedOffForTheWholeCompany: 'Turned off for the whole workspace in Bots › AI agents › Settings.',
   flows: 'Flows',
   skills: 'Skills',
   knowledgeBase: 'Knowledge base',
@@ -115,7 +115,7 @@ export const bots = {
   couldntLoadTheBots: "Couldn't load the bots.",
   queueBotLimit:
     '{reason}. Queue bots already answered 3 times in 24 hours, so a person must answer',
-  chooseAPersonOfThisCompany: 'Choose a person of this company.',
+  chooseAPersonOfThisCompany: 'Choose a person of this workspace.',
   updatingTryAgain: 'The system is being updated. Try again in a minute.',
   integrations: 'Integrations',
   externalTools: 'External tools',

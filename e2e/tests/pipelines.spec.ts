@@ -202,7 +202,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await page.goto(`/sales?companyId=${otherCompanyId}`);
     await configure(page, 'Campos');
     const main = page.getByRole('main');
-    await expect(main.getByRole('combobox', { name: 'Empresa' })).toHaveValue(otherCompanyId);
+    await expect(main.getByRole('combobox', { name: 'Espaço' })).toHaveValue(otherCompanyId);
     await main.getByRole('button', { name: 'Novo campo' }).click();
     const form = page.getByRole('dialog', { name: 'Novo campo' });
     await form.getByLabel('Nome do campo').fill('Mensalidade');

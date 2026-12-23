@@ -1,6 +1,6 @@
 export const store = {
   store: 'Store',
-  intro: "Connect the company's online store to sell its products in your deals.",
+  intro: 'Connect an online store to sell its products in your deals.',
   openPart: 'Open {part}',
   on: 'On',
   off: 'Off',
@@ -57,7 +57,7 @@ export const store = {
   invalidKey: '{field}: enter from 16 to 500 characters, without spaces or accents.',
   repeated: '{field}: this value is already in another field. Each one needs its own.',
   keyRequired: 'Enter the store API key.',
-  storeExists: 'This company already has a store. Reload the page.',
+  storeExists: 'This workspace already has a store. Reload the page.',
   storeChanged: 'The connection changed meanwhile. Try again.',
   rateLimited: 'Too many reads of the store in a short time. Wait a minute.',
   storeOff: 'The store is off. An admin can turn it on in Settings, Sales, Store.',
