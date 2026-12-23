@@ -179,13 +179,18 @@ describe('S1: first install to the first master', () => {
     const res = await as(superCookie).send('POST', '/admin/agencies', {
       name: 'Agência Sol',
       slug: `sol-${run}`,
-      limits: { companies: 2, numbers: 1, users: null },
+      limits: { companies: 3, numbers: 1, users: null },
       masterEmail: email('mario'),
     });
     expect(res.statusCode).toBe(201);
     const body = res.json();
     agencyId = body.agency.id;
-    expect(body.agency).toMatchObject({ status: 'active', limits: { companies: 2, numbers: 1 } });
+    expect(body.agency).toMatchObject({
+      status: 'active',
+      limits: { companies: 3, numbers: 1 },
+      // 86-agency-first-company criterion 1: born with its default company
+      usage: { companies: 1 },
+    });
     expect(body.invitation.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const dup = await as(superCookie).send('POST', '/admin/agencies', {
       name: 'Outra',
@@ -213,6 +218,7 @@ describe('S1: first install to the first master', () => {
       isMaster: true,
       activeAgencyId: agencyId,
       canManageTeam: true,
+      companies: [{ name: 'Agência Sol', isDefault: true }],
     });
     masterCookie = cookieOf(acc);
     const used = await as().get(`/invitations/${token}`);
@@ -276,11 +282,15 @@ describe('S3/S4: companies, limits and the team', () => {
     companyY = (await m.send('POST', '/account/companies', { name: 'Oficina' })).json().id;
     const third = await m.send('POST', '/account/companies', { name: 'Terceira' });
     expect(third.statusCode).toBe(422);
-    expect(third.json()).toEqual({ error: 'limit_reached', limit: 'companies', max: 2 });
+    expect(third.json()).toEqual({ error: 'limit_reached', limit: 'companies', max: 3 });
     const renamed = await m.send('PATCH', `/account/companies/${companyY}`, { name: 'Oficina 2' });
     expect(renamed.json()).toMatchObject({ name: 'Oficina 2' });
     const list = (await m.get('/account/companies')).json();
-    expect(list.map((c: { name: string }) => c.name)).toEqual(['Oficina 2', 'Padaria']);
+    expect(list.map((c: { name: string }) => c.name)).toEqual([
+      'Agência Sol',
+      'Oficina 2',
+      'Padaria',
+    ]);
   });
 
   it('numbers stop at the agency limit (criterion 14)', async () => {
