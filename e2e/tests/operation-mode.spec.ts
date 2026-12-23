@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
+import { E2E_PASSWORD, E2E_SUPER_EMAIL, toastSaying } from '../fixtures.js';
 
 // 91-operation-mode: the setup's cards, and the panel in each mode. A smaller mode takes one active
 // agency, so the test blocks the others while it runs and puts everything back.
@@ -85,7 +85,6 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   const tabs = page.locator('.settings-body .tabs button');
   const main = page.getByRole('main');
   const save = page.getByRole('button', { name: 'Salvar' });
-  const saved = page.locator('p.ok[role="status"]');
   restore = async () => {
     await send('put', '/admin/mode', { mode: 'agencies' });
     for (const a of others) await send('post', `/admin/agencies/${a.id}/unblock`);
@@ -115,7 +114,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await page.reload();
   await page.getByRole('radio', { name: 'Equipe' }).check();
   await save.click();
-  await expect(saved).toHaveText('Modo de operação salvo.');
+  await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
   await page.goto('/settings/agency');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresas');
   await expect(tabs).toHaveText(['Empresas', 'Masters', 'Auditoria', 'Dados']);
@@ -128,19 +127,19 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await shot(page, 'business-details');
   await save.click();
-  await expect(saved).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
 
   await page.goto('/settings/platform?tab=mode');
   await page.getByRole('radio', { name: 'Pessoal' }).check();
   await save.click();
-  await expect(saved).toHaveText('Modo de operação salvo.');
+  await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
   await shot(page, 'individual');
   await page.goto('/settings/agency');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresa');
   await expect(tabs).toHaveText(['Dados', 'Masters', 'Auditoria']);
   await page.getByRole('textbox', { name: 'Nome da empresa' }).fill(`${name} nova`);
   await save.click();
-  await expect(saved).toHaveText('Empresa salva.');
+  await expect(toastSaying(page, 'Empresa salva.')).toBeVisible();
   await shot(page, 'individual-details');
   // the agency had the same name and follows
   const me = await (await page.request.get('/api/me')).json();

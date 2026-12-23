@@ -31,10 +31,6 @@ export const admin = {
   creating: 'Creating…',
   createAgency: 'Create agency',
   iWillBeTheMasterOf: 'I will be the master of this agency',
-  eGPanelYouragencyComThe:
-    'E.g. panel.youragency.com. The agency master can also register the domain and follow its DNS in Settings › Brand and domain.',
-  eGPanelYouragencyComAfter:
-    'E.g. panel.youragency.com. After saving, follow the installation guide to point the DNS and turn on HTTPS.',
   newMasterLink: 'New master link',
   block: 'Block',
   endsInKeyhint: 'ends in {keyHint}',
@@ -60,6 +56,12 @@ export const admin = {
   identifier: 'Identifier',
   emailOfTheFirstMaster: 'Email of the first master',
   customDomain: 'Custom domain',
+  noDomain: 'No domain',
+  manageDomain: 'Manage domain',
+  unsavedIsLost:
+    "You are going to this agency's domain. What you changed here and didn't save will be lost.",
+  leaveWithoutSavingAsk: 'Leave without saving?',
+  leaveWithoutSaving: 'Leave without saving',
   mastersEmail: "Master's email",
   generateMasterLink: 'Generate master link',
   unblock: 'Unblock',

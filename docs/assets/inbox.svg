@@ -1,62 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
-  <title id="title">A conversation in the inbox</title>
-  <desc id="desc">Mia asks about Saturday. The person handling her chat leaves a private note about the meeting time and replies with a voice note.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="inbox chat assigned question note booking duration">
+  <title>Inbox</title>
   <defs>
-    <linearGradient id="bg" x2="1" y2=".8">
-      <stop stop-color="#25343c"/><stop offset=".5" stop-color="#1c252c"/><stop offset="1" stop-color="#193a37"/>
+    <linearGradient id="slate" x2="1" y2=".8">
+      <stop stop-color="#2a363f"/>
+      <stop offset=".6" stop-color="#192129"/>
     </linearGradient>
+    <radialGradient id="glow" cx="90%" cy="85%" r="55%">
+      <stop stop-color="#12805c" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#12805c" stop-opacity="0"/>
+    </radialGradient>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
-      <circle cx="11" cy="11" r="1.2" fill="#b4c3ce" opacity=".13"/>
+      <circle cx="11" cy="11" r="1.4" fill="#b4c3ce" opacity=".14"/>
     </pattern>
   </defs>
-  <rect width="1200" height="420" rx="24" fill="url(#bg)"/>
-  <rect x="26" y="26" width="1148" height="368" rx="20" fill="#202b34" stroke="#435864"/>
-  <path d="M46 26H405V394H46Q26 394 26 374V46Q26 26 46 26M405 26H1154Q1174 26 1174 46V106H405Z" fill="#2a363f"/>
-  <path d="M405 106H1174V374Q1174 394 1154 394H405Z" fill="url(#dots)"/>
-  <path d="M405 26V394M26 106H1174M55 293H378" stroke="#43545f"/>
-  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f6f8" font-size="21">
-    <text x="57" y="76" font-size="30" font-weight="bold">Inbox</text>
-    <rect x="41" y="120" width="349" height="84" rx="15" fill="#224b44" stroke="#528777"/>
-    <g text-anchor="middle" font-weight="bold" font-size="19">
-      <circle cx="87" cy="162" r="27" fill="#94e7c0"/>
-      <text x="87" y="169" fill="#184637">MC</text>
-      <circle cx="87" cy="248" r="27" fill="#304a61"/>
-      <text x="87" y="255" fill="#a8d9ff">JR</text>
-      <circle cx="87" cy="337" r="27" fill="#514537"/>
-      <text x="87" y="344" fill="#ffda98">AL</text>
+  <rect width="1200" height="420" rx="24" fill="url(#slate)"/>
+  <rect width="1200" height="420" rx="24" fill="url(#glow)"/>
+  <rect x="20" y="20" width="1160" height="380" rx="20" fill="#1e2932"/>
+  <path d="M40 20H1160Q1180 20 1180 40V100H452V400H40Q20 400 20 380V40Q20 20 40 20Z" fill="#2a363f"/>
+  <path d="M452 100H1180V380Q1180 400 1160 400H452Z" fill="url(#dots)"/>
+  <rect x="20" y="20" width="1160" height="380" rx="20" fill="none" stroke="#516672" stroke-width="2"/>
+  <path d="M452 20V400M20 100H1180M48 300H424" stroke="#465964" stroke-width="2"/>
+
+  <g font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" fill="#f2f6f8" font-size="30">
+    <text id="inbox" x="48" y="73" font-size="37" font-weight="700">Inbox</text>
+    <rect x="32" y="111" width="408" height="90" rx="16" fill="#204e45" stroke="#588f7c" stroke-width="2"/>
+    <g text-anchor="middle" font-weight="700" font-size="26">
+      <circle cx="81" cy="156" r="32" fill="#94e7c0"/>
+      <text x="81" y="165" fill="#163e32">MC</text>
+      <circle cx="81" cy="252" r="32" fill="#304a61"/>
+      <text x="81" y="261" fill="#a8d9ff">JR</text>
+      <circle cx="81" cy="348" r="32" fill="#514537"/>
+      <text x="81" y="357" fill="#ffda98">AL</text>
     </g>
-    <g font-weight="bold">
-      <text x="133" y="155">Mia Chen</text>
-      <text x="133" y="241">Jon Reed</text>
-      <text x="133" y="330">Ava Lee</text>
+    <g font-weight="700">
+      <text x="130" y="149">Mia Chen</text>
+      <text x="130" y="245">Jon Reed</text>
+      <text x="130" y="341">Ava Lee</text>
     </g>
-    <g font-size="18" fill="#b4c3ce">
-      <text x="133" y="183" fill="#94e7c0">Voice note · 0:12</text>
-      <text x="133" y="269">Thanks for the photos!</text>
-      <text x="133" y="358">Can I get a quote?</text>
-      <g text-anchor="end">
-        <text x="369" y="155" fill="#94e7c0">10:42</text>
-        <text x="369" y="241">10:31</text>
-        <text x="369" y="330">10:24</text>
+    <g font-size="28" fill="#c8d5dd">
+      <text x="130" y="184" fill="#94e7c0">Voice note · 0:12</text>
+      <text x="130" y="280">Thanks for the photos!</text>
+      <text x="130" y="376">Can I get a quote?</text>
+      <g text-anchor="end" font-size="27">
+        <text x="422" y="149" fill="#94e7c0">10:42</text>
+        <text x="422" y="245">10:31</text>
+        <text x="422" y="341">10:24</text>
       </g>
     </g>
-    <text x="443" y="75" font-weight="bold" font-size="26">Mia Chen</text>
-    <rect x="966" y="46" width="177" height="40" rx="20" fill="#224b44"/>
-    <circle cx="988" cy="66" r="5" fill="#94e7c0"/>
-    <text x="1004" y="73" font-size="18" fill="#94e7c0">Assigned to you</text>
-    <path d="M443 135h394q16 0 16 16v24q0 16-16 16H459q-16 0-16-16Z" fill="#394a58"/>
-    <text x="464" y="171">Are we still meeting on Saturday?</text>
-    <rect x="555" y="211" width="471" height="84" rx="15" fill="#473a27" stroke="#786343"/>
-    <g stroke="#ffda98" fill="none" stroke-width="2.2">
-      <rect x="578" y="234" width="16" height="12" rx="2"/>
-      <path d="M581 234v-4a5 5 0 0 1 10 0v4"/>
+
+    <text id="chat" x="480" y="72" font-weight="700" font-size="34">Mia Chen</text>
+    <rect x="896" y="35" width="258" height="50" rx="25" fill="#19473f" stroke="#427668" stroke-width="2"/>
+    <circle cx="921" cy="60" r="7" fill="#94e7c0"/>
+    <text id="assigned" x="940" y="70" font-size="27" fill="#94e7c0">Assigned to you</text>
+    <path d="M480 119H971Q989 119 989 137V166Q989 184 971 184H498Q480 184 480 166Z" fill="#394a58"/>
+    <text id="question" x="500" y="162">Are we still meeting on Saturday?</text>
+
+    <rect x="542" y="200" width="548" height="100" rx="16" fill="#443825" stroke="#8b7043" stroke-width="2"/>
+    <g stroke="#ffda98" stroke-width="3" fill="none">
+      <rect x="565" y="225" width="20" height="15" rx="3"/>
+      <path d="M569 225v-5a6 6 0 0 1 12 0v5"/>
     </g>
-    <text x="606" y="246" font-size="18" font-weight="bold" fill="#ffda98">Private note</text>
-    <text x="577" y="278">Studio booked for Saturday at 10 am.</text>
-    <rect x="780" y="315" width="361" height="58" rx="20" fill="#185849"/>
-    <circle cx="814" cy="344" r="18" fill="#94e7c0"/>
-    <path d="M809 335l14 9-14 9Z" fill="#184637"/>
-    <path d="M849 342v4m8-10v16m8-20v24m8-16v8m8-12v16m8-20v24m8-17v10m8-10v10m8-22v34m8-29v24m8-17v10m8-12v14m8-24v34m8-29v24m8-18v12m8-9v6m8-8v10m8-16v22m8-17v12m8-19v26m8-16v6m8-11v16m8-20v24m8-17v10m8-9v8m8-6v4" stroke="#94e7c0" stroke-width="4" stroke-linecap="round"/>
-    <text x="1072" y="351" fill="#e2fff2">0:12</text>
+    <text id="note" x="600" y="240" font-size="28" font-weight="700" fill="#ffda98">Private note</text>
+    <text id="booking" x="563" y="279">Studio booked for Saturday at 10 am.</text>
+
+    <rect x="746" y="316" width="408" height="68" rx="22" fill="#185849" stroke="#357865" stroke-width="2"/>
+    <circle cx="785" cy="350" r="23" fill="#94e7c0"/>
+    <path d="M779 339l17 11-17 11Z" fill="#184637"/>
+    <path d="M833 347v6M841 341v18M849 335v30M857 343v14M865 338v24M873 332v36M881 342v16M889 346v8M897 341v18M905 331v38M913 337v26M921 343v14M929 339v22M937 345v10M945 347v6M953 340v20M961 333v34M969 340v20M977 336v28M985 344v12M993 340v20M1001 330v40M1009 338v24M1017 345v10M1025 342v16M1033 338v24M1041 344v12M1049 347v6" stroke="#94e7c0" stroke-width="5" stroke-linecap="round"/>
+    <text id="duration" x="1134" y="360" text-anchor="end" fill="#e2fff2" font-size="28">0:12</text>
   </g>
 </svg>
