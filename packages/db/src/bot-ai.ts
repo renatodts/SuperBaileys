@@ -14,7 +14,6 @@ import {
   crmMemoryOf,
   type DealStep,
   dealStepOf,
-  isCrmTool,
   linksIn,
   maxTurnsOf,
   type RunContext,
@@ -267,10 +266,9 @@ export async function turnTools(
   options: { group?: boolean; contactAutofillOff?: boolean; values?: unknown } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
-  // a group turn never gets the CRM tools (25-group-bots criterion 26)
-  const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
   const crm = agentCrmOf(aiAgent.crm);
-  const setup = await toolSetup(tx, companyId, ticked, skills, {
+  const setup = await toolSetup(tx, companyId, aiAgent, skills, {
+    noCrm: options.group === true,
     contactAutofillOff: options.contactAutofillOff === true,
     dealFields: crm.dealFields,
   });

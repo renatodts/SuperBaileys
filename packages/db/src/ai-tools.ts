@@ -1,5 +1,6 @@
 import { normalizeBaseUrl } from '@superbaileys/ai/rules';
 import {
+  type AgentToolChoice,
   type AiToolSpec,
   AUTOFILL_TOOLS,
   CRM_TOOLS,
@@ -7,9 +8,11 @@ import {
   DEAL_TOOLS,
   DEFAULT_TOOLS,
   dealToolSpec,
+  isCrmTool,
   isDefaultTool,
   KNOWLEDGE_TOOL,
   knowledgeToolSpec,
+  resolveTools,
   SKILL_TOOL,
   SKILLS_PER_AGENT,
   skillToolSpec,
@@ -44,7 +47,10 @@ import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 // catalog with what is available, and the agent's tool, CRM and skill choices.
 
 export interface AiSettingsRow {
+  /** Default tools that are off by default. */
   disabledTools: string[];
+  /** CRM tools that are on by default. */
+  crmTools: string[];
   searchProvider: 'tavily' | 'searxng' | null;
   searchUrl: string | null;
   searchKey: Buffer | null;
@@ -55,6 +61,7 @@ export interface AiSettingsRow {
 
 const DEFAULT_SETTINGS: AiSettingsRow = {
   disabledTools: [],
+  crmTools: [],
   searchProvider: null,
   searchUrl: null,
   searchKey: null,
@@ -69,6 +76,7 @@ export async function readAiSettings(tx: Tx): Promise<AiSettingsRow> {
   if (!row) return DEFAULT_SETTINGS;
   return {
     disabledTools: row.disabledTools,
+    crmTools: row.crmTools,
     searchProvider:
       row.searchProvider === 'tavily' || row.searchProvider === 'searxng'
         ? row.searchProvider
@@ -81,11 +89,22 @@ export async function readAiSettings(tx: Tx): Promise<AiSettingsRow> {
   };
 }
 
-export type Unavailable = 'disabled' | 'no_search_provider' | 'hidden';
+/** The tools an agent that does not say otherwise has on (AD-120). */
+export const globalTools = (s: Pick<AiSettingsRow, 'disabledTools' | 'crmTools'>): Set<ToolId> =>
+  new Set(
+    TOOL_IDS.filter((id) =>
+      isDefaultTool(id) ? !s.disabledTools.includes(id) : s.crmTools.includes(id),
+    ),
+  );
 
-/** Why a tool is not offered right now, or null (criteria 1, 29, 31). */
+/** The tools an agent forces off: a version before AD-120 may have forced one on since, and that wins. */
+export const forcedOff = (row: { tools: string[]; toolsOff: string[] }): string[] =>
+  row.toolsOff.filter((t) => !row.tools.includes(t));
+
+export type Unavailable = 'no_search_provider' | 'hidden';
+
+/** Why no agent can use a tool right now, or null (criteria 1, 31). */
 export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | null {
-  if (isDefaultTool(id) && s.disabledTools.includes(id)) return 'disabled';
   if (id === 'search_web') {
     if (!s.searchProvider) return 'no_search_provider';
     if (s.searchProvider === 'tavily' && !s.searchKey) return 'no_search_provider';
@@ -95,7 +114,6 @@ export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | n
 }
 
 export const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
-  disabled: 'Desligada pelo administrador da instalação',
   hidden: 'Escondida pela agência',
   no_search_provider: 'A busca na web precisa de um provedor configurado pelo administrador',
 };
@@ -105,6 +123,8 @@ export interface AgencyToolItem {
   label: string;
   about: string;
   hidden: boolean;
+  /** On for an agent that does not say otherwise. */
+  globalOn: boolean;
   /** Why no agent can use it whatever the agency picks (installation settings), if so. */
   reason?: string;
   /** The panel says it in the reader's language (65-i18n-web criterion 10). */
@@ -119,6 +139,7 @@ export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem
   if (!a.isMaster) throw new InboxError(403, 'forbidden');
   const h = await readHidden(tx, a.agencyId);
   const settings = await readAiSettings(tx);
+  const on = globalTools(settings);
   return DEFAULT_TOOLS.map((id) => {
     const r = unavailableReason(id, settings);
     return {
@@ -126,6 +147,7 @@ export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem
       label: TOOLS[id].label,
       about: TOOLS[id].about,
       hidden: h.tool.has(id),
+      globalOn: on.has(id),
       ...(r ? { reason: UNAVAILABLE_TEXT[r], reasonCode: r } : {}),
     };
   });
@@ -137,6 +159,8 @@ export interface ToolItem {
   about: string;
   group: 'crm' | 'default';
   available: boolean;
+  /** The installation's default, which an agent follows until it says otherwise (AD-120). */
+  globalOn: boolean;
   reason?: string;
   reasonCode?: Unavailable;
   /** A default tool the agency hid (35-mcp-servers criterion 27). */
@@ -148,6 +172,7 @@ export interface ToolItem {
  * default tools the agency hid (35-mcp-servers criteria 25, 27).
  */
 export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new Set()): ToolItem[] {
+  const on = globalTools(s);
   return [...CRM_TOOLS, ...DEFAULT_TOOLS].map((id) => {
     const r = unavailableReason(id, s) ?? (hidden.has(id) ? 'hidden' : null);
     return {
@@ -156,13 +181,14 @@ export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new 
       about: TOOLS[id].about,
       group: TOOLS[id].group,
       available: r === null,
+      globalOn: on.has(id),
       ...(r ? { reason: UNAVAILABLE_TEXT[r], reasonCode: r } : {}),
       ...(hidden.has(id) ? { hidden: true } : {}),
     };
   });
 }
 
-/** The ticked tools offered in a turn (criteria 4, 7, 29), without those the agency hid. */
+/** Of the tools an agent has on, those a turn offers (criteria 4, 7), without those the agency hid. */
 export function offeredTools(
   ticked: readonly string[],
   s: AiSettingsRow,
@@ -190,6 +216,7 @@ export const agentCrmOf = (crm: Partial<AgentCrmIn> | null | undefined): AgentCr
 
 export interface AgentToolsInput {
   tools: string[];
+  toolsOff: string[];
   crm: AgentCrm;
   skillIds: string[];
 }
@@ -207,7 +234,9 @@ export async function checkAgentTools(
   companyId: string,
   input: AgentToolsInput,
 ): Promise<{ company: string[]; global: string[] }> {
-  if (input.tools.length > TOOL_IDS.length || !validTools(input.tools)) {
+  const said = [...input.tools, ...input.toolsOff];
+  // no repeats: a tool is forced on, or off, or follows the default
+  if (said.length > TOOL_IDS.length || !validTools(said)) {
     throw new InboxError(400, 'invalid_tools');
   }
   const fieldKeys = input.crm.fields;
@@ -395,9 +424,14 @@ export async function skillsByIds(
 export async function toolSetup(
   tx: Tx,
   companyId: string,
-  ticked: readonly string[],
+  choice: AgentToolChoice,
   ticks: LoadedSkill[],
-  options: { contactAutofillOff?: boolean; dealFields?: readonly string[] } = {},
+  options: {
+    contactAutofillOff?: boolean;
+    dealFields?: readonly string[];
+    /** A group turn never gets the CRM tools, whatever the default (25-group-bots criterion 26). */
+    noCrm?: boolean;
+  } = {},
 ) {
   const settings = await readAiSettings(tx);
   const [co] = await tx
@@ -410,7 +444,10 @@ export async function toolSetup(
     .where(eq(companies.id, companyId));
   const hidden = co ? await readHidden(tx, co.agencyId) : null;
   const autofill = (co?.aiAutofill ?? true) && !options.contactAutofillOff;
-  const offered: string[] = offeredTools(ticked, settings, hidden?.tool).filter(
+  const on = resolveTools(choice, globalTools(settings)).filter(
+    (t) => !options.noCrm || !isCrmTool(t),
+  );
+  const offered: string[] = offeredTools(on, settings, hidden?.tool).filter(
     (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
   );
   // 36-knowledge-base criterion 8: no document, no search tool in this turn
@@ -456,7 +493,6 @@ export type SearchConfig =
 
 /** The provider a search call may use, the key decrypted; null when none is usable. */
 export function searchConfigOf(s: AiSettingsRow, cipher: AuthCipher): SearchConfig | null {
-  if (s.disabledTools.includes('search_web')) return null;
   if (s.searchProvider === 'searxng' && s.searchUrl) {
     return { provider: 'searxng', url: s.searchUrl };
   }
@@ -476,6 +512,7 @@ export function searchConfigOf(s: AiSettingsRow, cipher: AuthCipher): SearchConf
 
 export interface AdminAiView {
   disabledTools: string[];
+  crmTools: string[];
   search: {
     provider: 'tavily' | 'searxng' | null;
     url: string | null;
@@ -489,6 +526,7 @@ export interface AdminAiView {
 export function adminAiView(s: AiSettingsRow): AdminAiView {
   return {
     disabledTools: s.disabledTools,
+    crmTools: s.crmTools,
     search: {
       provider: s.searchProvider,
       url: s.searchUrl,
@@ -501,6 +539,7 @@ export function adminAiView(s: AiSettingsRow): AdminAiView {
 
 export interface AiSettingsPatch {
   disabledTools?: string[];
+  crmTools?: string[];
   search?: {
     provider: 'none' | 'tavily' | 'searxng';
     url?: string;
@@ -534,6 +573,12 @@ export async function updateAiSettings(
     if (new Set(d).size !== d.length || d.some((t) => !isDefaultTool(t))) throw invalidSettings();
     set.disabledTools = DEFAULT_TOOLS.filter((t) => d.includes(t));
     changed.push('disabledTools');
+  }
+  if (patch.crmTools) {
+    const on = patch.crmTools;
+    if (new Set(on).size !== on.length || on.some((t) => !isCrmTool(t))) throw invalidSettings();
+    set.crmTools = CRM_TOOLS.filter((t) => on.includes(t));
+    changed.push('crmTools');
   }
   const sp = patch.search;
   if (sp) {
@@ -603,6 +648,7 @@ export async function updateAiSettings(
         changed,
         provider: ('searchProvider' in set ? set.searchProvider : row.searchProvider) ?? null,
         disabledTools: set.disabledTools ?? row.disabledTools,
+        crmTools: set.crmTools ?? row.crmTools,
       },
     });
   }

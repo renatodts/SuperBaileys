@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBudget, parseMaxTokens, parseTemperature } from '../lib/ai';
+import { forceTool, parseBudget, parseMaxTokens, parseTemperature, toolState } from '../lib/ai';
 import { pt } from './tr';
 
 // 13-ai-agents review fix: typed fields are never silently turned into another value.
@@ -25,5 +25,19 @@ describe('AI form fields (criteria 18, 33)', () => {
     expect(parseBudget(pt, '')).toBeUndefined();
     expect(parseBudget(pt, '-5')).toBeUndefined();
     expect(parseBudget(pt, '1,5')).toBeUndefined();
+  });
+});
+
+describe('a tool of the agent and the global default (96-global-tool-defaults criterion 7)', () => {
+  it('follows it, is forced with the same or another value, and goes back', () => {
+    const tool = { id: 'calculator', globalOn: true };
+    const none = { tools: [], toolsOff: [] };
+    expect(toolState(none, tool)).toEqual({ on: true, follows: true });
+    const on = forceTool(none, 'calculator', true);
+    expect(toolState(on, { ...tool, globalOn: false })).toEqual({ on: true, follows: false });
+    const off = forceTool(on, 'calculator', false);
+    expect(off).toEqual({ tools: [], toolsOff: ['calculator'] });
+    expect(toolState(off, tool)).toEqual({ on: false, follows: false });
+    expect(forceTool(off, 'calculator', null)).toEqual(none);
   });
 });

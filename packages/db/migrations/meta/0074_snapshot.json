@@ -1,5 +1,5 @@
 {
-  "id": "f86999a3-6323-4137-b31c-532e01c18454",
+  "id": "1325bf7f-38de-46c8-a3d1-addeaf73d190",
   "prevId": "94120f57-8ba1-45d9-a4ab-b555b1006ef1",
   "version": "7",
   "dialect": "postgresql",
@@ -677,6 +677,13 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "tools_off": {
+          "name": "tools_off",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
         "crm": {
           "name": "crm",
           "type": "jsonb",
@@ -1133,6 +1140,13 @@
         },
         "disabled_tools": {
           "name": "disabled_tools",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "crm_tools": {
+          "name": "crm_tools",
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,
@@ -5054,13 +5068,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'agencies'"
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'BRL'"
         },
         "updated_at": {
           "name": "updated_at",

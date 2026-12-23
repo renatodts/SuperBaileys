@@ -26,6 +26,7 @@ export interface AgentDraft {
   temperature: number | null;
   maxTokens: number;
   tools: string[];
+  toolsOff: string[];
   /** Deal data its deal tools may fill (87-bot-deal-fields). */
   dealFields: string[];
   skillIds: string[];

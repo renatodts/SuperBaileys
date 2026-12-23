@@ -56,7 +56,6 @@ export const toolAbout = (tr: Translate, t: { id: string; about: string }) =>
   byCode(tr, ABOUT, t.id, t.about);
 
 const REASON: Record<string, MessageKey> = {
-  disabled: 'server.disabled',
   hidden: 'server.hidden',
   no_search_provider: 'server.noSearchProvider',
   schema: 'server.mcpSchema',
