@@ -1,7 +1,7 @@
 'use client';
 
 import { SidePanel, Switch } from '@superbaileys/ui';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
   type Board,
@@ -40,6 +40,7 @@ export function SalesBoard({
   contactId,
   contactChip,
   made,
+  shown,
 }: {
   companyId: string;
   funnel: ReturnType<typeof useFunnelChoice>;
@@ -54,6 +55,8 @@ export function SalesBoard({
   contactChip: ReactNode;
   /** Grows with each deal made on this page. */
   made: number;
+  /** Told which pipeline is on screen. */
+  shown: RefObject<string | null>;
 }) {
   const tr = useT();
   const [funnels, setFunnels] = useState<FunnelCount[]>([]);
@@ -88,6 +91,7 @@ export function SalesBoard({
         return;
       }
       setBoard(next);
+      shown.current = next.pipeline.id;
       setFunnels(next.pipelines);
       setFailed(false);
     } catch (err) {
@@ -96,7 +100,7 @@ export function SalesBoard({
       if (err instanceof ApiError && err.code === 'pipeline_not_found') forget();
       else setFailed(true);
     }
-  }, [companyId, funnelId, forget, filterParams]);
+  }, [companyId, funnelId, forget, filterParams, shown]);
 
   // what runs later reads the funnel on screen by then, not the one it started with
   loadRef.current = load;

@@ -91,6 +91,13 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
     await fits(page);
     await page.screenshot({ path: test.info().outputPath('pipeline.png') });
+    // a stage typed and not added is not lost without a word
+    await dialog.getByLabel('Nova etapa').fill('Suporte');
+    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    const discard = page.getByRole('dialog', { name: 'Descartar' });
+    await discard.getByRole('button', { name: 'Continuar editando' }).click();
+    await expect(dialog.getByLabel('Nova etapa')).toHaveValue('Suporte');
+    await dialog.getByLabel('Nova etapa').fill('');
     await dialog.getByRole('button', { name: 'Tornar padrão' }).click();
     const ask = page.getByRole('dialog', { name: 'Tornar padrão' });
     await expect(ask.getByText('Os negócios ficam onde estão.')).toBeVisible();

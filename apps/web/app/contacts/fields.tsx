@@ -70,6 +70,8 @@ export function useFields(companyId: string, owner: FieldOwner) {
     }
   }, [companyId, path]);
   useEffect(() => {
+    // never the fields of the company before, also when this read fails
+    setFields(null);
     void load();
   }, [load]);
   useRealtime(

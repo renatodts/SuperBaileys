@@ -62,8 +62,10 @@ buttons, four of them settings touched once. When this ships, one list has every
    | `done`      | won, with no order and no sale in the store of now                                                      | sale closed                     |
    | `other`     | an order in a state this version does not know                                                          | the order's state               |
 
+   An order paid and then canceled whose link the store offers again is `link` or `waiting`, as on the page of the deal.
+
 4. Filters: a state, `none` (an order without contact, whatever its state), the person's own deals, a contact (of the deal or of its order), and a search by title,
-   contact, buyer, phone or order number. `counts` has the number of each under the other filters, with page 1 only.
+   contact, buyer, phone or order number. `sending` and `other` pass by themselves and have no filter on screen, only "All". `counts` has the number of each under the other filters, with page 1 only.
 5. `month`, with page 1 only: what came in this month in the company's time zone, as `team` and `site`. It counts what is paid now, also when it asks for
    attention: an order by the day it was paid (without one, the day it was made), its total minus a refund, done or waiting, never below 0; a sale the store says is
    ordered with no order here, and one that is `done`, by the day it closed and its value. `site` is an order that carries no sale of ours. It ignores the filters.
@@ -112,6 +114,10 @@ S1 (1-5), S2 (6-11), S3 (12-15), then docs and e2e.
 | Copy              | yes      | both catalogs; keys of what goes are removed                                                                        |
 | Contact data      | no       | reads only                                                                                                          |
 | Decisions         | yes      | AD-112: closed sales are one list with one state (replaces the filter of AD-090 (4)); settings of sales in Settings |
+
+**Side effects check:** every item as declared; no line that applies was left out.
+
+**Docs check:** AD-112 in STATE and decisions; user guide, store contract, web and db maps and the e2e list name the new places.
 
 ## Out of scope
 

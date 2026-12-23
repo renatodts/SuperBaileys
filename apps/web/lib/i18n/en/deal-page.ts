@@ -24,7 +24,7 @@ export const dealPage = {
   heldBy: '{name} is answering this conversation. Copy the link, or ask them to send it.',
   someone: 'Somebody else',
   openContact: 'Open the contact',
-  openStorePage: 'Open the store page',
+  openStorePage: 'Open the store settings',
   // products and amounts
   products: 'Products and amounts',
   editProducts: 'Change products and amounts',

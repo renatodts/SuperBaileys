@@ -221,10 +221,10 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     const bought = sale(site.number).filter({ hasText: `Marina ${project}` });
     await expect(bought).toContainText('Direto no site');
     await bought.getByRole('button').click();
-    await page
-      .locator('.side-panel')
-      .getByRole('link', { name: `Marina ${project}` })
-      .click();
+    // the contact opens in a tab of its own: the list stays as it was
+    const itsLink = page.locator('.side-panel').getByRole('link', { name: `Marina ${project}` });
+    await expect(itsLink).toHaveAttribute('target', '_blank');
+    await page.goto((await itsLink.getAttribute('href')) as string);
     await expect(page.getByRole('heading', { name: `Marina ${project}` })).toBeVisible();
     made = page.url().split('/').pop() ?? null;
     await expect(page.getByText('Veio da loja')).toBeVisible();
@@ -275,7 +275,8 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await page.getByRole('button', { name: /^Pagas · \d+$/ }).click();
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();
-    await mine.getByRole('button').click();
+    // the whole row opens it, not only its button
+    await mine.getByText(`Bruna Compra ${project}`).click();
     await expect(
       page.locator('.side-panel').getByRole('article', { name: `Pedido ${paid.number}` }),
     ).toBeVisible();

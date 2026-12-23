@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
 import type { DealStatus } from '../../lib/sales';
@@ -75,6 +75,8 @@ export function Sales({
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  /** The pipeline on the board, which is the company's default when nobody picked one. */
+  const shown = useRef<string | null>(null);
   /** Grows when a deal was made here, so the tab reads again and a filter of its own is off. */
   const [made, setMade] = useState(0);
 
@@ -109,7 +111,7 @@ export function Sales({
       show('closed');
     } else {
       setStatus('open');
-      if (pipelineId && pipelineId !== funnel.id) openFunnel(pipelineId);
+      if (pipelineId && pipelineId !== (shown.current ?? funnel.id)) openFunnel(pipelineId);
       show('open');
     }
     setMade((n) => n + 1);
@@ -150,6 +152,7 @@ export function Sales({
                 value={companyId}
                 onChange={(e) => {
                   funnel.unlink();
+                  shown.current = null;
                   // the contact of the link is not of the other company
                   clearContact();
                   setCompanyId(e.target.value);
@@ -189,6 +192,7 @@ export function Sales({
             {...shared}
             funnel={funnel}
             onFunnel={openFunnel}
+            shown={shown}
             status={status}
             onStatus={setStatus}
             onMine={setMine}
