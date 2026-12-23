@@ -144,15 +144,19 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                | Who sees it                   |
-| ---------------- | -------------------------------------------- | ----------------------------- |
-| My profile       | name, language, signature, password          | everybody, also by their name |
-| People           | the team and the invitations                 | masters and company admins    |
-| Service          | queues, quick replies and privacy            | masters and company admins    |
-| Sales            | pipelines, deal fields and the online store  | masters and company admins    |
-| Brand and domain | the look of the panel and its own address    | masters and company admins    |
-| Agency           | companies, masters and the audit log         | masters; the super-admin too  |
-| Platform         | accounts, AI and the audit log of everything | the super-admin               |
+| Category         | What is in it                                                    | Who sees it                   |
+| ---------------- | ---------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, signature, password                              | everybody, also by their name |
+| People           | the team and the invitations                                     | masters and company admins    |
+| Service          | queues, quick replies and privacy                                | masters and company admins    |
+| Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
+| Brand and domain | the look of the panel and its own address                        | masters and company admins    |
+| Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
+| Platform         | accounts, AI, the audit log of everything and the operation mode | the super-admin               |
+
+The super-admin says in **Platform → Operation mode** if the installation is for one person, a business or agencies.
+A business has **Companies** in place of Agency, and an individual has **Company**, with no pickers of companies or
+agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Agencies.
 
 People, Service, Sales, and Brand and domain show one company at a time, picked at the top. In People a
 master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in

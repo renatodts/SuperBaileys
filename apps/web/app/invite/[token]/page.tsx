@@ -5,6 +5,7 @@ import { accountErrorText, type InviteRole, inviteGone, roleLabels } from '../..
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
 import { clearSessions } from '../../../lib/builder';
 import { ApiError, api } from '../../../lib/client';
+import { type Mode, severalAgencies } from '../../../lib/mode';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
 import { ErrorLine, Hint, useRunner } from '../../ui';
@@ -14,6 +15,7 @@ interface InvitationView {
   brand?: Brand;
   agencyName: string;
   companyName: string | null;
+  mode?: Mode;
   role: InviteRole;
   email: string;
   accountExists: boolean;
@@ -85,7 +87,12 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
 
   const brand = brandOrDefault(view.brand);
   const style = brandVars(brand);
-  const where = view.companyName ? `${view.companyName} (${view.agencyName})` : view.agencyName;
+  const several = severalAgencies(view);
+  const where = !view.companyName
+    ? view.agencyName
+    : several
+      ? `${view.companyName} (${view.agencyName})`
+      : view.companyName;
   const header = (
     <>
       <BrandMark brand={brand} size="login" />
@@ -94,7 +101,10 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
         {rich(
           tr,
           'auth.roleRolelabel',
-          { rolelabel: roleLabels(tr)[view.role] },
+          {
+            rolelabel:
+              view.role === 'master' && !several ? tr('team.master') : roleLabels(tr)[view.role],
+          },
           { b: (c) => <strong>{c}</strong> },
         )}
         <br />

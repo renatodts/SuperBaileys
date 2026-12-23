@@ -19,6 +19,7 @@ import {
   getConversation,
   getLocalePreference,
   getMarkReadPreference,
+  getMode,
   getNumber,
   getReceivingPreference,
   getSignaturePreference,
@@ -35,6 +36,7 @@ import {
   listConversations,
   listMessages,
   listNumbers,
+  type Mode,
   markRead,
   numbersHistory,
   PANEL_LOCALES,
@@ -216,6 +218,7 @@ function meOf(
     receiving: boolean;
     locale: PanelLocale | null;
   },
+  mode: Mode,
   defaults: readonly string[] = [],
 ) {
   return {
@@ -228,6 +231,8 @@ function meOf(
     isSuperAdmin: auth.session.isSuperAdmin,
     canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
     preferences: prefs,
+    // 91-operation-mode: what the panel shows, never what a person may do
+    mode,
   };
 }
 
@@ -246,6 +251,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         receiving: await getReceivingPreference(db, auth.session.user.id),
         locale: await getLocalePreference(db, auth.session.user.id),
       },
+      await getMode(db),
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
     );
 

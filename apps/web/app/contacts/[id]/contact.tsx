@@ -4,6 +4,7 @@ import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
+import { severalCompanies } from '../../../lib/mode';
 import { storeName } from '../../../lib/orders';
 import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, AiOffSwitch, BotSwitch } from '../../bots/switch';
@@ -89,6 +90,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
           <ContactBody
             contact={contact}
             userId={me.user.id}
+            namesCompany={severalCompanies(me)}
             onChange={setContact}
             reload={() => void load()}
             version={version}
@@ -102,12 +104,14 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
 function ContactBody({
   contact,
   userId,
+  namesCompany,
   onChange,
   reload,
   version,
 }: {
   contact: ContactDetail;
   userId: string;
+  namesCompany: boolean;
   onChange: (c: ContactDetail) => void;
   reload: () => void;
   version: number;
@@ -116,7 +120,7 @@ function ContactBody({
   const orders = useOrders({ contactId: contact.id });
   return (
     <>
-      <NameHeader contact={contact} onChange={onChange} />
+      <NameHeader contact={contact} namesCompany={namesCompany} onChange={onChange} />
       <div className="contact-grid">
         <FieldsEditor
           id={contact.id}
@@ -215,9 +219,11 @@ function DeleteContact({ contact }: { contact: ContactDetail }) {
 
 function NameHeader({
   contact,
+  namesCompany,
   onChange,
 }: {
   contact: ContactDetail;
+  namesCompany: boolean;
   onChange: (c: ContactDetail) => void;
 }) {
   const tr = useT();
@@ -292,7 +298,7 @@ function NameHeader({
           <PhoneLine contact={contact} onChange={onChange} />
         </div>
         <p className="muted">
-          {contact.company.name} ·{' '}
+          {namesCompany && `${contact.company.name} · `}
           {contact.onWhatsApp ? tr('contacts.onWhatsapp') : tr('contacts.hasntTalkedOnWhatsappYet')}
         </p>
         {contact.source === 'store' && (

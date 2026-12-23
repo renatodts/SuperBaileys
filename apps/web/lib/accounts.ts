@@ -3,6 +3,7 @@
 import { dateText, dateTimeText, dayMonthText, numberText, timeText } from './dates';
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
+import { MODES, modeText } from './mode';
 import { erasedSentence, privacySentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
@@ -137,6 +138,13 @@ export function accountErrorText(
   switch (code) {
     case 'limit_reached':
       return limitText(tr, body.limit as LimitKind, Number(body.max));
+    // 91-operation-mode criteria 4 to 6
+    case 'mode_too_small':
+      return tr('mode.tooSmall');
+    case 'mode_single_agency':
+      return tr('mode.singleAgency');
+    case 'mode_single_company':
+      return tr('mode.singleCompany');
     case 'slug_taken':
       return tr('accounts.thisIdentifierIsAlreadyInUse');
     case 'already_member':
@@ -215,6 +223,10 @@ export interface AuditItem {
   detail: Record<string, unknown>;
 }
 
+const modeWord = (tr: Translate, m: unknown) => {
+  const known = MODES.find((x) => x === m);
+  return known ? modeText(tr, known).name : String(m ?? '');
+};
 const roleWord = (tr: Translate, r: unknown) => roleLabels(tr)[r as InviteRole] ?? String(r ?? '');
 
 const credentialParts = (tr: Translate): Record<string, string> => ({
@@ -254,6 +266,12 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
   switch (item.action) {
     case 'setup.completed':
       return tr('accounts.whoCompletedTheFirstInstallation', { who });
+    case 'instance.mode_changed':
+      return tr('mode.whoChangedTheMode', {
+        who,
+        from: modeWord(tr, d.from),
+        to: modeWord(tr, d.to),
+      });
     case 'agency.created':
       return tr('accounts.whoCreatedTheAgencyName', { who, name: s('name') });
     case 'agency.updated':

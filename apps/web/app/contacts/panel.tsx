@@ -18,8 +18,10 @@ export function ContactTab({
   contactId,
   conversationId,
   conversationBot,
+  namesCompany,
 }: {
   contactId: string;
+  namesCompany: boolean;
   conversationId?: string;
   /** The bot options of the chat's conversation (12-bot-resolve S2). */
   conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
@@ -70,7 +72,7 @@ export function ContactTab({
           <div className="panel-who">
             <strong>{contactName(tr, contact.name)}</strong>
             <span className="muted">{phoneLabel(tr, contact.phone)}</span>
-            <span className="muted">{contact.company.name}</span>
+            {namesCompany && <span className="muted">{contact.company.name}</span>}
           </div>
           <BotSwitch
             contactId={contact.id}

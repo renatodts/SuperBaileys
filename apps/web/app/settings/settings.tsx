@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/client';
+import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
 import {
   AGENCY_DETAILS,
@@ -22,10 +23,13 @@ import { AgencyDetails } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
+import { CompanyDetails } from './company-details';
 import { DealFields } from './deal-fields';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
-import { type Company, InCompany, SettingsContext, type SettingsView } from './parts';
+import { OperationMode } from './mode';
+import { useOwnPanel } from './own-panel';
+import { type Company, InCompany, SettingsContext, type SettingsView, useSettings } from './parts';
 import { Invitations, Masters, Team } from './people';
 import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
@@ -55,7 +59,12 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
   agency: {
-    [AGENCY_DETAILS]: () => <AgencyDetails />,
+    [AGENCY_DETAILS]: () => (
+      <>
+        <CompanyDetails />
+        <SuperAdminDetails />
+      </>
+    ),
     companies: () => <Companies />,
     masters: () => <Masters />,
     audit: () => <AuditList path="/account/audit" showAgency={false} />,
@@ -63,9 +72,21 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   platform: {
     accounts: () => <Accounts />,
     ai: () => <PlatformAi />,
-    audit: () => <AuditList path="/admin/audit" showAgency />,
+    audit: () => <PlatformAudit />,
+    mode: () => <OperationMode />,
   },
 };
+
+function PlatformAudit() {
+  const { me } = useSettings();
+  return <AuditList path="/admin/audit" showAgency={severalAgencies(me)} />;
+}
+
+/** A master alone has only the company's name there. */
+function SuperAdminDetails() {
+  const { me } = useSettings();
+  return me.isSuperAdmin ? <AgencyDetails /> : null;
+}
 
 const Options = ({ of }: { of: readonly { id: string; name: string }[] }) =>
   of.map((o) => (
@@ -133,7 +154,9 @@ export function Settings({
   }, [reads, me.isMaster]);
 
   const managed = managedCompanies(me);
-  const special = section?.company === 'all' || section?.company === 'agency';
+  // 91-operation-mode criterion 10: with one company only, no picker
+  const one = !severalCompanies(me) && managed.length === 1 ? (managed[0]?.id ?? null) : null;
+  const special = section?.company === 'agency' || (section?.company === 'all' && !one);
   const extra =
     special && me.isMaster
       ? {
@@ -141,13 +164,18 @@ export function Settings({
           name:
             section?.company === 'all'
               ? tr('settings.allCompanies')
-              : (me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? tr('common.agency')),
+              : severalAgencies(me)
+                ? (me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? tr('common.agency'))
+                : tr('mode.default'),
         }
       : null;
   const [chosen, setChosen] = useCompanyChoice(me.user.id, managed, wanted);
   const [onExtra, setOnExtra] = useState(wanted === extra?.id);
+  // criterion 11: the installation's one brand, unless the company already has its own
+  const lone = section?.company === 'agency' && me.isMaster ? one : null;
+  const own = useOwnPanel(lone);
   // with no active company only the extra option is left
-  const isExtra = !!extra && (onExtra || managed.length === 0);
+  const isExtra = !!extra && (onExtra || managed.length === 0 || (!!lone && !own));
   const place = !section?.company ? '' : isExtra ? extra.id : chosen;
   const showsExtra =
     !!extra &&
@@ -160,7 +188,8 @@ export function Settings({
       : [];
   const switching = useRunner();
   const [leaving, setLeaving] = useState(false);
-  const options = [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
+  const options =
+    lone && !own ? [] : [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
 
   async function choose(id: string) {
     if (otherAgencies.some((a) => a.id === id)) {
@@ -174,7 +203,8 @@ export function Settings({
   }
 
   /** The address follows what is open, so a reload or a shared link opens the same place. */
-  const settled = !section?.company || place !== '';
+  const asking = !!lone && own === null;
+  const settled = !section?.company || (place !== '' && !asking);
   useEffect(() => {
     if (!settled) return;
     const q = new URLSearchParams({
@@ -221,7 +251,7 @@ export function Settings({
 
   if (!section) return null;
   // until the page is in the browser no company is known, and nothing is asked for the wrong one
-  const ready = !section.company || place !== '' || managed.length === 0;
+  const ready = !asking && (!section.company || place !== '' || managed.length === 0);
   const alone = sections.length === 1;
   return (
     <SettingsContext.Provider value={view}>
@@ -236,13 +266,17 @@ export function Settings({
               {section.company && options.length > 1 && (
                 <label>
                   {/* a company and its agency may have the same name */}
-                  {place === 'agency' ? tr('common.agency') : tr('common.company')}
+                  {place === 'agency' && severalAgencies(me)
+                    ? tr('common.agency')
+                    : tr('common.company')}
                   <select
                     value={place}
                     disabled={leaving}
                     onChange={(e) => void choose(e.target.value)}
                   >
-                    {section.company === 'agency' && options.length > managed.length ? (
+                    {section.company === 'agency' &&
+                    severalAgencies(me) &&
+                    options.length > managed.length ? (
                       <>
                         {managed.length > 0 && (
                           <optgroup label={tr('settings.companies')}>
@@ -259,6 +293,7 @@ export function Settings({
                   </select>
                 </label>
               )}
+              {/* in a smaller mode, only while none is active: any of them can be unblocked */}
               {agencies.list && agencies.list.length > 1 && (
                 <label>
                   {tr('common.agency')}
@@ -290,6 +325,7 @@ export function Settings({
               />
             )}
             {/* another company or tab starts clean: no open panel, no late answer */}
+            {asking && <p className="muted">{tr('common.loading')}</p>}
             {ready && (
               <div className="settings-tab" key={`${tab} ${place}`}>
                 {TABS[section.id][tab]?.()}
