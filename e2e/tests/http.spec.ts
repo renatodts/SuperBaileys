@@ -210,7 +210,7 @@ test('a webhook of a flow, from its form to a call from another system', async (
   await noSideScroll(page);
 
   // a new address stops the old one (criterion 22)
-  await hooks.getByRole('button', { name: 'Gerar novo endereço' }).click();
+  await moreOption(hooks, 'Gerar novo endereço');
   const ask = page.getByRole('dialog', { name: 'Gerar novo endereço' });
   await ask.getByRole('button', { name: 'Gerar novo endereço' }).click();
   await expect(once).toBeVisible();
