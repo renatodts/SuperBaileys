@@ -31,7 +31,7 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
       { id: 'inbox', href: '/', label: tr('common.conversations'), icon: 'chat' },
       { id: 'contacts', href: '/contacts', label: tr('shell.contacts'), icon: 'contacts' },
       { id: 'sales', href: '/sales', label: tr('shell.sales'), icon: 'sales' },
-      { id: 'numbers', href: '/numbers', label: tr('common.numbers'), icon: 'phone' },
+      { id: 'numbers', href: '/numbers', label: tr('numbers.devices'), icon: 'phone' },
     );
   }
   if (me.canManageTeam && work)

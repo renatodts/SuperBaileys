@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, phoneLabel } from '../../../lib/crm';
 import { useT } from '../../i18n';
+import { Tip } from '../../keys';
 import { ErrorLine } from '../../ui';
+import { Icon } from '../../visual';
 import { MergeDialog } from '../merge';
 import { errorOf } from '../tags';
 
@@ -55,9 +57,22 @@ export function PhoneLine({
     return (
       <>
         {phoneLabel(tr, contact.phone)}{' '}
-        <button type="button" className="link" onClick={() => open(true)}>
-          {contact.phone ? tr('contacts.editPhone') : tr('contacts.addPhone')}
-        </button>
+        {contact.phone ? (
+          <Tip label={tr('contacts.editPhone')}>
+            <button
+              type="button"
+              className="edit-mark"
+              aria-label={tr('contacts.editPhone')}
+              onClick={() => open(true)}
+            >
+              <Icon name="edit" size={16} />
+            </button>
+          </Tip>
+        ) : (
+          <button type="button" onClick={() => open(true)}>
+            {tr('contacts.addPhone')}
+          </button>
+        )}
       </>
     );
   }

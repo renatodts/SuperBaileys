@@ -137,7 +137,7 @@ export function StepFields({
         {isStart ? (
           <span className="badge">{tr('flow.start2')}</span>
         ) : (
-          <button type="button" className="link" onClick={onStart}>
+          <button type="button" onClick={onStart}>
             {tr('flow.startHere')}
           </button>
         )}

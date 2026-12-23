@@ -102,7 +102,7 @@ export function PlatformAi() {
       <div className="admin-ai">
         <button
           type="button"
-          className="quiet settings-back"
+          className="settings-back"
           ref={back}
           aria-label={tr('settings.backToAi')}
           onClick={() => {

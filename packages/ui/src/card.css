@@ -16,6 +16,14 @@
   justify-content: space-between;
   gap: 8px 14px;
 }
+.ui-card-head:not(:has(.ui-card-desc)) {
+  align-items: center;
+}
+/* a long description never pushes the actions under it while the title still has room */
+.ui-card-head > :first-child {
+  flex: 1 1 130px;
+  min-width: 0;
+}
 .ui-card-head h2 {
   margin: 0;
   font-size: 17px;
@@ -28,6 +36,7 @@
 .ui-card-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .ui-card-section {
@@ -43,5 +52,18 @@
 @media (max-width: 820px) {
   .ui-card {
     padding: 14px;
+  }
+  /* the description takes the whole width, under the title and its actions */
+  .ui-card-head > div:first-child:has(.ui-card-desc) {
+    display: contents;
+  }
+  .ui-card-head:has(.ui-card-desc) h2 {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .ui-card-head .ui-card-desc {
+    order: 1;
+    flex: 1 1 100%;
+    margin: 0;
   }
 }

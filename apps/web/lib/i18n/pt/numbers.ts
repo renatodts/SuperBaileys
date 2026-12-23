@@ -41,7 +41,7 @@ export const numbers: Record<keyof typeof en, string> = {
   fInactive: '{f} (inativo)',
   queuedConversationInTheSyncQueue:
     '{queued} {queued, plural, one {conversa} other {conversas}} na fila de sincronização.',
-  whatsappNumbers: 'Números do WhatsApp',
+  devices: 'Dispositivos',
   couldntLoadTheNumbers: 'Não foi possível carregar os números do WhatsApp.',
   connectAgain: 'Conectar de novo',
   connectTheFirst: 'Conecte um número do WhatsApp para começar a receber conversas.',
@@ -59,11 +59,13 @@ export const numbers: Record<keyof typeof en, string> = {
   createABot: 'Criar um bot',
   turnOffTheGreetingAndAway:
     'Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para o bot não ser interrompido.',
+  unofficialConnection:
+    'Esta conexão não é oficial: o WhatsApp pode restringir ou banir o número. Use um que você possa perder.',
   whatsappLinkedDevicesLinkADevice: 'WhatsApp → Aparelhos conectados → Conectar um aparelho.',
   statusNumberstatus: 'Status: {numberStatus}…',
   syncRecentHistoryNumber: 'Sincronizar histórico recente: {number}',
   fetchesOlderMessagesOfRecentConversations:
-    'Busca mensagens mais antigas das conversas recentes. Para o número não parecer automação, o WhatsApp é consultado aos poucos, uma conversa por vez.',
+    'Busca mensagens mais antigas das conversas recentes, uma conversa por vez. Pode levar algum tempo.',
   period: 'Período',
   last7Days: 'Últimos 7 dias',
   last30Days: 'Últimos 30 dias',
