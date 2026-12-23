@@ -85,19 +85,19 @@ the AI agent's own test page, scrolling of the chats (another thread), the answe
 ## Slices
 
 1. Engine recorder and secrets, with tests (4, 5, 8, 9). 2. api and db answers (4, 6, 8). 3. Web: lib, tabs, Trace,
-boxes (1 to 7, 10). 4. Docs, e2e path extended, visual review.
+   boxes (1 to 7, 10). 4. Docs, e2e path extended, visual review.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                    |
-| ----------------- | -------- | ------------------------------------------------------------------------ |
-| Access            | yes      | same routes and checks; the trace holds only what this admin can read (9) |
-| Screen or control | yes      | tabs, boxes, trace (1 to 7, 10), visual review                           |
-| Copy              | yes      | keys in both catalogs; reasons travel as codes                           |
-| Logs              | yes      | nothing logged (9)                                                       |
-| Contact data      | no       | "Test" has no contact and stores nothing                                 |
+| Item              | Applies? | Where                                                                         |
+| ----------------- | -------- | ----------------------------------------------------------------------------- |
+| Access            | yes      | same routes and checks; the trace holds only what this admin can read (9)     |
+| Screen or control | yes      | tabs, boxes, trace (1 to 7, 10), visual review                                |
+| Copy              | yes      | keys in both catalogs; reasons travel as codes                                |
+| Logs              | yes      | nothing logged (9)                                                            |
+| Contact data      | no       | "Test" has no contact and stores nothing                                      |
 | Docs              | yes      | user guide, bot-engine and web AGENTS.md, changelog if it has an open section |
-| Decisions         | yes      | one AD: reasons are recorded by the engine, only in "Test"               |
+| Decisions         | yes      | one AD: reasons are recorded by the engine, only in "Test"                    |
 
 **Side effects check:** access (the name of a bridged flow is read only after its workspace is checked), screen, copy (both catalogs), logs (none new), docs, decisions (AD-135) - no gap left
 **Docs check:** user-guide.md, bot-engine and web AGENTS.md, STATE.md and decisions.md (AD-135) changed; architecture.md, ui-guidelines.md and db and api AGENTS.md re-read, still true
