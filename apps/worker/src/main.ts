@@ -8,6 +8,7 @@ import {
 import {
   assertRestrictedRole,
   createDb,
+  createPersonKeys,
   createSecretCipher,
   HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
@@ -25,6 +26,7 @@ import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { createPhotoReader } from './images.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
+import { startPrivacyWorker } from './privacy.js';
 import { startStoreCheckWorker } from './store-check.js';
 import { startStoreSendWorker } from './store-send.js';
 import { startSystemWorker } from './system.js';
@@ -56,7 +58,11 @@ runMain(logger, async () => {
   worker.on('completed', (job) => logger.info({ jobId: job.id, name: job.name }, 'job done'));
   worker.on('failed', (job, err) => logger.warn({ jobId: job?.id, err }, 'job failed'));
   // WhatsApp events: log ids and types only, never message content (criterion 8).
-  const waWorkers = startWaWorkers(redis, db.db, { mediaMaxMb: config.WA_MEDIA_MAX_MB });
+  const personKeys = createPersonKeys(config.APP_SECRET);
+  const waWorkers = startWaWorkers(redis, db.db, {
+    mediaMaxMb: config.WA_MEDIA_MAX_MB,
+    personKeys,
+  });
   for (const w of waWorkers) {
     w.on('failed', (job, err) => logger.warn({ queue: w.name, jobId: job?.id, err }, 'job failed'));
     w.on('completed', (job) => {
@@ -84,7 +90,7 @@ runMain(logger, async () => {
 
   // Files of the messages: photos for the AI (76-ai-vision) and audios to transcribe (27).
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
-  const store: MediaStore =
+  const stored =
     S3_ENDPOINT && S3_BUCKET && S3_ACCESS_KEY && S3_SECRET_KEY
       ? s3MediaStore(
           createS3({
@@ -95,8 +101,13 @@ runMain(logger, async () => {
           }),
           S3_BUCKET,
         )
-      : { put: async () => undefined, get: async () => null, delete: async () => undefined };
-  if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
+      : null;
+  const store: MediaStore = stored ?? {
+    put: async () => undefined,
+    get: async () => null,
+    delete: async () => undefined,
+  };
+  if (!stored) {
     logger.warn(
       'S3 is not configured: transcriptions fail as media_not_stored, the AI sees no photo',
     );
@@ -213,6 +224,7 @@ runMain(logger, async () => {
   // The daily check of the stores' orders (73-store-check): store ids, codes and counts only.
   const checkWorker = await startStoreCheckWorker(db.db, {
     redis,
+    personKeys,
     realtime: redisRealtime(redis),
     cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
     store: { mode: config.STORE_MODE, simHosts: parseSimHosts(config.STORE_SIM_HOSTS) },
@@ -230,6 +242,28 @@ runMain(logger, async () => {
     if (r.ended || r.failed || r.corrected) {
       logger.info({ queue: checkWorker.name, ...r }, 'processed');
     }
+  });
+
+  // Files of who was erased (88-privacy): counts and company ids only. Without storage they wait.
+  const privacyWorker = stored
+    ? await startPrivacyWorker(db.db, {
+        redis,
+        store: stored,
+        onError: (companyId, err) =>
+          logger.warn(
+            { companyId, err: err instanceof Error ? err.name : 'unknown', code: errorCode(err) },
+            'deleting files failed',
+          ),
+      })
+    : null;
+  privacyWorker?.on('failed', (job, err) =>
+    logger.warn(
+      { queue: privacyWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  privacyWorker?.on('completed', (_job, r) => {
+    if (r.deleted || r.failed) logger.info({ queue: privacyWorker.name, ...r }, 'processed');
   });
 
   // Tags that look alike (64-tag-suggestions): counts and company ids only.
@@ -296,6 +330,7 @@ runMain(logger, async () => {
         hooksWorker,
         distributeWorker,
         similarWorker,
+        ...(privacyWorker ? [privacyWorker] : []),
         storeWorker,
         checkWorker,
         transcribeWorker,

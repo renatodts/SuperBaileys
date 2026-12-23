@@ -1,0 +1,198 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  createDb,
+  createPersonKeys,
+  type DbHandle,
+  hashPassword,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { PRIVACY_QUEUE, REALTIME_CHANNEL, WA_QUEUES, waSendQueueName } from '@superbaileys/shared';
+import { Queue } from 'bullmq';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+
+// 88-privacy S1 through the api: who may erase, what the request must say, and what leaves Redis.
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const run = randomBytes(3).toString('hex');
+const prefix = `test-${run}`;
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+const id = { agency: '', x: '', number: '', contact: '', conversation: '' };
+const events: { kind: string; contactId?: string; conversationId?: string }[] = [];
+const PHONE = '5548999990000';
+const waiting = randomUUID();
+const SEEN = { name: 'Zé', phone: PHONE };
+
+const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
+
+async function withQueue<T>(name: string, use: (q: Queue) => Promise<T>): Promise<T> {
+  const queue = new Queue(name, { connection: redis, prefix });
+  try {
+    return await use(queue);
+  } finally {
+    await queue.close();
+  }
+}
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 4 });
+  const passwordHash = await hashPassword('correct horse battery');
+  await system(async (tx) => {
+    const [a] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'A', slug: `a-${run}` })
+      .returning();
+    if (!a) throw new Error('seed');
+    const [x, y] = await tx
+      .insert(schema.companies)
+      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .returning();
+    if (!x || !y) throw new Error('seed');
+    const people = await tx
+      .insert(schema.users)
+      .values(
+        ['ana', 'bruno', 'carla'].map((n) => ({
+          name: n,
+          email: `${n}-${run}@x.com`,
+          passwordHash,
+        })),
+      )
+      .returning();
+    const [ana, bruno, carla] = people.map((p) => p.id) as [string, string, string];
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: ana, role: 'agent' },
+      { agencyId: a.id, companyId: x.id, userId: bruno, role: 'admin' },
+      { agencyId: a.id, companyId: y.id, userId: carla, role: 'admin' },
+    ]);
+    const of = { agencyId: a.id, companyId: x.id };
+    const [n] = await tx
+      .insert(schema.waNumbers)
+      .values({ ...of, label: 'N', desiredState: 'running', status: 'connected' })
+      .returning();
+    const [c] = await tx
+      .insert(schema.contacts)
+      .values({ ...of, name: SEEN.name, phone: PHONE, jid: `${PHONE}@s.whatsapp.net` })
+      .returning();
+    Object.assign(id, { agency: a.id, x: x.id, number: n?.id, contact: c?.id });
+    const [v] = await tx
+      .insert(schema.conversations)
+      .values({ ...of, waNumberId: id.number, contactId: id.contact })
+      .returning();
+    id.conversation = v?.id as string;
+    await tx.insert(schema.messages).values({
+      ...of,
+      conversationId: id.conversation,
+      waNumberId: id.number,
+      direction: 'out',
+      authorType: 'user',
+      kind: 'text',
+      text: 'waiting to leave',
+      status: 'pending',
+      clientMessageId: waiting,
+      waTimestamp: new Date(),
+    });
+  });
+  await withQueue(waSendQueueName(id.number), async (q) => {
+    await q.add('send', { text: 'waiting to leave' }, { jobId: waiting });
+    await q.add('send', { text: 'to another person' }, { jobId: 'c2' });
+  });
+  await withQueue(WA_QUEUES.sendExpiry, (q) =>
+    q.add('expire', {}, { jobId: `exp-${waiting}`, delay: 60_000 }),
+  );
+  await listener.subscribe(REALTIME_CHANNEL);
+  listener.on('message', (_ch, raw) => events.push(JSON.parse(raw)));
+  app = buildApp({
+    checks: {},
+    inbox: {
+      db: appDb.db,
+      redis,
+      queuePrefix: prefix,
+      personKeys: createPersonKeys('x'.repeat(40)),
+    },
+  });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  for (const name of [waSendQueueName(id.number), WA_QUEUES.sendExpiry, PRIVACY_QUEUE]) {
+    await withQueue(name, (q) => q.obliterate({ force: true }));
+  }
+  listener.disconnect();
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+async function call(who: string, method: 'GET' | 'POST', url: string, payload?: object) {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { 'x-sb-csrf': '1', 'x-forwarded-for': `10.8.0.${who.length}` },
+    payload: { email: `${who}-${run}@x.com`, password: 'correct horse battery' },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  return app.inject({
+    method,
+    url,
+    headers: { cookie, 'x-sb-csrf': '1' },
+    ...(payload ? { payload } : {}),
+  });
+}
+
+describe('erasing a person', () => {
+  const url = () => `/contacts/${id.contact}/erasure`;
+
+  it('is for who manages the company', async () => {
+    for (const method of ['GET', 'POST'] as const) {
+      const body = method === 'POST' ? SEEN : undefined;
+      expect((await call('ana', method, url(), body)).statusCode).toBe(403);
+      expect((await call('carla', method, url(), body)).statusCode).toBe(404);
+    }
+  });
+
+  it('asks for who the dialog named, and refuses when they changed', async () => {
+    expect((await call('bruno', 'POST', url(), {})).statusCode).toBe(400);
+    expect((await call('bruno', 'POST', url(), { ...SEEN, force: true })).statusCode).toBe(400);
+    const other = await call('bruno', 'POST', url(), { ...SEEN, name: 'Zeca' });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error).toBe('contact_changed');
+  });
+
+  it('counts first, then erases, and the message waiting never leaves', async () => {
+    const preview = await call('bruno', 'GET', url());
+    expect(preview.json()).toMatchObject({ ...SEEN, counts: { conversations: 1, messages: 1 } });
+    events.length = 0;
+    const done = await call('bruno', 'POST', url(), SEEN);
+    expect(done.statusCode).toBe(200);
+    expect(done.json().counts).toMatchObject({ conversations: 1, messages: 1 });
+    expect(done.body).not.toContain(PHONE);
+
+    await withQueue(waSendQueueName(id.number), async (q) => {
+      expect(await q.getJob(waiting)).toBeUndefined();
+      expect(await q.getJob('c2')).toBeDefined();
+    });
+    await withQueue(WA_QUEUES.sendExpiry, async (q) =>
+      expect(await q.getJob(`exp-${waiting}`)).toBeUndefined(),
+    );
+    // the files go now, not at the next minute
+    await withQueue(PRIVACY_QUEUE, async (q) => expect(await q.count()).toBe(1));
+    await expect.poll(() => events.map((e) => e.kind).sort()).toEqual(['contact', 'conversation']);
+    expect(await system((tx) => tx.$count(schema.messages))).toBe(0);
+    expect((await call('bruno', 'GET', url())).statusCode).toBe(404);
+    expect((await call('bruno', 'POST', url(), SEEN)).statusCode).toBe(404);
+  });
+});

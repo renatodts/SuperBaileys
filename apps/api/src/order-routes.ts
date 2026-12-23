@@ -7,6 +7,7 @@ import {
   noteStoreRefusal,
   noteStranger,
   type OrderChanged,
+  type PersonKeys,
   receiveOrder,
   storeForCall,
   storeToReceive,
@@ -74,6 +75,8 @@ export function registerOrderRoutes(
     log: Pick<FastifyBaseLogger, 'warn'>;
     /** Tests only: how long an answer waits for WhatsApp. */
     answerByMs?: number | undefined;
+    /** Knows who was erased (88-privacy, AD-108). */
+    personKeys?: PersonKeys | undefined;
   },
 ): void {
   const { authed, scoped, idParam } = c;
@@ -311,7 +314,7 @@ export function registerOrderRoutes(
         }
         let ch: OrderChanged | null;
         try {
-          ch = await inTenant((tx) => receiveOrder(tx, store, order));
+          ch = await inTenant((tx) => receiveOrder(tx, store, order, { personKeys: c.personKeys }));
         } catch (err) {
           if (err instanceof InboxError) {
             return refuse({ status: err.status, code: err.code, note: false, ...which });

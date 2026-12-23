@@ -39,6 +39,7 @@ import {
   numbersHistory,
   PANEL_LOCALES,
   type PanelLocale,
+  type PersonKeys,
   pickHistoryConversations,
   postMessage,
   releaseConversation,
@@ -105,6 +106,7 @@ import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
+import { registerPrivacyRoutes } from './privacy-routes.js';
 import { registerQueueRoutes } from './queue-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
@@ -142,6 +144,8 @@ export interface InboxDeps {
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
   domains?: { targetHost: string; net?: DomainNet };
+  /** Knows who was erased, and marks who is (88-privacy); absent in tests that do not need it. */
+  personKeys?: PersonKeys;
   /** Online stores (69-store-products): HKDF info `stores/v1`, `STORE_MODE`, `STORE_SIM_HOSTS`. */
   store?: {
     cipher: AuthCipher;
@@ -948,6 +952,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     removePhoto: photos ? (key: string) => photos.delete(key).catch(() => undefined) : undefined,
   };
   registerCrmRoutes(app, crm);
+  if (deps.personKeys) {
+    registerPrivacyRoutes(app, {
+      ...crm,
+      redis,
+      queuePrefix: deps.queuePrefix,
+      personKeys: deps.personKeys,
+      log: app.log,
+    });
+  }
   registerContactToolsRoutes(app, {
     ...crm,
     redis,
@@ -1005,6 +1018,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       log: app.log,
       queuePrefix: deps.queuePrefix,
       answerByMs: deps.answerByMs,
+      personKeys: deps.personKeys,
       ...deps.store,
     });
   }
