@@ -392,7 +392,7 @@ export async function flowRefProblems(
         problems.push({ stepId, code: 'missing_stage' });
       if (s.pipelineId && !okPipelines.has(s.pipelineId))
         problems.push({ stepId, code: 'missing_pipeline' });
-      // 86-bot-deal-fields criterion 3
+      // 87-bot-deal-fields criterion 3
       if (s.owner?.from === 'user' && !people.has(s.owner.id))
         problems.push({ stepId, code: 'missing_owner' });
       if (s.fields?.some((f) => !okKeys.has(f.key)))

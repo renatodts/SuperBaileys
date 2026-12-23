@@ -296,7 +296,7 @@ export async function processBotAi(
         const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);
         if (r.contactChanged) contactChanged = true;
         if (r.noteAdded) noteAdded = true;
-        // the boards open refresh as with a deal of the flow (86-bot-deal-fields criterion 15)
+        // the boards open refresh as with a deal of the flow (87-bot-deal-fields criterion 15)
         const dealId = dealTouched(tool, r);
         if (dealId && call.contactId && options.realtime) {
           const { agencyId, companyId } = ref;

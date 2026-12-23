@@ -20,7 +20,7 @@ import {
 import { listCompanyAssignees } from './inbox.js';
 import { companies, dealFields, deals, users } from './schema.js';
 
-// The owner, the expected close date and the deal fields a bot fills (86-bot-deal-fields): the one
+// The owner, the expected close date and the deal fields a bot fills (87-bot-deal-fields): the one
 // reading of them against the company, for the "Negócio" step, "Testar" and the AI's deal tools.
 
 /** What an AI agent may fill besides the keys of `deal_fields`, which never begin with `$` (door 2). */
@@ -139,7 +139,7 @@ export async function readDealData(
 
 /**
  * What was filled, for the run's actions, which every later agent of the run reads: names of the data,
- * never a value (Q6 of 86-bot-deal-fields, 12). '' = nothing.
+ * never a value (Q6 of 87-bot-deal-fields, 12). '' = nothing.
  */
 export function filledText(r: ReadDealData): string {
   const parts = [

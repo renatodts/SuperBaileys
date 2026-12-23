@@ -296,7 +296,7 @@ export type BotEvent =
       /** The funnel, when the company has two or more (63-sales-pipelines). */
       pipeline?: string;
       valueCents?: number;
-      /** What it was born with; fields by name only (86-bot-deal-fields criterion 7). */
+      /** What it was born with; fields by name only (87-bot-deal-fields criterion 7). */
       owner?: string;
       closeOn?: string;
       fields?: string[];
@@ -1176,7 +1176,7 @@ export async function commitCrm(
 
 /**
  * One internal note with what a turn did not apply: the reply may say it was done, so the attendant
- * must know it was not (56-bot-reevaluate break M6, 86-bot-deal-fields criterion 13).
+ * must know it was not (56-bot-reevaluate break M6, 87-bot-deal-fields criterion 13).
  */
 export async function noteNotApplied(
   tx: Tx,

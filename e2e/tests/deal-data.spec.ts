@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 86-bot-deal-fields: the owner, the expected close date and the deal fields in the "Negócio" block,
+// 87-bot-deal-fields: the owner, the expected close date and the deal fields in the "Negócio" block,
 // in "Testar" and among an agent's deal data, at 1280x800 and 390x844.
 
 const CSRF = { 'x-sb-csrf': '1' };

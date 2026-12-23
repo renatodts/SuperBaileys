@@ -83,8 +83,8 @@ To give another agency its own workspace, choose **Settings → Platform → New
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
-boot, sign in at `/login` instead. This path skips setup. Create an agency as its master, then
-create a company in **Settings → Agency** before linking a number.
+boot, sign in at `/login` instead. This path skips setup. Create an agency as its master:
+it comes with a company of the same name, ready for a number.
 
 Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
 For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#agency-domain-white-label).
@@ -105,8 +105,11 @@ password reset link. A company admin can step down to agent or leave a company i
 while another admin of that company stays. An invitation into a blocked agency or an archived
 company cannot be accepted until the agency or company is active again; the link stays valid.
 
-The installation's default agency and company (made by setup, or the only ones when an older
-install upgraded) are listed first and marked "Primary". When setup runs on an install that already has
+Every agency has a default company, its first one: an agency created in the panel comes with a company
+of the same name (it counts toward the limit of companies and can be renamed), and one made with the CLI gets it with its
+first `company add`. The default company, and
+the installation's default agency (made by setup, or the only one when an older install upgraded), are
+listed first and marked "Primary". When setup runs on an install that already has
 a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
 master instead of creating a new one; agencies created with the CLI are never marked as default.
 

@@ -510,7 +510,7 @@ describe('apply and undo (criteria 16-23)', () => {
     expect(list.body.items).toEqual([]);
   });
 
-  it('applies and undoes a flow with deal data only while the worker reads it (86-bot-deal-fields 17)', async () => {
+  it('applies and undoes a flow with deal data only while the worker reads it (87-bot-deal-fields 17)', async () => {
     const key = 'flow:reads:deal-data';
     const say = () => redis.set(key, '1', 'EX', 90);
     const seven = { closeOn: { from: 'days', days: 7 } };

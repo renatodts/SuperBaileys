@@ -13,7 +13,7 @@ import { checkFlow, type Flow } from '../src/flow.js';
 import type { RunContext } from '../src/run.js';
 import { dealToolSpec, toolArgs, toolSpec } from '../src/tools.js';
 
-// 86-bot-deal-fields: the owner, the expected close date and the deal fields, in the step and in the
+// 87-bot-deal-fields: the owner, the expected close date and the deal fields, in the step and in the
 // AI's deal tools, before anything of the company is read.
 
 const AGENT = '00000000-0000-4000-8000-000000000001';

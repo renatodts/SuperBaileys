@@ -1,4 +1,4 @@
-// The owner, the expected close date and the deal fields as arguments of a tool (86-bot-deal-fields
+// The owner, the expected close date and the deal fields as arguments of a tool (87-bot-deal-fields
 // door 3): one shape for the fill of the "Negócio" step and the AI's two deal tools.
 
 /** A deal field's argument is this and its key. */

@@ -149,7 +149,7 @@ export interface AiCall {
   offered: string[];
   skills: LoadedSkill[];
   timeZone: string;
-  /** `dealFields` is absent in a turn kept from before 86-bot-deal-fields. */
+  /** `dealFields` is absent in a turn kept from before 87-bot-deal-fields. */
   crm: AgentCrmIn;
   /** The deal data the AI has read in this turn, filled as it reads. */
   dealsRead?: DealsRead;

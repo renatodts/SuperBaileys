@@ -58,7 +58,7 @@ export interface AgentSettings {
   temperature: number | null;
   maxTokens: number;
   tools: string[];
-  /** `dealFields`: `$owner`, `$closeOn` or a deal field's key (86-bot-deal-fields). */
+  /** `dealFields`: `$owner`, `$closeOn` or a deal field's key (87-bot-deal-fields). */
   crm: { fields: string[]; tags: string[]; dealFields?: string[] | undefined };
   skillIds: string[];
   mcpTools: BuilderMcpPick[];
@@ -191,7 +191,7 @@ export interface BuilderCatalog {
   pipelines: { id: string; name: string; isDefault: boolean }[];
   /** Every funnel's stages, in order; a funnel's first is where a deal starts. */
   stages: { id: string; name: string; pipelineId: string }[];
-  /** The deal fields and who may own a deal, by name only (86-bot-deal-fields criterion 16). */
+  /** The deal fields and who may own a deal, by name only (87-bot-deal-fields criterion 16). */
   dealFields: { key: string; label: string; type: string; options: string[] }[];
   people: { id: string; name: string }[];
   /** Inbox queues, by name (74-flow-queue-step criterion 12). */

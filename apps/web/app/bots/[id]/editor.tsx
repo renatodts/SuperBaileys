@@ -110,7 +110,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
-  // of the "Negócio" step (86-bot-deal-fields criterion 1); null until read
+  // of the "Negócio" step (87-bot-deal-fields criterion 1); null until read
   const [people, setPeople] = useState<Choice[] | null>(null);
   const [dealFields, setDealFields] = useState<FieldDef[] | null>(null);
   const [queues, setQueues] = useState<Choice[]>([]);

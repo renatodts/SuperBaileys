@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { announceFlowReads, workerReadsDealData } from '../src/flow-reads.js';
 
-// 86-bot-deal-fields criterion 17: the api saves a flow with the new keys only while the worker says
+// 87-bot-deal-fields criterion 17: the api saves a flow with the new keys only while the worker says
 // it reads them.
 
 function fakeRedis() {

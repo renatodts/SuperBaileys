@@ -200,7 +200,7 @@ describe('bot agents through the api', () => {
     ).toBe(403);
   });
 
-  it('stores a deal step with an owner only while the worker reads it (86-bot-deal-fields 3, 17)', async () => {
+  it('stores a deal step with an owner only while the worker reads it (87-bot-deal-fields 3, 17)', async () => {
     const bruno = await as('bruno');
     const key = 'flow:reads:deal-data';
     const before = await redis.get(key);

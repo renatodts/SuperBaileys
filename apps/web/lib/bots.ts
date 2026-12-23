@@ -68,7 +68,7 @@ export type Step =
       pipelineId?: string;
       /** Absent = the funnel's first stage. */
       stage?: { from: 'stage'; id: string } | DealFill;
-      /** Absent = nobody, no date, no field (86-bot-deal-fields door 1). */
+      /** Absent = nobody, no date, no field (87-bot-deal-fields door 1). */
       owner?: { from: 'user'; id: string } | DealFill;
       closeOn?: { from: 'days'; days: number } | DealFill;
       fields?: { key: string; fill: DealFill }[];

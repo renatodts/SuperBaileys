@@ -540,7 +540,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
     expect(bad(merge(bot({ title: { from: 'ai' }, agentId: 'A9' })))).toContain('"A9" não existe');
   });
 
-  // 86-bot-deal-fields criterion 16
+  // 87-bot-deal-fields criterion 16
   it('fills the owner, the close date and the fields with what the company has', () => {
     const cat = catalog();
     const draft = ok(
