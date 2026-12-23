@@ -33,3 +33,8 @@ First round: did not pass on clarity. Changed after it:
 Second round, by another fresh reviewer: passed on the three questions. Its cut line under the fixed foot of the form is half a pixel of the screenshots' 1.5 scale, not of the page.
 
 Left as they are: no button to create another deal from a canceled one, and the stage stays editable there.
+
+## The name "won" (Renato, 2026-12-23 19:37 UTC)
+
+"Close sale" also reads as cancel, so the button, the status and the tab say won. A third fresh reviewer looked at 18 screenshots: no old name left and nothing cut. Taken in: the step "paid" agrees with the new
+name in Portuguese, "Mark as won again" in place of "Back to won", and the text of a paused link names the deal. Left: the board keeps its own switch for lost deals, and the open menu may cover the total for a moment.

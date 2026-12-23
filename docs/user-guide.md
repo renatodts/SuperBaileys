@@ -318,7 +318,7 @@ sent; reopen one and close it again to send it.
 - A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or
   deleting the deal makes the link stop working, so the page asks first.
 - A reopened deal says what the store still has. A link that was not paid is only paused: **Mark as won with the same link**
-  makes the same address work again. An order that was paid goes on in the store, and **Back to won** only closes
+  makes the same address work again. An order that was paid goes on in the store, and **Mark as won again** only closes
   the deal again. After an order is canceled in the store, mark the deal as lost; to sell again, create another deal.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
   **Try again** on the deal, or in **Sales** under **Settings → Sales → Store**, sends it.

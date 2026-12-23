@@ -57,7 +57,7 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
    | ------------------------------- | ----------------------- | -------------------------------------------------------------- | ----------------------------------------------------- |
    | none, or never got a link       | In negotiation          | nothing                                                        | Mark as won [and generate link]; Mark as lost         |
    | link not paid, valid or expired | In negotiation          | the link is paused; closing makes the same link work again     | Mark as won with the same link; Mark as lost          |
-   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Back to won; Mark as lost                             |
+   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Mark as won again; Mark as lost                             |
    | order paid, being canceled      | Order N: Being canceled | the cancellation is not finished; it is completed in the store | Open in the store (on the order's card); Mark as lost |
    | order canceled after paid       | Order N: Canceled       | mark as lost; to sell again, create another deal               | Mark as lost                                          |
 
@@ -65,7 +65,7 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read of the sale shows "Mark as won"; of the orders, what the sale itself says.
 4. An open deal never says "changed after it was paid", "canceled in the store" or "canceled with the money received" because it was reopened. With money marked as received it says that somebody must give it
    back if the sale does not go on. While the store is told, "Pausing the link in the store…".
-5. "Back to won" does not compare prices and stock.
+5. "Mark as won again" does not compare prices and stock.
 
 ### A won deal
 
