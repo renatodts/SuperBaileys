@@ -9,7 +9,6 @@ export const inbox = {
   nextConversation: 'Next conversation',
   previousConversation: 'Previous conversation',
   keyboardShortcuts: 'Keyboard shortcuts',
-  deleteTheSelectedArrow: 'Delete the selected arrow',
   message: 'Message',
   recording: 'Recording',
   saveNote: 'Save note',
