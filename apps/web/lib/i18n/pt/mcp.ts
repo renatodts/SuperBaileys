@@ -52,7 +52,8 @@ export const mcp: Record<keyof typeof en, string> = {
   removeHeaderI: 'Remover cabeçalho {i}',
   toolsOfServer: 'Ferramentas de {server}',
   toolsToolS: '{tools, plural, one {# ferramenta} other {# ferramentas}}',
-  theAddressChangedToAnotherSite: 'O endereço mudou de site: informe de novo o valor de {dropped}.',
+  theAddressChangedToAnotherSite:
+    'O endereço de “{name}” mudou de site: informe de novo o valor de {dropped}.',
   dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} chamadas por empresa por dia',
   toolsTools: 'Ferramentas ({tools})',
   serverAddress: 'Endereço do servidor MCP',

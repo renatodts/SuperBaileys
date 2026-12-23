@@ -10,7 +10,7 @@ import {
   panelRecord,
   panelTarget,
   writePanel,
-  writePanelDomain,
+  writePanelHost,
 } from './branding.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
@@ -324,7 +324,9 @@ export async function claimDomain(
     });
   }
   setup.claim = { domain, token: input.token, zone: input.zone, at: now.toISOString() };
-  await store(tx, p, setup);
+  if (!(await writePanelHost(tx, p, { domainSetup: setup }))) {
+    throw new InboxError(409, 'domain_taken');
+  }
   await audit(tx, m, {
     ...panelTarget(p, { domain }),
     action: companyId ? 'company.domain_requested' : 'agency.domain_requested',
@@ -348,8 +350,9 @@ export async function setDomainByHand(
   // neither the host in use becomes a domain, nor is the domain in use taken from under the person
   const here = hostOf(requestHost);
   if (domain === here || p.domain === here) throw new InboxError(422, 'domain_in_use');
-  if (!(await writePanelDomain(tx, p, domain))) throw new InboxError(409, 'domain_taken');
+  // its own registration goes first: only one that was proven may pass over somebody else's
   await store(tx, p, {});
+  if (!(await writePanelHost(tx, p, { domain }))) throw new InboxError(409, 'domain_taken');
   await audit(tx, m, {
     ...panelTarget(p, { from: p.domain, to: domain }),
     action: companyId ? 'company.domain_set' : 'agency.domain_set',
@@ -425,7 +428,7 @@ export async function recordClaimHttps(
   const { taken: _, ...before } = claim.check ?? { at };
   claim.check = { ...before, at, https };
   if (https === 'ok' && claim.check.txt === 'ok' && claim.check.address === 'ok') {
-    if (await writePanelDomain(tx, p, claim.domain)) {
+    if (await writePanelHost(tx, p, { domain: claim.domain })) {
       await store(tx, p, { live: { domain: claim.domain, check: { at, https } } });
       await audit(tx, m, {
         ...panelTarget(p, { from: p.domain ?? null, to: claim.domain }),
@@ -471,7 +474,7 @@ export async function removeDomain(
   if (p.domain === domain) {
     if (domain === hostOf(requestHost)) throw new InboxError(422, 'domain_in_use');
     delete setup.live;
-    await writePanelDomain(tx, p, null);
+    await writePanelHost(tx, p, { domain: null });
     await store(tx, p, setup);
     await audit(tx, m, {
       ...panelTarget(p, { from: domain, to: null }),

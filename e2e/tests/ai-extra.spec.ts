@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 34-ai-extra-tools in the browser, at 1280x800 and 390x844: an AI agent's signed note (5), the
 // contact switch (8, 8a) and the company switch on Bots › AI agents (9).
@@ -44,7 +44,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await expect(companySwitch).toBeChecked();
   await companySwitch.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await expect(companySwitch).not.toBeChecked();
 
   await page.goto(`/?c=${s.secondConversationId}`);
@@ -64,7 +64,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await companySwitch.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await page.goto(`/?c=${s.secondConversationId}`);
   await openContact(page);
   const last = page
