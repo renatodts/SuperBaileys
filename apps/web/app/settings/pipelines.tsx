@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { dealCountsText, deleteFunnelText, type Funnel, salesErrorText } from '../../lib/sales';
+import { DiscardDialog } from '../discard';
 import { useT } from '../i18n';
 import { useFunnels } from '../sales/funnels';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
@@ -161,12 +162,14 @@ function PipelineDialog({
   const [names, setNames] = useState<Record<string, string>>({});
   const [added, setAdded] = useState('');
   const [deleting, setDeleting] = useState<string[] | null>(null);
-  const saving = useRef<Promise<boolean> | null>(null);
+  const [asking, setAsking] = useState(false);
+  const saving = useRef(new Set<Promise<boolean>>());
 
   /** `wait` is off for a move: the list already shows it, and the next one may start. */
   function run(fn: () => Promise<unknown>, wait = true): Promise<boolean> {
     const act = async () => {
-      setError(null);
+      // a refusal of another one on its way stays to be read
+      if (saving.current.size === 0) setError(null);
       try {
         await fn();
         const read = reload();
@@ -179,10 +182,8 @@ function PipelineDialog({
       }
     };
     const mine = act();
-    saving.current = mine;
-    return mine.finally(() => {
-      if (saving.current === mine) saving.current = null;
-    });
+    saving.current.add(mine);
+    return mine.finally(() => saving.current.delete(mine));
   }
 
   /** Leaving the field saves its name; one that is refused goes back to what it was. */
@@ -193,10 +194,12 @@ function PipelineDialog({
     void run(() => api(`${path}/${id}`, { method: 'PATCH', body: { name: v } })).then(drop);
   }
 
-  /** What is still in a field is saved first, and a refusal is read before the dialog goes. */
+  /** The name still in a field is saved first, and a refusal is read before the dialog goes. */
   async function close() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    if (!saving.current || (await saving.current)) onClose();
+    if (!(await Promise.all(saving.current)).every(Boolean)) return;
+    if (added.trim()) setAsking(true);
+    else onClose();
   }
 
   /** Asks the api first: what the funnel holds and which flows use it (63-sales-pipelines criterion 4a). */
@@ -297,8 +300,10 @@ function PipelineDialog({
             const v = added.trim();
             if (!v) return;
             const body = { pipelineId: funnel.id, name: v };
+            setAdded('');
             void run(() => api('/stages', { method: 'POST', body })).then((ok) => {
-              if (ok) setAdded('');
+              // refused: what was typed comes back, unless something else is there by now
+              if (!ok) setAdded((now) => now || added);
             });
           }}
         >
@@ -310,6 +315,13 @@ function PipelineDialog({
         </form>
         <ErrorLine error={error} />
       </div>
+      {asking && (
+        <DiscardDialog
+          text={tr('dealPage.discard')}
+          onDiscard={onClose}
+          onKeep={() => setAsking(false)}
+        />
+      )}
       {deleting && (
         <Modal
           label={tr('sales.deletePipeline')}

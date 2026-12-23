@@ -956,6 +956,11 @@ fieldset.status-filter {
 .closed-from {
   grid-column: 1 / -1;
 }
+/* a pressed or lit button would hold the area below, which then shrinks away from the pointer */
+.closed-sale .closed-open:is(:hover, :active) {
+  transform: none;
+  filter: none;
+}
 .closed-open::after {
   content: "";
   position: absolute;

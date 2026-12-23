@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { companySales, SALE_STATES, type SaleFilter } from '../src/closed-sales.js';
+import { companySales, SALE_STATES } from '../src/closed-sales.js';
 import {
   auditLog,
   companies,
