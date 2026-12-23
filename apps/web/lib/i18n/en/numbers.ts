@@ -59,7 +59,7 @@ export const numbers = {
   turnOffTheGreetingAndAway:
     "Turn off the greeting and away messages of the WhatsApp Business app on this number so the bot isn't interrupted.",
   unofficialConnection:
-    'This connection uses a third-party tool that is not affiliated with WhatsApp. WhatsApp has policies that restrict such tools and may ban numbers that break its Terms of Service. Read the terms before you connect.',
+    'This connection uses a third-party tool that is not affiliated with WhatsApp. WhatsApp has policies that restrict such tools and may ban numbers that break its <a>Terms of Service</a>. Read the terms before you connect.',
   whatsappLinkedDevicesLinkADevice: 'WhatsApp → Linked devices → Link a device.',
   statusNumberstatus: 'Status: {numberStatus}…',
   syncRecentHistoryNumber: 'Sync recent history: {number}',
