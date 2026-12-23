@@ -1,7 +1,7 @@
 'use client';
 
 import { SidePanel } from '@superbaileys/ui';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
 import type { Translate } from '../lib/i18n';
 import { useT } from './i18n';
 import { usePhone } from './phone';
@@ -48,12 +48,18 @@ export function InboxFilters({
   const phone = usePhone();
   const id = useId();
   const active = activeFilters(filters);
+  const button = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLSelectElement>(null);
   const fields = (
     <>
-      {filters.map((f) => (
+      {filters.map((f, i) => (
         <label key={f.id}>
           {f.label}
-          <select value={f.value} onChange={(e) => f.onChange(e.target.value)}>
+          <select
+            ref={i === 0 ? first : undefined}
+            value={f.value}
+            onChange={(e) => f.onChange(e.target.value)}
+          >
             {f.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -68,6 +74,8 @@ export function InboxFilters({
           className="link"
           onClick={() => {
             for (const f of active) f.clear();
+            // this button goes away with the last filter
+            first.current?.focus();
           }}
         >
           {tr('inbox.clearFilters')}
@@ -82,6 +90,7 @@ export function InboxFilters({
         {filters.length > 0 && (
           <button
             type="button"
+            ref={button}
             className={`filter-button${active.length > 0 ? ' pressed' : ''}`}
             data-tour="filters"
             aria-expanded={open}
@@ -113,7 +122,10 @@ export function InboxFilters({
               <button
                 type="button"
                 aria-label={tr('inbox.removeFilter', { filter: f.label })}
-                onClick={f.clear}
+                onClick={() => {
+                  f.clear();
+                  button.current?.focus();
+                }}
               >
                 ×
               </button>

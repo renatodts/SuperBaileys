@@ -566,6 +566,30 @@ img.avatar.photo {
   }
 }
 
+/* a finger needs 40 px (95-ux-review criterion 8); a text link keeps its look and grows its reach */
+@media (max-width: 820px) {
+  button:not(.link, .chip button, .ui-switch),
+  .app .chat > header .actions > button,
+  .app .filters button:not(.chip button),
+  .app .page td button:not(.link),
+  .button,
+  summary {
+    min-height: 40px;
+  }
+  button.link,
+  .chip > button,
+  .chips .chip > button {
+    position: relative;
+  }
+  button.link::after,
+  .chip > button::after,
+  .chips .chip > button::after {
+    content: "";
+    position: absolute;
+    inset: -11px -8px;
+  }
+}
+
 /* one choice of a list in a dialog: rows, never loose pills (95-ux-review) */
 .pick-list {
   display: grid;

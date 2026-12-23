@@ -1,6 +1,7 @@
 import type { queues as en } from '../en/queues';
 
 export const queues: Record<keyof typeof en, string> = {
+  notReceiving: 'Você não recebe conversas novas.',
   youAreAtTheLimitOf:
     'Você está no limite de conversas abertas. Resolva algumas para receber novas.',
   oneOfThePeopleNoLonger: 'Uma das pessoas não atende mais esta empresa. Atualize a página.',

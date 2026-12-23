@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
-import { NoCompany } from '../ui';
+import { EmptyState, NoCompany } from '../ui';
 import { Icon } from '../visual';
 import type { Agency } from './agency';
 import type { OneTimeLink } from './link-holder';
@@ -168,7 +168,7 @@ export function Rows({
       </div>
     );
   if (!items) return <p className="muted">{tr('common.loading')}</p>;
-  if (items.length === 0) return <p className="empty">{empty}</p>;
+  if (items.length === 0) return empty ? <EmptyState title={empty} /> : null;
   return (
     <table className={order ? 'rows rows-sorted' : 'rows'} aria-label={label}>
       <thead>

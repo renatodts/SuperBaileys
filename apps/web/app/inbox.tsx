@@ -579,7 +579,7 @@ export function Inbox({ me }: { me: Me }) {
                     <span className="preview">{previewLine(tr, c.preview ?? '')}</span>
                     <span className="meta">
                       {severalCompanies(me) && <span className="tag">{c.company.name}</span>}
-                      <span>{c.number.label}</span>
+                      <span className="number-name">{c.number.label}</span>
                       {c.queue && <span>· {c.queue.name}</span>}
                       <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
                       {c.unreadCount > 0 && (
