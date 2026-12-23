@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -197,10 +198,12 @@ describe('with a fake registry', () => {
   });
 
   describe('superbaileys.sh (criteria 7, 8, 12)', () => {
+    let files: string;
+    const changelog = (text: string) => writeFileSync(join(files, 'CHANGELOG.md'), text);
     const run = (args: string[], extra: Record<string, string> = {}) => {
       const r = spawnSync('bash', [join(dir, 'superbaileys.sh'), ...args], {
         encoding: 'utf8',
-        env: env({ FILES: join(root, 'infra/install'), ...extra }),
+        env: env({ FILES: files, ...extra }),
       });
       return { code: r.status, out: r.stdout + r.stderr };
     };
@@ -212,6 +215,10 @@ describe('with a fake registry', () => {
           .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
       );
     beforeEach(() => {
+      // what an image has at /install
+      files = join(dir, 'files');
+      cpSync(join(root, 'infra/install'), files, { recursive: true });
+      changelog('# Changelog\n\n## v1.3.0\n\n### Added\n\n- x\n\n## v1.2.0\n\n### Added\n\n- y\n');
       for (const f of ['superbaileys.sh', '.env.example'])
         copyFileSync(join(root, 'infra/install', f), join(dir, f));
       for (const app of APPS) {
@@ -261,6 +268,36 @@ describe('with a fake registry', () => {
       expect(run(['update', 'v1.3.0'], { NO_INFRA: 'yes' }).out).toContain('Nothing was changed');
       expect(settings().SUPERBAILEYS_VERSION).toBe('v1.3.0-rc.1');
       expect(calls()).not.toMatch(/^compose (stop|up|down|run)/m);
+    });
+
+    it('update shows the breaking changes on the way and stops until --yes (108-release-notes criterion 7)', () => {
+      run(['init', 'v1.2.0']);
+      const breaks = (n: string) => `### Added\n\n- new\n\n### Breaking changes\n\n- breaks ${n}\n`;
+      changelog(
+        ['Unreleased: v1.11.0', 'v1.10.0', 'v1.3.0', 'v1.2.0']
+          .map((v) => `## ${v}\n\n${breaks(v)}`)
+          .join('\n'),
+      );
+      for (const v of ['v1.10.0', 'v1.11.0-rc.1', 'v1.12.0'])
+        writeFileSync(join(dir, `api:${v}`), `c ${v}\n`);
+      const r = run(['update', 'v1.10.0']);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('breaks v1.10.0');
+      expect(r.out).toContain('breaks v1.3.0');
+      expect(r.out).not.toMatch(/breaks (v1\.2\.0|Unrel)|- new/);
+      expect(r.out).toContain('./superbaileys.sh update v1.10.0 --yes');
+      // a candidate brings its section still unreleased; a version without a section is not taken for harmless
+      expect(run(['update', 'v1.11.0-rc.1']).out).toContain('breaks Unreleased: v1.11.0');
+      expect(run(['update', 'v1.12.0']).out).toContain('The notes of v1.12.0 are not in its files');
+      expect(calls()).not.toMatch(/^compose/m);
+      expect(settings().SUPERBAILEYS_VERSION).toBe('v1.2.0');
+      // past the notes, it stops at the next check: three images of this version are missing
+      for (const args of [
+        ['v1.10.0', '--yes'],
+        ['--yes', 'v1.10.0'],
+      ])
+        expect(run(['update', ...args]).out).toMatch(/^cannot pull .*web:v1\.10\.0/m);
+      expect(run(['update', '--yse']).out).toContain('There is no option --yse');
     });
 
     it('init takes the files of the version it installs (review finding 4)', () => {
@@ -322,7 +359,7 @@ describe('the job `images` (criteria 1 to 4)', () => {
     expect(job.match(/docker login|publish\.sh$/gm)).toHaveLength(2);
     expect(ci.match(/packages: write/g)).toHaveLength(1);
   });
-  it('nothing that ships an install waits for it', () => {
-    expect(ci.match(/needs: \[.*images.*\]/g)).toBeNull();
+  it('only the Release waits for it (108-release-notes criterion 5)', () => {
+    expect(ci.match(/needs: \[.*images.*\]/g)).toEqual(['needs: [deploy-production, images]']);
   });
 });

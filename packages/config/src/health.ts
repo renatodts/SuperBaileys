@@ -9,7 +9,7 @@ export interface HealthReport {
   version: string;
 }
 
-export const VERSION = process.env.APP_VERSION ?? '0.0.0';
+export const VERSION = process.env.APP_VERSION || '0.0.0';
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;

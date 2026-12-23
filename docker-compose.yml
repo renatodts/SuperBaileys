@@ -1,5 +1,5 @@
-# Production install: cp .env.example .env, change every CHANGE ME value, then
-#   docker compose up -d --build
+# Compiles the code of this folder. Check out a version first: `main` is code in development. The guide, which
+# also has an install that compiles nothing, is docs/self-hosting.md#install-self-hosted.
 # Only web (host port WEB_PORT, default 3000) is published; browsers reach the api through it (AD-017).
 # Postgres, Redis and S3 stay on the internal network. The api migrates the database and creates the
 # runtime role on boot.
@@ -59,7 +59,7 @@ services:
       timeout: 3s
       retries: 60
   api:
-    build: { context: ., target: api }
+    build: { context: ., target: api, args: { APP_VERSION: "${APP_VERSION:-}" } }
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -93,7 +93,7 @@ services:
           "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
   worker:
-    build: { context: ., target: worker }
+    build: { context: ., target: worker, args: { APP_VERSION: "${APP_VERSION:-}" } }
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -121,7 +121,7 @@ services:
           "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
   wa-gateway:
-    build: { context: ., target: wa-gateway }
+    build: { context: ., target: wa-gateway, args: { APP_VERSION: "${APP_VERSION:-}" } }
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -152,7 +152,7 @@ services:
           "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
   web:
-    build: { context: ., target: web }
+    build: { context: ., target: web, args: { APP_VERSION: "${APP_VERSION:-}" } }
     restart: unless-stopped
     environment:
       NODE_ENV: production
