@@ -536,11 +536,13 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect([...dev].filter((n) => prod.has(n))).toEqual([]);
     const rules = [...stage('web-coolify-dev').matchAll(/\.rule="([^"]*)"/g)].map((m) => m[1]);
     expect(rules).toHaveLength(2);
+    // without the build variable the extra host is a name that nobody can have
+    expect(stage('web-coolify-dev')).toMatch(/^ARG DEV_EXTRA_HOST=panel-dev\.invalid$/m);
     for (const rule of rules) {
       // exact dev hosts only: this route outranks production's
       const [hosts = '', path] = (rule ?? '').split(' && ');
       expect(hosts).toMatch(
-        /^\(Host\(`[a-z]+-dev\.[a-z.]+`\)( \|\| Host\(`[a-z]+-dev\.[a-z.]+`\))*\)$/,
+        /^\(Host\(`[a-z]+-dev\.[a-z.]+`\)( \|\| Host\(`([a-z]+-dev\.[a-z.]+|\$\{DEV_EXTRA_HOST\})`\))*\)$/,
       );
       expect(path).toMatch(/^PathRegexp\(/);
     }
