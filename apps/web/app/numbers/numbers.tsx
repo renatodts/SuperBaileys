@@ -6,7 +6,9 @@ import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
 import { lacksCompany } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
-import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
+import { phoneLabel } from '../../lib/crm';
+import { dayTimeText } from '../../lib/dates';
+import { errorText, numberStatusLabel } from '../../lib/format';
 import {
   type HistoryProgress,
   historyBroughtText,
@@ -23,11 +25,15 @@ import {
 import { severalCompanies } from '../../lib/mode';
 import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
-import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
+import { TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ErrorLine, Modal, NoCompany, useRunner } from '../ui';
+import { EmptyState, ErrorLine, Modal, NoCompany, useRunner } from '../ui';
 import { Icon } from '../visual';
+
+/** It worked before and will not come back by itself: somebody has to connect it. */
+const needsHand = (n: NumberItem) =>
+  !!n.problem || ['logged_out', 'forbidden', 'qr_expired'].includes(n.status);
 
 export function Numbers({ me }: { me: Me }) {
   const tr = useT();
@@ -94,6 +100,19 @@ export function Numbers({ me }: { me: Me }) {
     );
   }
   const shown = numbers?.find((n) => n.id === details) ?? null;
+  // what needs a hand comes first; the order holds while a dialog of a number is open
+  const busyWithOne = !!(details || choosing || connecting || syncing || adding);
+  const order = useRef<string[]>([]);
+  if (!busyWithOne || order.current.length === 0) {
+    order.current = [...(numbers ?? [])]
+      .sort((a, b) => Number(needsHand(b)) - Number(needsHand(a)))
+      .map((n) => n.id);
+  }
+  const place = (n: NumberItem) => {
+    const i = order.current.indexOf(n.id);
+    return i < 0 ? order.current.length : i;
+  };
+  const ordered = [...(numbers ?? [])].sort((a, b) => place(a) - place(b));
 
   function start(id: string) {
     void run(async () => {
@@ -112,7 +131,6 @@ export function Numbers({ me }: { me: Me }) {
   return (
     <div className="app">
       <TopBar me={me} current="numbers" />
-      <NumbersBanner me={me} numbers={numbers} />
       <main className="page numbers">
         <div className="page-title">
           <h1>{tr('numbers.whatsappNumbers')}</h1>
@@ -124,7 +142,6 @@ export function Numbers({ me }: { me: Me }) {
             </button>
           )}
         </div>
-        <p className="muted">{tr('numbers.followTheConnectionAndTheLast')}</p>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -137,10 +154,20 @@ export function Numbers({ me }: { me: Me }) {
         ) : numbers === null ? (
           <p className="empty">{tr('common.loading')}</p>
         ) : numbers.length === 0 ? (
-          <p className="empty">{tr('numbers.noNumbersRegistered')}</p>
+          <EmptyState
+            icon="phone"
+            title={tr('numbers.noNumbersRegistered')}
+            text={tr('numbers.connectTheFirst')}
+          >
+            {adminCompanies.length > 0 && (
+              <button className="primary" type="button" onClick={() => setAdding(true)}>
+                {tr('numbers.connectANumber')}
+              </button>
+            )}
+          </EmptyState>
         ) : (
           <div className="number-cards">
-            {numbers.map((n) => {
+            {ordered.map((n) => {
               const p = progress.byNumber.get(n.id);
               const own = (queues ?? []).filter((q) => q.companyId === n.company.id);
               const queueBot = own.find((q) => q.id === n.queueId);
@@ -168,8 +195,12 @@ export function Numbers({ me }: { me: Me }) {
                   actions={
                     n.canManage &&
                     (n.desiredState !== 'running' ? (
-                      <button type="button" onClick={() => start(n.id)}>
-                        {tr('numbers.connect')}
+                      <button
+                        type="button"
+                        className={needsHand(n) ? 'primary' : undefined}
+                        onClick={() => start(n.id)}
+                      >
+                        {needsHand(n) ? tr('numbers.connectAgain') : tr('numbers.connect')}
                       </button>
                     ) : (
                       <button type="button" onClick={() => stop(n.id)}>
@@ -187,7 +218,7 @@ export function Numbers({ me }: { me: Me }) {
                     )}
                     <div>
                       <dt>{tr('numbers.phone')}</dt>
-                      <dd>{n.phone ? `+${n.phone}` : '-'}</dd>
+                      <dd>{n.phone ? phoneLabel(tr, n.phone) : '-'}</dd>
                     </div>
                     <div>
                       <dt>{tr('common.bot')}</dt>
@@ -250,18 +281,9 @@ export function Numbers({ me }: { me: Me }) {
                     )}
                     <div>
                       <dt>{tr('numbers.lastActivity')}</dt>
-                      <dd>{n.lastSeenAt ? timeLabel(tr, n.lastSeenAt) : '-'}</dd>
+                      <dd>{n.lastSeenAt ? dayTimeText(tr, n.lastSeenAt) : '-'}</dd>
                     </div>
                   </dl>
-                  {n.canManage && (
-                    <Switch
-                      label={tr('numbers.showWhenTheCustomerIsTyping')}
-                      description={tr('numbers.withAConversationOpenInThe')}
-                      checked={!!n.showTyping}
-                      busy={savingTyping === n.id}
-                      onChange={(on) => setTyping(n.id, on)}
-                    />
-                  )}
                   <div className="history-line">
                     <span>
                       {p
@@ -295,7 +317,7 @@ export function Numbers({ me }: { me: Me }) {
         {shown && (
           <Modal
             label={tr('numbers.historySync')}
-            title={tr('numbers.historySyncShown', { shown: shown.label })}
+            title={tr('numbers.detailsOf', { shown: shown.label })}
             onClose={() => setDetails(null)}
             footer={
               <>
@@ -322,6 +344,15 @@ export function Numbers({ me }: { me: Me }) {
               failed={progress.failed}
               canManage={shown.canManage}
             />
+            {shown.canManage && (
+              <Switch
+                label={tr('numbers.showWhenTheCustomerIsTyping')}
+                description={tr('numbers.withAConversationOpenInThe')}
+                checked={!!shown.showTyping}
+                busy={savingTyping === shown.id}
+                onChange={(on) => setTyping(shown.id, on)}
+              />
+            )}
           </Modal>
         )}
         {choosing && (

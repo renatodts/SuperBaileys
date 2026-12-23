@@ -6,6 +6,7 @@ export const auth = {
   incorrectEmailOrPassword: 'Incorrect email or password.',
   couldntSignInRightNowTry: "Couldn't sign in right now. Try again.",
   signIn: 'Sign in',
+  goToSignIn: 'Go to sign in',
   thisLinkHasExpiredOrWas: 'This link has expired or was already used. Ask for a new one.',
   creating: 'Creating…',
   createSuperAdmin: 'Create super admin',

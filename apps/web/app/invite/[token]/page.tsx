@@ -79,6 +79,9 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           <BrandMark size="login" />
           <h1>{tr('auth.invitation')}</h1>
           <p>{gone}</p>
+          <a className="button" href="/login">
+            {tr('auth.goToSignIn')}
+          </a>
         </form>
       </main>
     );

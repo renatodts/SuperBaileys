@@ -9,7 +9,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 
 type CompanyTag = TagDef & { companyId: string };
@@ -219,7 +219,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
       )}
       {!creating && <ErrorLine error={error} />}
       {!tags && <p className="muted">{tr('contacts.loadingTags')}</p>}
-      {tags && tags.length === 0 && <p className="empty">{tr('contacts.noTagsYet')}</p>}
+      {tags && tags.length === 0 && <EmptyState icon="tag" title={tr('contacts.noTagsYet')} />}
       {tags && tags.length > 0 && (
         <div className="table-scroll">
           <table>

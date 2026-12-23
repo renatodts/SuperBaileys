@@ -19,7 +19,7 @@ import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine } from '../../ui';
+import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
 
@@ -261,7 +261,7 @@ export function CredentialsPage({ me }: { me: Me }) {
               )}
               <ErrorLine error={error} />
               {items.length === 0 ? (
-                <p className="empty">{tr('credentials.noCredentials')}</p>
+                <EmptyState icon="lock" title={tr('credentials.noCredentials')} />
               ) : (
                 <ul className="mcp-list" aria-label={tr('common.credentials')}>
                   {items.map((c) => (

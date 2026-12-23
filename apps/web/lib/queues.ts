@@ -72,13 +72,14 @@ export function queueLabel(
 export const receivesByTurns = (queues: readonly Queue[]): boolean =>
   queues.some((q) => q.mine && q.autoAssign);
 
-/** Said beside the switch at the open limit (criterion 23). */
+/** Said beside the switch when nothing new comes: it is off, or at the open limit (criterion 23). */
 export function fullText(
   tr: Translate,
   queues: readonly Queue[],
   receiving: boolean,
 ): string | null {
-  if (!receiving || !queues.some((q) => q.full)) return null;
+  if (!receiving) return tr('queues.notReceiving');
+  if (!queues.some((q) => q.full)) return null;
   return tr('queues.youAreAtTheLimitOf');
 }
 

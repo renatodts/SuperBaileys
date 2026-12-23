@@ -1,4 +1,6 @@
 export const chat = {
+  today: 'Today',
+  yesterday: 'Yesterday',
   mine: 'Mine',
   all: 'All',
   resolved: 'Resolved',

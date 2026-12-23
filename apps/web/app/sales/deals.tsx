@@ -18,6 +18,7 @@ import {
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
+import { EmptyState } from '../ui';
 import { Icon } from '../visual';
 import { useFunnels } from './funnels';
 import { NewDealDialog } from './new-deal';
@@ -223,7 +224,7 @@ export function ContactDeals({
             {tr('common.loading')}
           </p>
         )}
-        {deals && deals.length === 0 && <p className="empty">{tr('sales.noDeals')}</p>}
+        {deals && deals.length === 0 && <EmptyState icon="sales" title={tr('sales.noDeals')} />}
         {deals && deals.length > 0 && (
           <ul className="deal-list" ref={listRef}>
             {deals.map((d) => (
