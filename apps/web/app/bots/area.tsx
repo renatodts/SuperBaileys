@@ -1,0 +1,104 @@
+'use client';
+
+import { SectionNav } from '@superbaileys/ui';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { type BotPage, botAreas } from '../../lib/bot-areas';
+import { lacksCompany } from '../../lib/brand';
+import type { Me } from '../../lib/types';
+import { TopBar } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
+import { NoCompany } from '../ui';
+
+export interface BotCompany {
+  /** The companies whose bots the person manages. */
+  list: Me['companies'];
+  /** '' until the page is in the browser. */
+  id: string;
+  pick: (id: string) => void;
+}
+
+/** The company of a page of Bots, remembered for every page with a picker. */
+export function useBotCompany(me: Me): BotCompany {
+  const list = me.companies
+    .filter((c) => c.role === 'admin' || me.isMaster)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const [id, pick] = useCompanyChoice(me.user.id, list);
+  return { list, id, pick };
+}
+
+/**
+ * A page of Bots (95-ux-review criteria 9, 10): the categories beside it, then one head with the
+ * category, the company and the main button, and the tabs of the category.
+ */
+export function BotArea({
+  me,
+  page,
+  company,
+  action,
+  className,
+  children,
+}: {
+  me: Me;
+  page: BotPage;
+  /** Absent on a page of the whole agency. */
+  company?: BotCompany;
+  /** The main button. */
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const tr = useT();
+  const areas = botAreas(tr, me);
+  const area = areas.find((a) => a.tabs.some((t) => t.id === page));
+  const tabs = useRef<HTMLElement>(null);
+  // on a phone the tabs scroll sideways: the open one comes into view, and the page stays
+  useEffect(() => {
+    const nav = tabs.current;
+    const open = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !open) return;
+    nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
+  }, []);
+  if (!area) return null;
+  // the default tools have a part of the agency, which needs no company
+  const empty = !!company && page !== 'tools' && lacksCompany(me);
+  const main = !empty && action ? <div className="bots-action">{action}</div> : null;
+  return (
+    <div className="app">
+      <TopBar me={me} current="bots" />
+      <main className={`page bots${className ? ` ${className}` : ''}`}>
+        <SectionNav label={tr('common.bots')} items={areas} current={area.id}>
+          <div className="bots-head">
+            <h1>{area.label}</h1>
+            {company && company.list.length > 1 && (
+              <label>
+                {tr('common.company')}
+                <select value={company.id} onChange={(e) => company.pick(e.target.value)}>
+                  {company.list.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {area.tabs.length === 1 && main}
+          </div>
+          {area.tabs.length > 1 && (
+            <div className="bots-tabs">
+              <nav className="tabs" aria-label={area.label} ref={tabs}>
+                {area.tabs.map((t) => (
+                  <a key={t.id} href={t.href} aria-current={t.id === page ? 'page' : undefined}>
+                    {t.label}
+                  </a>
+                ))}
+              </nav>
+              {main}
+            </div>
+          )}
+          {empty ? <NoCompany /> : children}
+        </SectionNav>
+      </main>
+    </div>
+  );
+}

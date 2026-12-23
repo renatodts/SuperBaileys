@@ -6,7 +6,6 @@ import { dateTimeText, numberText } from '../../../lib/dates';
 import type { Translate } from '../../../lib/i18n';
 import {
   charsText,
-  emptyText,
   KB_CONTENT_MAX,
   KB_PDF_MAX_BYTES,
   KB_TITLE_MAX,
@@ -19,12 +18,11 @@ import {
   usageText,
 } from '../../../lib/knowledge';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
+import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine } from '../../ui';
+import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../../ui';
 import { Icon } from '../../visual';
-import { BotTabs } from '../tabs';
+import { BotArea, useBotCompany } from '../area';
 
 type Mode =
   | { kind: 'list' }
@@ -38,10 +36,8 @@ const errorOf = (tr: Translate, err: unknown) =>
 /** "Bots › Knowledge base" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
 export function KnowledgeList({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +60,9 @@ export function KnowledgeList({ me }: { me: Me }) {
     void load();
   }, [load]);
 
-  const done = async (text: string) => {
-    setMode({ kind: 'list' });
+  /** Only what the person was doing closes: an upload ends while a text is being typed. */
+  const done = async (text: string, close = true) => {
+    if (close) setMode({ kind: 'list' });
     setNotice(text);
     await load();
   };
@@ -92,7 +89,7 @@ export function KnowledgeList({ me }: { me: Me }) {
       const blob =
         file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' });
       await uploadFile('/kb/documents/pdf', blob, { companyId, fileName: file.name });
-      await done(tr('knowledge.pdfAdded'));
+      await done(tr('knowledge.pdfAdded'), false);
     } catch (err) {
       setError(errorOf(tr, err));
     } finally {
@@ -112,7 +109,7 @@ export function KnowledgeList({ me }: { me: Me }) {
       });
       await load();
       setNotice(tr('knowledge.pageRefreshed'));
-      if (mode.kind === 'view') setMode({ kind: 'view', doc });
+      setMode((m) => (m.kind === 'view' && m.doc.id === id ? { kind: 'view', doc } : m));
     } catch (err) {
       setError(errorOf(tr, err));
     } finally {
@@ -125,198 +122,187 @@ export function KnowledgeList({ me }: { me: Me }) {
     setNotice(null);
     try {
       await api(`/kb/documents/${id}`, { method: 'DELETE' });
-      await done(tr('knowledge.documentDeleted'));
+      setMode((m) => (m.kind === 'view' && m.doc.id === id ? { kind: 'list' } : m));
+      await done(tr('knowledge.documentDeleted'), false);
     } catch (err) {
       setError(errorOf(tr, err));
     }
   }
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots ai-page skills-page kb-page">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="knowledge">
-          <p className="muted">{tr('knowledge.documentsThatAiAgentsLookUp')}</p>
-          <p className="kb-warning" role="note">
-            {quoteWarning(tr)}
-          </p>
-          {companies.length > 1 && (
-            <label className="company-pick">
-              {tr('common.company')}
-              <select
-                value={companyId}
-                onChange={(e) => {
-                  setMode({ kind: 'list' });
-                  setCompanyId(e.target.value);
-                }}
-              >
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {mode.kind === 'text' && (
-            <TextForm
-              doc={mode.doc}
-              companyId={companyId}
-              onSaved={() => done(tr('common.saved'))}
-              onCancel={() => setMode({ kind: 'list' })}
+    <BotArea
+      me={me}
+      page="knowledge"
+      company={company}
+      className="skills-page kb-page"
+      action={
+        <>
+          <label className={`button${busy ? ' disabled' : ''}`}>
+            {tr('knowledge.uploadPdf')}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr"
+              disabled={busy !== null}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void sendPdf(f);
+              }}
             />
-          )}
-          {mode.kind === 'page' && (
-            <PageForm
-              companyId={companyId}
-              onSaved={() => done(tr('knowledge.pageAdded'))}
-              onCancel={() => setMode({ kind: 'list' })}
-            />
-          )}
-          {mode.kind === 'view' && (
-            <section className="bot-box kb-view" aria-label={mode.doc.title}>
-              <h2>{mode.doc.title}</h2>
-              <p className="muted">
-                {sourceLabels(tr)[mode.doc.source]} · {charsText(tr, mode.doc.chars)}
-                {mode.doc.url ? ` · ${mode.doc.url}` : ''}
-                {mode.doc.fileName ? ` · ${mode.doc.fileName}` : ''}
-                {mode.doc.truncated ? tr('knowledge.cutAt200000Characters') : ''}
-              </p>
-              {mode.doc.source === 'pdf' && <p className="muted">{pdfReplace(tr)}</p>}
-              <pre className="kb-content">{mode.doc.content}</pre>
-              <div className="row-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => setMode({ kind: 'text', doc: mode.doc })}
-                >
-                  {mode.doc.source === 'text' ? tr('common.edit') : tr('knowledge.rename')}
-                </button>
-                {mode.doc.source === 'page' && (
-                  <button
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => void refresh(mode.doc.id)}
-                  >
-                    {tr('knowledge.refresh')}
-                  </button>
-                )}
-                <button type="button" onClick={() => setMode({ kind: 'list' })}>
-                  {tr('common.close')}
-                </button>
-              </div>
-            </section>
-          )}
-          {mode.kind === 'list' && (
-            <div className="row-actions">
+          </label>
+          <button type="button" onClick={() => setMode({ kind: 'page' })}>
+            {tr('knowledge.importPage')}
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setMode({ kind: 'text', doc: null })}
+          >
+            <Icon name="plus" /> {tr('knowledge.addText')}
+          </button>
+        </>
+      }
+    >
+      <p className="kb-warning" role="note">
+        {quoteWarning(tr)}
+      </p>
+      {mode.kind === 'text' && (
+        <TextForm
+          doc={mode.doc}
+          companyId={companyId}
+          onSaved={() => done(tr('common.saved'))}
+          onClose={() => setMode({ kind: 'list' })}
+        />
+      )}
+      {mode.kind === 'page' && (
+        <PageForm
+          companyId={companyId}
+          onSaved={() => done(tr('knowledge.pageAdded'))}
+          onClose={() => setMode({ kind: 'list' })}
+        />
+      )}
+      {mode.kind === 'view' && (
+        <Modal
+          label={mode.doc.title}
+          title={mode.doc.title}
+          size="wide"
+          onClose={() => setMode({ kind: 'list' })}
+          footer={
+            <>
               <button
                 type="button"
                 className="primary"
-                onClick={() => setMode({ kind: 'text', doc: null })}
+                onClick={() => setMode({ kind: 'text', doc: mode.doc })}
               >
-                <Icon name="plus" />
-
-                {tr('knowledge.addText')}
+                {mode.doc.source === 'text' ? tr('common.edit') : tr('knowledge.rename')}
               </button>
-              <label className={`button${busy ? ' disabled' : ''}`}>
-                {tr('knowledge.uploadPdf')}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  className="sr"
+              {mode.doc.source === 'page' && (
+                <button
+                  type="button"
                   disabled={busy !== null}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void sendPdf(f);
-                  }}
-                />
-              </label>
-              <button type="button" onClick={() => setMode({ kind: 'page' })}>
-                {tr('knowledge.importPage')}
-              </button>
-            </div>
-          )}
+                  onClick={() => void refresh(mode.doc.id)}
+                >
+                  {tr('knowledge.refresh')}
+                </button>
+              )}
+            </>
+          }
+        >
+          <p className="muted">
+            {sourceLabels(tr)[mode.doc.source]} · {charsText(tr, mode.doc.chars)}
+            {mode.doc.url ? ` · ${mode.doc.url}` : ''}
+            {mode.doc.fileName ? ` · ${mode.doc.fileName}` : ''}
+            {mode.doc.truncated ? tr('knowledge.cutAt200000Characters') : ''}
+          </p>
+          {mode.doc.source === 'pdf' && <p className="muted">{pdfReplace(tr)}</p>}
+          <pre className="kb-content">{mode.doc.content}</pre>
           {busy && (
             <p className="muted" aria-live="polite">
               {busy}
             </p>
           )}
-          {notice && (
-            <p className="muted" role="status">
-              {notice}
-            </p>
-          )}
           <ErrorLine error={error} />
-          {failed ? (
-            <p className="empty">{tr('knowledge.couldntLoadTheKnowledgeBase')}</p>
-          ) : list === null ? (
-            <p className="empty">{tr('common.loading')}</p>
+        </Modal>
+      )}
+      {busy && (
+        <p className="muted" aria-live="polite">
+          {busy}
+        </p>
+      )}
+      {notice && (
+        <p className="muted" role="status">
+          {notice}
+        </p>
+      )}
+      <ErrorLine error={mode.kind === 'view' ? null : error} />
+      {failed ? (
+        <p className="empty">{tr('knowledge.couldntLoadTheKnowledgeBase')}</p>
+      ) : list === null ? (
+        <p className="empty">{tr('common.loading')}</p>
+      ) : (
+        <>
+          <p className="muted kb-usage">{usageText(tr, list.usage)}</p>
+          {list.documents.length === 0 ? (
+            <EmptyState
+              icon="note"
+              title={tr('knowledge.noDocumentsYet')}
+              text={tr('knowledge.whatTheKnowledgeBaseIs')}
+            />
           ) : (
-            <>
-              <p className="muted kb-usage">{usageText(tr, list.usage)}</p>
-              {list.documents.length === 0 ? (
-                <p className="empty">{emptyText(tr)}</p>
-              ) : (
-                <table aria-label={tr('knowledge.knowledgeBaseDocuments')}>
-                  <thead>
-                    <tr>
-                      <th>{tr('common.document')}</th>
-                      <th>{tr('knowledge.source')}</th>
-                      <th>{tr('common.size')}</th>
-                      <th>{tr('knowledge.updated')}</th>
-                      <th aria-label={tr('common.actions')} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.documents.map((d) => (
-                      <tr key={d.id}>
-                        <td data-label={tr('common.document')}>
-                          <button type="button" className="link" onClick={() => void open(d.id)}>
-                            {d.title}
-                          </button>
-                        </td>
-                        <td data-label={tr('knowledge.source')}>{sourceLabels(tr)[d.source]}</td>
-                        <td data-label={tr('common.size')}>
-                          {charsText(tr, d.chars)}
-                          {d.truncated && (
-                            <span className="muted"> {tr('knowledge.cutAt200000Characters2')}</span>
-                          )}
-                        </td>
-                        <td data-label={tr('knowledge.updated')}>
-                          {dateTimeText(tr, d.updatedAt)}
-                          {d.updatedBy ? ` · ${d.updatedBy}` : ''}
-                        </td>
-                        <td data-label={tr('common.actions')} className="row-actions">
-                          <button type="button" onClick={() => void open(d.id)}>
-                            {tr('knowledge.open')}
-                          </button>
-                          {d.source === 'page' && (
-                            <button
-                              type="button"
-                              disabled={busy !== null}
-                              onClick={() => void refresh(d.id)}
-                            >
-                              {tr('knowledge.refresh')}
-                            </button>
-                          )}
-                          <ConfirmButton
-                            label={tr('common.delete')}
-                            question={tr('knowledge.deleteTheDocumentDAgentsStop', { d: d.title })}
-                            onConfirm={() => remove(d.id)}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </>
+            <table aria-label={tr('knowledge.knowledgeBaseDocuments')}>
+              <thead>
+                <tr>
+                  <th>{tr('common.document')}</th>
+                  <th>{tr('knowledge.source')}</th>
+                  <th>{tr('common.size')}</th>
+                  <th>{tr('knowledge.updated')}</th>
+                  <th aria-label={tr('common.actions')} />
+                </tr>
+              </thead>
+              <tbody>
+                {list.documents.map((d) => (
+                  <tr key={d.id}>
+                    <td data-label={tr('common.document')}>
+                      <button type="button" className="link" onClick={() => void open(d.id)}>
+                        {d.title}
+                      </button>
+                    </td>
+                    <td data-label={tr('knowledge.source')}>{sourceLabels(tr)[d.source]}</td>
+                    <td data-label={tr('common.size')}>
+                      {charsText(tr, d.chars)}
+                      {d.truncated && (
+                        <span className="muted"> {tr('knowledge.cutAt200000Characters2')}</span>
+                      )}
+                    </td>
+                    <td data-label={tr('knowledge.updated')}>
+                      {dateTimeText(tr, d.updatedAt)}
+                      {d.updatedBy ? ` · ${d.updatedBy}` : ''}
+                    </td>
+                    <td data-label={tr('common.actions')} className="row-actions">
+                      {d.source === 'page' && (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => void refresh(d.id)}
+                        >
+                          {tr('knowledge.refresh')}
+                        </button>
+                      )}
+                      <ConfirmButton
+                        label={tr('common.delete')}
+                        question={tr('knowledge.deleteTheDocumentDAgentsStop', { d: d.title })}
+                        onConfirm={() => remove(d.id)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-        </BotTabs>
-      </main>
-    </div>
+        </>
+      )}
+    </BotArea>
   );
 }
 
@@ -325,30 +311,24 @@ function TextForm({
   doc,
   companyId,
   onSaved,
-  onCancel,
+  onClose,
 }: {
   doc: KbDocumentDetail | null;
   companyId: string;
   onSaved: () => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const tr = useT();
   const textOnly = !doc || doc.source === 'text';
   const [title, setTitle] = useState(doc?.title ?? '');
   const [content, setContent] = useState(doc?.content ?? '');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const label = doc
     ? textOnly
       ? tr('knowledge.editText')
       : tr('knowledge.renameDocument')
     : tr('knowledge.newText');
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
+  async function submit() {
     try {
       if (doc) {
         await api(`/kb/documents/${doc.id}`, {
@@ -359,16 +339,14 @@ function TextForm({
         await api('/kb/documents', { method: 'POST', body: { companyId, title, content } });
       }
       await onSaved();
+      return null;
     } catch (err) {
-      setError(errorOf(tr, err));
-    } finally {
-      setSaving(false);
+      return errorOf(tr, err);
     }
   }
 
   return (
-    <form className="bot-box skill-form" onSubmit={submit} aria-label={label}>
-      <h2>{label}</h2>
+    <FormDialog title={label} size="wide" onSave={submit} onClose={onClose}>
       <p className="kb-warning" role="note">
         {quoteWarning(tr)}
       </p>
@@ -397,16 +375,7 @@ function TextForm({
           </span>
         </label>
       )}
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary">
-          {saving ? tr('common.saving') : tr('common.save')}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {tr('common.cancel')}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -414,39 +383,37 @@ function TextForm({
 function PageForm({
   companyId,
   onSaved,
-  onCancel,
+  onClose,
 }: {
   companyId: string;
   onSaved: () => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const tr = useT();
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
+  async function submit() {
     try {
       await api('/kb/documents/page', {
         method: 'POST',
         body: { companyId, url, ...(title.trim() ? { title } : {}) },
       });
       await onSaved();
+      return null;
     } catch (err) {
-      setError(errorOf(tr, err));
-    } finally {
-      setSaving(false);
+      return errorOf(tr, err);
     }
   }
 
   return (
-    <form className="bot-box skill-form" onSubmit={submit} aria-label={tr('knowledge.importPage')}>
-      <h2>{tr('knowledge.importPage')}</h2>
+    <FormDialog
+      title={tr('knowledge.importPage')}
+      saveLabel={tr('knowledge.import')}
+      savingLabel={tr('knowledge.readingThePage')}
+      onSave={submit}
+      onClose={onClose}
+    >
       <p className="kb-warning" role="note">
         {quoteWarning(tr)}
       </p>
@@ -469,15 +436,6 @@ function PageForm({
           placeholder={tr('knowledge.usesThePageTitle')}
         />
       </label>
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary">
-          {saving ? tr('knowledge.readingThePage') : tr('knowledge.import')}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {tr('common.cancel')}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

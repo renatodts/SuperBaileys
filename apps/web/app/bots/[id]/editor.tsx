@@ -42,7 +42,7 @@ import type { Me } from '../../../lib/types';
 import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
 import { TopBar } from '../../chrome';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine, Hint } from '../../ui';
+import { ConfirmButton, ErrorLine, Hint, Tabs } from '../../ui';
 import { Icon } from '../../visual';
 import { BuilderButton, BuilderHost, ProposalBoard } from '../builder';
 import type { Choice } from './ai-step';
@@ -92,7 +92,7 @@ const orderedIds = (flow: Flow) => [
   ...Object.keys(flow.steps).filter((k) => k !== flow.start),
 ];
 
-/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Test". */
+/** The page of a flow (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Test". */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const tr = useT();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
@@ -121,6 +121,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<PanelKind | null>(null);
+  const [tab, setTab] = useState<'flow' | 'settings'>('flow');
   const [testPath, setTestPath] = useState<Visit[]>([]);
   const [testState, setTestState] = useState<SimState | null>(null);
   /** The layout as loaded or last saved: "Save" sends `layout` only when it differs. */
@@ -246,7 +247,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
         setProblems((err.body.problems as Problem[] | undefined) ?? []);
-      }
+        setTab('flow');
+      } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) setTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
@@ -260,6 +262,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       const r = parseRanges((draft.hours[d.key] ?? []).join(','));
       if (r === null) {
         setError(hoursFormatText(tr));
+        setTab('settings');
         return;
       }
       if (r.length > 0) hours[d.key] = r;
@@ -352,13 +355,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           <Icon name="back" size={16} /> {tr('common.bots')}
         </a>
         <div className="sales-head">
-          <div>
+          <div className="bot-name">
             <h1>{agent.name}</h1>
-            <p className="muted">
-              <span className={agent.active ? 'badge' : 'badge neutral'}>
-                {agent.active ? tr('common.active') : tr('common.inactive')}
-              </span>
-            </p>
+            <span className={agent.active ? 'badge' : 'badge neutral'}>
+              {agent.active ? tr('common.active') : tr('common.inactive')}
+            </span>
           </div>
           {canManage && (
             <div className="row-actions">
@@ -402,6 +403,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           onShowFlow={(item, names) => {
             setPanel(null);
             setProposed({ item, names });
+            setTab('flow');
             // after the sheet closed on a phone, bring the board into view
             setTimeout(() => {
               document.getElementById('flow-board')?.scrollIntoView({ block: 'start' });
@@ -415,178 +417,21 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             </p>
           )}
 
-          <section className="bot-box" aria-label={tr('flow.settings')}>
-            <h2>{tr('flow.settings')}</h2>
-            <div className="bot-grid">
-              <label>
-                {tr('common.name')}
-                <input
-                  value={draft.name}
-                  maxLength={60}
-                  onChange={(e) => set({ name: e.target.value })}
-                />
-              </label>
-              <label>
-                {tr('flow.whenItStepsIn')}
-                <select
-                  value={draft.mode}
-                  onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                >
-                  {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                    <option key={m} value={m}>
-                      {entryLabels(tr)[m]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {draft.mode === 'after_minutes' && (
-                <label>
-                  {tr('flow.minutesWithoutAReply')}
-                  <input
-                    type="number"
-                    min={1}
-                    max={1440}
-                    value={draft.minutes}
-                    onChange={(e) => set({ minutes: e.target.value })}
-                  />
-                </label>
-              )}
-              <label>
-                {tr('flow.botMessageLimitPerService')}
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={draft.maxMessages}
-                  onChange={(e) => set({ maxMessages: e.target.value })}
-                />
-              </label>
-              <label>
-                {tr('flow.answerAgainAfter')}
-                <input
-                  type="number"
-                  min={1}
-                  max={168}
-                  step={1}
-                  value={draft.reentryHours}
-                  onChange={(e) => set({ reentryHours: e.target.value })}
-                  aria-describedby="reentry-help"
-                />
-                <Hint id="reentry-help">{tr('flow.inHoursAfterTheBotFinishes')}</Hint>
-              </label>
-              <div className="wide simulate">
-                <Switch
-                  label={tr('flow.simulateAnAttendant')}
-                  checked={draft.simulate}
-                  onChange={(next) => set({ simulate: next })}
-                  describedBy="simulate-help"
-                />
-                <Hint id="simulate-help">{tr('flow.answersAfterAPauseAndShows')}</Hint>
-                {draft.simulate && (
-                  <div className="simulate-range">
-                    <label>
-                      {tr('flow.waitAtLeast')}
-                      <input
-                        aria-describedby="delay-help"
-                        type="number"
-                        min={1}
-                        max={120}
-                        step={1}
-                        value={draft.delayMin}
-                        onChange={(e) => set({ delayMin: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      {tr('flow.waitAtMost')}
-                      <input
-                        aria-describedby="delay-help"
-                        type="number"
-                        min={1}
-                        max={120}
-                        step={1}
-                        value={draft.delayMax}
-                        onChange={(e) => set({ delayMax: e.target.value })}
-                      />
-                    </label>
-                    <Hint id="delay-help">{tr('flow.inSeconds')}</Hint>
-                  </div>
-                )}
-              </div>
-              <div className="wide chips-field">
-                <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
-                <ChipsInput
-                  label={tr('flow.wordsThatCallAnAttendant')}
-                  items={chipsOf(draft.keywords)}
-                  onChange={(items) => set({ keywords: chipLabels(items) })}
-                  placeholder={tr('flow.attendantHumanPerson')}
-                />
-              </div>
-            </div>
-            {draft.mode === 'off_hours' && (
-              <fieldset className="hours" aria-describedby="hours-help">
-                <legend>{tr('flow.businessHours')}</legend>
-                <label>
-                  {tr('flow.timeZone')}
-                  <input
-                    value={draft.timezone}
-                    onChange={(e) => set({ timezone: e.target.value })}
-                  />
-                </label>
-                {weekdays(tr).map((d) => {
-                  return (
-                    <div key={d.key} className="chips-field">
-                      <span className="field-label">{d.label}</span>
-                      <ChipsInput
-                        label={d.label}
-                        items={chipsOf(draft.hours[d.key] ?? [])}
-                        onChange={(items) =>
-                          set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
-                        }
-                        placeholder={tr('flow.closed')}
-                        validate={(label) => rangeError(tr, label)}
-                        max={RANGES_MAX}
-                      />
-                    </div>
-                  );
-                })}
-                <p id="hours-help" className="muted">
-                  {tr('flow.theBotAnswersOutsideTheseHours')}
-                </p>
-                {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
-              </fieldset>
-            )}
-          </section>
+          <Tabs
+            tabs={[
+              { id: 'flow', label: tr('common.flow') },
+              { id: 'settings', label: tr('flow.settings') },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-          <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
-            <h2>{tr('flow.whereItIsInUse')}</h2>
-            {agent.numbers.length + agent.queues.length + agent.groups.length === 0 ? (
-              <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
-            ) : (
-              <ul className="bot-uses">
-                {agent.numbers.map((n) => (
-                  <li key={n.id}>
-                    <Icon name="phone" size={16} /> {n.label}
-                  </li>
-                ))}
-                {agent.queues.map((q) => (
-                  <li key={q.id}>
-                    <Icon name="team" size={16} />{' '}
-                    <a href="/settings/service">{tr('flow.queueNamed', { queue: q.name })}</a>
-                  </li>
-                ))}
-                {agent.groups.map((g) => (
-                  <li key={g.conversationId}>
-                    <Icon name="team" size={16} />{' '}
-                    <a href={`/?c=${g.conversationId}`}>{g.name ?? tr('common.group')}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <a href="/numbers">{tr('flow.goToNumbers')}</a>
-          </section>
-
-          <section className="flow" aria-label={tr('common.flow')} id="flow-board">
-            <h2>{tr('common.flow')}</h2>
+          <section
+            className="flow"
+            aria-label={tr('common.flow')}
+            id="flow-board"
+            hidden={tab !== 'flow'}
+          >
             {flowProblems.map((p) => (
               <p key={p.code} className="error">
                 {problemTexts(tr)[p.code] ?? p.code}
@@ -668,6 +513,18 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                           ))}
                         </select>
                       </label>
+                      {(draft.mode === 'off_hours' || draft.mode === 'after_minutes') && (
+                        <p className="muted">
+                          {tr(
+                            draft.mode === 'off_hours'
+                              ? 'flow.theHoursAreInSettings'
+                              : 'flow.theMinutesAreInSettings',
+                          )}{' '}
+                          <button type="button" className="link" onClick={() => setTab('settings')}>
+                            {tr('flow.openSettings')}
+                          </button>
+                        </p>
+                      )}
                       <label>
                         {tr('flow.startsAt')}
                         <select
@@ -711,24 +568,195 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             </div>
           </section>
 
-          {canManage && (
-            <section aria-label={tr('flow.deleteAgent')} className="danger-zone">
-              <h2>{tr('flow.deleteAgent')}</h2>
-              <p className="muted">{tr('flow.theNumbersAndGroupsAreLeft')}</p>
-              <ConfirmButton
-                label={tr('flow.deleteAgent')}
-                question={tr('flow.deleteTheAgentAgentThisCant', {
-                  agent: agent.name,
-                  deletedWithFlow: deletedWithFlow(
-                    tr,
-                    Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
-                  ),
-                })}
-                confirmLabel={tr('common.delete')}
-                onConfirm={remove}
-              />
+          <div hidden={tab !== 'settings'}>
+            <section className="bot-box" aria-label={tr('flow.settings')}>
+              <div className="bot-grid">
+                <label>
+                  {tr('common.name')}
+                  <input
+                    value={draft.name}
+                    maxLength={60}
+                    onChange={(e) => set({ name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {tr('flow.whenItStepsIn')}
+                  <select
+                    value={draft.mode}
+                    onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                  >
+                    {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
+                      <option key={m} value={m}>
+                        {entryLabels(tr)[m]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {draft.mode === 'after_minutes' && (
+                  <label>
+                    {tr('flow.minutesWithoutAReply')}
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={draft.minutes}
+                      onChange={(e) => set({ minutes: e.target.value })}
+                    />
+                  </label>
+                )}
+                <label>
+                  {tr('flow.botMessageLimitPerService')}
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={draft.maxMessages}
+                    onChange={(e) => set({ maxMessages: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {tr('flow.answerAgainAfter')}
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    step={1}
+                    value={draft.reentryHours}
+                    onChange={(e) => set({ reentryHours: e.target.value })}
+                    aria-describedby="reentry-help"
+                  />
+                  <Hint id="reentry-help">{tr('flow.inHoursAfterTheBotFinishes')}</Hint>
+                </label>
+                <div className="wide simulate">
+                  <Switch
+                    label={tr('flow.simulateAnAttendant')}
+                    checked={draft.simulate}
+                    onChange={(next) => set({ simulate: next })}
+                    describedBy="simulate-help"
+                  />
+                  <Hint id="simulate-help">{tr('flow.answersAfterAPauseAndShows')}</Hint>
+                  {draft.simulate && (
+                    <div className="simulate-range">
+                      <label>
+                        {tr('flow.waitAtLeast')}
+                        <input
+                          aria-describedby="delay-help"
+                          type="number"
+                          min={1}
+                          max={120}
+                          step={1}
+                          value={draft.delayMin}
+                          onChange={(e) => set({ delayMin: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        {tr('flow.waitAtMost')}
+                        <input
+                          aria-describedby="delay-help"
+                          type="number"
+                          min={1}
+                          max={120}
+                          step={1}
+                          value={draft.delayMax}
+                          onChange={(e) => set({ delayMax: e.target.value })}
+                        />
+                      </label>
+                      <Hint id="delay-help">{tr('flow.inSeconds')}</Hint>
+                    </div>
+                  )}
+                </div>
+                <div className="wide chips-field">
+                  <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
+                  <ChipsInput
+                    label={tr('flow.wordsThatCallAnAttendant')}
+                    items={chipsOf(draft.keywords)}
+                    onChange={(items) => set({ keywords: chipLabels(items) })}
+                    placeholder={tr('flow.attendantHumanPerson')}
+                  />
+                </div>
+              </div>
+              {draft.mode === 'off_hours' && (
+                <fieldset className="hours" aria-describedby="hours-help">
+                  <legend>{tr('flow.businessHours')}</legend>
+                  <label>
+                    {tr('flow.timeZone')}
+                    <input
+                      value={draft.timezone}
+                      onChange={(e) => set({ timezone: e.target.value })}
+                    />
+                  </label>
+                  {weekdays(tr).map((d) => {
+                    return (
+                      <div key={d.key} className="chips-field">
+                        <span className="field-label">{d.label}</span>
+                        <ChipsInput
+                          label={d.label}
+                          items={chipsOf(draft.hours[d.key] ?? [])}
+                          onChange={(items) =>
+                            set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
+                          }
+                          placeholder={tr('flow.closed')}
+                          validate={(label) => rangeError(tr, label)}
+                          max={RANGES_MAX}
+                        />
+                      </div>
+                    );
+                  })}
+                  <p id="hours-help" className="muted">
+                    {tr('flow.theBotAnswersOutsideTheseHours')}
+                  </p>
+                  {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
+                </fieldset>
+              )}
             </section>
-          )}
+
+            <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
+              <h2>{tr('flow.whereItIsInUse')}</h2>
+              {agent.numbers.length + agent.queues.length + agent.groups.length === 0 ? (
+                <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
+              ) : (
+                <ul className="bot-uses">
+                  {agent.numbers.map((n) => (
+                    <li key={n.id}>
+                      <Icon name="phone" size={16} /> {n.label}
+                    </li>
+                  ))}
+                  {agent.queues.map((q) => (
+                    <li key={q.id}>
+                      <Icon name="team" size={16} />{' '}
+                      <a href="/settings/service">{tr('flow.queueNamed', { queue: q.name })}</a>
+                    </li>
+                  ))}
+                  {agent.groups.map((g) => (
+                    <li key={g.conversationId}>
+                      <Icon name="team" size={16} />{' '}
+                      <a href={`/?c=${g.conversationId}`}>{g.name ?? tr('common.group')}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <a href="/numbers">{tr('flow.goToNumbers')}</a>
+            </section>
+
+            {canManage && (
+              <section aria-label={tr('flow.deleteAgent')} className="danger-zone">
+                <h2>{tr('flow.deleteAgent')}</h2>
+                <p className="muted">{tr('flow.theNumbersAndGroupsAreLeft')}</p>
+                <ConfirmButton
+                  label={tr('flow.deleteAgent')}
+                  question={tr('flow.deleteTheAgentAgentThisCant', {
+                    agent: agent.name,
+                    deletedWithFlow: deletedWithFlow(
+                      tr,
+                      Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
+                    ),
+                  })}
+                  confirmLabel={tr('common.delete')}
+                  onConfirm={remove}
+                />
+              </section>
+            )}
+          </div>
         </BuilderHost>
       </main>
     </div>

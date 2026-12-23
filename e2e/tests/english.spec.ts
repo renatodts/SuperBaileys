@@ -94,7 +94,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/settings/profile', /^My profile$/],
   [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],
   [E2E_EMAIL, '/settings/profile?tab=password', /^Change password$/],
-  [E2E_MASTER_EMAIL, '/bots', /^Bots$/],
+  [E2E_MASTER_EMAIL, '/bots', /New flow/],
   [E2E_MASTER_EMAIL, '/bots/ai', /AI agents/],
   [E2E_MASTER_EMAIL, '/bots/connections', /AI connections/],
   [E2E_MASTER_EMAIL, '/bots/knowledge', /Knowledge base/],

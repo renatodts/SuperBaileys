@@ -93,7 +93,7 @@ describe('the conversation', () => {
     const lines: Line[] = [
       ...Array.from({ length: 40 }, (_, i) => user(`m${i}`)),
       { who: 'builder', text: 'Qual tom?', choices: ['Formal', 'Leve'] },
-      { who: 'system', text: 'O builder parou antes de terminar.', retry: true },
+      { who: 'system', text: 'A IA parou antes de terminar.', retry: true },
       user('x'.repeat(5000)),
     ];
     const t = transcript(lines);
@@ -165,7 +165,7 @@ describe('models and words', () => {
 
   it('names what is in the way', () => {
     expect(builderErrorText(pt, 'builder_stale', { item: 'Lia' })).toBe(
-      '“Lia” mudou depois desta prévia. Peça ao builder para refazer a proposta.',
+      '“Lia” mudou depois desta prévia. Peça à IA para refazer a proposta.',
     );
     expect(builderErrorText(pt, 'undo_blocked', { items: ['Loja'] })).toBe(
       'Não dá para desfazer: “Loja” mudou ou está em uso desde a aplicação.',

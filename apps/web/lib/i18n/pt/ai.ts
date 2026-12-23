@@ -73,7 +73,6 @@ export const ai: Record<keyof typeof en, string> = {
   skills: 'Skills',
   couldntListThisConnectionsModels: 'Não foi possível listar os modelos desta conexão.',
   noModel: 'sem modelo',
-  settings: 'Configuração',
   eGGpt4oMini: 'Ex.: gpt-4o-mini',
   eGYouAreTheStores: 'Ex.: Você é o vendedor da loja. Responda em português, com frases curtas.',
   theProviderRefusedTheRequestStatus: 'O provedor recusou o pedido ({status}).{message}',
@@ -90,11 +89,7 @@ export const ai: Record<keyof typeof en, string> = {
   turnOnTheSkillsTheAgent: 'Ligue as skills que o agente pode consultar, até {skillsmax}.',
   deleteTheAgentAgent: 'Excluir o agente {agent}?',
   couldntLoadTheAutofillSetting: 'Não foi possível carregar o preenchimento automático.',
-  agentsThatTalkUsingAnAi:
-    'Agentes que conversam com um modelo de IA, com instruções próprias. Use-os na etapa Chat com IA dos fluxos.',
   noAiConnectionsYetAddConnection: 'Nenhuma conexão de IA ainda. <a>Adicionar conexão</a>',
-  agentName: 'Nome do agente',
-  newAgent: 'Novo agente',
   couldntLoadTheAiAgents: 'Não foi possível carregar os agentes de IA.',
   noAiAgentsYet: 'Nenhum agente de IA ainda.',
   startOver: 'Recomeçar',
@@ -103,16 +98,12 @@ export const ai: Record<keyof typeof en, string> = {
   thinking: 'Pensando…',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
   loadingTools: 'Carregando ferramentas…',
-  audioWhenTranscriptionIsOnIn:
-    'Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o cliente disse nos áudios.',
-  showInAiConnections: 'Mostrar em Conexões de IA',
   theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
     'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',
   global: 'global',
   couldntLoadTheAiAgent: 'Não foi possível carregar o agente de IA.',
-  aiAgents: '← Agentes de IA',
   duplicate: 'Duplicar',
   instructions: 'Instruções',
   numberOf20000: '{number} de 20.000',
@@ -134,4 +125,8 @@ export const ai: Record<keyof typeof en, string> = {
   searchDealData: 'Buscar',
   dealOwner: 'Responsável',
   dealCloseOn: 'Previsão de fechamento',
+  whatAnAiAgentDoes:
+    'Um agente de IA conversa com o cliente seguindo as suas instruções, dentro de um fluxo.',
+  advanced: 'Avançado',
+  showInDefaultTools: 'Mostrar em Ferramentas padrão',
 };

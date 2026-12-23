@@ -5,24 +5,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type McpLists, mcpErrorText, setHiddenItem } from '../../../lib/mcp';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
 import { ErrorLine } from '../../ui';
-import { BotTabs } from '../tabs';
+import { Icon } from '../../visual';
+import { BotArea, useBotCompany } from '../area';
 
 /** "Bots › MCPs" (35-mcp-servers criteria 1, 25, 26): the company's servers and the global ones. */
 export function McpPage({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [lists, setLists] = useState<McpLists | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     if (!companyId) return;
@@ -56,82 +54,79 @@ export function McpPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots ai-page mcp-page">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="mcp">
-          <p className="muted">{tr('mcp.mcpServersGiveTheAiAgent')}</p>
-          {companies.length > 1 && (
-            <label className="company-pick">
-              {tr('common.company')}
-              <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {failed ? (
-            <p className="empty">{tr('mcp.couldntLoadTheMcpServers')}</p>
-          ) : lists === null ? (
-            <p className="empty">{tr('common.loading')}</p>
-          ) : (
+    <BotArea
+      me={me}
+      page="mcp"
+      company={company}
+      className="mcp-page"
+      action={
+        <button
+          type="button"
+          className="primary"
+          disabled={failed || lists === null}
+          onClick={() => setAdding(true)}
+        >
+          <Icon name="plus" /> {tr('mcp.newServer')}
+        </button>
+      }
+    >
+      {failed ? (
+        <p className="empty">{tr('mcp.couldntLoadTheMcpServers')}</p>
+      ) : lists === null ? (
+        <p className="empty">{tr('common.loading')}</p>
+      ) : (
+        <>
+          <McpServerPanel
+            key={companyId}
+            items={lists.items}
+            base="/mcp-servers"
+            companyId={companyId}
+            global={false}
+            onChanged={load}
+            adding={adding}
+            onAdding={setAdding}
+          />
+          {lists.globals.length > 0 && (
             <>
-              <McpServerPanel
-                key={companyId}
-                items={lists.items}
-                base="/mcp-servers"
-                companyId={companyId}
-                global={false}
-                onChanged={load}
-              />
               <h2>{tr('mcp.globalMcpServers')}</h2>
-              <p className="muted">{tr('mcp.offeredByTheInstallationToEvery')}</p>
               <ErrorLine error={error} />
-              {lists.globals.length === 0 ? (
-                <p className="muted">{tr('mcp.noGlobalMcpServersInThe')}</p>
-              ) : (
-                <ul className="mcp-list" aria-label={tr('mcp.globalMcpServers')}>
-                  {lists.globals.map((s) => (
-                    <li key={s.id} className="mcp-item">
-                      <div className="mcp-head">
-                        <div>
-                          <strong>{s.name}</strong>
-                          <McpStatus server={s} />
-                          {s.hidden && <span className="muted">{tr('mcp.hiddenByTheAgency')}</span>}
-                        </div>
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            aria-expanded={open === s.id}
-                            onClick={() => setOpen(open === s.id ? null : s.id)}
-                          >
-                            {open === s.id
-                              ? tr('mcp.hideTools')
-                              : tr('mcp.toolsTools', { tools: s.tools.length })}
-                          </button>
-                          {lists.canHide && (
-                            <Switch
-                              label={tr('mcp.showToTheAgency')}
-                              checked={!s.hidden}
-                              busy={hiding === s.id}
-                              onChange={(on) => void setHiddenServer(s.id, !on)}
-                            />
-                          )}
-                        </div>
+              <ul className="mcp-list" aria-label={tr('mcp.globalMcpServers')}>
+                {lists.globals.map((s) => (
+                  <li key={s.id} className="mcp-item">
+                    <div className="mcp-head">
+                      <div>
+                        <strong>{s.name}</strong>
+                        <McpStatus server={s} />
+                        {s.hidden && <span className="muted">{tr('mcp.hiddenByTheAgency')}</span>}
                       </div>
-                      {open === s.id && <McpToolList server={s} />}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          aria-expanded={open === s.id}
+                          onClick={() => setOpen(open === s.id ? null : s.id)}
+                        >
+                          {open === s.id
+                            ? tr('mcp.hideTools')
+                            : tr('mcp.toolsTools', { tools: s.tools.length })}
+                        </button>
+                        {lists.canHide && (
+                          <Switch
+                            label={tr('mcp.showToTheAgency')}
+                            checked={!s.hidden}
+                            busy={hiding === s.id}
+                            onChange={(on) => void setHiddenServer(s.id, !on)}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    {open === s.id && <McpToolList server={s} />}
+                  </li>
+                ))}
+              </ul>
             </>
           )}
-        </BotTabs>
-      </main>
-    </div>
+        </>
+      )}
+    </BotArea>
   );
 }

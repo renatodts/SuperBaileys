@@ -65,7 +65,7 @@ import { Icon } from '../../visual';
 
 const SHEET_MEDIA = '(max-width: 820px)';
 const DRAG_TYPE = 'application/x-superbaileys-step';
-const FIT = { padding: 0.12, maxZoom: 1 };
+const FIT = { padding: '24px', maxZoom: 1 } as const;
 
 interface BlockData extends Record<string, unknown> {
   kind: 'trigger' | 'step';
@@ -249,6 +249,26 @@ function Board({
     setEdgeSel(null);
     onPanelRef.current(id === TRIGGER_ID ? { kind: 'trigger' } : { kind: 'step', id });
   }, []);
+  /** Nobody moved the board or opened a block yet: it keeps showing the whole flow when its size changes. */
+  const untouched = useRef(true);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const seen = new ResizeObserver(() => {
+      clearTimeout(later);
+      // after xyflow read the new size; none while the tab is closed
+      later = setTimeout(() => {
+        if (untouched.current && el.clientWidth > 0) void rf.fitView(FIT);
+      }, 60);
+    });
+    seen.observe(el);
+    return () => {
+      clearTimeout(later);
+      seen.disconnect();
+    };
+  }, [rf]);
+  if (panel) untouched.current = false;
   const onPanelRef = useRef(onPanel);
   onPanelRef.current = onPanel;
   /**
@@ -450,6 +470,7 @@ function Board({
   const onConnect = useCallback(
     (c: Connection) => {
       if (!canManage || !c.source || !c.target) return;
+      untouched.current = false;
       const { flow: f, positions: p } = live.current;
       onChange(connect(f, c.source, c.sourceHandle ?? 'next', c.target), p);
     },
@@ -538,7 +559,10 @@ function Board({
               type="button"
               className="icon"
               aria-label={tr('flow.zoomIn')}
-              onClick={() => void rf.zoomIn()}
+              onClick={() => {
+                untouched.current = false;
+                void rf.zoomIn();
+              }}
             >
               +
             </button>
@@ -548,7 +572,10 @@ function Board({
               type="button"
               className="icon"
               aria-label={tr('flow.zoomOut')}
-              onClick={() => void rf.zoomOut()}
+              onClick={() => {
+                untouched.current = false;
+                void rf.zoomOut();
+              }}
             >
               −
             </button>
@@ -615,6 +642,9 @@ function Board({
               edges={edges}
               nodeTypes={nodeTypes}
               onNodesChange={onNodesChange}
+              onNodeDragStart={() => {
+                untouched.current = false;
+              }}
               onNodeDragStop={(_e, _n, moved) => {
                 const next = { ...live.current.positions };
                 for (const m of moved)
@@ -626,6 +656,10 @@ function Board({
                 if (edge.source === TRIGGER_ID) return;
                 setEdgeSel(edge.id);
                 wrap.current?.focus();
+              }}
+              onMoveStart={(e) => {
+                // a move with no event is ours
+                if (e) untouched.current = false;
               }}
               onPaneClick={() => setEdgeSel(null)}
               onConnect={onConnect}

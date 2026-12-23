@@ -22,10 +22,9 @@ export const skills = {
   replaceKCharacters: '{replace}k characters',
   content: 'Content',
   acceptsMarkdown: 'Accepts Markdown.',
-  skillsAreLongInstructionsThatThe:
-    "Skills are long instructions that the AI agent reads only when it needs them, for example the exchange policy or the shipping table. Turn them on in each agent's page.",
   couldntLoadTheSkills: "Couldn't load the skills.",
   noSkillsYet: 'No skills yet.',
-  noGlobalSkillsInTheInstallation: 'No global skills in the installation.',
   hiddenByTheAgency: '· Hidden by the agency',
+  whatASkillIs:
+    'A long instruction the AI agent reads only when it needs to, like the exchange policy.',
 } as const;

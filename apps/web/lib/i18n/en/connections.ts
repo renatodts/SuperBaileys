@@ -9,7 +9,6 @@ export const connections = {
   keyRemoved: 'Key removed.',
   testing: 'Testing…',
   connectedTheProviderDoesntListModels: "Connected (the provider doesn't list models).",
-  aiConnection: 'AI connection',
   editConnection: 'Edit connection',
   newConnection: 'New connection',
   putYourCloudflareAccountIdInside:

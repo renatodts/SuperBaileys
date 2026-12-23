@@ -150,7 +150,8 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
     });
 
     await page.goto(`/bots/ai/${id}`);
-    const section = page.getByRole('region', { name: 'Ferramentas MCP' });
+    await page.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    const section = page.getByRole('region', { name: 'Ferramentas externas' });
     await expect(section).toContainText('O servidor recebe o que o agente enviar');
     await section.getByRole('switch', { name: /^Consultar estoque/ }).check();
     await page.getByRole('button', { name: 'Salvar' }).click();
