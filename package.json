@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck --concurrency=2",
+    "typecheck": "turbo run typecheck --concurrency=1",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test:unit": "pnpm --filter @superbaileys/shared --filter @superbaileys/config --filter @superbaileys/ai --filter @superbaileys/bot-engine --filter @superbaileys/store --filter @superbaileys/ui --filter @superbaileys/web run test",
