@@ -13,11 +13,11 @@ export const storeContacts = {
   refusedMany: 'The store did not accept {n} contacts. Correct their data to send them again:',
   refusedGone: 'The store did not accept news of a deleted contact.',
   held: 'The store is not taking contacts. {reason} Next try on {time}.',
-  address: 'Address for the store to read the changes',
-  addressHint:
-    'Give it to whoever takes care of the store, with our read key. It reads the changes of contacts and sales that it missed.',
-  readAt: 'Last reading: {time}.',
+  address: "This platform's API URL",
+  addressHint: "Enter it in the store, with this platform's API key.",
+  readAt: 'Last read by the store: {time}.',
   neverRead: 'The store has not read the changes yet.',
-  noKey: 'For the store to read the changes, fill in and save our read key.',
+  noKey:
+    "For the store to read contacts and sales, fill in and save this platform's API key in Connection.",
   keyOff: 'The store is off: the changes cannot be read.',
 } as const;

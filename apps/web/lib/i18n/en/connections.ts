@@ -34,7 +34,7 @@ export const connections = {
   formattokensOfFormattokens2: '{formatTokens} of {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} of {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
-    "Choose the default tools that the AI agents of the agency's companies can use.",
+    "Turn a tool off so that no agent of the agency's companies can use it.",
   theAgencysAiProvidersWithThe:
     "The agency's AI providers, with the agency's key. The AI agents of every company choose one of these connections.",
   provider: 'Provider',

@@ -325,11 +325,11 @@ it, **E-mail** with the name of the store, and chooses it.
   correct the contact and it goes again.
 - With each contact goes a link to their conversation here, so the store's team opens it with one click, after signing in.
   Only who may see the conversation gets in. A contact without a conversation has no link.
-- The same place has the address where the store reads the changes it missed, with **Our read key**, and when it last did.
+- The same place has the address where the store reads the changes it missed, with **This platform's API key**, and when it last did.
 
 ### Orders of your online store
 
-With the store on and its sending secret saved, every order of the store arrives by itself, also those bought
+With the store on and its incoming webhook secret saved, every order of the store arrives by itself, also those bought
 directly on its site. **Settings → Sales → Store** shows the address to give the store, when the last order arrived and,
 if one was refused, why.
 
@@ -384,19 +384,19 @@ data and no purchase link. Only admins see it.
 
 ### Turn the online store on and off
 
-Whoever takes care of the store gives you its address and its read key. The two secrets and the other key are made once, by
+Whoever takes care of the store gives you its API URL and its API key. The two secrets and the other key are made once, by
 either side, and typed on both. Never send them by chat or e-mail; use a password manager.
 
-| Field in **Connection**            | What it is for                                     | On the store's side it is                                                        |
-| ---------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Store address**                  | where the store answers                            | its own address, up to the integration (`https://store.example/api/integration`) |
-| **Store's read key**               | reading products, sales and orders                 | the key that opens its reading                                                   |
-| **Secret of what we send**         | proves that a sale or contact came from this panel | the secret of what it receives                                                   |
-| **Secret of what the store sends** | proves that an order came from the store           | the secret of what it sends                                                      |
-| **Our read key**                   | lets the store read the changes it missed          | the key it reads this panel with                                                 |
+| Field in **Connection**     | What it is for                                        | On the store's side it is                                                        |
+| --------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Store API URL**           | where the store answers                               | its own address, up to the integration (`https://store.example/api/integration`) |
+| **Store API key**           | reading products, sales and orders                    | the key that opens its reading                                                   |
+| **Outgoing webhook secret** | proves that a sale or contact came from this panel    | the secret of its own incoming webhook                                           |
+| **Incoming webhook secret** | proves that an order or a request came from the store | the secret of its own outgoing webhook                                           |
+| **This platform's API key** | lets the store read the changes it missed             | the key it reads this panel with                                                 |
 
-Two addresses go to the store: where it sends the orders (in **Orders**) and where it reads the
-changes (in **Contacts**).
+Two URLs go to the store: **Incoming webhook URL** (in **Orders**), where it sends its events, and **This platform's API
+URL** (in **Contacts**), where it reads the changes.
 
 1. In **Settings → Sales → Store**, fill in the fields and press **Save**, then **Test connection**.
 2. **Store on**: products in deals, orders arriving and the daily check. The orders the store already has come now, and
@@ -520,8 +520,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Webhooks** (in the panel of the flow's trigger block) start the flow when another system sends a
   `POST` with JSON, such as an order paid in a shop. Choose the WhatsApp number, which field holds
   the phone, and the fields to use as variables. Phones outside Brazil must come with `+` and the
-  country code; without it a number is read as Brazilian. The full address appears once: copy it to the
-  other system. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
+  country code; without it a number is read as Brazilian. "Address and instructions" shows
+  the full address and what to send at any time: copy it to the other system. For a webhook made
+  before this version, the address appears after its next call. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
   at once. For systems that sign what they send (HMAC SHA-256), add the signature header and its
   secret. The last 20 calls show what happened and why a flow did not start: for example, the
   conversation is in progress, or someone of the team wrote in the last 2 hours.
@@ -572,7 +573,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
-  whole company in AI agents › Default tools; the bot keeps answering either way. With a deal tool on,
+  whole company in Bots › AI agents › **Settings**, which also shows which agents have those tools on; the
+  bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
   changes a value already there only after reading it.
