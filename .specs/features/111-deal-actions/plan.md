@@ -104,4 +104,4 @@ one reopening goes back to the same link.
 | Store contract  | no       | same events; `sale.lost` after `sale.won` exists                              |
 | Access          | no       | same route and right as today's reopening and losing                          |
 | Screen, copy    | yes      | board, contact, chat panel, closed sales, deal page; both languages and sizes |
-| Docs, decisions | yes      | user guide (New deal, deal page, purchase link), AD-131, decisions index      |
+| Docs, decisions | yes      | user guide (New deal, deal page, purchase link), AD-132, decisions index      |

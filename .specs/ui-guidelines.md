@@ -134,7 +134,7 @@ All of them come from `@superbaileys/ui`.
    may hold other actions too (Renato, 2026-12-23).
    **One action with other ways to do it** is a split button: the common one, filled, joined to a `Menu`
    with the others (`.split-button`, the form of a new deal). A button says what happens now, not what happened the
-   first time: read the state first, then name it (AD-131).
+   first time: read the state first, then name it (AD-132).
    Destructive is written in **red text, never on a red background**, in the menu and in the button that
    confirms in the dialog it opens (`button.danger`), the only place where that button is used.
    A line of a form being filled (a header, an option) keeps its small X, and so does a chip.
