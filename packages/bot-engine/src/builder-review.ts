@@ -16,7 +16,7 @@ import {
 import { flowPaths } from './builder-checks.js';
 import { clip } from './text.js';
 
-// The builder checks its own work (104-builder-review, AD-123): what the reader of a proposal is
+// The builder checks its own work (104-builder-review, AD-126): what the reader of a proposal is
 // told and answers, what goes back to the builder, and the parts of a big request that several
 // writers do at once. Pure: the turn that runs them is apps/api/src/builder-turn.ts.
 

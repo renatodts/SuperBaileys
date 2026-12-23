@@ -47,7 +47,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { freshDraft, MESSAGE_MAX, type TestMessage } from '@superbaileys/db';
 
-// One turn of the bot builder (50-bot-builder AD-065, 104-builder-review AD-123): the builder
+// One turn of the bot builder (50-bot-builder AD-065, 104-builder-review AD-126): the builder
 // proposes, a reader that never saw its reasoning checks, the builder corrects, a fixed number of
 // times. All of them share one clock and one count of tokens, and none stores anything.
 

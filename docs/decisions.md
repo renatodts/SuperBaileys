@@ -117,7 +117,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-059 - "Simulate an attendant": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>` (number online only around it)
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
-- AD-123 - The bot builder checks itself: a reader with a clean context, bounded rounds of correction, up to four writers for a big request, all inside the turn's one token budget; it never applies by itself
+- AD-126 - The bot builder checks itself: a reader with a clean context, bounded rounds of correction, up to four writers for a big request, all inside the turn's one token budget; it never applies by itself
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
 - AD-070 - Webhooks that start a flow: one secret address each (hash stored, and since 2026-12-23 also sealed), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
