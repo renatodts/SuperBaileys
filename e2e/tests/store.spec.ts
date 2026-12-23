@@ -125,7 +125,6 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     const toggle = connection.getByRole('switch', { name: 'Loja ligada' });
     sim.state.info.test = false;
     await toggle.click();
-    await expect(toastSaying(page, /não é do mesmo ambiente/)).toBeVisible();
     await expect(connection.locator('.store-check')).toContainText('não é do mesmo ambiente');
     await expect(toggle).not.toBeChecked();
     sim.reset();

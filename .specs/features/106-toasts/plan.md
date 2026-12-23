@@ -11,7 +11,7 @@ the request is done only with S3.
 closes only its own (4); the agency's answers are in S2 (8); a success survives a full page load (2); the sync of history closes, or stays open when there is nothing to sync (8); the flow editor keeps
 its floating words with Undo (11); no `role="status"` on the box, so tests of other threads keep working (6); below the header of what is in front (3).
 
-**Side effects check:** every row below done for S1 and S2; web and ui unit tests and the whole browser suite, desktop and phone.
+**Side effects check:** every row below done, S1 to S3; web and ui unit tests and the whole browser suite, desktop and phone.
 **Docs check:** ui-guidelines, web patterns, decisions index, STATE and the `AGENTS.md` of ui and web; README and user guide needed no change.
 **Review:** approved with fixes by a fresh reviewer (`review.md`): one high, two medium, five low; and the visual check of screenshots.
 **Fix pass:** done, all eight and the findings of the visual check.

@@ -370,7 +370,9 @@ function Connection({
       // off also stops the sales, and drops those that never left
       await reload();
     } catch (err) {
-      setStateError(errorOf(tr, err));
+      // the line of the check says what the api kept of it
+      if (!(err instanceof ApiError && err.code === 'store_check_failed'))
+        setStateError(errorOf(tr, err));
       // the api kept the failed check, or somebody changed the connection
       if (err instanceof ApiError && err.status === 409) await reload();
     } finally {

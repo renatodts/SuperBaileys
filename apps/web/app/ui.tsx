@@ -80,10 +80,13 @@ export function CopyButton({
   value,
   label,
   className,
+  name,
   failed,
 }: {
   value: string;
   label: string;
+  /** Its accessible name, where several on screen have the same label. */
+  name?: string;
   className?: string | undefined;
   /** What to say when it could not be copied, where the value can also be selected by hand. */
   failed?: string;
@@ -101,6 +104,7 @@ export function CopyButton({
       type="button"
       className={`copy-button${className ? ` ${className}` : ''}`}
       aria-live="polite"
+      aria-label={name && (copied ? tr('common.copied') : name)}
       onClick={async () => {
         refuse(null);
         try {
