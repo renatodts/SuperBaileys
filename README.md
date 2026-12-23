@@ -1,4 +1,4 @@
-# ![SuperBaileys — A self-hosted WhatsApp inbox for individuals, businesses and agencies](docs/assets/superbaileys.svg)
+# ![SuperBaileys — Self-hosted inbox for your WhatsApp conversations. Personal, team or multiple workspaces](docs/assets/superbaileys.svg)
 
 <p align="center">
   <a href="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -33,7 +33,7 @@ A new direct message reopens a resolved chat.
 Ava asks for a quote for 40 guests. Save the guest count on her contact, create a deal from the chat
 and follow the proposal on your sales board, where you drag cards to set their order. You can customize the fields and stages to fit your work.
 
-![Ava Lee's quote request becomes a contact record with 40 guests and a proposal for BRL 3,200](docs/assets/workflow.svg)
+![Ava Lee requests a buffet quote for 40 guests. The Events tag and guest count are saved in Contacts, and the deal reaches Proposal in Sales.](docs/assets/workflow.svg)
 
 ### Automate the first few questions
 
