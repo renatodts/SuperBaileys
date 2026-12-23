@@ -2,6 +2,7 @@
 // addresses go. Pure, so the tests reach them; the api refuses on its own.
 
 import type { Translate } from './i18n';
+import { modeOf, severalCompanies } from './mode';
 import type { Me } from './types';
 
 export type SectionId =
@@ -19,7 +20,8 @@ export interface SettingsSection {
   company?: true | 'all' | 'agency';
 }
 
-type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam'>;
+type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
+  Partial<Pick<Me, 'companies'>>;
 
 /** The one tab of an agency that the super-admin does not work in. */
 export const AGENCY_DETAILS = 'details';
@@ -82,22 +84,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         ],
       },
     );
-  if (me.isMaster || me.isSuperAdmin)
-    list.push({
-      id: 'agency',
-      label: tr('common.agency'),
-      icon: 'company',
-      tabs: [
-        ...(me.isSuperAdmin ? [{ id: AGENCY_DETAILS, label: tr('settings.details') }] : []),
-        ...(me.isMaster
-          ? [
-              { id: 'companies', label: tr('settings.companies') },
-              { id: 'masters', label: tr('settings.masters') },
-              { id: 'audit', label: tr('common.audit') },
-            ]
-          : []),
-      ],
-    });
+  if (me.isMaster || me.isSuperAdmin) list.push(agencySection(tr, me));
   if (me.isSuperAdmin)
     list.push({
       id: 'platform',
@@ -107,9 +94,40 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         { id: 'accounts', label: tr('settings.accounts') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
+        { id: 'mode', label: tr('mode.operationMode') },
       ],
     });
   return list;
+}
+
+/** The Agency category, by what the operation mode has several of (91-operation-mode 9, 10). */
+function agencySection(tr: Translate, me: SettingsMe): SettingsSection {
+  const mode = modeOf(me);
+  const details = { id: AGENCY_DETAILS, label: tr('settings.details') };
+  const companies = { id: 'companies', label: tr('settings.companies') };
+  const rest = [
+    { id: 'masters', label: tr('settings.masters') },
+    { id: 'audit', label: tr('common.audit') },
+  ];
+  const base = { id: 'agency', icon: 'company' } as const;
+  if (mode === 'individual') {
+    // with its one company archived, the list is where it comes back
+    const none = me.isMaster && me.companies?.length === 0;
+    return {
+      ...base,
+      label: tr('common.company'),
+      tabs: [
+        ...(none ? [companies] : []),
+        ...(none ? [] : [details]),
+        ...(me.isMaster ? rest : []),
+      ],
+    };
+  }
+  const own = me.isMaster ? [companies, ...rest] : [];
+  const admin = me.isSuperAdmin ? [details] : [];
+  return mode === 'business'
+    ? { ...base, label: tr('settings.companies'), tabs: [...own, ...admin] }
+    : { ...base, label: tr('common.agency'), tabs: [...admin, ...own] };
 }
 
 /** Whether the main navigation has "Settings": who has only a profile opens it by their name. */
@@ -197,6 +215,13 @@ export const peopleOf = (list: Member[], companyId: string | null) =>
   companyId === null
     ? list
     : list.filter((m) => m.master || m.companies.some((c) => c.id === companyId));
+
+/**
+ * Whose people and invitations a page of `companyId` lists. With one company only there is no picker,
+ * so a master finds there also who is left in an archived one (91-operation-mode criterion 10).
+ */
+export const listedCompany = (me: Pick<Me, 'mode' | 'isMaster'>, companyId: string | null) =>
+  me.isMaster && !severalCompanies(me) ? null : companyId;
 
 /** What a row says of a person: a role, or in how many companies they work (`all`). */
 export function standing(

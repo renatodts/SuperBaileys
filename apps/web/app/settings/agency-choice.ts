@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/client';
+import { agenciesShown } from '../../lib/mode';
 import { agencyOf } from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import type { Agency } from './agency';
@@ -32,7 +33,8 @@ export function useAgencyChoice(
   enabled: boolean,
   wanted: string | null,
 ): AgencyChoice & { id: string | null; foreign: boolean } {
-  const [list, setList] = useState<Agency[] | null>(null);
+  const [all, setAll] = useState<Agency[] | null>(null);
+  const list = useMemo(() => all && agenciesShown(me, all), [me, all]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   // a link to an agency of theirs opens the active one: the top bar may have changed it since
@@ -41,7 +43,7 @@ export function useAgencyChoice(
   );
   const reload = useCallback(async () => {
     const r = await api<Agency[]>('/admin/agencies').catch(() => null);
-    if (r) setList(r);
+    if (r) setAll(r);
     setFailed(!r);
   }, []);
   useEffect(() => {

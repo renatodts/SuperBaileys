@@ -17,6 +17,7 @@ import {
   findUserForAdmin,
   getAccount,
   getAgencyItem,
+  getMode,
   InboxError,
   type InvitationView,
   insertInvitation,
@@ -29,8 +30,10 @@ import {
   listInvitations,
   listMembers,
   type Manager,
+  MODES,
   manageCtx,
   managerOf,
+  modeCounts,
   normEmail,
   type PanelPin,
   removeMaster,
@@ -43,6 +46,7 @@ import {
   setAgencyStatus,
   setCompanyStatus,
   setMemberRole,
+  setMode,
   setSessionAgency,
   setupNeeded,
   type Tx,
@@ -160,6 +164,8 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         password,
         // 45-default-org criterion 4: names the default agency and company
         companyName: name80,
+        // 91-operation-mode criterion 2
+        mode: z.enum(MODES).optional(),
       }),
       req,
     );
@@ -327,6 +333,23 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     superAdmin(async (req) => {
       const cursor = (req.query as { cursor?: string }).cursor;
       return sys((tx) => listAudit(tx, cursor));
+    }),
+  );
+
+  // 91-operation-mode criteria 3 to 5
+  const modeOf = async (tx: Tx) => ({ mode: await getMode(tx), ...(await modeCounts(tx)) });
+  app.get(
+    '/admin/mode',
+    superAdmin(async () => sys(modeOf)),
+  );
+  app.put(
+    '/admin/mode',
+    superAdmin(async (req, _reply, actor) => {
+      const b = body(z.object({ mode: z.enum(MODES) }), req);
+      return sys(async (tx) => {
+        await setMode(tx, actor, b.mode);
+        return modeOf(tx);
+      });
     }),
   );
 

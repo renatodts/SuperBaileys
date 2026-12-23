@@ -128,17 +128,29 @@ describe('S1: first install to the first master', () => {
       companyName: '  ',
     });
     expect(noName.json()).toEqual({ error: 'invalid_request' });
+    // 91-operation-mode criterion 2
+    const badMode = await as().send('POST', '/setup', {
+      code,
+      name: 'Renato',
+      email: email('root'),
+      password: PASSWORD,
+      companyName: 'C',
+      mode: 'reseller',
+    });
+    expect(badMode.json()).toEqual({ error: 'invalid_request' });
     const ok = await as().send('POST', '/setup', {
       code,
       name: 'Renato',
       email: email('root'),
       password: PASSWORD,
       companyName: `Casa ${run}`,
+      mode: 'individual',
     });
     expect(ok.statusCode).toBe(201);
     // 45-default-org criteria 1, 4: master of the default agency, admin of its default company
     const setupMe = ok.json();
     expect(setupMe).toMatchObject({
+      mode: 'individual',
       isSuperAdmin: true,
       isMaster: true,
       canManageTeam: true,
@@ -158,6 +170,34 @@ describe('S1: first install to the first master', () => {
     });
     expect(again.json()).toEqual({ error: 'already_set_up' });
     expect(await prepareSetup(appDb.db, redis)).toBeNull();
+  });
+
+  it('only the super-admin changes the operation mode, which refuses what it does not take (91-operation-mode 3 to 6)', async () => {
+    expect((await as().get('/admin/mode')).statusCode).toBe(401);
+    const get = async () => (await as(superCookie).get('/admin/mode')).json();
+    expect(await get()).toEqual({ mode: 'individual', agencies: 1, companies: 1 });
+    const second = await as(superCookie).send('POST', '/account/companies', { name: 'Outra' });
+    expect([second.statusCode, second.json()]).toEqual([409, { error: 'mode_single_company' }]);
+    const agency = await as(superCookie).send('POST', '/admin/agencies', {
+      name: 'B',
+      slug: `modo-${run}`,
+      masterSelf: true,
+    });
+    expect([agency.statusCode, agency.json()]).toEqual([409, { error: 'mode_single_agency' }]);
+
+    const put = (mode: string) => as(superCookie).send('PUT', '/admin/mode', { mode });
+    expect((await put('nope')).statusCode).toBe(400);
+    expect((await put('business')).json().mode).toBe('business');
+    const other = await as(superCookie).send('POST', '/account/companies', { name: 'Outra' });
+    expect(other.statusCode).toBe(201);
+    const small = await put('individual');
+    expect([small.statusCode, small.json()]).toEqual([
+      409,
+      { error: 'mode_too_small', agencies: 1, companies: 2 },
+    ]);
+    await as(superCookie).send('POST', `/account/companies/${other.json().id}/archive`);
+    expect((await put('agencies')).statusCode).toBe(200);
+    expect((await as(superCookie).get('/me')).json().mode).toBe('agencies');
   });
 
   it('the super-admin logs in to the default agency and the login is audited (criteria 7, 32)', async () => {

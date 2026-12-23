@@ -6,6 +6,7 @@ import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accoun
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
+import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 import { openAgency } from './agency-choice';
@@ -87,7 +88,7 @@ function usageLine(tr: Translate, a: Agency): string {
  */
 export function AgencyDetails() {
   const tr = useT();
-  const { agencies, showLink } = useSettings();
+  const { me, agencies, showLink } = useSettings();
   // said of one agency, so it never shows under another
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -95,13 +96,15 @@ export function AgencyDetails() {
 
   return (
     <>
-      <AddButton
-        label={tr('admin.newAgency')}
-        onClick={() => {
-          setNotice(null);
-          setAdding(true);
-        }}
-      />
+      {severalAgencies(me) && (
+        <AddButton
+          label={tr('admin.newAgency')}
+          onClick={() => {
+            setNotice(null);
+            setAdding(true);
+          }}
+        />
+      )}
       {notice && notice.id === picked?.id && (
         <p className="ok" role="status">
           {notice.text}
@@ -269,6 +272,12 @@ function EditAgency({
   }, []);
   /** Its own Masters tab is here, which invites them. */
   const managed = me.isMaster && me.activeAgencyId === a.id;
+  // 91-operation-mode criteria 9, 10: with one agency, only what no other screen has
+  const several = severalAgencies(me);
+  const named = severalCompanies(me);
+  const domain = several || !managed;
+  const limited = named || Object.keys(a.limits).length > 0;
+  const blocked = a.status !== 'active';
 
   async function setStatus(to: 'block' | 'unblock') {
     setNotice(null);
@@ -285,23 +294,26 @@ function EditAgency({
     e.preventDefault();
     setNotice(null);
     const f = new FormData(e.currentTarget);
-    const limits = limitsFrom(tr, f);
-    if (!limits) return setError(tr('admin.limitsMustBeWholeNumbers'));
+    const limits = limited ? limitsFrom(tr, f) : undefined;
+    if (limits === null) return setError(tr('admin.limitsMustBeWholeNumbers'));
+    // only what is on screen: the rest stays as it is
     const r = await run(() =>
       api(`/admin/agencies/${a.id}`, {
         method: 'PATCH',
         body: {
-          name: String(f.get('name') ?? ''),
-          limits,
-          domain: String(f.get('domain') ?? '').trim() || null,
+          ...(named ? { name: String(f.get('name') ?? '') } : {}),
+          ...(limits ? { limits } : {}),
+          ...(domain ? { domain: String(f.get('domain') ?? '').trim() || null } : {}),
         },
       }),
     );
     // a success line only after the api said OK (05 criteria 12-16)
     if (!r) return;
-    setNotice(tr('admin.agencySaved'));
-    const name = String(f.get('name') ?? '').trim();
-    setMe({ ...me, agencies: me.agencies.map((x) => (x.id === a.id ? { ...x, name } : x)) });
+    setNotice(several ? tr('admin.agencySaved') : tr('common.saved'));
+    if (named) {
+      const name = String(f.get('name') ?? '').trim();
+      setMe({ ...me, agencies: me.agencies.map((x) => (x.id === a.id ? { ...x, name } : x)) });
+    }
     await agencies.reload();
   }
 
@@ -323,6 +335,7 @@ function EditAgency({
     }
   }
 
+  if (!named && !domain && !limited && !blocked) return null;
   return (
     <>
       <form
@@ -332,46 +345,62 @@ function EditAgency({
       >
         <div className="agency-head">
           <h2>{a.name}</h2>
-          <StatusBadge status={a.status} />
+          {(several || blocked) && <StatusBadge status={a.status} />}
           <p className="muted">
-            {usageLine(tr, a)}
-            <br />
-            {tr('admin.identifier')}: {a.slug}
+            {usageLine(tr, several ? a : { ...a, isDefault: false })}
+            {several && (
+              <>
+                <br />
+                {tr('admin.identifier')}: {a.slug}
+              </>
+            )}
           </p>
         </div>
-        <div className="settings-fields">
-          <label>
-            {tr('common.name')}
-            <input name="name" defaultValue={a.name} required maxLength={80} />
-          </label>
-          <label>
-            {tr('admin.customDomain')}
-            <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
-            <span className="muted">
-              {domainsOn
-                ? tr('admin.eGPanelYouragencyComThe')
-                : tr('admin.eGPanelYouragencyComAfter')}
-            </span>
-          </label>
-        </div>
-        <fieldset className="agency-limits">
-          <legend>{tr('settings.limits')}</legend>
+        {(named || domain) && (
           <div className="settings-fields">
-            <LimitInputs limits={a.limits} />
+            {named && (
+              <label>
+                {tr('common.name')}
+                <input name="name" defaultValue={a.name} required maxLength={80} />
+              </label>
+            )}
+            {domain && (
+              <label>
+                {tr('admin.customDomain')}
+                <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
+                <span className="muted">
+                  {domainsOn
+                    ? tr('admin.eGPanelYouragencyComThe')
+                    : tr('admin.eGPanelYouragencyComAfter')}
+                </span>
+              </label>
+            )}
           </div>
-        </fieldset>
+        )}
+        {limited && (
+          <fieldset className="agency-limits">
+            <legend>{tr('settings.limits')}</legend>
+            <div className="settings-fields">
+              <LimitInputs limits={a.limits} />
+            </div>
+          </fieldset>
+        )}
         <ErrorLine error={error} />
         <div className="row-actions">
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? tr('common.saving') : tr('common.save')}
-          </button>
-          {a.status === 'active' ? (
-            <ConfirmButton
-              className="danger-quiet"
-              label={tr('admin.block')}
-              question={tr('admin.blockAThePeopleInThe', { a: a.name })}
-              onConfirm={() => setStatus('block')}
-            />
+          {(named || domain || limited) && (
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? tr('common.saving') : tr('common.save')}
+            </button>
+          )}
+          {!blocked ? (
+            several && (
+              <ConfirmButton
+                className="danger-quiet"
+                label={tr('admin.block')}
+                question={tr('admin.blockAThePeopleInThe', { a: a.name })}
+                onConfirm={() => setStatus('block')}
+              />
+            )
           ) : (
             <button type="button" disabled={busy} onClick={() => void setStatus('unblock')}>
               {tr('admin.unblock')}
