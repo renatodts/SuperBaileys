@@ -14,8 +14,7 @@ store-events browser test run on an isolated app with the simulated store, and i
 ## Findings
 
 1. **A contact that finds out that the whole store refuses us leaves no event** (criterion 9: "failed with the reason and how
-   many times it was tried, also when it waits because the whole store does"; request item 9: "resultado e motivo da falha, e
-   botão para tentar de novo"). In `apps/worker/src/store-send.ts` `oneContact`, a 401 or 403 goes to `hold(r.code)` without the
+   many times it was tried, also when it waits because the whole store does"; request item 9: "result and reason of the failure, and a button to try again"). In `apps/worker/src/store-send.ts` `oneContact`, a 401 or 403 goes to `hold(r.code)` without the
    contact's ticket. `claimContact` has just moved that contact's `next_at` 2 minutes ahead, and `noteWaiting`
    (`packages/db/src/store-events.ts`) writes only what is due, so it skips the one that was tried. A sale does not have
    this: `hold(r.code, t)` makes it due again first. It happens with a wrong "secret of what we send", because `/info`

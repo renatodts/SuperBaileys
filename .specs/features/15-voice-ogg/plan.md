@@ -7,7 +7,7 @@
 
 ## Problem
 
-Renato (2026-12-20): "as vezes o envio de audio nao dá certo e o cliente não consegue abrir o áudio".
+Renato (2026-12-20): "sometimes sending the audio doesn't work and the customer can't open the audio" (translated).
 He recorded two voice notes in Chrome at 19:04 (BRT); the first did not open on his iPhone, the second did.
 Both were delivered and read, so the send itself worked; the file was the problem.
 
@@ -23,7 +23,7 @@ The failed note's first audio page claims 47976 samples while holding 50 × 960 
 makes that an invalid stream; WhatsApp on iPhone refuses it. The cause: ffmpeg's Ogg muxer derives
 granules from packet timestamps, and Chrome's MediaRecorder rounds WebM timestamps to the
 millisecond, so a jitter of half a millisecond (24 samples) leaks into every granule. It happens only
-on some recordings, which matches "às vezes".
+on some recordings, which matches "sometimes" (translated).
 
 ## Must never
 

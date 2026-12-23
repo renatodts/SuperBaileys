@@ -1,6 +1,6 @@
 # History sync progress
 
-**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. criterion 12 says a member, test that a non-admin sees the block but not the button; 2. singular and plural in every count line, test n = 1; 3. copy changes (Sincronizando…, Em espera: limite por hora atingido (<used> de <cap> pedidos), Retoma às <HH:MM> in local time, Pedidos na última hora: … (o botão Sincronizar histórico recente usa até <adminPerHour>), admin-only retry hint, Não foi possível carregar o progresso do histórico.); 4. record the answers and two new Must never rows, carry them into AD-047" - conditions carried by criteria 12-16, 18, the Must never table, Answers and AD-047 - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. criterion 12 says a member, test that a non-admin sees the block but not the button; 2. singular and plural in every count line, test n = 1; 3. copy changes (Syncing…, On hold: hourly limit reached (<used> of <cap> requests), Resumes at <HH:MM> in local time, Requests in the last hour: … (the Sync recent history button uses up to <adminPerHour>), admin-only retry hint, The history progress could not be loaded.); 4. record the answers and two new Must never rows, carry them into AD-047" - conditions carried by criteria 12-16, 18, the Must never table, Answers and AD-047 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** sent at b953e05
 **Fix pass:** done - F1 requests over 24 h old are read again, so a job still queued (a number disconnected or stopped for a day) keeps the sync `paused` instead of `done`; with no job left they count as neither (`oldRequested`, db and api tests); F2 the gateway writes an interval-only wait with NX, so a live hourly-cap wait is never replaced and the block stays `waiting` with its resume time (gateway test); from the notes, a refetch that fails now shows the error line above the last data (criterion 16); other notes left open in `review.md`
@@ -159,14 +159,14 @@ The admin sees how much of the hourly budget is used and when it opens again.
 
 11. The api SHALL report as `requestsUsed` the count of the number's request times in the last hour in `wa:history:<numberId>`; `requestsPerHour` and `adminPerHour` (half, rounded down) come from `wa:history-limits`
     - 3 entries, one 61 min old -> 2
-12. WHEN a member opens the Numbers page THEN each number they see SHALL show a "Sincronização do histórico" block with a state line, "<n> conversas · <m> mensagens trazidas" and "Pedidos na última hora: <used> de <perHour> (o botão Sincronizar histórico recente usa até <adminPerHour>)"; state texts: running "Sincronizando…", waiting "Em espera: limite por hora atingido (<used> de <cap> pedidos)", paused "Pausada: número desconectado", done "Concluída", error "Concluída com falhas", none "Nenhum histórico sincronizado ainda"
-13. WHILE the state is `waiting` the block SHALL show "Retoma às <HH:MM>" from `nextWindowAt` in the browser's local time, and WHEN that time passes the page SHALL refetch progress
-14. WHILE `pending` > 0 the block SHALL show "<pending> conversas na fila"; WHILE `failed` > 0 it SHALL show "<failed> conversas sem resposta do celular nas últimas 24 h" with the hint "Confira se o celular está ligado e com internet", and for a member who can manage the number "Confira se o celular está ligado e com internet e peça de novo em Sincronizar histórico recente."
+12. WHEN a member opens the Numbers page THEN each number they see SHALL show a "History sync" block with a state line, "<n> conversations · <m> messages brought" and "Requests in the last hour: <used> of <perHour> (the Sync recent history button uses up to <adminPerHour>)"; state texts: running "Syncing…", waiting "On hold: hourly limit reached (<used> of <cap> requests)", paused "Paused: number disconnected", done "Finished", error "Finished with failures", none "No history synced yet"
+13. WHILE the state is `waiting` the block SHALL show "Resumes at <HH:MM>" from `nextWindowAt` in the browser's local time, and WHEN that time passes the page SHALL refetch progress
+14. WHILE `pending` > 0 the block SHALL show "<pending> conversations in the queue"; WHILE `failed` > 0 it SHALL show "<failed> conversations with no answer from the phone in the last 24 h" with the hint "Check that the phone is on and has internet", and for a member who can manage the number "Check that the phone is on and has internet, and ask again in Sync recent history."
 15. WHILE the state is `running` or `waiting` the page SHALL refetch progress every 30 s
-16. IF the progress request fails THEN the block SHALL show "Não foi possível carregar o progresso do histórico." and keep the rest of the Numbers page working
+16. IF the progress request fails THEN the block SHALL show "Couldn't load the history progress." and keep the rest of the Numbers page working
 17. The block SHALL work at 1280x800 and 390x844 (the table's mobile card layout), and have an e2e test for a number with history
 
-18. Every count line SHALL use the singular for 1: "1 conversa · 1 mensagem trazida", "1 conversa na fila", "1 conversa sem resposta do celular nas últimas 24 h"; a member who cannot manage the number SHALL see the block without the "Sincronizar histórico recente" button
+18. Every count line SHALL use the singular for 1: "1 conversation · 1 message brought", "1 conversation in the queue", "1 conversation with no answer from the phone in the last 24 h"; a member who cannot manage the number SHALL see the block without the "Sync recent history" button
 
 ## Side effects
 
@@ -192,8 +192,8 @@ The admin sees how much of the hourly budget is used and when it opens again.
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Changing the queue, the pacing or the limits                                | the request says so                                                                |
 | A per-conversation list of what failed                                      | the block gives counts; the conversation timeline already shows its own state      |
-| Progress inside the inbox or a conversation                                 | the request names the Numbers tab; the timeline has "Sincronizando…" already       |
-| A retry button for failed conversations                                     | a new capability; "Sincronizar histórico recente" already asks again               |
+| Progress inside the inbox or a conversation                                 | the request names the Numbers tab; the timeline has "Syncing…" already             |
+| A retry button for failed conversations                                     | a new capability; "Sync recent history" already asks again                         |
 | Changing what the conversation timeline shows for a request over 60 min old | `historyStateOf` stays as AD-045 set it; only the Numbers block looks at the queue |
 | Totals of history pushed while the gateway ran before this feature          | backfill counts what is stored; `history_last_at` starts empty                     |
 
@@ -209,11 +209,11 @@ The admin sees how much of the hourly budget is used and when it opens again.
 
 ## Answers
 
-- Q1 who sees the block: "every member who sees the number, read-only. The numbers list is already visible to them, and the 5-of-6 unanswered problem is something attendants run into too. The \"Sincronizar histórico recente\" button stays admin-only." - criteria 6, 12, 18
+- Q1 who sees the block: "every member who sees the number, read-only. The numbers list is already visible to them, and the 5-of-6 unanswered problem is something attendants run into too. The \"Sync recent history\" button stays admin-only." - criteria 6, 12, 18
 - Q2 window for failures: "yes, failures in the last 24 h. Older failures say nothing about the current sync, and 24 h matches the existing \"exhausted reads idle after 24 h\" rule in AD-045." - criteria 4, 5
 - Q3 pushed history running window: "yes, running while a batch arrived in the last 2 min." - criterion 4
 - Q4 must never: "confirm all seven rows and add two. Opening or watching the Numbers page never queues a history request or sends anything to WhatsApp. A counter update never blocks or drops a history batch." - Must never table, criteria 1, 3, 6, 15
-- Copy review: "Running: \"Sincronizando…\", with the ellipsis, to match the timeline. Waiting: \"Em espera: limite por hora atingido (<used> de <cap> pedidos)\". Next window: \"Retoma às <HH:MM>\", in local time. Requests line: \"Pedidos na última hora: <used> de <perHour> (o botão Sincronizar histórico recente usa até <adminPerHour>)\". Load error: \"Não foi possível carregar o progresso do histórico.\"" - criteria 12, 13, 16, 18
+- Copy review: "Running: \"Syncing…\", with the ellipsis, to match the timeline. Waiting: \"On hold: hourly limit reached (<used> of <cap> requests)\". Next window: \"Resumes at <HH:MM>\", in local time. Requests line: \"Requests in the last hour: <used> of <perHour> (the Sync recent history button uses up to <adminPerHour>)\". Load error: \"The history progress could not be loaded.\"" - criteria 12, 13, 16, 18
 
 ## Differences from the source
 
@@ -221,4 +221,4 @@ None - the product matches the source
 
 ## Sources
 
-- Renato's Backlog item `sync-progress` (dashboard artifact, 2026-12-21) - non-binding - user: "Por exemplo, na aba Números" - informs where and what the block shows
+- Renato's Backlog item `sync-progress` (dashboard artifact, 2026-12-21) - non-binding - user: "For example, in the Numbers tab" - informs where and what the block shows

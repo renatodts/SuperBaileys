@@ -134,7 +134,7 @@ claims come from reading the code.
 - The AD-102 row of `.specs/STATE.md` has one column fewer than the others: the reason is missing, so
   its status and date sit under the wrong titles.
 - `.domain-card` keeps `margin-top: 24px` inside a grid that already has an 18 px gap.
-- Comments in `apps/api/src` still say "Admin › IA" (`routes.ts:158`, `ai-admin-routes.ts:25`,
+- Comments in `apps/api/src` still say "Admin › AI" (`routes.ts:158`, `ai-admin-routes.ts:25`,
   `ai-mcp-routes.ts:36`).
 - The CSS classes removed from `settings.css` have no user left. `quiet`, `danger-quiet`, `two-lines`
   and `apart` are used only in Settings, and `.button.primary` only in the brand preview.
@@ -167,7 +167,7 @@ claims come from reading the code.
 | 6   | not met | findings 3 and 8; address, reload, empty state and clean tabs are right                                               |
 | 7   | not met | findings 1, 2 and 6                                                                                                   |
 | 8   | partly  | roles and lists: `settings.test.ts` "the people of a company"; findings 4, 5 and 9                                    |
-| 9   | met     | e2e `accounts.spec.ts` "Convidar pessoa", `settings.spec.ts` "a master changes a person's roles"                      |
+| 9   | met     | e2e `accounts.spec.ts` "Invite person", `settings.spec.ts` "a master changes a person's roles"                        |
 | 10  | met     | `settings.test.ts` "the invitations of a list"; `useInvitations`, read                                                |
 | 11  | met     | e2e `accounts.spec.ts` "companies list"; pickers follow through `router.refresh()`, read. Failure: finding 2          |
 | 12  | met     | read; the panel has finding 4, and there is no test (11)                                                              |

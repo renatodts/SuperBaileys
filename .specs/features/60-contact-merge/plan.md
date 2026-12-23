@@ -147,7 +147,7 @@ States: none - statuses of a conversation do not change meaning.
 **Acceptance Criteria**
 
 14. WHEN an admin opens Contacts, tab "Duplicates" THEN it SHALL list up to 100 pairs of the chosen company with the reason (same phone, seen as one person in a group, same name), each pair once, none that criterion 4 refuses, and an empty state.
-    - two contacts "Maria" -> not listed; "Maria Souza" LID-only and "maria souza" imported -> listed; "Maria Souza" twice with different phones -> not listed
+    - two contacts "Maria" -> not listed; "Mary Smith" LID-only and "maria souza" imported -> listed; "Mary Smith" twice with different phones -> not listed
 15. "Compare" SHALL open the dialog of criterion 1; after a merge the list refreshes.
 16. "Not the same person" SHALL take the pair off the list for everybody; merging by hand stays possible.
 

@@ -226,9 +226,9 @@ None left open.
 
 ## Answers
 
-Renato, comments of 2026-12-22 on the discovery document, "Aprovado" on each of its nine decisions. For
+Renato, comments of 2026-12-22 on the discovery document, "Approved" on each of its nine decisions. For
 this stage: neutral names with `GET /info` (7), one store per company with the database ready for more
-(9), limits belong to the store and are only checked here before (contract), "o preço não se digita".
+(9), limits belong to the store and are only checked here before (contract), "the price is not typed".
 
 By the product-owner proxy, 2026-12-22: Q1 Sales › Store, admins and masters - yes. Q2 only the read key
 is needed to save - yes, naming what is missing. Q3 the value is the sum and cannot be typed - yes, a

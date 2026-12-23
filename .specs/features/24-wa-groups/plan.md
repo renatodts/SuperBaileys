@@ -1,6 +1,6 @@
 # WhatsApp groups in the inbox
 
-**Approved**: 2026-12-21 - product-owner proxy: "APPROVE. Conditions: 1. `mentionAll` is set only by picking \"Todos\" in the `@` list; a hand-typed \"@todos\" sends plain text; `mentionAll` or `mentions` on a 1:1 conversation -> 400 `invalid_mentions`. 2. Internal notes can still be written in a group with `left_at` set or announce on and `self_admin` false; only WhatsApp sends get 422 `not_in_group` / `admins_only`, including the repeat path of `postMessage`. 3. Group ingest never inserts or updates `contacts` rows. 4. A `fromMe` group message on a resolved group leaves it resolved. 5. Chatter on a resolved group does not change the waiting-queue count, badge or notification. 6. A \"Baixar\" fetch that fails ends `failed` with a retry, never stuck on `pending`; `on_demand` media is never touched by `wa.media.expire`. 7. Add Must-never rows (a)-(f). 8. Add a Backlog item for group management after `groupbots`. 9. Fill Assumptions and record AD-043." - conditions carried by criteria 7, 17, 18, 20, 29, 34-37 - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE. Conditions: 1. `mentionAll` is set only by picking \"All\" in the `@` list; a hand-typed \"@todos\" sends plain text; `mentionAll` or `mentions` on a 1:1 conversation -> 400 `invalid_mentions`. 2. Internal notes can still be written in a group with `left_at` set or announce on and `self_admin` false; only WhatsApp sends get 422 `not_in_group` / `admins_only`, including the repeat path of `postMessage`. 3. Group ingest never inserts or updates `contacts` rows. 4. A `fromMe` group message on a resolved group leaves it resolved. 5. Chatter on a resolved group does not change the waiting-queue count, badge or notification. 6. A \"Download\" fetch that fails ends `failed` with a retry, never stuck on `pending`; `on_demand` media is never touched by `wa.media.expire`. 7. Add Must-never rows (a)-(f). 8. Add a Backlog item for group management after `groupbots`. 9. Fill Assumptions and record AD-043." - conditions carried by criteria 7, 17, 18, 20, 29, 34-37 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Settled after merge:** 2026-12-21 Renato: group images and stickers download at once, as in a one-to-one chat; criterion 29 and the on-demand Must-never row now cover documents, audio and video only (AD-043, commit 0709155)
 **Side effects check:** all 18 rows walked against `88c785e..HEAD` - applied: tenant isolation (composite FKs, forced RLS and policies on `wa_groups`, `wa_group_participants`; cross-company 404 tests in db and api), access (group panel and media fetch go through `withTenant`), error texts (`invalid_mentions`, `not_in_group`, `admins_only`, `group_conversation`, `not_on_demand`), queues (`wa-group-inbound`, `wa-group-update` in shared, worker, architecture), realtime (conversation events after group updates), migration (0022 additive, 0023 RLS and CHECK), screen and copy (list badge, Groups view, header, panel, mention list, blocked notice, download button; checked at 1280x800 and 390x844 and in e2e), WhatsApp behaviour (README real-phone step 8), contact data (Backlog `lgpd` note), logs (group lines log ids and counts only), storage (group media on demand), deploy, docs, decisions (AD-043); no env var, dependency, audit action or paid service - gap found and fixed: the operator CLI `pnpm wa send` now accepts a group JID (its invalid-recipient test uses `status@broadcast`), and the mention list no longer repeats a phone shown as the name
@@ -15,7 +15,7 @@ A business number that belongs to WhatsApp groups (a supplier group, a customer 
 group) loses every group message: the gateway drops them on arrival
 (`apps/wa-gateway/src/normalize.ts` `isDirectChat` refuses `@g.us`), so nobody in the panel sees
 what was said, who said it or that the business was mentioned, and the only way to answer is the
-phone. Evidence: Renato's backlog item "Grupos de WhatsApp: conversas, menções e bots" (dashboard
+phone. Evidence: Renato's backlog item "WhatsApp groups: conversations, mentions and bots" (dashboard
 Backlog `535nu5nsfygctbjlkkda`, 2026-12-20): groups with mentions and group features, store the
 messages, mention everyone, answer mentions; its ingest note splits it into (a) groups in the inbox
 and (b) bots in groups, and says CRM contacts are per person, so a group needs a model of its own
@@ -44,7 +44,7 @@ not. Bots never answer in groups.
 | Group media fills the server's storage (every photo of every group downloaded and kept)           | group media is not fetched on arrival: status `on_demand`, fetched only when an attendant asks; db test                                  | 29        |
 | A mention is lost on a caption or a re-queued repeat                                              | `mentions` stored on the message and read back by every send path (`postMessage` repeat, media route); test                              | 30        |
 | An internal note is sent to a group                                                               | notes never queue a send (existing `postMessage` note branch), re-tested on a group                                                      | 36        |
-| `@todos` goes out without the attendant picking "Todos"                                           | `mentionAll` only from the picker (web rule `encodeMentions`, tested); refused on 1:1                                                    | 17, 18    |
+| `@todos` goes out without the attendant picking "Everyone"                                        | `mentionAll` only from the picker (web rule `encodeMentions`, tested); refused on 1:1                                                    | 17, 18    |
 | Group data writes to CRM contacts                                                                 | group ingest never touches `contacts`; test with a differing `pushName`                                                                  | 4, 35     |
 | A send to a group the number left or where only admins may send, also on a repeat                 | `postMessage` checks `left_at` / announce + `self_admin` before queuing, on the first and the repeat path; notes still allowed           | 20, 34    |
 | Resolved-group chatter raises the waiting count, badge or notification                            | reopen rule; waiting counts read status only                                                                                             | 8, 37     |
@@ -200,13 +200,13 @@ attendant replies in text.
 4. WHEN a group message is stored THEN no row SHALL be added to `contacts`; the sender SHALL be
    upserted in `wa_group_participants` (by `jid`, `altJid` filled when known, `name` from
    `pushName` when not `fromMe`) and stored on the message as `payload.sender { jid, altJid?, name? }`.
-5. The inbox list SHALL show a group conversation with the group's subject (or "Grupo" while it is
+5. The inbox list SHALL show a group conversation with the group's subject (or "Group" while it is
    unknown) and a group badge; the last message preview SHALL start with the sender's name and a
    colon (`Ana: bom dia`), and with nothing for a message from the business.
 6. The timeline SHALL show above each incoming group bubble the sender's name, resolved in this
    order: the CRM contact whose `jid` or `lid` equals the sender's `jid` or `altJid`, the
    participant's `name`, the phone digits formatted `+55 11 ...` when the JID is a phone JID, else
-   "Participante". Consecutive bubbles of one sender SHALL show the name once.
+   "Participant". Consecutive bubbles of one sender SHALL show the name once.
 7. WHEN a group message arrives and the group conversation is new THEN it SHALL start `waiting` IF
    the message mentions the business (`mentionsMe`), mentions everyone (`mentionAll`) or replies
    to a business message (`repliesToMe`), ELSE `resolved`; `fromMe` messages create it `resolved`
@@ -215,7 +215,7 @@ attendant replies in text.
    `waiting` (owner cleared, as 1:1) only IF `mentionsMe`, `mentionAll` or `repliesToMe`; ELSE the
    status and owner stay and only `unread_count`, `last_message_at` and the preview change. A
    `waiting` or `open` group conversation is never changed by an inbound message's status.
-   - resolved + "bom dia" -> resolved, unread 1; resolved + "@5511999 pode ver?" (business) -> waiting; open + anything -> open
+   - resolved + "good morning" -> resolved, unread 1; resolved + "@5511999 can you look?" (business) -> waiting; open + anything -> open
 9. WHEN an attendant replies in a group conversation THEN `postMessage` SHALL queue a send with
    `to` = the group JID; `waRecipientSchema` SHALL accept `<digits>@g.us` and
    `<digits>-<digits>@g.us` and the gateway SHALL send to it. The ownership rules of 03-inbox
@@ -254,10 +254,9 @@ The group's name, description and participants stay current, and the panel shows
     contacts as a link to `/contacts/<id>`), in place of the contact panel, with loading and error
     states; the header SHALL show the subject, the participant count and the group badge instead of
     the phone and the contact link.
-15. WHILE `left_at` is set THEN the chat SHALL show "Este número não está mais no grupo" and the
+15. WHILE `left_at` is set THEN the chat SHALL show "This number is no longer in the group" and the
     composer SHALL be disabled; `postMessage` SHALL answer 422 `not_in_group`. WHILE `announce`
-    is on and `self_admin` is false THEN the composer SHALL show "Só administradores podem enviar
-    mensagens neste grupo" and stay disabled; `postMessage` SHALL answer 422 `admins_only`.
+    is on and `self_admin` is false THEN the composer SHALL show "Only admins can send messages in this group" and stay disabled; `postMessage` SHALL answer 422 `admins_only`.
 
 ### S3: mentions, quotes and read receipts in groups (P1)
 
@@ -273,9 +272,9 @@ The group's name, description and participants stay current, and the panel shows
 
     Refined by 44-mention-preview: the chat list preview names each mention with the same rule.
 17. WHEN an attendant types `@` in the composer of a group conversation THEN a list SHALL show
-    "Todos" first and then the participants (filtered by what follows `@`, by name or digits); Up,
+    "Everyone" first and then the participants (filtered by what follows `@`, by name or digits); Up,
     Down, Enter or Tab and Escape SHALL work, and clicking an item works too. Picking a participant
-    SHALL insert `@<name>`; picking "Todos" inserts `@todos`. On send the client SHALL replace each
+    SHALL insert `@<name>`; picking "Everyone" inserts `@todos`. On send the client SHALL replace each
     picked `@<name>` with `@<user part of the JID>` and send `mentions` = the picked JIDs; `@todos`
     SHALL send `mentionAll: true`, and `postMessage` SHALL expand it to every participant's JID
     (max 1024) in the send. The stored message keeps `payload.mentions`.
@@ -296,8 +295,8 @@ The group's name, description and participants stay current, and the panel shows
     `wa.message.inbound` contract, `WA_EVENT_JOB_OPTIONS`) and consumed by their own worker with
     concurrency 1; a test SHALL show a queued 1:1 message is processed while 50 group jobs wait.
 29. WHEN a group message carries a fetchable file THEN it SHALL be stored with media status
-    `on_demand` (shown as "Baixar" with the file's kind, name and size) and no fetch queued; WHEN an
-    attendant who can see the conversation uses "Baixar" THEN `POST /messages/:id/media/fetch`
+    `on_demand` (shown as "Download" with the file's kind, name and size) and no fetch queued; WHEN an
+    attendant who can see the conversation uses "Download" THEN `POST /messages/:id/media/fetch`
     SHALL set it `pending` and queue the fetch (200; 404 invisible; 409 `not_on_demand` when not
     `on_demand`), and the timeline shows the file once stored. The `wa.media.fetch` job SHALL carry
     the sender's `participant` so a re-upload request works in groups.
@@ -327,13 +326,13 @@ The group's name, description and participants stay current, and the panel shows
     notification for new waiting conversations SHALL not change; only the group's unread count
     grows.
 38. IF an on-demand fetch fails or the file expired on WhatsApp THEN the media status SHALL end
-    `failed` and the bubble SHALL show "Não foi possível baixar" with "Tentar de novo", which
+    `failed` and the bubble SHALL show "The download failed" with "Try again", which
     queues the fetch again; `on_demand` media SHALL never be failed by the media expiry job.
 
 ### Across slices
 
 14. WHEN `botOnInbound` runs for a group conversation THEN it SHALL return no outcome, start no
-    run and queue nothing; the "Bot nesta conversa" switch SHALL be hidden for groups and
+    run and queue nothing; the "Bot in this conversation" switch SHALL be hidden for groups and
     `PATCH /conversations/:id/bot` SHALL answer 422 `group_conversation`.
 15. The AI agent and flow test routes are not reachable from a group (no bot runs exist there);
     a test SHALL show a group message with a number whose flow agent is linked starts no run.
@@ -341,7 +340,7 @@ The group's name, description and participants stay current, and the panel shows
 Inbox view, realtime and isolation:
 
 22. For a group conversation the chat SHALL hide the contact link, the deals button and the bot
-    switch; the inbox view filter SHALL offer "Grupos" (view `groups`: every group conversation of
+    switch; the inbox view filter SHALL offer "Groups" (view `groups`: every group conversation of
     any status, newest first, same paging as the other views).
 23. The realtime `conversation` event (AD-016) SHALL fire for group conversations as for 1:1 and
     a `wa.group.update` that changes a group SHALL publish `conversation` for its conversation, so
@@ -397,11 +396,11 @@ Logs and the real-phone check:
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---------- |
 | Group members and CRM                             | never auto-created as contacts; participants table; panel links matching contacts                                                          | CRM is per person; groups would flood it                                 | y          |
 | Which group messages enter the waiting queue      | only mentions of the business, `@todos` and replies to the business; other messages keep a resolved group resolved; `fromMe` never reopens | groups are noisy                                                         | y          |
-| A "Grupos" view in the inbox                      | yes, all group conversations of any status                                                                                                 | resolved groups must be findable                                         | y          |
-| Mention everyone                                  | only by picking "Todos" -> `@todos` text, every participant JID in `mentions`; typed "@todos" is plain text                                | works on every WhatsApp client; notifying 1024 people must be deliberate | y          |
+| A "Groups" view in the inbox                      | yes, all group conversations of any status                                                                                                 | resolved groups must be findable                                         | y          |
+| Mention everyone                                  | only by picking "Everyone" -> `@todos` text, every participant JID in `mentions`; typed "@todos" is plain text                             | works on every WhatsApp client; notifying 1024 people must be deliberate | y          |
 | Read receipts in groups                           | same rule as 1:1 (AD-027), with participant                                                                                                | consistency                                                              | y          |
 | Announce-only group where the number is not admin | replies disabled with a notice, internal notes allowed                                                                                     | WhatsApp refuses the send anyway                                         | y          |
-| Group media                                       | on demand ("Baixar"), no auto-download                                                                                                     | storage growth                                                           | y          |
+| Group media                                       | on demand ("Download"), no auto-download                                                                                                   | storage growth                                                           | y          |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -412,10 +411,10 @@ Answered by the product-owner proxy for Renato (AD-001), 2026-12-21:
 - Q1 Members and CRM: "ACCEPT. Groups never auto-create CRM contacts ... Addition: a group `pushName` must never overwrite an existing CRM contact's name or any other contact field." - criteria 4, 35
 - Q2 Waiting-queue rule: "ACCEPT ... Addition: a `fromMe` message sent from the phone in a group never reopens the group." - criteria 7, 8, 37
 - Q3 Groups view: "ACCEPT. It lists every group conversation of any status, newest first." - criterion 22
-- Q4 Mention everyone: "ACCEPT, with a tightening ... `mentionAll` is set only when \"Todos\" is picked from the list; typing \"@todos\" by hand stays plain text" - criteria 17, 18
+- Q4 Mention everyone: "ACCEPT, with a tightening ... `mentionAll` is set only when \"All\" is picked from the list; typing \"@todos\" by hand stays plain text" - criteria 17, 18
 - Q5 Read receipts: "ACCEPT. Same rule as 1:1 (AD-027) ... with `participant` in each key." - criterion 21
-- Q6 Admins-only group: "ACCEPT, with a change ... Internal notes must stay available. The same applies to \"Este número não está mais no grupo\"." - criteria 20, 34
-- Q7 Group media: "ACCEPT on-demand, no auto-download in this version ... a failed or expired \"Baixar\" must show a clear failed state" - criteria 29, 38
+- Q6 Admins-only group: "ACCEPT, with a change ... Internal notes must stay available. The same applies to \"This number is no longer in the group\"." - criteria 20, 34
+- Q7 Group media: "ACCEPT on-demand, no auto-download in this version ... a failed or expired \"Download\" must show a clear failed state" - criteria 29, 38
 - Q8 Must never: "Add these rows: (a) internal note never sent to a group; (b) `@todos` only when picked; (c) group data never writes to `contacts`; (d) no send to a left or admins-only group, including the repeat path; (e) resolved-group chatter never raises the waiting count; (f) a `fromMe` group message never reopens a group." - Must never rows, criteria 34-37
 - Q9 Out of scope: "AGREE ... group management ... should get its own Backlog item after `groupbots`" - Out of scope; Backlog idea `groupadmin`
 
@@ -425,6 +424,6 @@ None - no binding capture
 
 ## Sources
 
-- Backlog item `535nu5nsfygctbjlkkda` "Grupos de WhatsApp: conversas, menções e bots" (Renato, 2026-12-20) and its ingest note - binding scope, part (a)
+- Backlog item `535nu5nsfygctbjlkkda` "WhatsApp groups: conversations, mentions and bots" (Renato, 2026-12-20) and its ingest note - binding scope, part (a)
 - Vision doc https://claude.ai/artifact/6SbMcAPYApr4SrKmuHwzbV - non-binding context
 - Baileys 7.2.4 type definitions and source in `node_modules/baileys/lib` - read 2026-12-21

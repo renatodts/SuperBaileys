@@ -39,7 +39,7 @@ run against their own throwaway test databases and a random Redis prefix. No app
    and criterion 6 ("error text from the server ... every header value replaced by `***`").
    - Cause: `callResultText` / `mcpResultText` do not redact a `tools/call` result. Redaction covers
      only HTTP error bodies and JSON-RPC errors (`packages/ai/src/mcp.ts`).
-   - Testar shows the same unredacted text in the browser: `apps/api/src/ai-mcp-test.ts` uses the same
+   - Test shows the same unredacted text in the browser: `apps/api/src/ai-mcp-test.ts` uses the same
      `mcpResultText` (not probed separately).
    - Probe W1 (worker): the company server's header is `Authorization: Bearer mcp-worker-secret-7777`.
      The fake server answers `tools/call reservar {produto:"ECHO"}` with
@@ -83,7 +83,7 @@ run against their own throwaway test databases and a random Redis prefix. No app
    on a company server whose status is `failed` sets it back to `ok` ... Only the failed-to-ok change
    is written", and the plan's state diagram allows only `failed --> ok` on a call.
    - Effect: after a URL or header edit whose discovery has not been stored, one successful call
-     erases the "Ferramentas da versão anterior; descubra de novo" warning, though the tool list was
+     erases the "Tools from the previous version; discover them again" warning, though the tool list was
      never refreshed.
    - Cause: `recordMcpStatus` writes `ok` when the status `is distinct from 'ok'`. Criterion 11a's
      wording "not `ok`" already drifts from the reply.
@@ -92,14 +92,14 @@ run against their own throwaway test databases and a random Redis prefix. No app
 
 ## Notes
 
-- Criterion 27 (code read, not checked in a browser): a hidden global tool that is ticked shows as checked and enabled. For a master it appears in its server group; for a company admin it appears under "Indisponíveis", because hidden globals are filtered out of `/mcp-servers`. The spec asks for "unticked-and-disabled". Unticking it there deletes the stored pick, which goes against "unhiding restores".
+- Criterion 27 (code read, not checked in a browser): a hidden global tool that is ticked shows as checked and enabled. For a master it appears in its server group; for a company admin it appears under "Unavailable", because hidden globals are filtered out of `/mcp-servers`. The spec asks for "unticked-and-disabled". Unticking it there deletes the stored pick, which goes against "unhiding restores".
 - Header hints are the last 4 characters of the value, so a value of 1-4 characters is shown in full in api responses and the browser.
 - `mcpRpcText`/`rpcError` cut the server message to 300 characters before redacting. A header value that crosses the cut leaks its prefix.
 - 15 s is applied per HTTP request, not per call. A call that has to open a session first (initialize + notification + `tools/call`) can take up to about 45 s, against criterion 17's "each call bounded by 15 s" and the Must never row's "initialize included".
-- A write that failed for certain without being sent (`blocked_url`, `mcp_unauthorized`, `mcp_redirect`, `mcp_key_unreadable`) is kept as `failed`. Any retry with the same arguments in the run answers "já foi feita ... resultado: " with an empty result. This follows 16b's literal wording but misleads the model.
-- `mcp_unreachable` covers DNS and connect failures before anything was sent, yet a write that fails this way still answers "a ação pode ter sido feita, não repita" and stays `started`. Over-cautious, not unsafe.
+- A write that failed for certain without being sent (`blocked_url`, `mcp_unauthorized`, `mcp_redirect`, `mcp_key_unreadable`) is kept as `failed`. Any retry with the same arguments in the run answers "was already done ... result: " with an empty result. This follows 16b's literal wording but misleads the model.
+- `mcp_unreachable` covers DNS and connect failures before anything was sent, yet a write that fails this way still answers "the action may have been done, don't repeat it" and stays `started`. Over-cautious, not unsafe.
 - Discovery run by POST/PATCH (create or edit) skips the 10-per-minute `discover_rate_limited` counter; only the button route counts.
-- After an `APP_SECRET` change, a PATCH that does not resend header values (even a name-only edit) fails with `invalid_mcp`, because `mergeHeaders` cannot find the stored value. The page says "Informe os valores de novo", so this is recoverable.
+- After an `APP_SECRET` change, a PATCH that does not resend header values (even a name-only edit) fails with `invalid_mcp`, because `mergeHeaders` cannot find the stored value. The page says "Enter the values again", so this is recoverable.
 - `mcpModelName` uses 6 hex characters of the server id. In the rare case of a collision, or two tool names that map to the same model name (`a.b` / `a_b`), `mcpSetup` silently drops the second tick without saying why on the agent page.
 - `docs/architecture.md` gained the data-model rows but not the AI turn section that criterion 30 names ("data model, AI turn").
-- Testar for an agent uses `checkAgentMcp(picks, keep = picks)`, so it validates none of the draft's ticks. It is still safe, because `mcpSetup` filters by the agent's company and the hidden set.
+- Test for an agent uses `checkAgentMcp(picks, keep = picks)`, so it validates none of the draft's ticks. It is still safe, because `mcpSetup` filters by the agent's company and the hidden set.

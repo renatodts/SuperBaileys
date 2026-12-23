@@ -99,3 +99,5 @@ Three pull requests: (1) the tools (S1, S2); (2) code texts, `docs/`, the `AGENT
 **No MCP tools of our own:** the platform is only a client of other people's MCP servers (AD-052); their tools keep the names their servers give, behind the prefix `mcp_`. The internal tools the item means are the agents', the flow steps' and the builder's.
 
 **Approved by proxy under Renato's standing authorization of 2026-12-20** (2026-12-23), with six conditions, all in the text above: staged conversion with its backlog item, tests of 2 to 8, three pull requests, history in language only, the MCP note, and a guard whose word list is narrowed rather than delaying the merge.
+
+**Docs check:** pull request 3 updated `docs/docs-maintenance.md` (the check reads `.specs/` too; its older quotes are translations).

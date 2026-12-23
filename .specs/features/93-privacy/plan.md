@@ -25,9 +25,8 @@ taken in below.
 
 ## The request
 
-Renato, 2026-12-22 07:34 UTC: "Tá. Jogue ela pro final de novo da fila. E sim, anonimiza!" (the audit log keeps the action, the date and who
-of the team did it, without the contact's data). 07:35 UTC: "Boa, junto com a tarefa, diga pra por no README.md que é compliant com GDPR
-(Europa), LGPD (Brasil),etc. E faça ser mesmo. adicione os recursos necessários. Resolva isso."
+Renato, 2026-12-22 07:34 UTC: "OK. Put it back at the end of the queue. And yes, anonymise it!" (translated) (the audit log keeps the action, the date and who
+of the team did it, without the contact's data). 07:35 UTC: "Good, along with the task, say to put in the README.md that it is compliant with GDPR (Europe), LGPD (Brazil), etc. And make it really so. add the necessary resources. Sort this out." (translated)
 
 ## Problem
 
@@ -56,7 +55,7 @@ request with its legal deadline, and downloads a record of processing. The docum
 | Contract, incident notice (3 business days, 72 h) | 39, 48       | 28, 33, 34    | no                                        | S8 (model and runbook)                     |
 | Legal basis, privacy notice, DPO                  | 7, 9, 41     | 6, 13, 14, 37 | outside the software                      | S7 keeps who answers; S8 says it is theirs |
 
-Sources read 2026-12-23: Lei 13.709 compiled (planalto.gov.br), Resolução CD/ANPD 15/2024, GDPR chapter III and IV. The EU "digital omnibus"
+Sources read 2026-12-23: Law 13.709 compiled (planalto.gov.br), Resolution CD/ANPD 15/2024, GDPR chapter III and IV. The EU "digital omnibus"
 (96 h, for example) is only a Council position of 2026-10-21, so the 72 h stand.
 
 ## Must never

@@ -11,7 +11,7 @@ old preview; history sync goes through the same `ingestInboundTx`.
 
 | #   | Level | Finding                                                                                        | Outcome                                                                              |
 | --- | ----- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| L1  | low   | a LID mention resolved before the group's participants are synced is stored as "Participante"  | accepted: the group's next message rewrites the preview; the timeline names it later |
+| L1  | low   | a LID mention resolved before the group's participants are synced is stored as "Participant"   | accepted: the group's next message rewrites the preview; the timeline names it later |
 | L2  | low   | an edit that adds a mention keeps its digits (the stored `payload.mentions` is used)           | accepted: the timeline does the same, so both stay consistent                        |
 | L3  | low   | the edit's sender name order (participant name first) differs from arrival's (push name first) | plan break note M4 reworded; differs only if the push name changed                   |
 | L4  | low   | an edit of an older message still reads names before the guarded update writes nothing         | accepted: one cheap read per edit                                                    |

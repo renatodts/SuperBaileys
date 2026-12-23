@@ -304,7 +304,7 @@ None left open.
 
 ## Answers
 
-Renato, comments of 2026-12-22 on the discovery document, "Aprovado" on each of its nine decisions. For
+Renato, comments of 2026-12-22 on the discovery document, "Approved" on each of its nine decisions. For
 this stage: 3 (won = the deal's status, any funnel, with a product of the store; an expired link or canceled
 order does not change the deal), 4 (agent up to 10%, admin up to the store's limit, only an admin marks
 received, all adjustable for each company), 5 (old sales never, not even in the reading of changes), 6 (no

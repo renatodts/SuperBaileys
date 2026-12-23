@@ -21,7 +21,7 @@ There are no captures: no source binds, and `captures/` is empty. So there are n
 
 ## Findings
 
-1. **A sync held for more than 24 h while the number is disconnected or stopped shows as "Concluída" (or "Nenhum histórico…"), not "Pausada: número desconectado".**
+1. **A sync held for more than 24 h while the number is disconnected or stopped shows as "Finished" (or "No history…"), not "Paused: number disconnected".**
    - Cause: `numbersHistory` reads only conversations with `history_at >= now - 24 h` (`gte(conversations.historyAt, failedSince)`), and applies that to `requested` rows as well as `failed` ones. A `requested` conversation older than 24 h never reaches `staleRequested`, so its job `hist-<id>` is never checked.
    - Why it happens: nothing drains a number's history queue. When the session is not open, the gateway's `processHistory` re-delays the job every 5 s, and a stopped number has no worker at all. So the job stays queued for as long as the number is down.
    - This breaks criterion 5 ("pending ... whose job `hist-<conversationId>` is still in the number's queue", with no 24 h bound) and the state diagram (paused -> running on reconnect). The block says the sync is finished while requests are still waiting for the number to reconnect.
@@ -30,13 +30,13 @@ There are no captures: no source binds, and `captures/` is empty. So there are n
      - `historyProgressOf` returned `{"state":"done","pending":0,"failed":0,...}`.
      - Expected: `paused`, pending 1.
 
-2. **While the button's requests wait for the hourly cap, a second attendant request inside the 15 s interval turns the block back to "Sincronizando…" until the window opens.**
+2. **While the button's requests wait for the hourly cap, a second attendant request inside the 15 s interval turns the block back to "Syncing…" until the window opens.**
    - Cause: `wa:history-wait:<numberId>` is one key per number, and `processHistory` overwrites it on every delay.
    - Sequence:
      - An admin job is capped and writes `{capped: true, until: window}`.
      - An attendant request goes out (20 < 40).
      - A second attendant request less than 15 s later is delayed by the interval and overwrites the key with `{capped: false}`, TTL about 10 s.
-     - After that TTL the key is gone. The admin jobs stay delayed until the window, but the state falls to `running`: no "Em espera", no "Retoma às".
+     - After that TTL the key is gone. The admin jobs stay delayed until the window, but the state falls to `running`: no "On hold", no "Resumes at".
    - This breaks criteria 4 and 13 for the "waiting for the hourly cap" state the request names.
    - Probe `/tmp/probe28/p2.test.ts`: the real `HistoryPacer` on a fake Redis, with the key writes emulated as `session.ts` does them (last write wins, TTL = wait). Input: 20 admin requests 15 s apart from 12:00; at 12:05:01 an admin wait, then attendant requests at +0 s and +5 s. The pacer returned:
      - admin `{"ms":3299000,"capped":true,"cap":20}`
@@ -49,13 +49,13 @@ There are no `differs` rows (no captures).
 ## Notes
 
 - Criterion 16: the error text shows only while no progress was ever loaded (`failed && list === null`). After a later refetch fails, the page keeps showing the last data with no error.
-- The waiting text is `requestsUsed de waitCap`. `requestsUsed` counts every request of the hour, while the button's cap is 20, so it can read "30 de 20 pedidos" when attendants spent the hour. This follows the approved copy, but it reads oddly.
+- The waiting text is `requestsUsed de waitCap`. `requestsUsed` counts every request of the hour, while the button's cap is 20, so it can read "30 of 20 requests" when attendants spent the hour. This follows the approved copy, but it reads oddly.
 - `requested` conversations over 24 h old with no job count as neither pending nor failed. That fits Q2's 24 h window, but the literal criterion 5 has no bound.
 - Criterion 10: the api never reads `intervalMs` (only `perHour`). This is harmless because nothing displays it.
 - Gateway: the display key `set` now runs before `moveToDelayed`. If that Redis write throws, the job fails (`attempts: 1`, `removeOnFail`) and the request is dropped. This is unlikely, since the pacer read on the same connection just succeeded.
 - `GET /numbers/history-progress` opens and closes one BullMQ `Queue` per number on every call. That is a cost on a page that refetches every 30 s and on events. It is not a correctness problem.
-- The loading text "Carregando…" in the block is not in the approved copy. It matches the page's existing loading text.
-- The first e2e test accepts either "Sincronizando…" or "Concluída", so it does not pin the state of the seeded number.
+- The loading text "Loading…" in the block is not in the approved copy. It matches the page's existing loading text.
+- The first e2e test accepts either "Syncing…" or "Finished", so it does not pin the state of the seeded number.
 - Must never rows walked:
   - pacing unchanged;
   - counters move only on inserted rows (the repeat path returns null, the conversation row is locked, and history repeats move nothing);

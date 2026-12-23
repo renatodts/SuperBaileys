@@ -40,7 +40,7 @@ deferral).
    key pick. A mouse click elsewhere does not, and neither does a tap or a screen-reader jump.
    The effect at 211-215 has no deps. It runs after every render while
    `drag.mode === 'key'` and calls `el.focus()` whenever `document.activeElement` is not the
-   handle. Repro: focus "Mover X", press Space, click the search box, type a letter. The
+   handle. Repro: focus "Move X", press Space, click the search box, type a letter. The
    `setQ` render moves focus back to the handle, so the search box loses each keystroke after
    the first. This breaks ui-guidelines Focus 3 ("Async results never steal focus"). While the
    pick stays, `dragRef.current` is set, so `onPointerDown` returns early on every handle and no
@@ -51,7 +51,7 @@ deferral).
    `relatedTarget`) must not cancel.
    **Fix:** add `onBlur` on `.card-handle`. When the key-picked card's handle loses focus to
    another element (`e.relatedTarget && e.relatedTarget !== e.currentTarget`), call
-   `finish(false)` and announce "Movimento cancelado.". Keep the refocus only for the remount
+   `finish(false)` and announce "Move canceled.". Keep the refocus only for the remount
    after a column change. Use a `refocus` ref that is set by an arrow move and cleared once
    focused, the same as `SortableList`, instead of an effect that runs on every render. Add an
    e2e step: pick, click the search box, type. The text stays typed, and the card is back.
@@ -62,7 +62,7 @@ deferral).
    every other deal in the stage. Take tx A, which moves X inside stage S and needs a renumber:
    it holds X and S and waits on Y's row. Tx B, which moves Y (also in S) inside S, holds Y and
    waits on S. That is a cycle. Postgres aborts one of them with 40P01 and the api answers 500
-   ("Não foi possível mover o negócio."). It is rare because it needs a gap under 1e-9, but the
+   ("The deal couldn't be moved."). It is rare because it needs a gap under 1e-9, but the
    comment "The stage's lock serialises moves into it" claims more than the code does.
    **Fix:** take the stage locks before the deal lock. Read the deal's `stage_id` without a
    lock, lock the source and target stages `FOR UPDATE` in id order, then `lockDeal` and check
@@ -89,9 +89,9 @@ deferral).
    realtime handler defers only the refetches it schedules. Several others call
    `setBoard(await api('/board'))` with no regard for `cardBusy`: a `load()` already running
    when the pick starts (the 300 ms search debounce, a filter change, the first load), the
-   reconnect callback (`() => void load()`, line 111), and "Carregar mais" (`more`). When one
+   reconnect callback (`() => void load()`, line 111), and "Load more" (`more`). When one
    resolves mid-drag, the dragged card jumps to its server spot. `d.origin` is stale by then,
-   so Esc or a refusal puts back an older board (for example, it drops the page "Carregar mais"
+   so Esc or a refusal puts back an older board (for example, it drops the page "Load more"
    just added).
    **Fix:** in `load()` and `more()`, skip `setBoard` while `cardBusy.current` is true and set a
    "dirty" flag. Run `load()` once from `finish` (after the PATCH settles, or on cancel) when the
@@ -107,11 +107,11 @@ deferral).
    rendered it, through the same refocus ref proposed in finding 1. Extend the Esc e2e step:
    ArrowRight, then Esc, then `toBeFocused()`.
 
-6. **minor - `apps/web/app/sales/board-drag.tsx:238`: "posição i de n" counts only the loaded
+6. **minor - `apps/web/app/sales/board-drag.tsx:238`: "position i of n" counts only the loaded
    cards.** `say` passes `stage.items.length`. A stage with more than 50 deals has only its
-   first page loaded, so the board reads "posição 3 de 50" while the column header shows 120.
+   first page loaded, so the board reads "position 3 of 50" while the column header shows 120.
    **Fix:** use `stage.count` for n. Keep `index + 1` as it is (it is exact for the loaded
-   prefix). If the end of a loaded page has to be distinguished, say "de pelo menos n" instead.
+   prefix). If the end of a loaded page has to be distinguished, say "of at least n" instead.
 
 7. **minor - tests for criteria 25, 27, 33, 34, 36 and 37 are missing or thinner than the
    plan's side effects line claims.**
@@ -120,8 +120,7 @@ deferral).
      `apps/worker/test/bot-ai.test.ts` or `apps/api/test/ai-api.test.ts`.
    - Criterion 34, "in any column": the only pointer and finger drag in `e2e/tests/board.spec.ts`
      stays in one column. Nothing drags across columns by mouse or finger. The refused-move test
-     uses the keys, so the mouse path's revert and the generic "Não foi possível mover o
-     negócio." message (any non-409 error) are untested.
+     uses the keys, so the mouse path's revert and the generic "The deal couldn't be moved." message (any non-409 error) are untested.
    - Criterion 36: edge auto-scroll has no e2e test, sideways or inside a column. It matters
      most on the phone. There each column is about one screen wide, so a finger can only reach
      another column through the sideways scroll. `.kanban` also has
@@ -134,7 +133,7 @@ deferral).
    sizes that drags a card by mouse or finger from column 0 into column 1 between two cards. On
    the phone, that means holding the finger near the right edge until column 1 scrolls in.
    Assert the PATCH body `{stageId, after}`. Add a mouse-drop variant with a routed 500 that
-   expects the card back and "Não foi possível mover o negócio.". If snapping blocks the
+   expects the card back and "The deal couldn't be moved.". If snapping blocks the
    sideways auto-scroll, set `scroll-snap-type: none` on `.kanban` while
    `html.sortable-dragging` is on.
 
@@ -197,9 +196,9 @@ it, which is consistent with the code.
   (409 `order_changed` if the deal changed stage in between), and `createDeal`, `criar_negocio`
   and `mover_negocio` lock the stage before `topPosition`.
 - F4 fixed: `load` drops a board that lands while a card is held and retries 200 ms later;
-  "Carregar mais" does nothing while a card is held.
+  "Load more" does nothing while a card is held.
 - F5 fixed: Esc and a refused key drop focus the card's handle again.
-- F6 fixed: "posição i de n" uses the stage's total.
+- F6 fixed: "position i of n" uses the stage's total.
 - F7 partly: e2e for a mouse/finger drag to another stage that fails (generic error, card back,
   `stageId` sent); worker test checks the AI deal is first in its stage after `criar_negocio` and
   `mover_negocio`. Edge auto-scroll and the deferred refetch stay without an e2e.

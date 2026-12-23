@@ -41,7 +41,7 @@ step (57).
    of criterion 8, reads the queue of `state.queueId` (row lock, own company) and writes `queue_id`,
    `queue_hold`, no `queue_skip_user_id`; the `bot_end` event says the queue.
 3. `flowRefProblems`: `missing_queue`; `listQueues` of one company tells the flows that use each queue. No route, table, migration, job or env var.
-4. Testar: `simState` accepts `queueId`; the end line names the queue.
+4. Test: `simState` accepts `queueId`; the end line names the queue.
 5. Web: palette, block, panel, AI step select, timeline line; builder: queue aliases, rules, preview.
 
 | One-way door | Literal shape                                                                                                                                                        | Alternative rejected                                                                                       |
@@ -85,9 +85,9 @@ worker for those seconds, as accepted for `http` and `deal` (57 H4).
    a handoff word or a loop, not after a limit or silence. A resolved run never enters a queue.
 10. The history line SHALL name the queue; other people's inbox lists SHALL refresh as for any handoff.
 
-### S2: Testar, builder, docs (P1)
+### S2: Test, builder, docs (P1)
 
-11. "Testar" SHALL change nothing and say to which queue the conversation would go, lighting the block.
+11. "Test" SHALL change nothing and say to which queue the conversation would go, lighting the block.
 12. The builder SHALL list the queues by alias, propose the step and the AI step's queue, refuse unknown
     ones, and show the queue by name in the preview.
 13. The question before deleting a queue SHALL name the flows that send customers to it, and SHALL not

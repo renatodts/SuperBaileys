@@ -55,7 +55,7 @@ Reuses the composer of `apps/web/app/inbox.tsx` and the retry rule `textToSend` 
 the box and what comes back lives in `apps/web/lib/composer.ts` (`takeText`, `restoreText`), tested
 by vitest; the timing is proved by `e2e/tests/keys.spec.ts`.
 
-1. Enter or "Enviar" -> `send()` in `inbox.tsx` (exists) - if a send runs, does nothing (17's rule)
+1. Enter or "Send" -> `send()` in `inbox.tsx` (exists) - if a send runs, does nothing (17's rule)
 2. `takeText(box, failed)` (new, `composer.ts`) - what to post (the retry part or the whole box) and what stays; `flushSync` writes what stays
 3. `send()` - posts as today; success clears the reply and the mentions that were sent; failure writes `restoreText(taken, box)` with `flushSync`; the busy flag ends here
 4. out: the timeline refresh runs after the busy flag ended; Alt+↑/↓ (`canSwitchConversation`) is refused while busy
@@ -110,24 +110,24 @@ An agent who types right after Enter sees only the new text, on a fast or a slow
 
 **Acceptance Criteria**
 
-1. WHEN an agent presses Enter (or "Enviar") on a text or a note THEN the system SHALL remove the posted text from the box before the request is sent, keeping the box editable and focused; on success it SHALL leave the box as the agent left it
-   - "primeira" Enter, "segunda" typed while the POST waits 800 ms → the box shows "segunda" during and after the POST; a file with the caption "legenda" while the upload waits 800 ms → the box is empty at once, Enter during the upload posts nothing, after it the box is empty
+1. WHEN an agent presses Enter (or "Send") on a text or a note THEN the system SHALL remove the posted text from the box before the request is sent, keeping the box editable and focused; on success it SHALL leave the box as the agent left it
+   - "first" Enter, "second" typed while the POST waits 800 ms → the box shows "second" during and after the POST; a file with the caption "caption" while the upload waits 800 ms → the box is empty at once, Enter during the upload posts nothing, after it the box is empty
 2. IF the send fails THEN the system SHALL put the text it took back in front of what was typed since, show the error and keep the cursor in the box; a retry after a 5xx posts only that text under the same `clientMessageId`
    - "retry-ok" Enter, " retry-bom-dia" typed, 502 → box "retry-ok retry-bom-dia"; Enter → posts "retry-ok", box "retry-bom-dia"
 3. WHILE a send's request runs, Enter SHALL start no second send (17 criterion 2); WHEN the api has answered THEN the system SHALL accept the next Enter at once, before the timeline refresh finishes
-   - "primeira" Enter, "segunda" typed, Enter after the first POST answered while the messages refresh waits 800 ms → "segunda" is posted; Enter while the POST waits → nothing posted, box keeps "segunda"
+   - "first" Enter, "second" typed, Enter after the first POST answered while the messages refresh waits 800 ms → "second" is posted; Enter while the POST waits → nothing posted, box keeps "second"
 4. WHILE a send runs THEN Alt+↑/↓ SHALL not change conversation, even with an empty box
-   - "primeira" Enter, Alt+↓ while the POST waits → same conversation; after it answered → the next one opens
+   - "first" Enter, Alt+↓ while the POST waits → same conversation; after it answered → the next one opens
 5. WHEN the CI runs `keys.spec.ts` THEN its tests SHALL pass on the first attempt, desktop and phone, in at least three runs in a row
    - three `workflow_dispatch` runs of the `ci` workflow on the branch, each report shows 0 flaky
 
 ## Out of scope
 
-| Excluded                                                    | Why                                                                                     |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| The CI retry of the `e2e` job                               | the backlog item says not to touch it (AD-040)                                          |
-| Bot and AI tester chats (`bots/*/tester.tsx`)               | no flaky report there; they block typing while a turn runs                              |
-| An optimistic bubble in the timeline before the api answers | a separate UX change; the timeline already shows the message as "Enviando" via realtime |
+| Excluded                                                    | Why                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| The CI retry of the `e2e` job                               | the backlog item says not to touch it (AD-040)                                         |
+| Bot and AI tester chats (`bots/*/tester.tsx`)               | no flaky report there; they block typing while a turn runs                             |
+| An optimistic bubble in the timeline before the api answers | a separate UX change; the timeline already shows the message as "Sending" via realtime |
 
 ## Assumptions
 

@@ -226,6 +226,6 @@ None left open.
 
 ## Answers
 
-Renato, comments of 2026-12-22 on the discovery document, "Aprovado" on each of its nine decisions. For this stage: the
+Renato, comments of 2026-12-22 on the discovery document, "Approved" on each of its nine decisions. For this stage: the
 document's stage 5, "daily check, complete page of events and the guide to turn on and off"; "30 days of what comes in and goes
 out, without personal data or the link"; 2 (a buyer nobody knew becomes a contact), 5 (old contacts yes, old sales no).

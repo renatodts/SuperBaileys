@@ -13,8 +13,7 @@ services to healthy, web `/` showed every service "ok", and the api returned 503
 ## Findings
 
 1. **`pnpm verify` fails at HEAD: `pnpm lint` exits 1.** The request makes typecheck, lint, tests
-   and build all green a gate for every feature, and Q3 says the local `pnpm verify` "é quem segura
-   mesmo". Commit d5ae35c edited `.specs/features/01-skeleton/plan.md` (the `**Review:**` line),
+   and build all green a gate for every feature, and Q3 says the local `pnpm verify` "is what really holds". Commit d5ae35c edited `.specs/features/01-skeleton/plan.md` (the `**Review:**` line),
    and Biome now reports that file as unformatted (the `## Surface` table's column widths). The CI
    workflow runs the same `pnpm verify`, so it will fail on push as well.
    - Probe: `pnpm verify` at d5ae35c returned `.specs/features/01-skeleton/plan.md format ×
