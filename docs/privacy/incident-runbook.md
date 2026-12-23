@@ -15,13 +15,13 @@ What to do when personal data may have leaked, been lost or been changed: LGPD a
 
 ## Before it happens
 
-| Who                                | Name and contact                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| Leads the response                 | [ ]                                                                       |
-| Has access to the server           | [ ]                                                                       |
-| Data protection officer            | [ ]                                                                       |
-| Lawyer                             | [ ]                                                                       |
-| Companies served, and their e-mail | the e-mail for requests that each one has in Settings → Service → Privacy |
+| Who                                | Name and contact                                                |
+| ---------------------------------- | --------------------------------------------------------------- |
+| Leads the response                 | [ ]                                                             |
+| Has access to the server           | [ ]                                                             |
+| Data protection officer            | [ ]                                                             |
+| Lawyer                             | [ ]                                                             |
+| Companies served, and their e-mail | the e-mail for requests that each one has in Settings → Privacy |
 
 ## The deadlines
 

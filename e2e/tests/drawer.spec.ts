@@ -38,7 +38,7 @@ test.describe('phone', () => {
       'Conversas',
       'Contatos',
       'Vendas',
-      'Números do WhatsApp',
+      'Dispositivos',
       'Bots',
       'Configurações',
     ]);

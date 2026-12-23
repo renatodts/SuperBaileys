@@ -8,7 +8,7 @@ export const domains: Record<keyof typeof en, string> = {
   weCouldntLookUpTheDns:
     'Não conseguimos consultar o DNS agora. Vamos tentar de novo em instantes.',
   thisDomainIsAlreadyInUse:
-    'Este domínio já está em uso por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
+    'Este domínio já está em uso ou em cadastro por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
   weHaventFoundTheTxtRecord: 'Ainda não encontramos o registro TXT.',
   theTxtRecordExistsButWith: 'O registro TXT existe, mas com outro valor. Copie o valor de novo.',
   theDomainDoesntPointAnywhereYet:
