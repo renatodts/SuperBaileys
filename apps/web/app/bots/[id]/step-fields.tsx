@@ -12,12 +12,14 @@ import {
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
+import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
 import { Icon } from '../../visual';
 import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
+import { NoVariables, VariableField } from './variable-field';
 
 function NextSelect({
   label,
@@ -78,9 +80,9 @@ export function StepFields({
   queues,
   maxMessages,
   problems,
+  variables,
   onChange,
   onStart,
-  onRemove,
   readOnly,
 }: {
   id: string;
@@ -99,30 +101,34 @@ export function StepFields({
   queues: Choice[];
   maxMessages: number;
   problems: Problem[];
+  /** What this step's texts can use (96-flow-variables). */
+  variables: StepVariables;
   onChange: (s: Step) => void;
   onStart: () => void;
-  onRemove: () => void;
   readOnly?: boolean;
 }) {
   const tr = useT();
+  const service = variables.choices.filter((v) => v.group === 'service');
+  const key = step.type === 'condition' ? step.when.key : undefined;
   const text = (
     label: string,
     value: string | undefined,
     required: boolean,
     set: (v: string) => void,
   ) => (
-    <label className="wide">
-      {label}
-      <textarea
-        rows={3}
-        maxLength={4096}
-        value={value ?? ''}
-        required={required}
-        aria-describedby={required ? undefined : `${id}-text-help`}
-        onChange={(e) => set(e.target.value)}
-      />
-      {!required && <Hint id={`${id}-text-help`}>{tr('common.optional')}</Hint>}
-    </label>
+    <VariableField
+      // another block is another field, with its own list and scroll
+      key={`${id} ${label}`}
+      className="wide"
+      label={label}
+      rows={3}
+      maxLength={4096}
+      value={value ?? ''}
+      required={required}
+      variables={variables}
+      hint={required ? undefined : tr('common.optional')}
+      onChange={set}
+    />
   );
   return (
     <fieldset className="step-fields" disabled={readOnly}>
@@ -146,9 +152,6 @@ export function StepFields({
             </option>
           ))}
         </select>
-        <button type="button" className="link" onClick={onRemove}>
-          {tr('flow.remove')}
-        </button>
       </header>
       {unreachable && (
         <p className="step-warn" role="status">
@@ -219,6 +222,7 @@ export function StepFields({
                       })
                     }
                   />
+                  <NoVariables text={o.label} />
                 </div>
               ))}
               {step.options.length < 10 && (
@@ -325,12 +329,26 @@ export function StepFields({
             {step.when.source === 'var' && (
               <label>
                 {tr('flow.variable')}
-                <input
+                <select
                   value={step.when.key ?? ''}
                   onChange={(e) =>
                     onChange({ ...step, when: { ...step.when, key: e.target.value } })
                   }
-                />
+                >
+                  <option value="">{tr('flow.chooseVariable')}</option>
+                  {key && !service.some((v) => v.name === key) && (
+                    <option value={key}>
+                      {variables.known && !variables.run?.has(key)
+                        ? tr('flow.variableGone', { name: key })
+                        : key}
+                    </option>
+                  )}
+                  {service.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name} · {v.source}
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
             {step.when.source === 'field' && (
@@ -456,13 +474,19 @@ export function StepFields({
             aiAgents={aiAgents}
             queues={queues}
             maxMessages={maxMessages}
+            variables={variables}
             onChange={onChange}
           />
         )}
         {step.type === 'bridge' && <BridgeFields step={step} flows={flows} onChange={onChange} />}
         {step.type === 'http' && (
           <>
-            <HttpStepFields step={step} credentials={credentials} onChange={onChange} />
+            <HttpStepFields
+              step={step}
+              credentials={credentials}
+              variables={variables}
+              onChange={onChange}
+            />
             <NextSelect
               label={tr('flow.succeededGoesTo')}
               value={step.next}
@@ -490,6 +514,7 @@ export function StepFields({
               people={people}
               dealFields={dealFields}
               aiAgents={aiAgents}
+              variables={variables}
               onChange={onChange}
             />
             <NextSelect

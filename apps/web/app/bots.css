@@ -294,7 +294,7 @@ button.link {
 .step-fields .mcp-header {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.step-fields .mcp-header input:nth-child(2) {
+.step-fields .mcp-header > :nth-child(2) {
   grid-column: 1 / -1;
   grid-row: 2;
 }
@@ -781,4 +781,132 @@ textarea.skill-text {
 /* a live region with nothing to say takes no room */
 .agent-card > p:empty {
   position: absolute;
+}
+
+/* 96-flow-variables: the variables of a text as marks, and the list that writes one */
+.var-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.var-mark.bad {
+  background: color-mix(in srgb, var(--alert) 22%, transparent);
+  box-shadow: 0 0 0 1px var(--alert);
+}
+.var-field {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+.var-box {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--sheet);
+}
+.var-box > :is(textarea, input) {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  padding-right: 42px;
+  overflow-wrap: break-word;
+}
+/* only the marks show: the letters are the box's own */
+.var-back {
+  position: absolute;
+  z-index: 0;
+  top: 1px;
+  left: 1px;
+  overflow: hidden;
+  border-radius: 11px;
+  color: transparent;
+  pointer-events: none;
+}
+.var-back > div {
+  padding: 9px 42px 9px 13px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.var-box.line .var-back > div {
+  width: max-content;
+  white-space: pre;
+}
+.var-add {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 5px;
+  display: inline-grid;
+  place-items: center;
+  width: 33px;
+  min-width: 0;
+  height: 33px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.var-add:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+fieldset:disabled .var-add {
+  display: none;
+}
+.var-missing {
+  margin: 4px 0 0;
+  color: var(--alert);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.var-list {
+  position: fixed;
+  inset: auto;
+  width: min(320px, calc(100vw - 16px));
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.var-list p {
+  margin: 0;
+  padding: 6px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.var-list [role="option"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.var-list [role="option"] > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.var-list [aria-selected="true"] {
+  background: var(--hover);
+}
+.var-list code {
+  color: var(--accent);
+  font-size: 13px;
 }

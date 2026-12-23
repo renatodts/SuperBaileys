@@ -11,18 +11,21 @@ import {
   siteOf,
 } from '../../../lib/bots';
 import type { Credential } from '../../../lib/credentials';
+import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
-import { Hint } from '../../ui';
 import { Icon } from '../../visual';
+import { VariableField } from './variable-field';
 
 /** "HTTP request" (51-http-integrations criterion 7), without its two "goes to" fields. */
 export function HttpStepFields({
   step,
   credentials,
+  variables,
   onChange,
 }: {
   step: HttpStep;
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
+  variables: StepVariables;
   onChange: (s: Step) => void;
 }) {
   const tr = useT();
@@ -59,16 +62,16 @@ export function HttpStepFields({
           ))}
         </select>
       </label>
-      <label>
-        {tr('flow.address')}
-        <input
-          value={step.url}
-          maxLength={2000}
-          inputMode="url"
-          placeholder={tr('flow.httpsApiStoreComOrdersNumber')}
-          onChange={(e) => onChange({ ...step, url: e.target.value })}
-        />
-      </label>
+      <VariableField
+        label={tr('flow.address')}
+        value={step.url}
+        maxLength={2000}
+        inputMode="url"
+        placeholder={tr('flow.httpsApiStoreComOrdersNumber')}
+        loose
+        variables={variables}
+        onChange={(url) => onChange({ ...step, url })}
+      />
       <label>
         {tr('flow.credential')}
         <select value={step.credentialId ?? ''} onChange={(e) => pick(e.target.value)}>
@@ -101,11 +104,14 @@ export function HttpStepFields({
               placeholder="X-Loja"
               onChange={(e) => setHeader(i, { name: e.target.value })}
             />
-            <input
-              aria-label={tr('flow.headerValueI', { i: i + 1 })}
+            <VariableField
+              label={tr('flow.headerValueI', { i: i + 1 })}
+              hideLabel
               value={h.value}
               maxLength={1000}
-              onChange={(e) => setHeader(i, { value: e.target.value })}
+              loose
+              variables={variables}
+              onChange={(value) => setHeader(i, { value })}
             />
             <button
               type="button"
@@ -129,19 +135,19 @@ export function HttpStepFields({
         <span className="muted">{tr('flow.forKeysAndPasswordsUseA')}</span>
       </fieldset>
       {step.method !== 'GET' && (
-        <label className="wide">
-          {tr('flow.body')}
-          <textarea
-            aria-describedby="http-body-help"
-            rows={5}
-            maxLength={8000}
-            spellCheck={false}
-            value={step.body ?? ''}
-            placeholder={tr('flow.customerNome')}
-            onChange={(e) => onChange({ ...step, body: e.target.value })}
-          />
-          <Hint id="http-body-help">{tr('flow.inJson')}</Hint>
-        </label>
+        <VariableField
+          className="wide"
+          label={tr('flow.body')}
+          rows={5}
+          maxLength={8000}
+          spellCheck={false}
+          value={step.body ?? ''}
+          placeholder={tr('flow.customerNome')}
+          loose
+          hint={tr('flow.inJson')}
+          variables={variables}
+          onChange={(body) => onChange({ ...step, body })}
+        />
       )}
       <fieldset className="mcp-headers">
         <legend>{tr('flow.saveFromTheResponse')}</legend>
