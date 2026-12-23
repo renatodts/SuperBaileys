@@ -64,6 +64,7 @@ import {
   picksIn,
 } from '../lib/groups';
 import type { Translate } from '../lib/i18n';
+import { severalCompanies } from '../lib/mode';
 import {
   type Draft,
   inFront,
@@ -571,7 +572,7 @@ export function Inbox({ me }: { me: Me }) {
                     </span>
                     <span className="preview">{previewLine(tr, c.preview ?? '')}</span>
                     <span className="meta">
-                      <span className="tag">{c.company.name}</span>
+                      {severalCompanies(me) && <span className="tag">{c.company.name}</span>}
                       <span>{c.number.label}</span>
                       {c.queue && <span>· {c.queue.name}</span>}
                       <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
@@ -1603,7 +1604,8 @@ function Chat({
             {typing ? ' · ' : ''}
             {detail.group ? `${participantsLabel(tr, detail.group.size)} · ` : ''}
             {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
-            {detail.company.name} · {detail.number.label}
+            {severalCompanies(me) ? `${detail.company.name} · ` : ''}
+            {detail.number.label}
             {detail.queue ? tr('inbox.queueQueue', { queue: detail.queue.name }) : ''}{' '}
             <span className="owner">{ownerLine}</span>
           </div>
@@ -2095,6 +2097,7 @@ function Chat({
             contact={
               <ContactTab
                 contactId={detail.contact.id}
+                namesCompany={severalCompanies(me)}
                 conversationId={detail.id}
                 {...(detail.bot
                   ? {

@@ -1,5 +1,6 @@
 import { type Brand, canWork } from './brand';
 import type { Translate } from './i18n';
+import { severalAgencies } from './mode';
 import { hasSettings } from './settings';
 import type { Me } from './types';
 
@@ -50,11 +51,14 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
  * a company's brand the company's (80-company-brand criterion 14).
  */
 export function placeName(
-  me: Pick<Me, 'agencies' | 'activeAgencyId' | 'companies'>,
+  me: Pick<Me, 'agencies' | 'activeAgencyId' | 'companies' | 'mode'>,
   brand: Pick<Brand, 'pinned' | 'companyId'>,
 ): string | null {
   const company = brand.pinned && me.companies.find((c) => c.id === brand.companyId);
-  return company ? company.name : activeAgencyName(me);
+  if (company) return company.name;
+  // 91-operation-mode criterion 12
+  const only = !severalAgencies(me) && me.companies.length === 1 ? me.companies[0] : null;
+  return only ? only.name : activeAgencyName(me);
 }
 
 /** The name of the agency the user works in. */

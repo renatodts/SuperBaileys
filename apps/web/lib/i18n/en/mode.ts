@@ -1,0 +1,31 @@
+export const mode = {
+  individual: 'Individual',
+  individualLine: 'Your own chats and contacts in one place.',
+  business: 'Business',
+  businessLine: 'Serve customers with your team, in one or more companies.',
+  agencies: 'Agencies',
+  agenciesLine: 'Manage several clients, each with their own company.',
+  operationMode: 'Operation mode',
+  howWillYouUse: 'How will you use it?',
+  workspaceName: 'Workspace name',
+  itCanBeYourName: 'It can be your own name.',
+  agencyName: 'Agency name',
+  activeAgencies:
+    '{n, plural, one {There is # active agency.} other {There are # active agencies.}}',
+  activeCompanies:
+    '{n, plural, one {There is # active company.} other {There are # active companies.}}',
+  noActiveAgency: 'There is no active agency.',
+  noActiveCompany: 'There is no active company.',
+  modeSaved: 'Operation mode saved.',
+  couldntLoadTheMode: "Couldn't load the operation mode.",
+  default: 'Default',
+  useTheDefaultBrand: 'Use the default brand',
+  useTheDefaultBrandAsk: "Use the default brand? This company's name, color and logo are removed.",
+  removeAsMasterAsk: 'Remove {m} as a master?',
+  forEverybody: 'For the whole platform',
+  tooSmall:
+    'This mode takes fewer active agencies or companies than there are now. Refresh the page.',
+  singleAgency: 'The operation mode takes only one active agency.',
+  singleCompany: 'The operation mode takes only one active company.',
+  whoChangedTheMode: '{who} changed the operation mode from {from} to {to}',
+} as const;

@@ -1,0 +1,31 @@
+import type { mode as en } from '../en/mode';
+
+export const mode: Record<keyof typeof en, string> = {
+  individual: 'Individual',
+  individualLine: 'Suas conversas e seus contatos em um só lugar.',
+  business: 'Empresas',
+  businessLine: 'Atenda com a sua equipe, em uma ou mais empresas.',
+  agencies: 'Agências',
+  agenciesLine: 'Gerencie vários clientes, cada um com a sua empresa.',
+  operationMode: 'Modo de operação',
+  howWillYouUse: 'Como você vai usar?',
+  workspaceName: 'Nome do seu espaço',
+  itCanBeYourName: 'Pode ser o seu nome.',
+  agencyName: 'Nome da agência',
+  activeAgencies: '{n, plural, one {Há # agência ativa.} other {Há # agências ativas.}}',
+  activeCompanies: '{n, plural, one {Há # empresa ativa.} other {Há # empresas ativas.}}',
+  noActiveAgency: 'Não há agência ativa.',
+  noActiveCompany: 'Não há empresa ativa.',
+  modeSaved: 'Modo de operação salvo.',
+  couldntLoadTheMode: 'Não foi possível carregar o modo de operação.',
+  default: 'Padrão',
+  useTheDefaultBrand: 'Usar a marca padrão',
+  useTheDefaultBrandAsk: 'Usar a marca padrão? O nome, a cor e o logo desta empresa são removidos.',
+  removeAsMasterAsk: 'Remover {m} como master?',
+  forEverybody: 'Para toda a plataforma',
+  tooSmall:
+    'Este modo comporta menos agências ou empresas ativas do que existem agora. Atualize a página.',
+  singleAgency: 'O modo de operação permite só uma agência ativa.',
+  singleCompany: 'O modo de operação permite só uma empresa ativa.',
+  whoChangedTheMode: '{who} mudou o modo de operação de {from} para {to}',
+};

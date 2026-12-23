@@ -16,6 +16,7 @@ import {
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import { dateText } from '../../lib/dates';
+import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
 import {
   canEdit,
@@ -353,8 +354,8 @@ function PersonPanel({
         </div>
       )}
       <Switch
-        label={tr('accounts.agencyMaster')}
-        description={tr('settings.managesEveryCompany')}
+        label={severalAgencies(me) ? tr('accounts.agencyMaster') : tr('team.master')}
+        description={severalCompanies(me) ? tr('settings.managesEveryCompany') : undefined}
         checked={m.master}
         busy={busy}
         onChange={(on) =>
@@ -370,7 +371,9 @@ function PersonPanel({
           label={demoting ? tr('team.removeAsMaster') : tr('team.removeFromTheCompany')}
           question={
             demoting
-              ? tr('team.removeMAsAnAgencyMaster', { m: m.name })
+              ? severalAgencies(me)
+                ? tr('team.removeMAsAnAgencyMaster', { m: m.name })
+                : tr('mode.removeAsMasterAsk', { m: m.name })
               : tr('team.removeMFromCTheConversations', { m: m.name, c: asking.name })
           }
           confirmLabel={tr('team.remove')}
