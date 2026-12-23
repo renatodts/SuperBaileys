@@ -10,10 +10,12 @@ test('a success goes away, stops while someone reads, and an error stays', () =>
   t.add('success', 'Saved.');
   t.add('error', "Couldn't delete.");
   vi.advanceTimersByTime(3000);
-  t.pause();
+  t.pause('pointer');
+  t.pause('hidden');
+  t.resume('hidden');
   vi.advanceTimersByTime(60_000);
   expect(t.list().map((x) => x.text)).toEqual(['Saved.', "Couldn't delete."]);
-  t.resume();
+  t.resume('pointer');
   vi.advanceTimersByTime(1500);
   expect(t.list().map((x) => x.text)).toEqual(["Couldn't delete."]);
   expect(lifeOf('success', 'x'.repeat(400))).toBe(8000);

@@ -52,6 +52,7 @@ callable from anywhere on the client) and `toast.css`. `apps/web` mounts it insi
    with 12 px at each side. Only the card takes presses.
 4. An error or a warning has no timer: it stays until it is closed, its part of the screen is left or its action is tried again. A toast may carry one action.
 5. With a modal dialog, sheet or drawer open the toast shows over it and can be pressed; when that dialog closes the toast goes on over the page, with its clock where it was.
+   An error or a warning said before a dialog opened leaves then: over it, it would read as being about it.
 6. A screen reader hears a success or a warning politely and an error at once, once each. The focus never moves by itself; after the close button is pressed it goes back to where it was.
 7. It slides in in 180 ms; with reduced motion it only appears. Tokens only, light and dark; an icon and the words tell the kind, never the colour alone.
 

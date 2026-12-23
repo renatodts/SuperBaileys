@@ -133,6 +133,7 @@ export function SalesBoard({
     const p = filterParams();
     p.set('stageId', stage.id);
     p.set('page', String(Math.floor(stage.items.length / 50) + 1));
+    setError(null);
     try {
       const page = await api<DealPage>(`/deals?${p}`);
       if (cardBusy.current) return;

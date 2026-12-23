@@ -41,7 +41,7 @@ export function ConversationBot({
       onChanged();
     } catch {
       setOn(!next);
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.botInThisConversation') }));
     } finally {
       setBusy(false);
     }
@@ -55,7 +55,7 @@ export function ConversationBot({
       await api('/me/preferences', { method: 'PATCH', body: { botOnResolve: next } });
     } catch {
       onPrefChange(before);
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.whenResolving') }));
     }
   }
 

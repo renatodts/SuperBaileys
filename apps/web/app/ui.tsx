@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, Modal, toast, useToast } from '@superbaileys/ui';
+import { Menu, Modal, useToast } from '@superbaileys/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { domainLinkLabel } from '../lib/brand';
@@ -87,6 +87,7 @@ export function CopyButton({
 }) {
   const tr = useT();
   const [copied, setCopied] = useState(false);
+  const refuse = useToast('error');
   useEffect(() => {
     if (!copied) return;
     const later = setTimeout(() => setCopied(false), 2000);
@@ -98,11 +99,12 @@ export function CopyButton({
       className={`copy-button${className ? ` ${className}` : ''}`}
       aria-live="polite"
       onClick={async () => {
+        refuse(null);
         try {
           await navigator.clipboard.writeText(value);
           setCopied(true);
         } catch {
-          toast.error(tr('chat.couldntCopy'));
+          refuse(tr('chat.couldntCopy'));
         }
       }}
     >

@@ -457,7 +457,8 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const words = fieldWords(tr).contact;
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { fields, reload } = useFields(companyId, 'contact');
-  const setError = useToast('error');
+  const [error, setError] = useState<string | null>(null);
+  const refuse = useToast('error');
   // "New field" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
@@ -468,6 +469,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const dirty = !!editingField && isDirty(editingField, draft);
 
   function openEditor(f: CompanyField) {
+    setError(null);
     setDraft(draftOf(f));
     setEditing(f.id);
   }
@@ -479,14 +481,16 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
     else openEditor(f);
   }
 
-  async function run(fn: () => Promise<unknown>) {
+  /** `form`: the error goes in the panel being filled; else, in a toast. */
+  async function run(fn: () => Promise<unknown>, form = false) {
     setError(null);
+    refuse(null);
     try {
       await fn();
       await reload();
       return true;
     } catch (err) {
-      setError(errorOf(tr, err));
+      (form ? setError : refuse)(errorOf(tr, err));
       return false;
     }
   }
@@ -495,11 +499,13 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
     e.preventDefault();
     const f = editingField;
     if (!f) return;
-    const ok = await run(() =>
-      api(`${words.path}/${f.id}`, {
-        method: 'PATCH',
-        body: fieldBody(f, 'contact', draft),
-      }),
+    const ok = await run(
+      () =>
+        api(`${words.path}/${f.id}`, {
+          method: 'PATCH',
+          body: fieldBody(f, 'contact', draft),
+        }),
+      true,
     );
     if (ok) setEditing(null);
   }
@@ -655,6 +661,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                 onSubmit={(e) => void save(e)}
               />
             )}
+            <ErrorLine error={error} />
           </SidePanel>
         </div>
       )}

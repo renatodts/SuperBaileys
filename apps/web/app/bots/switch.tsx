@@ -25,7 +25,7 @@ export function BotSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { botDisabled: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.dontUseBot') }));
     } finally {
       setBusy(false);
     }
@@ -68,7 +68,7 @@ export function AiAutofillSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiAutofillOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.aiDoesntChangeThisContact') }));
     } finally {
       setBusy(false);
     }
@@ -109,7 +109,7 @@ export function AiOffSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('privacy.aiOff') }));
     } finally {
       setBusy(false);
     }
