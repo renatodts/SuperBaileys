@@ -49,7 +49,7 @@ CSS. No rule changes an outcome. Data: none.
 
 1. `Skeleton`, `Bone`, `Bones` and `SkeletonTable` exist in `@superbaileys/ui`, with tokens only, in light and dark.
 2. What is inside is hidden from the keyboard and from a screen reader, which hears "Loading…" ("Carregando…") instead.
-3. The bars fade in after 120 ms, with their room kept from the start, so a fast answer does not flash; then they pulse (opacity only). With reduced motion they stand still.
+3. The bars show at once and pulse (opacity only). With reduced motion they stand still. (Until S8 they waited 120 ms, so a fast answer did not flash.)
 
 ### S2 - Screens no other thread is changing
 
@@ -82,6 +82,23 @@ CSS. No rule changes an outcome. Data: none.
 8. When all are done, no visible text says that something is loading (`common.loading`, any `loading*` key and `numbers.historyLoading` are searched in
    `apps/web/app`), and `ui-guidelines` says how a new screen loads.
 
+### S8 - At least one second (Renato, 2026-12-23 16:08 UTC)
+
+Renato (translated): "About the skeleton, force the effect for at least 1 second, so there is no layout shift, even if it has already loaded."
+
+9. A skeleton that appeared stays for at least 1000 ms, set in one place (`SKELETON_MIN_MS`): an answer, or a failure, that comes sooner waits; one that comes
+   later is shown at once. Answers that wait keep the order they came in.
+   A skeleton that takes the place of another at once (the sections of a page) goes on with its time, so a page does not wait one second for each part.
+10. Only the reading of data waits. What is sent (a message, a save) and what arrives with no skeleton on screen is never held; while one is on screen, any other reading waits
+    with it, a second at most.
+11. The browser tests build without the wait; a unit test covers the rule.
+
+| Must never                                  | Mechanism                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------------- |
+| An older answer lands on top of a newer one | who asks later never goes before who waits already (`SkeletonClock.settled`) |
+| A screen waits for ever for a skeleton      | the wait has a fixed end, whatever happens to the skeleton                   |
+| A message or a save gets a second slower    | only `GET` waits                                                             |
+
 ## Not covered
 
 - What appears only when there is something to say (the banner of a number with a problem, the switch to receive conversations, the store's orders of a contact) keeps appearing late: room kept for it
@@ -108,9 +125,14 @@ sales board. Not seen in a browser: service lists (empty in the seed), QR code, 
 S3 (2026-12-23), measured the same way: AI agents and their page, skills, connections, default tools and transcription moved 4 px or less at the top; credentials and external
 tools have no data in the seed and use the same rows as each other. Global AI already loads with the rows of Settings.
 
+S4, S6 and S8 (2026-12-23), measured the same way against the simulated store: products of a deal, store, operation mode and an account keep their first row within 8 px on
+a phone and 31 px at most on a desktop, where a dialog in the middle of the screen moves with its height. The wide dialogs stay
+at the top of the window, so what comes changes only where they end. "New deal" remembers which companies have no store. The account panel shared the class `account` with the menu, which pushed it to the right on a phone: it is `account-details` now.
+The whole browser suite passed once with the real second (69 and 12 tests, 8.7 minutes instead of about 4).
+
 **Review:** sent at f7a339d
 
-**Fix pass:** done - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the
+**Fix pass:** done (S4, S6 and S8 in `review.md`) - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the
 columns; "Export CSV" counts with a skeleton. The full browser run also showed that a conversation being opened took the region name "Conversation" of the real one:
 it has no name now.
 

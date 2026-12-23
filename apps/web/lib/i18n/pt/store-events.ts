@@ -49,9 +49,9 @@ export const storeEvents: Record<keyof typeof en, string> = {
   notSaved: 'Não foi possível salvar um pedido. Se continuar, avise quem cuida do painel.',
   endless: 'A loja continuou respondendo sem nunca chegar ao fim. Avise quem cuida da loja.',
   changedMeanwhile: 'A conexão foi alterada naquele momento.',
-  noFeedKey: 'A nossa chave de leitura não está preenchida, em Conexão.',
+  noFeedKey: 'A chave de API desta plataforma não está preenchida, em Conexão.',
   badFeedKey:
-    'A chave estava errada. Confira se a nossa chave de leitura é a mesma dos dois lados.',
+    'A chave estava errada. Confira se a chave de API desta plataforma é a mesma dos dois lados.',
   cannotRetry: 'Isto não está mais aguardando. A lista foi atualizada.',
   checkNow: 'Conferir agora',
   checking: 'Conferindo os pedidos da loja.',
