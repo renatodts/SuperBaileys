@@ -145,7 +145,8 @@ All of them come from `@superbaileys/ui`.
 19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
     the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
-    is working keeps its own words.
+    is working keeps its own words. Once it appears it stays for one second, even when the data is already here (Renato, 2026-12-23):
+    `api()` holds the answer, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
 20. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
 
