@@ -86,7 +86,6 @@ export const contacts: Record<keyof typeof en, string> = {
   editField: 'Editar campo',
   discardTheChanges: 'Descartar as alterações?',
   contactsFields: 'Campos do contato',
-  contactsDeals: 'Negócios do contato',
   exportCsv: 'Exportar CSV',
   exporting: 'Exportando…',
   downloadFile: 'Baixar arquivo',
