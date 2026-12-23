@@ -23,7 +23,7 @@ export const team: Record<keyof typeof en, string> = {
   removeLogo: 'Remover logo',
   removeTheLogoTheAppName: 'Remover o logo? O nome do app passa a aparecer sozinho.',
   archiveCTheAttendantsLoseAccess:
-    'Arquivar {c}? Os atendentes perdem o acesso a ela e os números ficam pausados.',
+    'Arquivar {c}? Os atendentes perdem o acesso a ela e os números do WhatsApp ficam pausados.',
   changeToAttendantInCYou:
     'Passar para atendente em {c}? Você deixa de gerenciar a equipe dessa empresa.',
   leaveCYouLoseAccessTo:

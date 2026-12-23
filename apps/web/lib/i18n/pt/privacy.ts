@@ -3,7 +3,6 @@ import type { privacy as en } from '../en/privacy';
 /** Erasing a person (93-privacy). */
 export const privacy: Record<keyof typeof en, string> = {
   privacy: 'Privacidade',
-  personData: 'Dados da pessoa',
   // the copy
   downloadData: 'Baixar dados',
   downloading: 'Preparando...',
