@@ -142,6 +142,13 @@
   margin: 0;
 }
 
+/* as the title of the choice above it */
+.settings .currency-pick {
+  display: grid;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 500;
+}
 /* a field: its label over it */
 .settings-form > label:not(.button),
 .settings-fields > label,
