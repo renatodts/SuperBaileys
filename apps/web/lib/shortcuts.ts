@@ -16,9 +16,40 @@ export type ShortcutId =
   | 'next-conversation'
   | 'prev-conversation'
   | 'help'
-  | 'board-delete-arrow';
+  | FlowShortcutId;
 
-export type ShortcutGroup = 'message' | 'recording' | 'conversations' | 'flow';
+/** The keys of the flow editor (98-flow-editor-full-page criterion 18, AD-119). */
+export type FlowShortcutId =
+  | 'flow-select'
+  | 'flow-hand'
+  | 'flow-pan'
+  | 'flow-zoom-in'
+  | 'flow-zoom-out'
+  | 'flow-fit'
+  | 'flow-fit-selection'
+  | 'flow-zoom-100'
+  | 'flow-minimap'
+  | 'flow-add'
+  | 'flow-open'
+  | 'flow-duplicate'
+  | 'flow-copy'
+  | 'flow-paste'
+  | 'flow-select-all'
+  | 'flow-move'
+  | 'flow-move-far'
+  | 'flow-remove'
+  | 'flow-save'
+  | 'flow-undo'
+  | 'flow-redo'
+  | 'flow-test'
+  | 'flow-close'
+  | 'flow-help';
+
+export type ShortcutGroup =
+  'message' | 'recording' | 'conversations' | 'flow-view' | 'flow-blocks' | 'flow-page';
+
+/** The screen a shortcut belongs to: each one answers and lists only its own. */
+export type ShortcutScope = 'inbox' | 'editor';
 
 /**
  * When a shortcut is live: `idle` (not recording), `recording`, or `always`. Two shortcuts may
@@ -30,7 +61,12 @@ export type ShortcutWhen = 'idle' | 'recording' | 'always';
 export interface Keys {
   alt?: boolean;
   shift?: boolean;
-  /** Physical key (`KeyboardEvent.code`): letters and arrows, so ⌥R on a Mac still matches. */
+  /** Ctrl, or ⌘ on a Mac. Only in the flow editor (AD-119). */
+  mod?: boolean;
+  /**
+   * Physical key (`KeyboardEvent.code`): letters and arrows, so ⌥R on a Mac still matches.
+   * `Arrow` is any of the four.
+   */
   code?: string;
   /** Produced key (`KeyboardEvent.key`): Enter, Escape, "?" (layout-dependent position). */
   key?: string;
@@ -41,6 +77,12 @@ export interface Shortcut {
   group: ShortcutGroup;
   when: ShortcutWhen;
   keys: Keys;
+  /** Other keys for the same action, not shown. */
+  also?: readonly Keys[];
+  /** `inbox` when absent. */
+  scope?: ShortcutScope;
+  /** Holding the key goes on doing it. */
+  repeats?: boolean;
   /**
    * `dispatch`: matched by a document listener through `matchShortcut`; `native`: the element
    * that has focus handles it (the message box's Enter, the focused button's Enter), listed so the
@@ -48,6 +90,13 @@ export interface Shortcut {
    */
   handled: 'dispatch' | 'native';
 }
+
+const editorKey = (
+  id: FlowShortcutId,
+  group: ShortcutGroup,
+  keys: Keys,
+  more: Pick<Shortcut, 'also' | 'repeats'> = {},
+): Shortcut => ({ id, group, keys, when: 'always', scope: 'editor', handled: 'dispatch', ...more });
 
 export const SHORTCUTS: readonly Shortcut[] = [
   {
@@ -127,22 +176,50 @@ export const SHORTCUTS: readonly Shortcut[] = [
     keys: { key: '?' },
     handled: 'dispatch',
   },
-  {
-    // the flow canvas (49-flow-canvas criterion 8): the board handles it; Backspace too, for a Mac
-    id: 'board-delete-arrow',
-    group: 'flow',
-    when: 'always',
-    keys: { key: 'Delete' },
-    handled: 'native',
-  },
+  editorKey('flow-select', 'flow-view', { code: 'KeyV' }),
+  editorKey('flow-hand', 'flow-view', { code: 'KeyH' }),
+  editorKey('flow-pan', 'flow-view', { code: 'Space' }),
+  editorKey('flow-zoom-in', 'flow-view', { key: '+' }, { repeats: true, also: [{ key: '=' }] }),
+  editorKey('flow-zoom-out', 'flow-view', { key: '-' }, { repeats: true, also: [{ key: '_' }] }),
+  editorKey('flow-zoom-100', 'flow-view', { shift: true, code: 'Digit0' }),
+  editorKey('flow-fit', 'flow-view', { shift: true, code: 'Digit1' }),
+  editorKey('flow-fit-selection', 'flow-view', { shift: true, code: 'Digit2' }),
+  editorKey('flow-minimap', 'flow-view', { code: 'KeyM' }),
+  editorKey('flow-add', 'flow-blocks', { code: 'KeyA' }),
+  editorKey('flow-open', 'flow-blocks', { key: 'Enter' }),
+  editorKey('flow-duplicate', 'flow-blocks', { mod: true, code: 'KeyD' }),
+  editorKey('flow-copy', 'flow-blocks', { mod: true, code: 'KeyC' }),
+  editorKey('flow-paste', 'flow-blocks', { mod: true, code: 'KeyV' }),
+  editorKey('flow-select-all', 'flow-blocks', { mod: true, code: 'KeyA' }),
+  editorKey('flow-move', 'flow-blocks', { code: 'Arrow' }, { repeats: true }),
+  editorKey('flow-move-far', 'flow-blocks', { shift: true, code: 'Arrow' }, { repeats: true }),
+  editorKey('flow-remove', 'flow-blocks', { key: 'Delete' }, { also: [{ key: 'Backspace' }] }),
+  editorKey('flow-save', 'flow-page', { mod: true, code: 'KeyS' }),
+  editorKey('flow-undo', 'flow-page', { mod: true, code: 'KeyZ' }, { repeats: true }),
+  editorKey(
+    'flow-redo',
+    'flow-page',
+    { mod: true, shift: true, code: 'KeyZ' },
+    { repeats: true, also: [{ mod: true, code: 'KeyY' }] },
+  ),
+  editorKey('flow-test', 'flow-page', { code: 'KeyT' }),
+  editorKey('flow-close', 'flow-page', { key: 'Escape' }),
+  editorKey('flow-help', 'flow-page', { key: '?' }),
 ];
 
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   'message',
   'recording',
   'conversations',
-  'flow',
+  'flow-view',
+  'flow-blocks',
+  'flow-page',
 ];
+
+const scopeOf = (s: Shortcut): ShortcutScope => s.scope ?? 'inbox';
+/** The shortcuts one screen answers and lists. */
+export const shortcutsOf = (scope: ShortcutScope): Shortcut[] =>
+  SHORTCUTS.filter((s) => scopeOf(s) === scope);
 
 export const shortcutLabels = (tr: Translate): Record<ShortcutId, string> => ({
   send: tr('common.send'),
@@ -156,14 +233,39 @@ export const shortcutLabels = (tr: Translate): Record<ShortcutId, string> => ({
   'next-conversation': tr('inbox.nextConversation'),
   'prev-conversation': tr('inbox.previousConversation'),
   help: tr('inbox.keyboardShortcuts'),
-  'board-delete-arrow': tr('inbox.deleteTheSelectedArrow'),
+  'flow-select': tr('flow.toolSelect'),
+  'flow-hand': tr('flow.toolHand'),
+  'flow-pan': tr('flow.holdToMoveAround'),
+  'flow-zoom-in': tr('flow.zoomIn'),
+  'flow-zoom-out': tr('flow.zoomOut'),
+  'flow-fit': tr('flow.fitEverything'),
+  'flow-fit-selection': tr('flow.fitSelection'),
+  'flow-zoom-100': tr('flow.actualSize'),
+  'flow-minimap': tr('flow.minimap'),
+  'flow-add': tr('flow.addBlock'),
+  'flow-open': tr('flow.openBlock'),
+  'flow-duplicate': tr('flow.duplicate'),
+  'flow-copy': tr('common.copy'),
+  'flow-paste': tr('flow.paste'),
+  'flow-select-all': tr('flow.selectAll'),
+  'flow-move': tr('flow.moveSelection'),
+  'flow-move-far': tr('flow.moveSelectionFar'),
+  'flow-remove': tr('flow.remove'),
+  'flow-save': tr('common.save'),
+  'flow-undo': tr('flow.undo'),
+  'flow-redo': tr('flow.redo'),
+  'flow-test': tr('common.test'),
+  'flow-close': tr('flow.closeOrClear'),
+  'flow-help': tr('shell.keyboardShortcuts'),
 });
 
 export const groupLabels = (tr: Translate): Record<ShortcutGroup, string> => ({
   message: tr('inbox.message'),
   recording: tr('inbox.recording'),
   conversations: tr('common.conversations'),
-  flow: tr('common.flow'),
+  'flow-view': tr('flow.keysView'),
+  'flow-blocks': tr('flow.blocks'),
+  'flow-page': tr('common.flow'),
 });
 
 export function shortcut(id: ShortcutId): Shortcut {
@@ -193,7 +295,7 @@ export interface KeyEventLike {
 export function matchShortcut(e: KeyEventLike, state: 'idle' | 'recording'): ShortcutId | null {
   if (e.repeat || e.ctrlKey || e.metaKey || e.key === 'Dead') return null;
   for (const s of SHORTCUTS) {
-    if (s.handled !== 'dispatch') continue;
+    if (s.handled !== 'dispatch' || scopeOf(s) !== 'inbox') continue;
     if (s.when !== 'always' && s.when !== state) continue;
     if (!!s.keys.alt !== e.altKey) continue;
     if (s.keys.code) {
@@ -206,6 +308,58 @@ export function matchShortcut(e: KeyEventLike, state: 'idle' | 'recording'): Sho
     return s.id;
   }
   return null;
+}
+
+/** Where the flow editor is when a key is pressed (98-flow-editor-full-page criterion 19). */
+export interface EditorPlace {
+  /** The canvas is what is on screen: not the settings, nor a proposal of the builder. */
+  boardVisible: boolean;
+  /**
+   * What has focus: the canvas or nothing (`canvas`), a button of the bars or a block (`button`),
+   * a panel's own box (`panel`), a control inside it (`control`), or where one types (`field`).
+   */
+  focus: 'canvas' | 'button' | 'panel' | 'control' | 'field';
+  /** A modal dialog is open. */
+  modal: boolean;
+  /** A menu or a list of blocks is open; a tooltip is not. */
+  menu: boolean;
+  /** Text of the page is selected: Ctrl/⌘ + C copies it. */
+  text: boolean;
+}
+
+/** The Latin letter of a press: what it types, or its place on a keyboard of another alphabet. */
+const letterOf = (e: KeyEventLike): string =>
+  /^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : e.code;
+
+function pressed(e: KeyEventLike, k: Keys): boolean {
+  if (!!k.mod !== (e.ctrlKey || e.metaKey)) return false;
+  // a produced key ("+", "?") may need Shift on this layout, so Shift says nothing there
+  if (k.key) return e.key === k.key && (k.key.length === 1 || !e.shiftKey);
+  if (!!k.shift !== e.shiftKey) return false;
+  if (k.code === 'Arrow') return e.code.startsWith('Arrow');
+  return (k.code?.startsWith('Key') ? letterOf(e) : e.code) === k.code;
+}
+
+/**
+ * The action a key asks for in the flow editor, or null when it belongs to the browser or to what
+ * has focus (criteria 18 and 19): nothing acts while one types, over a dialog or a menu, or when
+ * the canvas is not on screen. Saving works from everywhere but a dialog.
+ */
+export function editorShortcut(e: KeyEventLike, place: EditorPlace): FlowShortcutId | null {
+  // Alt types symbols, and AltGr is Ctrl+Alt on Windows
+  if (e.altKey || (e.ctrlKey && e.metaKey) || e.key === 'Dead' || place.modal) return null;
+  const s = SHORTCUTS.find(
+    (x) => scopeOf(x) === 'editor' && [x.keys, ...(x.also ?? [])].some((k) => pressed(e, k)),
+  );
+  if (!s) return null;
+  const id = s.id as FlowShortcutId;
+  if (e.repeat && !s.repeats) return null;
+  if (id === 'flow-save') return id;
+  if (!place.boardVisible || place.menu) return null;
+  if (place.focus === 'field' || place.focus === 'control') return null;
+  if (place.focus === 'button' && (id === 'flow-open' || id === 'flow-pan')) return null;
+  if (id === 'flow-copy' && place.text) return null;
+  return id;
 }
 
 /** Where focus is, as far as shortcuts care (criterion 18). */
@@ -284,6 +438,8 @@ function keyName(k: Keys, mac: boolean): string {
     if (k.code.startsWith('Key')) return k.code.slice(3);
     if (k.code === 'ArrowDown') return '↓';
     if (k.code === 'ArrowUp') return '↑';
+    if (k.code === 'Arrow') return '← ↑ ↓ →';
+    if (k.code.startsWith('Digit')) return k.code.slice(5);
     return k.code;
   }
   if (k.key === 'Escape') return 'Esc';
@@ -295,6 +451,7 @@ function keyName(k: Keys, mac: boolean): string {
 export function formatKeys(id: ShortcutId, mac: boolean): string[] {
   const k = shortcut(id).keys;
   const caps: string[] = [];
+  if (k.mod) caps.push(mac ? '⌘' : 'Ctrl');
   if (k.alt) caps.push(mac ? '⌥' : 'Alt');
   if (k.shift) caps.push(mac ? '⇧' : 'Shift');
   caps.push(keyName(k, mac));
@@ -304,9 +461,14 @@ export function formatKeys(id: ShortcutId, mac: boolean): string[] {
 /** The `aria-keyshortcuts` value (criterion 11), in the WAI-ARIA spelling: "Alt+R", "Escape". */
 export function ariaKeys(id: ShortcutId): string {
   const k = shortcut(id).keys;
+  if (k.mod) return ['Control', 'Meta'].map((m) => [m, ...ariaRest(k)].join('+')).join(' ');
+  return ariaRest(k).join('+');
+}
+
+function ariaRest(k: Keys): string[] {
   const parts: string[] = [];
   if (k.alt) parts.push('Alt');
   if (k.shift) parts.push('Shift');
-  parts.push(k.code ? (k.code.startsWith('Key') ? k.code.slice(3) : k.code) : (k.key ?? ''));
-  return parts.join('+');
+  parts.push(k.code ? k.code.replace(/^(Key|Digit)/, '') : k.key === '+' ? 'Plus' : (k.key ?? ''));
+  return parts;
 }
