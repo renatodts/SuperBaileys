@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createDb } from '../src/client.js';
 import { defaultMigrationsDir, runMigrations } from '../src/migrate.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import { ensureAppRole } from '../src/roles.js';
@@ -25,19 +26,16 @@ async function tables(url: string): Promise<string[]> {
   }
 }
 
-/** A copy of the real migrations plus one that fails half-way. */
-function brokenMigrationsDir(): string {
+/** A copy of the real migrations plus one more. */
+function extraMigrationsDir(statements: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'sb-migrations-'));
   cpSync(defaultMigrationsDir, dir, { recursive: true });
   const journalPath = join(dir, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
   const last = journal.entries[journal.entries.length - 1];
-  journal.entries.push({ ...last, idx: last.idx + 1, tag: '9999_broken', when: last.when + 1 });
+  journal.entries.push({ ...last, idx: last.idx + 1, tag: '9999_extra', when: last.when + 1 });
   writeFileSync(journalPath, JSON.stringify(journal));
-  writeFileSync(
-    join(dir, '9999_broken.sql'),
-    'CREATE TABLE "half_applied" (id int);\n--> statement-breakpoint\nSELECT * FROM "missing_table";',
-  );
+  writeFileSync(join(dir, '9999_extra.sql'), statements);
   return dir;
 }
 
@@ -118,9 +116,10 @@ describe('runMigrations (criterion 8)', () => {
   it('leaves nothing of a run applied when one migration fails', async () => {
     const db = await createTestDatabase({ migrate: false });
     dbs.push(db);
-    await expect(runMigrations(db.ownerUrl, brokenMigrationsDir())).rejects.toThrow(
-      /missing_table/,
+    const dir = extraMigrationsDir(
+      'CREATE TABLE "half_applied" (id int);\n--> statement-breakpoint\nSELECT * FROM "missing_table";',
     );
+    await expect(runMigrations(db.ownerUrl, dir)).rejects.toThrow(/missing_table/);
     expect(await tables(db.ownerUrl)).toEqual([]);
   });
 
@@ -128,6 +127,64 @@ describe('runMigrations (criterion 8)', () => {
     const db = await createTestDatabase();
     dbs.push(db);
     await expect(runMigrations(db.ownerUrl)).resolves.toBeUndefined();
+  });
+});
+
+describe('an update beside the version before (118-workspaces-only criterion 20)', () => {
+  it('takes the WhatsApp keys first, then every table, before the first change', async () => {
+    const db = await createTestDatabase();
+    dbs.push(db);
+    const dir =
+      extraMigrationsDir(`CREATE TABLE seen AS SELECT c.relname::text AS name, current_setting('search_path') AS path FROM pg_locks l
+      JOIN pg_class c ON c.oid = l.relation WHERE l.pid = pg_backend_pid() AND l.granted
+        AND l.mode = 'AccessExclusiveLock' AND c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace`);
+    const sql = postgres(db.ownerUrl, { max: 2, onnotice: () => {} });
+    try {
+      const before = await tables(db.ownerUrl);
+      const busy = await sql.reserve();
+      await busy`begin`;
+      await busy`lock table agencies in row exclusive mode`;
+      const run = runMigrations(db.ownerUrl, dir);
+      await expect
+        .poll(async () => {
+          const rows = await sql`select granted, relation::regclass::text as name from pg_locks
+            where mode = 'AccessExclusiveLock' and database = (select oid from pg_database
+              where datname = current_database()) order by granted desc`;
+          return rows.map((r) => [r.name, r.granted]);
+        })
+        .toEqual([
+          ['wa_auth_keys', true],
+          ['agencies', false],
+        ]);
+      await busy`commit`;
+      busy.release();
+      await run;
+      const seen = await sql`select name, path from seen where name <> 'seen' order by 1`;
+      expect(seen.map((r) => r.name)).toEqual(before);
+      expect(seen[0]?.path).toBe('public');
+    } finally {
+      await sql.end();
+    }
+  });
+
+  it('reads the tables, not the old names kept in the schema of the role', async () => {
+    const db = await createTestDatabase();
+    dbs.push(db);
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    await sql.unsafe(`create schema superbaileys_app;
+      create view superbaileys_app.users as select 'old'::text as name;
+      grant usage on schema superbaileys_app to superbaileys_app;
+      grant select on superbaileys_app.users to superbaileys_app`);
+    await sql.end();
+    const old = postgres(db.appUrl, { max: 1 });
+    const current = createDb(db.appUrl, { max: 1 });
+    try {
+      expect(await old`select name from users`).toEqual([{ name: 'old' }]);
+      expect(await current.sql`select name from users`).toEqual([]);
+    } finally {
+      await old.end();
+      await current.close();
+    }
   });
 });
 

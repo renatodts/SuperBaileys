@@ -1,0 +1,199 @@
+diff --git a/apps/worker/test/bot-hooks.test.ts b/apps/worker/test/bot-hooks.test.ts
+index 7913f44d..9daab02f 100644
+--- a/apps/worker/test/bot-hooks.test.ts
++++ b/apps/worker/test/bot-hooks.test.ts
+@@ -220,14 +220,14 @@ describe('webhook calls in the worker', () => {
+     queues.push(q);
+     const { callId } = ref;
+     await withSystem(owner.db, (tx) =>
+-      tx.execute(sql`alter table bot_runs add constraint no_runs check (false) not valid`),
++      tx.execute(sql`alter table public.bot_runs add constraint no_runs check (false) not valid`),
+     );
+     try {
+       await q.add('bot.hook', data(ref), { attempts: 2, removeOnFail: true });
+       await waitFor(async () => (await statusOf(callId))?.status === 'skipped');
+     } finally {
+       await withSystem(owner.db, (tx) =>
+-        tx.execute(sql`alter table bot_runs drop constraint no_runs`),
++        tx.execute(sql`alter table public.bot_runs drop constraint no_runs`),
+       );
+     }
+     expect(await statusOf(callId)).toMatchObject({ reason: 'failed', input: null });
+diff --git a/apps/worker/test/store-check.test.ts b/apps/worker/test/store-check.test.ts
+index 4d2620f1..ed55fe3e 100644
+--- a/apps/worker/test/store-check.test.ts
++++ b/apps/worker/test/store-check.test.ts
+@@ -130,7 +130,7 @@ beforeEach(async () => {
+   seen.length = 0;
+   errors.length = 0;
+   await asOwner(async (tx) => {
+-    await tx.execute(sql`truncate stores, store_orders, store_events, store_contacts cascade`);
++    await tx.execute(sql`truncate public.stores, public.store_orders, public.store_events, public.store_contacts cascade`);
+     await tx.delete(schema.contacts);
+   });
+   const secrets = { readKey: SIM_READ_KEY };
+@@ -298,7 +298,7 @@ describe('the check', () => {
+         $$ begin if new.number = 2 then raise exception 'no'; end if; return new; end $$`),
+     );
+     await asOwner((tx) =>
+-      tx.execute(sql`create trigger no_two before insert on store_orders
++      tx.execute(sql`create trigger no_two before insert on public.store_orders
+         for each row execute function no_two()`),
+     );
+     try {
+diff --git a/packages/db/test/bot-deal.test.ts b/packages/db/test/bot-deal.test.ts
+index 8e45b0ed..36918b5f 100644
+--- a/packages/db/test/bot-deal.test.ts
++++ b/packages/db/test/bot-deal.test.ts
+@@ -390,7 +390,7 @@ describe('a deal of written fields (5, 6, 8, 10, 12)', () => {
+     await setFlow(flowOf({ neg: deal({ next: 'q' }), q: ask }));
+     await withSystem(owner.db, (tx) =>
+       tx.execute(
+-        sql`alter table deals add constraint test_no check (title <> 'Pedido de Bia') not valid`,
++        sql`alter table public.deals add constraint test_no check (title <> 'Pedido de Bia') not valid`,
+       ),
+     );
+     try {
+@@ -398,7 +398,7 @@ describe('a deal of written fields (5, 6, 8, 10, 12)', () => {
+       expect(out.sends.map((s) => s.text)).toEqual(['Mais algo?']);
+     } finally {
+       await withSystem(owner.db, (tx) =>
+-        tx.execute(sql`alter table deals drop constraint test_no`),
++        tx.execute(sql`alter table public.deals drop constraint test_no`),
+       );
+     }
+     const c = await conv();
+diff --git a/packages/db/test/default-org.test.ts b/packages/db/test/default-org.test.ts
+index c18dee8c..ada6739c 100644
+--- a/packages/db/test/default-org.test.ts
++++ b/packages/db/test/default-org.test.ts
+@@ -154,7 +154,7 @@ describe('setup creates the default agency and company (criteria 1-4)', () => {
+     await owner.db.execute(
+       sql.raw(`create function fail_company() returns trigger language plpgsql as $f$
+         begin raise exception 'boom'; end $f$;
+-        create trigger fail_company before insert on companies
++        create trigger fail_company before insert on public.companies
+         for each row execute function fail_company();`),
+     );
+     expect(await err(setup())).toContain('boom');
+diff --git a/packages/db/test/erasure.test.ts b/packages/db/test/erasure.test.ts
+index 6fac0fc6..811777fb 100644
+--- a/packages/db/test/erasure.test.ts
++++ b/packages/db/test/erasure.test.ts
+@@ -90,7 +90,7 @@ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.asOwner((tx) =>
+     tx.execute(
+-      sql`truncate erasures, file_deletions, privacy_requests, audit_log, bot_webhook_calls, wa_contact_names, wa_groups, wa_group_participants, conversations, store_events cascade`,
++      sql`truncate public.erasures, public.file_deletions, public.privacy_requests, public.audit_log, public.bot_webhook_calls, public.wa_contact_names, public.wa_groups, public.wa_group_participants, public.conversations, public.store_events cascade`,
+     ),
+   );
+   await f.reset();
+diff --git a/packages/db/test/privacy-requests.test.ts b/packages/db/test/privacy-requests.test.ts
+index 0693bc0f..b9c36fa7 100644
+--- a/packages/db/test/privacy-requests.test.ts
++++ b/packages/db/test/privacy-requests.test.ts
+@@ -63,7 +63,7 @@ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.asOwner(async (tx) => {
+     await tx.execute(
+-      sql`truncate privacy_requests, erasures, file_deletions, audit_log, conversations, wa_groups, ai_agents cascade`,
++      sql`truncate public.privacy_requests, public.erasures, public.file_deletions, public.audit_log, public.conversations, public.wa_groups, public.ai_agents cascade`,
+     );
+     await tx.delete(botAgents);
+     await tx.delete(aiConnections);
+diff --git a/packages/db/test/retention.test.ts b/packages/db/test/retention.test.ts
+index 99bf2745..47238706 100644
+--- a/packages/db/test/retention.test.ts
++++ b/packages/db/test/retention.test.ts
+@@ -50,7 +50,7 @@ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.asOwner(async (tx) => {
+     await tx.execute(
+-      sql`truncate privacy_requests, erasures, file_deletions, audit_log, conversations, wa_groups cascade`,
++      sql`truncate public.privacy_requests, public.erasures, public.file_deletions, public.audit_log, public.conversations, public.wa_groups cascade`,
+     );
+     await tx
+       .update(companies)
+diff --git a/packages/db/test/store-events.test.ts b/packages/db/test/store-events.test.ts
+index 8bbe5cc5..25b4a4f2 100644
+--- a/packages/db/test/store-events.test.ts
++++ b/packages/db/test/store-events.test.ts
+@@ -28,7 +28,7 @@ beforeAll(async () => {
+ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.reset();
+-  await f.asOwner((tx) => tx.execute(sql`truncate store_events`));
++  await f.asOwner((tx) => tx.execute(sql`truncate public.store_events`));
+ });
+ 
+ const of = () => ({ agencyId: f.id.agency, companyId: f.id.x, storeId: f.id.store });
+diff --git a/packages/db/test/store-fixture.ts b/packages/db/test/store-fixture.ts
+index ebd89af4..cb448574 100644
+--- a/packages/db/test/store-fixture.ts
++++ b/packages/db/test/store-fixture.ts
+@@ -110,10 +110,10 @@ export async function startFixture() {
+     async reset() {
+       await asOwner(async (tx) => {
+         await tx.execute(
+-          sql`truncate deals, deal_sales, store_orders, stores, merged_records cascade`,
++          sql`truncate public.deals, public.deal_sales, public.store_orders, public.stores, public.merged_records cascade`,
+         );
+         await tx.delete(contacts);
+-        await tx.execute(sql`truncate store_contacts`);
++        await tx.execute(sql`truncate public.store_contacts`);
+         const before = new Date(Date.now() - 3600_000);
+         const rows = await tx
+           .insert(stores)
+diff --git a/packages/db/test/store-link-sent.test.ts b/packages/db/test/store-link-sent.test.ts
+index b6102f53..784d1318 100644
+--- a/packages/db/test/store-link-sent.test.ts
++++ b/packages/db/test/store-link-sent.test.ts
+@@ -33,7 +33,7 @@ beforeEach(async () => {
+   await f.reset();
+   await f.asOwner((tx) =>
+     tx.execute(
+-      sql`truncate store_messages, messages, conversations, wa_numbers, audit_log cascade`,
++      sql`truncate public.store_messages, public.messages, public.conversations, public.wa_numbers, public.audit_log cascade`,
+     ),
+   );
+   await f.reset();
+diff --git a/packages/db/test/store-messages.test.ts b/packages/db/test/store-messages.test.ts
+index f37604a5..2e3d43fd 100644
+--- a/packages/db/test/store-messages.test.ts
++++ b/packages/db/test/store-messages.test.ts
+@@ -30,7 +30,7 @@ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.reset();
+   await f.asOwner((tx) =>
+-    tx.execute(sql`truncate store_messages, messages, conversations, wa_numbers cascade`),
++    tx.execute(sql`truncate public.store_messages, public.messages, public.conversations, public.wa_numbers cascade`),
+   );
+   await f.reset();
+   number = await addNumber();
+diff --git a/packages/db/test/store-orders.test.ts b/packages/db/test/store-orders.test.ts
+index d5a1ab5d..11f9e346 100644
+--- a/packages/db/test/store-orders.test.ts
++++ b/packages/db/test/store-orders.test.ts
+@@ -103,7 +103,7 @@ afterAll(async () => {
+ 
+ beforeEach(async () => {
+   await asOwner(async (tx) => {
+-    await tx.execute(sql`truncate deals, deal_sales, store_orders, stores, merged_records cascade`);
++    await tx.execute(sql`truncate public.deals, public.deal_sales, public.store_orders, public.stores, public.merged_records cascade`);
+     await tx.delete(contacts);
+     const values = [id.x, id.y].map((companyId) => ({
+       agencyId: id.agency,
+diff --git a/packages/db/test/store-sales.test.ts b/packages/db/test/store-sales.test.ts
+index 4fed1467..a8e9bb8c 100644
+--- a/packages/db/test/store-sales.test.ts
++++ b/packages/db/test/store-sales.test.ts
+@@ -40,7 +40,7 @@ beforeAll(async () => {
+ afterAll(() => f.stop());
+ beforeEach(async () => {
+   await f.reset();
+-  await f.asOwner((tx) => tx.execute(sql`truncate store_requests, audit_log`));
++  await f.asOwner((tx) => tx.execute(sql`truncate public.store_requests, public.audit_log`));
+ });
+ 
+ const PHONE = '5548999990000';

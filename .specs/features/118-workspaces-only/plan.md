@@ -1,4 +1,4 @@
-# 112-workspaces-only
+# 118-workspaces-only
 
 Two levels are left, the platform (super-admin) and the workspace. The level above workspaces goes away, and company is called
 workspace everywhere: code, database, api, commands, docs and tests.
@@ -9,8 +9,10 @@ super-admin who adds themselves, the gate of S5. The approval read the plan befo
 decisions.
 **Break the plan:** 4 high, 7 medium, 3 low (fresh agent), all taken. The fixes for new workspaces, masters, the log and the locks
 were tried on the rehearsal; the ones for a first install, connections, live pages, logos and indexes are criteria to build.
-**Build starts:** when the coordinator says that the answer check of the AI, the default flow and the deal selector are on `main`. It
-touches 581 files, so nothing else is built meanwhile.
+**Build started:** 2026-12-23 on `main` at bb1398d6 (features 112 to 117 and migration 0079 in). What they brought that uses the old names
+and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
+`ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
+**Progress:** S0 built, see [S0](#s0-what-was-built).
 
 ## Request
 
@@ -27,7 +29,7 @@ in 358 files, and the names on the screen are not the ones in the addresses, the
 
 | Fact                                                          | Number                                        |
 | ------------------------------------------------------------- | --------------------------------------------- |
-| Files with either name, without migrations and `.specs/`      | 581 (12,114 lines)                            |
+| Files with either name, without migrations and `.specs/`      | 582 (10,935 lines)                            |
 | Tables with `agency_id` / `company_id`                        | 57 / 54 of 65                                 |
 | Foreign keys and indexes that carry `agency_id`               | 96 and 26                                     |
 | Database functions that name either                           | 29 of 36; their bodies do not follow a rename |
@@ -41,7 +43,7 @@ On copies of the v0.1.0 database, Postgres 17. Scripts: project folder `workspac
 1. **The rename does not stop v0.1.0.** Tables and columns were renamed in `public`, and views with the old names were put in a schema
    named after each database role, which Postgres reads first. The whole test suites of v0.1.0 (db, api, worker, gateway, 2,214 tests)
    ran on it. After the fixes below every test passed in some run, but 4 that change or list the schema itself: `revoke` on a view, and
-   three that read the catalog. No single run had all the fixes: S0 repeats it whole.
+   three that read the catalog. No single run had all the fixes: S5 repeats it whole before it merges.
 2. **It is quick:** the rename takes 0.3 s and rewrites no row.
 3. **What the views could not do, and the fix:** queries that group by a primary key (`queues`, `tag_suggestions`: keep both columns,
    filled by a trigger), `messages.xmin` (the view shows it), functions that take a row of `contacts` (a second version).
@@ -261,3 +263,15 @@ ids. It still needs Renato's yes, and S7 works without it.
 | Deploy            | yes      | api first, as today; the way back tried in dev                                            |
 | Docs              | yes      | S6                                                                                        |
 | Decisions         | yes      | one new AD that replaces the agency parts of AD-003, 018, 024, 026, 034, 067, 100 and 111 |
+
+## S0, what was built
+
+- Every connection of `createDb`, `runMigrations` and `ensureAppRole` starts with `search_path=public`.
+- `runMigrations` puts one statement ahead of the first pending migration, in its transaction: `wa_auth_keys` first, then every other
+  table, at most 10 s of waiting for each, three tries with 2 s between them. Nothing pending, nothing locked.
+- `pnpm compat:check`: a worktree of v0.1.0 with this branch's migrations, its four suites at once (2 min 30 s), its failures compared
+  with `scripts/compat/v0.1.0-exceptions.txt`. On migrations 0000 to 0079: 2,214 tests, none failed.
+- **Review** (fresh agent): 1 high, 3 medium, 5 low. Taken: the pooler and the backup in the guide, empty runs and busy Redis ports fail the
+  check, the check uses this branch's grants, a pause between tries, the pin tested in the migrator. Not taken: a test of the three
+  tries, which would wait 10 s in each run; tried by hand (a table held 12 s, the boot went on).
+- The seed of the rehearsal comes in with S1, whose migration is the first to use it.

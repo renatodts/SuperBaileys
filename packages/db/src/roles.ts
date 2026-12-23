@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import { SEARCH_PATH } from './client.js';
 
 export const APP_ROLE = 'superbaileys_app';
 
@@ -8,7 +9,11 @@ export const APP_ROLE = 'superbaileys_app';
  */
 export async function ensureAppRole(ownerUrl: string, password: string): Promise<void> {
   if (!/^[A-Za-z0-9]+$/.test(password)) throw new Error('APP_DB_PASSWORD must be alphanumeric');
-  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  const sql = postgres(ownerUrl, {
+    max: 1,
+    onnotice: () => {},
+    connection: { search_path: SEARCH_PATH },
+  });
   try {
     await sql.begin(async (tx) => {
       // Serialise concurrent boots: CREATE ROLE is not idempotent.

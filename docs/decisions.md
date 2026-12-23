@@ -159,6 +159,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-004 - Object storage is any S3-compatible store; compose ships SeaweedFS
 - AD-008 - Package, bundling, config, logging and queue conventions from the skeleton
 - AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway (amended: production only by version, below in Infra)
+- AD-138 - Updating beside the version before: connections read `public` alone, migrations lock every table with the WhatsApp keys first, `pnpm compat:check` runs the old version's suites on the new database
 - AD-031 - Browser e2e package `e2e/`, own compose project, two viewports
 - AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
