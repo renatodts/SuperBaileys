@@ -1,7 +1,7 @@
 import { dateTimeText } from './dates';
 import { errorText } from './format';
 import type { MessageKey, Translate } from './i18n';
-import { moneyInput, moneyLabel, parseMoney, storeMoneyLabel } from './money';
+import { isTooHigh, moneyInput, moneyLabel, parseMoney, storeMoneyLabel } from './money';
 import type { DealStatus } from './sales';
 import {
   type DealProduct,
@@ -88,19 +88,22 @@ export function readTerms(
 ): { ok: true; terms: DealTerms } | { ok: false; error: string } {
   const discount = parseMoney(tr, typed.discount);
   const shipping = parseMoney(tr, typed.shipping);
-  const wrong = (field: MessageKey) => ({
+  const wrong = (field: MessageKey, raw: string) => ({
     ok: false as const,
-    error: tr('sale.invalidAmount', { field: tr(field) }),
+    error: tr(isTooHigh(tr, raw) ? 'sale.amountTooHigh' : 'sale.invalidAmount', {
+      field: tr(field),
+    }),
   });
-  if (!discount.ok) return wrong('sale.discount');
-  if (!shipping.ok) return wrong('sale.shipping');
+  if (!discount.ok) return wrong('sale.discount', typed.discount);
+  if (!shipping.ok) return wrong('sale.shipping', typed.shipping);
   const terms = { discountCents: discount.cents ?? 0, shippingCents: shipping.cents };
   const total = saleTotal(itemsCents, { ...terms, receivedCents: null });
   if (!typed.received) return { ok: true, terms: { ...terms, receivedCents: null } };
   if (typed.received.amount === null)
     return { ok: true, terms: { ...terms, receivedCents: total } };
   const received = parseMoney(tr, typed.received.amount);
-  if (!received.ok || received.cents === null) return wrong('sale.receivedAmount');
+  if (!received.ok || received.cents === null)
+    return wrong('sale.receivedAmount', typed.received.amount);
   return { ok: true, terms: { ...terms, receivedCents: received.cents } };
 }
 
