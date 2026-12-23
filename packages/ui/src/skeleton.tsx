@@ -8,7 +8,7 @@ import { useUiText } from './text';
  * The shape of what is loading, in the place it will take (102-loading-skeletons). Draw it with the
  * same elements and classes as the real thing and a `Bone` in place of each text, so nothing moves
  * when the data arrives. What works while it loads (a way back, a title) stays outside.
- * On a new page or tab it stays for at least `SKELETON_MIN_MS`; elsewhere it leaves when the answer comes.
+ * On a new page or tab it stays for at least its `SKELETON_MIN_MS`; elsewhere it leaves when the answer comes.
  * Styles: `@superbaileys/ui/skeleton.css`.
  */
 export function Skeleton({
