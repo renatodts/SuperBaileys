@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type McpLists, mcpErrorText, setHiddenItem } from '../../../lib/mcp';
@@ -8,7 +8,6 @@ import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
 import { ItemsSkeleton } from '../../skeletons';
-import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
@@ -19,7 +18,7 @@ export function McpPage({ me }: { me: Me }) {
   const companyId = company.id;
   const [lists, setLists] = useState<McpLists | null>(null);
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -90,7 +89,6 @@ export function McpPage({ me }: { me: Me }) {
           {lists.globals.length > 0 && (
             <>
               <h2>{tr('mcp.globalMcpServers')}</h2>
-              <ErrorLine error={error} />
               <ul className="mcp-list" aria-label={tr('mcp.globalMcpServers')}>
                 {lists.globals.map((s) => (
                   <li key={s.id} className="mcp-item">

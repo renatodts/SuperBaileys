@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
@@ -47,7 +47,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const [draft, setDraft] = useState<Draft>({ enabled: false, connectionId: '', model: '' });
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setNotice = useToast('success');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -76,7 +76,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   useEffect(() => {
     setNotice(null);
     void load();
-  }, [load]);
+  }, [load, setNotice]);
 
   async function save() {
     setBusy(true);
@@ -218,11 +218,6 @@ export function TranscriptionSettings({ me }: { me: Me }) {
             </p>
           )}
           <ErrorLine error={error} />
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
           <div className="row-actions">
             <button
               type="button"

@@ -1,11 +1,12 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
 import { ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
-import { AddButton, type Company, Rows, useNotice, useSettings } from './parts';
+import { AddButton, type Company, Rows, useSettings } from './parts';
 
 /** Agency › Companies (82-settings-page criterion 11). */
 export function Companies() {
@@ -13,7 +14,7 @@ export function Companies() {
   const router = useRouter();
   const { companies, companiesFailed, reloadCompanies } = useSettings();
   const [editing, setEditing] = useState<Company | 'new' | null>(null);
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
 
   return (
     <>
@@ -24,7 +25,6 @@ export function Companies() {
           setEditing('new');
         }}
       />
-      {notice}
       <Rows
         label={tr('settings.companies')}
         head={[tr('common.company'), tr('common.status')]}
