@@ -345,6 +345,7 @@ function Row({
         <span className="sale-row-title">{title}</span>
         <span className="sale-row-worth">{worth}</span>
         <span className="sale-row-state">{children}</span>
+        <Icon name="next" size={16} />
       </button>
     </li>
   );

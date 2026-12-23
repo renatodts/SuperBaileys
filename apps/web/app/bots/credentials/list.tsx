@@ -19,7 +19,7 @@ import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
 import { ItemsSkeleton } from '../../skeletons';
-import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
+import { EmptyState, ErrorLine, Hint, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
@@ -66,8 +66,16 @@ function CredentialForm({
         value={draft[key]}
         maxLength={key === 'value' ? 4000 : 500}
         required={!keeps}
+        aria-describedby={key === 'username' ? undefined : `credential-${key}-help`}
         onChange={(e) => set({ [key]: e.target.value })}
       />
+      {key !== 'username' && (
+        <Hint id={`credential-${key}-help`}>
+          {keeps
+            ? tr('credentials.leaveBlankToKeepTheCurrent')
+            : tr('credentials.afterYouSaveThisValueIsnt')}
+        </Hint>
+      )}
     </label>
   );
   return (
@@ -100,6 +108,7 @@ function CredentialForm({
       <label>
         {tr('credentials.systemAddress')}
         <input
+          aria-describedby="credential-host-help"
           value={draft.host}
           maxLength={500}
           inputMode="url"
@@ -107,7 +116,7 @@ function CredentialForm({
           placeholder={tr('credentials.apiStoreCom')}
           required
         />
-        <span className="muted">{tr('credentials.theCredentialIsOnlySentTo')}</span>
+        <Hint id="credential-host-help">{tr('credentials.theCredentialIsOnlySentTo')}</Hint>
       </label>
       {draft.kind === 'header' && (
         <label>
@@ -129,11 +138,6 @@ function CredentialForm({
           {secret(tr('common.password'), 'password')}
         </>
       )}
-      <span className="muted">
-        {keeps
-          ? tr('credentials.leaveBlankToKeepTheCurrent')
-          : tr('credentials.afterYouSaveThisValueIsnt')}
-      </span>
     </FormDialog>
   );
 }

@@ -136,7 +136,9 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(order.getByText('Aguardando pagamento')).toBeVisible();
     await expect(order.getByText('Teste')).toBeVisible();
     await expect(order.getByText('2 × Caneca de cerâmica (300 ml)')).toBeVisible();
-    await expect(order.getByText('Comprado por Bruna C. · Ligado pelo telefone')).toBeVisible();
+    await expect(
+      order.getByText('Comprado por Bruna C. · Contato encontrado pelo telefone'),
+    ).toBeVisible();
     await next(first, {
       status: 'paid',
       stage: 'sent',

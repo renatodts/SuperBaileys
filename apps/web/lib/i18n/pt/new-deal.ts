@@ -24,4 +24,5 @@ export const newDeal: Record<keyof typeof en, string> = {
   showOnCreate: 'Mostrar ao criar',
   showOnCreateHint: 'O campo aparece no formulário de um novo negócio.',
   filled: 'campos preenchidos: {fields}',
+  details: 'Mais detalhes',
 };

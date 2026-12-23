@@ -87,23 +87,26 @@ export function ContactTab({
             <span className="muted">{phoneLabel(tr, contact.phone)}</span>
             {namesCompany && <span className="muted">{contact.company.name}</span>}
           </div>
-          <BotSwitch
-            contactId={contact.id}
-            disabled={contact.botDisabled}
-            onChanged={() => {
-              void load();
-              conversationBot?.onChanged();
-            }}
-          />
-          <AiAutofillSwitch
-            contactId={contact.id}
-            off={contact.aiAutofillOff}
-            companyOn={contact.companyAiAutofill}
-            onChanged={() => void load()}
-          />
-          {conversationId && conversationBot && (
-            <ConversationBot conversationId={conversationId} {...conversationBot} />
-          )}
+          <section className="switch-lines" aria-label={tr('contacts.service')}>
+            <h3>{tr('contacts.service')}</h3>
+            <BotSwitch
+              contactId={contact.id}
+              disabled={contact.botDisabled}
+              onChanged={() => {
+                void load();
+                conversationBot?.onChanged();
+              }}
+            />
+            <AiAutofillSwitch
+              contactId={contact.id}
+              off={contact.aiAutofillOff}
+              companyOn={contact.companyAiAutofill}
+              onChanged={() => void load()}
+            />
+            {conversationId && conversationBot && (
+              <ConversationBot conversationId={conversationId} {...conversationBot} />
+            )}
+          </section>
           <section aria-label={tr('contacts.contactsTags')}>
             <h3>{tr('contacts.tags')}</h3>
             <TagEditor

@@ -118,8 +118,8 @@ describe('what was bought and how it goes', () => {
 
 describe('whose it is (criteria 18, 20)', () => {
   it('says how it was linked only when that may be wrong', () => {
-    expect(linkedText(en, order({ via: 'phone' }))).toBe('Linked by the phone number');
-    expect(linkedText(en, order({ via: 'email' }))).toBe('Linked by the e-mail');
+    expect(linkedText(en, order({ via: 'phone' }))).toBe('Contact found by the phone');
+    expect(linkedText(en, order({ via: 'email' }))).toBe('Contact found by the email');
     expect(linkedText(en, order({ via: 'created' }))).toBe('The contact was created by this order');
     for (const via of ['contact', 'sale', 'person', null]) {
       expect(linkedText(en, order({ via }))).toBeNull();

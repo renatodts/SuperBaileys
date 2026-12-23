@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Fields, Skeleton } from '@superbaileys/ui';
 import {
   type ReactNode,
   useCallback,
@@ -369,7 +369,7 @@ export function NewDealForm({
           </section>
         )}
         {sold.products && termsOpen && form && discount && (
-          <div className="new-deal-grid">
+          <Fields>
             <TermsFields
               typed={terms}
               onType={(next) => type({ terms: next })}
@@ -377,7 +377,7 @@ export function NewDealForm({
               percent={discount.percent}
               receive={form.can.receive}
             />
-          </div>
+          </Fields>
         )}
         {showValue && (
           <label>
@@ -387,7 +387,7 @@ export function NewDealForm({
         )}
 
         {form && form.fields.length > 0 && (
-          <section aria-label={tr('sales.fields')} className="new-deal-grid field-form">
+          <Fields label={tr('sales.fields')}>
             {form.fields.map((d) => (
               <FieldInput
                 key={d.id}
@@ -397,7 +397,7 @@ export function NewDealForm({
                 onChange={(v) => type({ fields: { ...drafts.get(key).typed.fields, [d.key]: v } })}
               />
             ))}
-          </section>
+          </Fields>
         )}
 
         <details
@@ -406,6 +406,7 @@ export function NewDealForm({
           onToggle={(e) => setPlaceOpen(e.currentTarget.open)}
         >
           <summary>
+            <strong>{tr('newDeal.details')}</strong>{' '}
             {placeLine(
               tr,
               funnels ?? [],
@@ -416,7 +417,7 @@ export function NewDealForm({
               closeOn ? dayLabel(tr, closeOn) : null,
             )}
           </summary>
-          <div className="new-deal-grid">
+          <Fields>
             <label>
               {tr('common.title')}
               <input
@@ -478,7 +479,7 @@ export function NewDealForm({
                 onChange={(e) => type({ closeOn: e.target.value })}
               />
             </label>
-          </div>
+          </Fields>
         </details>
       </form>
       {asking && (

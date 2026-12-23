@@ -73,6 +73,6 @@
   /* a 44 px tap target without growing the drawing */
   .ui-switch {
     min-height: 44px;
-    align-items: center;
+    padding-block: 11px;
   }
 }

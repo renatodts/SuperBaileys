@@ -59,8 +59,7 @@ export const mcp = {
   remoteMcpServersStreamableHttp: 'Remote MCP servers (Streamable HTTP).',
   headers: 'Headers',
   addHeader: 'Add header',
-  valuesAreStoredEncryptedAndAre:
-    'Values are stored encrypted and are never shown again. Leave blank to keep the stored value.',
+  valuesAreStoredEncryptedAndAre: 'Values are stored encrypted and are not shown again.',
   callsADayPerCompany: 'Calls a day per workspace',
   from0To1000000: 'From 0 to 100,000; 0 blocks the MCP server.',
   noTools: 'No tools.',
@@ -82,4 +81,5 @@ export const mcp = {
   noServersYet: 'No MCP servers yet',
   whatAServerDoes:
     'An MCP server gives the AI agent tools of other systems, like stock or calendar.',
+  leaveBlankToKeep: 'Leave blank to keep the current value.',
 } as const;

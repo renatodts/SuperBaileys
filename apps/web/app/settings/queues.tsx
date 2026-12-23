@@ -223,7 +223,7 @@ function QueueDialog({
             autoComplete="off"
           />
         </label>
-        <div>
+        <div className="chips-field">
           <span className="field-label">{tr('common.people')}</span>
           <ChipsInput
             label={tr('common.people')}

@@ -202,6 +202,26 @@ All of them come from `@superbaileys/ui`.
     no space. In a list it is cut by an ellipsis, elsewhere it breaks (`overflow-wrap: anywhere`), and a grid
     that holds it has `minmax(0, 1fr)` columns: it never makes its box wider than its place (Renato,
     2026-12-23).
+26. **A large card of information** (a WhatsApp number, a contact, a deal) has one structure (Renato,
+    2026-12-23): `Card` with an `icon`, the name with its state beside it, and one line that says which one it
+    is; then `Facts`, one `Fact` per line on a soft background, parted by light lines, with the icon beside
+    the name, the value in the middle and what can be done with it at the end; then `CardFoot` for what is only
+    good to know. Never a row of names and values of different widths, with links loose between them.
+27. A dialog has room for what it holds (Renato, 2026-12-23): `Modal` is 560 px, enough for a label and its help
+    in one line; `wide` (720 px) for a list or a form of two columns; `small` (430 px) only for a question, a
+    code to read or a welcome.
+28. One dialog saves in one way (Renato, 2026-12-23). Either everything waits for "Save", switches too, or every
+    control saves at once and the dialog has only "Close". A switch that saves by itself above a disabled "Save"
+    reads as not saved: put it in another card or dialog. What works well for everyone is on from the start,
+    not one more thing to turn on.
+29. **Every form has the same structure** (Renato, 2026-12-23): `Fields`, `FieldGroup` and `WithUnit` of
+    `packages/ui/src/form.tsx`, never a grid of its own. A field is its name, its control and at most one short
+    line of help under it. In a row the three line up, however long one of them is. A field that would be alone
+    in half a row takes the whole row. Fields filled together sit under a title, with a light line before the
+    next group. What a number counts goes inside the field, at its end ("12 hours"), never in the name or in
+    the help. An example of what to type is a placeholder; what the person needs to know while typing is help.
+30. **A switch says what happens when it is on** ("Bot answers this contact"), never a negative ("Don't use
+    bot"), even when what is stored is the opposite.
 
 ## Focus
 

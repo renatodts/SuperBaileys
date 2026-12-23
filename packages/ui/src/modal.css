@@ -1,7 +1,8 @@
 /* Modal dialog (05; title bar and footer since 41-base-components, AD-057). Tokens come from apps/web/app/base.css. */
 .modal {
   color: var(--ink);
-  width: min(430px, 92vw);
+  /* room for a form: a label and its help in one line (ui-guidelines 27) */
+  width: min(560px, 92vw);
   padding: 26px;
   border-radius: 24px;
   background: color-mix(in srgb, var(--solid) 94%, transparent);
@@ -31,8 +32,11 @@ dialog.modal > form > h2 {
   flex-direction: row-reverse;
   margin-top: 8px;
 }
+.modal-small {
+  width: min(430px, 92vw);
+}
 .modal-wide {
-  width: min(640px, 94vw);
+  width: min(720px, 94vw);
   /* what it lists changes its height: the top stays, so nothing moves under the pointer (102) */
   margin-top: 40px;
   max-height: calc(100dvh - 64px);

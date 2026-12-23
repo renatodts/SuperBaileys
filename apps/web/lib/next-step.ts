@@ -166,7 +166,7 @@ export function nextStep(
   const offered = new Set<StepAction | null>([
     primary,
     ...(deal.status === 'open' ? (['lose'] as const) : []),
-    ...(deal.status === 'lost' ? (['reopen'] as const) : []),
+    ...(deal.status === 'lost' || (deal.status === 'won' && !sale) ? (['reopen'] as const) : []),
     ...(sale?.can.retry ? (['retry'] as const) : []),
     ...(sale?.can.renew ? (['renew'] as const) : []),
     ...(sale?.link ? (['copy'] as const) : []),

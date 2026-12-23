@@ -93,8 +93,8 @@ export const privacy: Record<keyof typeof en, string> = {
     'Começa em 24 horas e depois acontece todos os dias. Até lá, dá para voltar atrás aqui.',
   // the record of processing
   downloadRecord: 'Baixar registro',
-  aiOff: 'Não enviar para a IA',
-  aiOffAbout: 'Nenhum agente lê este contato, e os áudios dele não são transcritos.',
+  sendToAi: 'Enviar para a IA',
+  sendToAiAbout: 'Se desligar, nenhum agente lê este contato e os áudios dele não são transcritos.',
   whoAiOff: '{who} escolheu não enviar um contato para a IA',
   whoAiOn: '{who} voltou a permitir o envio de um contato para a IA',
   erasedAiOff: '{who} mudou o uso de IA de um contato que teve os dados apagados',

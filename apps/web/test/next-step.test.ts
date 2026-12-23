@@ -167,6 +167,7 @@ describe('the one highlighted button (4)', () => {
       'lose',
     ]);
     expect(step(deal('lost'), null).actions).toEqual(['reopen']);
+    expect(step(deal('won'), null).actions).toEqual(['reopen']);
   });
 });
 

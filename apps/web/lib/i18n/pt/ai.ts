@@ -129,8 +129,8 @@ export const ai: Record<keyof typeof en, string> = {
   instructions: 'Instruções',
   numberOf20000: '{number} de 20.000',
   temperature: 'Temperatura',
-  optionalFrom0To2: 'Opcional, de 0 a 2.',
-  maximumTokensInTheAnswer: 'Máximo de tokens da resposta',
+  optionalFrom0To2: 'Opcional, de 0 a 2. Mais alta, respostas mais variadas.',
+  maximumTokensInTheAnswer: 'Tamanho máximo da resposta',
   firstAndSecond: '{first} e {second}',
   firstApartFromSecond: '{first}; e {second}',
   markUpTo50ModelsThatAccept:
@@ -162,4 +162,5 @@ export const ai: Record<keyof typeof en, string> = {
   done: 'Concluir',
   doneName: 'Concluir {name}',
   showInDefaultTools: 'Mostrar em Ferramentas padrão',
+  unitTokens: 'tokens',
 };

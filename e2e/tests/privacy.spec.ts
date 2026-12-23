@@ -38,10 +38,10 @@ test('an admin downloads the data of a person and answers a request', async ({ p
       .subarray(0, 2)
       .toString(),
   ).toBe('PK');
-  const out = page.getByRole('switch', { name: 'Não enviar para a IA' });
-  await expect(out).not.toBeChecked();
-  await out.click();
+  const out = page.getByRole('switch', { name: 'Enviar para a IA' });
   await expect(out).toBeChecked();
+  await out.click();
+  await expect(out).not.toBeChecked();
   await page.screenshot({ path: info.outputPath('contact.png'), fullPage: true });
 
   await page.goto(`/settings/privacy?tab=privacy&company=${s.companyId}`);

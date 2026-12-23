@@ -321,7 +321,16 @@ export function NextStep({
           )}
           <div role="status">
             <h2>{step.title}</h2>
-            {deal.status === 'lost' && deal.lostReason && <p>{deal.lostReason}</p>}
+            {!sale && deal.closedAt && (
+              <p className="muted">
+                {tr(deal.status === 'won' ? 'dealPage.wonAt' : 'dealPage.lostAt', {
+                  date: dateTimeText(tr, deal.closedAt),
+                })}
+              </p>
+            )}
+            {deal.status === 'lost' && deal.lostReason && (
+              <p>{tr('dealPage.lostBecause', { reason: deal.lostReason })}</p>
+            )}
             {before && <p className="muted">{tr('sale.notSentBefore')}</p>}
             {sale &&
               saleLines(tr, sale, products.items).map((l) => (

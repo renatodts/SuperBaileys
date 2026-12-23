@@ -121,26 +121,25 @@ function ContactSkeleton({ manages }: { manages: boolean }) {
         </div>
         <div className="contact-head-actions">
           <Bone kind="button" w={150} />
-          {manages && <Bone kind="button" w={200} />}
           {manages && <Bone kind="button" w={40} />}
         </div>
       </header>
       <div className="contact-grid">
         <div className="contact-main">
-          <CardBones action={110}>
-            <FactBones n={6} list="field-list" />
+          <CardBones icon={<Icon name="list" />} action={110}>
+            <FactBones n={6} />
           </CardBones>
-          <CardBones action={120}>
+          <CardBones icon={<Icon name="sales" />} action={120}>
             <ul className="deal-list">
               <DealBones n={2} />
             </ul>
           </CardBones>
         </div>
         <div className="contact-side">
-          <CardBones>
+          <CardBones icon={<Icon name="chat" />}>
             <SwitchBones n={3} />
           </CardBones>
-          <CardBones>
+          <CardBones icon={<Icon name="tag" />}>
             <Bone kind="field" w="100%" />
           </CardBones>
         </div>
@@ -194,7 +193,7 @@ function ContactBody({
           />
         </div>
         <div className="contact-side">
-          <Card title={tr('contacts.service')}>
+          <Card icon={<Icon name="chat" />} title={tr('contacts.service')} className="switch-card">
             <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
             <AiAutofillSwitch
               contactId={contact.id}
@@ -204,7 +203,7 @@ function ContactBody({
             />
             <AiOffSwitch contactId={contact.id} off={contact.aiOff} onChanged={reload} />
           </Card>
-          <Card title={tr('contacts.tags')}>
+          <Card icon={<Icon name="tag" />} title={tr('contacts.tags')}>
             <TagEditor
               contactId={contact.id}
               companyId={contact.company.id}
@@ -215,14 +214,18 @@ function ContactBody({
         </div>
       </div>
       {(orders.failed || (orders.page && orders.page.total > 0)) && (
-        <Card title={storeName(tr, orders.page)}>
+        <Card icon={<Icon name="box" />} title={storeName(tr, orders.page)}>
           <OrderList orders={orders} companyId={contact.company.id} empty={tr('orders.noOrders')} />
         </Card>
       )}
-      <Card title={tr('common.conversations')} label={tr('contacts.history')}>
+      <Card
+        icon={<Icon name="chat" />}
+        title={tr('common.conversations')}
+        label={tr('contacts.history')}
+      >
         <ConversationHistory conversations={contact.conversations} version={version} />
       </Card>
-      <Card title={tr('contacts.activity')}>
+      <Card icon={<Icon name="clock" />} title={tr('contacts.activity')}>
         <Activity contactId={contact.id} version={version} />
       </Card>
     </>

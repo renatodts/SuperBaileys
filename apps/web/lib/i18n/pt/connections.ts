@@ -17,9 +17,8 @@ export const connections: Record<keyof typeof en, string> = {
   putYourCloudflareAccountIdInside:
     'Coloque o ID da sua conta Cloudflare dentro do endereço, no lugar indicado. Ele aparece na página inicial da conta.',
   itMustBeOpenaiCompatible: 'Precisa ser compatível com OpenAI.',
-  alreadyFilledInForThisProvider:
-    'Já vem preenchido para este provedor. Troque só se usar outro endereço.',
-  leaveBlankToKeepTheCurrent: 'Deixe vazio para manter a chave atual',
+  alreadyFilledInForThisProvider: 'Troque só se usar outro endereço.',
+  leaveBlankToKeepTheCurrent: 'Deixe vazio para manter a chave atual.',
   n1Agent: '1 agente',
   usage: 'Uso',
   deletedConnection: 'Conexão excluída',
@@ -44,8 +43,8 @@ export const connections: Record<keyof typeof en, string> = {
   apiKey: 'Chave da API',
   useAnApiTokenWithThe: 'Use um token de API com permissão de Workers AI.',
   defaultModel: 'Modelo padrão',
-  monthlyTokenLimitPerCompany: 'Limite mensal de tokens por workspace',
-  audioMinutesPerCompanyAMonth: 'Minutos de áudio por workspace/mês',
+  monthlyTokenLimitPerCompany: 'Tokens',
+  audioMinutesPerCompanyAMonth: 'Áudio transcrito',
   removeKey: 'Remover chave',
   couldntLoadTheConnections: 'Não foi possível carregar as conexões.',
   noAiConnectionsYet: 'Nenhuma conexão de IA ainda.',
@@ -54,6 +53,10 @@ export const connections: Record<keyof typeof en, string> = {
   inputTokens: 'Tokens de entrada',
   outputTokens: 'Tokens de saída',
   modelsThatAcceptImages: 'Modelos que aceitam imagens',
-  theAiAgentsThatUseThese:
-    'Os agentes de IA que usam estes modelos podem ler as fotos dos clientes. Quando o próprio provedor informa quais modelos aceitam imagens, eles já valem sem entrar nesta lista.',
+  theAiAgentsThatUseThese: 'Os que leem as fotos dos clientes. Aperte Enter depois de cada um.',
+  access: 'Acesso',
+  models: 'Modelos',
+  monthlyLimitPerCompany: 'Limite mensal por workspace',
+  unitTokens: 'tokens',
+  unitMinutes: 'minutos',
 };

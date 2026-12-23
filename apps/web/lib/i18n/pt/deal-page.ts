@@ -2,7 +2,9 @@ import type { dealPage as en } from '../en/deal-page';
 
 export const dealPage: Record<keyof typeof en, string> = {
   nextStep: 'Próximo passo',
-  since: 'desde {date}',
+  createdOn: 'Criado em',
+  wonAt: 'Ganho em {date}',
+  lostAt: 'Perdido em {date}',
   open: 'Em negociação',
   lost: 'Negócio perdido',
   lostAttention: 'Negócio perdido, e a venda precisa de atenção',
@@ -29,5 +31,5 @@ export const dealPage: Record<keyof typeof en, string> = {
   amountsGo: 'Sem produtos, o desconto, o frete e o dinheiro recebido também saem.',
   discard: 'O que você mudou ainda não foi salvo.',
   editData: 'Editar dados',
-  lostReason: 'Motivo da perda',
+  lostBecause: 'Motivo: {reason}',
 };

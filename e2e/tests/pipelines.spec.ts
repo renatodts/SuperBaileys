@@ -150,13 +150,13 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)
     await card.getByRole('link').click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
-    await expect(page.locator('.deal-data')).toContainText('Pós-venda');
+    await expect(page.locator('.deal-facts')).toContainText('Pós-venda');
     const stage = page.getByRole('combobox', { name: 'Etapa' });
     await expect(stage.locator('optgroup')).toHaveCount(2);
     const first = stage.locator('optgroup').first().locator('option').first();
     await stage.selectOption((await first.getAttribute('value')) as string);
     await expect(page.locator('.activity')).toContainText('(funil Pós-venda) para');
-    await expect(page.locator('.deal-data')).not.toContainText('Pós-venda');
+    await expect(page.locator('.deal-facts')).not.toContainText('Pós-venda');
     await page.getByRole('button', { name: 'Editar', exact: true }).click();
     const data = page.getByRole('dialog', { name: 'Editar dados' });
     await data.getByLabel('Previsão de fechamento').fill('');
@@ -214,20 +214,25 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await fits(page);
 
     await page.goto(`/sales/${deal.id}`);
-    // each fact stands under its own name, however many columns fit
+    // each fact is beside its name or under it, whatever the width
     const size = page.viewportSize() ?? { width: 1280, height: 800 };
     for (const width of [size.width, 1100, 800]) {
       await page.setViewportSize({ width, height: size.height });
-      const names = page.locator('.deal-data dt');
-      const values = page.locator('.deal-data dd');
-      await expect(names).toHaveText(['Mensalidade', 'Previsão de fechamento', 'Responsável']);
-      for (let i = 0; i < 3; i++) {
+      const names = page.locator('.deal-facts dt');
+      const values = page.locator('.deal-facts dd');
+      await expect(names).toHaveText([
+        'Mensalidade',
+        'Previsão de fechamento',
+        'Responsável',
+        'Criado em',
+      ]);
+      for (let i = 0; i < 4; i++) {
         const name = await names.nth(i).boundingBox();
         const value = await values.nth(i).boundingBox();
-        expect(value?.x, `${i} at ${width}`).toBe(name?.x);
-        const gap = (value?.y ?? 0) - ((name?.y ?? 0) + (name?.height ?? 0));
-        expect(gap, `${i} at ${width}`).toBeGreaterThanOrEqual(0);
-        expect(gap, `${i} at ${width}`).toBeLessThan(6);
+        if (!name || !value) throw new Error(`fact ${i} is not on screen at ${width}`);
+        const under = value.x === name.x && value.y >= name.y + name.height;
+        const beside = value.x >= name.x + name.width && value.y < name.y + name.height;
+        expect(under || beside, `${i} at ${width}`).toBe(true);
       }
     }
     await page.setViewportSize(size);
@@ -258,7 +263,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await page.screenshot({ path: test.info().outputPath('data.png') });
     await data.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(data).toHaveCount(0);
-    await expect(page.locator('.deal-data dd').first()).toHaveText(/R\$\s1\.234,50/);
+    await expect(page.locator('.deal-facts dd').first()).toHaveText(/R\$\s1\.234,50/);
     await expect(page.locator('.deal-worth')).toHaveText(/R\$\s2\.500,00/);
     await expect(page.locator('h1')).toHaveText(`${tag} outro título`);
     await page.screenshot({ path: test.info().outputPath('no-store.png'), fullPage: true });

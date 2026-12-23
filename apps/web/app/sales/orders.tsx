@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, Fact, Facts, Skeleton } from '@superbaileys/ui';
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
@@ -150,20 +150,16 @@ export function OrderCard({
           ))}
         </ul>
       )}
-      <dl className="order-facts">
+      <Facts>
         {o.totalCents !== null && (
-          <div>
-            <dt>{tr('orders.total')}</dt>
-            <dd>{storeMoneyLabel(tr, o.totalCents)}</dd>
-          </div>
+          <Fact label={tr('orders.total')}>{storeMoneyLabel(tr, o.totalCents)}</Fact>
         )}
         {orderFacts(tr, o).map((f) => (
-          <div key={f.label}>
-            <dt>{f.label}</dt>
-            <dd>{f.value}</dd>
-          </div>
+          <Fact key={f.label} label={f.label}>
+            {f.value}
+          </Fact>
         ))}
-      </dl>
+      </Facts>
       {refund && <p>{refund}</p>}
       {whose && (
         <p>

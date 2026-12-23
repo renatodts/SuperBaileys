@@ -1,6 +1,8 @@
 export const dealPage = {
   nextStep: 'Next step',
-  since: 'since {date}',
+  createdOn: 'Created on',
+  wonAt: 'Won on {date}',
+  lostAt: 'Lost on {date}',
   // the title of the box
   open: 'In negotiation',
   lost: 'Deal lost',
@@ -32,5 +34,5 @@ export const dealPage = {
   discard: 'What you changed is not saved yet.',
   // data
   editData: 'Edit data',
-  lostReason: 'Reason for loss',
+  lostBecause: 'Reason: {reason}',
 } as const;

@@ -146,7 +146,7 @@ describe('audit log sentences', () => {
       'Renato tirou o bot Vendas do número Loja',
     );
     expect(s('contact.bot', { from: false, to: true })).toBe(
-      'Renato marcou "Não usar bot" em um contato',
+      'Renato desligou o bot para um contato',
     );
   });
 
