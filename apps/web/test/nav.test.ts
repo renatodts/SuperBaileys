@@ -52,8 +52,8 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
 describe('activeAgencyName (criterion 21)', () => {
   it('names the active agency', () => {
     const agencies = [
-      { id: 'a1', name: 'Agência Sul' },
-      { id: 'a2', name: 'Agência Norte' },
+      { id: 'a1', name: 'Agência Sul', isMaster: true },
+      { id: 'a2', name: 'Agência Norte', isMaster: true },
     ];
     expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Agência Norte');
     expect(activeAgencyName({ agencies, activeAgencyId: null })).toBeNull();
