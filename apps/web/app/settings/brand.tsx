@@ -187,7 +187,8 @@ function BrandForm({
             <Hint id="logo-help">{tr('team.pngJpegOrWebpOfUp')}</Hint>
           </div>
         </div>
-        <BrandPreview brand={preview} color={color} />
+        {/* a colour half typed keeps the saved one */}
+        <BrandPreview brand={preview} color={/^#[0-9a-f]{6}$/i.test(color) ? color : shown} />
       </div>
       <ErrorLine error={error} />
       <div className="row-actions">
@@ -221,8 +222,8 @@ function BrandPreview({ brand, color }: { brand: Look; color: string }) {
     <figure className="brand-preview" style={{ '--brand': color } as React.CSSProperties}>
       <figcaption>{tr('settings.preview')}</figcaption>
       <div className="mini-panel" aria-hidden="true">
+        <BrandMark key={brand.logoUrl} brand={brand} />
         <div className="mini-rail">
-          <BrandMark key={brand.logoUrl} brand={brand} />
           <span className="mini-current">
             <Icon name="chat" size={16} />
             {tr('common.conversations')}
