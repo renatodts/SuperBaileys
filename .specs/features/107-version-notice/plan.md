@@ -13,7 +13,8 @@ dot too; in the line of criterion 11 the version itself is the link. The AD numb
 ui-guidelines needed nothing.
 **Visual gate:** failed on clarity at first (a silent failure, a warning that did not say why), fixed; the phone's dot and links too.
 **Review:** sent at 3a9fac0
-**Fix pass:** pending
+**Fix pass:** done - both findings: the latest known version stays in the line after a failed lookup; the last lookup is also kept in the process,
+so a Redis that refuses writes does not make every opening ask GitHub. Saving it is no longer waited for, which keeps the answer under 5 s.
 **Break the plan:** round 1 - critical: 0, high: 5 - a compiled install must know its version (the other thread passes it); a deadline for
 Redis and for the page, not only for GitHub; the heading is found with any line ending, 100 releases are read; the lookup lasts 1 hour,
 not 6, so the notice rarely names an older version than the one that would be installed, and the guide names the exact version. Kept: after an

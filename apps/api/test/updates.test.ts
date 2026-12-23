@@ -147,6 +147,14 @@ describe('createUpdates', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('asks once an hour also when Redis refuses the answer (review finding 2)', async () => {
+    const { redis, fetch, make } = setup(async () => new Response('{}', { status: 403 }));
+    redis.set.mockRejectedValue(new Error('OOM'));
+    const check = make();
+    for (let i = 0; i < 3; i++) await check();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('answers without Redis, and does not ask GitHub then (criterion 4)', async () => {
     const { redis, fetch, make } = setup(async () => Response.json([release('v1.1.0')]));
     redis.get.mockReturnValue(new Promise(() => undefined));

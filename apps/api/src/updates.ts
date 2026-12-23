@@ -128,6 +128,8 @@ export function createUpdates(o: UpdatesOptions): () => Promise<VersionInfo> {
   const version = o.version ?? VERSION;
   const request = o.fetch ?? fetch;
   let running: Promise<Lookup> | null = null;
+  /** Also kept here, for a Redis that does not take it. */
+  let last: Lookup | null = null;
 
   /** Redis queues commands while it is down, so it gets a limit of its own. */
   const soon = async <T>(p: Promise<T>): Promise<T> => {
@@ -156,7 +158,9 @@ export function createUpdates(o: UpdatesOptions): () => Promise<VersionInfo> {
       o.onFailure?.(e.message.startsWith('HTTP ') ? e.message : e.name);
       next = { at: Date.now(), ok: false, releases: before?.releases ?? [] };
     }
-    await soon(o.redis.set(LOOKUP_KEY, JSON.stringify(next), 'EX', KEEP_S)).catch(() => undefined);
+    last = next;
+    // not waited for: the answer does not depend on it
+    void o.redis.set(LOOKUP_KEY, JSON.stringify(next), 'EX', KEEP_S).catch(() => undefined);
     return next;
   }
 
@@ -166,9 +170,10 @@ export function createUpdates(o: UpdatesOptions): () => Promise<VersionInfo> {
       const raw = await soon(o.redis.get(LOOKUP_KEY));
       known = raw ? (JSON.parse(raw) as Lookup) : null;
     } catch {
-      // with nowhere to remember the answer GitHub would be asked every time
-      return versionInfo(version, [], false);
+      // without Redis every process would ask GitHub on its own: only what this one knows is said
+      return versionInfo(version, last?.releases ?? [], false);
     }
+    if (last && (!known || last.at > known.at)) known = last;
     const age = known ? Date.now() - known.at : Number.POSITIVE_INFINITY;
     if (!known || age < 0 || age >= FRESH_MS) {
       running ??= look(known).finally(() => {

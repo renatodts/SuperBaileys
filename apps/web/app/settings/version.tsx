@@ -84,12 +84,12 @@ export function VersionLine({ version: v }: { version: VersionInfo }) {
   const parts = [
     v.current && <span key="current">{tr('admin.version', { version: v.current })}</span>,
     v.upToDate && <span key="state">{tr('version.upToDate')}</span>,
-    !v.checked && <span key="state">{tr('version.couldntCheck')}</span>,
-    v.checked && !v.upToDate && v.latest && (
-      <span key="state">
+    !v.upToDate && v.latest && (
+      <span key="latest">
         {tr('version.latest')} <Out href={v.latest.url}>{v.latest.tag}</Out>
       </span>
     ),
+    !v.checked && <span key="failed">{tr('version.couldntCheck')}</span>,
     v.upToDate && v.latest && (
       <Out key="notes" href={v.latest.url}>
         {tr('version.seeWhatChanged')}
