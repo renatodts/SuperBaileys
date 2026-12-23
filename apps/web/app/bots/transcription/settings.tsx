@@ -10,12 +10,10 @@ import {
   transcriptionErrorText,
 } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { BotTabs } from '../tabs';
+import { BotArea, useBotCompany } from '../area';
 
 interface Choice {
   id: string;
@@ -41,10 +39,8 @@ interface Draft {
 /** "Bots › Transcription" (27-audio-transcription criteria 1, 2, 25). */
 export function TranscriptionSettings({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [connections, setConnections] = useState<Choice[] | null>(null);
   const [setting, setSetting] = useState<Setting | null>(null);
   const [draft, setDraft] = useState<Draft>({ enabled: false, connectionId: '', model: '' });
@@ -77,6 +73,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   }, [companyId]);
 
   useEffect(() => {
+    setNotice(null);
     void load();
   }, [load]);
 
@@ -107,146 +104,117 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const none = connections !== null && connections.length === 0;
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots ai-page transcription-page">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="transcription">
-          <p className="muted">{tr('transcription.receivedAndSentAudioBecomesText')}</p>
-          {companies.length > 1 && (
-            <label className="company-pick">
-              {tr('common.company')}
+    <BotArea me={me} page="transcription" company={company}>
+      {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
+      {!failed && (!connections || !setting) && <p className="muted">{tr('common.loading')}</p>}
+      {connections && setting && none && (
+        // 48-screen-layout criterion 13: no form without a connection, only the empty state
+        <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
+          <h2>{tr('transcription.audioTranscription')}</h2>
+          <p className="empty">
+            <Icon name="bot" size={28} />
+            <strong>{tr('transcription.noAiConnectionsYet')}</strong>
+            {me.isMaster ? (
+              <a href="/bots/connections">{tr('transcription.addConnection')}</a>
+            ) : (
+              <span className="muted">{tr('transcription.askAMasterToCreateAn')}</span>
+            )}
+          </p>
+        </section>
+      )}
+      {connections && setting && !none && (
+        <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
+          <h2>{tr('transcription.audioTranscription')}</h2>
+          <div className="bot-grid">
+            <Switch
+              className="wide"
+              label={tr('transcription.transcribeAudio')}
+              checked={draft.enabled}
+              onChange={(on) => {
+                if (!on || draft.connectionId) {
+                  setDraft({ ...draft, enabled: on });
+                  return;
+                }
+                // ticked with "None": the first connection that transcribes, else the
+                // first one, whose "(doesn't transcribe audio)" note then shows (criterion 8)
+                const pick =
+                  connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
+                if (!pick) return;
+                setDraft({
+                  enabled: true,
+                  connectionId: pick.id,
+                  model: draft.model || suggestedModel(pick.preset),
+                });
+              }}
+            />
+            <label>
+              {tr('common.connection')}
               <select
-                value={companyId}
+                value={draft.connectionId}
+                disabled={none}
                 onChange={(e) => {
-                  setNotice(null);
-                  setCompanyId(e.target.value);
+                  if (!e.target.value) {
+                    setDraft({ ...draft, enabled: false, connectionId: '' });
+                    return;
+                  }
+                  const preset = connections.find((c) => c.id === e.target.value)?.preset ?? '';
+                  setDraft({
+                    ...draft,
+                    connectionId: e.target.value,
+                    model: draft.model || suggestedModel(preset),
+                  });
                 }}
               >
-                {companies.map((c) => (
+                <option value="">{tr('common.none')}</option>
+                {connections.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                    {servesTranscription(c.preset) ? '' : tr('transcription.doesntTranscribeAudio')}
                   </option>
                 ))}
               </select>
             </label>
+            <label>
+              {tr('common.model')}
+              <input
+                value={draft.model}
+                maxLength={200}
+                disabled={none}
+                placeholder={tr('transcription.eGWhisperLargeV3Turbo')}
+                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+              />
+            </label>
+          </div>
+          {chosen && !servesTranscription(chosen.preset) && (
+            <p className="muted">{tr('transcription.thisProviderDoesntOfferAudioTranscription')}</p>
           )}
-          {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
-          {!failed && (!connections || !setting) && <p className="muted">{tr('common.loading')}</p>}
-          {connections && setting && none && (
-            // 48-screen-layout criterion 13: no form without a connection, only the empty state
-            <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
-              <h2>{tr('transcription.audioTranscription')}</h2>
-              <p className="empty">
-                <Icon name="bot" size={28} />
-                <strong>{tr('transcription.noAiConnectionsYet')}</strong>
-                {me.isMaster ? (
-                  <a href="/bots/connections">{tr('transcription.addConnection')}</a>
-                ) : (
-                  <span className="muted">{tr('transcription.askAMasterToCreateAn')}</span>
-                )}
-              </p>
-            </section>
+          <p className="muted">{tr('transcription.theCompanysAudioIsSentTo')}</p>
+          {setting.limitMinutes !== null && (
+            <p className="muted">
+              {tr('transcription.usedThisMonthMinutesusedOfLimitminutes', {
+                minutesUsed: minutesUsed(setting.usedSeconds),
+                limitMinutes: setting.limitMinutes,
+              })}
+            </p>
           )}
-          {connections && setting && !none && (
-            <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
-              <h2>{tr('transcription.audioTranscription')}</h2>
-              <div className="bot-grid">
-                <Switch
-                  className="wide"
-                  label={tr('transcription.transcribeAudio')}
-                  checked={draft.enabled}
-                  onChange={(on) => {
-                    if (!on || draft.connectionId) {
-                      setDraft({ ...draft, enabled: on });
-                      return;
-                    }
-                    // ticked with "None": the first connection that transcribes, else the
-                    // first one, whose "(doesn't transcribe audio)" note then shows (criterion 8)
-                    const pick =
-                      connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
-                    if (!pick) return;
-                    setDraft({
-                      enabled: true,
-                      connectionId: pick.id,
-                      model: draft.model || suggestedModel(pick.preset),
-                    });
-                  }}
-                />
-                <label>
-                  {tr('common.connection')}
-                  <select
-                    value={draft.connectionId}
-                    disabled={none}
-                    onChange={(e) => {
-                      if (!e.target.value) {
-                        setDraft({ ...draft, enabled: false, connectionId: '' });
-                        return;
-                      }
-                      const preset = connections.find((c) => c.id === e.target.value)?.preset ?? '';
-                      setDraft({
-                        ...draft,
-                        connectionId: e.target.value,
-                        model: draft.model || suggestedModel(preset),
-                      });
-                    }}
-                  >
-                    <option value="">{tr('common.none')}</option>
-                    {connections.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {servesTranscription(c.preset)
-                          ? ''
-                          : tr('transcription.doesntTranscribeAudio')}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {tr('common.model')}
-                  <input
-                    value={draft.model}
-                    maxLength={200}
-                    disabled={none}
-                    placeholder={tr('transcription.eGWhisperLargeV3Turbo')}
-                    onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                  />
-                </label>
-              </div>
-              {chosen && !servesTranscription(chosen.preset) && (
-                <p className="muted">
-                  {tr('transcription.thisProviderDoesntOfferAudioTranscription')}
-                </p>
-              )}
-              <p className="muted">{tr('transcription.theCompanysAudioIsSentTo')}</p>
-              {setting.limitMinutes !== null && (
-                <p className="muted">
-                  {tr('transcription.usedThisMonthMinutesusedOfLimitminutes', {
-                    minutesUsed: minutesUsed(setting.usedSeconds),
-                    limitMinutes: setting.limitMinutes,
-                  })}
-                </p>
-              )}
-              <ErrorLine error={error} />
-              {notice && (
-                <p className="notice" role="status">
-                  {notice}
-                </p>
-              )}
-              <div className="row-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || none}
-                  onClick={() => void save()}
-                >
-                  {tr('common.save')}
-                </button>
-              </div>
-            </section>
+          <ErrorLine error={error} />
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
           )}
-        </BotTabs>
-      </main>
-    </div>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || none}
+              onClick={() => void save()}
+            >
+              {tr('common.save')}
+            </button>
+          </div>
+        </section>
+      )}
+    </BotArea>
   );
 }

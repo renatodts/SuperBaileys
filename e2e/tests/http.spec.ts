@@ -32,7 +32,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
 
   // the vault (criteria 1-3)
   await page.goto('/bots/credentials');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
+  const tabs = page.getByRole('navigation', { name: 'Integrações' });
   await expect(tabs.getByRole('link', { name: 'Credenciais' })).toHaveAttribute(
     'aria-current',
     'page',

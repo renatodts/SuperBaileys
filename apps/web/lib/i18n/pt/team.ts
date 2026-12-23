@@ -1,7 +1,6 @@
 import type { team as en } from '../en/team';
 
 export const team: Record<keyof typeof en, string> = {
-  queues: 'Filas',
   archive: 'Arquivar',
   newCompany: 'Nova empresa',
   companyCreated: 'Empresa criada.',

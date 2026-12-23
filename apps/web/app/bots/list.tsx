@@ -4,25 +4,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { type AgentList, botErrorText, entrySummary } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
 import type { Me } from '../../lib/types';
-import { TopBar, useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
+import { useRealtime } from '../chrome';
+import { leaving } from '../form-dialog';
 import { useT } from '../i18n';
-import { ErrorLine } from '../ui';
+import { EmptyState } from '../ui';
 import { Icon } from '../visual';
+import { BotArea, useBotCompany } from './area';
 import { BuilderButton, BuilderHost } from './builder';
-import { BotTabs } from './tabs';
+import { NameDialog } from './name-dialog';
 
-/** "Bots" (11-bot criteria 1, 2): the company's flow agents. */
+/** "Bots" (11-bot criteria 1, 2): the company's flows. */
 export function BotList({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [list, setList] = useState<AgentList | null>(null);
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [builder, setBuilder] = useState(false);
 
   const load = useCallback(async () => {
@@ -46,119 +44,89 @@ export function BotList({ me }: { me: Me }) {
     () => void load(),
   );
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
+  async function create(name: string) {
     try {
       const { id } = await api<{ id: string }>('/bot-agents', {
         method: 'POST',
         body: { companyId, name },
       });
       window.location.href = `/bots/${id}`;
+      return leaving();
     } catch (err) {
-      setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
+      return botErrorText(tr, err instanceof ApiError ? err.code : undefined);
     }
   }
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="flows">
-          <BuilderHost
-            me={me}
-            companyId={companyId}
-            open={builder && !!list?.canManage}
-            onOpenChange={setBuilder}
-            onStored={load}
-          >
-            <p className="muted">{tr('bots.flowAgentsThatAnswerWhenNo')}</p>
-            {companies.length > 1 && (
-              <label className="company-pick">
-                {tr('common.company')}
-                <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {list?.canManage && (
-              <p>
-                <BuilderButton open={builder} onOpen={() => setBuilder(true)} />
-              </p>
-            )}
-            {list?.canManage && (
-              <form className="inline" onSubmit={create} aria-label={tr('bots.newAgent')}>
-                <label>
-                  {tr('bots.agentName')}
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={tr('bots.eGFirstContact')}
-                    maxLength={60}
-                    required
-                  />
-                </label>
-                <button className="primary" type="submit">
-                  <Icon name="plus" />
-
-                  {tr('bots.newAgent')}
-                </button>
-              </form>
-            )}
-            <ErrorLine error={error} />
-            {failed ? (
-              <p className="empty">{tr('bots.couldntLoadTheBots')}</p>
-            ) : list === null ? (
-              <p className="empty">{tr('common.loading')}</p>
-            ) : list.items.length === 0 ? (
-              <p className="empty">
-                <Icon name="bot" size={28} />
-                <strong>{tr('bots.noAgentsYet')}</strong>
-
-                {tr('bots.createAnAgentBuildTheFlow')}
-              </p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>{tr('bots.agent')}</th>
-                    <th>{tr('bots.state')}</th>
-                    <th>{tr('bots.whenItStepsIn')}</th>
-                    <th>{tr('common.numbers')}</th>
-                    <th>{tr('team.queues')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.items.map((a) => (
-                    <tr key={a.id}>
-                      <td data-label={tr('bots.agent')}>
-                        <a href={`/bots/${a.id}`}>{a.name}</a>
-                      </td>
-                      <td data-label={tr('bots.state')}>
-                        <span className={a.active ? 'badge' : 'badge neutral'}>
-                          {a.active ? tr('common.active') : tr('common.inactive')}
-                        </span>
-                      </td>
-                      <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
-                      <td data-label={tr('common.numbers')}>
-                        {a.numbers.length === 0 ? '-' : a.numbers.map((n) => n.label).join(', ')}
-                      </td>
-                      <td data-label={tr('team.queues')}>
-                        {a.queues.length === 0 ? '-' : a.queues.map((q) => q.name).join(', ')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </BuilderHost>
-        </BotTabs>
-      </main>
-    </div>
+    <BotArea
+      me={me}
+      page="flows"
+      company={company}
+      action={
+        list?.canManage && (
+          <>
+            <BuilderButton open={builder} onOpen={() => setBuilder(true)} />
+            <button className="primary" type="button" onClick={() => setCreating(true)}>
+              <Icon name="plus" /> {tr('bots.newFlow')}
+            </button>
+          </>
+        )
+      }
+    >
+      {creating && (
+        <NameDialog
+          title={tr('bots.newFlow')}
+          placeholder={tr('bots.eGFirstContact')}
+          onCreate={create}
+          onClose={() => setCreating(false)}
+        />
+      )}
+      <BuilderHost
+        me={me}
+        companyId={companyId}
+        open={builder && !!list?.canManage}
+        onOpenChange={setBuilder}
+        onStored={load}
+      >
+        {failed ? (
+          <p className="empty">{tr('bots.couldntLoadTheBots')}</p>
+        ) : list === null ? (
+          <p className="empty">{tr('common.loading')}</p>
+        ) : list.items.length === 0 ? (
+          <EmptyState icon="bot" title={tr('bots.noFlowsYet')} text={tr('bots.whatAFlowDoes')} />
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>{tr('common.flow')}</th>
+                <th>{tr('bots.state')}</th>
+                <th>{tr('bots.whenItStepsIn')}</th>
+                <th>{tr('flow.whereItIsInUse')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.items.map((a) => (
+                <tr key={a.id}>
+                  <td data-label={tr('common.flow')}>
+                    <a href={`/bots/${a.id}`}>{a.name}</a>
+                  </td>
+                  <td data-label={tr('bots.state')}>
+                    <span className={a.active ? 'badge' : 'badge neutral'}>
+                      {a.active ? tr('common.active') : tr('common.inactive')}
+                    </span>
+                  </td>
+                  <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
+                  <td data-label={tr('flow.whereItIsInUse')}>
+                    {[...a.numbers.map((n) => n.label), ...a.queues.map((q) => q.name)].join(
+                      ', ',
+                    ) || '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </BuilderHost>
+    </BotArea>
   );
 }

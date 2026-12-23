@@ -16,12 +16,11 @@ import {
 } from '../../../lib/credentials';
 import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
+import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
 import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { BotTabs } from '../tabs';
+import { BotArea, useBotCompany } from '../area';
 
 const errorOf = (tr: Translate, err: unknown) =>
   credentialErrorText(
@@ -33,38 +32,26 @@ const errorOf = (tr: Translate, err: unknown) =>
 function CredentialForm({
   current,
   onSave,
-  onCancel,
+  onClose,
 }: {
   /** The credential being edited; null = a new one. */
   current: Credential | null;
   onSave: (d: CredentialDraft) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const tr = useT();
   const [draft, setDraft] = useState(current ? draftOfCredential(current) : EMPTY_CREDENTIAL);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (window.matchMedia?.('(pointer: coarse)').matches) return;
-    nameRef.current?.focus();
-  }, []);
 
   const set = (p: Partial<CredentialDraft>) => setDraft((d) => ({ ...d, ...p }));
   // a new type or site needs the secret again (criterion 3)
   const keeps = !!current && draft.kind === current.kind && draft.host.trim() === current.host;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
+  async function submit() {
     try {
       await onSave(draft);
+      return null;
     } catch (err) {
-      setError(errorOf(tr, err));
-      setSaving(false);
+      return errorOf(tr, err);
     }
   }
 
@@ -83,12 +70,10 @@ function CredentialForm({
     </label>
   );
   return (
-    <form className="bot-box mcp-form" onSubmit={submit} aria-label={title}>
-      <h2>{title}</h2>
+    <FormDialog title={title} onSave={submit} onClose={onClose}>
       <label>
         {tr('common.name')}
         <input
-          ref={nameRef}
           value={draft.name}
           maxLength={CREDENTIAL_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
@@ -148,26 +133,15 @@ function CredentialForm({
           ? tr('credentials.leaveBlankToKeepTheCurrent')
           : tr('credentials.afterYouSaveThisValueIsnt')}
       </span>
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary" disabled={saving}>
-          {saving ? tr('common.saving') : tr('common.save')}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {tr('common.cancel')}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
 /** "Bots › Credentials" (51-http-integrations criteria 1-4): the company's vault. */
 export function CredentialsPage({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [items, setItems] = useState<Credential[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,91 +188,77 @@ export function CredentialsPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots ai-page">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="credentials">
-          <p className="muted">{tr('credentials.keepHereTheAccessToThe')}</p>
-          {companies.length > 1 && (
-            <label className="company-pick">
-              {tr('common.company')}
-              <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+    <BotArea
+      me={me}
+      page="credentials"
+      company={company}
+      action={
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            setError(null);
+            setEditing({ current: null });
+          }}
+        >
+          <Icon name="plus" /> {tr('credentials.newCredential')}
+        </button>
+      }
+    >
+      {editing && (
+        <CredentialForm
+          key={editing.current?.id ?? 'new'}
+          current={editing.current}
+          onSave={save}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {failed && <p className="empty">{tr('credentials.couldntLoadTheCredentials')}</p>}
+      {!failed && !items && <p className="empty">{tr('common.loading')}</p>}
+      {!failed && items && (
+        <>
+          <ErrorLine error={error} />
+          {items.length === 0 ? (
+            <EmptyState
+              icon="lock"
+              title={tr('credentials.noCredentials')}
+              text={tr('credentials.keepHereTheAccessToThe')}
+            />
+          ) : (
+            <ul className="mcp-list" aria-label={tr('common.credentials')}>
+              {items.map((c) => (
+                <li key={c.id} className="mcp-item">
+                  <div className="mcp-head">
+                    <div>
+                      <strong>{c.name}</strong>
+                      <span className="muted mcp-url">
+                        {kindLabels(tr)[c.kind]} · {c.host}
+                      </span>
+                      <span className="muted">{usesText(tr, c.flows.length)}</span>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setEditing({ current: c });
+                        }}
+                      >
+                        {tr('common.edit')}
+                      </button>
+                      <ConfirmButton
+                        label={tr('common.delete')}
+                        question={tr('credentials.deleteC', { c: c.name })}
+                        onConfirm={() => remove(c.id)}
+                      />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-          {failed && <p className="empty">{tr('credentials.couldntLoadTheCredentials')}</p>}
-          {!failed && !items && <p className="empty">{tr('common.loading')}</p>}
-          {!failed && items && (
-            <>
-              {editing ? (
-                <CredentialForm
-                  key={editing.current?.id ?? 'new'}
-                  current={editing.current}
-                  onSave={save}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <div className="row-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => {
-                      setError(null);
-                      setEditing({ current: null });
-                    }}
-                  >
-                    <Icon name="plus" />
-
-                    {tr('credentials.newCredential')}
-                  </button>
-                </div>
-              )}
-              <ErrorLine error={error} />
-              {items.length === 0 ? (
-                <EmptyState icon="lock" title={tr('credentials.noCredentials')} />
-              ) : (
-                <ul className="mcp-list" aria-label={tr('common.credentials')}>
-                  {items.map((c) => (
-                    <li key={c.id} className="mcp-item">
-                      <div className="mcp-head">
-                        <div>
-                          <strong>{c.name}</strong>
-                          <span className="muted mcp-url">
-                            {kindLabels(tr)[c.kind]} · {c.host}
-                          </span>
-                          <span className="muted">{usesText(tr, c.flows.length)}</span>
-                        </div>
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setError(null);
-                              setEditing({ current: c });
-                            }}
-                          >
-                            {tr('common.edit')}
-                          </button>
-                          <ConfirmButton
-                            label={tr('common.delete')}
-                            question={tr('credentials.deleteC', { c: c.name })}
-                            onConfirm={() => remove(c.id)}
-                          />
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </BotTabs>
-      </main>
-    </div>
+        </>
+      )}
+    </BotArea>
   );
 }

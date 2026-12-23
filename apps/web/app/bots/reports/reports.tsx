@@ -11,12 +11,10 @@ import {
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
-import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
-import { ErrorLine } from '../../ui';
+import { EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { BotTabs } from '../tabs';
+import { BotArea, useBotCompany } from '../area';
 
 type Preset = '7' | '30' | '90' | 'custom';
 
@@ -32,10 +30,8 @@ function reportErrorText(tr: Translate, code: string | undefined): string {
 /** "Bots › Reports" (33-bot-fixes-reports criteria 18-21): runs per flow and period. */
 export function BotReports({ me }: { me: Me }) {
   const tr = useT();
-  const companies = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
+  const company = useBotCompany(me);
+  const companyId = company.id;
   const [preset, setPreset] = useState<Preset>('7');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -136,111 +132,88 @@ export function BotReports({ me }: { me: Me }) {
   };
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots bot-reports">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="reports">
-          <p className="muted">{tr('reports.howManyConversationsEachFlowAnswered')}</p>
-          <form
-            className="report-filters"
-            aria-label={tr('reports.reportFilters')}
-            onSubmit={(e) => {
-              e.preventDefault();
-              reload();
-            }}
-          >
-            {companies.length > 1 && (
-              <label>
-                {tr('common.company')}
-                <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+    <BotArea me={me} page="reports" company={company} className="bot-reports">
+      <form
+        className="report-filters"
+        aria-label={tr('reports.reportFilters')}
+        onSubmit={(e) => {
+          e.preventDefault();
+          reload();
+        }}
+      >
+        <label>
+          {tr('reports.period')}
+          <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
+            <option value="7">{tr('reports.last7Days')}</option>
+            <option value="30">{tr('reports.last30Days')}</option>
+            <option value="90">{tr('reports.last90Days')}</option>
+            <option value="custom">{tr('reports.custom')}</option>
+          </select>
+        </label>
+        {preset === 'custom' && (
+          <>
             <label>
-              {tr('reports.period')}
-              <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
-                <option value="7">{tr('reports.last7Days')}</option>
-                <option value="30">{tr('reports.last30Days')}</option>
-                <option value="90">{tr('reports.last90Days')}</option>
-                <option value="custom">{tr('reports.custom')}</option>
-              </select>
+              {tr('reports.from')}
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             </label>
-            {preset === 'custom' && (
-              <>
-                <label>
-                  {tr('reports.from')}
-                  <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                </label>
-                <label>
-                  {tr('reports.to')}
-                  <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-                </label>
-              </>
-            )}
             <label>
-              {tr('reports.groupBy')}
-              <select value={by} onChange={(e) => setBy(e.target.value as 'start' | 'end')}>
-                <option value="start">{tr('reports.entryFlow')}</option>
-                <option value="end">{tr('reports.finalFlow')}</option>
-              </select>
+              {tr('reports.to')}
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </label>
-            <button type="submit" className={preset === 'custom' ? 'primary' : undefined}>
-              <Icon name="tick" />
-              {preset === 'custom' ? tr('common.apply') : tr('reports.refresh')}
-            </button>
-          </form>
-          <ErrorLine error={error} />
-          {report && (
-            <p className="muted report-period">
-              {tr('reports.companyDayToDay2', {
-                company: report.company.name,
-                day: dayLabel(report.from),
-                day2: dayLabel(report.to),
-              })}
-              {report.company.timezone})
-            </p>
-          )}
-          {report === null ? (
-            loading || !companyId ? (
-              <p className="empty">{tr('common.loading')}</p>
-            ) : (
-              <p className="empty">{tr('reports.couldntLoadTheReport')}</p>
-            )
-          ) : report.agents.length === 0 ? (
-            <p className="empty">
-              <Icon name="bot" size={28} />
-
-              {tr('reports.noBotRunsInThisPeriod')}
-            </p>
-          ) : (
-            <div className="scroll-x" aria-busy={loading}>
-              <table aria-label={tr('reports.runsPerFlow')}>
-                <thead>
-                  <tr>
-                    <th scope="col">{tr('common.flow')}</th>
-                    {reportColumns(tr).map((c) => (
-                      <th key={c.key} scope="col">
-                        {c.label}
-                      </th>
-                    ))}
-                    <th scope="col">{tr('reports.completed')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.agents.map((a, i) => row(a, `${i}:${a.agentId ?? a.name}`))}
-                  {row(report.totals, 'total', true)}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </BotTabs>
-      </main>
-    </div>
+          </>
+        )}
+        <label>
+          {tr('reports.groupBy')}
+          <select value={by} onChange={(e) => setBy(e.target.value as 'start' | 'end')}>
+            <option value="start">{tr('reports.entryFlow')}</option>
+            <option value="end">{tr('reports.finalFlow')}</option>
+          </select>
+        </label>
+        <button type="submit" className={preset === 'custom' ? 'primary' : undefined}>
+          <Icon name="tick" />
+          {preset === 'custom' ? tr('common.apply') : tr('reports.refresh')}
+        </button>
+      </form>
+      <ErrorLine error={error} />
+      {report && (
+        <p className="muted report-period">
+          {tr('reports.companyDayToDay2', {
+            company: report.company.name,
+            day: dayLabel(report.from),
+            day2: dayLabel(report.to),
+          })}
+          {report.company.timezone})
+        </p>
+      )}
+      {report === null ? (
+        loading || !companyId ? (
+          <p className="empty">{tr('common.loading')}</p>
+        ) : (
+          <p className="empty">{tr('reports.couldntLoadTheReport')}</p>
+        )
+      ) : report.agents.length === 0 ? (
+        <EmptyState icon="bot" title={tr('reports.noBotRunsInThisPeriod')} />
+      ) : (
+        <div className="scroll-x" aria-busy={loading}>
+          <table aria-label={tr('reports.runsPerFlow')}>
+            <thead>
+              <tr>
+                <th scope="col">{tr('common.flow')}</th>
+                {reportColumns(tr).map((c) => (
+                  <th key={c.key} scope="col">
+                    {c.label}
+                  </th>
+                ))}
+                <th scope="col">{tr('reports.completed')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.agents.map((a, i) => row(a, `${i}:${a.agentId ?? a.name}`))}
+              {row(report.totals, 'total', true)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </BotArea>
   );
 }

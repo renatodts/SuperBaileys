@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ApiError, api } from '../lib/client';
 import { dateTimeText } from '../lib/dates';
 import type { Translate } from '../lib/i18n';
@@ -19,8 +19,9 @@ import {
   toolLabel,
 } from '../lib/mcp';
 import { toolReason } from '../lib/server-text';
+import { FormDialog } from './form-dialog';
 import { useT } from './i18n';
-import { ConfirmButton, ErrorLine } from './ui';
+import { ConfirmButton, EmptyState, ErrorLine } from './ui';
 import { Icon } from './visual';
 
 // The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
@@ -44,36 +45,25 @@ export function McpServerForm({
   initial,
   global,
   onSave,
-  onCancel,
+  onClose,
 }: {
   title: string;
   initial: McpDraft;
   global: boolean;
   onSave: (d: McpDraft) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const tr = useT();
   const [draft, setDraft] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (window.matchMedia?.('(pointer: coarse)').matches) return;
-    nameRef.current?.focus();
-  }, []);
+  const rows = (d: McpDraft) => d.headers.map((h) => h.name).join();
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
+  async function submit() {
     try {
       await onSave(draft);
+      return null;
     } catch (err) {
-      setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
-    } finally {
-      setSaving(false);
+      return mcpErrorText(tr, err instanceof ApiError ? err.code : undefined);
     }
   }
 
@@ -82,12 +72,17 @@ export function McpServerForm({
     setDraft((d) => ({ ...d, headers: d.headers.map((h, j) => (j === i ? { ...h, ...p } : h)) }));
 
   return (
-    <form className="bot-box mcp-form" onSubmit={submit} aria-label={title}>
-      <h2>{title}</h2>
+    <FormDialog
+      dirty={rows(draft) !== rows(initial) || draft.headers.length !== initial.headers.length}
+      title={title}
+      size="wide"
+      savingLabel={tr('mcp.savingAndDiscovering')}
+      onSave={submit}
+      onClose={onClose}
+    >
       <label>
         {tr('common.name')}
         <input
-          ref={nameRef}
           value={draft.name}
           maxLength={MCP_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
@@ -163,16 +158,7 @@ export function McpServerForm({
           <span className="muted">{tr('mcp.from0To1000000')}</span>
         </label>
       )}
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary">
-          {saving ? tr('mcp.savingAndDiscovering') : tr('common.save')}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {tr('common.cancel')}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -215,6 +201,8 @@ export function McpServerPanel({
   companyId,
   global,
   onChanged,
+  adding,
+  onAdding,
 }: {
   items: McpServer[];
   /** `/mcp-servers` or `/admin/ai/mcp`. */
@@ -222,9 +210,17 @@ export function McpServerPanel({
   companyId?: string;
   global: boolean;
   onChanged: () => Promise<void>;
+  /** The dialog of a new server; the button that opens it belongs to the page. */
+  adding: boolean;
+  onAdding: (open: boolean) => void;
 }) {
   const tr = useT();
-  const [editing, setEditing] = useState<Editing>(null);
+  const [changing, setChanging] = useState<Editing>(null);
+  const editing: Editing = changing ?? (adding ? { id: null, draft: EMPTY } : null);
+  const close = () => {
+    setChanging(null);
+    onAdding(false);
+  };
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -241,7 +237,7 @@ export function McpServerPanel({
         body: companyId ? { companyId, ...body } : body,
       });
     }
-    setEditing(null);
+    close();
     setOpen(saved.id);
     const dropped = saved.headersDropped ?? [];
     setNotice(
@@ -278,30 +274,15 @@ export function McpServerPanel({
 
   return (
     <>
-      {editing ? (
+      {editing && (
         <McpServerForm
           key={editing.id ?? 'new'}
-          title={editing.id ? tr('mcp.editServer') : tr('mcp.newMcpServer')}
+          title={editing.id ? tr('mcp.editServer') : tr('mcp.newServer')}
           initial={editing.draft}
           global={global}
           onSave={save}
-          onCancel={() => setEditing(null)}
+          onClose={close}
         />
-      ) : (
-        <div className="row-actions">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              setNotice(null);
-              setEditing({ id: null, draft: EMPTY });
-            }}
-          >
-            <Icon name="plus" />
-
-            {tr('mcp.addServer')}
-          </button>
-        </div>
       )}
       <ErrorLine error={error} />
       {notice && (
@@ -310,9 +291,11 @@ export function McpServerPanel({
         </p>
       )}
       {items.length === 0 ? (
-        <p className="empty">
-          {global ? tr('mcp.noGlobalMcpServers') : tr('mcp.noMcpServersAddOneFor')}
-        </p>
+        <EmptyState
+          icon="settings"
+          title={tr('mcp.noServersYet')}
+          text={global ? undefined : tr('mcp.whatAServerDoes')}
+        />
       ) : (
         <ul
           className="mcp-list"
@@ -358,7 +341,7 @@ export function McpServerPanel({
                     type="button"
                     onClick={() => {
                       setNotice(null);
-                      setEditing({ id: s.id, draft: draftOf(s) });
+                      setChanging({ id: s.id, draft: draftOf(s) });
                     }}
                   >
                     {tr('common.edit')}

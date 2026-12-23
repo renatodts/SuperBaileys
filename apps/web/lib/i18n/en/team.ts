@@ -1,5 +1,4 @@
 export const team = {
-  queues: 'Queues',
   archive: 'Archive',
   newCompany: 'New company',
   companyCreated: 'Company created.',

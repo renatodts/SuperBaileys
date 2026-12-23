@@ -76,7 +76,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await login(page, E2E_MASTER_EMAIL);
 
   await page.goto('/bots/knowledge');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
+  const tabs = page.getByRole('navigation', { name: 'Agentes de IA' });
   await expect(tabs.getByRole('link', { name: 'Base de conhecimento' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -112,6 +112,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   expect(patched.status()).toBe(200);
 
   await page.goto(`/bots/ai/${id}`);
+  await page.getByRole('button', { name: 'Ferramentas', exact: true }).click();
   const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
   await tools.getByRole('switch', { name: /^Buscar na base/ }).check();
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -131,5 +132,5 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await expect(dialog).toContainText(`Excluir o documento ${title}?`);
   await dialog.getByRole('button', { name: 'Excluir' }).click();
   await expect(page.getByRole('row', { name: new RegExp(title) })).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Documento excluído.');
+  await expect(page.getByRole('status').filter({ hasText: 'Documento excluído.' })).toBeVisible();
 });

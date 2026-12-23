@@ -32,6 +32,8 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
 
   // unused: the page says so and has no control that links numbers
   await page.goto(`/bots/${botId}`);
+  const settings = page.getByRole('button', { name: 'Configurações', exact: true });
+  await settings.click();
   const uses = page.getByRole('region', { name: 'Onde está em uso' });
   await expect(uses).toContainText('Nenhum número, fila ou grupo usa este bot.');
   await expect(uses.getByRole('switch')).toHaveCount(0);
@@ -62,6 +64,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await page.screenshot({ path: `.results/number-bot-${info.project.name}.png` });
 
   await card.getByRole('link', { name: bot }).click();
+  await settings.click();
   await expect(uses.getByRole('listitem')).toHaveText([label]);
   // a group that answers with this bot links to its conversation (8)
   const { groupConversationId } = seeded();
@@ -71,6 +74,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
     await route.fulfill({ response: res, json: { ...(await res.json()), groups } });
   });
   await page.reload();
+  await settings.click();
   await expect(uses.getByRole('listitem')).toHaveText([label, 'Clientes VIP']);
   await expect(uses.getByRole('link', { name: 'Clientes VIP' })).toHaveAttribute(
     'href',
