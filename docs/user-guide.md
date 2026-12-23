@@ -19,7 +19,7 @@ or reply to take a conversation. You can transfer it, return it to the queue wit
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
-agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
+agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
 read status unchanged. The switch shows in every conversation and keeps each agent's last choice.
 
 **Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
@@ -37,8 +37,8 @@ otherwise. The choice changes only that person's panel; messages to customers, b
 agents read stay as they were written.
 
 **Who is there.** The conversation's header names the colleagues who have it open right now. On
-numbers where an admin turned on **Show when the customer is typing** (Numbers, on the number's
-card), it also shows the customer typing or recording. It is off by default: while a conversation of
+numbers where an admin turned on **Show when the customer is typing** (Numbers, in the number's
+**Details**), it also shows the customer typing or recording. It is off by default: while a conversation of
 that number is open, WhatsApp sees the number online and the business phone may stop notifying new
 messages. It ends when nobody is looking, or after five minutes without using the page.
 
@@ -48,7 +48,7 @@ messages. It ends when nobody is looking, or after five minutes without using th
 **Queues** split a company's conversations by department. Company admins create them in
 **Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
 **Numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
-the inbox the queue filter shows one queue, **My queues** or **No queue**, and **Transfer** also
+the inbox **Filters** shows one queue, **My queues** or **No queue**, and **Transfer** also
 lists the company's queues; a conversation moved to a queue waits for a person, without the
 number's bot, until somebody resolves it. A queue only filters: everyone in the company still sees and can take
 every conversation. A bot can send customers to a queue too (see **Transfer to queue** in

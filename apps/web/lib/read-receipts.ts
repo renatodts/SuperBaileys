@@ -25,9 +25,7 @@ export function shouldCallRead(o: {
 }
 
 export const markReadLabel = (tr: Translate) => tr('inbox.markAsRead');
-/** Beside the switch on a conversation the viewer is not handling. */
-export const markReadHint = (tr: Translate) => tr('inbox.appliesToTheConversationsYouHandle');
-/** The same hint inside the label of the phone menu item, where a tooltip never shows. */
+/** On a conversation the viewer is not handling: the label says where it applies. */
 export const markReadLabelElsewhere = (tr: Translate) => tr('inbox.markAsReadInTheConversations');
 export const markReadSaveError = (tr: Translate) => tr('common.couldntSaveTryAgain');
 

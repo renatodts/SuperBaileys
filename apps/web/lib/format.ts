@@ -1,4 +1,5 @@
 import { endText } from './bots';
+import { phoneLabel } from './crm';
 import { dayMonthText, timeText } from './dates';
 import { dealEventText } from './deal-step';
 import type { Translate } from './i18n';
@@ -291,7 +292,7 @@ export function timeLabel(tr: Translate, iso: string, now = new Date()): string 
 }
 
 export const contactLabel = (tr: Translate, c: { name: string | null; phone: string | null }) =>
-  c.name || (c.phone ? `+${c.phone}` : tr('chat.unnamedContact'));
+  c.name || (c.phone ? phoneLabel(tr, c.phone) : tr('chat.unnamedContact'));
 
 /** A conversation's title: the contact, or the group's name (24-wa-groups criterion 5). */
 export const conversationLabel = (

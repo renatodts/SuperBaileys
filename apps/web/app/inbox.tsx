@@ -2,6 +2,7 @@
 
 import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -33,6 +34,9 @@ import {
   SendIds,
   takeText,
 } from '../lib/composer';
+import { phoneLabel } from '../lib/crm';
+import { timeText } from '../lib/dates';
+import { dayLabel, startsDay } from '../lib/days';
 import type { DealDrafts } from '../lib/deal-drafts';
 import {
   BOT_STOPPED_REASONS,
@@ -94,7 +98,6 @@ import {
 } from '../lib/quick-replies';
 import {
   markReadApplies,
-  markReadHint,
   markReadLabel,
   markReadLabelElsewhere,
   markReadSaveError,
@@ -138,6 +141,7 @@ import { photoSrc, usePhotoCheck } from './contacts/photo';
 import { useTags } from './contacts/tags';
 import { GroupPanel } from './group-panel';
 import { useT } from './i18n';
+import { InboxFilters, type ListFilter } from './inbox-filters';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
@@ -146,7 +150,7 @@ import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-repli
 import { newDealDrafts } from './sales/new-deal';
 import { SpecialCard } from './special-card';
 import { Modal, NoCompany } from './ui';
-import { Icon, QuietScene } from './visual';
+import { Avatar, Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
 type ChatHandle = {
@@ -315,6 +319,47 @@ export function Inbox({ me }: { me: Me }) {
     }
   }
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filters: ListFilter[] = [];
+  if (me.companies.length > 1) {
+    filters.push({
+      id: 'company',
+      label: tr('common.company'),
+      value: companyId,
+      onChange: setCompanyId,
+      options: [
+        { value: '', label: tr('inbox.allCompanies') },
+        ...me.companies.map((c) => ({ value: c.id, label: c.name })),
+      ],
+    });
+  }
+  if (offered.length > 0) {
+    filters.push({
+      id: 'queue',
+      label: tr('common.queue'),
+      value: queue,
+      onChange: setQueue,
+      options: [
+        { value: '', label: tr('inbox.allQueues') },
+        { value: 'mine', label: tr('inbox.myQueues') },
+        { value: 'none', label: tr('inbox.noQueue') },
+        ...offered.map((q) => ({ value: q.id, label: queueLabel(q, offered, me.companies) })),
+      ],
+    });
+  }
+  if (view !== 'groups' && tags && tags.length > 0) {
+    filters.push({
+      id: 'tag',
+      label: tr('common.tag'),
+      value: tagId,
+      onChange: setTagId,
+      options: [
+        { value: '', label: tr('inbox.allTags') },
+        ...tags.map((t) => ({ value: t.id, label: queueLabel(t, tags, me.companies) })),
+      ],
+    });
+  }
+
   const query = useCallback(
     (cursor?: string) => {
       const p = new URLSearchParams({ view });
@@ -432,8 +477,13 @@ export function Inbox({ me }: { me: Me }) {
       <div className={`inbox${selected ? ' has-chat' : ''}`}>
         <section className="list" aria-label={tr('common.conversations')}>
           <div className="filters">
-            <h1>{tr('common.conversations')}</h1>
-            <nav className="tabs" aria-label={tr('inbox.view')}>
+            <InboxFilters
+              title={<h1>{tr('common.conversations')}</h1>}
+              filters={filters}
+              open={filtersOpen}
+              onOpen={setFiltersOpen}
+            />
+            <nav className="tabs" aria-label={tr('inbox.view')} data-tour="views">
               {views(tr).map((v) => (
                 <button
                   key={v.id}
@@ -445,50 +495,6 @@ export function Inbox({ me }: { me: Me }) {
                 </button>
               ))}
             </nav>
-            {me.companies.length > 1 && (
-              <select
-                aria-label={tr('common.company')}
-                value={companyId}
-                onChange={(e) => setCompanyId(e.target.value)}
-              >
-                <option value="">{tr('inbox.allCompanies')}</option>
-                {me.companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {offered.length > 0 && (
-              <select
-                aria-label={tr('common.queue')}
-                value={queue}
-                onChange={(e) => setQueue(e.target.value)}
-              >
-                <option value="">{tr('inbox.allQueues')}</option>
-                <option value="mine">{tr('inbox.myQueues')}</option>
-                <option value="none">{tr('inbox.noQueue')}</option>
-                {offered.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {queueLabel(q, offered, me.companies)}
-                  </option>
-                ))}
-              </select>
-            )}
-            {view !== 'groups' && tags && tags.length > 0 && (
-              <select
-                aria-label={tr('common.tag')}
-                value={tagId}
-                onChange={(e) => setTagId(e.target.value)}
-              >
-                <option value="">{tr('inbox.allTags')}</option>
-                {tags.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {queueLabel(t, tags, me.companies)}
-                  </option>
-                ))}
-              </select>
-            )}
             {receivesByTurns(queues) && (
               <div className="receiving">
                 <Switch
@@ -1492,7 +1498,13 @@ function Chat({
   }, []);
   const actions = (() => {
     if (!detail || !can) return [];
-    const list: { label: string; run: () => void; primary?: boolean; resolves?: boolean }[] = [];
+    const list: {
+      label: string;
+      run: () => void;
+      primary?: boolean;
+      resolves?: boolean;
+      seldom?: boolean;
+    }[] = [];
     if (can.take) {
       list.push({
         label: detail.status === 'resolved' ? tr('inbox.reopen') : tr('inbox.take'),
@@ -1502,15 +1514,22 @@ function Chat({
     }
     if (can.transfer || moveTo.length > 0)
       list.push({ label: tr('inbox.transfer'), run: () => void openTransfer() });
-    if (can.release) list.push({ label: tr('inbox.return'), run: () => void act('release') });
+    if (can.release) {
+      list.push({
+        label: tr('inbox.returnToQueue'),
+        run: () => void act('release'),
+        seldom: true,
+      });
+    }
     if (can.resolve) list.push({ label: tr('inbox.resolve'), run: resolve, resolves: true });
     return list;
   })();
 
-  // 48-screen-layout criterion 21: on a phone the header keeps today's primary action and puts
-  // every other one, in today's order, and "Marcar como lida" in "Mais opções".
+  // 48-screen-layout criterion 21: on a phone the header keeps the primary action and puts every
+  // other one in "More options"; on a computer that menu has what is seldom used (95 criterion 2).
   const phonePrimary = actions.find((a) => a.primary) ?? actions.find((a) => a.resolves);
   const phoneMenu: MenuItem[] = [];
+  const deskMenu: MenuItem[] = [];
   const goingOn = closedSales.list?.goingOn ?? 0;
   const salesLabel = salesButtonLabel(tr, goingOn);
   if (detail?.contact) {
@@ -1523,19 +1542,21 @@ function Chat({
     phoneMenu.push({ id: 'panel', label: tr('common.group'), onSelect: () => setGroupOpen(true) });
   }
   for (const a of actions) {
-    if (a !== phonePrimary) {
-      phoneMenu.push({ id: a.label, label: a.label, onSelect: a.run, disabled: busy });
-    }
+    const item = { id: a.label, label: a.label, onSelect: a.run, disabled: busy };
+    if (a !== phonePrimary) phoneMenu.push(item);
+    if (a.seldom) deskMenu.push(item);
   }
   const markReadHere = !!detail && markReadApplies(detail, me.user.id);
   if (detail) {
-    phoneMenu.push({
+    const markReadItem: MenuItem = {
       id: 'mark-read',
       label: markReadHere ? markReadLabel(tr) : markReadLabelElsewhere(tr),
       checked: markRead,
       disabled: savingMarkRead,
       onSelect: () => void toggleMarkRead(!markRead),
-    });
+    };
+    phoneMenu.push(markReadItem);
+    deskMenu.push(markReadItem);
   }
 
   if (!detail || !messages) {
@@ -1559,6 +1580,7 @@ function Chat({
         })
       : statusLabels(tr)[detail.status];
 
+  const others = (transferring?.people ?? []).filter((u) => u.id !== detail.owner.id);
   const typing = typingText(tr, presence.typing);
   const viewing = viewersText(
     tr,
@@ -1588,22 +1610,26 @@ function Chat({
         <ContactAvatar name={conversationLabel(tr, detail)} photo={photoSrc(detail.contact)} />
         <div className="contact">
           <h2>
-            {conversationLabel(tr, detail)}{' '}
-            {detail.group ? (
-              <span className="group-badge">{tr('common.group')}</span>
+            {detail.contact && !detail.group ? (
+              <a
+                className="contact-link"
+                href={`/contacts/${detail.contact.id}`}
+                title={tr('inbox.seeContact')}
+              >
+                {conversationLabel(tr, detail)}
+              </a>
             ) : (
-              detail.contact && (
-                <a className="contact-link" href={`/contacts/${detail.contact.id}`}>
-                  {tr('inbox.seeContact')}
-                </a>
-              )
-            )}
+              conversationLabel(tr, detail)
+            )}{' '}
+            {detail.group && <span className="group-badge">{tr('common.group')}</span>}
           </h2>
           <div className="sub">
             {typing ? <span className="typing">{typing}</span> : null}
             {typing ? ' · ' : ''}
             {detail.group ? `${participantsLabel(tr, detail.group.size)} · ` : ''}
-            {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
+            {detail.contact?.phone && detail.contact.name
+              ? `${phoneLabel(tr, detail.contact.phone)} · `
+              : ''}
             {severalCompanies(me) ? `${detail.company.name} · ` : ''}
             {detail.number.label}
             {detail.queue ? tr('inbox.queueQueue', { queue: detail.queue.name }) : ''}{' '}
@@ -1630,19 +1656,6 @@ function Chat({
           </div>
         ) : (
           <div className="actions" ref={header}>
-            <Tip label={markReadHint(tr)} off={markReadHere}>
-              <Switch
-                className="mark-read"
-                label={markReadLabel(tr)}
-                checked={markRead}
-                busy={savingMarkRead}
-                onChange={(next) => void toggleMarkRead(next)}
-                {...(markReadHere ? {} : { describedBy: 'mark-read-hint' })}
-              />
-              <span id="mark-read-hint" hidden>
-                {markReadHint(tr)}
-              </span>
-            </Tip>
             {detail.contact && (
               <>
                 <button
@@ -1684,18 +1697,21 @@ function Chat({
                 {tr('common.group')}
               </button>
             )}
-            {actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                className={a.primary ? 'primary' : undefined}
-                disabled={busy}
-                onClick={a.run}
-              >
-                {a.resolves && <Icon name="tick" size={16} />}
-                {a.label}
-              </button>
-            ))}
+            {actions
+              .filter((a) => !a.seldom)
+              .map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  className={a.primary ? 'primary' : undefined}
+                  disabled={busy}
+                  onClick={a.run}
+                >
+                  {a.resolves && <Icon name="tick" size={16} />}
+                  {a.label}
+                </button>
+              ))}
+            <Menu label={tr('inbox.moreOptions')} items={deskMenu} />
           </div>
         )}
       </header>
@@ -1717,25 +1733,27 @@ function Chat({
               )
             )}
             {messages.map((m, i) => (
-              <Bubble
-                key={m.id}
-                m={m}
-                showSender={
-                  !!m.sender &&
-                  (messages[i - 1]?.sender?.jid !== m.sender.jid ||
-                    messages[i - 1]?.kind === 'event')
-                }
-                onDownload={() => void fetchMedia(m.id)}
-                onTranscribe={() => transcribe(m.id)}
-                onReply={
-                  !noteMode && can?.reply
-                    ? () => {
-                        setReplyTo(m);
-                        focusBox();
-                      }
-                    : undefined
-                }
-              />
+              <Fragment key={m.id}>
+                <DayLine at={m.createdAt} before={messages[i - 1]?.createdAt} />
+                <Bubble
+                  m={m}
+                  showSender={
+                    !!m.sender &&
+                    (messages[i - 1]?.sender?.jid !== m.sender.jid ||
+                      messages[i - 1]?.kind === 'event')
+                  }
+                  onDownload={() => void fetchMedia(m.id)}
+                  onTranscribe={() => transcribe(m.id)}
+                  onReply={
+                    !noteMode && can?.reply
+                      ? () => {
+                          setReplyTo(m);
+                          focusBox();
+                        }
+                      : undefined
+                  }
+                />
+              </Fragment>
             ))}
             <div ref={bottom} />
           </div>
@@ -2126,51 +2144,72 @@ function Chat({
         )}
       </div>
       {transferring && (
-        <Modal label={tr('inbox.transferConversation')} onClose={() => setTransferring(null)}>
-          {transferring.queues.length > 0 && <strong>{tr('inbox.transferToTheQueue')}</strong>}
-          {transferring.queues.map((q) => (
-            <button
-              key={q.id}
-              type="button"
-              className="two-line"
-              onClick={() => {
-                setTransferring(null);
-                void act('queue', { queueId: q.id });
-              }}
-            >
-              {q.name}
-              {botMayAnswer(q.id) && queueBotText(tr, q.bot) && (
-                <small>{queueBotText(tr, q.bot)}</small>
-              )}
+        <Modal
+          label={tr('inbox.transferConversation')}
+          title={tr('inbox.transferConversation')}
+          onClose={() => setTransferring(null)}
+          footer={
+            <button type="button" onClick={() => setTransferring(null)}>
+              {tr('common.cancel')}
             </button>
-          ))}
-          {can?.transfer && (
-            <strong>
-              {transferring.queues.length > 0
-                ? tr('inbox.transferToPerson')
-                : tr('inbox.transferTo')}
-            </strong>
+          }
+        >
+          {transferring.queues.length > 0 && (
+            <div className="pick-list">
+              <h3>{tr('common.queue')}</h3>
+              {transferring.queues.map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    setTransferring(null);
+                    void act('queue', { queueId: q.id });
+                  }}
+                >
+                  <Icon name="team" />
+                  <span>
+                    {q.name}
+                    {botMayAnswer(q.id) && queueBotText(tr, q.bot) && (
+                      <small>{queueBotText(tr, q.bot)}</small>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
-          {transferring.people
-            .filter((u) => u.id !== detail.owner.id)
-            .map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => {
-                  setTransferring(null);
-                  void act('transfer', { userId: u.id });
-                }}
-              >
-                {u.name}
-              </button>
-            ))}
-          <button type="button" onClick={() => setTransferring(null)}>
-            {tr('common.cancel')}
-          </button>
+          {can?.transfer && (
+            <div className="pick-list">
+              <h3>{tr('inbox.person')}</h3>
+              {others.length === 0 && <p className="muted">{tr('inbox.nobodyElse')}</p>}
+              {others.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setTransferring(null);
+                    void act('transfer', { userId: u.id });
+                  }}
+                >
+                  <Avatar name={u.name} />
+                  <span>{u.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </Modal>
       )}
     </section>
+  );
+}
+
+/** The line that opens a day in a conversation (95-ux-review criterion 3). */
+export function DayLine({ at, before }: { at: string; before: string | undefined }) {
+  const tr = useT();
+  if (!startsDay(at, before)) return null;
+  return (
+    <div className="day-line">
+      <span>{dayLabel(tr, at)}</span>
+    </div>
   );
 }
 
@@ -2279,7 +2318,7 @@ export function Bubble({
       )}
       <div className="foot">
         {m.editedAt && !m.deletedAt && <span>{tr('inbox.edited')}</span>}
-        <span>{timeLabel(tr, m.createdAt)}</span>
+        <time dateTime={m.createdAt}>{timeText(tr, m.createdAt)}</time>
         {m.botSay && m.status === 'pending' && <BotSayLine say={m.botSay} />}
         {m.status && m.direction === 'out' && !(m.botSay && m.status === 'pending') && (
           <span className={m.status === 'failed' ? 'failed' : undefined}>
@@ -2506,23 +2545,24 @@ function ResolveBotDialog({
   const tr = useT();
   const [remember, setRemember] = useState(false);
   return (
-    <Modal label={tr('inbox.resolveConversation')} onClose={onCancel}>
-      <div className="resolve-bot">
-        <strong>{tr('inbox.letTheBotAnswerWhenThe')}</strong>
-        {off && <p className="muted">{tr('inbox.theBotIsOffInThis')}</p>}
-        <Switch label={tr('inbox.rememberMyChoice')} checked={remember} onChange={setRemember} />
-        <div className="row-actions">
-          <button type="button" onClick={onCancel}>
-            {tr('common.cancel')}
-          </button>
+    <Modal
+      label={tr('inbox.resolveConversation')}
+      title={tr('inbox.resolveConversation')}
+      onClose={onCancel}
+      footer={
+        <>
           <button type="button" onClick={() => onAnswer(false, remember)}>
             {tr('common.no')}
           </button>
           <button type="button" className="primary" onClick={() => onAnswer(true, remember)}>
             {tr('common.yes')}
           </button>
-        </div>
-      </div>
+        </>
+      }
+    >
+      <p>{tr('inbox.letTheBotAnswerWhenThe')}</p>
+      {off && <p className="muted">{tr('inbox.theBotIsOffInThis')}</p>}
+      <Switch label={tr('inbox.rememberMyChoice')} checked={remember} onChange={setRemember} />
     </Modal>
   );
 }

@@ -54,7 +54,7 @@ describe('panel wording (03-inbox)', () => {
     expect(errorText(pt, 'already_owned', 'Fulano')).toBe(
       'Fulano já está atendendo esta conversa.',
     );
-    expect(contactLabel(pt, { name: null, phone: '5511999990000' })).toBe('+5511999990000');
+    expect(contactLabel(pt, { name: null, phone: '5511999990000' })).toBe('+55 11 99999-0000');
   });
 });
 

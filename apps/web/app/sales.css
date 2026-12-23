@@ -239,6 +239,9 @@
 .next-step [role="status"] > * + * {
   margin-top: 6px;
 }
+.next-step-lost {
+  background: var(--glass);
+}
 .next-step-alert h2 {
   color: var(--alert);
 }

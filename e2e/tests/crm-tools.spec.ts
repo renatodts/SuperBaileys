@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, inboxFilter, seeded } from '../fixtures.js';
 
 // 61-crm-tools in the browser: the new field types, the export, starting a conversation, the tag
 // filter and the photo. No gateway runs here, so what WhatsApp answers is faked at the api call.
@@ -149,7 +149,7 @@ test('a conversation starts from the contact and is found by its tag (1, 3, 4, 1
   const put = await page.request.put(`/api/contacts/${known}/tags/${tag.id}`, { headers: CSRF });
   expect(put.ok()).toBe(true);
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Etiqueta' }).selectOption(tag.id);
+  await (await inboxFilter(page, 'Etiqueta')).selectOption(tag.id);
   const list = page.getByRole('region', { name: 'Conversas' });
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list).toContainText('Elisa Pronta');

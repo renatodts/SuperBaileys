@@ -8,6 +8,7 @@ export const auth: Record<keyof typeof en, string> = {
   incorrectEmailOrPassword: 'E-mail ou senha incorretos.',
   couldntSignInRightNowTry: 'Não foi possível entrar agora. Tente de novo.',
   signIn: 'Entrar',
+  goToSignIn: 'Ir para o login',
   thisLinkHasExpiredOrWas: 'Este link expirou ou já foi usado. Peça um novo.',
   creating: 'Criando…',
   createSuperAdmin: 'Criar super-admin',

@@ -1,6 +1,8 @@
 import type { chat as en } from '../en/chat';
 
 export const chat: Record<keyof typeof en, string> = {
+  today: 'Hoje',
+  yesterday: 'Ontem',
   mine: 'Minhas',
   all: 'Todas',
   resolved: 'Resolvidas',

@@ -566,8 +566,64 @@ img.avatar.photo {
   }
 }
 
-/* a choice with a line under its name (75-queue-bot) */
-.modal button.two-line {
-  flex-direction: column;
-  gap: 2px;
+/* one choice of a list in a dialog: rows, never loose pills (95-ux-review) */
+.pick-list {
+  display: grid;
+  gap: 4px;
+}
+.pick-list h3 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 0 0 2px;
+}
+.pick-list button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  text-align: left;
+  font-weight: 500;
+}
+.pick-list .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  flex: none;
+}
+.pick-list small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* 95-ux-review criterion 8 */
+.empty-state {
+  padding-block: 48px;
+}
+.empty-state p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 14px;
+}
+.empty-state .button,
+.empty-state button {
+  margin-top: 8px;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.empty-icon svg {
+  margin: 0;
 }

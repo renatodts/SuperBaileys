@@ -364,7 +364,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    and the voice note plays there as a voice note (waveform icon, not a file).
 6. Read receipts: the phone of the test number must have "Read receipts" on
    (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
-   conversation, check "Mark as read" and keep it open: within a minute the other phone shows
+   conversation, check "Mark as read on WhatsApp" in More options and keep it open: within a minute the other phone shows
    the message with blue ticks. Close and open the conversation again: nothing changes there.
    Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
