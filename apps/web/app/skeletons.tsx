@@ -65,7 +65,8 @@ export function MessagesSkeleton({ n = 6 }: { n?: number }) {
 export function ChatSkeleton({ onBack, phone }: { onBack: () => void; phone: boolean }) {
   const tr = useT();
   return (
-    <section className="chat" aria-label={tr('common.conversation')}>
+    // no name: the region called "Conversation" is one that can be used
+    <section className="chat" aria-busy="true">
       <header>
         <button type="button" className="back" onClick={onBack}>
           <Icon name="back" />
