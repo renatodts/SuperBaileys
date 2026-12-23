@@ -7,7 +7,7 @@ export const storeMessages: Record<keyof typeof en, string> = {
   number: 'Número do WhatsApp para conversas novas',
   numberHint:
     'Quem já tem conversa recebe pelo número dela. Se o número estiver desconectado, nada é enviado e a loja fica sabendo.',
-  noNumber: 'Nenhum: só recebe quem já tem conversa',
+  noNumber: 'Só quem já tem conversa',
   numberGone: 'Um número que não está mais aqui',
   testNumbers: 'Números do WhatsApp de teste',
   testNumbersHint:

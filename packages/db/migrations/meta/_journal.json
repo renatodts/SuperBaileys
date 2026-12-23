@@ -547,6 +547,13 @@
       "when": 1798043927526,
       "tag": "0077_panel_domain_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798048178203,
+      "tag": "0078_store_sending_paused",
+      "breakpoints": true
     }
   ]
 }

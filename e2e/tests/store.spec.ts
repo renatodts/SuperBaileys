@@ -95,7 +95,10 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     const first = page.getByRole('heading', { name: 'Dados da conexão' });
     const part = page.getByRole('button', { name: 'Abrir Conexão' });
     await expect(first.or(part)).toBeVisible();
-    if (await part.isVisible()) await part.click();
+    if (await part.isVisible()) {
+      await part.click();
+      await page.getByRole('button', { name: 'Editar dados' }).click();
+    }
 
     // the connection: refused, then saved; its secrets never come back (criteria 2-4)
     const form = page.getByRole('form', { name: 'Dados da conexão' });
@@ -115,13 +118,18 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
       .fill(`whsec_${Buffer.alloc(32, 3).toString('base64')}`);
     await save.click();
     // a first connection opens its part: what comes next is the test
-    await expect(page.getByRole('dialog', { name: 'Conexão', exact: true })).toBeVisible();
+    const connection = page.getByRole('dialog', { name: 'Conexão', exact: true });
+    await expect(connection.getByText('Preenchido', { exact: true })).toHaveCount(2);
+    await expect(connection.getByText('Falta preencher')).toHaveCount(2);
+    await connection.getByRole('button', { name: 'Editar dados' }).click();
     await expect(key).toHaveValue('');
-    await expect(form.getByText('Preenchido. Deixe em branco para manter.')).toHaveCount(2);
-    await expect(form.getByText('Ainda não preenchido.')).toHaveCount(2);
+    await expect(form.getByPlaceholder('Já preenchido: deixe em branco para manter')).toHaveCount(
+      2,
+    );
+    await fits(page);
+    await connection.getByRole('button', { name: 'Cancelar' }).click();
 
     // the test, and on only after a good answer (criteria 8-10)
-    const connection = page.getByRole('dialog', { name: 'Conexão', exact: true });
     const toggle = connection.getByRole('switch', { name: 'Loja ligada' });
     sim.state.info.test = false;
     await toggle.click();
@@ -135,6 +143,16 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await toggle.click();
     await expect(toggle).toBeChecked();
     await fits(page);
+    // it sends from then on; this test is about the products alone, so an admin turns that off (AD-131)
+    const shown = (await (
+      await page.request.get(`/api/stores?companyId=${otherCompanyId}`)
+    ).json()) as { store: { id: string; sales: { sending: boolean } } };
+    expect(shown.store.sales.sending).toBe(true);
+    await page.request.post(`/api/stores/${shown.store.id}/sending`, {
+      headers: CSRF,
+      data: { sending: false },
+      failOnStatusCode: true,
+    });
 
     // the products, with the price and stock of now (criteria 13-15)
     await page.goto(`/sales/${deal.id}`);
@@ -300,12 +318,12 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   const products = page.getByRole('region', { name: 'Produtos' });
   const section = page.getByRole('region', { name: 'Próximo passo' });
   try {
-    // the company turns the sending on and says who may do what (criteria 1, 4)
+    // the company turns the sending on and says who may do what, in one save (criteria 1, 4)
+    await call('POST', `/stores/${storeId}/sending`, { sending: false });
     const card = await openStorePart(page, companyId, 'Vendas');
     const toggle = card.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
-    await expect(toggle).toBeChecked();
     const percent = card.getByLabel('Desconto que um atendente pode dar (%)');
     await percent.fill('101');
     await card.getByRole('button', { name: 'Salvar' }).click();
@@ -314,6 +332,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await percent.fill(isPhone(page) ? '20' : '15');
     await card.getByRole('button', { name: 'Salvar' }).click();
     await expect(toastSaying(page, 'Salvo.')).toBeVisible();
+    await expect(toggle).toBeChecked();
     await fits(page);
     await page.screenshot({ path: test.info().outputPath('store.png'), fullPage: true });
 
@@ -452,12 +471,13 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(card.getByText('1 venda esperando para ser enviada.')).toBeVisible();
     // off drops nothing that the store already knows, and on again catches up (criterion 2)
     await toggle.click();
+    await card.getByRole('button', { name: 'Salvar' }).click();
     const stop = page.getByRole('dialog', { name: 'Parar de enviar vendas e contatos' });
     await expect(stop).toContainText('Ainda há 1 venda esperando.');
-    await stop.getByRole('button', { name: 'Parar de enviar' }).click();
+    await stop.getByRole('button', { name: 'Salvar e parar de enviar' }).click();
     await expect(toggle).not.toBeChecked();
     await page.goto(`/sales/${deal.id}`);
-    await expect(section.getByText(/O envio está desligado/)).toBeVisible();
+    await expect(section.getByText(/Nada está sendo enviado/)).toBeVisible();
     await call('POST', `/stores/${storeId}/sending`, { sending: true });
     await call('POST', `/stores/${storeId}/retry`, {});
 

@@ -1047,6 +1047,8 @@ export const stores = pgTable(
     /** Won deals are sent to the store (70-store-sale-link S1); deals won before `sending_since` never. */
     sending: boolean('sending').notNull().default(false),
     sendingSince: timestamp('sending_since', { withTimezone: true }),
+    /** An admin chose not to send: turning the store on then leaves `sending` off (AD-131). */
+    sendingPaused: boolean('sending_paused').notNull().default(false),
     /** When the store at this origin was connected: sales and prices from before are of another. */
     siteSince: timestamp('site_since', { withTimezone: true }).notNull().defaultNow(),
     /** The limits of the last good read of the store. */

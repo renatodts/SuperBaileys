@@ -57,7 +57,7 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
    | ------------------------------- | ----------------------- | -------------------------------------------------------------- | ----------------------------------------------------- |
    | none, or never got a link       | In negotiation          | nothing                                                        | Mark as won [and generate link]; Mark as lost         |
    | link not paid, valid or expired | In negotiation          | the link is paused; closing makes the same link work again     | Mark as won with the same link; Mark as lost          |
-   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Mark as won again; Mark as lost                             |
+   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Mark as won again; Mark as lost                       |
    | order paid, being canceled      | Order N: Being canceled | the cancellation is not finished; it is completed in the store | Open in the store (on the order's card); Mark as lost |
    | order canceled after paid       | Order N: Canceled       | mark as lost; to sell again, create another deal               | Mark as lost                                          |
 

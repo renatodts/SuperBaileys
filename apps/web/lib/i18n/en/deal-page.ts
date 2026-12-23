@@ -12,7 +12,8 @@ export const dealPage = {
   canceled: 'Canceled in the store',
   backToLink: 'Mark as won with the same link',
   backToSale: 'Mark as won again',
-  linkStopped: 'The purchase link is paused. Marking the deal as won makes the same link work again.',
+  linkStopped:
+    'The purchase link is paused. Marking the deal as won makes the same link work again.',
   stoppingLink: 'Pausing the link in the store…',
   orderGoesOn: 'The deal was reopened, but the order is still paid in the store.',
   cancelingGoesOn: 'The cancellation is not finished yet. Follow and complete it in the store.',

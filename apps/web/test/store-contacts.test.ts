@@ -46,7 +46,7 @@ describe('the counts', () => {
       givenUp: 1,
       hold: { until: '2026-12-22T12:00:00Z', code: 'busy' },
     });
-    const said = ['4 contatos serão enviados quando o envio for ligado.'];
+    const said = ['4 contatos serão enviados quando o envio à loja começar.'];
     expect(texts(pt, store({ sending: false }), c)).toEqual(said);
     expect(texts(pt, store({ active: false }), c)).toEqual(said);
   });

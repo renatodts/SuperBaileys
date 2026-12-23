@@ -2,7 +2,8 @@ import type { store as en } from '../en/store';
 
 export const store: Record<keyof typeof en, string> = {
   store: 'Loja',
-  intro: 'Conecte a loja virtual para vender os produtos dela nos seus negócios.',
+  intro:
+    'Conecte a loja virtual para vender os produtos dela nos seus negócios. Com ela ligada, os negócios ganhos vão para a loja com o nome, o telefone e o endereço de e-mail do cliente.',
   openPart: 'Abrir {part}',
   on: 'Ligada',
   off: 'Desligada',
@@ -21,14 +22,19 @@ export const store: Record<keyof typeof en, string> = {
     'Valida os eventos que a loja nos envia. Use o mesmo valor do webhook de saída da loja. Começa com whsec_.',
   feedKey: 'Chave de API desta plataforma',
   feedKeyHint: 'Permite à loja consultar contatos e vendas. Crie uma e cadastre a mesma na loja.',
-  filled: 'Preenchido. Deixe em branco para manter.',
-  notFilled: 'Ainda não preenchido.',
-  fillAgain: 'Preencha de novo: o valor salvo é da URL anterior.',
+  filled: 'Já preenchido: deixe em branco para manter',
+  notFilled: 'Ainda não preenchido',
+  fillAgain: 'Preencha de novo: a URL mudou',
   storeOn: 'Loja ligada',
-  storeOnHint: 'Mostra a seção de produtos nos negócios.',
+  storeOnHint:
+    'Mostra os produtos da loja nos negócios e envia a ela os negócios ganhos, com o nome, o telefone e o endereço de e-mail do cliente. Para não enviar, mude em Vendas.',
+  storeOnPausedHint:
+    'Mostra os produtos da loja nos negócios. O envio de vendas e contatos está desligado em Vendas.',
+  editData: 'Editar dados',
+  isFilled: 'Preenchido',
+  isMissing: 'Falta preencher',
   test: 'Testar conexão',
   testing: 'Testando…',
-  saveBeforeTesting: 'Salve as mudanças para testar.',
   notTested: 'Ainda não testada.',
   answered: '{name} respondeu.',
   answeredProducts: '{name} respondeu com {n} produtos.',

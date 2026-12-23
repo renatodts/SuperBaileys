@@ -18,6 +18,8 @@ export interface StoreView {
   /** Won deals in the store (70-store-sale-link S1). */
   sales: {
     sending: boolean;
+    /** An admin chose not to send; otherwise it goes whenever the store is on. */
+    paused: boolean;
     agentDiscountPercent: number;
     agentsMarkReceived: boolean;
     emailField: string | null;
@@ -90,7 +92,7 @@ export const secretLabels = (tr: Translate): Record<StoreSecret, string> => ({
   feedKey: tr('store.feedKey'),
 });
 
-const secretUses: Record<StoreSecret, MessageKey> = {
+export const secretUses: Record<StoreSecret, MessageKey> = {
   readKey: 'store.readKeyHint',
   sendSecret: 'store.sendSecretHint',
   receiveSecret: 'store.receiveSecretHint',
@@ -109,17 +111,19 @@ const originOf = (address: string) => {
 export const movesStore = (saved: StoreView | null, address: string): boolean =>
   !!saved && originOf(address) !== originOf(saved.baseUrl);
 
-/** What a secret is for, and whether it is filled in (criterion 3). */
-export function secretHint(
+/** It is to send, and nothing can be signed. */
+export const lacksSecret = (s: StoreView) => !s.sales.paused && !s.secrets.sendSecret;
+
+/** Whether a secret is filled in, for its empty field (criterion 3). */
+export function secretState(
   tr: Translate,
   key: StoreSecret,
   saved: StoreView | null,
   address: string,
 ): string {
-  const use = tr(secretUses[key]);
-  if (!saved) return use;
-  if (!saved.secrets[key]) return `${use} ${tr('store.notFilled')}`;
-  return `${use} ${movesStore(saved, address) ? tr('store.fillAgain') : tr('store.filled')}`;
+  if (!saved) return '';
+  if (!saved.secrets[key]) return tr('store.notFilled');
+  return tr(movesStore(saved, address) ? 'store.fillAgain' : 'store.filled');
 }
 
 const FAILURES: Record<string, MessageKey> = {

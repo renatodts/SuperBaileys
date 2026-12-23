@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AiError, normalizeBaseUrl } from '@superbaileys/ai/rules';
 import type { StoreLimits } from '@superbaileys/store/contract';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
@@ -49,6 +50,8 @@ export interface StoreView {
   /** Won deals in the store, and who may do what (70-store-sale-link S1). */
   sales: StoreRules & {
     sending: boolean;
+    /** An admin chose not to send; otherwise it goes whenever the store is on (AD-131). */
+    paused: boolean;
     /** The store's own limit; null until a good read says it. */
     maxDiscountPercent: number | null;
   };
@@ -189,6 +192,8 @@ const view = (r: Row): StoreView => ({
     : null,
   sales: {
     sending: r.sending,
+    // it sends, whatever a version from before the column left in it
+    paused: r.sendingPaused && !r.sending,
     agentDiscountPercent: r.agentDiscountPercent,
     agentsMarkReceived: r.agentsMarkReceived,
     emailField: r.emailField,
@@ -216,6 +221,9 @@ export const NO_HOLD = {
   contactsHoldCode: null,
 } as const;
 
+/** Won deals from this moment on go to the store. */
+const STARTED = { sending: true, sendingSince: sql`clock_timestamp()`, ...NO_HOLD } as const;
+
 /** Nothing is sent, so nothing waits for the store either (criterion 28). */
 const STOPPED = { sending: false, ...NO_HOLD } as const;
 
@@ -226,6 +234,20 @@ const STOPPED = { sending: false, ...NO_HOLD } as const;
 async function stopSending(tx: Tx, storeId: string): Promise<typeof STOPPED> {
   await tx.delete(dealSales).where(and(eq(dealSales.storeId, storeId), isNull(dealSales.triedAt)));
   return STOPPED;
+}
+
+/** What waited is tried at once: the time it was off is not time failing (criterion 14). */
+async function resumeWaiting(tx: Tx, a: AiActor, row: Row): Promise<void> {
+  await tx
+    .update(dealSales)
+    .set(TRY_NOW)
+    .where(and(eq(dealSales.storeId, row.id), lt(dealSales.settledVersion, dealSales.version)));
+  const { table } = CONTACTS;
+  await tx
+    .update(table)
+    .set(TRY_NOW)
+    .where(and(eq(table.storeId, row.id), unsettled(table)));
+  await auditSending(tx, a, row, 'store.sending_on');
 }
 
 // ------------------------------------------------------------------ the connection
@@ -330,6 +352,9 @@ export async function updateStore(
   ];
   if (changed.length === 0) return view(row);
   const turnedOff = addressChanged && row.active;
+  // the secret was all that was missing (AD-131)
+  const starts =
+    row.active && !addressChanged && !row.sending && !row.sendingPaused && !!typed.sendSecret;
   const [after] = await tx
     .update(stores)
     .set({
@@ -353,6 +378,7 @@ export async function updateStore(
           }
         : {}),
       ...NO_HOLD,
+      ...(starts ? STARTED : {}),
       ...(addressChanged ? NEW_ADDRESS : {}),
       ...(addressChanged || typed.readKey ? CHECK_NOW : {}),
       ...(addressChanged ? { heardAt: null } : {}),
@@ -378,6 +404,7 @@ export async function updateStore(
       ...(turnedOff ? { turnedOff } : {}),
     },
   });
+  if (starts) await resumeWaiting(tx, a, row);
   return view(after as Row);
 }
 
@@ -439,7 +466,10 @@ export async function recordStoreCheck(
   return view(after as Row);
 }
 
-/** Turns a store on with the good read just made of it (criteria 5, 10). */
+/**
+ * Turns a store on with the good read just made of it (criteria 5, 10). It also sends, unless an
+ * admin chose not to or the secret that signs is missing (AD-131).
+ */
 export async function turnStoreOn(
   tx: Tx,
   a: AiActor,
@@ -450,7 +480,13 @@ export async function turnStoreOn(
   await assertStoreCurrency(tx);
   const row = await lockStore(tx, a, read.id);
   if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
-  return setActive(tx, a, row, true, checkSet({ ok: true, name, limits }));
+  const starts = !row.sending && !row.sendingPaused && row.sendSecret !== null;
+  const after = await setActive(tx, a, row, true, {
+    ...checkSet({ ok: true, name, limits }),
+    ...(starts ? STARTED : {}),
+  });
+  if (starts) await resumeWaiting(tx, a, row);
+  return after;
 }
 
 /** Turning off always works (criterion 10). */
@@ -463,7 +499,7 @@ async function setActive(
   a: AiActor,
   row: Row,
   active: boolean,
-  set: Partial<typeof stores.$inferInsert>,
+  set: PgUpdateSetSource<typeof stores>,
 ): Promise<StoreView> {
   const changes = row.active !== active;
   if (!changes && Object.keys(set).length === 0) return view(row);
@@ -632,6 +668,20 @@ export async function storeToStart(
   return toRead(cipher, row);
 }
 
+/** With the store off, or without the secret, only the choice is kept: it starts when both are there. */
+export async function allowSending(tx: Tx, a: AiActor, id: string): Promise<StoreView | null> {
+  const row = await lockStore(tx, a, id);
+  if (row.active && row.sendSecret) return null;
+  if (!row.sendingPaused) return view(row);
+  const [after] = await tx
+    .update(stores)
+    .set({ sendingPaused: false, updatedAt: new Date() })
+    .where(eq(stores.id, id))
+    .returning();
+  await auditSending(tx, a, row, 'store.sending_on');
+  return view(after as Row);
+}
+
 /** Deals won from this moment on are sent (criteria 1, 2). */
 export async function startSending(
   tx: Tx,
@@ -647,34 +697,22 @@ export async function startSending(
     .set({
       ...checkSet({ ok: true, ...info }),
       ...NO_HOLD,
-      ...(row.sending
-        ? {}
-        : { sending: true, sendingSince: sql`clock_timestamp()`, updatedAt: new Date() }),
+      ...(row.sending ? {} : { ...STARTED, updatedAt: new Date() }),
+      sendingPaused: false,
     })
     .where(eq(stores.id, row.id))
     .returning();
-  if (!row.sending) {
-    // the time it was off is not time failing (criterion 14)
-    await tx
-      .update(dealSales)
-      .set(TRY_NOW)
-      .where(and(eq(dealSales.storeId, row.id), lt(dealSales.settledVersion, dealSales.version)));
-    const { table } = CONTACTS;
-    await tx
-      .update(table)
-      .set(TRY_NOW)
-      .where(and(eq(table.storeId, row.id), unsettled(table)));
-    await auditSending(tx, a, row, 'store.sending_on');
-  }
+  if (!row.sending) await resumeWaiting(tx, a, row);
   return view(after as Row);
 }
 
+/** Nothing goes until an admin turns it on again, also after the store is off and on (AD-131). */
 export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreView> {
   const row = await lockStore(tx, a, id);
-  if (!row.sending) return view(row);
+  if (row.sendingPaused && !row.sending) return view(row);
   const [after] = await tx
     .update(stores)
-    .set({ ...(await stopSending(tx, id)), updatedAt: new Date() })
+    .set({ ...(await stopSending(tx, id)), sendingPaused: true, updatedAt: new Date() })
     .where(eq(stores.id, id))
     .returning();
   await auditSending(tx, a, row, 'store.sending_off');
