@@ -59,7 +59,7 @@ The stored flow does not change.
    the window; it filters by what is typed after `{{` (name or label, ignoring accents); arrows move, Enter or Tab picks, Esc closes only the list.
    A click on a mark opens it to swap that variable. Picking writes `{{x}}` whole and puts the cursor after it.
 4. The list SHALL have only what the step can use, in two groups: the contact (label and variable) and this service (variable and where it
-   comes from). With nothing found it says so.
+   comes from), this service first. With nothing found it says so.
 5. What comes from outside is the variables of the flow's webhooks and, for every flow that leads to it by a bridge its start reaches, directly or
    through others, its webhooks' and what can be used at that bridge. A webhook made or edited on the screen counts at once.
 6. Saving a flow with a new missing variable, in a text or as the variable of a condition, SHALL answer 422 and store nothing, from the editor and

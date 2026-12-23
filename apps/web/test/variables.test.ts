@@ -39,9 +39,9 @@ describe('the list of a step', () => {
       ['contact', 'produto'],
     ]);
     expect(names('b')).toEqual([
+      ['service', 'produto'],
       ['contact', 'nome'],
       ['contact', 'cidade'],
-      ['service', 'produto'],
     ]);
     const { choices } = stepVariables(tr, flow, 'a', none, fields, undefined);
     expect(matchChoices(choices, 'FAVÓR').map((c) => c.name)).toEqual(['produto']);

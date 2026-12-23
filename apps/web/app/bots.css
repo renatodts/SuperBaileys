@@ -169,12 +169,14 @@
 .step-fields > header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 14px;
+}
+.step-fields > header > :first-child {
+  flex: none;
 }
 .step-fields > header select {
-  width: auto;
-  margin-left: auto;
+  flex: 1;
+  min-width: 0;
 }
 .step-fields .bot-grid {
   grid-template-columns: 1fr;
@@ -795,6 +797,12 @@ textarea.skill-text {
 .var-mark.bad {
   background: color-mix(in srgb, var(--alert) 22%, transparent);
   box-shadow: 0 0 0 1px var(--alert);
+}
+/* whole or not at all: the ellipsis would leave an empty mark behind */
+.cv-preview .var-mark {
+  display: inline-block;
+  line-height: 1.2;
+  vertical-align: baseline;
 }
 .var-field {
   display: grid;

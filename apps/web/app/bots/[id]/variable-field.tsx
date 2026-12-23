@@ -248,7 +248,7 @@ export function VariableField({
       show(slotToSwap(value, el.selectionStart ?? 0));
     },
   };
-  const groups = (['contact', 'service'] as const).map((g) => ({
+  const groups = (['service', 'contact'] as const).map((g) => ({
     g,
     rows: options.map((o, i) => ({ o, i })).filter(({ o }) => o.group === g),
   }));

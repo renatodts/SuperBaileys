@@ -98,12 +98,13 @@ export function stepChoices(
   fields: FieldDef[],
 ): VariableChoice[] {
   const service = serviceChoices(tr, flow, stepId, outside);
+  // what this service saved comes first: a contact may have dozens of fields
   return [
+    ...service,
     { name: NAME_VARIABLE, label: tr('flow.contactsName'), group: 'contact' },
     ...fields
       .filter((f) => !service.some((s) => s.name === f.key))
       .map((f) => ({ name: f.key, label: f.label, group: 'contact' as const })),
-    ...service,
   ];
 }
 

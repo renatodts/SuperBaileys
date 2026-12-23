@@ -133,6 +133,10 @@ All of them come from `@superbaileys/ui`.
 17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
     a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
     of the menu gets one step, a new button does not.
+18. A text of a flow that takes variables is a `VariableField` (`apps/web/app/bots/[id]/variable-field.tsx`),
+    never a bare box: it marks the variables, lists the ones the step can use and names the ones nothing
+    fills. A list that opens over a panel or a dialog is a `popover` inside it (the top layer, no
+    `z-index`), fits the visible window and takes its own Esc.
 
 ## Focus
 
