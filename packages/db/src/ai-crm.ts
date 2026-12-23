@@ -5,6 +5,8 @@ import {
   AUTOFILL_TOOLS,
   type CrmTool,
   clip,
+  currentArgs,
+  currentToolId,
   DEAL_TITLE_MAX,
   DEAL_TOOLS,
   type DealData,
@@ -121,6 +123,12 @@ export interface DeferredCrm {
    */
   deal?: SeenDeal;
 }
+/** A stored write by the names of now (95-english-terms criterion 4). */
+export const currentWrite = (d: DeferredCrm): DeferredCrm => ({
+  ...d,
+  tool: currentToolId(d.tool) as CrmTool,
+  args: currentArgs(d.args),
+});
 /** The deal a tool wrote, for the boards open (87-bot-deal-fields criterion 15). */
 export const dealTouched = (tool: string, r: CrmOutcome): string | undefined =>
   r.ok && DEAL_TOOLS.includes(tool as CrmTool) ? r.deal?.id : undefined;
@@ -246,7 +254,7 @@ const noteRead = (call: CrmCall, dealId: string, read: DealValues) => {
   if (call.dealsRead) call.dealsRead[dealId] = { ...call.dealsRead[dealId], ...read };
 };
 
-/** `ler_contato` (criteria 13, 38, 41): only picked fields, tags and deal data, never a value in reais of a deal. */
+/** `read_contact` (criteria 13, 38, 41): only picked fields, tags and deal data, never a value in reais of a deal. */
 async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOutcome> {
   if (!call.contactId) return err('erro: contato não encontrado');
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, call.contactId));
@@ -272,7 +280,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
       lines.push(`- ${f.label}: ${v === undefined || v === null ? '(vazio)' : storedText(v)}`);
     }
   }
-  if (call.offered.includes('criar_negocio') || call.offered.includes('mover_negocio')) {
+  if (call.offered.includes('create_deal') || call.offered.includes('move_deal')) {
     const open = await openDeals(tx, c.id);
     lines.push('Negócios abertos:');
     if (open.length === 0) lines.push('- (nenhum)');
@@ -309,10 +317,10 @@ interface WriteCtx {
   deal: SeenDeal | undefined;
 }
 
-/** `salvar_campo` (criteria 15, 38): a picked field or "nome", never cleared. */
+/** `save_field` (criteria 15, 38): a picked field or "nome", never cleared. */
 async function saveField(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
-  const campo = foldName(args.campo ?? '');
+  const campo = foldName(args.field ?? '');
   const defs = await pickedFields(tx, c.companyId, call.crm.fields);
   const nameOk = call.crm.fields.includes(NAME_FIELD);
   const labels = [...(nameOk ? ['Nome'] : []), ...defs.map((d) => d.label)];
@@ -320,7 +328,7 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
     err(
       `erro: campo não disponível. Campos: ${labels.length > 0 ? labels.join(', ') : '(nenhum)'}`,
     );
-  const valor = (args.valor ?? '').trim();
+  const valor = (args.value ?? '').trim();
   if (campo === NAME_FIELD) {
     if (!nameOk) return unavailable();
     if (!valor || valor.length > NAME_MAX || CONTROL_CHARS.test(valor)) {
@@ -374,14 +382,14 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
   return done(w, `Campo ${def.label}: ${storedText(parsed.value)}`, true);
 }
 
-/** `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only, none created. */
+/** `add_tag` / `remove_tag` (criterion 16): picked tags only, none created. */
 async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
   const defs = await pickedTags(tx, c.companyId, call.crm.tags);
   const t =
-    defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? '')) ??
+    defs.find((d) => foldName(d.name) === foldName(args.tag ?? '')) ??
     (defs.length < call.crm.tags.length
-      ? await joinedTag(tx, c.companyId, call.aiAgentName, args.etiqueta ?? '')
+      ? await joinedTag(tx, c.companyId, call.aiAgentName, args.tag ?? '')
       : undefined);
   if (!t) {
     const names = defs.map((d) => d.name);
@@ -413,12 +421,12 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
 }
 
 /**
- * `nota_interna` (34-ai-extra-tools criteria 2-3b): an internal note signed with the AI agent and
+ * `internal_note` (34-ai-extra-tools criteria 2-3b): an internal note signed with the AI agent and
  * the flow, one per turn and 3 per run; it touches no `conversations` column (AD-015).
  */
 async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx } = w;
-  const text = (args.texto ?? '').trim();
+  const text = (args.text ?? '').trim();
   if (!text || text.length > AI_NOTE_MAX || CONTROL_CHARS.test(text)) {
     return err(`erro: texto inválido (até ${AI_NOTE_MAX} caracteres)`);
   }
@@ -468,14 +476,14 @@ async function insertNote(w: WriteCtx, text: string, extra: Record<string, unkno
   });
 }
 
-/** `sugerir_etiqueta` (64-tag-suggestions S1): a note and a suggestion; an admin decides. */
+/** `suggest_tag` (64-tag-suggestions S1): a note and a suggestion; an admin decides. */
 async function suggest(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
-  const reason = (args.motivo ?? '').trim().replace(/\s+/g, ' ');
+  const reason = (args.reason ?? '').trim().replace(/\s+/g, ' ');
   if (reason.length > SUGGESTION_REASON_MAX || CONTROL_CHARS.test(reason)) {
     return err(`erro: motivo inválido (até ${SUGGESTION_REASON_MAX} caracteres)`);
   }
   let tooMany = false;
-  const r = await suggestTag(w.tx, w.contact, args.etiqueta ?? '', async () => {
+  const r = await suggestTag(w.tx, w.contact, args.tag ?? '', async () => {
     const mine = await w.tx
       .select({ id: messages.id })
       .from(messages)
@@ -504,8 +512,8 @@ async function suggest(w: WriteCtx, args: Record<string, string>): Promise<CrmOu
           : 'erro: há sugestões demais esperando a equipe',
       );
     case 'exists':
-      return w.call.offered.includes('adicionar_etiqueta') && w.call.crm.tags.includes(r.tag.id)
-        ? err(`erro: a etiqueta ${r.tag.name} já existe; use adicionar_etiqueta`)
+      return w.call.offered.includes('add_tag') && w.call.crm.tags.includes(r.tag.id)
+        ? err(`erro: a etiqueta ${r.tag.name} já existe; use add_tag`)
         : err('erro: já existe uma etiqueta igual ou parecida');
     case 'already':
       return { content: 'feito: etiqueta já sugerida para este cliente', ok: true };
@@ -587,16 +595,16 @@ const valuesOf = (read: ReadDealData): DealValues => ({
   ...Object.fromEntries(read.fields.map((f) => [f.key, storedText(f.value)])),
 });
 
-/** `criar_negocio` (criterion 17): first stage, 3 per run, no duplicate open title. */
+/** `create_deal` (criterion 17): first stage, 3 per run, no duplicate open title. */
 async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
-  const title = (args.titulo ?? '').trim();
+  const title = (args.title ?? '').trim();
   if (!title || title.length > DEAL_TITLE_MAX || CONTROL_CHARS.test(title)) {
     return err('erro: título inválido');
   }
   let valueCents: number | null = null;
-  if (args.valor?.trim()) {
-    valueCents = parseMoney(args.valor);
+  if (args.value?.trim()) {
+    valueCents = parseMoney(args.value);
     if (valueCents === null) return err('erro: valor inválido');
   }
   const asked = dataAsked(w, args);
@@ -604,7 +612,7 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
   const data = await readDealData(tx, c.companyId, asked);
   if (data.missed.length > 0 && w.mode === 'turn') return misfit(w, data.missed);
   const funnels = await companyFunnels(tx, c.companyId);
-  const named = namedFunnel(w, funnels, args.funil);
+  const named = namedFunnel(w, funnels, args.pipeline);
   // a deferred write lands in the default funnel when its own is gone: the customer was told
   if (named.kind === 'gone' && w.mode === 'turn') return noFunnel(funnels);
   const r = await insertBotDeal(tx, {
@@ -728,7 +736,7 @@ async function fillDeal(
 }
 
 /**
- * `mover_negocio` (criterion 18): an open deal to another stage, never won or lost, and the data the
+ * `move_deal` (criterion 18): an open deal to another stage, never won or lost, and the data the
  * agent may fill, with or without a stage (87-bot-deal-fields criterion 11).
  */
 async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
@@ -736,14 +744,14 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   const asked = dataAsked(w, args);
   if ('content' in asked) return asked;
   const fills = Object.keys(asked).length > 0;
-  const stays = fills && !args.etapa?.trim() && !args.funil?.trim();
-  if (!fills && !args.etapa?.trim()) return err(ERR_ARGS);
+  const stays = fills && !args.stage?.trim() && !args.pipeline?.trim();
+  if (!fills && !args.stage?.trim()) return err(ERR_ARGS);
   // before any stage or deal, as every save of a deal's fields
   if (asked.fields) await tryDealFieldsLock(tx, c.companyId);
   const open = await openDeals(tx, c.id);
   const seen = w.deal;
   if (open.length === 0 && !seen) return err('erro: o cliente não tem negócio aberto');
-  const wanted = foldName(args.negocio ?? '');
+  const wanted = foldName(args.deal ?? '');
   const funnels = await companyFunnels(tx, c.companyId);
   const several = funnels.length > 1;
   // a person moved or closed it after the AI saw it: never undo that (63 criterion 18b)
@@ -768,7 +776,7 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
     return err(`erro: diga qual negócio. Abertos: ${open.map((d) => d.title).join(', ')}`);
   }
   // data alone are written where the deal is by now, not in the funnel of the dry run
-  const into = stays ? { kind: 'none' as const } : namedFunnel(w, funnels, args.funil);
+  const into = stays ? { kind: 'none' as const } : namedFunnel(w, funnels, args.pipeline);
   if (into.kind === 'gone') return noFunnel(funnels);
   const funnel =
     into.kind === 'found' ? into.funnel : funnels.find((f) => f.id === deal.pipelineId);
@@ -777,7 +785,7 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
       `erro: etapa não existe${several && funnel ? ` no funil ${funnel.name}` : ''}. Etapas: ${(funnel?.stages ?? []).map((s) => s.name).join(', ')}`,
     );
   const to = funnel?.stages.find((s) =>
-    stays ? s.id === deal.stageId : foldName(s.name) === foldName(args.etapa ?? ''),
+    stays ? s.id === deal.stageId : foldName(s.name) === foldName(args.stage ?? ''),
   );
   if (!funnel || !to) return stageErr();
   const moves = to.id !== deal.stageId;
@@ -862,7 +870,7 @@ export async function runCrmTool(
   args: Record<string, string>,
 ): Promise<CrmOutcome> {
   return withTenant(appDb, ctxOf(ref), async (tx) => {
-    if (tool === 'ler_contato') return readContact(tx, ref, call);
+    if (tool === 'read_contact') return readContact(tx, ref, call);
     if (!WRITE_TOOLS.includes(tool)) return err('erro: ferramenta indisponível');
     return writeIn(tx, ref, call, tool, args, 'turn');
   });
@@ -879,7 +887,7 @@ export async function lockForWrites(
   ref: Pick<AiTurnRef, 'companyId' | 'conversationId'>,
   crm: readonly { tool: CrmTool }[],
 ): Promise<void> {
-  if (crm.length < 2 || !crm.some((d) => d.tool === 'sugerir_etiqueta')) return;
+  if (crm.length < 2 || !crm.some((d) => d.tool === 'suggest_tag')) return;
   const c = await lockConversation(tx, ref.conversationId);
   if (!c?.contactId) return;
   await activeRun(tx, c.id);
@@ -904,7 +912,7 @@ export async function dryRunCrmTool(
   args: Record<string, string>,
   earlier: readonly DeferredCrm[],
 ): Promise<CrmOutcome> {
-  if (tool === 'ler_contato' || !WRITE_TOOLS.includes(tool)) {
+  if (tool === 'read_contact' || !WRITE_TOOLS.includes(tool)) {
     return runCrmTool(appDb, ref, call, tool, args);
   }
   return withTenant(appDb, ctxOf(ref), async (tx) => {
@@ -991,19 +999,19 @@ async function writeIn(
       deal: dry?.deal,
     };
     switch (tool) {
-      case 'salvar_campo':
+      case 'save_field':
         return saveField(w, args);
-      case 'adicionar_etiqueta':
+      case 'add_tag':
         return setTag(w, args, true);
-      case 'remover_etiqueta':
+      case 'remove_tag':
         return setTag(w, args, false);
-      case 'criar_negocio':
+      case 'create_deal':
         return createDeal(w, args);
-      case 'mover_negocio':
+      case 'move_deal':
         return moveDeal(w, args);
-      case 'nota_interna':
+      case 'internal_note':
         return writeNote(w, args);
-      case 'sugerir_etiqueta':
+      case 'suggest_tag':
         return suggest(w, args);
       default:
         return err('erro: ferramenta indisponível');

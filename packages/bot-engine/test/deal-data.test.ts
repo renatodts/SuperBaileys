@@ -122,26 +122,26 @@ const props = (t: { parameters: unknown }) =>
 describe('what the model is offered (6, 8, 10)', () => {
   it('the fill has an argument for each datum left to it', () => {
     const p = props(dealTool(step({ owner: { from: 'ai' }, agentId: AGENT }), [], spec));
-    expect(Object.keys(p)).toEqual(['responsavel', 'previsao', 'campo_origem']);
-    expect(p.responsavel).toMatchObject({ enum: ['Ana', 'Rui'] });
-    expect(p.responsavel?.description).toContain('quem atendeu');
-    expect(p.previsao?.description).toContain('2026-12-22');
-    expect(p.campo_origem?.description).toContain('Site, Loja');
+    expect(Object.keys(p)).toEqual(['owner', 'close_on', 'field_origem']);
+    expect(p.owner).toMatchObject({ enum: ['Ana', 'Rui'] });
+    expect(p.owner?.description).toContain('quem atendeu');
+    expect(p.close_on?.description).toContain('2026-12-22');
+    expect(p.field_origem?.description).toContain('Site, Loja');
   });
 
   it('a deal tool with nothing picked is the same as ever', () => {
-    for (const id of ['criar_negocio', 'mover_negocio'] as const) {
+    for (const id of ['create_deal', 'move_deal'] as const) {
       expect(JSON.stringify(dealToolSpec(id, []))).toBe(JSON.stringify(toolSpec(id)));
       expect(JSON.stringify(dealToolSpec(id, [], { fields: [] }))).toBe(
         JSON.stringify(toolSpec(id)),
       );
       expect(Object.keys(props(dealToolSpec(id, [], spec)))).toEqual(
-        expect.arrayContaining(['responsavel', 'previsao', 'campo_origem']),
+        expect.arrayContaining(['owner', 'close_on', 'field_origem']),
       );
     }
-    expect(dealToolSpec('mover_negocio', [], spec).parameters).toMatchObject({ required: [] });
-    expect(dealToolSpec('criar_negocio', [], spec).parameters).toMatchObject({
-      required: ['titulo'],
+    expect(dealToolSpec('move_deal', [], spec).parameters).toMatchObject({ required: [] });
+    expect(dealToolSpec('create_deal', [], spec).parameters).toMatchObject({
+      required: ['title'],
     });
   });
 });
@@ -162,24 +162,22 @@ describe('what the model gives keeps its form (4, 11)', () => {
   });
 
   it('in the fill and in the tools', () => {
-    const args = { responsavel: 'Ana', previsao: '2027-01-31', campo_n: 12345, campo_ok: true };
+    const args = { owner: 'Ana', close_on: '2027-01-31', field_n: 12345, field_ok: true };
     const call = (a: unknown) => ({
-      toolCalls: [
-        { id: '1', function: { name: 'registrar_negocio', arguments: JSON.stringify(a) } },
-      ],
+      toolCalls: [{ id: '1', function: { name: 'register_deal', arguments: JSON.stringify(a) } }],
     });
     expect(readDealAnswer(call(args) as never)).toEqual({
       owner: 'Ana',
       closeOn: '2027-01-31',
       fields: { n: '12345', ok: 'true' },
     });
-    expect(readDealAnswer(call({ campo_n: null }) as never)).toBeNull();
-    expect(toolArgs('mover_negocio', JSON.stringify({ campo_l: ['a', 'b'] }))).toEqual({
-      campo_l: 'a | b',
+    expect(readDealAnswer(call({ field_n: null }) as never)).toBeNull();
+    expect(toolArgs('move_deal', JSON.stringify({ field_l: ['a', 'b'] }))).toEqual({
+      field_l: 'a | b',
     });
     // without a datum the stage is still required, and other tools never get a list
-    expect(toolArgs('mover_negocio', '{"negocio":"A"}')).toBeNull();
-    expect(toolArgs('mover_negocio', '{"campo_l":" "}')).toBeNull();
-    expect(toolArgs('criar_negocio', '{"titulo":"A","valor":["1"]}')).toEqual({ titulo: 'A' });
+    expect(toolArgs('move_deal', '{"deal":"A"}')).toBeNull();
+    expect(toolArgs('move_deal', '{"field_l":" "}')).toBeNull();
+    expect(toolArgs('create_deal', '{"title":"A","value":["1"]}')).toEqual({ title: 'A' });
   });
 });

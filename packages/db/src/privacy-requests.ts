@@ -401,7 +401,7 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     ...(voice
       ? [{ kind: 'transcription' as const, name: voice.name, host: hostOf(voice.url) }]
       : []),
-    ...(offered.includes('buscar_na_web')
+    ...(offered.includes('search_web')
       ? [
           {
             kind: 'web_search' as const,
@@ -411,9 +411,7 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
           },
         ]
       : []),
-    ...(offered.includes('ler_pagina')
-      ? [{ kind: 'web_page' as const, name: '', host: null }]
-      : []),
+    ...(offered.includes('read_page') ? [{ kind: 'web_page' as const, name: '', host: null }] : []),
     ...servers
       .filter((s) => !s.globalId || !hidden.mcp.has(s.globalId))
       .map((s) => ({ kind: 'mcp' as const, name: s.name, host: hostOf(s.url) })),

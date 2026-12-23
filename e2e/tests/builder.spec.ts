@@ -32,10 +32,10 @@ function answer({ model, messages }: Asked): { tool?: [string, unknown]; text?: 
     )?.[1];
     return {
       tool: [
-        'propor',
+        'propose',
         {
-          resumo: 'Deixei o tom mais formal.',
-          agentes: [{ alvo: alias, instrucoes: 'Venda velas. Trate o cliente por senhor.' }],
+          summary: 'Deixei o tom mais formal.',
+          agents: [{ target: alias, instructions: 'Venda velas. Trate o cliente por senhor.' }],
         },
       ],
     };
@@ -44,13 +44,13 @@ function answer({ model, messages }: Asked): { tool?: [string, unknown]; text?: 
     const alias = new RegExp(`(F\\d+) "Loja ${tag}"`).exec(prompt)?.[1];
     return {
       tool: [
-        'propor',
+        'propose',
         {
-          resumo: 'Troquei a saudação.',
-          fluxos: [
+          summary: 'Troquei a saudação.',
+          flows: [
             {
-              alvo: alias,
-              passos: [{ id: 'oi', type: 'message', text: 'Bem-vindo!', next: 'ia' }],
+              target: alias,
+              steps: [{ id: 'oi', type: 'message', text: 'Bem-vindo!', next: 'ia' }],
             },
           ],
         },
@@ -60,23 +60,27 @@ function answer({ model, messages }: Asked): { tool?: [string, unknown]; text?: 
   if (said === 'Amigável') {
     return {
       tool: [
-        'propor',
+        'propose',
         {
-          resumo: 'Montei um bot que conversa e passa para uma pessoa.',
-          agentes: [
-            { alvo: 'novo:v', nome: `Vendedora ${tag}`, instrucoes: 'Venda velas. Seja amigável.' },
-          ],
-          fluxos: [
+          summary: 'Montei um bot que conversa e passa para uma pessoa.',
+          agents: [
             {
-              alvo: 'novo:b',
-              nome: `Loja ${tag}`,
-              inicio: 'oi',
-              passos: [
+              target: 'new:v',
+              name: `Vendedora ${tag}`,
+              instructions: 'Venda velas. Seja amigável.',
+            },
+          ],
+          flows: [
+            {
+              target: 'new:b',
+              name: `Loja ${tag}`,
+              start: 'oi',
+              steps: [
                 { id: 'oi', type: 'message', text: 'Oi! Que bom te ver aqui.', next: 'ia' },
                 {
                   id: 'ia',
                   type: 'ai',
-                  agentId: 'novo:v',
+                  agentId: 'new:v',
                   goal: 'Vender velas',
                   routes: [{ name: 'pessoa', when: 'pedir uma pessoa', next: 'humano' }],
                 },
@@ -84,13 +88,13 @@ function answer({ model, messages }: Asked): { tool?: [string, unknown]; text?: 
               ],
             },
           ],
-          faltando: ['Etiqueta “VIP”: crie em CRM › Etiquetas.'],
+          missing: ['Etiqueta “VIP”: crie em CRM › Etiquetas.'],
         },
       ],
     };
   }
   return {
-    tool: ['perguntar', { pergunta: 'Qual tom o bot deve usar?', opcoes: ['Formal', 'Amigável'] }],
+    tool: ['ask', { question: 'Qual tom o bot deve usar?', options: ['Formal', 'Amigável'] }],
   };
 }
 

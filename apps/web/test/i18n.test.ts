@@ -165,7 +165,7 @@ describe('dates and amounts', () => {
 
 describe('texts of the api (criterion 10)', () => {
   it('are said by their code, and an unknown one as it came', () => {
-    expect(toolName(en, { id: 'criar_negocio', label: 'x' })).toBe('Create deal');
+    expect(toolName(en, { id: 'create_deal', label: 'x' })).toBe('Create deal');
     expect(toolName(en, { id: 'mcp_1', label: 'MCP Stock: find' })).toBe('MCP Stock: find');
     expect(toolReason(en, { reason: 'x', reasonCode: 'hidden' })).toBe('Hidden by the agency');
     expect(toolReason(en, { reason: 'x', reasonCode: 'toString' })).toBe('x');
@@ -179,8 +179,8 @@ describe('texts of the api (criterion 10)', () => {
   });
 
   it('say what a simulated tool would do', () => {
-    const args = { titulo: 'Pedido', valor: '10' };
-    expect(simulatedResult(en, { name: 'criar_negocio', args, result: 'x' })).toBe(
+    const args = { title: 'Pedido', value: '10' };
+    expect(simulatedResult(en, { name: 'create_deal', args, result: 'x' })).toBe(
       'nothing was saved (a real conversation would create the deal Pedido (R$ 10))',
     );
     expect(simulatedResult(en, { name: 'mcp_1', result: 'x' })).toContain('nothing was run');
@@ -218,7 +218,7 @@ describe('texts of the api (criterion 10)', () => {
     expect(proposalText(en, { code: 'outsideHours', values: { hours } })).toBe(
       'Outside working hours (Mon 08:00-12:00, Mon 13:00-18:00)',
     );
-    expect(proposalText(en, { code: 'tool', values: { id: 'calculadora' } })).toBe('Calculator');
+    expect(proposalText(en, { code: 'tool', values: { id: 'calculator' } })).toBe('Calculator');
     expect(proposalText(en, { code: 'fromTheFuture', values: { a: 'x' } })).toBe('x');
   });
 });

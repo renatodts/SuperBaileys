@@ -129,7 +129,7 @@ describe('visited (49-flow-canvas)', () => {
     expect(none.visited).toEqual([{ id: 'vendas', via: 'nodecision' }, { id: 'fim' }]);
     expect(aiTurn(aiFlow, s, { kind: 'reply', text: 'oi' }, ctx(), 'V').visited).toBeUndefined();
     expect(
-      aiTurn(aiFlow, s, { kind: 'atendente', text: '', summary: null }, ctx(), 'V').visited,
+      aiTurn(aiFlow, s, { kind: 'attendant', text: '', summary: null }, ctx(), 'V').visited,
     ).toBeUndefined();
   });
 });

@@ -282,7 +282,7 @@ describe('what the customer may read (criterion 9)', () => {
       companyId: id.x,
       contactId: c.id,
       crm: { fields: [], tags: [], stages: [] },
-      offered: ['ler_contato'],
+      offered: ['read_contact'],
       group: null,
     } as never;
     const ref = {
@@ -291,7 +291,7 @@ describe('what the customer may read (criterion 9)', () => {
       conversationId: MASTER,
       runId: MASTER,
     } as never;
-    return `${(await runCrmTool(app.db, ref, call, 'ler_contato', {})).content}\n`;
+    return `${(await runCrmTool(app.db, ref, call, 'read_contact', {})).content}\n`;
   };
 
   it('is never the address book name: the own name, else nothing', async () => {

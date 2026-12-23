@@ -38,7 +38,7 @@ const problems = (flow: Flow) => {
   const r = checkFlow(flow);
   return r.ok ? [] : r.problems;
 };
-const attendant: AiChoice = { kind: 'atendente', text: '', summary: null };
+const attendant: AiChoice = { kind: 'attendant', text: '', summary: null };
 const route = (name: string): AiChoice => ({
   kind: 'route',
   name,

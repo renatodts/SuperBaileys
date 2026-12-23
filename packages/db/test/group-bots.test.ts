@@ -118,7 +118,7 @@ beforeAll(async () => {
         name: 'Vendas',
         connectionId: connId,
         model: 'm1',
-        tools: ['ler_contato', 'salvar_campo', 'data_hora'],
+        tools: ['read_contact', 'save_field', 'date_time'],
       })
       .returning();
     Object.assign(id, {
@@ -723,9 +723,9 @@ describe('S4: AI turns in a group', () => {
     expect(texts).not.toContain('papo antigo');
     expect(texts).not.toContain('alguém viu');
     expect(texts).not.toContain('meu segredo');
-    expect(prepared.call.offered).toContain('data_hora');
-    expect(prepared.call.offered).not.toContain('ler_contato');
-    expect(prepared.call.offered).not.toContain('salvar_campo');
+    expect(prepared.call.offered).toContain('date_time');
+    expect(prepared.call.offered).not.toContain('read_contact');
+    expect(prepared.call.offered).not.toContain('save_field');
     expect(prepared.call.contactId).toBeNull();
     expect(prepared.call.privacy?.phone).toBe('5511911110000');
     expect(c.id).toBe((await conv()).c.id);

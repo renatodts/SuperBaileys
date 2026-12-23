@@ -103,10 +103,11 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-034 - AI connections (agency) and AI agents (company); provider client and SSRF guard
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
 - AD-038 - AI agent tools (CRM, default tools) and skills; Platform › AI
+- AD-115 - English names of the agents' tools and their arguments; the database keeps the old ids until a later version, `tool-names.ts` maps both ways
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
-- AD-051 - AI extra tools: signed internal notes (`nota_interna`), auto-fill switches per contact and company
+- AD-051 - AI extra tools: signed internal notes (`internal_note`), auto-fill switches per contact and company
 - AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items
-- AD-053 - Knowledge base: company documents (text, PDF, page), Portuguese full-text search, stable tool `buscar_na_base`, PDFs in a memory-capped child process
+- AD-053 - Knowledge base: company documents (text, PDF, page), Portuguese full-text search, tool `search_knowledge`, PDFs in a memory-capped child process
 - AD-054 - Shared React components in `packages/ui`; phone navigation drawer (no bottom bar at 820 px or less), swipe rules in `swipe.ts`
 - AD-055 - Mistral AI connection preset: transcription without `response_format`, 400 `invalid_model` maps to model not found, fallback tool-call ids of 9 letters and digits
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message

@@ -16,6 +16,7 @@ import {
   type AiPromptMessage,
   botFollowUp,
   createToolExecutor,
+  currentCall,
   isRouteCall,
   limitedSearch,
   readAiAnswer,
@@ -244,6 +245,7 @@ export async function processBotAi(
     // the AI fills a deal's fields and says nothing (57-flow-deal-step criterion 7)
     if (prepared.kind === 'fill') {
       const loop = await runToolLoop({
+        rename: currentCall,
         client: options.client,
         ...fillLoop(prepared.call),
         onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
@@ -341,6 +343,7 @@ export async function processBotAi(
     });
     const seen = await withPhotos(call.messages, options.readPhoto);
     const loop = await runToolLoop({
+      rename: currentCall,
       client: options.client,
       conn: call.conn,
       request: {

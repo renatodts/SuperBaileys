@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { dryRunCrmTool } from '../src/ai-crm.js';
+import { type DeferredCrm, dryRunCrmTool } from '../src/ai-crm.js';
 import { checkAgentMcp } from '../src/ai-mcp.js';
 import { botOnInbound } from '../src/bot.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
@@ -21,6 +21,7 @@ import {
   companies,
   contacts,
   conversations,
+  deals,
   messages,
   users,
   waNumbers,
@@ -508,7 +509,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
     const call = {
       contactId: (await conv()).contactId,
       crm: { fields: [], tags: [] },
-      offered: ['nota_interna'],
+      offered: ['internal_note'],
       aiAgentName: 'Vendas',
       flowName: 'Principal',
     };
@@ -517,7 +518,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
       ref,
       { aiAgentName: 'Vendas', stepId: 'vendas' },
       { choice: { kind: 'reply', text: 'Anotado.' } },
-      { crm: [{ tool: 'nota_interna', args: { texto: 'Cliente quer o X2' } }], mcp: [], call },
+      { crm: [{ tool: 'internal_note', args: { text: 'Cliente quer o X2' } }], mcp: [], call },
     );
     const c = await conv();
     const notes = async () =>
@@ -527,20 +528,52 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
     expect(await notes()).toHaveLength(1);
   });
 
+  it('a write planned before the tools were renamed is done as the tool it means (95: 4)', async () => {
+    const ref = await aiTurnFor('oi');
+    const c = await conv();
+    const call = {
+      contactId: c.contactId,
+      crm: { fields: [], tags: [] },
+      offered: ['nota_interna', 'criar_negocio'],
+      aiAgentName: 'Vendas',
+      flowName: 'Principal',
+    };
+    const crm = [
+      { tool: 'nota_interna', args: { texto: 'Cliente quer o X3' } },
+      { tool: 'criar_negocio', args: { titulo: 'Pedido X3', valor: '10' } },
+    ] as unknown as DeferredCrm[];
+    await applyAiTurn(
+      app.db,
+      ref,
+      { aiAgentName: 'Vendas', stepId: 'vendas' },
+      { choice: { kind: 'reply', text: 'Anotado.' } },
+      { crm, mcp: [], call },
+    );
+    await sendAll(c.id);
+    expect((await timeline(c.id)).map((m) => m.text)).toContain('Cliente quer o X3');
+    const made = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(deals)
+        .where(eq(deals.contactId, c.contactId as string)),
+    );
+    expect(made).toMatchObject([{ title: 'Pedido X3', valueCents: 1000 }]);
+  });
+
   it('a dry run answers like the write and writes nothing, seeing earlier deferred calls (11)', async () => {
     const ref = await aiTurnFor('oi');
     const call = {
       contactId: (await conv()).contactId,
       crm: { fields: [], tags: [] },
-      offered: ['nota_interna'],
+      offered: ['internal_note'],
       aiAgentName: 'Vendas',
       flowName: 'Principal',
     } as unknown as Parameters<typeof dryRunCrmTool>[2];
-    const r = await dryRunCrmTool(app.db, ref, call, 'nota_interna', { texto: 'Uma nota' }, []);
+    const r = await dryRunCrmTool(app.db, ref, call, 'internal_note', { text: 'Uma nota' }, []);
     expect(r.ok).toBe(true);
     // the same note again in the same turn, after the first one deferred, is seen as written
-    const again = await dryRunCrmTool(app.db, ref, call, 'nota_interna', { texto: 'Outra' }, [
-      { tool: 'nota_interna', args: { texto: 'Uma nota' } },
+    const again = await dryRunCrmTool(app.db, ref, call, 'internal_note', { text: 'Outra' }, [
+      { tool: 'internal_note', args: { text: 'Uma nota' } },
     ]);
     expect(again.content).toBe('feito: nota já registrada neste turno');
     const c = await conv();
@@ -552,7 +585,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
     const call = {
       contactId: (await conv()).contactId,
       crm: { fields: [], tags: [] },
-      offered: ['nota_interna'],
+      offered: ['internal_note'],
       aiAgentName: 'Vendas',
       flowName: 'Principal',
     };
@@ -561,12 +594,12 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
       ref,
       { aiAgentName: 'Vendas', stepId: 'vendas' },
       { choice: { kind: 'reply', text: 'Ok.' } },
-      { crm: [{ tool: 'nota_interna', args: { texto: '' } }], mcp: [], call },
+      { crm: [{ tool: 'internal_note', args: { text: '' } }], mcp: [], call },
     );
     const c = await conv();
     await sendAll(c.id);
     const note = (await timeline(c.id)).find((m) => m.text?.startsWith('Ação do bot não aplicada'));
-    expect(note?.text).toBe('Ação do bot não aplicada: nota_interna');
+    expect(note?.text).toBe('Ação do bot não aplicada: Nota interna');
   });
 
   it('an AI error with deferred writes applies them at once (11a)', async () => {
@@ -574,7 +607,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
     const call = {
       contactId: (await conv()).contactId,
       crm: { fields: [], tags: [] },
-      offered: ['nota_interna'],
+      offered: ['internal_note'],
       aiAgentName: 'Vendas',
       flowName: 'Principal',
     };
@@ -583,7 +616,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
       ref,
       { aiAgentName: 'Vendas', stepId: 'vendas' },
       { error: 'empty_answer' },
-      { crm: [{ tool: 'nota_interna', args: { texto: 'Nota do erro' } }], mcp: [], call },
+      { crm: [{ tool: 'internal_note', args: { text: 'Nota do erro' } }], mcp: [], call },
     );
     const c = await conv();
     expect((await timeline(c.id)).some((m) => m.text === 'Nota do erro')).toBe(true);

@@ -6,7 +6,13 @@ import type { CrmTool, Flow } from '@superbaileys/bot-engine';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { updateAiAgent } from '../src/ai.js';
-import { commitCrmCall, dryRunCrmTool, lockForWrites, runCrmTool } from '../src/ai-crm.js';
+import {
+  commitCrmCall,
+  currentWrite,
+  dryRunCrmTool,
+  lockForWrites,
+  runCrmTool,
+} from '../src/ai-crm.js';
 import { createAgent } from '../src/bot-agents.js';
 import type { AiCall } from '../src/bot-ai.js';
 import { assertFlowTags } from '../src/builder.js';
@@ -194,18 +200,14 @@ async function chat(over: Partial<typeof contacts.$inferInsert> = {}, crmTags: s
   const call = {
     contactId,
     crm: { fields: [], tags: crmTags },
-    offered: [
-      'sugerir_etiqueta',
-      'nota_interna',
-      ...(crmTags.length ? ['adicionar_etiqueta'] : []),
-    ],
+    offered: ['suggest_tag', 'internal_note', ...(crmTags.length ? ['add_tag'] : [])],
     aiAgentName: 'Vendas',
     flowName: 'Principal',
   } as unknown as AiCall;
   const use = (tool: CrmTool, args: Record<string, string>) =>
     runCrmTool(app.db, ref, call, tool, args);
-  const suggest = (etiqueta: string, motivo?: string) =>
-    use('sugerir_etiqueta', { etiqueta, ...(motivo ? { motivo } : {}) });
+  const suggest = (tag: string, reason?: string) =>
+    use('suggest_tag', { tag, ...(reason ? { reason } : {}) });
   const notes = async () =>
     system((tx) =>
       tx.select().from(messages).where(eq(messages.conversationId, ref.conversationId)),
@@ -310,7 +312,7 @@ describe('S1: the AI suggests', () => {
     // done already, so the limit does not matter
     expect(await a.suggest('Um tema')).toMatchObject({ ok: true });
     expect((await list()).names).toHaveLength(3);
-    expect(await a.use('nota_interna', { texto: 'Resumo' })).toMatchObject({ noteAdded: true });
+    expect(await a.use('internal_note', { text: 'Resumo' })).toMatchObject({ noteAdded: true });
   });
 
   it('stops at the open names of the company, not at those already open (4, 8)', async () => {
@@ -374,7 +376,7 @@ describe('S1: the AI suggests', () => {
     );
     const b = await chat({}, [vip]);
     expect((await b.suggest('clientes vips')).content).toBe(
-      'erro: a etiqueta Cliente VIP já existe; use adicionar_etiqueta',
+      'erro: a etiqueta Cliente VIP já existe; use add_tag',
     );
     expect((await list()).names).toEqual([]);
   });
@@ -390,13 +392,13 @@ describe('S1: the AI suggests', () => {
 
   it('a planned turn writes it only at the commit (7)', async () => {
     const a = await chat();
-    const args = { etiqueta: 'Atacado' };
-    expect(await dryRunCrmTool(app.db, a.ref, a.call, 'sugerir_etiqueta', args, [])).toMatchObject({
+    const args = { tag: 'Atacado' };
+    expect(await dryRunCrmTool(app.db, a.ref, a.call, 'suggest_tag', args, [])).toMatchObject({
       ok: true,
     });
     expect((await list()).names).toEqual([]);
     expect(await a.notes()).toEqual([]);
-    await inX((tx) => commitCrmCall(tx, a.ref, a.call, { tool: 'sugerir_etiqueta', args }));
+    await inX((tx) => commitCrmCall(tx, a.ref, a.call, { tool: 'suggest_tag', args }));
     expect((await list()).names).toMatchObject([{ name: 'Atacado', contacts: 1 }]);
   });
 
@@ -743,44 +745,54 @@ describe('S3: similar tags', () => {
     expect((await a.suggest('Clientes VIP')).content).toContain('já existe');
   });
 
-  it('a tag write that waits for a simulated reply uses the tag that stays (13)', async () => {
-    const s = await scene();
-    const a = await chat({}, [s.other]);
-    const call = { ...a.call, offered: ['adicionar_etiqueta'] };
-    await system((tx) =>
-      tx
-        .update(botRuns)
-        .set({
-          state: {
-            pending: {
-              turnId: 't',
-              call,
-              crm: [{ tool: 'adicionar_etiqueta', args: { etiqueta: 'vips' } }],
-              effects: [{ type: 'addTag', tagId: s.other }],
+  it.each([
+    ['now', { tool: 'add_tag', args: { tag: 'vips' } }, { tag: 'VIP' }],
+    // planned before the tools were renamed (95-english-terms 4)
+    ['before', { tool: 'adicionar_etiqueta', args: { etiqueta: 'vips' } }, { etiqueta: 'VIP' }],
+  ])(
+    'a tag write that waits for a simulated reply uses the tag that stays: names of %s (13)',
+    async (_, write, args) => {
+      const s = await scene();
+      const a = await chat({}, [s.other]);
+      const call = { ...a.call, offered: ['add_tag'] };
+      await system((tx) =>
+        tx
+          .update(botRuns)
+          .set({
+            state: {
+              pending: {
+                turnId: 't',
+                call,
+                crm: [write],
+                effects: [{ type: 'addTag', tagId: s.other }],
+              },
             },
-          },
-        })
-        .where(eq(botRuns.id, a.ref.runId)),
-    );
-    await inX((tx) => mergeTags(tx, admin, s.pair, s.keep));
-    const [run] = await system((tx) =>
-      tx.select().from(botRuns).where(eq(botRuns.id, a.ref.runId)),
-    );
-    const { pending } = (run as { state: unknown }).state as {
-      pending: {
-        call: AiCall;
-        crm: { tool: CrmTool; args: Record<string, string> }[];
-        effects: unknown;
+          })
+          .where(eq(botRuns.id, a.ref.runId)),
+      );
+      await inX((tx) => mergeTags(tx, admin, s.pair, s.keep));
+      const [run] = await system((tx) =>
+        tx.select().from(botRuns).where(eq(botRuns.id, a.ref.runId)),
+      );
+      const { pending } = (run as { state: unknown }).state as {
+        pending: {
+          call: AiCall;
+          crm: { tool: CrmTool; args: Record<string, string> }[];
+          effects: unknown;
+        };
       };
-    };
-    expect(pending.effects).toEqual([{ type: 'addTag', tagId: s.keep }]);
-    const [d] = pending.crm;
-    if (!d) throw new Error('no deferred write');
-    expect(await inX((tx) => commitCrmCall(tx, a.ref, pending.call, d))).toMatchObject({
-      ok: true,
-    });
-    expect(await tagsOn(a.contactId)).toEqual(['VIP']);
-  });
+      expect(pending.effects).toEqual([{ type: 'addTag', tagId: s.keep }]);
+      const [d] = pending.crm;
+      if (!d) throw new Error('no deferred write');
+      expect(d).toEqual({ tool: write.tool, args });
+      expect(
+        await inX((tx) => commitCrmCall(tx, a.ref, pending.call, currentWrite(d))),
+      ).toMatchObject({
+        ok: true,
+      });
+      expect(await tagsOn(a.contactId)).toEqual(['VIP']);
+    },
+  );
 
   it('joining while AI turns tag the same contacts does not deadlock (13)', async () => {
     const s = await scene();
@@ -796,7 +808,7 @@ describe('S3: similar tags', () => {
     });
     const [merge, ...turns] = await Promise.allSettled([
       inX((tx) => mergeTags(tx, admin, s.pair, s.keep)),
-      ...chats.map((c) => c.use('adicionar_etiqueta', { etiqueta: 'VIP' })),
+      ...chats.map((c) => c.use('add_tag', { tag: 'VIP' })),
       ...chats.map((c) => c.suggest('Atacado')),
     ]);
     if (merge?.status === 'rejected') expect(merge.reason).toEqual(code('tags_changed'));
@@ -848,12 +860,12 @@ describe('S3: similar tags', () => {
       const a = await chat({}, [s[which]]);
       const crm = [
         {
-          tool: 'adicionar_etiqueta' as const,
-          args: { etiqueta: which === 'keep' ? 'VIP' : 'Vips' },
+          tool: 'add_tag' as const,
+          args: { tag: which === 'keep' ? 'VIP' : 'Vips' },
         },
-        { tool: 'sugerir_etiqueta' as const, args: { etiqueta: 'Atacado' } },
+        { tool: 'suggest_tag' as const, args: { tag: 'Atacado' } },
       ];
-      const call = { ...a.call, offered: ['adicionar_etiqueta', 'sugerir_etiqueta'] };
+      const call = { ...a.call, offered: ['add_tag', 'suggest_tag'] };
       const [add, ask] = crm;
       if (!add || !ask) throw new Error('writes');
       const turn = paused(
@@ -878,13 +890,13 @@ describe('S3: similar tags', () => {
   it('a write the AI already did in memory follows the tag that was joined (13)', async () => {
     const s = await scene();
     const a = await chat({}, [s.other]);
-    const call = { ...a.call, offered: ['adicionar_etiqueta'] };
-    const args = { etiqueta: 'Vips' };
-    expect(await dryRunCrmTool(app.db, a.ref, call, 'adicionar_etiqueta', args, [])).toMatchObject({
+    const call = { ...a.call, offered: ['add_tag'] };
+    const args = { tag: 'Vips' };
+    expect(await dryRunCrmTool(app.db, a.ref, call, 'add_tag', args, [])).toMatchObject({
       ok: true,
     });
     await inX((tx) => mergeTags(tx, admin, s.pair, s.keep));
-    const d = { tool: 'adicionar_etiqueta' as const, args };
+    const d = { tool: 'add_tag' as const, args };
     expect(await inX((tx) => commitCrmCall(tx, a.ref, call, d))).toMatchObject({ ok: true });
     expect(await tagsOn(a.contactId)).toEqual(['VIP']);
     // not when the agent no longer picks it

@@ -17,6 +17,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
+- `src/tool-names.ts` - the only place with the tools' old names: maps ids at rest, older panels' lists, planned writes and calls (AD-115)
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
 - `src/mcp-tools.ts` - MCP model names, specs, labels, call keys and the texts the model reads (AD-052)
 
@@ -24,8 +25,9 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - AD-032 - flow JSON v1, condition branches `yes`/`no`
 - AD-036 - flow JSON v2 (`ai`, `bridge`), routes as tools, limits per turn
-- AD-038 - tool ids and limits; AD-051 - `nota_interna`, `AUTOFILL_TOOLS`; AD-053 - `buscar_na_base` (stable id and argument); AD-083 - `sugerir_etiqueta` only suggests
-- AD-041 - tool and route ids, labels and descriptions the model reads are product text: keep them
+- AD-038 - tool ids and limits; AD-051 - `internal_note`, `AUTOFILL_TOOLS`; AD-053 - `search_knowledge`; AD-083 - `suggest_tag` only suggests
+- AD-041 - route names, tool labels and descriptions the model reads are product text: keep them
+- AD-115 - tool ids and arguments are English; the database still has the old ids
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it
@@ -36,4 +38,4 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - Do not import a database, Redis or network client here: callers pass IO in
 - Do not change a stored flow JSON shape without a new version that still reads the old one
-- Do not rename a tool id: agents store them
+- Do not rename a tool id without a map from the old one: agents store them, and an older worker reads the rows (AD-115)

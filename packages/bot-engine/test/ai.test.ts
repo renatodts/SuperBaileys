@@ -175,7 +175,7 @@ describe('running an ai step (criteria 5, 7-9, 12)', () => {
 
   it('Atendente hands off; Sem decisão follows noDecision or hands off (8, 9)', () => {
     const s = startTurn(flow(), ctx()).state;
-    const a = aiTurn(flow(), s, { kind: 'atendente', text: '', summary: 'x' }, ctx(), 'V');
+    const a = aiTurn(flow(), s, { kind: 'attendant', text: '', summary: 'x' }, ctx(), 'V');
     expect(a.end?.reason).toBe('handoff');
     expect(a.state.answers.at(-1)).toEqual({ question: 'Resumo da IA (V)', answer: 'x' });
     const b = aiTurn(flow(), s, { kind: 'no_decision' }, ctx(), 'V');
@@ -202,15 +202,11 @@ describe('running an ai step (criteria 5, 7-9, 12)', () => {
 describe('the model contract (criteria 6, 7, 10, 10a)', () => {
   const step = flow().steps.vendas as Extract<Flow['steps'][string], { type: 'ai' }>;
 
-  it('one tool per route with required fields, plus route_atendente', () => {
+  it('one tool per route with required fields, plus hand_off', () => {
     const tools = routeTools(step);
-    expect(tools.map((t) => t.name)).toEqual([
-      'route_pedido_fechado',
-      'route_suporte',
-      'route_atendente',
-    ]);
+    expect(tools.map((t) => t.name)).toEqual(['route_pedido_fechado', 'route_suporte', 'hand_off']);
     expect(tools[0]?.parameters).toMatchObject({ required: ['produto', 'valor'] });
-    expect(routeTools({ ...step, routes: [] }).map((t) => t.name)).toEqual(['route_atendente']);
+    expect(routeTools({ ...step, routes: [] }).map((t) => t.name)).toEqual(['hand_off']);
     for (const t of tools) expect(t.name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
   });
 
@@ -268,29 +264,29 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
   });
 
   it('asks for proactive CRM use only when a CRM tool is offered', () => {
-    expect(memoryPart(crmMemoryOf(['calculadora']))).toBeNull();
+    expect(memoryPart(crmMemoryOf(['calculator']))).toBeNull();
     expect(memoryPart(undefined)).toBeNull();
     const named = memoryPart(
-      crmMemoryOf(['ler_contato', 'salvar_campo', 'adicionar_etiqueta'], {
+      crmMemoryOf(['read_contact', 'save_field', 'add_tag'], {
         fields: ['Nome', 'Stack'],
         tags: ['Full-stack'],
       }),
     );
-    expect(named).toContain('chame ler_contato uma vez antes de responder');
+    expect(named).toContain('chame read_contact uma vez antes de responder');
     expect(named).toContain('salve na mesma resposta, sem esperar pedido');
-    expect(named).toContain('Campos que você preenche com salvar_campo: Nome, Stack.');
-    expect(named).toContain('Etiquetas que você põe com adicionar_etiqueta: Full-stack.');
+    expect(named).toContain('Campos que você preenche com save_field: Nome, Stack.');
+    expect(named).toContain('Etiquetas que você põe com add_tag: Full-stack.');
     expect(named).toContain('Tudo nesta seção é interno');
     // unknown names (the agent's "Testar"): generic wording, never a tool that is not offered
-    const unnamed = memoryPart(crmMemoryOf(['salvar_campo']));
-    expect(unnamed).not.toContain('ler_contato');
-    expect(unnamed).toContain('Use salvar_campo com o nome de campo que melhor descreva');
-    expect(unnamed).not.toContain('adicionar_etiqueta');
+    const unnamed = memoryPart(crmMemoryOf(['save_field']));
+    expect(unnamed).not.toContain('read_contact');
+    expect(unnamed).toContain('Use save_field com o nome de campo que melhor descreva');
+    expect(unnamed).not.toContain('add_tag');
     // known but empty lists: no list line at all
-    const empty = memoryPart(crmMemoryOf(['salvar_campo'], { fields: [], tags: [] }));
+    const empty = memoryPart(crmMemoryOf(['save_field'], { fields: [], tags: [] }));
     expect(empty).not.toContain('Campos que você preenche');
-    expect(empty).not.toContain('Use salvar_campo com');
-    const sys = systemPrompt('', step, {}, { tools: true, memory: crmMemoryOf(['salvar_campo']) });
+    expect(empty).not.toContain('Use save_field com');
+    const sys = systemPrompt('', step, {}, { tools: true, memory: crmMemoryOf(['save_field']) });
     expect(sys.indexOf('Memória do cliente:')).toBeLessThan(sys.indexOf(DISCRETION_NOTICE));
     // one rule on saving: say nothing about it (no "Anotado!" in the discretion notice)
     expect(sys).toContain('sem comentar que salvou');
@@ -298,12 +294,12 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
   });
 
   it('an agent that only suggests tags is told when, and that the team decides (64)', () => {
-    const part = memoryPart(crmMemoryOf(['sugerir_etiqueta']));
-    expect(part).toContain('sugira uma com sugerir_etiqueta, sem comentar com ele');
+    const part = memoryPart(crmMemoryOf(['suggest_tag']));
+    expect(part).toContain('sugira uma com suggest_tag, sem comentar com ele');
     expect(part).toContain('Só a equipe cria etiquetas');
     expect(part).toContain('Tudo nesta seção é interno');
-    expect(part).not.toContain('adicionar_etiqueta');
-    expect(memoryPart(crmMemoryOf(['salvar_campo']))).not.toContain('sugerir_etiqueta');
+    expect(part).not.toContain('add_tag');
+    expect(memoryPart(crmMemoryOf(['save_field']))).not.toContain('suggest_tag');
   });
 
   it('keeps the last 30 messages, each cut at 2,000 characters', () => {
@@ -329,7 +325,7 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
         text: '',
         toolCalls: [
           call('route_xyz', '{}'),
-          call('route_pedido_fechado', '{"produto":"X2","valor":349,"resumo":"ok"}'),
+          call('route_pedido_fechado', '{"produto":"X2","valor":349,"Summary":"ok"}'),
         ],
       }),
     ).toEqual({
@@ -342,8 +338,8 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(
       readAiAnswer(step, { text: '', toolCalls: [call('route_suporte', 'not json')] }),
     ).toEqual({ kind: 'route', name: 'suporte', text: '', vars: {}, summary: null });
-    expect(readAiAnswer(step, { text: '', toolCalls: [call('route_atendente', '{}')] })).toEqual({
-      kind: 'atendente',
+    expect(readAiAnswer(step, { text: '', toolCalls: [call('hand_off', '{}')] })).toEqual({
+      kind: 'attendant',
       text: '',
       summary: null,
     });

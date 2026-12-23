@@ -13,7 +13,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -401,7 +401,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
     expect((await (await as('Bruno')).get('/agency-ai-hidden')).statusCode).toBe(403);
     expect((await (await as('Bruno')).get('/agency-ai-hidden/tools')).statusCode).toBe(403);
     const tools = (await (await as('Mara')).get('/agency-ai-hidden/tools')).json();
-    expect(tools.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+    expect(tools.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
       label: 'Calculadora',
       hidden: false,
     });
@@ -416,6 +416,26 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
     const master = (await mara.get(`/mcp-servers?companyId=${id.x}`)).json();
     expect(master.globals.find((s: { id: string }) => s.id === gid).hidden).toBe(true);
     expect((await (await as('Olga')).get('/agency-ai-hidden')).json().mcp).toEqual([]);
+  });
+
+  it('a tool hidden by either name stays hidden, by its old id at rest (95: 2, 3, 5)', async () => {
+    const mara = await as('Mara');
+    const hide = (tools: string[]) => mara.put('/agency-ai-hidden', { mcp: [], skills: [], tools });
+    const offered = async () =>
+      (await (await as('Bruno')).get(`/ai-tools?companyId=${id.x}`))
+        .json()
+        .some((t: { id: string; available: boolean }) => t.id === 'calculator' && t.available);
+    expect(await offered()).toBe(true);
+    for (const tools of [['calculadora'], ['calculator'], ['calculadora', 'calculator']]) {
+      expect((await hide(tools)).json().tools).toEqual(['calculator']);
+      expect(await offered()).toBe(false);
+      const rows = await owner.db.execute(
+        sql`select ref from agency_ai_hidden where kind = 'tool'`,
+      );
+      expect(rows.map((r) => r.ref)).toEqual(['calculadora']);
+    }
+    await hide([]);
+    expect(await offered()).toBe(true);
   });
 
   it('deletes a global server (23)', async () => {

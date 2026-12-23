@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type BuilderDraft, builderDraftSchema, type Flow } from '@superbaileys/bot-engine';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type AiActor, deleteAiAgent, recordUsage, updateAiAgent } from '../src/ai.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
@@ -193,7 +193,7 @@ function newBot(over: { step?: Record<string, unknown>; suffix?: string } = {}):
     items: [
       {
         kind: 'flow',
-        alias: 'novo:bot',
+        alias: 'new:bot',
         id: randomUUID(),
         isNew: true,
         base: null,
@@ -211,7 +211,7 @@ function newBot(over: { step?: Record<string, unknown>; suffix?: string } = {}):
       },
       {
         kind: 'agent',
-        alias: 'novo:ia',
+        alias: 'new:ia',
         id: agentId,
         isNew: true,
         base: null,
@@ -659,6 +659,64 @@ describe('undo', () => {
       tx.select().from(botBuilderApplies),
     );
     expect(seen).toEqual([]);
+  });
+});
+
+describe('tools renamed since (95-english-terms)', () => {
+  const atRest = async (agentId: string) => {
+    const [row] = await owner.db.execute<{ tools: string[] }>(
+      sql`select tools from ai_agents where id = ${agentId}`,
+    );
+    return row?.tools;
+  };
+  const withTools = async (tools: string[]) => {
+    const d = newBot();
+    Object.assign(d.items[1]?.patch as object, { tools });
+    await apply(d);
+    return d;
+  };
+
+  it('rows keep the old ids through apply, edit and undo, and read as the new ones (2, 5, 6)', async () => {
+    const d = await withTools(['calculator', 'date_time']);
+    const { agent } = idsOf(d);
+    expect(await atRest(agent)).toEqual(['calculadora', 'data_hora']);
+    expect((await agentRow(agent))?.tools).toEqual(['calculator', 'date_time']);
+    await inX((tx) => updateAiAgent(tx, actor, agent, { tools: ['read_page'] }));
+    expect(await atRest(agent)).toEqual(['ler_pagina']);
+
+    const { applyId } = await apply(await changeOf(d, {}, { tools: ['calculator'] }));
+    // the snapshot an apply before the change left
+    await owner.db.execute(
+      sql`update bot_builder_applies set items = replace(items::text, '"read_page"', '"ler_pagina"')::jsonb`,
+    );
+    await inX((tx) => undoApply(tx, actor, applyId));
+    expect(await atRest(agent)).toEqual(['ler_pagina']);
+    expect((await agentRow(agent))?.tools).toEqual(['read_page']);
+  });
+
+  it('a row with new ids, or both, reads the same (5)', async () => {
+    const { agent } = idsOf(await withTools([]));
+    await owner.db.execute(
+      sql`update ai_agents set tools = '{calculator,data_hora}' where id = ${agent}`,
+    );
+    expect((await agentRow(agent))?.tools).toEqual(['calculator', 'date_time']);
+  });
+
+  it('a draft from before that keeps a tool switched off since is not refused (3)', async () => {
+    const d = await withTools(['calculator']);
+    const old = await changeOf(d, {}, { tools: ['calculadora', 'data_hora'] });
+    await owner.db.execute(
+      sql`insert into ai_settings (id, disabled_tools) values (1, '{calculadora}')
+          on conflict (id) do update set disabled_tools = excluded.disabled_tools`,
+    );
+    try {
+      const draft = builderDraftSchema.parse(old) as BuilderDraft;
+      await apply(draft);
+      expect((await agentRow(idsOf(d).agent))?.tools).toEqual(['calculator', 'date_time']);
+      expect(await refused(withTools(['calculator']))).toMatchObject({ code: 'invalid_tools' });
+    } finally {
+      await owner.db.execute(sql`update ai_settings set disabled_tools = '{}'`);
+    }
   });
 });
 
