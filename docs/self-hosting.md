@@ -604,7 +604,7 @@ take the whole panel down on each deploy.
   Two GitHub rules keep the tokens away from an unmerged branch, whose workflow file anyone with write
   access can edit: the environment `development` must allow deployments from the branch `main` only, and
   `production` from tags `v*` only.
-  On the [self-hosted runner](self-hosted-runner.md#security) they need its guard to protect the tokens.
+  A private copy that deploys from a [self-hosted runner](self-hosted-runner.md#security) also needs its guard to protect the tokens.
 - The tokens (Coolify: Keys & Tokens, API Tokens), one per environment and never shared, so a leaked dev
   token cannot touch production: permissions `read`, `deploy` and `write` only, each limited
   to its own four resources, in production `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
@@ -672,7 +672,7 @@ has what the next version will contain.
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
    or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
-   it, compare with the commit production runs, `e2c958fad13cfca4ebf2d8616b57bd07633711c5`.
+   it, compare with the commit production runs, `e52ac4098da7880373ba42ab16afa8e90ffd405a`.
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
