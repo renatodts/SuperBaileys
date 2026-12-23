@@ -617,7 +617,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 
 **Greeting and away messages of the WhatsApp Business app** do not count as an agent's answer when
 WhatsApp marks them as automatic: the chat labels them and the bot goes on. The customer still gets
-both, the app's greeting and the bot's first message, so consider keeping only one of them. A message
+both, so the bot's first message waits about five seconds to come after the greeting; consider keeping
+only one of them. The bot's next messages do not have this wait. A message
 typed on the phone still ends the bot's turn.
 
 Before enabling a bot on a live number, run step 7 of the [go-live check](self-hosting.md#go-live-check-with-a-real-phone).

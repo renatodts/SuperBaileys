@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { asc, desc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type BotOutcome,
   botOnEnter,
@@ -60,6 +60,12 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
+vi.mock('../src/bot-say.js', async (original) => ({
+  ...(await original<typeof import('../src/bot-say.js')>()),
+  OPENING_WAIT_MS: 0,
+}));
 
 // 75-queue-bot (AD-095): a queue's own bot. "Triage" answers on the number and sends customers to
 // Sales or Support; "Seller" and "Helper" are the bots of those queues.

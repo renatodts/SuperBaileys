@@ -197,7 +197,7 @@ function inboundOf(p: string, text: string) {
     chatJid: `${p}@s.whatsapp.net`,
     fromMe: false,
     pushName: 'Bia',
-    timestamp: Math.floor(Date.now() / 1000),
+    timestamp: Math.floor(Date.now() / 1000) - 6,
     kind: 'text' as const,
     text,
   };

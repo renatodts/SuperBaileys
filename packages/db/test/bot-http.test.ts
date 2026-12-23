@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { and, asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { botOnInbound, botOnTimeout, resumeRun, saveGroupBot } from '../src/bot.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
@@ -30,6 +30,12 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
+vi.mock('../src/bot-say.js', async (original) => ({
+  ...(await original<typeof import('../src/bot-say.js')>()),
+  OPENING_WAIT_MS: 0,
+}));
 
 // 51-http-integrations S2 on a real conversation, against Postgres with RLS (criteria 10, 13,
 // 15-19). The request itself is the worker's (apps/worker/test/bot-http.test.ts).

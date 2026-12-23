@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activeRun,
   BOT_IDLE_MS,
@@ -55,6 +55,12 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
+vi.mock('../src/bot-say.js', async (original) => ({
+  ...(await original<typeof import('../src/bot-say.js')>()),
+  OPENING_WAIT_MS: 0,
+}));
 
 // 11-bot: the entry rule, ownership, limits and persistence of a run (criteria 7-32, 40-43) and
 // the agent configuration rules (2-6, 23, 30, 33, 36-38), against a real Postgres with RLS.

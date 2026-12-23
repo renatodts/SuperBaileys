@@ -376,7 +376,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
    Business test number, enable the greeting message under **Business tools** and write from a
-   third phone. The greeting shows labelled as an automatic reply and the flow goes on; then type
+   third phone. The greeting shows labelled as an automatic reply, the bot's first message comes
+   after it and the flow goes on; then type
    a message on the business phone and check that the flow ends as an agent takeover. If the
    greeting ends the flow, report it with the gateway's `phone message` log line of that moment
    (names only, no content). From a phone that has not
