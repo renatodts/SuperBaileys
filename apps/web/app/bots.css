@@ -71,7 +71,7 @@
   margin-top: 16px;
 }
 /* a name is never cut in the middle to save room */
-.page.bots :is(th, td) {
+.page.bots :is(th, td:not(.free-text)) {
   overflow-wrap: break-word;
 }
 .page.bots td button.link {
