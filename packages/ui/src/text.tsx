@@ -8,6 +8,7 @@ import { createContext, useContext } from 'react';
  */
 export interface UiText {
   close: string;
+  loading: string;
   remove: (label: string) => string;
   reorder: (name: string) => string;
   /** What a screen reader hears while a row of a `SortableList` moves with the keyboard. */
@@ -27,6 +28,7 @@ export interface UiText {
 
 const ENGLISH: UiText = {
   close: 'Close',
+  loading: 'Loading…',
   remove: (label) => `Remove ${label}`,
   reorder: (name) => `Reorder ${name}`,
   picked: (name) =>

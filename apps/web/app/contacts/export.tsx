@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api, downloadFile } from '../../lib/client';
 import {
@@ -140,7 +141,13 @@ export function ExportButton({
             {company && (
               <div aria-live="polite">
                 {total === null ? (
-                  !error && <p className="muted">{tr('contacts.countingContacts')}</p>
+                  !error && (
+                    <Skeleton label={tr('contacts.countingContacts')}>
+                      <p>
+                        <Bone w={240} />
+                      </p>
+                    </Skeleton>
+                  )
                 ) : (
                   <p>
                     <strong>{contactCount(tr, total)}</strong>{' '}

@@ -149,6 +149,7 @@ import { usePhone } from './phone';
 import { PollDialog } from './poll-dialog';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { newDealDrafts } from './sales/new-deal';
+import { ChatSkeleton, ConversationsSkeleton } from './skeletons';
 import { SpecialCard } from './special-card';
 import { Modal, NoCompany, Sep } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
@@ -537,9 +538,7 @@ export function Inbox({ me }: { me: Me }) {
               </button>
             </div>
           ) : items === null ? (
-            <p className="empty" aria-busy="true">
-              {tr('inbox.loadingConversations')}
-            </p>
+            <ConversationsSkeleton />
           ) : items.length === 0 ? (
             <div className="empty" role="status">
               <Icon name="box" size={28} />
@@ -1583,12 +1582,13 @@ function Chat({
   }
 
   if (!detail || !messages) {
+    if (!error) return <ChatSkeleton onBack={onBack} phone={phone} />;
     return (
-      <section className="chat placeholder" aria-busy={!error}>
+      <section className="chat placeholder">
         <button type="button" className="back" onClick={onBack}>
           {tr('inbox.backToConversations')}
         </button>
-        <p>{error ?? tr('common.loading')}</p>
+        <p>{error}</p>
       </section>
     );
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, uploadFile } from '../../../lib/client';
 import { dateTimeText, numberText } from '../../../lib/dates';
@@ -239,7 +240,20 @@ export function KnowledgeList({ me }: { me: Me }) {
       {failed ? (
         <p className="empty">{tr('knowledge.couldntLoadTheKnowledgeBase')}</p>
       ) : list === null ? (
-        <p className="empty">{tr('common.loading')}</p>
+        <>
+          <p className="muted kb-usage">
+            <Bone w={180} />
+          </p>
+          <SkeletonTable
+            cols={[
+              { label: tr('common.document') },
+              { label: tr('knowledge.source') },
+              { label: tr('common.size') },
+              { label: tr('knowledge.updated') },
+              { cell: () => <Bone kind="button" w={80} /> },
+            ]}
+          />
+        </>
       ) : (
         <>
           <p className="muted kb-usage">{usageText(tr, list.usage)}</p>

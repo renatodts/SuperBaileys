@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { type AuditItem, auditSentence, auditTime } from '../lib/accounts';
 import { api } from '../lib/client';
@@ -32,7 +33,9 @@ export function AuditList({ path, showAgency }: { path: string; showAgency: bool
   return (
     <section aria-label={tr('common.audit')}>
       <ErrorLine error={error} />
-      {!items && !error && <p className="muted">{tr('common.loading')}</p>}
+      {!items && !error && (
+        <SkeletonTable className="rows" cols={[{}, { cell: () => <Bone w={96} /> }]} />
+      )}
       {items && items.length === 0 && <p className="empty">{tr('shell.nothingRecordedYet')}</p>}
       {items && items.length > 0 && (
         <table className="rows">

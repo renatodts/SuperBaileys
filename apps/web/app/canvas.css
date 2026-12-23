@@ -563,6 +563,13 @@
 .fe-state {
   color: var(--muted);
 }
+.fe-loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 60px;
+}
 :is(.fe-empty, .fe-state) button {
   pointer-events: auto;
 }
