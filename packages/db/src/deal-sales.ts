@@ -572,7 +572,7 @@ export interface DealSaleView {
     conversationId: string | null;
     /** Somebody else answers that conversation, so this person cannot send the link (85-deal-page). */
     heldBy: string | null;
-    /** The contact has no address on WhatsApp, so nothing can be sent there (87-chat-sales-panel). */
+    /** The contact has no address on WhatsApp, so nothing can be sent there (88-chat-sales-panel). */
     noWhatsapp: boolean;
   };
   /** Who sent the link last; `store` when it was somebody in the store's panel (81-store-link-sent). */

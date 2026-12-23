@@ -12,7 +12,7 @@ import {
 import type { StoreOrder } from '../lib/orders';
 import { en, pt } from './tr';
 
-// 87-chat-sales-panel: what the panel remembers and what a row says.
+// 88-chat-sales-panel: what the panel remembers and what a row says.
 
 describe('the panel left open (criterion 7)', () => {
   it('is kept by person, and closed is kept too', () => {

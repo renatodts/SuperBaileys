@@ -162,6 +162,7 @@ const agentPatch = z
       .object({
         fields: z.array(z.string().max(200)).max(500),
         tags: z.array(z.string().max(100)).max(500),
+        dealFields: z.array(z.string().max(200)).max(500).optional(),
       })
       .strict()
       .optional(),
@@ -182,6 +183,7 @@ const testBody = z
         temperature: z.number().nullable(),
         maxTokens: z.number(),
         tools: z.array(z.string().max(100)).max(100).default([]),
+        dealFields: z.array(z.string().max(200)).max(500).default([]),
         skillIds: z.array(z.string().max(100)).max(100).default([]),
         mcpTools: z.array(mcpPick).max(200).default([]),
       })
@@ -497,11 +499,13 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           }
           const ids = await checkAgentTools(tx, body.companyId, {
             tools: body.agent.tools,
-            crm: { fields: [], tags: [] },
+            crm: { fields: [], tags: [], dealFields: [] },
             skillIds: body.agent.skillIds,
           });
           const skills = await skillsByIds(tx, body.companyId, ids);
-          const setup = await toolSetup(tx, body.companyId, body.agent.tools, skills);
+          const setup = await toolSetup(tx, body.companyId, body.agent.tools, skills, {
+            dealFields: body.agent.dealFields,
+          });
           // the draft's ticks as they are on screen; hidden or gone ones drop out (criterion 20)
           const owner = { agencyId: a.agencyId, companyId: body.companyId };
           const picks = await checkAgentMcp(tx, owner, body.agent.mcpTools, body.agent.mcpTools);

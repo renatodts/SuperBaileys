@@ -72,6 +72,8 @@ export function StepFields({
   flows,
   credentials,
   funnels,
+  people,
+  dealFields,
   queues,
   maxMessages,
   problems,
@@ -91,6 +93,8 @@ export function StepFields({
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
   funnels: Funnel[];
+  people: Choice[] | null;
+  dealFields: FieldDef[] | null;
   queues: Choice[];
   maxMessages: number;
   problems: Problem[];
@@ -477,7 +481,14 @@ export function StepFields({
         )}
         {step.type === 'deal' && (
           <>
-            <DealStepFields step={step} funnels={funnels} aiAgents={aiAgents} onChange={onChange} />
+            <DealStepFields
+              step={step}
+              funnels={funnels}
+              people={people}
+              dealFields={dealFields}
+              aiAgents={aiAgents}
+              onChange={onChange}
+            />
             <NextSelect
               label={tr('flow.goesTo')}
               value={step.next}

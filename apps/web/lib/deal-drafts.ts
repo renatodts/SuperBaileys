@@ -1,4 +1,4 @@
-// What is typed in a new deal, its save and what it made, by conversation (87-chat-sales-panel, AD-108).
+// What is typed in a new deal, its save and what it made, by conversation (88-chat-sales-panel, AD-108).
 // Held by the inbox, above the open conversation, as the files to send are (lib/outbox.ts): a form left
 // while it saves loses neither what was typed nor the answer. No React and no fetch here.
 import { anyPicked, NO_TYPED_TERMS } from './new-deal';

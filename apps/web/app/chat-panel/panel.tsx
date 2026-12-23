@@ -22,7 +22,7 @@ export function useDocked() {
 }
 
 /**
- * The panel of a conversation, Contact and Sales (87-chat-sales-panel S2, AD-108): beside the messages
+ * The panel of a conversation, Contact and Sales (88-chat-sales-panel S2, AD-108): beside the messages
  * on a wide screen, over them on a narrower one, the whole screen on a phone. Both tabs stay mounted, so
  * nothing typed in one is lost by looking at the other.
  */

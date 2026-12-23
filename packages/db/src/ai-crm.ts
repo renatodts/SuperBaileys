@@ -6,6 +6,9 @@ import {
   type CrmTool,
   clip,
   DEAL_TITLE_MAX,
+  DEAL_TOOLS,
+  type DealData,
+  ERR_ARGS,
   foldName,
   parseMoney,
   type RunState,
@@ -20,12 +23,24 @@ import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import { dealActionText, insertBotDeal } from './bot-deal.js';
+import {
+  CLOSE_ON_PICK,
+  companyToday,
+  dataOfArgs,
+  datumName,
+  filledText,
+  picksOf,
+  type ReadDealData,
+  readDealData,
+} from './bot-deal-data.js';
 import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
-import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX } from './contacts.js';
-import { moveDetail, topPosition } from './deals.js';
+import { AUDIT_VALUE_MAX, CONTROL_CHARS, cut, NAME_MAX, tryDealFieldsLock } from './contacts.js';
+import { hideSaleLinks } from './deal-sales.js';
+import { dealFieldRows, moveDetail, topPosition } from './deals.js';
 import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
 import { NIL_UUID } from './groups.js';
+import { listCompanyAssignees } from './inbox.js';
 import { companyFunnels, type Funnel, lockStage } from './pipelines.js';
 import {
   botRuns,
@@ -38,6 +53,7 @@ import {
   pipelines,
   stages,
   tags,
+  users,
 } from './schema.js';
 import {
   joinedTag,
@@ -64,12 +80,23 @@ export type CrmOutcome = ToolOutcome & {
   pipelineId?: string;
   /** The deal created or moved, and the stage a move found it in; kept with a deferred write. */
   deal?: SeenDeal;
+  /** What a committed write left out of a deal, by name (87-bot-deal-fields criterion 13). */
+  leftOut?: string[];
 };
 
 interface SeenDeal {
   id: string;
   stageId?: string;
+  /** The person the AI named, whatever their name is by the commit. */
+  ownerId?: string;
+  /** The data the write replaces, as they were in the dry run (87-bot-deal-fields criterion 13). */
+  was?: DealValues;
 }
+
+/** A deal's date and fields as text, by `$closeOn` or the field's key; '' = empty. */
+type DealValues = Record<string, string>;
+/** What the AI read of each deal in this turn: only that may be replaced (criterion 11). */
+export type DealsRead = Record<string, DealValues>;
 
 /** Answer of an auto-fill tool on a contact or company that switched it off (criterion 10). */
 export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
@@ -77,7 +104,10 @@ export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este
 const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
 
 /** What a CRM write reads of the turn's call; kept in a pending turn (56-bot-reevaluate). */
-export type CrmCall = Pick<AiCall, 'contactId' | 'crm' | 'offered' | 'aiAgentName' | 'flowName'>;
+export type CrmCall = Pick<
+  AiCall,
+  'contactId' | 'crm' | 'offered' | 'aiAgentName' | 'flowName' | 'dealsRead'
+>;
 
 /** A CRM write deferred until the turn's messages are sent (56-bot-reevaluate criterion 11). */
 export interface DeferredCrm {
@@ -91,6 +121,10 @@ export interface DeferredCrm {
    */
   deal?: SeenDeal;
 }
+/** The deal a tool wrote, for the boards open (87-bot-deal-fields criterion 15). */
+export const dealTouched = (tool: string, r: CrmOutcome): string | undefined =>
+  r.ok && DEAL_TOOLS.includes(tool as CrmTool) ? r.deal?.id : undefined;
+
 const err = (content: string): CrmOutcome => ({ content, ok: false });
 
 const cutAudit = (raw: unknown) => {
@@ -156,10 +190,14 @@ async function openDeals(tx: Tx, contactId: string) {
       pipeline: pipelines.name,
       stageId: deals.stageId,
       stage: stages.name,
+      owner: users.name,
+      closeOn: deals.expectedCloseOn,
+      values: deals.customFields,
     })
     .from(deals)
     .innerJoin(stages, eq(stages.id, deals.stageId))
     .innerJoin(pipelines, eq(pipelines.id, deals.pipelineId))
+    .leftJoin(users, eq(users.id, deals.ownerUserId))
     .where(and(eq(deals.contactId, contactId), eq(deals.status, 'open')))
     .orderBy(asc(deals.createdAt), asc(deals.id));
   const alike = (a: (typeof rows)[number]) =>
@@ -176,7 +214,39 @@ type OpenDeal = Awaited<ReturnType<typeof openDeals>>[number];
 const dealLabel = (d: OpenDeal, several: boolean) =>
   `${d.title} (${several ? `funil ${d.pipeline}, ` : ''}etapa ${d.stage}${d.nth ? `, ${d.nth}º` : ''})`;
 
-/** `ler_contato` (criteria 13, 38, 41): only picked fields and tags, deals without values. */
+/** A stored datum of a deal, to compare and to show. */
+const storedOf = (d: { closeOn: string | null; values: unknown }, key: string) =>
+  key === CLOSE_ON_PICK
+    ? (d.closeOn ?? '')
+    : storedText((d.values as Record<string, unknown>)[key] ?? '');
+
+/** The picked data of an open deal, one per line (87-bot-deal-fields criterion 12). */
+async function dealLines(tx: Tx, call: AiCall, companyId: string, open: OpenDeal[]) {
+  const want = picksOf(call.crm.dealFields ?? []);
+  const keys = new Set(want.fields.map((f) => f.key));
+  const defs = keys.size > 0 ? await dealFieldRows(tx, companyId) : [];
+  const shown = [
+    ...(want.closeOn ? [{ key: CLOSE_ON_PICK, label: 'Previsão' }] : []),
+    ...defs.filter((f) => keys.has(f.key)),
+  ];
+  const lines = open.map((d) => {
+    const read: DealValues = {};
+    for (const f of shown) read[f.key] = storedOf(d, f.key);
+    noteRead(call, d.id, read);
+    return [
+      ...(want.owner ? [`  Responsável: ${d.owner ?? '(ninguém)'}`] : []),
+      ...shown.map((f) => `  ${f.label}: ${read[f.key] || '(vazio)'}`),
+    ];
+  });
+  // a purchase link pasted in a field never reaches the model
+  return hideSaleLinks(tx, companyId, lines);
+}
+
+const noteRead = (call: CrmCall, dealId: string, read: DealValues) => {
+  if (call.dealsRead) call.dealsRead[dealId] = { ...call.dealsRead[dealId], ...read };
+};
+
+/** `ler_contato` (criteria 13, 38, 41): only picked fields, tags and deal data, never a value in reais of a deal. */
 async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOutcome> {
   if (!call.contactId) return err('erro: contato não encontrado');
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, call.contactId));
@@ -207,7 +277,10 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
     lines.push('Negócios abertos:');
     if (open.length === 0) lines.push('- (nenhum)');
     const several = open.length > 0 && (await companyFunnels(tx, c.companyId)).length > 1;
-    for (const d of open) lines.push(`- ${dealLabel(d, several)}`);
+    const data = await dealLines(tx, call, c.companyId, open);
+    for (const [i, d] of open.entries()) {
+      lines.push(`- ${dealLabel(d, several)}`, ...(data[i] ?? []));
+    }
   }
   const run = await activeRun(tx, ref.conversationId);
   const actions = run?.id === ref.runId ? ((run.state as RunState).aiActions ?? []) : [];
@@ -465,7 +538,56 @@ function namedFunnel(
 const noFunnel = (funnels: Funnel[]) =>
   err(`erro: funil não existe. Funis: ${funnels.map((f) => f.name).join(', ')}`);
 
-/** `criar_negocio` (criterion 17): first stage, no owner, 3 per run, no duplicate open title. */
+const picksIn = (w: WriteCtx) => w.call.crm.dealFields ?? [];
+
+/** The call's owner, date and fields, or the error of one the agent did not pick (criterion 10). */
+function dataAsked(w: WriteCtx, args: Record<string, string>): DealData | CrmOutcome {
+  // with nothing picked the arguments do not exist, as any other the model makes up
+  if (picksIn(w).length === 0) return {};
+  const { data, refused } = dataOfArgs(picksIn(w), args);
+  if (refused.length > 0) {
+    return err(`erro: dado não disponível: ${refused.join(', ')}. Nada foi salvo; repita sem ele`);
+  }
+  // the person the dry run found, by id: a rename meanwhile changes nothing
+  if (data.owner && w.deal?.ownerId) data.owner = { id: w.deal.ownerId };
+  return data;
+}
+
+/** What each refused datum accepts, for the model to correct or leave out (criterion 10). */
+async function misfit(w: WriteCtx, missed: readonly string[]): Promise<CrmOutcome> {
+  const { tx, contact: c } = w;
+  const defs = await dealFieldRows(tx, c.companyId);
+  const why: string[] = [];
+  for (const note of missed) {
+    if (note === 'owner') {
+      const people = await listCompanyAssignees(tx, c.companyId);
+      why.push(`responsável não encontrado. Pessoas: ${people.map((p) => p.name).join(', ')}`);
+    } else if (note === 'closeOn') {
+      const today = await companyToday(tx, c.companyId);
+      why.push(`previsão inválida. Use uma data AAAA-MM-DD, de ${today} em diante`);
+    } else {
+      const def = defs.find((d) => d.label === datumName(note));
+      const hint = def ? fieldHint({ type: def.type, options: optionsOf(def) }) : '';
+      why.push(
+        def
+          ? `valor inválido para ${def.label}${hint ? `. Use ${hint}` : ''}`
+          : `campo não existe mais: ${datumName(note)}`,
+      );
+    }
+  }
+  return err(`erro: ${why.join('; ')}. Nada foi salvo; corrija ou repita sem esse dado`);
+}
+
+/** The result of a deal write, with what the next writes of the turn and the commit need. */
+const leftOutOf = (read: ReadDealData) =>
+  read.missed.length > 0 ? { leftOut: read.missed.map(datumName) } : {};
+
+const valuesOf = (read: ReadDealData): DealValues => ({
+  ...(read.closeOn ? { [CLOSE_ON_PICK]: read.closeOn } : {}),
+  ...Object.fromEntries(read.fields.map((f) => [f.key, storedText(f.value)])),
+});
+
+/** `criar_negocio` (criterion 17): first stage, 3 per run, no duplicate open title. */
 async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
   const title = (args.titulo ?? '').trim();
@@ -477,6 +599,10 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
     valueCents = parseMoney(args.valor);
     if (valueCents === null) return err('erro: valor inválido');
   }
+  const asked = dataAsked(w, args);
+  if ('content' in asked) return asked;
+  const data = await readDealData(tx, c.companyId, asked);
+  if (data.missed.length > 0 && w.mode === 'turn') return misfit(w, data.missed);
   const funnels = await companyFunnels(tx, c.companyId);
   const named = namedFunnel(w, funnels, args.funil);
   // a deferred write lands in the default funnel when its own is gone: the customer was told
@@ -492,19 +618,128 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
     valueCents,
     stage: null,
     pipelineId: named.kind === 'found' ? named.funnel.id : undefined,
+    data,
   });
   if (!r.ok) {
     if (r.why === 'limit') return err('erro: limite de negócios desta conversa atingido');
     if (r.why === 'duplicate') return err(`erro: já existe o negócio aberto ${r.title}`);
     return err('erro: o funil não tem etapas');
   }
-  const out = await done(w, dealActionText(title, r.stage, r.pipeline), true);
-  return { ...out, pipelineId: r.pipelineId, deal: { id: r.dealId } };
+  noteRead(w.call, r.dealId, valuesOf(data));
+  const out = await done(w, dealActionText(title, r.stage, r.pipeline, data), true);
+  return {
+    ...out,
+    ...leftOutOf(data),
+    pipelineId: r.pipelineId,
+    deal: { id: r.dealId, ...(data.owner ? { ownerId: data.owner.id } : {}) },
+  };
 }
 
-/** `mover_negocio` (criterion 18): an open deal to another stage; never won or lost. */
+/**
+ * Writes the data of an open deal, its row locked (87-bot-deal-fields criteria 11, 13), or answers why
+ * nothing was written. An owner is only given to a deal that has none, and a filled date or field
+ * changes only when the AI read what is there.
+ */
+async function fillDeal(
+  w: WriteCtx,
+  deal: OpenDeal,
+  now: typeof deals.$inferSelect,
+  asked: DealData,
+  changed: () => CrmOutcome,
+): Promise<{ refused: CrmOutcome } | { read: ReadDealData; was: DealValues }> {
+  const { tx, contact: c } = w;
+  const values = { ...(now.customFields as Record<string, unknown>) };
+  const read = await readDealData(tx, c.companyId, asked, values);
+  if (read.missed.length > 0 && w.mode === 'turn') {
+    return { refused: await misfit(w, read.missed) };
+  }
+  const { owner, closeOn, fields } = read;
+  if (owner && now.ownerUserId && now.ownerUserId !== owner.id) {
+    if (w.deal) return { refused: changed() };
+    return {
+      refused: err(
+        `erro: o negócio já tem responsável${deal.owner ? `, ${deal.owner}` : ''}. Nada foi salvo; repita sem o responsável`,
+      ),
+    };
+  }
+  const present = { closeOn: now.expectedCloseOn, values };
+  const next = valuesOf(read);
+  const labels = new Map([
+    [CLOSE_ON_PICK, 'Previsão'],
+    ...fields.map((f) => [f.key, f.label] as const),
+  ]);
+  const was: DealValues = {};
+  const unread: string[] = [];
+  for (const [key, value] of Object.entries(next)) {
+    const here = storedOf(present, key);
+    was[key] = here;
+    if (w.deal) {
+      // written over what the dry run saw, or not at all
+      if (here !== (w.deal.was?.[key] ?? '')) return { refused: changed() };
+    } else if (here && here !== value && w.call.dealsRead?.[deal.id]?.[key] !== here) {
+      unread.push(key);
+    }
+  }
+  if (unread.length > 0) {
+    noteRead(w.call, deal.id, Object.fromEntries(unread.map((k) => [k, was[k] ?? ''])));
+    const list = unread.map((k) => `${labels.get(k)}: ${was[k]}`).join('; ');
+    return {
+      refused: err(
+        `erro: já preenchido: ${await hideSaleLinks(tx, c.companyId, list)}. Nada foi salvo; se o cliente mudou de ideia, repita (numa lista, inclua o que continua valendo)`,
+      ),
+    };
+  }
+  const set: Partial<typeof deals.$inferInsert> = {};
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  if (owner && !now.ownerUserId) {
+    set.ownerUserId = owner.id;
+    changes.owner = { from: null, to: owner.name };
+  }
+  if (closeOn && closeOn !== now.expectedCloseOn) {
+    set.expectedCloseOn = closeOn;
+    changes.expectedCloseOn = { from: now.expectedCloseOn, to: closeOn };
+  }
+  const details: Record<string, unknown>[] = Object.keys(changes).length > 0 ? [{ changes }] : [];
+  for (const f of fields) {
+    const before = values[f.key] ?? null;
+    if (sameValue(before, f.value)) continue;
+    values[f.key] = f.value;
+    set.customFields = values;
+    details.push({ field: f.label, type: f.type, from: cut(before), to: cut(f.value) });
+  }
+  if (details.length > 0) {
+    await tx
+      .update(deals)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(deals.id, deal.id));
+  }
+  for (const detail of details) {
+    await audit(tx, w.actor, {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      action: 'deal.update',
+      targetType: 'deal',
+      targetId: deal.id,
+      detail,
+    });
+  }
+  noteRead(w.call, deal.id, next);
+  return { read, was };
+}
+
+/**
+ * `mover_negocio` (criterion 18): an open deal to another stage, never won or lost, and the data the
+ * agent may fill, with or without a stage (87-bot-deal-fields criterion 11).
+ */
 async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
+  const asked = dataAsked(w, args);
+  if ('content' in asked) return asked;
+  const fills = Object.keys(asked).length > 0;
+  const stays = fills && !args.etapa?.trim() && !args.funil?.trim();
+  if (!fills && !args.etapa?.trim()) return err(ERR_ARGS);
+  // before any stage or deal, as every save of a deal's fields
+  if (asked.fields) await tryDealFieldsLock(tx, c.companyId);
   const open = await openDeals(tx, c.id);
   const seen = w.deal;
   if (open.length === 0 && !seen) return err('erro: o cliente não tem negócio aberto');
@@ -519,7 +754,9 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   const named = (d: OpenDeal) =>
     !wanted || foldName(d.title) === wanted || foldName(dealLabel(d, several)) === wanted;
   const found = open.filter(seen ? (d) => d.id === seen.id : named);
-  if (seen && found[0]?.stageId !== seen.stageId) return changed(found[0]);
+  // data alone do not care where the deal is by now
+  if (seen && (!found[0] || (!stays && found[0].stageId !== seen.stageId)))
+    return changed(found[0]);
   // several answer to the name: the AI must say which, by the label it is given (63 criterion 18)
   if (found.length > 1) {
     return err(
@@ -530,7 +767,8 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   if (!deal) {
     return err(`erro: diga qual negócio. Abertos: ${open.map((d) => d.title).join(', ')}`);
   }
-  const into = namedFunnel(w, funnels, args.funil);
+  // data alone are written where the deal is by now, not in the funnel of the dry run
+  const into = stays ? { kind: 'none' as const } : namedFunnel(w, funnels, args.funil);
   if (into.kind === 'gone') return noFunnel(funnels);
   const funnel =
     into.kind === 'found' ? into.funnel : funnels.find((f) => f.id === deal.pipelineId);
@@ -538,15 +776,27 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
     err(
       `erro: etapa não existe${several && funnel ? ` no funil ${funnel.name}` : ''}. Etapas: ${(funnel?.stages ?? []).map((s) => s.name).join(', ')}`,
     );
-  const to = funnel?.stages.find((s) => foldName(s.name) === foldName(args.etapa ?? ''));
+  const to = funnel?.stages.find((s) =>
+    stays ? s.id === deal.stageId : foldName(s.name) === foldName(args.etapa ?? ''),
+  );
   if (!funnel || !to) return stageErr();
-  if (to.id !== deal.stageId) {
-    if (!(await lockStage(tx, to.id))) return err('erro: a etapa foi excluída, confira as etapas');
+  const moves = to.id !== deal.stageId;
+  if (moves && !(await lockStage(tx, to.id))) {
+    return err('erro: a etapa foi excluída, confira as etapas');
+  }
+  let filled: { read: ReadDealData; was: DealValues } | null = null;
+  if (moves || fills) {
     // the same may have happened while this waited for the stage
     const [now] = await tx.select().from(deals).where(eq(deals.id, deal.id)).for('update');
-    if (now?.status !== 'open' || now.stageId !== deal.stageId) {
+    if (now?.status !== 'open' || (moves && now.stageId !== deal.stageId)) {
       return changed((await openDeals(tx, c.id)).find((d) => d.id === deal.id));
     }
+    // the data first: when one is refused the deal does not move either
+    const r = fills ? await fillDeal(w, deal, now, asked, () => changed(deal)) : null;
+    if (r && 'refused' in r) return r.refused;
+    filled = r;
+  }
+  if (moves) {
     await tx
       .update(deals)
       // 48-screen-layout criterion 27: a move by the AI lands on top of the new stage
@@ -570,8 +820,20 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
     });
   }
   const where = funnel.id === deal.pipelineId ? to.name : `${to.name}, no funil ${funnel.name}`;
-  const out = await done(w, `Negócio ${deal.title} movido para ${where}`, false);
-  return { ...out, pipelineId: funnel.id, deal: { id: deal.id, stageId: deal.stageId } };
+  const what = stays ? 'atualizado' : `movido para ${where}`;
+  const data = filled ? filledText(filled.read) : '';
+  const out = await done(w, `Negócio ${deal.title} ${what}${data}`, false);
+  return {
+    ...out,
+    ...(filled ? leftOutOf(filled.read) : {}),
+    pipelineId: funnel.id,
+    deal: {
+      id: deal.id,
+      stageId: deal.stageId,
+      ...(filled?.read.owner ? { ownerId: filled.read.owner.id } : {}),
+      ...(filled ? { was: filled.was } : {}),
+    },
+  };
 }
 
 /** Records the action in the run (criterion 17a) and answers it. */

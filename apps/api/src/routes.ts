@@ -1008,7 +1008,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       ...deps.store,
     });
   }
-  registerBotRoutes(app, { authed, scoped, idParam, publish });
+  registerBotRoutes(app, { authed, scoped, idParam, publish, redis });
   registerTranscriptionRoutes(app, {
     authed,
     scoped,

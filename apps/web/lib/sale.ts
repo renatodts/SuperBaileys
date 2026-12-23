@@ -39,7 +39,7 @@ export interface DealSale {
     conversationId: string | null;
     /** Who answers that conversation instead of this person, who then cannot send in it. */
     heldBy: string | null;
-    /** The contact has no address on WhatsApp (87-chat-sales-panel criterion 13). */
+    /** The contact has no address on WhatsApp (88-chat-sales-panel criterion 13). */
     noWhatsapp: boolean;
   };
   /** `store`: somebody in the store's panel sent it (81-store-link-sent). */

@@ -124,4 +124,6 @@ export const bots: Record<keyof typeof en, string> = {
   noAgentsYet: 'Nenhum agente ainda.',
   queueBotLimit:
     '{reason}. Os bots das filas já atenderam 3 vezes em 24 horas, então uma pessoa precisa atender',
+  chooseAPersonOfThisCompany: 'Escolha uma pessoa desta empresa.',
+  updatingTryAgain: 'O sistema está sendo atualizado. Tente de novo em um minuto.',
 };

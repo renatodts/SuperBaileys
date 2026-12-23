@@ -1,4 +1,5 @@
 import type { AiToolSpec } from './ai.js';
+import { argText, type DealDataSpec, dealDataProps, FIELD_ARG } from './deal-data.js';
 import { isMcpName, mcpArgs } from './mcp-tools.js';
 import { clip } from './text.js';
 
@@ -231,8 +232,40 @@ export function toolSpec(id: ToolId): AiToolSpec {
 /** The tools that name a funnel when the company has two or more (63-sales-pipelines door 5). */
 export const DEAL_TOOLS: readonly ToolId[] = ['criar_negocio', 'mover_negocio'];
 
-/** A deal tool with the company's funnels; with a single one it stays as it always was. */
-export function dealToolSpec(id: ToolId, funnels: readonly { name: string; isDefault: boolean }[]) {
+/**
+ * A deal tool with the company's funnels and the data the agent may fill; with a single funnel and
+ * nothing picked it stays as it always was.
+ */
+export function dealToolSpec(
+  id: ToolId,
+  funnels: readonly { name: string; isDefault: boolean }[],
+  data?: DealDataSpec,
+): AiToolSpec {
+  const props = data ? dealDataProps(data) : {};
+  const base = funnelToolSpec(id, funnels);
+  if (Object.keys(props).length === 0) return base;
+  const params = base.parameters as { properties: Record<string, unknown>; required: string[] };
+  const moves = id === 'mover_negocio';
+  return {
+    ...base,
+    description: `${base.description} ${
+      moves
+        ? 'Também preenche os dados de um negócio aberto, com ou sem mudar a etapa.'
+        : 'Preencha também os dados que o cliente já informou.'
+    } Nunca invente um dado.`,
+    parameters: {
+      ...params,
+      properties: { ...params.properties, ...props },
+      // the data of a deal may be filled where it is (87-bot-deal-fields criterion 11)
+      required: moves ? [] : params.required,
+    },
+  };
+}
+
+function funnelToolSpec(
+  id: ToolId,
+  funnels: readonly { name: string; isDefault: boolean }[],
+): AiToolSpec {
   const spec = toolSpec(id);
   if (funnels.length < 2) return spec;
   const names = funnels.map((f) => f.name);
@@ -440,6 +473,12 @@ const fold = (s: string) =>
 
 export { fold as foldName };
 
+/** Whether a deal tool's call gives an owner, a date or a field. */
+export const hasDealData = (args: Record<string, string>): boolean =>
+  Object.entries(args).some(
+    ([k, v]) => (k === 'responsavel' || k === 'previsao' || k.startsWith(FIELD_ARG)) && v.trim(),
+  );
+
 /** Arguments as strings, or null when they are not a JSON object or a required one is missing. */
 export function toolArgs(name: string, raw: string): Record<string, string> | null {
   let v: unknown;
@@ -453,12 +492,18 @@ export function toolArgs(name: string, raw: string): Record<string, string> | nu
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
     if (typeof x === 'string') out[k] = x;
     else if (typeof x === 'number' && Number.isFinite(x)) out[k] = String(x);
+    else if (k.startsWith(FIELD_ARG)) {
+      const value = argText(x);
+      if (value !== undefined) out[k] = value;
+    }
   }
   const required =
     name === SKILL_TOOL
       ? ['nome']
       : isToolId(name)
-        ? ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
+        ? name === 'mover_negocio' && hasDealData(out)
+          ? []
+          : ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
         : [];
   // a blank `valor` reaches salvar_campo, which names the field in its error (criterion 15)
   const blankOk = name === 'salvar_campo' ? ['valor'] : [];

@@ -4,7 +4,7 @@ import { contactSales } from '../src/closed-sales.js';
 import { dealSales, deals } from '../src/schema.js';
 import { type Fixture, startFixture } from './store-fixture.js';
 
-// What a contact bought, in one list (87-chat-sales-panel criteria 1 to 4).
+// What a contact bought, in one list (88-chat-sales-panel criteria 1 to 4).
 
 let f: Fixture;
 let buyer: string;

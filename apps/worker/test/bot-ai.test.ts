@@ -612,7 +612,11 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
         return text('Anotado!');
       });
       const job = await direct(phone(), 'quero 2 velas, meu email é ana@x.com');
-      const r = await processBotAi(app.db, job, options());
+      const seen: { kind: string; dealId?: string }[] = [];
+      const r = await processBotAi(app.db, job, {
+        ...options(),
+        realtime: async (e) => void seen.push(e as (typeof seen)[number]),
+      });
       expect(r).toMatchObject({ status: 'reply', calls: 3 });
       // the prompt tells the agent what it may save, by name, so it saves without being asked
       const system = JSON.parse(provider.requests[0]?.body ?? '{}').messages[0].content;
@@ -662,6 +666,11 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
         return { ds, ts, au, top };
       });
       expect(state.ds).toHaveLength(1);
+      // open boards refresh after the creation and the move, never after the refusal (87, 15)
+      expect(seen.filter((e) => e.kind === 'deal').map((e) => e.dealId)).toEqual([
+        state.ds[0]?.id,
+        state.ds[0]?.id,
+      ]);
       expect(state.top[0]?.id).toBe(state.ds[0]?.id);
       expect(state.ds[0]).toMatchObject({
         title: 'Pedido velas',

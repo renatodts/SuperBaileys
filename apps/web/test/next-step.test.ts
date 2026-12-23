@@ -157,7 +157,7 @@ describe('the one highlighted button (4)', () => {
   it('never offers what the api refuses, and keeps the rest as plain buttons', () => {
     expect(step(won, sale({ link: LINK, sent })).actions).toEqual(['send', 'copy']);
     expect(step(won, sale({ link: LINK, to: { ...chat, heldBy: '' } })).actions).toEqual(['copy']);
-    // 87-chat-sales-panel criterion 13
+    // 88-chat-sales-panel criterion 13
     const nowhere = sale({ link: LINK, to: { ...chat, noWhatsapp: true } });
     expect(step(won, nowhere)).toMatchObject({ primary: 'copy', actions: ['copy'] });
     expect(step(won, sale({ state: 'canceled' })).actions).toEqual([]);

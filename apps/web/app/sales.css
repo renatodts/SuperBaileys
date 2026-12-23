@@ -753,7 +753,7 @@ fieldset.status-filter {
   }
 }
 
-/* The Sales tab beside a conversation (87-chat-sales-panel): one column, whatever the window */
+/* The Sales tab beside a conversation (88-chat-sales-panel): one column, whatever the window */
 .panel-sales {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

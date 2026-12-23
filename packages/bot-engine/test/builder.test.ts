@@ -60,6 +60,11 @@ const support: Flow = { version: 2, start: 'a', steps: { a: { type: 'handoff' } 
 function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
   return {
     company: 'Velas',
+    dealFields: [
+      { key: 'cep', label: 'CEP', type: 'text', options: [] },
+      { key: 'origem', label: 'Origem', type: 'select', options: ['Site', 'Loja'] },
+    ],
+    people: [{ id: u(91), name: 'Ana Souza' }],
     timezone: 'America/Sao_Paulo',
     credentials: [{ id: u(71), name: 'Loja', kind: 'bearer', host: 'api.loja.com' }],
     flows: [
@@ -533,6 +538,52 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       'etapa "E9" não existe. Existentes: E1',
     );
     expect(bad(merge(bot({ title: { from: 'ai' }, agentId: 'A9' })))).toContain('"A9" não existe');
+  });
+
+  // 87-bot-deal-fields criterion 16
+  it('fills the owner, the close date and the fields with what the company has', () => {
+    const cat = catalog();
+    const draft = ok(
+      merge(
+        bot({
+          title: 'a',
+          owner: { from: 'user', id: 'P1' },
+          closeOn: { from: 'days', days: 7 },
+          fields: [{ key: 'origem', fill: { from: 'ai', about: 'de onde veio' } }],
+          agentId: 'A1',
+        }),
+      ),
+    );
+    const item = draft.items[0];
+    expect(item?.kind === 'flow' ? item.patch.flow?.steps.neg : undefined).toMatchObject({
+      owner: { from: 'user', id: u(91) },
+      closeOn: { from: 'days', days: 7 },
+      fields: [{ key: 'origem', fill: { from: 'ai', about: 'de onde veio' } }],
+    });
+    const seen = itemForModel(builderView(cat, null, draft), draft, 'novo:bot') ?? '';
+    expect(seen).toContain('"id":"P1"');
+    expect(seen).not.toContain(u(91));
+    const lines = builderPreview(cat, draft).items[0]?.steps.find((s) => s.id === 'neg')?.after;
+    expect(lines).toContainEqual({ code: 'dealOwner', values: { name: 'Ana Souza' } });
+    expect(lines).toContainEqual({
+      code: 'dealCloseOn',
+      values: { when: { code: 'inDays', values: { count: '7' } } },
+    });
+    expect(JSON.stringify(lines)).toContain('"dealField"');
+    expect(JSON.stringify(lines)).toContain('"Origem"');
+  });
+
+  it('refuses a person, a field or a pick that does not exist', () => {
+    expect(bad(merge(bot({ title: 'a', owner: { from: 'user', id: 'P9' } })))).toContain('P1');
+    expect(bad(merge(bot({ title: 'a', fields: [{ key: 'nada', fill: 'x' }] })))).toContain(
+      'campo do negócio "nada" não existe',
+    );
+    const picks = (dadosNegocio: string[]) =>
+      merge({ agentes: [{ alvo: 'A1', dadosNegocio }] } as never);
+    expect(bad(picks(['nada']))).toContain('dado do negócio "nada" não existe');
+    const draft = ok(picks(['$owner', 'cep']));
+    expect(draft.items[0]).toMatchObject({ patch: { crm: { dealFields: ['$owner', 'cep'] } } });
+    expect(JSON.stringify(builderPreview(catalog(), draft))).toContain('pickOwner');
   });
 
   // 63-sales-pipelines criterion 19

@@ -30,7 +30,7 @@ const SAME_MS = 3000;
  * The last message with each link, by deal and conversation: the same id until it is sent, and for a
  * moment after, so that neither a lost answer nor the second click of a double one sends another
  * (70-store-sale-link criterion 24). Outside the box, which goes away and comes back beside a
- * conversation (87-chat-sales-panel criterion 13).
+ * conversation (88-chat-sales-panel criterion 13).
  */
 const lastSent = new Map<
   string,
