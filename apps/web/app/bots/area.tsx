@@ -60,8 +60,7 @@ export function BotArea({
     nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, []);
   if (!area) return null;
-  // the default tools have a part of the agency, which needs no company
-  const empty = !!company && page !== 'tools' && lacksCompany(me);
+  const empty = !!company && lacksCompany(me);
   const main = !empty && action ? <div className="bots-action">{action}</div> : null;
   return (
     <div className="app">
