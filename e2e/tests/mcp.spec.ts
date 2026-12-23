@@ -1,7 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL, seeded } from '../fixtures.js';
+import {
+  E2E_MASTER_EMAIL,
+  E2E_PASSWORD,
+  E2E_SUPER_EMAIL,
+  seeded,
+  toastSaying,
+} from '../fixtures.js';
 
 // 35-mcp-servers in the browser (criterion 31): a global MCP server added and discovered in
 // Platform › AI, a company server with a blocked address refused on Bots › MCPs, a global tool ticked
@@ -160,7 +166,7 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
     await section.getByRole('button', { name: 'Concluir Servidores MCP globais' }).click();
     await expect(section.locator('.global-list')).toContainText('1 ferramenta em uso');
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-    await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+    await expect(toastSaying(page, 'Salvo.')).toBeVisible();
 
     const tester = page.getByRole('complementary', { name: 'Testar' });
     await tester.getByLabel('Mensagem do cliente').fill('tem X2?');

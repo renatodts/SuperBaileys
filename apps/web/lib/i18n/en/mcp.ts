@@ -52,7 +52,7 @@ export const mcp = {
   toolsOfServer: 'Tools of {server}',
   toolsToolS: '{tools, plural, one {# tool} other {# tools}}',
   theAddressChangedToAnotherSite:
-    'The address changed to another site: enter the value of {dropped} again.',
+    'The address of “{name}” changed to another site: enter the value of {dropped} again.',
   dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} calls a day per company',
   toolsTools: 'Tools ({tools})',
   serverAddress: 'MCP server address',

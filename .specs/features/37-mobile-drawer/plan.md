@@ -116,7 +116,7 @@ On a phone, the bottom bar is gone and the drawer holds the navigation.
 
 **Acceptance Criteria**
 
-1. WHILE the window is 820 px wide or less and the user has at least one navigation item THEN the top bar SHALL show an icon button labelled "Open menu" (`aria-expanded`, `aria-controls` the drawer) before the brand, and the panel SHALL show no bottom navigation bar and reserve no bottom space for it (the bar in `captures/bottom-bar-iphone.png` is what this replaces)
+1. WHILE the window is 820 px wide or less and the user has at least one navigation item THEN the top bar SHALL show an icon button labelled "Open menu" (`aria-expanded`, `aria-controls` the drawer) before the brand, and the panel SHALL show no bottom navigation bar and reserve no bottom space for it (the bar in the capture named in `## Sources` is what this replaces)
 2. WHEN the user taps "Open menu" THEN the system SHALL slide in, from the left, a modal drawer labelled "Menu" at most `min(84vw, 320px)` wide over a dimmed backdrop, listing every item of `navItems(me)` in the same order with its icon and full label, the current page marked `aria-current="page"`, the agency switcher when the top bar shows it today (more than one agency and no pinned brand), and a "Close menu" button; the page behind SHALL not respond while it is open
 3. WHEN the user taps an item in the drawer THEN the system SHALL open that page; tapping the current page's item SHALL only close the drawer
 4. WHEN the user taps the backdrop, presses Esc or taps "Close menu" THEN the system SHALL close the drawer and put focus on "Open menu"
@@ -204,5 +204,5 @@ On a phone, the bottom bar is gone and the drawer holds the navigation.
 ## Sources
 
 - Renato, 2026-12-21 06:24 UTC, project thread: "and another refactor: in the mobile menu, make a drawer with a burger icon and gestures, since there are MANY menus down there" (translated) - binding - the drawer, the hamburger, the gestures
-- ![bottom bar on the iPhone](captures/bottom-bar-iphone.png) - binding - today's phone layout this replaces: the seven items and their labels
+- capture of the bottom bar on an iPhone (not kept in the repository) - binding - today's phone layout this replaces: the seven items and their labels
 - Dashboard backlog item "New screen layout" (ingest 2026-12-21) - binding - first part = drawer component in `packages/ui` and the phone navigation, tested at 390x844; the rest stays queued
