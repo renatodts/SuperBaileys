@@ -3,6 +3,7 @@ import {
   enqueuePresenceWatch,
   REALTIME_CHANNEL,
   type RealtimeEvent,
+  SUBSCRIBER_REDIS,
 } from '@superbaileys/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Session, type SessionDeps } from '../src/session.js';
@@ -151,7 +152,7 @@ describe('typing watch', () => {
 
   async function listen(numberCompany: string) {
     const events: RealtimeEvent[] = [];
-    const sub = h.redis.duplicate();
+    const sub = h.redis.duplicate(SUBSCRIBER_REDIS);
     await sub.subscribe(REALTIME_CHANNEL);
     sub.on('message', (_c, m: string) => {
       const e = JSON.parse(m) as RealtimeEvent;
