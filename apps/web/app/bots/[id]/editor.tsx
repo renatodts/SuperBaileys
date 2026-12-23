@@ -11,6 +11,7 @@ import {
   entryLabels,
   type Flow,
   hoursFormatText,
+  loopsWithoutWait,
   type Problem,
   parseKeywords,
   parseRanges,
@@ -484,6 +485,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const light = testPath.length ? pathLight(tr, draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
+  const loops = loopsWithoutWait(draft.flow);
   const flowProblems = problems.filter((p) => !p.stepId);
   /** The step panel and the builder take the same side: one at a time. */
   const showPanel = (p: PanelKind | null) => {
@@ -747,6 +749,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 step={draft.flow.steps[stepId] as Step}
                 isStart={draft.flow.start === stepId}
                 unreachable={orphans.includes(stepId)}
+                endless={loops.includes(stepId)}
                 ids={ids}
                 tags={tags}
                 fields={fields}
