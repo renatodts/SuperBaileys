@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title description">
-  <title id="title">SuperBaileys — A self-hosted WhatsApp inbox for individuals, businesses and agencies</title>
+  <title id="title">SuperBaileys — A self-hosted inbox for WhatsApp, made for individuals, businesses and agencies</title>
   <desc id="description">A person, a storefront and a team connect to the same pair of chat bubbles.</desc>
   <defs>
     <linearGradient id="slate" x1="0" y1="1" x2="1" y2="0">
@@ -33,7 +33,7 @@
 
   <g font-family="Arial, Helvetica, sans-serif">
     <text x="64" y="151" fill="#f5fcfa" font-size="102" font-weight="700" letter-spacing="-5">Super<tspan fill="#94e7c0">Baileys</tspan></text>
-    <text x="70" y="216" font-size="38" fill="#f2f6f8" letter-spacing="-1">Self-hosted WhatsApp inbox</text>
+    <text x="70" y="216" font-size="38" fill="#f2f6f8" letter-spacing="-1">Self-hosted inbox for WhatsApp</text>
     <text x="70" y="263" font-size="31" fill="#b4c3ce" letter-spacing="-.5">For individuals, businesses and agencies</text>
   </g>
 
