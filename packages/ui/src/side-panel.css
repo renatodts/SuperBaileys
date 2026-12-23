@@ -46,6 +46,8 @@
   gap: 10px;
 }
 .side-panel-head h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 17px;
 }

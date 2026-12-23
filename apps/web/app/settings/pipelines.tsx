@@ -242,7 +242,7 @@ function PipelineDialog({
                 }}
               />
               <span className="apart">
-                <button type="button" className="danger-quiet" onClick={() => void askDelete()}>
+                <button type="button" className="danger" onClick={() => void askDelete()}>
                   {tr('common.delete')}
                 </button>
               </span>

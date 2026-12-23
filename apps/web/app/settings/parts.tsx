@@ -30,6 +30,9 @@ export interface AgencyChoice {
   failed: boolean;
   /** While the active agency changes. */
   busy: boolean;
+  /** A success line, said of one agency, so it never shows under another. */
+  notice: { id: string; text: string } | null;
+  setNotice: (notice: { id: string; text: string } | null) => void;
   picked: Agency | null;
   reload: () => Promise<void>;
   /** Shows an agency; one the person works in (`own`; asked of the api when true) also becomes the active one of the panel. */
