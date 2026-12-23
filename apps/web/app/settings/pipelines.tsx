@@ -8,7 +8,7 @@ import { dealCountsText, deleteFunnelText, type Funnel, salesErrorText } from '.
 import { DiscardDialog } from '../discard';
 import { useT } from '../i18n';
 import { useFunnels } from '../sales/funnels';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ConfirmButton, ErrorLine, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -225,6 +225,21 @@ function PipelineDialog({
       label={title}
       title={title}
       onClose={() => void close()}
+      actions={
+        !funnel.isDefault && (
+          <MoreMenu
+            name={funnel.name}
+            items={[
+              {
+                id: 'delete',
+                label: tr('sales.deletePipeline'),
+                danger: true,
+                onSelect: () => askDelete(),
+              },
+            ]}
+          />
+        )
+      }
       footer={
         <>
           <button className="primary" type="button" onClick={() => void close()}>
@@ -241,11 +256,6 @@ function PipelineDialog({
                   );
                 }}
               />
-              <span className="apart">
-                <button type="button" className="danger-quiet" onClick={() => void askDelete()}>
-                  {tr('common.delete')}
-                </button>
-              </span>
             </>
           )}
         </>
@@ -282,13 +292,19 @@ function PipelineDialog({
                 onChange={(e) => setNames({ ...names, [s.id]: e.target.value })}
                 onBlur={() => rename('/stages', s.id, s.name)}
               />
-              <ConfirmButton
-                label={tr('common.delete')}
-                name={tr('sales.deleteP', { p: s.name })}
-                question={tr('sales.deleteTheStageSItIs', { s: s.name })}
-                onConfirm={async () => {
-                  await run(() => api(`/stages/${s.id}`, { method: 'DELETE' }));
-                }}
+              <MoreMenu
+                name={s.name}
+                items={[
+                  {
+                    id: 'delete',
+                    label: tr('common.delete'),
+                    danger: true,
+                    question: tr('sales.deleteTheStageSItIs', { s: s.name }),
+                    onSelect: async () => {
+                      await run(() => api(`/stages/${s.id}`, { method: 'DELETE' }));
+                    },
+                  },
+                ]}
               />
             </>
           )}

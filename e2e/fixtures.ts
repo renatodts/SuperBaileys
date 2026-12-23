@@ -1,6 +1,6 @@
 // Shared by the seed and the tests (10-chat-voice-deals S3).
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
@@ -101,4 +101,10 @@ export async function openStorePart(page: Page, companyId: string, name: string)
   const part = page.getByRole('dialog', { name, exact: true });
   await part.waitFor();
   return part;
+}
+
+/** Picks an item of the "More options" menu of a row, a dialog or a page. */
+export async function moreOption(scope: Page | Locator, item: string) {
+  await scope.getByRole('button', { name: /^Mais opções de/ }).click();
+  await scope.getByRole('menuitem', { name: item, exact: true }).click();
 }

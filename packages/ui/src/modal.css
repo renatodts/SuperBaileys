@@ -37,6 +37,8 @@
   margin: -6px -8px 0 0;
 }
 .modal-head h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 19px;
 }
