@@ -34,6 +34,8 @@ let agencyId = '';
 let master = '';
 let admin = '';
 let root = '';
+let rootmaster = '';
+let companyId = '';
 
 let dns: DnsAnswers | null = { txt: [], addresses: [] };
 let https: HttpsResult = 'unreachable';
@@ -68,19 +70,20 @@ beforeAll(async () => {
     if (!a) throw new Error('seed');
     agencyId = a.id;
     const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
-    const [m, c] = await tx
+    const [m, c, , rm] = await tx
       .insert(schema.users)
       .values(
-        ['master', 'admin', 'root'].map((n) => ({
+        ['master', 'admin', 'root', 'rootmaster'].map((n) => ({
           name: n,
           email: `${n}-${run}@x.com`,
           passwordHash: hash,
-          isSuperAdmin: n === 'root',
+          isSuperAdmin: n.startsWith('root'),
         })),
       )
       .returning();
-    if (!x || !m || !c) throw new Error('seed');
-    await tx.insert(schema.agencyMembers).values({ agencyId, userId: m.id });
+    if (!x || !m || !c || !rm) throw new Error('seed');
+    companyId = x.id;
+    await tx.insert(schema.agencyMembers).values([m, rm].map((u) => ({ agencyId, userId: u.id })));
     await tx
       .insert(schema.companyMembers)
       .values({ agencyId, companyId: x.id, userId: c.id, role: 'admin' });
@@ -101,6 +104,7 @@ beforeAll(async () => {
   master = await login('master');
   admin = await login('admin');
   root = await login('root');
+  rootmaster = await login('rootmaster');
 });
 afterAll(async () => {
   await on?.close();
@@ -154,12 +158,54 @@ describe('who and when (criteria 2, 18, 19)', () => {
     const o = { app: off };
     expect((await call('GET', '/account/domain', o)).body).toEqual({
       enabled: false,
+      byHand: false,
       live: null,
       claim: null,
     });
     const put = await call('PUT', '/account/domain', { ...o, payload: { domain: D } });
     expect([put.status, put.body.error]).toEqual([409, 'domains_disabled']);
     expect((await call('DELETE', `/account/domain/${D}`, o)).status).toBe(409);
+  });
+  it('off: a super-admin who is a master sets it by hand, for the agency or a company', async () => {
+    const H = 'hand.sol.com.br';
+    const o = { app: off, cookie: rootmaster };
+    const put = (base: string, domain: string, extra: object = {}) =>
+      call('PUT', `${base}/domain`, { ...o, ...extra, payload: { domain } });
+    const x = `/account/companies/${companyId}`;
+    // a super-admin of no agency, and a company admin, get nothing new
+    expect((await put(x, H, { cookie: root })).status).toBe(403);
+    expect((await put(x, H, { cookie: admin })).body.error).toBe('domains_disabled');
+
+    const agency = await put('/account', H);
+    expect([agency.status, agency.body.byHand, agency.body.live.domain]).toEqual([200, true, H]);
+    // moving it to a company: free it first, from another address
+    expect((await put(x, H)).body.error).toBe('domain_taken');
+    expect((await call('DELETE', `/account/domain/${H}`, { ...o, host: H })).body.error).toBe(
+      'domain_in_use',
+    );
+    expect((await put('/account', 'other.sol.com.br', { host: H })).body.error).toBe(
+      'domain_in_use',
+    );
+    expect((await call('DELETE', `/account/domain/${H}`, o)).body.live).toBeNull();
+    expect((await put(x, 'app.example.com')).body.error).toBe('domain_in_use');
+    expect((await put(x, 'no dots')).body.error).toBe('invalid_domain');
+    expect((await put(x, H)).body.live).toMatchObject({ domain: H, status: 'verified' });
+    const brand = await call('GET', '/branding', { app: off, host: H, cookie: 'x=1' });
+    expect(brand.body).toMatchObject({ companyId, pinned: true });
+    // on that domain the super-admin has no instance power
+    expect((await call('GET', `${x}/domain`, { ...o, host: H })).status).toBe(401);
+    expect((await call('DELETE', `${x}/domain/${H}`, o)).body.live).toBeNull();
+    // with registration on, the proof is asked of a super-admin too
+    const proof = await call('PUT', '/account/domain', {
+      cookie: rootmaster,
+      payload: { domain: H },
+    });
+    expect([proof.body.byHand, proof.body.live, proof.body.claim.status]).toEqual([
+      false,
+      null,
+      'pending',
+    ]);
+    await call('DELETE', `/account/domain/${H}`, { cookie: rootmaster });
   });
 });
 
@@ -203,7 +249,12 @@ describe('from the form to the certificate (criteria 1, 3, 10, 11, 14)', () => {
   it('cannot remove the domain in use; from the main host it can', async () => {
     const url = `/account/domain/${D}`;
     expect((await call('DELETE', url, { host: D })).body.error).toBe('domain_in_use');
-    expect((await call('DELETE', url)).body).toEqual({ enabled: true, live: null, claim: null });
+    expect((await call('DELETE', url)).body).toEqual({
+      enabled: true,
+      byHand: false,
+      live: null,
+      claim: null,
+    });
     expect(await allowed(D)).toBe(403);
     const [a] = await owner.db
       .select()
