@@ -1,6 +1,13 @@
 'use client';
 
-import { Modal, SIDE_PANEL_SHEET_MEDIA, SidePanel } from '@superbaileys/ui';
+import {
+  Bone,
+  Modal,
+  SIDE_PANEL_SHEET_MEDIA,
+  SidePanel,
+  Skeleton,
+  skeletonsSettled,
+} from '@superbaileys/ui';
 import dynamic from 'next/dynamic';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -50,10 +57,23 @@ import { Icon } from '../visual';
 // The bot builder's panel, preview and "See on the canvas" (50-bot-builder criteria 1, 5, 10-17, 21).
 // Used by the flows list, a flow's page and an AI agent's page.
 
-const FlowCanvas = dynamic(() => import('./[id]/canvas').then((m) => m.FlowCanvas), {
+const loadCanvas = async () => {
+  const { FlowCanvas } = await import('./[id]/canvas');
+  await skeletonsSettled();
+  return FlowCanvas;
+};
+const FlowCanvas = dynamic(loadCanvas, {
   ssr: false,
   // keeps the board's room while it loads, so a scroll to it lands
-  loading: () => <div className="builder-board-wait" />,
+  loading: () => (
+    <Skeleton>
+      <div className="builder-board-wait fe-loading">
+        {[72, 110, 90].map((h) => (
+          <Bone key={h} w={200} h={h} kind="block" />
+        ))}
+      </div>
+    </Skeleton>
+  ),
 });
 const POLL_MS = 1000;
 const tabStore = () => (typeof window === 'undefined' ? null : window.sessionStorage);

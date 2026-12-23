@@ -24,6 +24,10 @@
   justify-content: flex-end;
   overflow: hidden;
 }
+/* the names shrink with their row, as their texts do */
+.ui-skeleton .picker-list button > * {
+  min-width: 0;
+}
 .ui-skeleton .ui-switch-text {
   flex: 1;
   grid-template-columns: minmax(0, 1fr);

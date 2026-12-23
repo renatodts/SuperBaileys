@@ -6,6 +6,7 @@ import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
 import {
   AGENCY_DETAILS,
+  AGENCY_DOMAIN,
   offersAll,
   type SectionId,
   settingsSections,
@@ -22,7 +23,7 @@ import { RowsSkeleton } from '../skeletons';
 import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
-import { Brand, Domain } from './brand';
+import { AgencyDomain, Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
 import { PlatformCurrency } from './currency';
@@ -67,6 +68,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
         <SuperAdminDetails />
       </>
     ),
+    [AGENCY_DOMAIN]: () => <AgencyDomain />,
     companies: () => <Companies />,
     masters: () => <Masters />,
     audit: () => <AuditList path="/account/audit" showAgency={false} />,
@@ -130,9 +132,16 @@ export function Settings({
   // the page's guard already checked it
   const found = sections.find((s) => s.id === sectionId) ?? sections[0];
   const agencies = useAgencyChoice(me, sectionId === 'agency' && me.isSuperAdmin, wantedAgency);
+  // of an agency they are no master of, a super-admin has its details and its domain
   const section =
-    found && agencies.foreign
-      ? { ...found, tabs: found.tabs.filter((t) => t.id === AGENCY_DETAILS) }
+    found && agencies.id && (agencies.foreign || !me.isMaster)
+      ? {
+          ...found,
+          tabs: [
+            ...found.tabs.filter((t) => t.id === AGENCY_DETAILS),
+            { id: AGENCY_DOMAIN, label: tr('settings.domain') },
+          ],
+        }
       : found;
   const [wantedTab, setTab] = useState(firstTab);
   const tab = section ? tabOf(section, wantedTab) : '';
@@ -240,6 +249,7 @@ export function Settings({
       reloadCompanies,
       agencyDomain,
       agencies,
+      openTab: setTab,
       showLink,
       slot,
     }),
