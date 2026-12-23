@@ -353,6 +353,7 @@ function AddDomain({
             {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourcompany')}
           </span>
         </label>
+        <ErrorLine error={error} />
         {looksLikeRoot(domain) && (
           <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>
         )}
@@ -363,7 +364,6 @@ function AddDomain({
               : tr('domains.currentKeepsWorkingUntilTheNew', { current })}
           </p>
         )}
-        <ErrorLine error={error} />
       </form>
     </Modal>
   );

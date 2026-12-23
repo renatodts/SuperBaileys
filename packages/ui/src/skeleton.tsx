@@ -1,3 +1,5 @@
+'use client';
+
 import { Fragment, type ReactNode, useLayoutEffect } from 'react';
 import { skeletonAppeared } from './skeleton-time';
 import { useUiText } from './text';

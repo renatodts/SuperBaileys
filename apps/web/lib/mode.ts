@@ -48,15 +48,58 @@ export function setupNameLabel(tr: Translate, mode: Mode | null): string {
   }
 }
 
-/** Why a mode cannot be picked now, or null (criteria 4, 5, 8). The api checks it again. */
-export function modeBlocked(tr: Translate, mode: Mode, now: ModeState): string | null {
+/** What keeps a mode from being picked now, or null (criteria 4, 5, 8). The api checks it again. */
+export type ModeBlock = { of: 'agencies' | 'companies'; n: number };
+export function modeBlock(mode: Mode, now: ModeState): ModeBlock | null {
   if (mode === now.mode || mode === 'agencies') return null;
-  if (now.agencies === 0) return tr('mode.noActiveAgency');
-  if (now.agencies > 1) return tr('mode.activeAgencies', { n: now.agencies });
-  if (mode === 'business') return null;
-  if (now.companies === 0) return tr('mode.noActiveCompany');
-  if (now.companies > 1) return tr('mode.activeCompanies', { n: now.companies });
+  if (now.agencies !== 1) return { of: 'agencies', n: now.agencies };
+  if (mode === 'individual' && now.companies !== 1) return { of: 'companies', n: now.companies };
   return null;
+}
+
+/** The reason on the card, beside what the mode is for. */
+export function modeBlocked(tr: Translate, mode: Mode, now: ModeState): string | null {
+  const b = modeBlock(mode, now);
+  if (!b) return null;
+  if (b.of === 'agencies')
+    return b.n === 0 ? tr('mode.needsAnAgency') : tr('mode.needsOneAgency', { n: b.n });
+  return b.n === 0 ? tr('mode.needsACompany') : tr('mode.needsOneCompany', { n: b.n });
+}
+
+/** What the person who tries a blocked mode reads: why, how to free it, and where (criterion 14). */
+export function modeHelp(
+  tr: Translate,
+  me: Pick<Me, 'isMaster'>,
+  mode: Mode,
+  now: ModeState,
+): {
+  title: string;
+  why: string;
+  how: string;
+  link: { href: string; label: string } | null;
+} | null {
+  const b = modeBlock(mode, now);
+  if (!b) return null;
+  const title = tr('mode.cantUseNow', { mode: modeText(tr, mode).name });
+  const why = tr(mode === 'individual' ? 'mode.individualTakes' : 'mode.businessTakes');
+  if (b.of === 'agencies')
+    return {
+      title,
+      why: `${why} ${b.n === 0 ? tr('mode.noActiveAgency') : tr('mode.activeAgencies', { n: b.n })}`,
+      how: tr(b.n === 0 ? 'mode.unblockAnAgency' : 'mode.blockTheOtherAgencies'),
+      link: { href: '/settings/agency?tab=details', label: tr('mode.seeAgencies') },
+    };
+  return {
+    title,
+    why: `${why} ${b.n === 0 ? tr('mode.noActiveCompany') : tr('mode.activeCompanies', { n: b.n })}`,
+    // the list of companies is only for a master of the agency
+    how: me.isMaster
+      ? tr(b.n === 0 ? 'mode.unarchiveACompany' : 'mode.archiveTheOtherCompanies')
+      : tr(b.n === 0 ? 'mode.askAMasterToUnarchive' : 'mode.askAMaster'),
+    link: me.isMaster
+      ? { href: '/settings/agency?tab=companies', label: tr('mode.seeCompanies') }
+      : null,
+  };
 }
 
 /** The brand and the domain of a company, as its two routes answer. */

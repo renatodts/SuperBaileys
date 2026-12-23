@@ -1,3 +1,4 @@
+import { Toaster } from '@superbaileys/ui';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { brandVars } from '../lib/brand';
@@ -17,6 +18,7 @@ import '@superbaileys/ui/skeleton.css';
 import '@superbaileys/ui/sortable.css';
 import '@xyflow/react/dist/base.css';
 import '@superbaileys/ui/switch.css';
+import '@superbaileys/ui/toast.css';
 import '@superbaileys/ui/tour.css';
 import './globals.css';
 import './onboarding.css';
@@ -46,6 +48,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <BrandProvider brand={brand}>
             <ThemeProvider initial={theme}>{children}</ThemeProvider>
           </BrandProvider>
+          <Toaster
+            headers=".modal-head, .side-panel-head, .chat-panel > header, .contact-panel > header, .chat > header, .topbar"
+            within=".chat-main, main"
+          />
         </I18nProvider>
       </body>
     </html>

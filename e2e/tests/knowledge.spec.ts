@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded, toastSaying } from '../fixtures.js';
 
 // 36-knowledge-base in the browser (criterion 22): the warning, adding a text in Bots › Knowledge
 // base, ticking "Search the knowledge base" on an agent, the "Test" line from a real search, and
@@ -90,8 +90,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await form.getByLabel('Título').fill(title);
   await form.getByLabel('Conteúdo').fill('O prazo para troca é de 7 dias com a nota fiscal.');
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
-  // the empty list is a status too, until the list is read again
-  await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   const row = page.getByRole('row', { name: new RegExp(title) });
   await expect(row).toContainText('Texto');
   await noSideScroll(page);
@@ -133,5 +132,5 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await expect(dialog).toContainText(`Excluir o documento ${title}?`);
   await dialog.getByRole('button', { name: 'Excluir' }).click();
   await expect(page.getByRole('row', { name: new RegExp(title) })).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: 'Documento excluído.' })).toBeVisible();
+  await expect(toastSaying(page, 'Documento excluído.')).toBeVisible();
 });
