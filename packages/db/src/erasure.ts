@@ -1,5 +1,10 @@
-import { receivedMediaKey, videoThumbKey } from '@superbaileys/shared';
-import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import {
+  contactPhotoKey,
+  receivedMediaKey,
+  videoThumbKey,
+  type WaSpecial,
+} from '@superbaileys/shared';
+import { and, asc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { endRun } from './bot.js';
 import type { Tx } from './client.js';
@@ -7,7 +12,7 @@ import { idsOfOthers } from './contact-names.js';
 import { assertCanManage, lockDealFields } from './contacts.js';
 import { type Actor, type Changed, groupPreview, InboxError, type InboxTenant } from './inbox.js';
 import { movedTo } from './merged.js';
-import { lockErasures, type PersonKeys, withoutMentions } from './person-keys.js';
+import { lockErasures, type PersonKeys, withoutCards, withoutMentions } from './person-keys.js';
 import { phoneVariants } from './phone.js';
 import {
   botRuns,
@@ -231,7 +236,98 @@ function ordersOf(p: Person): SQL | undefined {
   );
 }
 
-async function countOf(tx: Tx, p: Person): Promise<ErasureCounts> {
+/** Messages outside their own conversations that may show the person, by id. */
+interface Shown {
+  ids: string[];
+  /** WhatsApp ids of these, for replies that quote them. */
+  quotable: string[];
+  /** Who was looked for. */
+  waIds: Set<string>;
+  /** Rows written since then have a transaction this new. */
+  since: string;
+}
+
+/**
+ * Looks through every group message of the company, and every contact card: seconds in a big company, so it
+ * is done before the locks. `again` then looks only at what was written meanwhile.
+ */
+async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): Promise<Shown> {
+  const { companyId } = p.contact;
+  const [snapshot] = await tx.execute<{ xmin: string }>(
+    sql`select pg_snapshot_xmin(pg_current_snapshot())::text as xmin`,
+  );
+  const since = snapshot?.xmin as string;
+  // apart, so that nothing else is computed for the rows that did not change
+  const written = before
+    ? await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.companyId, companyId),
+            sql`age(${messages}.xmin) <= age(${before.since}::xid8::xid)`,
+          ),
+        )
+    : [];
+  const fresh =
+    before &&
+    sql`${messages.id} = any(${array(
+      written.map((m) => m.id),
+      'uuid',
+    )})`;
+  const find = (where: SQL | undefined) =>
+    tx
+      .select({ id: messages.id, waMessageId: messages.waMessageId })
+      .from(messages)
+      .where(and(eq(messages.companyId, companyId), fresh, where));
+  const group = inGroupsOf(companyId);
+  const found = p.waIds.length
+    ? await find(
+        and(
+          group,
+          or(
+            ...p.waIds.flatMap((v) => [
+              sql`strpos(${messages.payload}::text, ${user(v)}) > 0`,
+              sql`strpos(${messages.text}, ${`@${user(v)}`}) > 0`,
+            ]),
+            sql`${messages.payload} ->> 'botRunId' = any(${array(runIds)})`,
+          ),
+        ),
+      )
+    : [];
+  // a reply may quote what the bot said to them, which does not name them by number
+  const quotable = [
+    ...(before?.quotable ?? []),
+    ...found.flatMap((m) => (m.waMessageId ? [m.waMessageId] : [])),
+  ];
+  const quoting = quotable.length
+    ? await find(
+        and(group, sql`${messages.payload} -> 'quoted' ->> 'id' = any(${array(quotable)})`),
+      )
+    : [];
+  const cards = p.waIds.length
+    ? await tx
+        .select({ id: messages.id, special: sql<WaSpecial>`${messages.payload} -> 'special'` })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.companyId, companyId),
+            fresh,
+            sql`${messages.payload} #>> '{special,type}' = 'contacts'`,
+          ),
+        )
+    : [];
+  const theirs = new Set(p.waIds);
+  const all = [...found, ...quoting, ...cards.filter((m) => withoutCards(m.special, theirs))];
+  return {
+    ids: [...new Set([...(before?.ids ?? []), ...all.map((m) => m.id)])],
+    quotable,
+    waIds: theirs,
+    since,
+  };
+}
+
+async function countOf(tx: Tx, p: Person, shown: Shown): Promise<ErasureCounts> {
   const { id, companyId, photoKey } = p.contact;
   const [n] = await tx.execute<Record<keyof ErasureCounts, number>>(sql`
     with mine as (
@@ -240,7 +336,8 @@ async function countOf(tx: Tx, p: Person): Promise<ErasureCounts> {
         and m.kind <> 'event'
     ), grouped as (
       select ${messages.payload} as payload from ${messages}
-      where ${inGroupsOf(companyId)} and ${wroteInGroup(p.waIds)}
+      where ${messages.id} = any(${array(shown.ids, 'uuid')}) and ${inGroupsOf(companyId)}
+        and ${wroteInGroup(p.waIds)}
     )
     select
       (select count(*) from conversations v where v.contact_id = ${id}::uuid)::int as conversations,
@@ -260,11 +357,11 @@ async function countOf(tx: Tx, p: Person): Promise<ErasureCounts> {
 
 /** Whether orders or groups hold somebody who has no conversation (criterion 1). */
 export async function isElsewhere(tx: Tx, c: Contact): Promise<boolean> {
-  const jids = c.phone ? phoneVariants(c.phone).map(phoneJid) : [];
+  const p = await whoIs(tx, c);
   const [r] = await tx.execute<{ found: boolean }>(sql`
-    select exists (select 1 from store_orders o where o.contact_id = ${c.id}::uuid)
+    select exists (select 1 from ${storeOrders} where ${ordersOf(p)})
       or exists (select 1 from wa_group_participants p where p.company_id = ${c.companyId}::uuid
-        and (p.jid = any(${array(jids)}) or p.alt_jid = any(${array(jids)}))) as found
+        and (p.jid = any(${array(p.waIds)}) or p.alt_jid = any(${array(p.waIds)}))) as found
   `);
   return !!r?.found;
 }
@@ -272,7 +369,9 @@ export async function isElsewhere(tx: Tx, c: Contact): Promise<boolean> {
 /** `GET /contacts/:id/erasure` (criterion 2): what would go. */
 export async function previewErasure(tx: Tx, actor: Actor, id: string): Promise<ErasurePreview> {
   const c = await load(tx, actor, id);
-  return { name: c.name, phone: c.phone, counts: await countOf(tx, await whoIs(tx, c)) };
+  const p = await whoIs(tx, c);
+  const counts = await countOf(tx, p, await findShown(tx, p, []));
+  return { name: c.name, phone: c.phone, counts };
 }
 
 /** `POST /contacts/:id/erasure` (criteria 1-9). `seen` is who the dialog named. */
@@ -282,17 +381,38 @@ export async function eraseContact(
   id: string,
   o: { personKeys: PersonKeys; seen: { name: string | null; phone: string | null } },
 ): Promise<Erased> {
-  const { agencyId, companyId } = await load(tx, actor, id);
+  const first = await load(tx, actor, id);
+  const { agencyId, companyId } = first;
+  const runsOf = (who: Person) =>
+    who.waIds.length
+      ? tx
+          .select()
+          .from(botRuns)
+          .where(and(eq(botRuns.companyId, companyId), inArray(botRuns.participant, who.waIds)))
+      : [];
+  const early = await whoIs(tx, first);
+  const search = async (who: Person, before?: Shown) =>
+    findShown(
+      tx,
+      who,
+      (await runsOf(who)).map((r) => r.id),
+      before,
+    );
+  // nobody waits while the long search runs
+  const seenEarly = await search(early);
   await lockErasures(tx, companyId, 'exclusive');
   await lockContacts(tx, companyId);
   await lockDealFields(tx, companyId, 'save');
   // with the two locks above nothing here gains a message or changes its ids
   const before = await whoIs(tx, await load(tx, actor, id));
-  const groupRuns = before.waIds.length
+  const groupRuns = await runsOf(before);
+  const known = before.waIds.every((v) => seenEarly.waIds.has(v));
+  const shown = await search(before, known ? seenEarly : undefined);
+  const shownIn = shown.ids.length
     ? await tx
-        .select()
-        .from(botRuns)
-        .where(and(eq(botRuns.companyId, companyId), inArray(botRuns.participant, before.waIds)))
+        .selectDistinct({ id: messages.conversationId })
+        .from(messages)
+        .where(sql`${messages.id} = any(${array(shown.ids, 'uuid')})`)
     : [];
   const lockAll = () =>
     tx
@@ -301,7 +421,10 @@ export async function eraseContact(
       .where(
         or(
           eq(conversations.contactId, id),
-          inArray(conversations.id, [id, ...groupRuns.map((r) => r.conversationId)]),
+          sql`${conversations.id} = any(${array(
+            [...groupRuns.map((r) => r.conversationId), ...shownIn.map((v) => v.id)],
+            'uuid',
+          )})`,
         ),
       )
       .orderBy(asc(conversations.id))
@@ -313,7 +436,7 @@ export async function eraseContact(
     throw new InboxError(409, 'contact_changed');
   }
   const p = await whoIs(tx, contact);
-  const counts = await countOf(tx, p);
+  const counts = await countOf(tx, p, shown);
   const of = { agencyId, companyId };
 
   // the messages they wrote in groups, and what a bot said to them there
@@ -323,6 +446,7 @@ export async function eraseContact(
         .delete(messages)
         .where(
           and(
+            sql`${messages.id} = any(${array(shown.ids, 'uuid')})`,
             inGroupsOf(companyId),
             or(
               wroteInGroup(p.waIds),
@@ -340,17 +464,19 @@ export async function eraseContact(
     touched.add(run.conversationId);
   }
   if (runIds.length) {
-    await tx
-      .delete(messages)
-      .where(
-        and(
-          eq(messages.companyId, companyId),
-          sql`${messages.payload} ->> 'botRunId' = any(${array(runIds)})`,
+    // ending a run leaves a line about it in the conversation
+    await tx.delete(messages).where(
+      and(
+        inArray(
+          messages.conversationId,
+          groupRuns.map((r) => r.conversationId),
         ),
-      );
+        sql`${messages.payload} ->> 'botRunId' = any(${array(runIds)})`,
+      ),
+    );
     await tx.delete(botRuns).where(inArray(botRuns.id, runIds));
   }
-  for (const v of await namedInGroups(tx, p, inGroups)) touched.add(v);
+  for (const v of await takeOut(tx, p, shown, inGroups)) touched.add(v);
   if (p.waIds.length) {
     await tx
       .delete(waGroupParticipants)
@@ -425,6 +551,8 @@ export async function eraseContact(
     );
   await keepFilesToDelete(tx, of, [
     ...[...mine, ...inGroups].flatMap(filesOf),
+    // a picture may have been stored after the api stopped waiting for it
+    contactPhotoKey(of, id),
     ...(contact.photoKey ? [contact.photoKey] : []),
   ]);
   const sends = [...mine, ...inGroups].flatMap((m) =>
@@ -467,7 +595,9 @@ export async function eraseContact(
     contactId: id,
     counts,
     sends,
-    conversations: [...new Set([...locked.map((v) => v.id), ...touched])].map((conversationId) => ({
+    conversations: [
+      ...new Set([...locked.filter((v) => v.contactId === id).map((v) => v.id), ...touched]),
+    ].map((conversationId) => ({
       ...of,
       conversationId,
     })),
@@ -551,14 +681,15 @@ interface GroupPayload {
   reactions?: Record<string, string>;
   votes?: Record<string, unknown>;
   caption?: string;
+  special?: WaSpecial;
 }
 
 /**
- * Takes the person out of what others wrote in groups: their number in a mention, the text of theirs that a
- * reply quotes, their reaction and their vote. Returns the conversations that changed.
+ * Takes the person out of what others wrote: in groups, their number in a mention, the text of theirs that a
+ * reply quotes, their reaction and their vote; anywhere, their contact card. Returns the conversations that changed.
  */
-async function namedInGroups(tx: Tx, p: Person, theirs: Message[]): Promise<string[]> {
-  if (p.waIds.length === 0) return [];
+async function takeOut(tx: Tx, p: Person, shown: Shown, theirs: Message[]): Promise<string[]> {
+  if (shown.ids.length === 0) return [];
   const ids = new Set(p.waIds);
   const quotable = theirs.flatMap((m) => (m.waMessageId ? [m.waMessageId] : []));
   const rows = await tx
@@ -569,24 +700,14 @@ async function namedInGroups(tx: Tx, p: Person, theirs: Message[]): Promise<stri
       payload: messages.payload,
     })
     .from(messages)
-    .where(
-      and(
-        inGroupsOf(p.contact.companyId),
-        or(
-          ...p.waIds.flatMap((v) => [
-            sql`strpos(${messages.payload}::text, ${user(v)}) > 0`,
-            sql`strpos(${messages.text}, ${`@${user(v)}`}) > 0`,
-          ]),
-          and(
-            isNotNull(sql`${messages.payload} -> 'quoted'`),
-            sql`${messages.payload} -> 'quoted' ->> 'id' = any(${array(quotable)})`,
-          ),
-        ),
-      ),
-    );
+    .where(sql`${messages.id} = any(${array(shown.ids, 'uuid')})`)
+    .orderBy(asc(messages.id))
+    // a download or a receipt changes the same rows
+    .for('update');
   const without = <T>(map: Record<string, T>) =>
     Object.fromEntries(Object.entries(map).filter(([v]) => !ids.has(v)));
   const quotes = new Set(quotable);
+  const changed = new Set<string>();
   for (const m of rows) {
     const next: GroupPayload = { ...(m.payload as GroupPayload) };
     if (next.mentions) next.mentions = next.mentions.filter((v) => !ids.has(v));
@@ -601,12 +722,17 @@ async function namedInGroups(tx: Tx, p: Person, theirs: Message[]): Promise<stri
       if (ofTheirs) delete next.quoted;
       else if (quoted.text) next.quoted = { ...quoted, text: withoutMentions(quoted.text, ids) };
     }
-    await tx
-      .update(messages)
-      .set({ payload: next, text: m.text && withoutMentions(m.text, ids) })
-      .where(eq(messages.id, m.id));
+    let text = m.text && withoutMentions(m.text, ids);
+    const cards = withoutCards(next.special, ids);
+    if (cards) {
+      next.special = cards.special;
+      text = cards.text;
+    }
+    if (text === m.text && JSON.stringify(next) === JSON.stringify(m.payload)) continue;
+    await tx.update(messages).set({ payload: next, text }).where(eq(messages.id, m.id));
+    changed.add(m.conversationId);
   }
-  return [...new Set(rows.map((m) => m.conversationId))];
+  return [...changed];
 }
 
 // ------------------------------------------------------------------ files (criterion 13)

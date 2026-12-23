@@ -1,5 +1,6 @@
 import {
   cleanText,
+  contactsText,
   pollText,
   SPECIAL_MAX_BYTES,
   storable,
@@ -279,9 +280,8 @@ function contacts(m: Msg): SpecialContent {
   const people = cards
     .slice(0, 20)
     .map((c) => ({ name: label(c.displayName) || 'Contato', phones: phonesOfVcard(c.vcard) }));
-  const text = people.map((p) => [p.name, p.phones.join(', ')].filter(Boolean).join(': '));
   return {
-    text: some(withOptions([], text) || label(many?.displayName)),
+    text: some(contactsText(people) || label(many?.displayName)),
     special: people.length ? checked({ type: 'contacts', contacts: people }) : undefined,
     contextInfo: (many ?? m.contactMessage)?.contextInfo,
   };

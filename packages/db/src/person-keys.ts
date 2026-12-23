@@ -1,6 +1,8 @@
 import { createHmac, hkdfSync } from 'node:crypto';
+import { contactsText, type WaSpecial } from '@superbaileys/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
+import { phoneVariants } from './phone.js';
 import { erasures } from './schema.js';
 
 // How the system knows that somebody was erased without keeping who (88-privacy doors 1 and 2, AD-108):
@@ -78,4 +80,23 @@ export function withoutMentions(text: string, ids: ReadonlySet<string>): string 
   return text.replace(/@(\d+)/g, (token, digits: string) =>
     users.has(digits) ? ERASED_MENTION : token,
   );
+}
+
+/** The WhatsApp ids that the phones of a contact card stand for. */
+export const cardIds = (phones: string[]): string[] =>
+  phones.flatMap((v) =>
+    phoneVariants(v.replace(/\D/g, '')).map((digits) => `${digits}@s.whatsapp.net`),
+  );
+
+/** A message of contact cards without the ones of these people; null when none of the cards is theirs. */
+export function withoutCards(
+  special: WaSpecial | undefined,
+  ids: ReadonlySet<string>,
+): { special: WaSpecial | undefined; text: string } | null {
+  if (special?.type !== 'contacts') return null;
+  const left = special.contacts.filter((c) => !cardIds(c.phones).some((v) => ids.has(v)));
+  if (left.length === special.contacts.length) return null;
+  return left.length
+    ? { special: { type: 'contacts', contacts: left }, text: contactsText(left) }
+    : { special: undefined, text: '…' };
 }

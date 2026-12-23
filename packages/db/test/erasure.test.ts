@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { audit } from '../src/accounts.js';
 import { dismissDuplicate } from '../src/contact-merge.js';
 import { applyContactNames } from '../src/contact-names.js';
-import { deleteContact, updateContact } from '../src/contacts.js';
+import { createContact, deleteContact, getContact, updateContact } from '../src/contacts.js';
 import { createWonDeal } from '../src/deal-create.js';
 import { deleteDeal } from '../src/deals.js';
 import {
@@ -62,6 +62,7 @@ const TRACES = [
   'Oldname',
   'secretword',
   'RASTREIO1',
+  '98765-4321',
 ];
 
 let f: Fixture;
@@ -342,6 +343,18 @@ async function everywhere() {
     );
   });
   // money: a deal that is there, one that was deleted, and an order of each kind
+  // their card, sent by somebody else, beside another one
+  await said(OTHER, {
+    waMessageId: 'CARDS',
+    text: `${NAME}: +55 11 98765-4321\nPaula: +55 11 95555-0000`,
+    special: {
+      type: 'contacts',
+      contacts: [
+        { name: NAME, phones: ['+55 11 98765-4321'] },
+        { name: 'Paula', phones: ['+55 11 95555-0000'] },
+      ],
+    },
+  });
   const dealId = await f.deal(c.id, { title: `Sale to ${NAME}` });
   await f.asOwner((tx) =>
     tx
@@ -380,7 +393,19 @@ async function everywhere() {
   await old('contact.delete', 'contact', randomUUID(), { name: 'Oldname', phone: PHONE });
   await old('contact.update', 'contact', other.id, { changes: [{ field: 'x', from: 1, to: 2 }] });
   await f.inX((tx) => dismissDuplicate(tx, f.admin, c.id, other.id));
-  return { id: c.id, other: other.id, chatId, groupId, dealId, pending, photo };
+  const [talk] = await f.asOwner((tx) =>
+    tx.select().from(conversations).where(eq(conversations.contactId, other.id)),
+  );
+  return {
+    id: c.id,
+    other: other.id,
+    otherChat: talk?.id as string,
+    chatId,
+    groupId,
+    dealId,
+    pending,
+    photo,
+  };
 }
 
 describe('erasing a person', () => {
@@ -439,7 +464,7 @@ describe('erasing a person', () => {
     // what waits to leave, and the screens that change
     expect(done.sends).toEqual([{ numberId: number, clientMessageId: s.pending }]);
     expect(done.conversations.map((c) => c.conversationId).sort()).toEqual(
-      [s.chatId, s.groupId].sort(),
+      [s.chatId, s.groupId, s.otherChat].sort(),
     );
 
     // others keep what is theirs
@@ -448,6 +473,10 @@ describe('erasing a person', () => {
     expect(answer?.text).toBe('right, @… and @5511911112222');
     expect(answer?.payload).toMatchObject({ mentions: [OTHER], quotedId: 'THEIRS', reactions: {} });
     expect(answer?.payload).not.toHaveProperty('quotedParticipant');
+    expect(rest.find((m) => m.waMessageId === 'CARDS')).toMatchObject({
+      text: 'Paula: +55 11 95555-0000',
+      payload: { special: { contacts: [{ name: 'Paula' }] } },
+    });
     expect(rest.map((m) => m.text)).toEqual(
       expect.arrayContaining(['from another', 'ok', 'stays in the other company']),
     );
@@ -548,7 +577,123 @@ describe('erasing a person', () => {
   });
 });
 
+describe('beside other work', () => {
+  const update = (over: Partial<Parameters<typeof applyMessageUpdate>[1]>) =>
+    applyMessageUpdate(
+      f.app.db,
+      {
+        agencyId: f.id.agency,
+        companyId: f.id.x,
+        numberId: number,
+        waMessageId: 'B1',
+        change: 'reaction',
+        emoji: 'x',
+        reactorJid: LID,
+        at: new Date(Date.now() - HOUR * 1000).toISOString(),
+        ...over,
+      },
+      { personKeys },
+    );
+  const b1 = async () =>
+    (await f.asOwner((tx) => tx.select().from(messages).where(eq(messages.waMessageId, 'B1'))))[0]
+      ?.payload as { media?: object; reactions?: object };
+
+  it('keeps the file of another person that is stored meanwhile (5)', async () => {
+    await said(JID, { chatJidAlt: LID, pushName: NAME });
+    const id = (await contactOf(JID))?.id as string;
+    await inGroup(OTHER, {
+      waMessageId: 'B1',
+      kind: 'image',
+      text: undefined,
+      caption: '@77788899900011',
+      mentions: [LID],
+      media: { mediaKey: 'k', directPath: '/d', mimetype: 'image/jpeg' },
+    });
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let started = () => {};
+    const ready = new Promise<void>((r) => {
+      started = r;
+    });
+    const storing = f.inX(async (tx) => {
+      await tx
+        .update(messages)
+        .set({ payload: sql`jsonb_set(${messages.payload}, '{media}', '{"key":"theirs"}')` })
+        .where(eq(messages.waMessageId, 'B1'));
+      started();
+      await held;
+    });
+    await ready;
+    const erasing = erase(id);
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await Promise.all([storing, erasing]);
+    expect((await b1()).media).toEqual({ key: 'theirs' });
+    expect(await traces(['77788899900011'])).toEqual([]);
+  });
+
+  it('takes a reaction and a vote that arrive late for nothing, and new ones for good (10)', async () => {
+    await said(JID, { chatJidAlt: LID, pushName: NAME });
+    await inGroup(OTHER, { waMessageId: 'B1' });
+    await erase((await contactOf(JID))?.id as string);
+    expect(await update({})).toBeNull();
+    expect((await b1()).reactions).toBeUndefined();
+    await update({ reactorJid: OTHER });
+    await update({ at: new Date(Date.now() + 5000).toISOString() });
+    expect(Object.keys((await b1()).reactions ?? {}).sort()).toEqual([OTHER, LID].sort());
+  });
+
+  it('offers the erasure when an order without a contact has their phone (1)', async () => {
+    const id = await f.contact({ name: 'A', phone: PHONE });
+    expect(await f.inX((tx) => getContact(tx, id, f.admin))).toMatchObject({
+      canDelete: true,
+      canErase: false,
+    });
+    await order();
+    await f.asOwner((tx) => tx.update(storeOrders).set({ contactId: null, contactVia: null }));
+    expect(await f.inX((tx) => getContact(tx, id, f.admin))).toMatchObject({ canErase: true });
+  });
+});
+
 describe('the audit log function', () => {
+  const deleted = (title: string) =>
+    f.asOwner((tx) =>
+      audit(tx, f.admin, {
+        agencyId: f.id.agency,
+        companyId: f.id.x,
+        action: 'deal.delete',
+        targetType: 'deal',
+        targetId: randomUUID(),
+        detail: { title },
+      }),
+    );
+  const titles = async () =>
+    (await f.asOwner((tx) => tx.select().from(auditLog)))
+      .filter((r) => r.action === 'deal.delete')
+      .map((r) => (r.detail as { title?: string }).title);
+
+  it('does not hide an old deal behind a contact named after it later (9)', async () => {
+    await deleted('Town hall contract');
+    const { contactId: id } = await f.inX((tx) =>
+      createContact(tx, f.admin, { companyId: f.id.x, name: 'Town hall contract', phone: PHONE }),
+    );
+    await f.inX((tx) => deleteContact(tx, id, f.admin));
+    const other = await f.contact({ name: 'Zed' });
+    await f.inX((tx) => updateContact(tx, other, f.admin, { name: 'Town hall contract' }));
+    await erase(other);
+    expect(await titles()).toEqual(['Town hall contract']);
+  });
+
+  it('leaves the old deal of a living person with the same name (5, 8)', async () => {
+    await f.contact({ name: 'maria souza' });
+    const id = await f.contact({ name: 'Maria Souza' });
+    await deleted('Maria Souza');
+    await erase(id);
+    expect(await titles()).toEqual(['Maria Souza']);
+  });
+
   const run = (company: string, contact: string, deal: string[] = []) =>
     f.inX((tx) =>
       tx.execute(sql`select anonymize_audit(${company}::uuid, array[${contact}]::uuid[],
