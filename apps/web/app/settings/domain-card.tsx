@@ -14,7 +14,7 @@ import {
   needsCheck,
 } from '../../lib/domains';
 import { useT } from '../i18n';
-import { ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { CopyButton, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { TabAction } from './parts';
 
 const CHECK_EVERY_MS = 15_000;
@@ -33,6 +33,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
   /** Grows with every change the person makes; a check that started before one is stale. */
   const edits = useRef(0);
   const { error, setError, busy, run } = useRunner();
+  const removal = useRunner('toast');
 
   const check = useCallback(async () => {
     if (inFlight.current) return;
@@ -75,16 +76,17 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
     return () => clearInterval(t);
   }, [pending, check]);
 
-  async function change(call: () => Promise<DomainView>) {
-    const v = await run(call);
+  async function change(call: () => Promise<DomainView>, by = run) {
+    const v = await by(call);
     if (!v) return false;
     edits.current++;
     setView(v);
     return true;
   }
   const remove = (domain: string) =>
-    change(() =>
-      api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
+    change(
+      () => api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
+      removal.run,
     );
 
   if (!view)
@@ -109,7 +111,6 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           </button>
         </TabAction>
       )}
-      {!adding && <ErrorLine error={error} />}
       {!live && !claim && (
         <p className="empty">
           {canEdit
@@ -203,6 +204,8 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           busy={busy}
           error={error}
           onClose={() => {
+            // its answer has no other place to be read
+            if (busy) return;
             setError(null);
             setAdding(false);
           }}
@@ -292,27 +295,16 @@ function Record({ record: r }: { record: DomainRecord }) {
 
 function Copyable({ label, of, value }: { label: string; of: string; value: string }) {
   const tr = useT();
-  const [copied, setCopied] = useState(false);
   return (
     <div>
       <dt>{label}</dt>
       <dd>
         <code>{value}</code>
-        <button
-          type="button"
-          aria-label={tr('domains.copyTheTolowercaseOfTheOf', {
-            toLowerCase: label.toLowerCase(),
-            of,
-          })}
-          onClick={() => {
-            navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-        >
-          {copied ? tr('common.copied') : tr('common.copy')}
-        </button>
+        <CopyButton
+          value={value}
+          label={tr('common.copy')}
+          name={tr('domains.copyTheTolowercaseOfTheOf', { toLowerCase: label.toLowerCase(), of })}
+        />
       </dd>
     </div>
   );
