@@ -129,6 +129,8 @@ export function VariableField({
     const area = field.current?.getBoundingClientRect();
     if (!el || !at || !area) return;
     const v = window.visualViewport;
+    // over a dialog in the middle of the page the list stays between its sides
+    const sides = el.closest('dialog.modal')?.getBoundingClientRect();
     el.style.maxHeight = '';
     const p = placeList(
       {
@@ -139,9 +141,9 @@ export function VariableField({
       },
       { width: el.offsetWidth, height: el.offsetHeight },
       {
-        left: v?.offsetLeft ?? 0,
+        left: sides?.left ?? v?.offsetLeft ?? 0,
         top: v?.offsetTop ?? 0,
-        width: v?.width ?? window.innerWidth,
+        width: sides?.width ?? v?.width ?? window.innerWidth,
         height: v?.height ?? window.innerHeight,
       },
     );

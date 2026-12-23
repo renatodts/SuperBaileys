@@ -10,11 +10,11 @@ When this ships, the Text box of a quick reply marks its variables, lists the tw
 
 ## Must never
 
-| Must never                                             | Mechanism                                                          | Criterion |
-| ------------------------------------------------------ | ------------------------------------------------------------------ | --------- |
+| Must never                                              | Mechanism                                                               | Criterion |
+| ------------------------------------------------------- | ----------------------------------------------------------------------- | --------- |
 | The screen offers a variable the message box won't fill | the list and `fillReply` read the same names, in `lib/quick-replies.ts` | 2         |
-| A stored reply can no longer be saved                  | an unknown variable is marked, never refused                       | 3         |
-| The flow editor changes                                | the component only moves; what is new in it is optional            | 5         |
+| A stored reply can no longer be saved                   | an unknown variable is marked, never refused                            | 3         |
+| The flow editor changes                                 | the component only moves; what is new in it is optional                 | 5         |
 
 ## Shape
 
@@ -45,12 +45,12 @@ text of the panel is filled with variables without this field (searched: `fillRe
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                          |
-| ----------------- | -------- | ------------------------------------------------------------------------------ |
-| Screen or control | yes      | 1 to 4, both sizes, light and dark; the list opens over a modal dialog         |
-| Copy              | yes      | two labels and the help line, in both catalogs                                 |
-| Docs              | yes      | `ui-guidelines.md` 18, `apps/web/AGENTS.md`, the user guide                    |
-| Everything else   | no       | nothing stored, sent, logged or read changes                                   |
+| Item              | Applies? | Where                                                                  |
+| ----------------- | -------- | ---------------------------------------------------------------------- |
+| Screen or control | yes      | 1 to 4, both sizes, light and dark; the list opens over a modal dialog |
+| Copy              | yes      | two labels and the help line, in both catalogs                         |
+| Docs              | yes      | `ui-guidelines.md` 18, `apps/web/AGENTS.md`, the user guide            |
+| Everything else   | no       | nothing stored, sent, logged or read changes                           |
 
 ## Tests
 
@@ -77,3 +77,11 @@ group would not be drawn), two low (the import of the css, a mark cut at the end
 table, job, log, stored text or message changes - no gap found.
 
 **Docs check:** 2026-12-23, `ui-guidelines.md` 18, `apps/web/AGENTS.md` and the user guide changed; no new decision (AD-118 is about flows).
+
+**Review:** 2026-12-23, a fresh agent: no high or medium; one low, the outline of a mark at the start of a row lost its left edge.
+
+**Visual review:** 2026-12-23, a fresh agent, 24 screenshots: clear and easy to use passed. Not organized: the list passed the edge of the dialog
+on a phone, the outline in a row touched the next letter, and the text of a mark in a row was too light.
+
+**Fix pass:** 2026-12-23, all four fixed; a second fresh agent looked at 22 new screenshots and passed the three. Left out: "click" said on a phone and the button to save lit beside the warning (the sentence is the
+flows' own, and saving is allowed), a taller box, a hint for the shortcut and the heading of the list, which this change did not bring.

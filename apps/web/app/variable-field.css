@@ -17,6 +17,11 @@
   line-height: 1.2;
   vertical-align: baseline;
 }
+/* in a row nothing has to sit under the same letters: room for the outline, and the full colour of a text */
+.two-lines .var-mark {
+  margin-inline: 2px;
+  color: var(--ink);
+}
 .var-field {
   display: grid;
   gap: 6px;
