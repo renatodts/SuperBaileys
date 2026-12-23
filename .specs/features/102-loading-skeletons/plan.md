@@ -88,6 +88,7 @@ Renato (translated): "About the skeleton, force the effect for at least 1 second
 
 9. A skeleton that appeared stays for at least 1000 ms, set in one place (`SKELETON_MIN_MS`): an answer, or a failure, that comes sooner waits; one that comes
    later is shown at once. Answers that wait keep the order they came in.
+   A skeleton that takes the place of another at once (the sections of a page) goes on with its time, so a page does not wait one second for each part.
 10. Only the reading of data waits. What is sent (a message, a save) and what arrives with no skeleton on screen is never held; while one is on screen, any other reading waits
     with it, a second at most.
 11. The browser tests build without the wait; a unit test covers the rule.

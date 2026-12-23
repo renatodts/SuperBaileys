@@ -29,10 +29,23 @@ test('an answer waits for the skeleton on screen, in the order the answers came'
   await vi.advanceTimersByTimeAsync(1);
   expect(said.slice(1)).toEqual(['first', 'second, with the skeleton gone']);
 
+  // one that takes the place of another goes on with its time
+  clock.appeared()();
+  await vi.advanceTimersByTimeAsync(SKELETON_MIN_MS);
+  const page = clock.appeared();
+  await vi.advanceTimersByTimeAsync(SKELETON_MIN_MS);
+  page();
+  const section = clock.appeared();
+  answer('section');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(said.at(-1)).toBe('section');
+  section();
+  await vi.advanceTimersByTimeAsync(SKELETON_MIN_MS);
+
   // a slow answer already gave the skeleton its time
   clock.appeared();
   await vi.advanceTimersByTimeAsync(SKELETON_MIN_MS);
   answer('slow');
   await vi.advanceTimersByTimeAsync(0);
-  expect(said).toHaveLength(4);
+  expect(said).toHaveLength(5);
 });

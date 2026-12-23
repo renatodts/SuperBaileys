@@ -7,16 +7,28 @@ declare const process: { env: Record<string, string | undefined> };
  */
 export const SKELETON_MIN_MS = Number(process.env.NEXT_PUBLIC_SKELETON_MIN_MS ?? 1000);
 
+/** React takes one out and puts the next in the same update. */
+const SAME_MOMENT_MS = 50;
+
 /** Which skeletons are on screen and since when; `SkeletonClock` is a class only to be tested alone. */
 export class SkeletonClock {
   private readonly shown = new Set<{ since: number }>();
+  /** The last one to leave, for the one that takes its place at once. */
+  private left = { since: 0, at: Number.NEGATIVE_INFINITY };
   private last: { until: number; done: Promise<void> } | null = null;
 
-  /** A skeleton appeared; call what it returns when it leaves. */
+  /**
+   * A skeleton appeared; call what it returns when it leaves. One that comes as another leaves (the
+   * sections of a page that was a skeleton itself) goes on with its time: the person sees only one wait.
+   */
   appeared(): () => void {
-    const one = { since: performance.now() };
+    const now = performance.now();
+    const one = { since: now - this.left.at < SAME_MOMENT_MS ? this.left.since : now };
     this.shown.add(one);
-    return () => this.shown.delete(one);
+    return () => {
+      this.shown.delete(one);
+      this.left = { since: one.since, at: performance.now() };
+    };
   }
 
   /**
