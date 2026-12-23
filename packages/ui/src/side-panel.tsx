@@ -19,6 +19,8 @@ export interface SidePanelProps {
   label?: string;
   /** Always the modal sheet, over the content: what is under it keeps its layout. */
   over?: boolean;
+  /** The content fills the height of the panel and says itself what scrolls in it (a chat). */
+  fill?: boolean;
   /** What sits before the close button: a `Menu` with the seldom used actions. */
   actions?: ReactNode;
   /** Actions at the bottom (save, cancel). */
@@ -41,6 +43,7 @@ export function SidePanel({
   title,
   label,
   over = false,
+  fill = false,
   actions,
   footer,
   children,
@@ -92,7 +95,7 @@ export function SidePanel({
   return (
     <dialog
       ref={ref}
-      className="side-panel"
+      className={`side-panel${fill ? ' side-panel-fill' : ''}`}
       aria-labelledby={label ? undefined : titleId}
       aria-label={label}
       tabIndex={-1}

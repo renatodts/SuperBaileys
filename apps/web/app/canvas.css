@@ -236,8 +236,17 @@
   stroke: color-mix(in srgb, var(--ink) 45%, transparent);
   fill: color-mix(in srgb, var(--ink) 45%, transparent);
 }
+.cv-tester:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .cv-tester .tester {
   position: static;
+  flex: 1;
+  height: auto;
+  min-height: 0;
   max-height: none;
   padding: 0;
   border: 0;
@@ -249,6 +258,9 @@
 }
 .tester-trail {
   margin: 0;
+  flex: none;
+  max-height: 25dvh;
+  overflow-y: auto;
   font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -544,6 +556,9 @@
   max-height: calc(100% - 2 * var(--fe-gap) - 60px);
   /* focus lands on the panel by script; the ring is for what Tab reaches */
   outline: none;
+}
+.fe .side-panel-fill[open]:not(:modal) {
+  height: 640px;
 }
 .fe .side-panel:not(:modal) .side-panel-box {
   background: var(--solid);

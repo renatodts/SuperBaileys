@@ -196,6 +196,8 @@ export const flow: Record<keyof typeof en, string> = {
   simulatesTheFlowAsItIs: 'Simula o fluxo como está na tela. O cliente não recebe nada.',
   theFlowHasProblems: 'O fluxo tem problemas:',
   pathShown: 'Caminho: {shown}',
+  wholePath: 'Ver caminho inteiro',
+  lastSteps: 'Ver só os últimos passos',
   seeInTheFlow: 'Ver no fluxo',
   thisRequestCanChangeDataIn:
     'Esta requisição pode alterar dados no outro sistema. Como quer testar?',

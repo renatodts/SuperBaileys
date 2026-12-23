@@ -74,6 +74,15 @@
   padding: 5px;
   overflow-y: auto;
 }
+/* a chat: one height from the first message, so the box to type never moves */
+.side-panel-fill[open]:not(:modal) {
+  height: 640px;
+}
+.side-panel-fill .side-panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
 .side-panel-foot {
   display: flex;
   flex-wrap: wrap;

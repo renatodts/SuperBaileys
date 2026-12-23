@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
+import { ChatScroll, type ChatScrollHandle, Menu, type MenuItem, Switch } from '@superbaileys/ui';
 import {
   Fragment,
   useCallback,
@@ -50,6 +50,7 @@ import {
   kindLabel,
   mediaFetchText,
   mediaStateText,
+  newestOf,
   REEVALUATED,
   statusLabels,
   timeLabel,
@@ -772,7 +773,7 @@ function Chat({
       () => setPeople([]),
     );
   }, [id, isGroup]);
-  const bottom = useRef<HTMLDivElement | null>(null);
+  const chatScroll = useRef<ChatScrollHandle>(null);
   const timeline = useRef<HTMLDivElement | null>(null);
   // Older history (26-history-sync criteria 21, 22): the last state seen, and loads in flight.
   const historyState = useRef<HistoryView['state'] | null>(null);
@@ -784,6 +785,7 @@ function Chat({
   // When the person last moved the timeline themselves; the scroll to the bottom on open is not
   // a request (criterion 21, review finding 2).
   const userScrollAt = useRef(0);
+  const timelineTop = useRef(0);
   const attachTimeline = useCallback((el: HTMLDivElement | null) => {
     timeline.current = el;
     if (!el || el.dataset.userScroll) return;
@@ -890,31 +892,25 @@ function Chat({
     void refresh(true);
   }, [refresh]);
 
-  const lastId = messages?.[messages.length - 1]?.id;
-  useEffect(() => {
-    if (lastId) bottom.current?.scrollIntoView({ block: 'end' });
-  }, [lastId]);
-
   async function loadOlder() {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;
     loadingOlder.current = true;
-    const el = timeline.current;
-    const height = el?.scrollHeight ?? 0;
     try {
       const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
         `/conversations/${id}/messages?before=${first.id}`,
       );
-      setMessages((prev) => [
-        ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
-        ...(prev ?? []),
-      ]);
-      setHasMore(page.hasMore);
+      // the message the person was reading stays in place
+      const add = () => {
+        setMessages((prev) => [
+          ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
+          ...(prev ?? []),
+        ]);
+        setHasMore(page.hasMore);
+      };
       reachedTop.current = !page.hasMore;
-      // keep the message the person was reading in place
-      requestAnimationFrame(() => {
-        if (el) el.scrollTop += el.scrollHeight - height;
-      });
+      if (chatScroll.current) chatScroll.current.hold(add);
+      else add();
     } catch (err) {
       setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     } finally {
@@ -940,7 +936,11 @@ function Chat({
   /** Scrolling to the top loads the next page, then asks WhatsApp once (criterion 21). */
   function onTimelineScroll() {
     const el = timeline.current;
-    if (!el || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
+    if (!el) return;
+    // the chat also scrolls by itself, to follow: only a move up is the person's
+    const up = el.scrollTop < timelineTop.current;
+    timelineTop.current = el.scrollTop;
+    if (!up || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
     if (Date.now() - userScrollAt.current > 1500) return;
     if (hasMore) {
       void loadOlder();
@@ -1128,6 +1128,7 @@ function Chat({
     // its own id, never a failed text's (32: 5)
     const clientMessageId = sendIds.current.file(blob);
     outbox.clearError(id);
+    chatScroll.current?.toEnd();
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -1327,6 +1328,7 @@ function Chat({
       setReplyTo(null);
       setError(null);
     });
+    chatScroll.current?.toEnd();
     void outbox.start(id, conversationLabel(tr, detail), { caption, own, quote });
     focusBox('if-allowed');
   }
@@ -1342,6 +1344,7 @@ function Chat({
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
         : { text: posted, mentions: [], mentionAll: false };
+    chatScroll.current?.toEnd();
     sending.current = true;
     flushSync(() => {
       setBusy(true);
@@ -1732,7 +1735,14 @@ function Chat({
       {groupOpen && detail.group && <GroupPanel conversationId={detail.id} onClose={closeGroup} />}
       <div className="chat-body">
         <div className="chat-main">
-          <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
+          <ChatScroll
+            className="timeline"
+            scrollerRef={attachTimeline}
+            onScroll={onTimelineScroll}
+            chat={chatScroll}
+            newest={newestOf(messages, me.user.id)}
+            onJump={() => focusBox()}
+          >
             {hasMore ? (
               <button
                 type="button"
@@ -1769,8 +1779,7 @@ function Chat({
                 />
               </Fragment>
             ))}
-            <div ref={bottom} />
-          </div>
+          </ChatScroll>
           <div className={`composer${noteMode ? ' note-mode' : ''}`}>
             {ownTyping.shown && !noteMode && (
               <p className="own-typing" aria-live="polite">
@@ -2105,6 +2114,7 @@ function Chat({
               onSent={() => {
                 // closed first: the dialog hands focus to its button, then the box takes it
                 flushSync(() => setPolling(false));
+                chatScroll.current?.toEnd();
                 focusBox('if-allowed');
                 onChanged();
                 void refresh();

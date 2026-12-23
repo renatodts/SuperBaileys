@@ -1089,6 +1089,7 @@ function Canvas({
         open={panel !== null}
         onClose={() => onPanel(null)}
         title={title}
+        fill={panel?.kind === 'test'}
         actions={
           panel?.kind === 'step' &&
           step &&

@@ -1,7 +1,7 @@
 'use client';
 
-import { Skeleton } from '@superbaileys/ui';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { ChatScroll, type ChatScrollHandle, Skeleton } from '@superbaileys/ui';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../../lib/client';
 import {
   type ActivityItem,
@@ -10,7 +10,7 @@ import {
   statusLabel,
 } from '../../../lib/crm';
 import { dateTimeText } from '../../../lib/dates';
-import { timeLabel } from '../../../lib/format';
+import { newestOf, timeLabel } from '../../../lib/format';
 import type { TimelineItem } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { Bubble, DayLine } from '../../inbox';
@@ -66,6 +66,7 @@ function ReadOnlyTimeline({
   const [items, setItems] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const chat = useRef<ChatScrollHandle>(null);
 
   const load = useCallback(async () => {
     try {
@@ -96,16 +97,19 @@ function ReadOnlyTimeline({
     const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
       `/conversations/${conversationId}/messages?before=${first.id}`,
     );
-    setItems((prev) => [...page.items, ...(prev ?? [])]);
-    setHasMore(page.hasMore);
+    chat.current?.hold(() => {
+      setItems((prev) => [...page.items, ...(prev ?? [])]);
+      setHasMore(page.hasMore);
+    });
   }
 
   return (
-    <section
+    <ChatScroll
+      role="region"
+      chat={chat}
+      newest={newestOf(items ?? [])}
       className="timeline readonly"
       aria-label={tr('contacts.conversationMessages')}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it
-      tabIndex={0}
     >
       {failed && (
         <p className="error" role="alert">
@@ -129,7 +133,7 @@ function ReadOnlyTimeline({
           <Bubble m={m} />
         </Fragment>
       ))}
-    </section>
+    </ChatScroll>
   );
 }
 

@@ -9,6 +9,7 @@ import { I18nProvider } from './i18n';
 import { PageOpened } from './page-opened';
 import { ThemeProvider } from './theme';
 import '@superbaileys/ui/card.css';
+import '@superbaileys/ui/chat-scroll.css';
 import '@superbaileys/ui/chips.css';
 import '@superbaileys/ui/drawer.css';
 import '@superbaileys/ui/form.css';

@@ -12,6 +12,9 @@ export interface UiText {
   /** The toasts, for a screen reader, and the button that closes one. */
   messages: string;
   closeMessage: string;
+  /** Over the messages of a chat, for who scrolled up: to the end, and what arrived meanwhile. */
+  toLatest: string;
+  newMessages: string;
   remove: (label: string) => string;
   reorder: (name: string) => string;
   /** What a screen reader hears while a row of a `SortableList` moves with the keyboard. */
@@ -34,6 +37,8 @@ const ENGLISH: UiText = {
   loading: 'Loading…',
   messages: 'Messages',
   closeMessage: 'Close message',
+  toLatest: 'Go to the latest message',
+  newMessages: 'New messages',
   remove: (label) => `Remove ${label}`,
   reorder: (name) => `Reorder ${name}`,
   picked: (name) =>
