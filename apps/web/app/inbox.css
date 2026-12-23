@@ -482,7 +482,8 @@
 .composer {
   margin: 0 clamp(12px, 2vw, 32px) 20px;
   padding: 10px 12px;
-  max-height: 48%;
+  /* 48% of the conversation: the parent leaves out its header, about 65 px */
+  max-height: calc(48% + 32px);
   overflow: auto;
   flex: none;
   background: var(--sheet);
