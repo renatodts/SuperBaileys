@@ -222,6 +222,11 @@ All of them come from `@superbaileys/ui`.
     the help. An example of what to type is a placeholder; what the person needs to know while typing is help.
 30. **A switch says what happens when it is on** ("Bot answers this contact"), never a negative ("Don't use
     bot"), even when what is stored is the opposite.
+31. **The filters over a list are one row that fits its width** (Renato, 2026-12-23): the search, then what
+    chooses, then a `Sep` and the switches. What does not fit goes to the next line whole. A filter that came
+    from a link ("Contact: ...") is a chip on a line of its own under the row, with its way to clear it: its
+    text is a person's, so it can be long. On a phone the search stays and the rest goes behind "Filters";
+    a lone switch sits under the search instead.
 
 ## Focus
 

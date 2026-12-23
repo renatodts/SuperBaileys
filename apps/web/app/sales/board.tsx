@@ -18,7 +18,7 @@ import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
 import { usePhone } from '../phone';
 import { DealBones } from '../skeletons';
-import { ErrorLine } from '../ui';
+import { ErrorLine, Sep } from '../ui';
 import { Icon } from '../visual';
 import { useCardDrag } from './board-drag';
 import { DealSummary } from './deals';
@@ -190,6 +190,7 @@ export function SalesBoard({
           </button>
         ))}
       </fieldset>
+      <Sep />
       <Switch label={tr('sales.myDeals')} checked={mine} onChange={onMine} />
     </>
   );
@@ -221,10 +222,10 @@ export function SalesBoard({
             {salesFiltersLabel(tr, salesFilterCount({ status, mine }))}
           </button>
         ) : (
-          filterControls
+          <div className="filter-group">{filterControls}</div>
         )}
-        {contactChip}
       </div>
+      {contactChip}
       {phone && (
         <SidePanel
           open={filtersOpen}
