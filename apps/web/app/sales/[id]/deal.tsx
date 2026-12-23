@@ -83,7 +83,10 @@ export function DealView({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="sales" />
       <main className="page deal-page">
         <p>
-          <a href="/sales" className="back-link">
+          <a
+            href={read.deal?.status === 'won' ? '/sales?tab=closed' : '/sales'}
+            className="back-link"
+          >
             <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
@@ -130,23 +133,27 @@ function useAction(reload: () => void) {
   return { error, busy, run };
 }
 
-/** Beside a conversation it leaves out the history, what deletes it and what that one already shows. */
+/** In a panel it leaves out the history and what deletes it, and beside a conversation also what that shows. */
 export function DealBody({
   deal,
   version,
   severalCompanies = false,
   conversationId,
+  beside = conversationId !== undefined,
   reload,
 }: {
   deal: DealDetail;
   version: number;
   severalCompanies?: boolean;
+  /** In a panel beside a conversation or a list (92-sales-tabs criterion 9). */
+  beside?: boolean;
   /** The conversation the deal is shown beside (88-chat-sales-panel criterion 12). */
   conversationId?: string;
   reload: () => void;
 }) {
   const tr = useT();
-  const beside = conversationId !== undefined;
+  const inChat = conversationId !== undefined;
+  const apart = beside ? { target: '_blank', rel: 'noopener' } : {};
   const Title = beside ? 'h2' : 'h1';
   const { error, busy, run } = useAction(reload);
   const [losing, setLosing] = useState(false);
@@ -185,14 +192,18 @@ export function DealBody({
         <div className="deal-head-text">
           <Title>{deal.title}</Title>
           <p className="deal-head-facts">
-            {!beside && (
-              <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
+            {!inChat && (
+              <a href={`/contacts/${deal.contact.id}`} {...apart}>
+                {personLabel(tr, deal.contact)}
+              </a>
             )}
             <span>{ownerLabel(tr, deal.owner)}</span>
             <span>{tr('dealPage.since', { date: dateText(tr, deal.createdAt) })}</span>
             {severalCompanies && <span>{deal.company.name}</span>}
-            {deal.conversationId && !beside && (
-              <a href={`/?c=${deal.conversationId}`}>{tr('sale.openConversation')}</a>
+            {deal.conversationId && !inChat && (
+              <a href={`/?c=${deal.conversationId}`} {...apart}>
+                {tr('sale.openConversation')}
+              </a>
             )}
             {beside && (
               <a href={`/sales/${deal.id}`} target="_blank" rel="noopener">
@@ -218,7 +229,7 @@ export function DealBody({
         read={read}
         reload={reload}
         newTab={beside}
-        {...(beside ? { conversationId } : {})}
+        {...(inChat ? { conversationId } : {})}
         page={{
           busy,
           checking,
@@ -257,7 +268,7 @@ export function DealBody({
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             const ok = await run(() => api(`/deals/${deal.id}`, { method: 'DELETE' }));
-            if (ok) window.location.href = '/sales';
+            if (ok) window.location.href = deal.status === 'won' ? '/sales?tab=closed' : '/sales';
           }}
         />
       )}

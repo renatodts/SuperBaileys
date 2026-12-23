@@ -63,14 +63,6 @@ export interface Board {
   store: boolean;
 }
 
-/** Won deals by how their order went in the store (71-store-orders criteria 23-25). */
-export type DealPayment = 'unpaid' | 'canceled';
-
-export const paymentFilters = (tr: Translate): { id: DealPayment; label: string }[] => [
-  { id: 'unpaid', label: tr('orders.notPaidYet') },
-  { id: 'canceled', label: tr('orders.paidAndCanceled') },
-];
-
 export interface DealPage {
   items: DealItem[];
   total: number;
@@ -103,19 +95,15 @@ export interface DealActivity {
   createdAt: string;
 }
 
+/** Of the board: a won deal is in the closed sales (92-sales-tabs criterion 7). */
 export const statusFilters = (tr: Translate): { id: DealStatus; label: string }[] => [
   { id: 'open', label: tr('sales.open') },
-  { id: 'won', label: tr('sales.won') },
   { id: 'lost', label: tr('sales.lost') },
 ];
 
 /** Filters that differ from the board's default (open deals of everyone), for "Filtros · n" (48-screen-layout 20). */
-export function salesFilterCount(f: {
-  status: DealStatus;
-  mine: boolean;
-  payment?: DealPayment | null;
-}): number {
-  return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0) + (f.payment ? 1 : 0);
+export function salesFilterCount(f: { status: DealStatus; mine: boolean }): number {
+  return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0);
 }
 
 export const salesFiltersLabel = (tr: Translate, n: number) =>

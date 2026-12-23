@@ -85,3 +85,12 @@ export async function chatAction(page: Page, name: string | RegExp) {
     .getByRole('menuitem', { name, exact })
     .click();
 }
+
+/** Opens a part of the store in Settings, Sales, Store (92-sales-tabs) and answers its dialog. */
+export async function openStorePart(page: Page, companyId: string, name: string) {
+  await page.goto(`/settings/sales?tab=store&company=${companyId}`);
+  await page.getByRole('button', { name: new RegExp(`^(Abrir|Open) ${name}$`) }).click();
+  const part = page.getByRole('dialog', { name, exact: true });
+  await part.waitFor();
+  return part;
+}

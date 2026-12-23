@@ -24,7 +24,18 @@ export * from './bot-webhooks.js';
 export * from './branding.js';
 export * from './builder.js';
 export * from './client.js';
-export { type ClosedSale, type ClosedSales, contactSales } from './closed-sales.js';
+export {
+  type ClosedSale,
+  type ClosedSales,
+  type CompanySale,
+  type CompanySaleFilters,
+  type CompanySales,
+  companySales,
+  contactSales,
+  SALE_STATES,
+  type SaleFilter,
+  type SaleState,
+} from './closed-sales.js';
 export * from './contact-merge.js';
 export * from './contact-names.js';
 export * from './contact-photo.js';

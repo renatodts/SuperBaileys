@@ -29,7 +29,7 @@ platform needs a small translator in front of it that does. SuperBaileys has no 
 in particular. The store owns products, prices, stock, limits and orders; SuperBaileys owns contacts
 and deals, and tells the store which deals were won.
 
-An admin types the store's base address in **Sales → Store**, for example
+An admin types the store's base address in **Settings → Sales → Store**, for example
 `https://store.example/api/integration`; the routes below come after it. SuperBaileys reads with
 `GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, and sends signed
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
@@ -245,7 +245,7 @@ opens a deal that was sent.
 ## Orders
 
 The store tells every order it has, of a won deal or bought by anybody on its site, each time one changes. It
-sends to the address shown in **Sales → Store**, `https://<panel>/api/stores/{id}/events`, signed as in
+sends to the address shown in **Settings → Sales → Store**, `https://<panel>/api/stores/{id}/events`, signed as in
 [POST /events](#post-events) but with the secret of what the store sends. `webhook-signature` may have several
 signatures separated by spaces, and one that matches is enough; the clock may differ by 5 minutes at most.
 
@@ -361,7 +361,7 @@ is asked at the same address as the [orders](#orders), signed the same way:
   goes to the number of our contact. Nothing we already know is replaced.
 - `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
   `orderNumber` are kept for the record, and may be left out; with `sale_link`, `saleId` is what sets `linkSentAt` of the sale.
-- It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Sales → Store**.
+- It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Settings → Sales → Store**.
   If that number is disconnected nothing is sent, and no other is used.
 
 The answer comes within 15 seconds:
@@ -452,7 +452,7 @@ same address, signed the same way, with the same rules of `requestId`, `timestam
 **A new sale** has `saleId: null`.
 
 - The contact is found by `id`, then by `whatsapp`, with or without the ninth digit, then by `email`; else it is created. Only what is
-  empty in it is filled. An `email` alone needs the e-mail field chosen on the store page.
+  empty in it is filled. An `email` alone needs the e-mail field chosen there, in **Sales**.
 - The deal is won, has no owner, and is in the first stage of the default pipeline. No bot and no message comes from it.
 - The products, their names and prices come from `/info` and `/products`, which the store must be able to answer while it waits. The largest
   discount is the one of `/info`; what an agent may do here does not count.
@@ -598,7 +598,7 @@ What the panel says when it cannot read the store:
 
 A SuperBaileys install with `STORE_MODE=test` talks only to stores with `"test": true`, and any other
 only to stores with `"test": false`. It is checked on every read, so the two never mix. A test install sends the
-[messages the store asks for](#messages-the-store-asks-for) only to the numbers listed in **Sales → Store**.
+[messages the store asks for](#messages-the-store-asks-for) only to the numbers listed in **Settings → Sales → Store**.
 
 ## Simulated store
 
@@ -606,7 +606,7 @@ only to stores with `"test": false`. It is checked on every read, so the two nev
 pnpm store:sim
 ```
 
-It prints an address, a read key, the two signing secrets and our read key to type in **Sales → Store**. In `.env` the api and the worker need
+It prints an address, a read key, the two signing secrets and our read key to type in **Settings → Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
 (`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
 prices, refuse one sale, have a sale paid or its link expired, or keep an order that was never told.

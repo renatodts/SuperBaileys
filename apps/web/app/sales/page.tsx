@@ -3,7 +3,7 @@ import { canWork, lacksCompany } from '../../lib/brand';
 import { getT, requireMe } from '../../lib/server';
 import { TopBar } from '../chrome';
 import { NoCompany } from '../ui';
-import { SalesBoard } from './board';
+import { Sales } from './sales';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,11 +31,12 @@ export default async function SalesPage({
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
   return (
-    <SalesBoard
+    <Sales
       me={me}
       companyId={one(sp.companyId)}
       contact={one(sp.contact)}
       pipeline={one(sp.pipeline)}
+      tab={one(sp.tab) === 'closed' ? 'closed' : 'open'}
     />
   );
 }

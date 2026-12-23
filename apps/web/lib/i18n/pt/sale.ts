@@ -1,6 +1,8 @@
 import type { sale as en } from '../en/sale';
 
 export const sale: Record<keyof typeof en, string> = {
+  on: 'Enviadas à loja',
+  notOn: 'Não enviadas à loja',
   title: 'Vendas',
   send: 'Enviar vendas e contatos para a loja',
   sendHint:
@@ -70,7 +72,7 @@ export const sale: Record<keyof typeof en, string> = {
   sendingLost: 'Avisando a loja de que a venda foi cancelada…',
   waiting: 'A loja ainda não sabe da última mudança. {reason} Próxima tentativa em {time}.',
   givenUp: 'A loja não sabe da última mudança, depois de 3 dias de tentativas. {reason}',
-  off: 'O envio está desligado: a loja não sabe da última mudança. Um admin pode ligar em Vendas, Loja.',
+  off: 'O envio está desligado: a loja não sabe da última mudança. Um admin pode ligar em Configurações, Vendas, Loja.',
   lastAnswer: 'Última resposta da loja, em {time}:',
   tryAgain: 'Tentar de novo',
   notSentBefore:
@@ -105,9 +107,9 @@ export const sale: Record<keyof typeof en, string> = {
   refusedContact: 'Confira o nome, o telefone e o e-mail do contato.',
   refusedOther: 'Mude a venda para enviar de novo, ou avise quem cuida da loja.',
   refusedKeys:
-    'A loja recusou as chaves. Um admin deve conferir a chave de leitura da loja e o segredo do que enviamos em Vendas, Loja.',
+    'A loja recusou as chaves. Um admin deve conferir a chave de leitura da loja e o segredo do que enviamos em Configurações, Vendas, Loja.',
   unreadableKeys:
-    'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Vendas, Loja.',
+    'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Configurações, Vendas, Loja.',
   copy: 'Copiar link',
   copied: 'Link copiado.',
   copyFailed: 'Não foi possível copiar. Selecione o link e copie.',

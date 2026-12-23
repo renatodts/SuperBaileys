@@ -438,13 +438,22 @@ describe('the panel', () => {
       .toEqual([other.body.id, id.contact]);
   });
 
-  it('filters the won deals of the store (23)', async () => {
-    const ana = await as('Ana');
-    const board = (await ana('GET', `/board?companyId=${id.x}&status=won&payment=unpaid`)).body;
-    expect(board).toMatchObject({ store: true });
-    const stageId = board.stages[0].id;
-    const page = await ana('GET', `/deals?stageId=${stageId}&status=won&payment=canceled`);
-    expect(page.body.total).toBe(0);
-    expect((await ana('GET', `/board?companyId=${id.x}&payment=x`)).status).toBe(400);
+  it('lists what the company sold, and one order (92-sales-tabs 1, 9)', async () => {
+    const [ana, yuri] = [await as('Ana'), await as('Yuri')];
+    const path = `/sales?companyId=${id.x}`;
+    await send(sim.order({ status: 'paid', contactId: id.contact }));
+    expect((await app.inject({ url: path })).statusCode).toBe(401);
+    expect((await yuri('GET', path)).status).toBe(404);
+    const { body } = await ana('GET', `${path}&state=paid&mine=0&page=1`);
+    expect(body).toMatchObject({ page: 1, pageSize: 20, store: true });
+    expect(body.counts.paid).toBe(body.total);
+    for (const bad of ['state=x', 'page=0', 'mine=2', 'contact=1', 'payment=unpaid']) {
+      expect((await ana('GET', `${path}&${bad}`)).status).toBe(400);
+    }
+    expect((await ana('GET', '/sales')).status).toBe(400);
+    const all = await ana('GET', `/store-orders?companyId=${id.x}`);
+    const order = all.body.items[0];
+    expect((await ana('GET', `/store-orders/${order.id}`)).body).toEqual(order);
+    expect((await yuri('GET', `/store-orders/${order.id}`)).status).toBe(404);
   });
 });
