@@ -20,7 +20,7 @@ import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
-import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
+import { OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { AgencyDomain, Brand, Domain } from './brand';
