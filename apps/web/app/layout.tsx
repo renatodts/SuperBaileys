@@ -14,7 +14,9 @@ import '@superbaileys/ui/side-panel.css';
 import '@superbaileys/ui/sortable.css';
 import '@xyflow/react/dist/base.css';
 import '@superbaileys/ui/switch.css';
+import '@superbaileys/ui/tour.css';
 import './globals.css';
+import './onboarding.css';
 
 export const dynamic = 'force-dynamic';
 

@@ -37,6 +37,13 @@ export function I18nProvider({
       position: (at: number, count: number) => tr('ui.position', { at, count }),
       moveCanceled: tr('ui.moveCanceled'),
       listChanged: tr('ui.listChanged'),
+      tour: {
+        count: (at: number, count: number) => tr('ui.tourCount', { at, count }),
+        back: tr('ui.tourBack'),
+        next: tr('ui.tourNext'),
+        skip: tr('ui.tourSkip'),
+        done: tr('ui.tourDone'),
+      },
     }),
     [tr],
   );

@@ -14,13 +14,16 @@ import {
   type Db,
   defaultCompanyIds,
   deleteSession,
+  endOnboarding,
   findUserByEmail,
+  firstSteps,
   getBotOnResolvePreference,
   getConversation,
   getLocalePreference,
   getMarkReadPreference,
   getMode,
   getNumber,
+  getOnboarding,
   getReceivingPreference,
   getSignaturePreference,
   groupPanel,
@@ -39,6 +42,8 @@ import {
   type Mode,
   markRead,
   numbersHistory,
+  ONBOARDING_KEYS,
+  type Onboarding,
   PANEL_LOCALES,
   type PanelLocale,
   type PersonKeys,
@@ -217,6 +222,7 @@ function meOf(
     signature: string | null;
     receiving: boolean;
     locale: PanelLocale | null;
+    onboarding: Onboarding;
   },
   mode: Mode,
   defaults: readonly string[] = [],
@@ -250,6 +256,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         ...(await getSignaturePreference(db, auth.session.user.id)),
         receiving: await getReceivingPreference(db, auth.session.user.id),
         locale: await getLocalePreference(db, auth.session.user.id),
+        onboarding: await getOnboarding(db, auth.session.user.id),
       },
       await getMode(db),
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
@@ -374,6 +381,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           receiving: z.boolean().optional(),
           // 65-i18n-web criterion 3; null follows the browser
           locale: z.enum(PANEL_LOCALES).nullable().optional(),
+          // 95-ux-review criterion 13: what of the welcome ended, one at a time
+          onboarding: z.enum(ONBOARDING_KEYS).optional(),
         })
         .strict()
         .refine((b) => Object.values(b).some((v) => v !== undefined))
@@ -397,7 +406,24 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (body.data.locale !== undefined) {
         await setLocalePreference(db, userId, body.data.locale);
       }
+      if (body.data.onboarding !== undefined) {
+        await endOnboarding(db, userId, body.data.onboarding);
+      }
       return me(auth);
+    }),
+  );
+
+  // 95-ux-review criterion 14: only of the companies this person manages
+  app.get(
+    '/me/first-steps',
+    authed(async (_req, reply, auth) => {
+      const { ctx, isMaster, companies } = auth.access;
+      const managed = companies.filter((c) => isMaster || c.role === 'admin').map((c) => c.id);
+      if (!ctx || managed.length === 0) return reply.code(403).send({ error: 'forbidden' });
+      const person = { id: auth.session.user.id, isMaster };
+      return withTenant(db, isMaster ? { ...ctx, companyIds: '*' } : ctx, (tx) =>
+        firstSteps(tx, person, managed),
+      );
     }),
   );
 

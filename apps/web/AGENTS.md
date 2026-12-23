@@ -19,6 +19,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
+- `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
 - `app/bots/[id]/canvas.tsx` - the flow canvas (`@xyflow/react`, AD-063); its rules in `lib/canvas.ts`
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
@@ -65,7 +66,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - Do not show "Saved" or a done state before the api answered OK
 - Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
   from `@superbaileys/ui`; reorder with `SortableList`, never with arrow buttons
-- Do not register a key outside `lib/shortcuts.ts`
+- Do not register a key outside `lib/shortcuts.ts` (the arrows of `Tour` are its own: it is a native modal dialog)
 - Do not remove the two blocks below: `next dev` writes them (committing them keeps the tree clean)
 - Do not act on a Next.js upgrade reminder inside a feature: note it as a dashboard Backlog idea
 

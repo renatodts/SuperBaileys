@@ -83,6 +83,7 @@ export function TopBar({
       <a
         key={item.id}
         href={item.href}
+        data-tour={`nav-${item.id}`}
         aria-current={current === item.id ? 'page' : undefined}
         onClick={(e) => {
           // The current page's item only closes the drawer (criterion 3).
@@ -115,6 +116,7 @@ export function TopBar({
         <button
           type="button"
           className="menu-button"
+          data-tour="menu"
           ref={menuButton}
           aria-label={tr('shell.openMenu')}
           aria-expanded={menuOpen}
@@ -130,6 +132,7 @@ export function TopBar({
       <div className="account">
         <a
           className="who"
+          data-tour="profile"
           href="/settings/profile"
           title={tr('settings.myProfile')}
           aria-current={current === 'profile' ? 'page' : undefined}

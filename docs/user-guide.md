@@ -4,6 +4,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 
 | Section                                                                             | What                                             |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [First visit](#first-visit)                                                         | The welcome, the tour and the first steps        |
 | [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
 | [Settings](#settings)                                                               | the categories of Settings and who sees each one |
 | [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
@@ -11,6 +12,16 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | [Privacy](#privacy)                                                                 | Copy, erasure, requests and how long to keep     |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
 | [AI providers (connections and AI agents)](#ai-providers-connections-and-ai-agents) | Provider keys, usage limits and LiteLLM          |
+
+## First visit
+
+The first time a person opens the inbox, a welcome offers a tour of about a minute: a light goes over the
+screen and says what each place is for. The arrow keys move it and Esc leaves it. **My profile → Details →
+Take the tour again** repeats it at any time.
+
+Who manages a company also sees the **First steps**: connect a number, invite the team, create a quick reply,
+build a flow and take a conversation. Each one is checked by itself when it is done, and **Hide** puts the
+card away.
 
 ## Shared inbox
 
