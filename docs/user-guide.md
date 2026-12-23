@@ -147,7 +147,7 @@ or PNG, as a photo) on the next press.
 | ---------------- | -------------------------------------------- | ----------------------------- |
 | My profile       | name, language, signature, password          | everybody, also by their name |
 | People           | the team and the invitations                 | masters and company admins    |
-| Service          | queues and quick replies                     | masters and company admins    |
+| Service          | queues, quick replies and privacy            | masters and company admins    |
 | Brand and domain | the look of the panel and its own address    | masters and company admins    |
 | Agency           | companies, masters and the audit log         | masters; the super-admin too  |
 | Platform         | accounts, AI and the audit log of everything | the super-admin               |
@@ -211,6 +211,18 @@ cannot be undone, so save first what the law makes you keep. After it:
   again; if the person writes again, a new contact starts from there;
 - WhatsApp keeps its own copy on the phones, and an online store or AI provider that received data
   keeps theirs: ask each of them.
+
+**Download data**, beside it, gives a ZIP with what the company keeps about that person, for when they ask for a copy: their
+fields, conversations with the files, deals, orders and who else received the data. Colleagues appear as "team", and other people of a group are left out.
+Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out.
+
+**Settings → Service → Privacy** (company admins and masters) keeps what the law asks about these requests:
+
+- **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
+  one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
+  open request of that kind, or registers one already done. After an erasure the request stays, without the name.
+- **Who receives data**: the AI providers, online store and integrations that are on now. Other systems keep their own copy.
+- **Who answers for the data**: the company's law, legal name, e-mail for these requests and legal basis.
 
 **Suggested tags** (a tab of **Contacts**, for company admins and masters) keeps the tags tidy. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and

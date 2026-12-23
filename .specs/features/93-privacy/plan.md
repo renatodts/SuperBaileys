@@ -268,3 +268,7 @@ decisions - the RLS check had to learn that `erasures` is append only; the butto
 7. "Delete contact" was offered while an order without a contact held the phone. The same search as the erasure's decides.
 8. A picture stored after the api stopped waiting was left. Its key is always in the list of files.
 9. Group conversations are locked before their messages, as everywhere else (no test: a deadlock was not reproduced).
+
+**Docs check (B):** user guide (copy, Privacy tab, the Service row), architecture (data model), AD-113, the AGENTS files of db, api and web.
+**Side effects check (B):** audit sentence, tenant isolation, access, error texts, migration, screen, copy, dependency (`fflate`), contact data,
+logs, decisions - the browser test found that "today" was refused where the day is ahead of the company's (fixed).
