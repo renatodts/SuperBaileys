@@ -17,6 +17,7 @@ const TAG = '33333333-3333-4333-8333-333333333333';
 const ctx = (): RunContext => ({
   name: 'Ana',
   fields: {},
+  currency: 'BRL',
   tagIds: new Set(),
   parseField: () => 'missing',
 });

@@ -1,3 +1,4 @@
+import type { Currency } from './currency.js';
 import {
   DEAL_FILLS_PER_RUN,
   type DealEffect,
@@ -84,7 +85,9 @@ export interface RunContext {
   tagIds: Set<string>;
   /** A group run: no contact, so no deal (57-flow-deal-step criterion 11). */
   group?: true;
-  /** Keys of the fields in reais, shown as an amount (61-crm-tools criterion 18). */
+  /** What amounts are written and read in (96-platform-currency). */
+  currency: Currency;
+  /** Keys of the fields of an amount, shown as one (61-crm-tools criterion 18). */
   moneyFields?: ReadonlySet<string>;
   /** Parses an answer for a custom field (the CRM's `parseFieldValue`); 'missing' if deleted. */
   parseField: (key: string, raw: string) => ParsedField;
@@ -173,7 +176,7 @@ export function render(text: string, ctx: RunContext, vars: Record<string, strin
           ? (ctx.name ?? '')
           : key in vars
             ? (vars[key] ?? '')
-            : shownText(ctx.fields[key], ctx.moneyFields?.has(key));
+            : shownText(ctx.fields[key], ctx.moneyFields?.has(key) && ctx.currency);
       return value ? before + value : '';
     },
   );
@@ -232,13 +235,16 @@ function conditionHolds(
         ? vars[when.key ?? '']
         : ctx.fields[when.key ?? ''];
   const money = when.source === 'field' && ctx.moneyFields?.has(when.key ?? '');
-  const value = fold(shownText(raw, money));
+  const value = fold(shownText(raw, money && ctx.currency));
   switch (when.op) {
     case 'filled':
       return value !== '';
     case 'equals':
       // "1234,56" and "R$ 1.234,56" are the same amount
-      if (money && value !== '') return parseMoney(value) === parseMoney(when.value ?? '');
+      if (money && value !== '') {
+        const wanted = parseMoney(when.value ?? '', ctx.currency);
+        return wanted !== null && parseMoney(value, ctx.currency) === wanted;
+      }
       return value === fold(when.value ?? '');
     case 'contains':
       return value !== '' && value.includes(fold(when.value ?? ''));

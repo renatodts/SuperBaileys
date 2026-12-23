@@ -10,6 +10,7 @@ const HELP = '00000000-0000-4000-8000-0000000000a2';
 const ctx = (): RunContext => ({
   name: 'Bia',
   fields: {},
+  currency: 'BRL',
   tagIds: new Set(),
   parseField: () => 'missing',
 });

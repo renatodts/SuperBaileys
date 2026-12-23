@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type Mode, setupNameLabel } from '../../lib/mode';
+import { currencyOptions } from '../../lib/money';
 import { BrandMark } from '../brand';
 import { rich, useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
@@ -11,7 +12,7 @@ import { ErrorLine, Hint, useRunner } from '../ui';
 /**
  * First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code, and
  * with it the installation's agency and company (45-default-org criteria 1, 4), in the
- * operation mode they pick (91-operation-mode criterion 7).
+ * operation mode and the currency they pick (91-operation-mode criterion 7, 96-platform-currency 2).
  */
 export default function SetupPage() {
   const tr = useT();
@@ -41,6 +42,7 @@ export default function SetupPage() {
           password: String(f.get('password') ?? ''),
           companyName: String(f.get('companyName') ?? ''),
           mode,
+          currency: String(f.get('currency') ?? ''),
         },
       }),
     );
@@ -69,6 +71,16 @@ export default function SetupPage() {
               aria-describedby={mode === 'individual' ? 'name-help' : undefined}
             />
             {mode === 'individual' && <Hint id="name-help">{tr('mode.itCanBeYourName')}</Hint>}
+          </label>
+          <label>
+            {tr('currency.currency')}
+            <select name="currency" defaultValue={tr.locale === 'pt-BR' ? 'BRL' : 'USD'}>
+              {currencyOptions(tr).map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             {tr('auth.installationCode')}

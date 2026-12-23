@@ -163,11 +163,15 @@ or PNG, as a photo) on the next press.
 | Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
 | Brand and domain | the look of the panel and its own address                        | masters and company admins    |
 | Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
-| Platform         | accounts, AI, the audit log of everything and the operation mode | the super-admin               |
+| Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → Operation mode** if the installation is for one person, a business or agencies.
+The super-admin says in **Platform → General** if the installation is for one person, a business or agencies.
 A business has **Companies** in place of Agency, and an individual has **Company**, with no pickers of companies or
 agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Agencies.
+
+**Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
+write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
+of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
 People, Service, Sales, and Brand and domain show one company at a time, picked at the top. In People a
 master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
@@ -197,7 +201,7 @@ only that company. See [domains](self-hosting.md#agency-domain-white-label) for 
 **Contacts** creates a customer record for each company when the first message arrives. Agents
 can also add contacts manually or preview a CSV import before applying it. Matching records are
 updated in place. Open the contact beside a chat to edit tags and custom fields (text, number, date,
-a list with one or several choices, yes or no, e-mail, link or an amount in reais); the contact's
+a list with one or several choices, yes or no, e-mail, link or an amount of money); the contact's
 page also edits the name and phone number. The history records each change. The contact's WhatsApp
 photo shows beside the name when the person lets others see it.
 

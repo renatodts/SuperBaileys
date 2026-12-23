@@ -38,6 +38,7 @@ import {
 import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, cut, NAME_MAX, tryDealFieldsLock } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
 import { dealFieldRows, moveDetail, topPosition } from './deals.js';
 import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
@@ -175,8 +176,9 @@ export async function pickedNames(
 ) {
   const defs = await pickedFields(tx, companyId, crm.fields);
   const fields = defs.map((f) => f.label);
+  const currency = await getCurrency(tx);
   const formats = defs.flatMap((f) => {
-    const hint = fieldHint({ type: f.type, options: optionsOf(f) });
+    const hint = fieldHint({ type: f.type, options: optionsOf(f) }, currency);
     if (!hint) return [];
     const now = f.type === 'multiselect' ? storedText(values[f.key]) : '';
     return [`${f.label}: ${hint}${now ? ` (hoje: ${now})` : ''}`];
@@ -357,10 +359,11 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
   const def = defs.find((d) => foldName(d.label) === wanted || foldName(d.key) === wanted);
   if (!def) return unavailable();
   const shape = { type: def.type, options: optionsOf(def) };
+  const currency = await getCurrency(tx);
   const fields = { ...(c.customFields as Record<string, unknown>) };
-  const parsed = parseFieldValue(shape, value, fields[def.key]);
+  const parsed = parseFieldValue(shape, value, currency, fields[def.key]);
   if (!parsed.ok || parsed.value === null) {
-    const hint = fieldHint(shape);
+    const hint = fieldHint(shape, currency);
     return err(`erro: valor inválido para ${def.label}${hint ? `. Use ${hint}` : ''}`);
   }
   if (!sameValue(fields[def.key], parsed.value)) {
@@ -565,6 +568,7 @@ function dataAsked(w: WriteCtx, args: Record<string, string>): DealData | CrmOut
 async function misfit(w: WriteCtx, missed: readonly string[]): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
   const defs = await dealFieldRows(tx, c.companyId);
+  const currency = await getCurrency(tx);
   const why: string[] = [];
   for (const note of missed) {
     if (note === 'owner') {
@@ -575,7 +579,7 @@ async function misfit(w: WriteCtx, missed: readonly string[]): Promise<CrmOutcom
       why.push(`previsão inválida. Use uma data AAAA-MM-DD, de ${today} em diante`);
     } else {
       const def = defs.find((d) => d.label === datumName(note));
-      const hint = def ? fieldHint({ type: def.type, options: optionsOf(def) }) : '';
+      const hint = def ? fieldHint({ type: def.type, options: optionsOf(def) }, currency) : '';
       why.push(
         def
           ? `valor inválido para ${def.label}${hint ? `. Use ${hint}` : ''}`
@@ -604,7 +608,7 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
   }
   let valueCents: number | null = null;
   if (args.value?.trim()) {
-    valueCents = parseMoney(args.value);
+    valueCents = parseMoney(args.value, await getCurrency(tx));
     if (valueCents === null) return err('erro: valor inválido');
   }
   const asked = dataAsked(w, args);

@@ -224,7 +224,7 @@ export const flow: Record<keyof typeof en, string> = {
   theNumbersAndGroupsAreLeft:
     'Os números e grupos ficam sem bot e as conversas em andamento vão para "Aguardando".',
   dealTitle: 'Título',
-  dealValue: 'Valor em reais',
+  dealValue: 'Valor',
   dealStageName: 'Nome da etapa',
   dealOwner: 'Responsável',
   dealNobody: 'Ninguém',

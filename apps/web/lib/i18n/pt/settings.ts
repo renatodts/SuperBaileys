@@ -16,6 +16,7 @@ export const settings: Record<keyof typeof en, string> = {
   domain: 'Domínio',
   companies: 'Empresas',
   masters: 'Masters',
+  general: 'Geral',
   platform: 'Plataforma',
   limits: 'Limites',
   accounts: 'Contas',

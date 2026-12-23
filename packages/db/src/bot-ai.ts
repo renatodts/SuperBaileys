@@ -1,4 +1,5 @@
 import { AiError, type Connection, presetOf } from '@superbaileys/ai/rules';
+import type { Currency } from '@superbaileys/bot-engine';
 import {
   type AiChoice,
   type AiPromptMessage,
@@ -74,6 +75,7 @@ import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
 import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
 import { aiCallsSpent, groupContextRows, participantName, participantPhone } from './group-bots.js';
 import { NIL_UUID } from './groups.js';
@@ -152,6 +154,7 @@ export interface AiCall {
   offered: string[];
   skills: LoadedSkill[];
   timeZone: string;
+  currency: Currency;
   /** `dealFields` is absent in a turn kept from before 87-bot-deal-fields. */
   crm: AgentCrmIn;
   /** The deal data the AI has read in this turn, filled as it reads. */
@@ -337,7 +340,7 @@ export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<
       agent,
       contact: null,
       group: { group: g, participant: run.participant, name },
-      ctx: groupRunContext(name),
+      ctx: groupRunContext(name, await getCurrency(tx)),
       privacy: { phone: await participantPhone(tx, g, run.participant), values: [] },
     };
   }
@@ -492,6 +495,7 @@ export async function prepareAiTurn(
         offered: t.offered,
         skills: t.skills,
         timeZone: t.timeZone,
+        currency: t.currency,
         crm: t.crm,
         links: [...customerLinks(context), ...(state.aiUrls ?? [])],
         contactId: contact?.id ?? null,
@@ -887,6 +891,7 @@ export async function prepareSimAi(
     offered: t.offered,
     skills: t.skills,
     timeZone: t.timeZone,
+    currency: t.currency,
     crm: t.crm,
     links: [...customerLinks(context), ...(input.state.run.aiUrls ?? [])],
     contactId: null,

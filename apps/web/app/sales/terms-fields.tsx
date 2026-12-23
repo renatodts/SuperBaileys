@@ -1,6 +1,7 @@
 'use client';
 
 import { Switch } from '@superbaileys/ui';
+import { moneyInput, moneyLabel } from '../../lib/money';
 import {
   discountLimit,
   readTerms,
@@ -8,8 +9,8 @@ import {
   saleTotal,
   type TypedTerms,
 } from '../../lib/sale';
-import { moneyInput, moneyLabel } from '../../lib/sales';
 import { useT } from '../i18n';
+import { MoneyInput } from '../money-input';
 import { Hint } from '../ui';
 
 /** Discount, agreed shipping and money received (70-store-sale-link S2), of a deal or of a new one. */
@@ -38,11 +39,10 @@ export function TermsFields({
     <>
       <label>
         {tr('sale.discount')}
-        <input
+        <MoneyInput
           aria-describedby="terms-discount-help"
-          inputMode="decimal"
           value={typed.discount}
-          onChange={(e) => onType({ ...typed, discount: e.target.value })}
+          onChange={(discount) => onType({ ...typed, discount })}
         />
         <Hint id="terms-discount-help">
           {tr('sale.discountHint', { max: moneyLabel(tr, max), percent })}
@@ -50,11 +50,10 @@ export function TermsFields({
       </label>
       <label>
         {tr('sale.shipping')}
-        <input
+        <MoneyInput
           aria-describedby="terms-shipping-help"
-          inputMode="decimal"
           value={typed.shipping}
-          onChange={(e) => onType({ ...typed, shipping: e.target.value })}
+          onChange={(shipping) => onType({ ...typed, shipping })}
         />
         <Hint id="terms-shipping-help">{tr('sale.shippingHint')}</Hint>
       </label>
@@ -69,10 +68,9 @@ export function TermsFields({
       {typed.received && (
         <label>
           {tr('sale.receivedAmount')}
-          <input
-            inputMode="decimal"
+          <MoneyInput
             value={typed.received.amount ?? moneyInput(tr, total)}
-            onChange={(e) => onType({ ...typed, received: { amount: e.target.value } })}
+            onChange={(amount) => onType({ ...typed, received: { amount } })}
           />
         </label>
       )}

@@ -572,6 +572,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           offered: setup.offered,
           skills: setup.skills,
           timeZone: setup.timeZone,
+          currency: setup.currency,
           io: withLinks(toolIo(body.companyId, links, setup.settings), links),
           knowledge: async (q) => ({
             content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),
@@ -725,6 +726,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           offered: call.offered,
           skills: call.skills,
           timeZone: call.timeZone,
+          currency: call.currency,
           io,
           knowledge: async (q) => ({
             content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),

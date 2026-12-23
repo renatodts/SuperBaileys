@@ -4,30 +4,32 @@ import { Switch } from '@superbaileys/ui';
 import type { FieldDef } from '../../lib/crm';
 import type { Translate } from '../../lib/i18n';
 import { numberInput } from '../../lib/i18n/numbers';
+import { moneyInput } from '../../lib/money';
 import { STORED } from '../../lib/server-text';
 import { useT } from '../i18n';
+import { MoneyInput } from '../money-input';
 
 const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>> = {
   number: 'decimal',
-  money: 'decimal',
   email: 'email',
   url: 'url',
 };
 const placeholders = (tr: Translate): Partial<Record<FieldDef['type'], string>> => ({
-  money: tr('contacts.n000'),
   email: tr('contacts.nameCompanyCom'),
   url: tr('contacts.wwwCompanyCom'),
 });
 const MAX_LENGTH: Partial<Record<FieldDef['type'], number>> = { text: 500, url: 500, email: 254 };
 
 /** The value a form input holds for a stored value; several choices, one per line. */
-export const inputValue = (tr: Translate, v: unknown) =>
+export const inputValue = (tr: Translate, v: unknown, type: FieldDef['type']) =>
   v === undefined || v === null
     ? ''
     : Array.isArray(v)
       ? v.join('\n')
       : typeof v === 'number'
-        ? numberInput(v, tr.locale)
+        ? type === 'money'
+          ? moneyInput(tr, Math.round(v * 100))
+          : numberInput(v, tr.locale)
         : String(v);
 
 /** Several choices as switches; one the company removed stays until it is turned off. */
@@ -100,6 +102,8 @@ export function FieldInput({
             ))
           )}
         </select>
+      ) : d.type === 'money' ? (
+        <MoneyInput id={inputId} value={value} onChange={set} />
       ) : (
         <input
           id={inputId}

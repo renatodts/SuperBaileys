@@ -1,5 +1,7 @@
 import {
+  type Currency,
   clip,
+  currencyName,
   DEAL_VALUE_MAX,
   parseMoney,
   type RunContext,
@@ -58,10 +60,10 @@ function webAddress(v: string): string | null {
   }
 }
 
-/** Reais with two decimals; a lone comma before three digits is refused, it reads both ways. */
-function reaisOf(v: string): number | null {
+/** An amount with two decimals; a lone comma before three digits is refused, it reads both ways. */
+function amountOf(v: string, currency: Currency): number | null {
   if (/^\D*\d{1,3}(,\d{3})+\D*$/.test(v)) return null;
-  const cents = parseMoney(v);
+  const cents = parseMoney(v, currency);
   return cents === null ? null : cents / 100;
 }
 
@@ -105,15 +107,26 @@ function choicesOf(list: readonly unknown[], options: readonly string[]): string
   return found.every((f) => f !== undefined) ? found : null;
 }
 
+type ParsedValue = { ok: true; value: FieldValue | null } | { ok: false };
+
 /**
  * A field value as stored; null, '' or no choice removes it. `current` is what the contact holds:
  * a choice the company removed meanwhile is still accepted where it already is.
  */
+export function parseFieldValue(def: { type: 'date' | 'email' }, raw: unknown): ParsedValue;
 export function parseFieldValue(
   def: { type: FieldType; options: string[] },
   raw: unknown,
+  currency: Currency,
   current?: unknown,
-): { ok: true; value: FieldValue | null } | { ok: false } {
+): ParsedValue;
+export function parseFieldValue(
+  { type, options: own = [] }: { type: FieldType; options?: string[] },
+  raw: unknown,
+  currency: Currency = 'BRL',
+  current?: unknown,
+): ParsedValue {
+  const def = { type, options: own };
   const bad = { ok: false } as const;
   const good = (value: FieldValue | null) => ({ ok: true, value }) as const;
   if (raw === null || raw === undefined) return good(null);
@@ -168,7 +181,7 @@ export function parseFieldValue(
       return address ? good(address) : bad;
     }
     case 'money': {
-      const value = reaisOf(v);
+      const value = amountOf(v, currency);
       return value === null ? bad : good(value);
     }
   }
@@ -180,13 +193,17 @@ export const optionsOf = (f: { options: unknown }) =>
   Array.isArray(f.options) ? (f.options as string[]) : [];
 
 /** What a flow's run knows of the company's fields: how to read an answer, and which are money. */
-export function fieldContext(defs: FieldRow[]): Pick<RunContext, 'moneyFields' | 'parseField'> {
+export function fieldContext(
+  defs: FieldRow[],
+  currency: Currency,
+): Pick<RunContext, 'currency' | 'moneyFields' | 'parseField'> {
   return {
+    currency,
     moneyFields: new Set(defs.filter((d) => d.type === 'money').map((d) => d.key)),
     parseField: (key, raw) => {
       const def = defs.find((d) => d.key === key);
       if (!def) return 'missing';
-      const parsed = parseFieldValue({ type: def.type, options: optionsOf(def) }, raw);
+      const parsed = parseFieldValue({ type: def.type, options: optionsOf(def) }, raw, currency);
       if (!parsed.ok || parsed.value === null) return { ok: false };
       return { ok: true, value: parsed.value };
     },
@@ -197,7 +214,7 @@ export function fieldContext(defs: FieldRow[]): Pick<RunContext, 'moneyFields' |
 export const sameValue = (a: unknown, b: unknown) => storedText(a) === storedText(b);
 
 /** What a field accepts, in words for the AI (criterion 20); '' when anything fits. */
-export function fieldHint(def: { type: FieldType; options: string[] }): string {
+export function fieldHint(def: { type: FieldType; options: string[] }, currency: Currency): string {
   const list = clip(def.options.map((o) => `"${o}"`).join(', '), HINT_OPTIONS_MAX);
   switch (def.type) {
     case 'text':
@@ -217,6 +234,6 @@ export function fieldHint(def: { type: FieldType; options: string[] }): string {
     case 'url':
       return 'um endereço de site';
     case 'money':
-      return 'um valor em reais, como 1234,56';
+      return `um valor em ${currencyName(currency)}, como 1234,56`;
   }
 }

@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
+import { storeMoneyLabel } from '../../lib/money';
 import type { PickedContact } from '../../lib/new-deal';
 import {
   buyerText,
@@ -17,7 +18,6 @@ import {
   refundText,
   type StoreOrder,
 } from '../../lib/orders';
-import { moneyLabel } from '../../lib/sales';
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { ContactPicker } from './contact-picker';
@@ -144,7 +144,7 @@ export function OrderCard({
         {o.totalCents !== null && (
           <div>
             <dt>{tr('orders.total')}</dt>
-            <dd>{moneyLabel(tr, o.totalCents)}</dd>
+            <dd>{storeMoneyLabel(tr, o.totalCents)}</dd>
           </div>
         )}
         {orderFacts(tr, o).map((f) => (

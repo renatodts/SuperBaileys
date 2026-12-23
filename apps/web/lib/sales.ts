@@ -1,8 +1,8 @@
 import { type FieldDef, type FieldType, fieldValueLabel } from './crm';
 import { numberText, storedDayText } from './dates';
 import type { Translate } from './i18n';
-import { decimalMark, plainNumber } from './i18n/numbers';
 import { joinNames } from './join-names';
+import { moneyLabel } from './money';
 import { yesNoText } from './server-text';
 import type { DealProducts } from './store';
 
@@ -114,44 +114,6 @@ export const dealStatusLabels = (tr: Translate): Record<DealStatus, string> => (
   won: tr('sales.won2'),
   lost: tr('sales.lost2'),
 });
-
-export const VALUE_MAX_CENTS = 99_999_999_999;
-
-/** "R$ 1.234,56" (criterion 3); no value shows a dash. */
-export function moneyLabel(tr: Translate, cents: number | null): string {
-  if (cents === null) return '—';
-  return numberText(tr, cents / 100, { style: 'currency', currency: 'BRL' });
-}
-
-/** The value as typed in the form: "1234,56", or '' for none. */
-export function moneyInput(tr: Translate, cents: number | null): string {
-  if (cents === null) return '';
-  const reais = Math.floor(cents / 100);
-  const rest = cents % 100;
-  return rest === 0
-    ? String(reais)
-    : `${reais}${decimalMark(tr.locale)}${String(rest).padStart(2, '0')}`;
-}
-
-/**
- * Parses a BRL amount typed by a person into cents (criterion 8): "1.234,56", "1234,56", "1234"
- * and "R$ 1.234,56" are 123456; '' is null (no value); anything else (three decimals, a
- * negative, letters, over R$ 999.999.999,99) is an error.
- */
-export function parseMoney(
-  tr: Translate,
-  raw: string,
-): { ok: true; cents: number | null } | { ok: false } {
-  const s = raw.replace(/^\s*R\$\s*/i, '').trim();
-  if (s === '') return { ok: true, cents: null };
-  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(plainNumber(s, tr.locale) ?? '');
-  if (!m) return { ok: false };
-  const reais = Number(m[1]);
-  const frac = (m[2] ?? '').padEnd(2, '0');
-  const cents = reais * 100 + Number(frac || '0');
-  if (!Number.isSafeInteger(cents) || cents > VALUE_MAX_CENTS) return { ok: false };
-  return { ok: true, cents };
-}
 
 /** "28/02/2027" of a stored day. */
 export const dayLabel = (tr: Translate, day: string): string => storedDayText(tr, day);

@@ -14,7 +14,7 @@ import { type FieldType, fieldContext, fieldHint, parseFieldValue } from '../src
 import { normalizePhone } from '../src/phone.js';
 
 const parse = (type: FieldType, raw: unknown, options: string[] = [], current?: unknown) => {
-  const p = parseFieldValue({ type, options }, raw, current);
+  const p = parseFieldValue({ type, options }, raw, 'BRL', current);
   return p.ok ? p.value : 'invalid';
 };
 
@@ -84,25 +84,36 @@ describe('parseFieldValue, the new types (criterion 17)', () => {
   });
 
   it('an answer in a flow goes through the same rules, and money fields are known (18)', () => {
-    const ctx = fieldContext([
-      { key: 'renda', type: 'money', options: [] },
-      { key: 'cidades', type: 'multiselect', options: cities },
-    ]);
+    const ctx = fieldContext(
+      [
+        { key: 'renda', type: 'money', options: [] },
+        { key: 'cidades', type: 'multiselect', options: cities },
+      ],
+      'USD',
+    );
+    // 96-platform-currency criterion 10
+    expect(ctx.parseField('renda', 'US$ 50')).toEqual({ ok: true, value: 50 });
+    expect(ctx.parseField('renda', 'R$ 50')).toEqual({ ok: false });
     expect(ctx.moneyFields?.has('renda')).toBe(true);
     expect(ctx.parseField('cidades', 'rio')).toEqual({ ok: true, value: ['Rio'] });
     expect(ctx.parseField('outro', 'x')).toBe('missing');
   });
 
   it('the AI is told the options and the formats (20)', () => {
-    expect(fieldHint({ type: 'text', options: [] })).toBe('');
-    expect(fieldHint({ type: 'select', options: ['Ouro', 'Prata'] })).toContain('"Ouro", "Prata"');
-    expect(fieldHint({ type: 'multiselect', options: ['A'] })).toContain('troca a lista inteira');
+    expect(fieldHint({ type: 'text', options: [] }, 'BRL')).toBe('');
+    expect(fieldHint({ type: 'select', options: ['Ouro', 'Prata'] }, 'BRL')).toContain(
+      '"Ouro", "Prata"',
+    );
+    expect(fieldHint({ type: 'multiselect', options: ['A'] }, 'BRL')).toContain(
+      'troca a lista inteira',
+    );
+    expect(fieldHint({ type: 'money', options: [] }, 'USD')).toContain('dólares americanos');
   });
 });
 
 describe('a value as text (criterion 18)', () => {
   it('stored for HTTP and the AI, shown for people', () => {
-    expect([storedText(1234.5), shownText(1234.5), shownText(1234.5, true)]).toEqual([
+    expect([storedText(1234.5), shownText(1234.5), shownText(1234.5, 'BRL')]).toEqual([
       '1234.5',
       '1234.5',
       'R$ 1.234,50',

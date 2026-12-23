@@ -1,11 +1,14 @@
 import {
   type CrmTool,
+  type Currency,
   createToolExecutor,
+  currencySymbol,
   FIELD_ARG,
   resultPreview,
   type SkillRef,
   type ToolOutcome,
   toolLabel,
+  withoutCurrency,
 } from '@superbaileys/bot-engine';
 
 // The executor of "Test" (18-ai-tools criteria 12, 19, 34, 40, 43): the same tools as a real
@@ -20,7 +23,11 @@ const SAMPLE_CONTACT = [
 ].join('\n');
 
 /** What a CRM tool would do, without doing it (criterion 19). */
-export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolOutcome {
+export function simulatedCrm(
+  tool: CrmTool,
+  args: Record<string, string>,
+  currency: Currency,
+): ToolOutcome {
   if (tool === 'read_contact') {
     return { content: SAMPLE_CONTACT, ok: true, simulated: true, args: {} };
   }
@@ -40,7 +47,7 @@ export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolO
     save_field: `salvaria o campo ${args.field ?? ''} = ${args.value ?? ''}`,
     add_tag: `adicionaria a etiqueta ${args.tag ?? ''}`,
     remove_tag: `removeria a etiqueta ${args.tag ?? ''}`,
-    create_deal: `criaria o negócio ${args.title ?? ''}${args.value ? ` (R$ ${args.value})` : ''}${args.pipeline ? ` no funil ${args.pipeline}` : ''}${filled}`,
+    create_deal: `criaria o negócio ${args.title ?? ''}${args.value ? ` (${currencySymbol(currency)} ${withoutCurrency(args.value, currency)})` : ''}${args.pipeline ? ` no funil ${args.pipeline}` : ''}${filled}`,
     move_deal: `${moves}${filled}`,
     suggest_tag: `sugeriria à equipe a etiqueta ${args.tag ?? ''}`,
     internal_note: `escreveria a nota interna "${args.text ?? ''}"`,
@@ -62,6 +69,7 @@ export function testExecutor(input: {
   offered: string[];
   skills: SkillRef[];
   timeZone: string;
+  currency: Currency;
   io: TestToolIo;
   /** 36-knowledge-base criterion 11: the real search, read only. */
   knowledge?: (query: string) => Promise<ToolOutcome>;
@@ -73,7 +81,7 @@ export function testExecutor(input: {
     skills: input.skills,
     timeZone: input.timeZone,
     now: () => new Date(),
-    crm: async (tool, args) => simulatedCrm(tool, args),
+    crm: async (tool, args) => simulatedCrm(tool, args, input.currency),
     readPage: input.io.readPage,
     search: input.io.search,
     ...(input.knowledge ? { knowledge: input.knowledge } : {}),

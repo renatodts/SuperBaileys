@@ -9,8 +9,8 @@ import { fromAcceptLanguage, localeCookie, pickLocale } from '../lib/i18n/locale
 import { formatMessage, placeholders } from '../lib/i18n/message';
 import { numberInput, numberToSend, plainNumber, wholeNumber } from '../lib/i18n/numbers';
 import { pt as PT } from '../lib/i18n/pt';
+import { moneyLabel } from '../lib/money';
 import { proposalLines, proposalText } from '../lib/proposal';
-import { moneyLabel } from '../lib/sales';
 import {
   addressExample,
   builderReply,

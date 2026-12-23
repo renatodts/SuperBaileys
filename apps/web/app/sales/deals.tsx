@@ -4,6 +4,7 @@ import { Card } from '@superbaileys/ui';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
+import { moneyLabel } from '../../lib/money';
 import type { PickedContact } from '../../lib/new-deal';
 import {
   closeDateLabel,
@@ -13,7 +14,6 @@ import {
   dealStatusLabels,
   hasMoreDeals,
   mergeDealPages,
-  moneyLabel,
   stageLabel,
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';

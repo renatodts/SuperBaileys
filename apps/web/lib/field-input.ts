@@ -4,7 +4,7 @@
 import { changedFields, type FieldDef } from './crm';
 import type { Translate } from './i18n';
 import { numberToSend } from './i18n/numbers';
-import { parseMoney } from './sales';
+import { parseMoney } from './money';
 
 type Field = Pick<FieldDef, 'key' | 'label' | 'type'>;
 
@@ -18,13 +18,13 @@ export function invalidFieldText(tr: Translate, f: Pick<Field, 'label' | 'type'>
 
 /** The value to send, or `undefined` when the text is not valid in the panel's language. */
 function toSend(tr: Translate, type: FieldDef['type'], raw: string): unknown {
-  if (tr.locale === 'pt-BR') return raw;
-  if (type === 'number') return numberToSend(raw, tr.locale) ?? undefined;
   if (type === 'money') {
     const money = parseMoney(tr, raw);
     if (!money.ok) return undefined;
     return money.cents === null ? null : money.cents / 100;
   }
+  if (tr.locale === 'pt-BR') return raw;
+  if (type === 'number') return numberToSend(raw, tr.locale) ?? undefined;
   return raw;
 }
 

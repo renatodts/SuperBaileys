@@ -1,0 +1,25 @@
+export const currency = {
+  BRL: 'Brazilian real',
+  USD: 'US dollar',
+  EUR: 'Euro',
+  GBP: 'Pound sterling',
+  CAD: 'Canadian dollar',
+  AUD: 'Australian dollar',
+  CHF: 'Swiss franc',
+  MXN: 'Mexican peso',
+  ARS: 'Argentine peso',
+  COP: 'Colombian peso',
+  PEN: 'Peruvian sol',
+  UYU: 'Uruguayan peso',
+  currency: 'Currency',
+  zero: '0.00',
+  saved: 'Currency saved.',
+  couldntLoad: "Couldn't load the currency.",
+  change: 'Change currency',
+  changeAsk:
+    'Change the currency from {from} to {to}? Saved amounts keep their numbers and are not converted. Check the amounts written in your bots.',
+  storeOn: 'Turn off the online store to change the currency.',
+  storeNeedsReais:
+    'The online store works only in reais. Change the currency of the platform to turn it on.',
+  whoChanged: '{who} changed the currency from {from} to {to}',
+} as const;

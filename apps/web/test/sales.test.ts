@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crmErrorText } from '../lib/crm';
+import { moneyInput, moneyLabel, parseMoney } from '../lib/money';
 import {
   cardMoveText,
   cardSpot,
@@ -9,9 +10,6 @@ import {
   dealCountsText,
   deleteFunnelText,
   keepPlace,
-  moneyInput,
-  moneyLabel,
-  parseMoney,
   placeCard,
   salesErrorText,
   salesFilterCount,

@@ -141,7 +141,7 @@ export function FieldsEditor({
 
   function start() {
     const current = Object.fromEntries(
-      definitions.map((d) => [d.key, inputValue(tr, values[d.key])]),
+      definitions.map((d) => [d.key, inputValue(tr, values[d.key], d.type)]),
     );
     setDraft(current);
     setBase(current);

@@ -128,10 +128,10 @@ describe('amounts changed by somebody else meanwhile (7)', () => {
     expect(mergeTyped({ ...before, discount: '1' }, before, now)).toEqual({
       discount: '1',
       shipping: '',
-      received: { amount: '45' },
+      received: { amount: '45,00' },
     });
     expect(mergeTyped({ ...before, received: { amount: null } }, before, now)).toEqual({
-      discount: '3',
+      discount: '3,00',
       shipping: '',
       received: { amount: null },
     });

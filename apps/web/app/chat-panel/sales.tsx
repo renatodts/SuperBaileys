@@ -10,8 +10,9 @@ import {
 } from '../../lib/chat-panel';
 import { dateText } from '../../lib/dates';
 import type { DealDrafts, SalesView } from '../../lib/deal-drafts';
+import { moneyLabel, storeMoneyLabel } from '../../lib/money';
 import type { PickedContact } from '../../lib/new-deal';
-import { type DealItem, funnelHref, moneyLabel, stageLabel } from '../../lib/sales';
+import { type DealItem, funnelHref, stageLabel } from '../../lib/sales';
 import { useT } from '../i18n';
 import { DealBody, DealNotice, useDeal } from '../sales/[id]/deal';
 import { CloseDate, MoreDeals, useContactDeals, useMoreFocus } from '../sales/deals';
@@ -348,12 +349,19 @@ function ClosedRow({ sale: s, show }: { sale: ClosedSale; show: (v: SalesView) =
   const state = closedSaleState(tr, s);
   const title =
     s.kind === 'deal' ? s.title : tr('chatPanel.siteOrder', { n: String(s.order.number) });
-  const cents = s.kind === 'deal' ? s.valueCents : s.order.totalCents;
+  const worth =
+    s.kind === 'order'
+      ? s.order.totalCents === null
+        ? null
+        : storeMoneyLabel(tr, s.order.totalCents)
+      : s.valueCents === null
+        ? null
+        : moneyLabel(tr, s.valueCents);
   return (
     <Row
       id={s.id}
       title={title}
-      worth={cents === null ? null : moneyLabel(tr, cents)}
+      worth={worth}
       quiet={s.kind === 'deal' && s.status === 'lost' && !s.trouble}
       onOpen={() =>
         show(s.kind === 'deal' ? { at: 'deal', id: s.id } : { at: 'order', order: s.order })

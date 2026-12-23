@@ -24,6 +24,7 @@ import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
+import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
@@ -73,7 +74,12 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     accounts: () => <Accounts />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
-    mode: () => <OperationMode />,
+    mode: () => (
+      <>
+        <OperationMode />
+        <PlatformCurrency />
+      </>
+    ),
   },
 };
 
