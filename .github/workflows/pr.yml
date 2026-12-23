@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   pr-checks:
-    runs-on: ubuntu-latest # AD-091
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }} # AD-091
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
