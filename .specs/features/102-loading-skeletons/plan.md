@@ -126,14 +126,13 @@ S3 (2026-12-23), measured the same way: AI agents and their page, skills, connec
 tools have no data in the seed and use the same rows as each other. Global AI already loads with the rows of Settings.
 
 S4, S6 and S8 (2026-12-23), measured the same way against the simulated store: products of a deal, store, operation mode and an account keep their first row within 8 px on
-a phone and 31 px at most on a desktop, where a dialog in the middle of the screen moves with its height. Not equal by nature: the events of a store and a new deal
-of a company whose store is not known yet, because the dialog takes the height of what comes. "New deal" remembers which companies have a store, so only
-the first opening changes. The account panel shared the class `account` with the menu, which pushed it to the right on a phone: it is `account-details` now.
+a phone and 31 px at most on a desktop, where a dialog in the middle of the screen moves with its height. The wide dialogs stay
+at the top of the window, so what comes changes only where they end. "New deal" remembers which companies have no store. The account panel shared the class `account` with the menu, which pushed it to the right on a phone: it is `account-details` now.
 The whole browser suite passed once with the real second (69 and 12 tests, 8.7 minutes instead of about 4).
 
 **Review:** sent at f7a339d
 
-**Fix pass:** done - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the
+**Fix pass:** done (S4, S6 and S8 in `review.md`) - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the
 columns; "Export CSV" counts with a skeleton. The full browser run also showed that a conversation being opened took the region name "Conversation" of the real one:
 it has no name now.
 

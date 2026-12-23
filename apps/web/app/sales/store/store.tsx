@@ -94,7 +94,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
           </button>
         </p>
       )}
-      {!failed && store === undefined && <RowsSkeleton state={false} />}
+      {!failed && store === undefined && <RowsSkeleton n={6} state={false} />}
       {store === null && (
         <Card title={tr('store.connectionData')}>
           <p className="sale-muted">{tr('store.intro')}</p>

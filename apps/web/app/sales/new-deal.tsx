@@ -61,8 +61,8 @@ import { TermsFields } from './terms-fields';
 const isStale = (err: ApiError) =>
   /^(store_|invalid_items|invalid_terms|invalid_field|received_locked)/.test(err.code ?? '');
 
-/** Companies whose form had a store: only the shape shown while it is read again follows it. */
-const hadStore = new Set<string>();
+/** Companies whose form had no store: only the shape shown while it is read again follows it. */
+const noStore = new Set<string>();
 
 /** The form's data and the store's products; the store is only read when there is one (criterion 8). */
 function useDealForm(companyId: string) {
@@ -82,8 +82,8 @@ function useDealForm(companyId: string) {
       const f = await api<DealForm>(`/companies/${companyId}/deal-form`);
       if (!current()) return;
       setForm(f);
-      if (f.store) hadStore.add(companyId);
-      else hadStore.delete(companyId);
+      if (f.store) noStore.delete(companyId);
+      else noStore.add(companyId);
       setFailed(false);
       let read: StoreCatalog | null = null;
       let reason: string | null = null;
@@ -317,9 +317,9 @@ export function NewDealForm({
         )}
 
         {reading && !catalog && (
-          // one skeleton for both reads: with a store its products come next, else the value alone
+          // one skeleton for both reads: with a store its products come, else the value alone
           <Skeleton {...(form?.store ? { label: tr('newDeal.checking') } : {})}>
-            {(form ? form.store : hadStore.has(companyId)) ? (
+            {(form ? form.store : !noStore.has(companyId)) ? (
               <section className="new-deal-products">
                 <h3>{tr('store.products')}</h3>
                 <PickBones />
