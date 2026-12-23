@@ -87,7 +87,7 @@ afterAll(() => f.stop());
 beforeEach(async () => {
   await f.asOwner((tx) =>
     tx.execute(
-      sql`truncate erasures, file_deletions, audit_log, bot_webhook_calls, wa_contact_names, wa_groups, wa_group_participants, conversations, store_events cascade`,
+      sql`truncate erasures, file_deletions, privacy_requests, audit_log, bot_webhook_calls, wa_contact_names, wa_groups, wa_group_participants, conversations, store_events cascade`,
     ),
   );
   await f.reset();

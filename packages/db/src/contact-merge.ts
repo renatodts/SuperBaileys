@@ -19,6 +19,7 @@ import {
   deals,
   mergedRecords,
   messages,
+  privacyRequests,
   storeOrders,
   tags,
   users,
@@ -435,6 +436,10 @@ export async function mergeContacts(
       contactVia: sql`case when ${storeOrders.contactVia} = 'created' then 'contact' else ${storeOrders.contactVia} end`,
     })
     .where(eq(storeOrders.contactId, otherId));
+  await tx
+    .update(privacyRequests)
+    .set({ contactId: keepId })
+    .where(eq(privacyRequests.contactId, otherId));
   await tx.execute(sql`
     insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
     select ${keepId}::uuid, tag_id, agency_id, company_id, created_by, created_at

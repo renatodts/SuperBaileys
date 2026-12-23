@@ -14,6 +14,7 @@ import { type Actor, type Changed, groupPreview, InboxError, type InboxTenant } 
 import { movedTo } from './merged.js';
 import { lockErasures, type PersonKeys, withoutCards, withoutMentions } from './person-keys.js';
 import { phoneVariants } from './phone.js';
+import { fulfil } from './privacy-requests.js';
 import {
   botRuns,
   botWebhookCalls,
@@ -73,7 +74,7 @@ export interface Erased extends InboxTenant {
 }
 
 /** Who the person is, by everything that points to them, read before anything is deleted (criterion 6). */
-interface Person {
+export interface Person {
   contact: Contact;
   /** The contact, then the ones that were merged into it. */
   contactIds: string[];
@@ -92,15 +93,15 @@ const array = (list: string[], type: 'text' | 'uuid' = 'text') =>
   sql`${sql.param(list)}::${sql.raw(type)}[]`;
 
 /** The sender, in either form of their id. */
-const wroteInGroup = (waIds: string[]) =>
+export const wroteInGroup = (waIds: string[]) =>
   or(
     sql`${messages.payload} -> 'sender' ->> 'jid' = any(${array(waIds)})`,
     sql`${messages.payload} -> 'sender' ->> 'altJid' = any(${array(waIds)})`,
   );
-const inGroupsOf = (companyId: string) =>
+export const inGroupsOf = (companyId: string) =>
   sql`${messages.conversationId} in (select v.id from conversations v where v.company_id = ${companyId}::uuid and v.group_id is not null)`;
 
-async function load(tx: Tx, actor: Actor, id: string, lock = false): Promise<Contact> {
+export async function loadPerson(tx: Tx, actor: Actor, id: string, lock = false): Promise<Contact> {
   const query = tx.select().from(contacts).where(eq(contacts.id, id));
   const [c] = await (lock ? query.for('update') : query);
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
@@ -108,7 +109,7 @@ async function load(tx: Tx, actor: Actor, id: string, lock = false): Promise<Con
   return c;
 }
 
-async function whoIs(tx: Tx, c: Contact): Promise<Person> {
+export async function whoIs(tx: Tx, c: Contact): Promise<Person> {
   const { companyId } = c;
   const merged = await tx
     .select({ waId: contactWaIds.waId })
@@ -219,7 +220,7 @@ async function emailsOf(tx: Tx, c: Contact): Promise<string[]> {
 }
 
 /** The orders of the person: the contact's, and those without one that carry their phone or e-mail. */
-function ordersOf(p: Person): SQL | undefined {
+export function ordersOf(p: Person): SQL | undefined {
   const customer = (key: string) => sql`${storeOrders.data} -> 'customer' ->> ${key}::text`;
   return and(
     eq(storeOrders.companyId, p.contact.companyId),
@@ -368,7 +369,7 @@ export async function isElsewhere(tx: Tx, c: Contact): Promise<boolean> {
 
 /** `GET /contacts/:id/erasure` (criterion 2): what would go. */
 export async function previewErasure(tx: Tx, actor: Actor, id: string): Promise<ErasurePreview> {
-  const c = await load(tx, actor, id);
+  const c = await loadPerson(tx, actor, id);
   const p = await whoIs(tx, c);
   const counts = await countOf(tx, p, await findShown(tx, p, []));
   return { name: c.name, phone: c.phone, counts };
@@ -381,7 +382,7 @@ export async function eraseContact(
   id: string,
   o: { personKeys: PersonKeys; seen: { name: string | null; phone: string | null } },
 ): Promise<Erased> {
-  const first = await load(tx, actor, id);
+  const first = await loadPerson(tx, actor, id);
   const { agencyId, companyId } = first;
   const runsOf = (who: Person) =>
     who.waIds.length
@@ -404,7 +405,7 @@ export async function eraseContact(
   await lockContacts(tx, companyId);
   await lockDealFields(tx, companyId, 'save');
   // with the two locks above nothing here gains a message or changes its ids
-  const before = await whoIs(tx, await load(tx, actor, id));
+  const before = await whoIs(tx, await loadPerson(tx, actor, id));
   const groupRuns = await runsOf(before);
   const known = before.waIds.every((v) => seenEarly.waIds.has(v));
   const shown = await search(before, known ? seenEarly : undefined);
@@ -430,7 +431,7 @@ export async function eraseContact(
       .orderBy(asc(conversations.id))
       .for('update');
   await lockAll();
-  const contact = await load(tx, actor, id, true);
+  const contact = await loadPerson(tx, actor, id, true);
   const locked = await lockAll();
   if (contact.name !== o.seen.name || contact.phone !== o.seen.phone) {
     throw new InboxError(409, 'contact_changed');
@@ -438,6 +439,8 @@ export async function eraseContact(
   const p = await whoIs(tx, contact);
   const counts = await countOf(tx, p, shown);
   const of = { agencyId, companyId };
+
+  await fulfil(tx, actor, contact, 'erasure');
 
   // the messages they wrote in groups, and what a bot said to them there
   const runIds = groupRuns.map((r) => r.id);
