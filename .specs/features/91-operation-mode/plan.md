@@ -10,6 +10,11 @@ domain, the labels of the modes.
 **Break the plan:** 4 high, 5 medium, all taken: `/setup` checks the fit; company admins keep their form; unblocking counts companies;
 exactly one active, not "at most"; an exclusive lock for agencies and one lock order; limits, unfinished domains and People covered.
 
+**Side effects check:** every row below done; unit and API tests, and `e2e/tests/operation-mode.spec.ts` at both sizes.
+**Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, ui-guidelines and the `AGENTS.md` of db, web and e2e; README needed no change.
+**Review:** approved with fixes by a fresh reviewer (`review.md`): no high finding, two medium, eight low.
+**Fix pass:** done, all but finding 8, accepted there.
+
 ## Request
 
 Renato, 2026-12-23 (translated): "Have an option for the operation mode: individual, business and agencies. And select it in the
@@ -95,14 +100,14 @@ and agency already hide with one item; the screens that create and list them do 
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                |
-| ----------------- | -------- | -------------------------------------------------------------------- |
-| Audit sentence    | yes      | `instance.mode_changed`, both languages                              |
-| Tenant isolation  | yes      | no `agency_id`; writes revoked in `ensureAppRole`                    |
-| Access            | yes      | criterion 3, api test                                                |
-| Error texts       | yes      | three codes in `accountErrorText`; the CLI's words                   |
-| Migration         | yes      | a new table; the version in production ignores it                    |
-| Screen or control | yes      | `ModeCards`, both sizes, keyboard                                    |
-| Copy              | yes      | both catalogs                                                        |
-| Docs              | yes      | user guide, self-hosting, README, architecture, AGENTS of db and web |
-| Decisions         | yes      | AD-111                                                               |
+| Item              | Applies? | Where                                                        |
+| ----------------- | -------- | ------------------------------------------------------------ |
+| Audit sentence    | yes      | `instance.mode_changed`, both languages                      |
+| Tenant isolation  | yes      | no `agency_id`; writes revoked in `ensureAppRole`            |
+| Access            | yes      | criterion 3, api test                                        |
+| Error texts       | yes      | three codes in `accountErrorText`; the CLI's words           |
+| Migration         | yes      | a new table; the version in production ignores it            |
+| Screen or control | yes      | `ModeCards`, both sizes, keyboard                            |
+| Copy              | yes      | both catalogs                                                |
+| Docs              | yes      | user guide, self-hosting, architecture, AGENTS of db and web |
+| Decisions         | yes      | AD-111                                                       |

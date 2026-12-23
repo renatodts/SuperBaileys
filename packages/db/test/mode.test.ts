@@ -212,10 +212,8 @@ describe('what a mode refuses to add (criterion 6)', () => {
     );
     expect((await sys(modeCounts)).agencies).toBe(1);
   });
-});
 
-describe('an unblock beside a block (criterion 6)', () => {
-  it('checks the mode on the status it changes, not on an older one', async () => {
+  it('an unblock beside a block checks the mode on the status it changes, not on an older one', async () => {
     await install();
     const m = await master();
     const b = await newAgency('cc');
