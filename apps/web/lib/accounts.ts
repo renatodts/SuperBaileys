@@ -200,6 +200,8 @@ export function accountErrorText(
       return tr('accounts.domainRegistrationIsTurnedOffAsk');
     case 'domain_limit':
       return tr('accounts.theDomainChangedTooManyTimes', { day: dayText(tr, body.retryAt) });
+    case 'workspace_has_domain':
+      return tr('domains.workspaceHasDomain');
     case 'domain_in_use':
       return tr('accounts.youAreUsingThisDomainRight');
     case 'invalid_domain':
@@ -284,6 +286,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         from: currencyWord(tr, d.from),
         to: currencyWord(tr, d.to),
       });
+    case 'instance.branding_updated':
+      return tr('settings.whoChangedTheDefaultBrand', { who });
     case 'agency.created':
       return tr('accounts.whoCreatedTheAgencyName', { who, name: s('name') });
     case 'agency.updated':

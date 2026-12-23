@@ -6,7 +6,6 @@ import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
 import {
   AGENCY_DETAILS,
-  AGENCY_DOMAIN,
   offersAll,
   type SectionId,
   settingsSections,
@@ -15,16 +14,15 @@ import {
 import type { Me } from '../../lib/types';
 import type { VersionInfo } from '../../lib/version';
 import { AuditList } from '../audit';
-import { useBrand } from '../brand';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
-import { OnceLink, Tabs, useRunner } from '../ui';
+import { OnceLink, Tabs } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
-import { openAgencyBrand, useAgencyChoice } from './agency-choice';
-import { AgencyDomain, Brand, Domain } from './brand';
+import { useAgencyChoice } from './agency-choice';
+import { Brand, DefaultBrand, Domain } from './brand';
 import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
 import { PlatformCurrency } from './currency';
@@ -32,7 +30,6 @@ import { DealFields } from './deal-fields';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { OperationMode } from './mode';
-import { useOwnPanel } from './own-panel';
 import { type Company, InCompany, SettingsContext, type SettingsView, useSettings } from './parts';
 import { Invitations, Masters, Team } from './people';
 import { Pipelines } from './pipelines';
@@ -44,6 +41,7 @@ import { Conversations, Details, Password } from './profile';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 import { UpdateNotice, useVersion, VersionLine } from './version';
+import { useWaitingDomains, WaitingDomains } from './waiting-domains';
 
 /** What each tab shows. A new category is an entry here and one in `settingsSections`. */
 const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
@@ -74,13 +72,13 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
         <SuperAdminDetails />
       </>
     ),
-    [AGENCY_DOMAIN]: () => <AgencyDomain />,
     companies: () => <Companies />,
     masters: () => <Masters />,
     audit: () => <AuditList path="/account/audit" showAgency={false} />,
   },
   platform: {
     accounts: () => <Accounts />,
+    brand: () => <DefaultBrand />,
     connections: () => <PlatformConnections />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
@@ -123,7 +121,7 @@ export function Settings({
   me: Me;
   section: SectionId;
   tab: string;
-  /** The company of the link, or a master's extra option (`all`, `agency`). */
+  /** The company of the link, or a master's extra option (`all`). */
   company: string | null;
   /** The agency of the link, for the super-admin. */
   agency: string | null;
@@ -140,21 +138,19 @@ export function Settings({
   // the page's guard already checked it
   const found = sections.find((s) => s.id === sectionId) ?? sections[0];
   const agencies = useAgencyChoice(me, sectionId === 'agency' && me.isSuperAdmin, wantedAgency);
-  // of an agency they are no master of, a super-admin has its details and its domain
+  // of an agency they are no master of, a super-admin has its details
   const section =
     found && agencies.id && (agencies.foreign || !me.isMaster)
       ? {
           ...found,
-          tabs: [
-            ...found.tabs.filter((t) => t.id === AGENCY_DETAILS),
-            { id: AGENCY_DOMAIN, label: tr('settings.domain') },
-          ],
+          tabs: found.tabs.filter((t) => t.id === AGENCY_DETAILS),
         }
       : found;
   const [wantedTab, setTab] = useState(firstTab);
   const tab = section ? tabOf(section, wantedTab) : '';
   const version = useVersion(read, me.isSuperAdmin);
-  const marked = version?.update ? 'platform' : null;
+  const waiting = useWaitingDomains(me.isSuperAdmin);
+  const marked = version?.update || waiting.list.length > 0 ? 'platform' : null;
   const [link, setLink] = useHeldLink();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -162,7 +158,6 @@ export function Settings({
   // People and Agency know every company and where a one-time link also opens
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [companiesFailed, setCompaniesFailed] = useState(false);
-  const [agencyDomain, setAgencyDomain] = useState<string | null>(null);
   const reads = sectionId === 'people' || (sectionId === 'agency' && me.isMaster);
   const reloadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
@@ -172,65 +167,29 @@ export function Settings({
   useEffect(() => {
     if (reads) void reloadCompanies();
   }, [reads, reloadCompanies]);
-  useEffect(() => {
-    if (!reads || !me.isMaster) return;
-    api<{ domain: string | null }>('/account/branding')
-      .then((s) => setAgencyDomain(s.domain))
-      .catch(() => undefined);
-  }, [reads, me.isMaster]);
 
   const managed = managedCompanies(me);
   // 91-operation-mode criterion 10: with one company only, no picker
   const one = !severalCompanies(me) && managed.length === 1 ? (managed[0]?.id ?? null) : null;
-  const special = section?.company === 'agency' || (section?.company === 'all' && !one);
   const extra =
-    special && me.isMaster
-      ? {
-          id: section?.company as string,
-          name:
-            section?.company === 'all'
-              ? tr('settings.allCompanies')
-              : severalAgencies(me)
-                ? (me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? tr('common.agency'))
-                : tr('mode.default'),
-        }
+    section?.company === 'all' && !one && me.isMaster
+      ? { id: 'all', name: tr('settings.allCompanies') }
       : null;
   const [chosen, setChosen] = useCompanyChoice(me.user.id, managed, wanted);
   const [onExtra, setOnExtra] = useState(wanted === extra?.id);
-  // criterion 11: the installation's one brand, unless the company already has its own
-  const lone = section?.company === 'agency' && me.isMaster ? one : null;
-  const own = useOwnPanel(lone);
   // with no active company only the extra option is left
-  const isExtra = !!extra && (onExtra || managed.length === 0 || (!!lone && !own));
+  const isExtra = !!extra && (onExtra || managed.length === 0);
   const place = !section?.company ? '' : isExtra ? extra.id : chosen;
-  const showsExtra =
-    !!extra &&
-    (extra.id === 'agency' || isExtra || offersAll(managed.length, companies?.length ?? 0));
-  // Brand and domain: the agencies too, in a group of their own; on a custom domain no other opens
-  const { pinned } = useBrand();
-  const otherAgencies =
-    section?.company === 'agency' && !pinned
-      ? me.agencies.filter((a) => a.isMaster && a.id !== me.activeAgencyId)
-      : [];
-  const switching = useRunner('toast');
-  const [leaving, setLeaving] = useState(false);
-  const options =
-    lone && !own ? [] : [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
+  const showsExtra = !!extra && (isExtra || offersAll(managed.length, companies?.length ?? 0));
+  const options = [...managed, ...(showsExtra ? [extra] : [])];
 
-  async function choose(id: string) {
-    if (otherAgencies.some((a) => a.id === id)) {
-      setLeaving(true);
-      const ok = await switching.run(() => openAgencyBrand(id, tab).then(() => true));
-      if (!ok) setLeaving(false);
-      return;
-    }
+  function choose(id: string) {
     setOnExtra(id === extra?.id);
     if (id !== extra?.id) setChosen(id);
   }
 
   /** The address follows what is open, so a reload or a shared link opens the same place. */
-  const asking = !!lone && own === null;
-  const settled = !section?.company || (place !== '' && !asking);
+  const settled = !section?.company || place !== '';
   useEffect(() => {
     if (!settled) return;
     const q = new URLSearchParams({
@@ -257,28 +216,16 @@ export function Settings({
       companies,
       companiesFailed,
       reloadCompanies,
-      agencyDomain,
       agencies,
-      openTab: setTab,
       showLink,
       slot,
     }),
-    [
-      me,
-      companyId,
-      companies,
-      companiesFailed,
-      reloadCompanies,
-      agencyDomain,
-      agencies,
-      showLink,
-      slot,
-    ],
+    [me, companyId, companies, companiesFailed, reloadCompanies, agencies, showLink, slot],
   );
 
   if (!section) return null;
   // until the page is in the browser no company is known, and nothing is asked for the wrong one
-  const ready = !asking && (!section.company || place !== '' || managed.length === 0);
+  const ready = !section.company || place !== '' || managed.length === 0;
   const alone = sections.length === 1;
   // one tab alone is nothing to choose: its action goes beside the title
   const noTabs = section.tabs.length === 1;
@@ -312,31 +259,9 @@ export function Settings({
               <h1>{section.label}</h1>
               {section.company && options.length > 1 && (
                 <label>
-                  {/* a company and its agency may have the same name */}
-                  {place === 'agency' && severalAgencies(me)
-                    ? tr('common.agency')
-                    : tr('common.company')}
-                  <select
-                    value={place}
-                    disabled={leaving}
-                    onChange={(e) => void choose(e.target.value)}
-                  >
-                    {section.company === 'agency' &&
-                    severalAgencies(me) &&
-                    options.length > managed.length ? (
-                      <>
-                        {managed.length > 0 && (
-                          <optgroup label={tr('settings.companies')}>
-                            <Options of={managed} />
-                          </optgroup>
-                        )}
-                        <optgroup label={tr('settings.agencies')}>
-                          <Options of={options.slice(managed.length)} />
-                        </optgroup>
-                      </>
-                    ) : (
-                      <Options of={options} />
-                    )}
+                  {tr('common.company')}
+                  <select value={place} onChange={(e) => choose(e.target.value)}>
+                    <Options of={options} />
                   </select>
                 </label>
               )}
@@ -365,6 +290,7 @@ export function Settings({
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
+            {section.id === 'platform' && <WaitingDomains waiting={waiting} />}
             {!noTabs && (
               <div className="settings-tabs">
                 <Tabs tabs={section.tabs} value={tab} onChange={setTab} />

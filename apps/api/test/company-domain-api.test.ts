@@ -197,9 +197,9 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
     const o = { cookie, host: X };
     expect((await call('GET', '/me', o)).body.isSuperAdmin).toBe(false);
     expect((await call('GET', '/admin/agencies', o)).status).toBe(403);
-    expect((await call('GET', `/admin/agencies/${id.sol}/domain`, o)).status).toBe(403);
+    expect((await call('GET', '/admin/domains/waiting', o)).status).toBe(403);
     expect((await call('GET', '/account/audit', o)).status).toBe(403);
-    expect((await call('GET', '/account/branding', o)).status).toBe(403);
+    expect((await call('GET', '/admin/branding', o)).status).toBe(403);
     expect((await call('GET', `/account/companies/${id.y}/branding`, o)).status).toBe(403);
     expect((await call('GET', `/account/companies/${id.x}/branding`, o)).status).toBe(200);
     const listed = (await call('GET', '/account/companies', o)).body as { id: string }[];
@@ -239,7 +239,7 @@ describe('the agency domain and the main address (criteria 4, 10)', () => {
     expect(body.companies).toHaveLength(2);
     expect((await login('master', AGENCY)).body.isMaster).toBe(true);
   });
-  it('the brand after login: the only company, or the agency', async () => {
+  it('the brand after login: the only company, or the default', async () => {
     const brand = async (n: string) =>
       (await call('GET', '/branding', { cookie: await cookieOf(n) })).body.companyId;
     expect(await brand('agentx')).toBe(id.x);

@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getAgencyItem, type Manager, manageCtx, managerOf } from '../src/accounts.js';
+import { type Manager, manageCtx, managerOf } from '../src/accounts.js';
 import { loadAccess } from '../src/auth.js';
 import {
+  type BrandEditor,
   brandOfPanel,
   clearLogo,
   contrastWithWhite,
@@ -10,17 +11,18 @@ import {
   DEFAULT_COLOR,
   getBrandingSettings,
   hostOf,
+  logoInUse,
   normalizeDomain,
+  ownLogos,
   parseColor,
   pinnedPanel,
   readBranding,
   resolveBrand,
-  setAgencyDomain,
   setLogo,
   sniffImage,
   updateBranding,
 } from '../src/branding.js';
-import { createDb, type DbHandle } from '../src/client.js';
+import { createDb, type DbHandle, type Tx } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
 import {
   agencies,
@@ -28,6 +30,7 @@ import {
   auditLog,
   companies,
   companyMembers,
+  instanceSettings,
   users,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
@@ -36,7 +39,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { a: '', b: '', x: '', mario: '', carla: '', bea: '' };
+const id = { a: '', b: '', x: '', y: '', mario: '', carla: '', bea: '' };
 const SUPER = { id: null, name: 'Plataforma' };
 
 async function err(p: Promise<unknown> | (() => unknown)): Promise<string> {
@@ -73,7 +76,10 @@ beforeAll(async () => {
       ])
       .returning();
     if (!a || !b) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x, y] = await tx
+      .insert(companies)
+      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .returning();
     const us = await tx
       .insert(users)
       .values(
@@ -81,7 +87,7 @@ beforeAll(async () => {
       )
       .returning();
     const [mario, carla, bea] = us;
-    if (!x || !mario || !carla || !bea) throw new Error('seed');
+    if (!x || !y || !mario || !carla || !bea) throw new Error('seed');
     await tx.insert(agencyMembers).values([
       { agencyId: a.id, userId: mario.id },
       { agencyId: b.id, userId: bea.id },
@@ -89,7 +95,15 @@ beforeAll(async () => {
     await tx
       .insert(companyMembers)
       .values({ agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' });
-    Object.assign(id, { a: a.id, b: b.id, x: x.id, mario: mario.id, carla: carla.id, bea: bea.id });
+    Object.assign(id, {
+      a: a.id,
+      b: b.id,
+      x: x.id,
+      y: y.id,
+      mario: mario.id,
+      carla: carla.id,
+      bea: bea.id,
+    });
   });
 });
 
@@ -146,11 +160,19 @@ describe('domains (criteria 15, 25)', () => {
   });
 });
 
-describe('brand settings by masters (criteria 3, 6, 7, 9, 11)', () => {
-  it('a master saves name and colour, audited, without touching another agency', async () => {
-    const m = await manager(id.mario);
-    const s = await as(m, (tx) =>
-      updateBranding(tx, m, null, { appName: '  Agência Sol  ', color: '#12805C' }),
+/** The settings of company X by Mario, and the platform's by the super-admin. */
+const X = async () => {
+  const m = await manager(id.mario);
+  const by: BrandEditor = { m, companyId: id.x };
+  return <T>(fn: (tx: Tx, by: BrandEditor) => Promise<T>) => as(m, (tx) => fn(tx, by));
+};
+const PLATFORM: BrandEditor = { platform: SUPER };
+
+describe('brand settings of a company (criteria 3, 7, 9, 11)', () => {
+  it('saves name and colour, audited, without touching another', async () => {
+    const x = await X();
+    const s = await x((tx, by) =>
+      updateBranding(tx, by, { appName: '  Agência Sol  ', color: '#12805C' }),
     );
     expect(s).toEqual({
       appName: 'Agência Sol',
@@ -159,143 +181,159 @@ describe('brand settings by masters (criteria 3, 6, 7, 9, 11)', () => {
       domain: null,
       inherited: { appName: DEFAULT_APP_NAME, color: DEFAULT_COLOR, logoUrl: null },
     });
-    const [b] = await owner.db.select().from(agencies).where(eq(agencies.id, id.b));
-    expect(b?.branding).toEqual({});
+    const [y] = await owner.db.select().from(companies).where(eq(companies.id, id.y));
+    expect(y?.branding).toEqual({});
     const rows = await owner.db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.action, 'agency.branding_updated'));
+      .where(eq(auditLog.action, 'company.branding_updated'));
     expect(rows[0]?.detail).toEqual({
+      company: 'X',
       from: { appName: null, color: null },
       to: { appName: 'Agência Sol', color: '#12805c' },
     });
   });
   it('rejects bad input and stores nothing', async () => {
-    const m = await manager(id.mario);
-    expect(await err(as(m, (tx) => updateBranding(tx, m, null, { appName: 'x'.repeat(41) })))).toBe(
-      '400 invalid_request',
-    );
-    expect(await err(as(m, (tx) => updateBranding(tx, m, null, { appName: '   ' })))).toBe(
-      '400 invalid_request',
-    );
-    expect(await err(as(m, (tx) => updateBranding(tx, m, null, { color: '#ffcc00' })))).toBe(
-      '422 low_contrast',
-    );
-    expect((await as(m, (tx) => getBrandingSettings(tx, m, null))).color).toBe('#12805c');
-  });
-  it('a company admin may not read or change the brand', async () => {
-    const m = await manager(id.carla);
-    expect(await err(as(m, (tx) => getBrandingSettings(tx, m, null)))).toBe('403 forbidden');
-    expect(await err(as(m, (tx) => updateBranding(tx, m, null, { appName: 'X' })))).toBe(
-      '403 forbidden',
-    );
+    const x = await X();
+    const edit = (input: { appName?: string; color?: string }) =>
+      err(x((tx, by) => updateBranding(tx, by, input)));
+    expect(await edit({ appName: 'x'.repeat(41) })).toBe('400 invalid_request');
+    expect(await edit({ appName: '   ' })).toBe('400 invalid_request');
+    expect(await edit({ color: '#ffcc00' })).toBe('422 low_contrast');
+    expect((await x(getBrandingSettings)).color).toBe('#12805c');
   });
   it('logo set and cleared returns the previous key', async () => {
-    const m = await manager(id.mario);
-    const key1 = `branding/${id.a}/11111111-1111-4111-8111-111111111111`;
-    const r1 = await as(m, (tx) => setLogo(tx, m, null, { key: key1, type: 'image/png' }));
+    const x = await X();
+    const key1 = `branding/${id.a}/${id.x}/11111111-1111-4111-8111-111111111111`;
+    const r1 = await x((tx, by) => setLogo(tx, by, { key: key1, type: 'image/png' }));
     expect(r1.previousKey).toBeNull();
     expect(r1.settings.logoUrl).toBe(
-      `/api/branding/logo/${id.a}?v=11111111-1111-4111-8111-111111111111`,
+      `/api/branding/logo/company/${id.x}?v=11111111-1111-4111-8111-111111111111`,
     );
-    const key2 = `branding/${id.a}/22222222-2222-4222-8222-222222222222`;
-    const r2 = await as(m, (tx) => setLogo(tx, m, null, { key: key2, type: 'image/webp' }));
+    const key2 = `branding/${id.a}/${id.x}/22222222-2222-4222-8222-222222222222`;
+    const r2 = await x((tx, by) => setLogo(tx, by, { key: key2, type: 'image/webp' }));
     expect(r2.previousKey).toBe(key1);
-    const r3 = await as(m, (tx) => clearLogo(tx, m, null));
+    const r3 = await x(clearLogo);
     expect(r3.previousKey).toBe(key2);
     expect(r3.settings.logoUrl).toBeNull();
   });
   it('null resets a key to the default', async () => {
-    const m = await manager(id.mario);
-    const s = await as(m, (tx) => updateBranding(tx, m, null, { color: null }));
+    const x = await X();
+    const s = await x((tx, by) => updateBranding(tx, by, { color: null }));
     expect(s.color).toBeNull();
-    await as(m, (tx) => updateBranding(tx, m, null, { color: '#12805c' }));
+    await x((tx, by) => updateBranding(tx, by, { color: '#12805c' }));
   });
 });
 
-describe('domain by the super-admin (criteria 15, 16)', () => {
-  it('sets, audits, refuses taken and in-use domains, and clears', async () => {
-    await sys((tx) => setAgencyDomain(tx, SUPER, id.a, 'Painel.Sol.com.br.', 'app.example.com'));
-    expect((await sys((tx) => getAgencyItem(tx, id.a))).domain).toBe('painel.sol.com.br');
-    expect(
-      await err(
-        sys((tx) => setAgencyDomain(tx, SUPER, id.b, 'PAINEL.sol.com.br', 'app.example.com')),
-      ),
-    ).toBe('409 domain_taken');
-    expect(
-      await err(
-        sys((tx) => setAgencyDomain(tx, SUPER, id.b, 'app.example.com', 'App.Example.com:443')),
-      ),
-    ).toBe('422 domain_in_use');
-    const rows = await owner.db
-      .select()
-      .from(auditLog)
-      .where(eq(auditLog.action, 'agency.domain_set'));
-    expect(rows.map((r) => r.detail)).toEqual([{ from: null, to: 'painel.sol.com.br' }]);
-    await sys((tx) => setAgencyDomain(tx, SUPER, id.b, 'b.example.org', 'app.example.com'));
-    await sys((tx) => setAgencyDomain(tx, SUPER, id.b, '', 'app.example.com'));
-    expect((await sys((tx) => getAgencyItem(tx, id.b))).domain).toBeNull();
-  });
-  it('two agencies racing for one domain end with one 409', async () => {
-    const results = await Promise.all(
-      [id.b, id.a].map((ag) =>
-        err(sys((tx) => setAgencyDomain(tx, SUPER, ag, 'race.example.net', 'app.example.com'))),
-      ),
-    );
-    expect(results.sort()).toEqual(['409 domain_taken', 'ok']);
-    // put A back on its domain
-    await sys((tx) => setAgencyDomain(tx, SUPER, id.a, 'painel.sol.com.br', 'app.example.com'));
-    await sys((tx) => setAgencyDomain(tx, SUPER, id.b, null, 'app.example.com'));
-  });
-});
-
-describe('which brand a request gets (criteria 1, 2, 17, Must never)', () => {
-  it('session agency first, then host, then default; exactly six keys', async () => {
-    const def = await resolveBrand(app.db, { host: 'unknown.example', activeAgencyId: null });
-    expect(def).toEqual({
+describe('the default brand (118-workspaces-only criterion 11)', () => {
+  const at = (host: string, companyId?: string) =>
+    resolveBrand(app.db, { host, ...(companyId ? { companyId } : {}) });
+  it('exactly six keys, and the look of the product while nobody sets one', async () => {
+    const def = {
       agencyId: null,
       companyId: null,
       appName: DEFAULT_APP_NAME,
       color: DEFAULT_COLOR,
       logoUrl: null,
       pinned: false,
+    };
+    expect(await at('unknown.example')).toEqual(def);
+    expect(await brandOfPanel(app.db, null)).toEqual(def);
+    expect(await pinnedPanel(app.db, '')).toBeNull();
+  });
+  it('is set by the owner connection alone, and shows where a company has none', async () => {
+    const key = 'branding/default/33333333-3333-4333-8333-333333333333';
+    const logoUrl = '/api/branding/logo/default?v=33333333-3333-4333-8333-333333333333';
+    const m = await manager(id.mario);
+    await expect(as(m, (tx) => updateBranding(tx, PLATFORM, { appName: 'No' }))).rejects.toThrow();
+    await sys((tx) => setLogo(tx, PLATFORM, { key, type: 'image/png' }));
+    const s = await sys((tx) =>
+      updateBranding(tx, PLATFORM, { appName: 'Casa', color: '#7a1fa2' }),
+    );
+    expect(s).toEqual({
+      appName: 'Casa',
+      color: '#7a1fa2',
+      logoUrl,
+      domain: null,
+      inherited: { appName: DEFAULT_APP_NAME, color: DEFAULT_COLOR, logoUrl: null },
     });
-    const host = await resolveBrand(app.db, { host: 'painel.sol.com.br', activeAgencyId: null });
-    expect(Object.keys(host).sort()).toEqual([
-      'agencyId',
-      'appName',
-      'color',
-      'companyId',
-      'logoUrl',
-      'pinned',
-    ]);
-    expect(host).toMatchObject({
-      agencyId: id.a,
+    const [row] = await owner.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, 'instance.branding_updated'));
+    expect([row?.agencyId, row?.targetType]).toEqual([null, 'instance']);
+    const casa = { appName: 'Casa', color: '#7a1fa2', logoUrl };
+    expect(await at('unknown.example')).toMatchObject({ ...casa, companyId: null });
+    expect(await at('unknown.example', id.y)).toMatchObject({ ...casa, companyId: id.y });
+    expect(await at('unknown.example', id.x)).toMatchObject({
       appName: 'Agência Sol',
       color: '#12805c',
-      pinned: true,
+      logoUrl: null,
     });
-    const b = await resolveBrand(app.db, { host: 'unknown.example', activeAgencyId: id.b });
-    expect(b).toMatchObject({ agencyId: id.b, appName: DEFAULT_APP_NAME, pinned: false });
-    expect(await pinnedPanel(app.db, 'PAINEL.sol.com.br')).toEqual({
+    expect(
+      (await as(m, (tx) => getBrandingSettings(tx, { m, companyId: id.x }))).inherited,
+    ).toEqual(casa);
+  });
+  it('in Personal the brand of the one workspace shows before signing in', async () => {
+    const mode = (v: string) => owner.db.update(instanceSettings).set({ mode: v });
+    const status = (v: 'active' | 'archived') =>
+      owner.db.update(companies).set({ status: v }).where(ne(companies.id, id.x));
+    await mode('individual');
+    await status('archived');
+    expect(await at('unknown.example')).toMatchObject({ companyId: id.x, appName: 'Agência Sol' });
+    await status('active');
+    await mode('agencies');
+  });
+  it('the old domain of an agency keeps its brand, also for a blocked one', async () => {
+    await owner.db
+      .update(agencies)
+      .set({ domain: 'painel.sol.com.br', branding: { appName: 'Sol' }, status: 'blocked' })
+      .where(eq(agencies.id, id.a));
+    expect(await at('painel.sol.com.br')).toMatchObject({
       agencyId: id.a,
       companyId: null,
+      appName: 'Sol',
+      pinned: true,
     });
-    expect(await pinnedPanel(app.db, '')).toBeNull();
-    expect((await brandOfPanel(app.db, { agencyId: id.a, companyId: null })).appName).toBe(
-      'Agência Sol',
-    );
-  });
-  it('a blocked agency keeps its brand on its domain', async () => {
-    await sys((tx) => tx.update(agencies).set({ status: 'blocked' }).where(eq(agencies.id, id.a)));
-    expect(
-      (await resolveBrand(app.db, { host: 'painel.sol.com.br', activeAgencyId: null })).appName,
-    ).toBe('Agência Sol');
-    await sys((tx) => tx.update(agencies).set({ status: 'active' }).where(eq(agencies.id, id.a)));
+    await owner.db.update(agencies).set({ status: 'active' });
+    // who works in one company sees that one's
+    expect(await at('PAINEL.sol.com.br', id.x)).toMatchObject({ companyId: id.x, pinned: true });
   });
   it('a malformed stored brand reads as default', () => {
     expect(
       readBranding({ appName: 3, color: 'red', logo: { key: 'k', type: 'image/svg+xml' } }),
     ).toEqual({});
+  });
+});
+
+describe('a logo that several shared since the update (118 criterion 5)', () => {
+  it('gets a file for each at the boot; one that could not be copied waits', async () => {
+    const shared = `branding/${id.a}/44444444-4444-4444-8444-444444444444`;
+    const branding = { appName: 'Sol', logo: { key: shared, type: 'image/png' } };
+    await owner.db.update(companies).set({ branding });
+    await owner.db.update(agencies).set({ branding }).where(eq(agencies.id, id.a));
+    let n = 0;
+    const copied: string[] = [];
+    const boot = (ok: (to: string) => boolean) =>
+      ownLogos(
+        owner.db,
+        async (from, to) => {
+          expect(from).toBe(shared);
+          if (ok(to)) copied.push(to);
+          return ok(to);
+        },
+        () => `new-${++n}`,
+      );
+    expect(await boot((to) => !to.includes(id.y))).toBe(1);
+    expect(await boot(() => true)).toBe(1);
+    expect(await boot(() => true)).toBe(0);
+    const rows = await owner.db.select().from(companies);
+    const keys = rows.map((c) => readBranding(c.branding).logo?.key);
+    expect(keys.toSorted()).toEqual(copied.toSorted());
+    expect(rows.every((c) => readBranding(c.branding).appName === 'Sol')).toBe(true);
+    // the agency's own is still there for the version before
+    expect(await sys((tx) => logoInUse(tx, shared))).toBe(true);
+    await owner.db.update(agencies).set({ branding: {} });
+    expect(await sys((tx) => logoInUse(tx, shared))).toBe(false);
   });
 });

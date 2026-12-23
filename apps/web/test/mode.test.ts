@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   agenciesShown,
-  hasOwnPanel,
   MODES,
   type ModeState,
   modeBlocked,
@@ -156,15 +155,6 @@ it('a blocked agency shows only while it is the only kind there is', () => {
   expect(agenciesShown({ mode: 'agencies' }, [off, on])).toEqual([off, on]);
   expect(agenciesShown({ mode: 'business' }, [off, on])).toEqual([on]);
   expect(agenciesShown({ mode: 'individual' }, [off])).toEqual([off]);
-});
-
-it('a company has a panel of its own with any part of it, an unfinished domain too (criterion 11)', () => {
-  const branding = { appName: null, color: null, logoUrl: null, domain: null };
-  const domain = { claim: null, live: null };
-  expect(hasOwnPanel({ branding, domain })).toBe(false);
-  expect(hasOwnPanel({ branding: { ...branding, color: '#112233' }, domain })).toBe(true);
-  expect(hasOwnPanel({ branding: { ...branding, domain: 'x.com' }, domain })).toBe(true);
-  expect(hasOwnPanel({ branding, domain: { ...domain, claim: {} } })).toBe(true);
 });
 
 it('the phone menu names the only company outside of agencies (criterion 12)', () => {

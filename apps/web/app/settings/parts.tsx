@@ -44,17 +44,14 @@ export interface AgencyChoice {
 export interface SettingsView {
   me: Me;
   setMe: (me: Me) => void;
-  /** The company picked at the top; null for "All companies", for the agency's brand and in a category with no company. */
+  /** The company picked at the top; null for "All companies", and in a category with no company. */
   companyId: string | null;
   /** Every company of the agency, archived ones too; null until read (People and Agency only). */
   companies: Company[] | null;
   /** The list could not be read; `reloadCompanies` tries again. */
   companiesFailed: boolean;
   reloadCompanies: () => Promise<void>;
-  agencyDomain: string | null;
   agencies: AgencyChoice;
-  /** Opens another tab of the category. */
-  openTab: (id: string) => void;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */

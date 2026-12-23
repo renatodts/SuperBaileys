@@ -10,16 +10,18 @@ import {
   type Manager,
   manageCtx,
   normalizeDomain,
-  type PanelCompany,
   readDomainSetup,
   recordClaimDns,
   recordClaimHttps,
   recordLiveHttps,
   removeDomain,
   setDomainByHand,
+  settleWaitingDomain,
   type Tx,
   tlsAllowed,
   txtName,
+  waitingDomains,
+  withSystem,
   withTenant,
 } from '@superbaileys/db';
 import { takeSlot } from '@superbaileys/shared';
@@ -27,17 +29,17 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { DomainNet } from './domain-net.js';
-import { PANEL_BASES, panelManaging, UUID } from './panel-routes.js';
+import { PANEL_BASE, panelManaging } from './panel-routes.js';
 import { type Auth, requestHost } from './session.js';
 
-// The own domain of an agency (52-agency-domains, AD-067) or of a company (80-company-brand,
-// AD-100). Rules live in `@superbaileys/db`
-// agency-domains.ts; here are the lookups, which never run inside a transaction.
+// The own domain of a company (52-agency-domains, AD-067; 80-company-brand, AD-100). Rules live in
+// `@superbaileys/db` agency-domains.ts; here are the lookups, which never run inside a transaction.
 
 export interface DomainRouteContext {
   db: Db;
+  ownerDb: Db;
   redis: Redis;
-  /** `CUSTOM_DOMAIN_TARGET`; '' = agencies cannot register domains (criterion 2). */
+  /** `CUSTOM_DOMAIN_TARGET`; '' = nobody can register domains (criterion 2). */
   targetHost: string;
   net: DomainNet;
   authed: <T>(
@@ -51,7 +53,7 @@ const CHECK_MAX_MS = 90_000;
 const TARGET_TTL_MS = 60_000;
 
 export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext): void {
-  const { db, redis, net, targetHost } = c;
+  const { db, ownerDb, redis, net, targetHost } = c;
 
   const own = panelManaging(db, c.authed);
   const as = <T>(m: Manager, fn: (tx: Tx) => Promise<T>) => withTenant(db, manageCtx(m), fn);
@@ -60,30 +62,15 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     if (!targetHost && !operator) throw new InboxError(409, 'domains_disabled');
   };
 
-  type Handler = <T>(
+  const managing = <T>(
     fn: (
       req: FastifyRequest,
       m: Manager,
-      companyId: PanelCompany,
-      /** A super-admin who is a master of the agency, or on the instance's own route. */
+      companyId: string,
+      /** A super-admin who also manages this company. */
       operator: boolean,
     ) => Promise<T>,
-  ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
-  const ofMembers: Handler = (fn) =>
-    own((req, _reply, m, companyId, auth) =>
-      fn(req, m, companyId, auth.session.isSuperAdmin && auth.access.isMaster),
-    );
-  /** Any agency's own domain, for a super-admin who may not work in it (104-one-domain-place). */
-  const ofInstance: Handler = (fn) =>
-    c.authed(async (req, _reply, auth) => {
-      if (!auth.session.isSuperAdmin) throw new InboxError(403, 'forbidden');
-      const agencyId = String((req.params as { id?: string }).id ?? '');
-      if (!UUID.test(agencyId)) throw new InboxError(404, 'not_found');
-      const { id, name } = auth.session.user;
-      const m: Manager = { id, name, agencyId, isMaster: true, adminCompanyIds: [] };
-      await as(m, (tx) => getPanelDomain(tx, m, null));
-      return fn(req, m, null, true);
-    });
+  ) => own((req, _reply, m, companyId, auth) => fn(req, m, companyId, auth.session.isSuperAdmin));
 
   let cached: { at: number; addresses: string[] } | null = null;
   async function target(): Promise<DomainTarget | null> {
@@ -96,7 +83,7 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
   }
   async function view(
     m: Manager,
-    companyId: PanelCompany,
+    companyId: string,
     operator: boolean,
   ): Promise<DomainView & { byHand: boolean }> {
     const t = await target();
@@ -104,11 +91,10 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     return { ...domainView(row, t), byHand: !targetHost && operator };
   }
 
-  async function check(m: Manager, companyId: PanelCompany): Promise<void> {
+  async function check(m: Manager, companyId: string): Promise<void> {
     const row = await as(m, (tx) => getPanelDomain(tx, m, companyId));
     const claim = targetHost ? readDomainSetup(row.domainSetup).claim : undefined;
-    const mine = (b: { agencyId: string | null; companyId: string | null }) =>
-      b.agencyId === m.agencyId && b.companyId === companyId;
+    const mine = (b: { companyId: string | null }) => b.companyId === companyId;
     const checkClaim = async () => {
       if (!claim || claim.domain === row.domain) return;
       const [t, found] = await Promise.all([
@@ -137,63 +123,83 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     await Promise.all([checkClaim(), checkLive()]);
   }
 
-  const places: [string, Handler][] = [
-    ...PANEL_BASES.map((base): [string, Handler] => [base, ofMembers]),
-    ['/admin/agencies/:id', ofInstance],
-  ];
-  for (const [base, managing] of places) {
-    app.get(
-      `${base}/domain`,
-      managing(async (_req, m, companyId, operator) => view(m, companyId, operator)),
-    );
+  app.get(
+    `${PANEL_BASE}/domain`,
+    managing(async (_req, m, companyId, operator) => view(m, companyId, operator)),
+  );
 
-    app.put(
-      `${base}/domain`,
-      managing(async (req, m, companyId, operator) => {
-        mayChange(operator);
-        const b = z.object({ domain: z.string().max(300) }).safeParse(req.body ?? {});
-        if (!b.success) throw new InboxError(400, 'invalid_request');
-        const domain = normalizeDomain(b.data.domain);
-        if (!targetHost) {
-          await as(m, (tx) => setDomainByHand(tx, m, companyId, domain, requestHost(req)));
-          return view(m, companyId, operator);
-        }
-        const zone = await net.zoneOf(domain);
-        await as(m, (tx) =>
-          claimDomain(tx, m, companyId, {
-            domain,
-            token: randomBytes(16).toString('hex'),
-            zone,
-            requestHost: requestHost(req),
-            targetHost,
-          }),
-        );
+  app.put(
+    `${PANEL_BASE}/domain`,
+    managing(async (req, m, companyId, operator) => {
+      mayChange(operator);
+      const b = z.object({ domain: z.string().max(300) }).safeParse(req.body ?? {});
+      if (!b.success) throw new InboxError(400, 'invalid_request');
+      const domain = normalizeDomain(b.data.domain);
+      if (!targetHost) {
+        await as(m, (tx) => setDomainByHand(tx, m, companyId, domain, requestHost(req)));
         return view(m, companyId, operator);
-      }),
-    );
+      }
+      const zone = await net.zoneOf(domain);
+      await as(m, (tx) =>
+        claimDomain(tx, m, companyId, {
+          domain,
+          token: randomBytes(16).toString('hex'),
+          zone,
+          requestHost: requestHost(req),
+          targetHost,
+        }),
+      );
+      return view(m, companyId, operator);
+    }),
+  );
 
-    app.delete(
-      `${base}/domain/:domain`,
-      managing(async (req, m, companyId, operator) => {
-        mayChange(operator);
-        const domain = String((req.params as { domain?: string }).domain ?? '');
-        await as(m, (tx) => removeDomain(tx, m, companyId, domain, requestHost(req)));
-        return view(m, companyId, operator);
-      }),
-    );
+  app.delete(
+    `${PANEL_BASE}/domain/:domain`,
+    managing(async (req, m, companyId, operator) => {
+      mayChange(operator);
+      const domain = String((req.params as { domain?: string }).domain ?? '');
+      await as(m, (tx) => removeDomain(tx, m, companyId, domain, requestHost(req)));
+      return view(m, companyId, operator);
+    }),
+  );
 
-    app.post(
-      `${base}/domain/check`,
-      managing(async (_req, m, companyId, operator) => {
-        const key = `domain:check:${companyId ?? m.agencyId}`;
-        if (await takeSlot(redis, `${key}:pace`, 1, CHECK_EVERY_MS)) {
-          const release = await takeSlot(redis, `${key}:run`, 1, CHECK_MAX_MS);
-          if (release) await check(m, companyId).finally(release);
-        }
-        return view(m, companyId, operator);
-      }),
-    );
-  }
+  app.post(
+    `${PANEL_BASE}/domain/check`,
+    managing(async (_req, m, companyId, operator) => {
+      const key = `domain:check:${companyId}`;
+      if (await takeSlot(redis, `${key}:pace`, 1, CHECK_EVERY_MS)) {
+        const release = await takeSlot(redis, `${key}:run`, 1, CHECK_MAX_MS);
+        if (release) await check(m, companyId).finally(release);
+      }
+      return view(m, companyId, operator);
+    }),
+  );
+
+  // The domains that agencies had, until somebody says whose they are (118-workspaces-only 10).
+  const superAdmin = <T>(fn: (req: FastifyRequest, auth: Auth) => Promise<T>) =>
+    c.authed(async (req, _reply, auth) => {
+      if (!auth.session.isSuperAdmin) throw new InboxError(403, 'forbidden');
+      return fn(req, auth);
+    });
+  app.get(
+    '/admin/domains/waiting',
+    superAdmin(async () => withSystem(ownerDb, waitingDomains)),
+  );
+  app.post(
+    '/admin/domains/waiting',
+    superAdmin(async (req, auth) => {
+      const b = z
+        .object({ domain: z.string().max(300), companyId: z.string().uuid().nullable() })
+        .strict()
+        .safeParse(req.body ?? {});
+      if (!b.success) throw new InboxError(400, 'invalid_request');
+      const { id, name } = auth.session.user;
+      return withSystem(ownerDb, async (tx) => {
+        await settleWaitingDomain(tx, { id, name }, b.data, requestHost(req));
+        return waitingDomains(tx);
+      });
+    }),
+  );
 
   // The TLS edge asks before it issues or renews (criterion 11). Only on the internal network:
   // the web proxy refuses `/api/internal/*` (criterion 12).

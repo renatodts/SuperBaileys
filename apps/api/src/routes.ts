@@ -976,14 +976,23 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     });
   }
 
-  registerBrandingRoutes(app, { db, media: deps.media, authed, log: app.log });
-  registerDomainRoutes(app, {
-    db,
-    redis,
-    authed,
-    targetHost: deps.domains?.targetHost ?? '',
-    net: deps.domains?.net ?? createDomainNet(),
-  });
+  if (deps.ownerDb) {
+    registerBrandingRoutes(app, {
+      db,
+      ownerDb: deps.ownerDb,
+      media: deps.media,
+      authed,
+      log: app.log,
+    });
+    registerDomainRoutes(app, {
+      db,
+      ownerDb: deps.ownerDb,
+      redis,
+      authed,
+      targetHost: deps.domains?.targetHost ?? '',
+      net: deps.domains?.net ?? createDomainNet(),
+    });
+  }
 
   const photos = deps.media ? s3MediaStore(deps.media.s3, deps.media.bucket) : null;
   const crm = {

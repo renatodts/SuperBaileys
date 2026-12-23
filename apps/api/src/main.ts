@@ -28,6 +28,7 @@ import {
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { separateLogos } from './branding-routes.js';
 import { createFfmpeg } from './ffmpeg.js';
 import { RealtimeHub } from './realtime.js';
 import { prepareSetup } from './setup.js';
@@ -74,6 +75,7 @@ runMain(logger, async () => {
     secretKey: config.S3_SECRET_KEY,
   });
   await ensureBucket(s3, config.S3_BUCKET);
+  await separateLogos(owner.db, { s3, bucket: config.S3_BUCKET }, logger);
 
   const systemQueue = new Queue<SystemPing>(QUEUES.system, { connection: redis });
   const ping: SystemPing = {

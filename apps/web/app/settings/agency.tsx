@@ -1,18 +1,17 @@
 'use client';
 
 import { Bone, FieldGroup, Fields, Skeleton, Switch } from '@superbaileys/ui';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { severalAgencies, severalCompanies } from '../../lib/mode';
-import { AGENCY_DOMAIN } from '../../lib/settings';
 import { useT } from '../i18n';
 import { CardBones, FieldBones } from '../skeletons';
-import { ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { Icon } from '../visual';
-import { openAgency, openAgencyBrand } from './agency-choice';
+import { openAgency } from './agency-choice';
 import { useSettings } from './parts';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
@@ -268,22 +267,19 @@ function NewAgency({
   );
 }
 
-/** The agency's name, limits, domain and access (05-accounts criteria 9-11; 06 criteria 15, 16). */
+/** The agency's name, limits and access (05-accounts criteria 9-11; 06 criteria 15, 16). */
 function EditAgency({ agency: a }: { agency: Agency }) {
   const tr = useT();
-  const { me, setMe, agencies, openTab, showLink } = useSettings();
+  const { me, setMe, agencies, showLink } = useSettings();
   const { error, setError, busy, run } = useRunner();
   const master = useRunner();
-  /** What has no field to answer beside: the access, and opening the domain. */
+  /** What has no field to answer beside: the access. */
   const action = useRunner('toast');
-  const form = useRef<HTMLFormElement>(null);
-  const [leaving, setLeaving] = useState(false);
   /** Its own Masters tab is here, which invites them. */
   const managed = me.isMaster && me.activeAgencyId === a.id;
   // 91-operation-mode criteria 9, 10: with one agency, only what no other screen has
   const several = severalAgencies(me);
   const named = severalCompanies(me);
-  const domain = several || !managed;
   const limited = named || Object.keys(a.limits).length > 0;
   const blocked = a.status !== 'active';
 
@@ -325,15 +321,6 @@ function EditAgency({ agency: a }: { agency: Agency }) {
     await agencies.reload();
   }
 
-  /** The one place that changes a domain (104-one-domain-place): Brand and domain, or its tab here. */
-  const openDomain = () =>
-    managed ? action.run(() => openAgencyBrand(a.id, 'domain')) : openTab(AGENCY_DOMAIN);
-  /** Anything typed on the tab, the e-mail of a new master too. */
-  const edited = () =>
-    [...(form.current?.parentElement?.querySelectorAll('input') ?? [])].some(
-      (i) => i.value !== i.defaultValue,
-    );
-
   async function newMasterLink(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     agencies.say(null);
@@ -352,11 +339,10 @@ function EditAgency({ agency: a }: { agency: Agency }) {
     }
   }
 
-  if (!named && !domain && !limited && !blocked) return null;
+  if (!named && !limited && !blocked) return null;
   return (
     <>
       <form
-        ref={form}
         className="ui-card"
         onSubmit={(e) => void save(e)}
         aria-label={tr('admin.editA', { a: a.name })}
@@ -399,21 +385,6 @@ function EditAgency({ agency: a }: { agency: Agency }) {
             </label>
           </Fields>
         )}
-        {domain && (
-          <div className="agency-domain">
-            <div>
-              <span className="field-label">{tr('admin.customDomain')}</span>
-              <p className={a.domain ? undefined : 'muted'}>{a.domain ?? tr('admin.noDomain')}</p>
-            </div>
-            <button
-              type="button"
-              disabled={busy || action.busy}
-              onClick={() => (edited() ? setLeaving(true) : void openDomain())}
-            >
-              {tr('admin.manageDomain')}
-            </button>
-          </div>
-        )}
         {limited && (
           <FieldGroup title={tr('settings.limits')}>
             <Fields>
@@ -439,15 +410,6 @@ function EditAgency({ agency: a }: { agency: Agency }) {
           )}
         </div>
       </form>
-      {leaving && (
-        <ConfirmDialog
-          label={tr('admin.leaveWithoutSavingAsk')}
-          question={tr('admin.unsavedIsLost')}
-          confirmLabel={tr('admin.leaveWithoutSaving')}
-          onConfirm={() => void openDomain()}
-          onClose={() => setLeaving(false)}
-        />
-      )}
       {!managed && (
         <form
           className="ui-card"

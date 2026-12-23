@@ -5,7 +5,7 @@ export const domains = {
   error: 'Error',
   weCouldntLookUpTheDns: "We couldn't look up the DNS right now. We will try again in a moment.",
   thisDomainIsAlreadyInUse:
-    'This domain is already in use or being registered by an organization or a workspace. Remove it there first, or talk to the instance administrator.',
+    'This domain is already in use or being registered in another workspace. Remove it there first, or talk to the instance administrator.',
   weHaventFoundTheTxtRecord: "We haven't found the TXT record yet.",
   theTxtRecordExistsButWith: 'The TXT record exists, but with another value. Copy the value again.',
   theDomainDoesntPointAnywhereYet:
@@ -30,13 +30,30 @@ export const domains = {
   changeDomain: 'Change domain',
   registerDomain: 'Register domain',
   removeDomain: 'Remove domain',
-  noDomainRegistered: 'No domain registered.',
-  noDomainAskTheInstanceAdministrator: 'No domain. Ask the instance administrator to set one up.',
+  noDomainRegistered:
+    'No domain registered. Register one to open this workspace at an address of your own.',
   cancelRegistration: 'Cancel registration',
   yesCancel: 'Yes, cancel',
   checking: 'Checking…',
   checkNow: 'Check now',
   found: 'Found',
+  workspaceHasDomain: 'This workspace already has a domain. Remove that one first.',
+  waitingTitle: 'Choose the workspace of {domain}',
+  waitingText:
+    'Each domain now opens a single workspace. Until you choose, everyone of {name} still signs in at this address. After that, only the people of the chosen workspace do.',
+  waitingNobodyTitle: '{domain} has no workspace',
+  waitingNobody:
+    'Nobody signs in at this address, because {name} has no active workspace. To use the domain, unarchive a workspace in Settings › Organization › Workspaces.',
+  waitingTaken: '{name} (already has {domain})',
+  chooseAWorkspace: 'Choose a workspace',
+  giveDomain: 'Use in this workspace',
+  letGo: 'Stop using this domain',
+  letGoTitle: 'Stop using {domain}?',
+  letGoAsk:
+    'Nobody will be able to open the panel at this address any more. The workspaces and conversations stay as they are.',
+  letGoConfirm: 'Stop using it',
+  domainGiven: '{domain} now opens {workspace}.',
+  domainLetGo: '{domain} no longer opens the panel.',
   continue: 'Continue',
   panelYourcompanyCom: 'panel.yourdomain.com',
   theDomainPointsToAnotherAddress:
