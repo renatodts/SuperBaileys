@@ -332,6 +332,45 @@ describe('worker consumers of gateway events', () => {
     expect((await row())?.lastMessageAt?.getTime()).toBe(at.getTime());
   });
 
+  it('tells the deal when its link does not leave (92-sales-tabs criterion 11)', async () => {
+    const [clientMessageId, dealId] = [randomUUID(), randomUUID()];
+    await withSystem(owner.db, async (tx) => {
+      const [c] = await tx.select().from(schema.conversations).limit(1);
+      await tx.insert(schema.messages).values({
+        agencyId: number.agencyId,
+        companyId: number.companyId,
+        conversationId: c?.id as string,
+        waNumberId: number.id,
+        clientMessageId,
+        direction: 'out',
+        authorType: 'user',
+        kind: 'text',
+        status: 'pending',
+        payload: { sale: dealId },
+      });
+    });
+    const heard: RealtimeEvent[] = [];
+    const update = {
+      type: 'wa.message.update',
+      ...tenant(),
+      at: new Date().toISOString(),
+      change: 'failed',
+      reason: 'expired',
+      clientMessageId,
+    };
+    const options = {
+      isLastAttempt: true,
+      realtime: async (e: RealtimeEvent) => void heard.push(e),
+    };
+    await processWaUpdate(app.db, update, options);
+    // the same failure again changes nothing
+    await processWaUpdate(app.db, update, options);
+    expect(heard.map((e) => [e.kind, e.dealId])).toEqual([
+      ['message', undefined],
+      ['deal', dealId],
+    ]);
+  });
+
   it('expires a send still waiting at expiresAt, with no gateway holding the number (criterion 21)', async () => {
     const send = queue(waSendQueueName(number.id));
     // the worker's own update consumer completes the `failed` update and returns it

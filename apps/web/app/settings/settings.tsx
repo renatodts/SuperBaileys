@@ -17,18 +17,21 @@ import { useBrand } from '../brand';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
+import { StoreSettings } from '../sales/store/store';
 import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
+import { DealFields } from './deal-fields';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { OperationMode } from './mode';
 import { useOwnPanel } from './own-panel';
 import { type Company, InCompany, SettingsContext, type SettingsView, useSettings } from './parts';
 import { Invitations, Masters, Team } from './people';
+import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { Details, Password, Signature } from './profile';
@@ -46,6 +49,11 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   service: {
     queues: () => <InCompany>{(id) => <QueuesAdmin companyId={id} />}</InCompany>,
     'quick-replies': () => <InCompany>{(id) => <QuickRepliesAdmin companyId={id} />}</InCompany>,
+  },
+  sales: {
+    pipelines: () => <InCompany>{(id) => <Pipelines companyId={id} />}</InCompany>,
+    fields: () => <InCompany>{(id) => <DealFields companyId={id} />}</InCompany>,
+    store: () => <InCompany>{(id) => <StoreSettings companyId={id} />}</InCompany>,
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
   agency: {

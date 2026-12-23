@@ -200,8 +200,8 @@ test('on a phone Sales keeps search and "Filtros" on one row; the panel applies 
   expect(Math.abs((a?.y ?? 0) - (b?.y ?? 100))).toBeLessThan(12);
   await filters.click();
   const panel = page.getByRole('dialog', { name: 'Filtros' });
-  await panel.getByRole('button', { name: 'Ganhos' }).click();
-  await expect(panel.getByRole('button', { name: 'Ganhos' })).toHaveAttribute(
+  await panel.getByRole('button', { name: 'Perdidos' }).click();
+  await expect(panel.getByRole('button', { name: 'Perdidos' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );

@@ -6,7 +6,7 @@ import {
   type SimStore,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 72-store-contacts: who bought reaches the simulated store and stays current, and the store reads again
 // what it missed at the panel's own address, at 1280x800 and 390x844, in both languages. The store is left
@@ -80,19 +80,24 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
   if (!mug) throw new Error('no mug');
   const items = [{ variantId: mug.variantId, quantity: 1, seenPriceCents: mug.priceCents }];
   await call('PUT', `/deals/${deal.id}/items`, { base: [], items });
-  const card = page.getByRole('region', { name: 'Contatos', exact: true });
-  const sales = page.getByRole('region', { name: 'Vendas', exact: true });
+  const card = page.getByRole('dialog', { name: 'Contatos', exact: true });
+  const sales = page.getByRole('dialog', { name: 'Vendas', exact: true });
   try {
     // bought while the sending is off: the page says that the contact goes when it is turned on (3, 12)
     await call('PATCH', `/deals/${deal.id}`, { status: 'won' });
-    await page.goto(`/sales/store?companyId=${companyId}`);
+    await openStorePart(page, companyId, 'Vendas');
     await expect(sales.getByText(/as vendas e os contatos não estão sendo enviados/)).toBeVisible();
+    await openStorePart(page, companyId, 'Contatos');
     await expect(card.getByText(/ser(á|ão) enviados? quando o envio for ligado/)).toBeVisible();
     await expect(card.getByLabel('Endereço para a loja ler as mudanças')).toHaveValue(changes);
     expect(sim.contacts.size).toBe(0);
 
     // turned on: the contact arrives by itself and the page shows it, the old sale does not (3, 11)
-    await sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' }).click();
+    await openStorePart(page, companyId, 'Vendas');
+    const sending = sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
+    await sending.click();
+    await expect(sending).toBeChecked();
+    await openStorePart(page, companyId, 'Contatos');
     await expect(card.getByText(/^A loja tem \d+ contatos?\.$/)).toBeVisible(SWEEP);
     await expect.poll(() => sim.contacts.get(contactId)?.name, SWEEP).toBe(name);
     expect(sim.sales.size).toBe(0);
@@ -117,20 +122,20 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
       storageState: await page.context().storageState(),
     });
     const english = await other.newPage();
-    await english.goto(`/sales/store?companyId=${companyId}`);
-    const contacts = english.getByRole('region', { name: 'Contacts', exact: true });
+    const contacts = await openStorePart(english, companyId, 'Contacts');
     await expect(contacts.getByText(/The store did not accept 1 contact/)).toBeVisible();
     await call('PATCH', `/stores/${storeId}`, { secrets: { feedKey: SIM_FEED_KEY } });
     await expect(sim.readChanges(changes, 'another-key-of-16')).rejects.toThrow('401');
     expect(await sim.readChanges(changes, SIM_FEED_KEY)).toBeGreaterThan(0);
     expect(sim.contacts.get(contactId)?.name).toBe(`${name} Recusada`);
-    await english.reload();
+    await openStorePart(english, companyId, 'Contacts');
     await expect(contacts.getByText(/^Last reading: /)).toBeVisible();
-    await expect(
-      english.getByRole('switch', { name: 'Send sales and contacts to the store' }),
-    ).toBeChecked();
     await fits(english);
     await shot(contacts, 'english');
+    const sold = await openStorePart(english, companyId, 'Sales');
+    await expect(
+      sold.getByRole('switch', { name: 'Send sales and contacts to the store' }),
+    ).toBeChecked();
     await other.close();
   } finally {
     await call('POST', `/stores/${storeId}/active`, { active: false });

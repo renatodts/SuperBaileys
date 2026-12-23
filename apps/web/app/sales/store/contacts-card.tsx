@@ -1,6 +1,5 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { contactName } from '../../../lib/crm';
@@ -50,7 +49,7 @@ export function ContactsCard({
   }
 
   return (
-    <Card title={tr('storeContacts.title')}>
+    <>
       <div role="status">
         {lines.map((l) => (
           <p key={l.key} className={l.tone && `sale-${l.tone}`}>
@@ -83,6 +82,6 @@ export function ContactsCard({
         label={tr('storeContacts.address')}
         hint={tr('storeContacts.addressHint')}
       />
-    </Card>
+    </>
   );
 }

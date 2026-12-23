@@ -1,6 +1,9 @@
 export const store = {
   store: 'Store',
   intro: "Connect the company's online store to sell its products in your deals.",
+  openPart: 'Open {part}',
+  on: 'On',
+  off: 'Off',
   connection: 'Connection',
   connectionData: 'Connection data',
   couldntLoad: "Couldn't load the store.",
@@ -54,7 +57,7 @@ export const store = {
   storeExists: 'This company already has a store. Reload the page.',
   storeChanged: 'The connection changed meanwhile. Try again.',
   rateLimited: 'Too many reads of the store in a short time. Wait a minute.',
-  storeOff: 'The store is off. An admin can turn it on in Sales, Store.',
+  storeOff: 'The store is off. An admin can turn it on in Settings, Sales, Store.',
   // products of a deal
   products: 'Products',
   chooseProducts: 'Choose products',

@@ -5,7 +5,7 @@ import type { AiActor } from '../src/ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { mergeContacts, previewMerge } from '../src/contact-merge.js';
 import { contactActivity, deleteContact, getContact } from '../src/contacts.js';
-import { getBoard, listDeals } from '../src/deals.js';
+import { getBoard } from '../src/deals.js';
 import { type Actor, findOrCreateContact } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
@@ -565,7 +565,7 @@ describe('what the screens read', () => {
     const r = await inBoth(async (tx) => ({
       sale: await listOrders(tx, master, { dealId }),
       all: await listOrders(tx, master, { companyId: id.y }),
-      paid: await getBoard(tx, master, id.x, { status: 'won', payment: 'unpaid' }),
+      paid: await getBoard(tx, master, id.x, { status: 'won' }),
     }));
     expect(r.sale.items).toEqual([]);
     expect(r.all.items[0]?.dealId).toBeNull();
@@ -573,92 +573,17 @@ describe('what the screens read', () => {
   });
 });
 
-describe('won and not paid', () => {
-  const filtered = async (payment: 'unpaid' | 'canceled') => {
-    const b = await inX((tx) => getBoard(tx, agent, id.x, { status: 'won', payment }));
-    const page = await inX((tx) =>
-      listDeals(tx, agent, { stageId: id.stage, status: 'won', payment }),
-    );
-    expect(b.store).toBe(true);
-    expect(page.items.map((d) => d.title).sort()).toEqual(
-      b.stages[0]?.items.map((d) => d.title).sort(),
-    );
-    expect(b.stages[0]?.count).toBe(page.total);
-    return page.items.map((d) => d.title).sort();
-  };
-  const never = { paidAt: null, stage: null };
-
-  it('separates not paid yet from paid and canceled later (24, 25)', async () => {
-    const { id: c } = await contact();
-    let number = 0;
-    const make = async (
-      title: string,
-      o: Partial<StoreOrder>[],
-      over: Partial<typeof deals.$inferInsert> = {},
-      sale: Partial<typeof dealSales.$inferInsert> | null = {},
-    ) => {
-      const saleId = await deal(c, { title, ...over }, sale);
-      for (const x of o) await receive({ number: ++number, saleId, ...x });
-    };
-    await make('u waiting to be sent', []);
-    await make('u refused', [], {}, { settledVersion: 1, code: 'invalid' });
-    await make('u given up', [], {}, { nextAt: null, code: 'timeout' });
-    await make('u expired', [{ ...never, status: 'expired' }]);
-    await make('u waiting', [{ ...never, status: 'awaiting_payment' }]);
-    await make('u canceled unpaid', [{ ...never, status: 'canceled' }]);
-    await make('paid', [{ ...never, status: 'expired' }, {}]);
-    await make('paid, canceling', [{ withdrawalAskedAt: '2026-12-22T13:00:00Z' }]);
-    await make('paid, order not here yet', [], {}, { state: 'ordered' });
-    await make('received', [], { receivedCents: 10 });
-    await make('not of the store', [], {}, null);
-    await make('open', [], { status: 'open', closedAt: null });
-    await make('c canceled', [{ status: 'canceled' }], {}, { state: 'ordered' });
-    await make('c received', [{ ...never, status: 'canceled', payment: 'outside' }], {
-      receivedCents: 10,
-    });
-    await make('c refunded', [
-      { ...never, status: 'canceled', refund: { state: 'done', cents: 1 } },
-    ]);
-    await make('c without a date', []);
-    const [last] = await asOwner((tx) =>
-      tx.select({ id: deals.id }).from(deals).where(eq(deals.title, 'c without a date')),
-    );
-    await receive({ number: 90, saleId: last?.id as string, paidAt: null });
-    await receive({
-      number: 90,
-      version: 2,
-      saleId: last?.id as string,
-      ...never,
-      status: 'canceled',
-    });
-
-    expect(await filtered('unpaid')).toEqual([
-      'u canceled unpaid',
-      'u expired',
-      'u given up',
-      'u refused',
-      'u waiting',
-      'u waiting to be sent',
-    ]);
-    expect(await filtered('canceled')).toEqual([
-      'c canceled',
-      'c received',
-      'c refunded',
-      'c without a date',
-    ]);
-  });
-
-  it('forgets the orders of the store before, for a sale that began again (21, 24)', async () => {
+describe('a sale that began again', () => {
+  it('forgets the orders of the store before (21)', async () => {
     const { id: c } = await contact();
     const dealId = await deal(c, { title: 'again' });
     await receive({ saleId: dealId });
-    expect(await filtered('unpaid')).toEqual([]);
+    expect((await inX((tx) => listOrders(tx, agent, { dealId }))).items).toHaveLength(1);
     await asOwner((tx) => tx.update(dealSales).set({ startedAt: sql`clock_timestamp()` }));
-    expect(await filtered('unpaid')).toEqual(['again']);
     expect((await inX((tx) => listOrders(tx, agent, { dealId }))).items).toEqual([]);
   });
 
-  it('a company without a store has no filter (26)', async () => {
+  it('a company without a store has no closed sales of one (26)', async () => {
     await asOwner((tx) => tx.delete(stores).where(eq(stores.id, id.store)));
     expect((await inX((tx) => getBoard(tx, agent, id.x, {}))).store).toBe(false);
   });
