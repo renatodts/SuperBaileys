@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
+import { FIELD_LABEL_MAX } from './contacts.js';
 import { parseFieldValue } from './field-values.js';
 import { contactsByWaIds, movedTo } from './merged.js';
 import { normalizePhone, phoneVariants } from './phone.js';
-import { contacts, customFields, type stores } from './schema.js';
+import { contacts, customFields, stores } from './schema.js';
 
 // Who a store talks about (71-store-orders criteria 10, 11; 78-store-messages): the contact of an order
 // or of a request, found or made. The caller holds the contacts of the company.
@@ -83,6 +84,100 @@ export async function contactsByEmail(
   return rows.map((r) => r.id);
 }
 
+/**
+ * The same for a buyer who may have nothing but the address (93-store-email-buyer criterion 1): when nobody
+ * has it in the chosen field, whoever has it in any other e-mail field of the company.
+ */
+export async function buyersByEmail(
+  tx: Tx,
+  s: Pick<StoreRow, 'companyId' | 'emailField'>,
+  email: string | null,
+): Promise<string[]> {
+  const chosen = await contactsByEmail(tx, s, email);
+  if (!email || chosen.length) return chosen;
+  const rows = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, s.companyId),
+        sql`exists (select 1 from custom_fields f where f.company_id = ${s.companyId}::uuid
+          and f.type = 'email' and lower(${contacts.customFields} ->> f.key) = lower(${email}))`,
+      ),
+    )
+    .orderBy(asc(contacts.id))
+    .limit(2);
+  return rows.map((r) => r.id);
+}
+
+/** The field made for the buyers a store knows only by their e-mail. */
+const STORE_EMAIL_FIELD = 'store_email';
+
+/**
+ * The store with a field that keeps the e-mail of its buyers (93-store-email-buyer criterion 2). With none
+ * chosen its own field is, never another one the company has: those may hold addresses nobody chose to
+ * send. Null when its key is a field of another type. The caller holds the store for no key update, and the
+ * contacts; `reused` asks it to tell the contacts again once the buyer is written.
+ */
+export async function withEmailField(
+  tx: Tx,
+  s: StoreRow,
+): Promise<{ store: StoreRow; reused: boolean } | null> {
+  const typeOf = async (key: string) => {
+    const [field] = await tx
+      .select({ type: customFields.type })
+      .from(customFields)
+      .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, key)));
+    return field?.type;
+  };
+  if (s.emailField && (await typeOf(s.emailField)) === 'email') return { store: s, reused: false };
+  // the lock of whoever makes a field in the panel
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${s.companyId}`}))`);
+  const there = await typeOf(STORE_EMAIL_FIELD);
+  if (there && there !== 'email') return null;
+  const of = { agencyId: s.agencyId, companyId: s.companyId };
+  const by = { id: null, name: storeLabel(s) };
+  if (!there) {
+    const [last] = await tx
+      .select({ position: sql<number>`coalesce(max(${customFields.position}), -1)::int` })
+      .from(customFields)
+      .where(eq(customFields.companyId, s.companyId));
+    const label = `E-mail (${storeLabel(s)})`.slice(0, FIELD_LABEL_MAX);
+    const [field] = await tx
+      .insert(customFields)
+      .values({
+        ...of,
+        key: STORE_EMAIL_FIELD,
+        label,
+        type: 'email',
+        position: (last?.position ?? -1) + 1,
+      })
+      .returning({ id: customFields.id });
+    if (!field) throw new Error('field insert returned nothing');
+    await audit(tx, by, {
+      ...of,
+      action: 'custom_field.create',
+      targetType: 'custom_field',
+      targetId: field.id,
+      detail: { key: STORE_EMAIL_FIELD, label, type: 'email' },
+    });
+  }
+  const [store] = await tx
+    .update(stores)
+    .set({ emailField: STORE_EMAIL_FIELD, updatedAt: new Date() })
+    .where(eq(stores.id, s.id))
+    .returning();
+  if (!store) throw new Error('store update returned nothing');
+  await audit(tx, by, {
+    ...of,
+    action: 'store.rules',
+    targetType: 'store',
+    targetId: s.id,
+    detail: { changes: { emailField: { from: s.emailField, to: STORE_EMAIL_FIELD } } },
+  });
+  return { store, reused: there !== undefined };
+}
+
 /** Somebody nobody knew (71-store-orders criterion 11). */
 export async function createBuyer(
   tx: Tx,
@@ -152,6 +247,12 @@ export async function emailFields(tx: Tx, s: StoreRow, email: string | null) {
     .from(customFields)
     .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, s.emailField)));
   if (field?.type !== 'email') return {};
+  const value = emailValue(email);
+  return value === null ? {} : { [s.emailField]: value };
+}
+
+/** The address as an e-mail field keeps it; null when it is not one. */
+export function emailValue(email: string | null) {
   const parsed = parseFieldValue({ type: 'email', options: [] }, email);
-  return parsed.ok && parsed.value !== null ? { [s.emailField]: parsed.value } : {};
+  return parsed.ok ? parsed.value : null;
 }

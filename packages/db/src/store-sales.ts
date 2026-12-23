@@ -35,25 +35,27 @@ import {
   storeRequests,
   stores,
 } from './schema.js';
+import { retellContacts } from './store-contacts.js';
 import { type StoreToReceive, saleOrderState } from './store-orders.js';
 import { patience, TRY_NOW } from './store-outbox.js';
 import {
+  buyersByEmail,
   contactById,
   contactByPhone,
-  contactsByEmail,
   createBuyer,
-  emailFields,
+  emailValue,
   fillContact,
   lockContacts,
   storeLabel,
   storePhone,
+  withEmailField,
 } from './store-people.js';
 import { activeStore, type StoreToRead } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // A sale that the store's panel asks for, and the end of one (79-store-sales, AD-099). Each comes from
-// somebody's click: one `requestId` is applied once. Locks, in this order: the store (shared), the contacts of
-// the company, the deal, its sale. Nothing here logs.
+// somebody's click: one `requestId` is applied once. Locks, in this order: the store (shared, or alone for a
+// buyer with only an e-mail), the contacts of the company, the deal, its sale. Nothing here logs.
 
 type StoreRow = typeof stores.$inferSelect;
 type DealRow = typeof deals.$inferSelect;
@@ -127,9 +129,16 @@ async function saleNow(tx: Tx, s: StoreRow, dealId: string): Promise<SaleWon | n
   return event.data;
 }
 
-/** Every request holds the store as its signature was checked against. */
-async function holdStore(tx: Tx, seen: StoreToReceive): Promise<StoreRow> {
-  const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id)).for('share');
+/**
+ * Every request holds the store as its signature was checked against. One that may choose the e-mail field
+ * holds it `alone` from the start: two that share it could not change it.
+ */
+async function holdStore(tx: Tx, seen: StoreToReceive, alone = false): Promise<StoreRow> {
+  const [s] = await tx
+    .select()
+    .from(stores)
+    .where(eq(stores.id, seen.id))
+    .for(alone ? 'no key update' : 'share');
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
   return s;
 }
@@ -159,7 +168,7 @@ export async function planSale(
   if (data.saleId !== null) {
     const { d, r } = await saleOf(tx, s, data.saleId);
     await assertChangeable(tx, d, r);
-  } else if (!data.contact.id) checkPerson(s, data.contact);
+  } else if (!data.contact.id) checkPerson(data.contact);
   const store = await activeStore(tx, cipher, s.companyId);
   if (!store) throw new InboxError(503, 'store_changed');
   return { kind: 'read', store };
@@ -175,7 +184,8 @@ export async function applySale(
 ): Promise<AppliedSale | RefusedSale> {
   const wait = () => patience(tx, o.until);
   await wait();
-  const s = await holdStore(tx, seen);
+  const { email, whatsapp } = data.contact;
+  let s = await holdStore(tx, seen, data.saleId === null && !!email && !whatsapp);
   await wait();
   await lockContacts(tx, s.companyId);
   await wait();
@@ -192,6 +202,7 @@ export async function applySale(
     const terms = termsFor(items, data, snap);
     const who = await buyerOf(tx, s, data.contact);
     createdContact = who.created;
+    s = who.store;
     await wait();
     const { agencyId, companyId } = s;
     const made = await createWonDeal(tx, by, {
@@ -514,36 +525,49 @@ async function changeDeal(
 
 type Person = SaleRequest['contact'];
 
-/** Whether anybody can be found or made with this (criterion 3). */
-function checkPerson(s: StoreRow, c: Person): void {
-  if (c.whatsapp && !storePhone(c.whatsapp)) throw refused('invalid', 'data.contact.whatsapp');
-  if (c.whatsapp) return;
-  if (c.email && !s.emailField) throw refused('invalid', 'data.contact.email');
-  if (!c.email && !c.name) throw refused('invalid', 'data.contact');
+/** Whether anybody can be found or made with this: a name alone says nobody (93-store-email-buyer). */
+function checkPerson(c: Person): void {
+  if (c.whatsapp) {
+    if (!storePhone(c.whatsapp)) throw refused('invalid', 'data.contact.whatsapp');
+  } else if (!c.email) throw refused('invalid', 'data.contact');
+  else if (emailValue(c.email) === null) throw refused('invalid', 'data.contact.email');
 }
 
-/** The contact of a new sale, found or made; the caller holds the contacts of the company. */
-async function buyerOf(tx: Tx, s: StoreRow, c: Person): Promise<{ id: string; created: boolean }> {
+/**
+ * The contact of a new sale, found or made, and the store as it is then; the caller holds the contacts of
+ * the company, and the store alone when an e-mail comes without a phone.
+ */
+async function buyerOf(
+  tx: Tx,
+  s: StoreRow,
+  c: Person,
+): Promise<{ id: string; created: boolean; store: StoreRow }> {
   const phone = storePhone(c.whatsapp);
   let id = await contactById(tx, s.companyId, c.id);
+  let store = s;
+  let retell = false;
   if (!id) {
-    checkPerson(s, c);
+    checkPerson(c);
     if (phone) id = await contactByPhone(tx, s.companyId, phone);
+    if (!id) {
+      const [one, two] = await buyersByEmail(tx, s, c.email);
+      // two people with this address: a phone tells that it is neither of them
+      if (two && !phone) throw refused('ambiguous_contact', 'data.contact.email');
+      if (one && !two) id = one;
+    }
   }
-  if (!id) {
-    const [one, two] = await contactsByEmail(tx, s, c.email);
-    // two people with this address: a phone tells that it is neither of them
-    if (two && !phone) throw refused('ambiguous_contact', 'data.contact.email');
-    if (one && !two) id = one;
+  if (!phone && emailValue(c.email) !== null) {
+    // the address is all the store has of them, so it needs a field that keeps it
+    const kept = await withEmailField(tx, s);
+    if (!kept && !id) throw refused('invalid', 'data.contact.email');
+    store = kept?.store ?? s;
+    retell = kept?.reused ?? false;
   }
-  if (!id) {
-    // an address the company's field does not take says nobody
-    const known = phone || c.name || Object.keys(await emailFields(tx, s, c.email)).length;
-    if (!known) throw refused('invalid', c.email ? 'data.contact.email' : 'data.contact');
-    return { id: await createBuyer(tx, s, { ...c, phone }), created: true };
-  }
-  await fillContact(tx, s, id, { ...c, phone });
-  return { id, created: false };
+  const created = !id;
+  if (id) await fillContact(tx, store, id, { ...c, phone });
+  else id = await createBuyer(tx, store, { ...c, phone });
+  if (retell) await retellContacts(tx, store.id, store.companyId);
+  return { id, created, store };
 }
 
 /** The buyer of a sale never changes; what the request says of somebody else is not written on them. */

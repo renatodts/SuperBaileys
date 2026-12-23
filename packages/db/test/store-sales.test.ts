@@ -251,11 +251,9 @@ describe('a new sale', () => {
     await expect(ask(of({ whatsapp: '12' }))).rejects.toMatchObject(
       code('invalid', 'data.contact.whatsapp'),
     );
-    await f.setStore({ emailField: null });
-    await expect(ask(of({ email: 'a@x.test' }))).rejects.toMatchObject(
-      code('invalid', 'data.contact.email'),
+    await expect(ask(of({ name: 'At the counter' }))).rejects.toMatchObject(
+      code('invalid', 'data.contact'),
     );
-    await f.setStore({ emailField: 'mail' });
     await expect(ask(of({ email: 'not one' }))).rejects.toMatchObject(
       code('invalid', 'data.contact.email'),
     );
@@ -267,7 +265,45 @@ describe('a new sale', () => {
     expect(await done(of({ email: 'a@x.test', whatsapp: PHONE }))).toMatchObject({
       createdContact: true,
     });
-    expect(await done(of({ name: 'At the counter' }))).toMatchObject({ createdContact: true });
+  });
+
+  it('sells to somebody with only an e-mail when no field was chosen (93-store-email-buyer)', async () => {
+    await f.setStore({ emailField: null });
+    const of = (email: string, name: string | null = null) =>
+      data({ contact: { id: null, name, whatsapp: '', email }, shippingCents: null });
+    const chosen = () =>
+      f.asOwner(
+        async (tx) => (await tx.select().from(stores)).find((s) => s.id === f.id.store)?.emailField,
+      );
+    // two at once make one field and one contact
+    const [a, b] = await Promise.all([done(of('Olga@x.test')), done(of('olga@x.test', 'Olga'))]);
+    expect([a.createdContact, b.createdContact].sort()).toEqual([false, true]);
+    expect(b.sale.contact.id).toBe(a.sale.contact.id);
+    expect(a.sale.contact).toMatchObject({ whatsapp: null, email: expect.stringMatching(/olga/i) });
+    expect(await chosen()).toBe('store_email');
+    // somebody whose address is in another field of the company is found, also after that
+    const old = await f.contact({ name: 'Ana', customFields: { mail: 'ana@x.test' } });
+    const sold = await done(of('ana@x.test'));
+    expect(sold.sale.contact).toMatchObject({ id: old, name: 'Ana', email: 'ana@x.test' });
+    // switched off again: the same field serves the next one, also one the store names by id
+    await f.setStore({ emailField: null });
+    const byId = { ...of('olga@x.test').contact, id: a.sale.contact.id };
+    const again = await done(data({ contact: byId }));
+    expect(again.sale.contact).toMatchObject({
+      id: a.sale.contact.id,
+      email: expect.stringMatching(/olga/i),
+    });
+    expect(await chosen()).toBe('store_email');
+    // changed and given up as any other
+    const { dealId, sale } = again;
+    const { contact, shippingCents } = of('olga@x.test');
+    const next = change(dealId, sale.version, { contact, shippingCents, discountCents: 0 });
+    expect((await done(next)).sale).toMatchObject({
+      version: sale.version + 1,
+      contact: { whatsapp: null },
+    });
+    expect(await lose(dealId)).toMatchObject({ known: false });
+    expect((await all()).contacts).toHaveLength(2);
   });
 
   it('refuses what is not for sale only while nothing was paid (4)', async () => {
