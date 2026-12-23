@@ -637,6 +637,7 @@ async function contextRows(tx: Tx, conversationId: string) {
       authorType: messages.authorType,
       createdAt: messages.createdAt,
       botTurnAt: messages.botTurnAt,
+      status: messages.status,
       companyId: messages.companyId,
       direction: messages.direction,
       kind: messages.kind,

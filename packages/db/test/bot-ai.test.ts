@@ -24,6 +24,7 @@ import {
   type Actor,
   type InboundMessage,
   ingestInbound,
+  releaseConversation,
   resolveConversation,
   setConversationBot,
   takeConversation,
@@ -1139,6 +1140,30 @@ describe('115-service-border: a new service does not act on the one before', () 
       'R$ 100',
       'quero',
     ]);
+  });
+
+  it('released by a person: an answer that failed to leave answered nothing (4)', async () => {
+    const conversationId = await handedOver('Já vou chamar um atendente.');
+    await inX((tx) => takeConversation(tx, conversationId, actor));
+    await customer('quanto custa o X2?');
+    await withSystem(owner.db, (tx) =>
+      tx.insert(messages).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        conversationId,
+        waNumberId: id.number,
+        direction: 'out',
+        authorType: 'user',
+        kind: 'text',
+        text: 'Custa R$ 100',
+        status: 'failed',
+      }),
+    );
+    await inX((tx) => releaseConversation(tx, conversationId, actor));
+    await openWindow(conversationId);
+    const { turns, history } = await requestOf(await later('oi?', 2));
+    expect(turns).toEqual(['quanto custa o X2?', 'Custa R$ 100', 'oi?']);
+    expect(history).toContain('em aberto:\n- Cliente: 1\n- Empresa: Já vou chamar um atendente.');
   });
 
   it('a hand over with no person in between is the same service (5)', async () => {

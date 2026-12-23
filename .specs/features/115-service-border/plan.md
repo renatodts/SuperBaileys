@@ -2,6 +2,8 @@
 
 **Approved**: 2026-12-23 - product-owner proxy: "APPROVE with conditions" (Approved by proxy under Renato's standing authorization of 2026-12-20). All four are in the criteria: the softer heading after a switch-on (2, 4), a switch-on during a run is no border (4), old facts are confirmed before they are saved (2), "any news on my order?" goes on (2)
 **Break the plan:** round 1 - critical: 2 - high: 2 - C1 a message sent in the second of the resolve, or delivered late, became history: the time the bot looked at it counts (1); C2 "resolve, then on" left an unanswered request in the new service: the resolve closes everything (1); H1 releasing a conversation lets the bot in too: same border as switching it on (4); H2 joining two contacts brings the other conversation's resolve along: accepted, see Not done
+**Review:** fresh reviewer at af19768 - critical: 0 - high: 0 - medium: 2
+**Fix pass:** done - what may still be open is no longer called handled in the prompt; an answer that failed to leave answers nothing; the decision row is complete; a test of a release. Not fixed: a switch-on sent from a stale tab while bot A serves is a border for the bot A hands over to
 **Side effects check:** done - Copy (Portuguese model texts), Decisions, Docs; no table, queue, route or screen changed; the mark on `bot_end` holds a time and a run id - none
 **Docs check:** done - architecture (AI step), user guide (AI chat), `AGENTS.md` of db and bot-engine, STATE and decisions; privacy says nothing of the split
 

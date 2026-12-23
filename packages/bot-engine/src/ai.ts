@@ -117,7 +117,8 @@ export function earlierBlock(context: readonly ContextMessage[]): string | null 
 /** In the system prompt only when the history block goes with the request (115 criterion 2). */
 export const EARLIER_NOTICE = [
   'Histórico: antes das mensagens deste atendimento vem um bloco com o que foi dito antes. Ele serve só para você entender o cliente.',
-  '- Decida só pelo que o cliente disse neste atendimento. Um pedido, uma escolha de opção, uma reclamação ou um pedido de atendente que está no histórico já foi tratado: não escolha rota, não transfira, não use ferramenta e não salve nada por causa dele.',
+  '- Decida só pelo que o cliente disse neste atendimento. Um pedido, uma escolha de opção, uma reclamação ou um pedido de atendente que está no histórico não é um pedido de agora: não escolha rota, não transfira, não use ferramenta e não salve nada por causa dele.',
+  '- O que está em "Atendimentos já encerrados" já foi tratado. O que está em "Conversa anterior com a equipe" pode estar pendente: não aja por conta própria, mas, se o cliente cobrar uma resposta, continue desse ponto.',
   '- Se o cliente só cumprimentar ou chamar, cumprimente e continue conforme o objetivo desta etapa, sem citar o histórico.',
   '- Se ele retomar um assunto do histórico (por exemplo "e o meu pedido?") ou responder ao que a equipe disse por último ("sim", "pode ser"), continue desse ponto, sem pedir de novo o que ele já contou. Antes de salvar ou fazer algo com um dado do histórico, confirme com ele.',
   '- No resumo para quem continuar, escreva o que o cliente quer neste atendimento; se citar o histórico, diga que é de antes.',

@@ -12,7 +12,7 @@ export type Earlier = 'closed' | 'open';
 
 type Row = Pick<
   typeof messages.$inferSelect,
-  'id' | 'direction' | 'authorType' | 'payload' | 'createdAt' | 'botTurnAt'
+  'id' | 'direction' | 'status' | 'payload' | 'createdAt' | 'botTurnAt'
 >;
 
 /** A border is looked for from a little before the oldest message: a goodbye is stored after its line. */
@@ -88,7 +88,13 @@ export async function earlierOf(
     // what nobody answered yet is still being asked
     const answered = Math.max(
       ...rows
-        .filter((m) => m.direction === 'out' && !isAutomatic(m.payload) && arrivedAt(m) <= back.at)
+        .filter(
+          (m) =>
+            m.direction === 'out' &&
+            m.status !== 'failed' &&
+            !isAutomatic(m.payload) &&
+            arrivedAt(m) <= back.at,
+        )
         .map(arrivedAt),
     );
     for (const m of rows) {
