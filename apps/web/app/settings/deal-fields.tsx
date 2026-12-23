@@ -16,7 +16,7 @@ import {
 import { errorOf } from '../contacts/tags';
 import { DiscardDialog } from '../discard';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ErrorLine, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 /** Sales › Fields: the company's own deal fields (63-sales-pipelines 12-14, 92-sales-tabs criterion 12). */
@@ -126,6 +126,24 @@ function FieldDialog({
       label={title}
       title={title}
       onClose={leave}
+      actions={
+        <MoreMenu
+          name={field.label}
+          items={[
+            {
+              id: 'delete',
+              label: tr('common.delete'),
+              danger: true,
+              question: tr('contacts.deleteTheFieldFItsValue', {
+                f: field.label,
+                uses: field.uses,
+                one: field.uses === 1 ? words.one : words.many,
+              }),
+              onSelect: () => run(() => api(`${words.path}/${field.id}`, { method: 'DELETE' })),
+            },
+          ]}
+        />
+      }
       footer={
         <>
           <button className="primary" type="submit" form="field-edit-form" disabled={busy}>
@@ -134,18 +152,6 @@ function FieldDialog({
           <button type="button" onClick={leave}>
             {tr('common.cancel')}
           </button>
-          <span className="apart">
-            <ConfirmButton
-              className="danger"
-              label={tr('common.delete')}
-              question={tr('contacts.deleteTheFieldFItsValue', {
-                f: field.label,
-                uses: field.uses,
-                one: field.uses === 1 ? words.one : words.many,
-              })}
-              onConfirm={() => run(() => api(`${words.path}/${field.id}`, { method: 'DELETE' }))}
-            />
-          </span>
         </>
       }
     >
