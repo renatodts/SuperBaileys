@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-23 - product-owner proxy: "APPROVE with 3 conditions. Nothing needs to go to Renato." (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** "Delete flow" moves from Settings to "More options" of the header, as a `danger` item that asks first; dividers are `Sep` (PR 123, ui-guidelines Components 8). The page has its own board (`board.tsx`, `blocks.tsx`, `palette.tsx`) and `FlowCanvas` stays as the read-only drawing of the builder's previews, since the two shared only the blocks. The library's box over a selection is hidden by CSS, not turned off in its store, and Space is our own listener (the library's also took the key from buttons). `Menu` of `packages/ui` gained `ContextMenu`, `hint` and opening upward
-**Review:** pending
+**Review:** sent at c0c1f96
 **Fix pass:** pending
 **Side effects check:** pending
 **Docs check:** pending
