@@ -892,8 +892,8 @@ fieldset.status-filter {
 .closed-sales > :first-child {
   container-type: inline-size;
 }
-.closed-sales .side-panel[open]:not(:modal) {
-  width: min(440px, 44%);
+.closed-sales .side-panel:modal {
+  width: min(92vw, 480px);
 }
 .closed-list {
   list-style: none;
@@ -952,7 +952,7 @@ fieldset.status-filter {
 .closed-state.order-bad {
   color: var(--alert);
 }
-/* name and value, then by whom, then its state and what to do */
+/* name and value, then by whom, then its state and its button */
 .closed-worth {
   grid-area: 1 / 2;
 }

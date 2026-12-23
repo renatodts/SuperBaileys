@@ -19,3 +19,11 @@ isolation, access or double counting. One fix pass.
 Gates: lint, typecheck, build, docs and ci checks, every unit test (one test of the store's messages, which this change does not touch, failed once in the full
 run and passed alone); e2e of components, controls, English, no company, pipelines, the store's specs, new deal, sales panel, deal data, drawer, settings and contacts at
 1280x800 and 390x844, with the screenshots looked at.
+
+## Follow-up of 2026-12-23
+
+Renato, on the page in use: the button "Send link" sends nothing, it opens the details, so it must say so; and the details must open in a drawer, not change the
+layout of the list. Now every row says "See details", and `SidePanel` has `over`, which makes it the modal sheet at every size. The other side panels stay docked.
+
+A fresh reviewer found nothing high or medium. Fixed: focus was lost when the row left the filter while its sale was open; `linkSent`, which only the old button read, is
+gone from the list.

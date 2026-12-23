@@ -70,7 +70,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - `Tabs`, `useRunner`, `ErrorLine` in `app/ui.tsx`; `Icon` in `app/visual.tsx`; `Tip` and
   keycaps in `app/keys.tsx`. From `@superbaileys/ui` (AD-054, AD-057): `Modal`, `Drawer` (phone
   navigation), `SortableList` (reorder by handle, `onMove(id, after)`), `SidePanel` (edit beside a
-  list, a sheet on the phone), `SectionNav` (a page's sections) and `Card` (a titled region).
+  list, a sheet on the phone, or at every size with `over`), `SectionNav` (a page's sections) and `Card` (a titled region).
 - A reorder sends `PATCH {after: <sibling id or null>}`; show 409 `order_changed` as an error and
   reload the list.
 - A component shared across screens goes to `packages/ui` with the shape of AD-054: `.tsx`, pure
