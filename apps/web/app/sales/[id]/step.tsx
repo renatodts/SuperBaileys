@@ -5,8 +5,15 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
 import type { Translate } from '../../../lib/i18n';
-import { nextStep, orderOf, type StepAction } from '../../../lib/next-step';
-import { type DealSale, saleErrorText, saleLines, winWarnings } from '../../../lib/sale';
+import { nextStep, orderOf, type Step, type StepAction } from '../../../lib/next-step';
+import {
+  type DealSale,
+  type SaleOrder,
+  saleErrorText,
+  saleLines,
+  saleOrder,
+  winWarnings,
+} from '../../../lib/sale';
 import type { DealDetail } from '../../../lib/sales';
 import type { StoreCatalog } from '../../../lib/store';
 import { randomId } from '../../chat-presence';
@@ -15,7 +22,7 @@ import { useT } from '../../i18n';
 import { FieldBones } from '../../skeletons';
 import { CopyButton, Modal } from '../../ui';
 import { StageOptions } from '../funnels';
-import { OrderList, useOrders } from '../orders';
+import { OrderList, type Orders, useOrders } from '../orders';
 import { readCatalog } from './products';
 
 // The next step of a deal (85-deal-page S2) with its sale in the store (70-store-sale-link S4): its
@@ -53,6 +60,12 @@ interface SaleRead {
   failed: boolean;
   /** Why the store could not be read when the page opened. */
   unread: string | null;
+  /** The order that speaks for it, and how it is (111-deal-actions). */
+  orders: Orders;
+  order: SaleOrder | null;
+  step: Step;
+  /** Not known yet: a button now would change its meaning when it is (111-deal-actions criterion 3). */
+  reading: boolean;
 }
 
 /**
@@ -130,7 +143,20 @@ export function useSale(
 
   // an answer that came after it says more than the failure
   const still = unread !== null && unread.of === sale?.answeredAt;
-  return { sale, failed, unread: still ? unread.reason : null };
+  // one read before the deal was opened again or lost: only a won deal has a won sale
+  const now = deal.status !== 'won' && sale?.won ? null : sale;
+  const orders = useOrders(has ? { dealId: deal.id } : null);
+  const order = orderOf(now, orders.page?.items ?? []);
+  const ordersLeft = now?.state === 'ordered' && !orders.page;
+  return {
+    sale: now,
+    failed,
+    unread: still ? unread.reason : null,
+    orders,
+    order: saleOrder(now, order),
+    step: nextStep(tr, deal, now, order),
+    reading: has && ((!now && !failed) || (ordersLeft && !orders.failed)),
+  };
 }
 
 /** What the deal page does for the box; without it, the box only has what is of the sale. */
@@ -169,11 +195,8 @@ export function NextStep({
   conversationId?: string;
 }) {
   const tr = useT();
-  const { sale, failed, unread } = read;
+  const { sale, failed, unread, orders, step } = read;
   const { products } = deal;
-  const orders = useOrders(products.hasSale ? { dealId: deal.id } : null);
-  const order = orderOf(sale, orders.page?.items ?? []);
-  const step = nextStep(tr, deal, sale, order);
   const setError = useToast('error');
   const [busy, setBusy] = useState<'send' | 'renew' | 'retry' | null>(null);
   const box = useRef<HTMLElement | null>(null);
@@ -237,25 +260,19 @@ export function NextStep({
       {label}
     </button>
   );
-  const link = (action: StepAction, label: string, href: string, newTab = apart) => (
+  const link = (action: StepAction, label: string, href: string) => (
     <a
       key={action}
       className={action === step.primary ? 'button primary' : 'button'}
       href={href}
-      {...(newTab ? NEW_TAB : {})}
+      {...(apart ? NEW_TAB : {})}
     >
       {label}
     </a>
   );
-  const store = products.sending && products.items.length > 0;
-  const actions: Record<StepAction, () => ReactNode> = {
+  const actions: Record<Exclude<StepAction, 'order'>, () => ReactNode> = {
     close: () =>
-      page &&
-      button(
-        'close',
-        page.checking ? tr('sale.checking') : tr(store ? 'newDeal.closeWithLink' : 'newDeal.close'),
-        page.onClose,
-      ),
+      page && button('close', tr(page.checking ? 'sale.checking' : step.close), page.onClose),
     lose: () => page && button('lose', tr('sales.markAsLost'), page.onLose),
     reopen: () => page && button('reopen', tr('sales.reopen'), page.onReopen),
     products: () =>
@@ -269,7 +286,6 @@ export function NextStep({
         tr('dealPage.openStorePage'),
         `/settings/sales?tab=store&company=${deal.company.id}`,
       ),
-    order: () => order?.panelUrl && link('order', tr('orders.openInStore'), order.panelUrl, true),
     send: () => {
       const label = sale?.sent && !sale.sent.old ? 'dealPage.sendAgain' : 'sale.sendLink';
       return button('send', tr(busy === 'send' ? 'sale.sendingLink' : label), () => void send());
@@ -289,8 +305,6 @@ export function NextStep({
   };
   const name = sale?.to.name ?? sale?.to.phone;
 
-  // the step follows the sale, so nothing is said before it is read
-  const unknown = products.hasSale && !sale && !failed;
   return (
     <section
       ref={box}
@@ -302,7 +316,7 @@ export function NextStep({
       aria-label={tr('dealPage.nextStep')}
       className={`next-step${step.alert ? ' next-step-alert' : ''}${deal.status === 'lost' ? ' next-step-lost' : ''}`}
     >
-      {unknown ? (
+      {read.reading ? (
         <SaleSkeleton />
       ) : (
         <>
@@ -333,7 +347,7 @@ export function NextStep({
             )}
             {before && <p className="muted">{tr('sale.notSentBefore')}</p>}
             {sale &&
-              saleLines(tr, sale, products.items).map((l) => (
+              saleLines(tr, sale, deal, read.order).map((l) => (
                 <p key={l.key} className={l.tone && `sale-${l.tone}`}>
                   {l.text}
                 </p>
@@ -363,9 +377,9 @@ export function NextStep({
           </select>
         </label>
       )}
-      {step.actions.length > 0 && (
+      {!read.reading && step.actions.length > 0 && (
         <div className="row-actions step-actions">
-          {step.actions.map((a) => actions[a]())}
+          {step.actions.map((a) => a !== 'order' && actions[a]())}
           {step.actions.includes('send') && name && (
             <span className="muted">{tr('sale.sendTo', { name })}</span>
           )}
@@ -396,11 +410,17 @@ export function NextStep({
       {sale?.asked.created && (
         <p className="sale-muted">{tr('storeSales.askedBy', { name: sale.asked.created })}</p>
       )}
-      {sale?.asked.lost && (
+      {/* the reason of the loss may say it already */}
+      {sale?.asked.lost && !deal.lostReason?.includes(sale.asked.lost) && (
         <p className="sale-muted">{tr('storeSales.lostBy', { name: sale.asked.lost })}</p>
       )}
       {(orders.failed || (orders.page && orders.page.items.length > 0)) && (
-        <OrderList orders={orders} companyId={deal.company.id} empty="" />
+        <OrderList
+          orders={orders}
+          companyId={deal.company.id}
+          empty=""
+          next={step.primary === 'order'}
+        />
       )}
     </section>
   );

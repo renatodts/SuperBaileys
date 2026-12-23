@@ -6,7 +6,12 @@ import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
 import { moneyLabel } from '../../../lib/money';
 import { closingNotes } from '../../../lib/sale';
-import { type DealDetail, dealStatusLabels, salesErrorText } from '../../../lib/sales';
+import {
+  type DealDetail,
+  type DealStatus,
+  dealStatusLabels,
+  salesErrorText,
+} from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
@@ -191,31 +196,52 @@ export function DealBody({
   const apart = beside ? { target: '_blank', rel: 'noopener' } : {};
   const Title = beside ? 'h2' : 'h1';
   const { busy, run } = useAction(reload);
-  const [losing, setLosing] = useState(false);
+  const [losing, setLosing] = useState<DealStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
   const patch = (body: Record<string, unknown>) =>
     run(() => api(`/deals/${deal.id}`, { method: 'PATCH', body }));
+  // from what the person saw: a sale closed meanwhile by somebody else is not undone unasked
+  const turn = (status: DealStatus, more: object = {}, from = deal.status) =>
+    patch({ status, from, ...more });
   // 70-store-sale-link: the sale in the store, and what to say before the deal changes it
   const read = useSale(deal, version, reload, conversationId);
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState<{ to: 'won' | 'open'; notes: string[] } | null>(null);
   const winning = asking?.to === 'won';
   const hasProducts = deal.products.store !== null || deal.products.items.length > 0;
-  const closing = closingNotes(tr, deal, read.sale);
+  const closing = closingNotes(tr, deal, read.sale, read.order);
   async function win() {
+    // back to a sale that is paid: what the store sells now changes nothing in it
+    if (read.order) return void (await turn('won'));
     setChecking(true);
     const notes = await checkBeforeWinning(tr, deal);
     setChecking(false);
     if (notes.length > 0) setAsking({ to: 'won', notes });
-    else await patch({ status: 'won' });
+    else await turn('won');
   }
   const reopen = () =>
-    closing.length > 0 ? setAsking({ to: 'open', notes: closing }) : void patch({ status: 'open' });
+    closing.length > 0 ? setAsking({ to: 'open', notes: closing }) : void turn('open');
   const more = [
-    // without a sale in the store it is a button of the next step
-    ...(deal.status === 'won' && deal.products.hasSale
-      ? [{ id: 'reopen', label: tr('sales.reopen'), disabled: busy, onSelect: reopen }]
+    ...(deal.status === 'won'
+      ? [
+          {
+            id: 'reopen',
+            label: tr('sales.reopen'),
+            disabled: busy || read.reading,
+            onSelect: reopen,
+          },
+        ]
+      : []),
+    ...(deal.status === 'won' && !read.step.actions.includes('lose')
+      ? [
+          {
+            id: 'lose',
+            label: tr('sales.markAsLost'),
+            disabled: busy || read.reading,
+            onSelect: () => setLosing(deal.status),
+          },
+        ]
       : []),
     ...(deal.canDelete && !beside
       ? [
@@ -277,7 +303,7 @@ export function DealBody({
           checking,
           onStage: (stageId) => void patch({ stageId }),
           onClose: () => void win(),
-          onLose: () => setLosing(true),
+          onLose: () => setLosing(deal.status),
           onReopen: reopen,
           onProducts: () => setEditing(true),
         }}
@@ -323,7 +349,7 @@ export function DealBody({
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={async () => {
-            await patch({ status: asking.to });
+            await turn(asking.to);
             setAsking(null);
           }}
         />
@@ -331,10 +357,10 @@ export function DealBody({
       {losing && (
         <LostDialog
           notes={closing}
-          onClose={() => setLosing(false)}
+          onClose={() => setLosing(null)}
           onConfirm={async (reason) => {
-            const ok = await patch({ status: 'lost', ...(reason ? { lostReason: reason } : {}) });
-            if (ok) setLosing(false);
+            const ok = await turn('lost', reason ? { lostReason: reason } : {}, losing);
+            if (ok) setLosing(null);
           }}
         />
       )}

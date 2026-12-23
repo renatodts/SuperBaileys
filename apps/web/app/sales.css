@@ -315,7 +315,7 @@
   border-top: 3px solid var(--line);
 }
 .sale-way li.done {
-  border-top-color: var(--action);
+  border-top-color: var(--accent);
   color: inherit;
   font-weight: 600;
 }
@@ -759,21 +759,30 @@ fieldset.status-filter {
 .new-deal-total {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
 }
 .new-deal-total strong {
   font-size: 19px;
   white-space: nowrap;
 }
-.new-deal-buttons {
+/* one action, and the other ways to do it in the menu joined to it (111-deal-actions) */
+.split-button {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 1px;
 }
-.new-deal-buttons [aria-disabled="true"] {
+.split-button [aria-disabled="true"] {
   opacity: 0.52;
   cursor: not-allowed;
+}
+.split-button > button:first-child {
+  flex: 1;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.split-button > .split-more {
+  min-width: 48px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 .new-deal-products {
   display: grid;
@@ -815,12 +824,6 @@ fieldset.status-filter {
 #new-deal p {
   margin: 0;
 }
-@media (max-width: 480px) {
-  .new-deal-buttons {
-    flex-direction: column-reverse;
-  }
-}
-
 /* The Sales tab beside a conversation (88-chat-sales-panel): one column, whatever the window */
 .panel-sales {
   display: grid;
@@ -911,12 +914,6 @@ fieldset.status-filter {
 }
 .panel-sales .ui-card {
   margin: 0;
-}
-.panel-sales .new-deal-buttons {
-  flex-wrap: wrap;
-}
-.panel-sales .new-deal-buttons .primary {
-  flex: 1;
 }
 .panel-foot {
   position: sticky;

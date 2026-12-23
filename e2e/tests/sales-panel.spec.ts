@@ -7,7 +7,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, closeSale, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 88-chat-sales-panel: a sale made, closed, sent and paid beside the conversation, and how the panel keeps
 // its place, at 1280x800 and 390x844. Each test leaves the store off and deletes its deals.
@@ -139,7 +139,7 @@ test('sells without leaving the conversation: new deal, close, send, paid (9, 10
     await giveTitle(page, title);
     await inSight();
     await shot(page, 'form');
-    await panel.getByRole('button', { name: 'Fechar venda e gerar link' }).click();
+    await closeSale(panel, 'Marcar como ganho e gerar link');
     await expect(panel.getByLabel('Link de compra')).toHaveValue(/\/venda\//);
     await inSight();
     await shot(page, 'link');

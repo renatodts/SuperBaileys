@@ -112,3 +112,9 @@ export async function moreOption(scope: Page | Locator, item: string) {
   await scope.getByRole('button', { name: /^Mais opções de/ }).click();
   await scope.getByRole('menuitem', { name: item, exact: true }).click();
 }
+
+/** Closes the sale from the menu beside "Save in the pipeline" of a new deal (111-deal-actions). */
+export async function closeSale(form: Locator, name: string) {
+  await form.getByRole('button', { name: 'Outras formas de salvar' }).click();
+  await form.getByRole('menuitem', { name, exact: true }).click();
+}

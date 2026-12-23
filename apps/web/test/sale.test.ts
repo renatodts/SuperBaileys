@@ -17,7 +17,7 @@ import {
   typedOf,
   winWarnings,
 } from '../lib/sale';
-import { dealActivityText, salesErrorText } from '../lib/sales';
+import { type DealStatus, dealActivityText, salesErrorText } from '../lib/sales';
 import {
   type DealProduct,
   type DealTerms,
@@ -70,14 +70,28 @@ const sale = (over: Partial<DealSale> = {}): DealSale => ({
   orderNumber: null,
   itemsCents: 2000,
   link: null,
+  hadLink: false,
+  returned: false,
   answeredAt: '2026-12-22T12:00:00.000Z',
   can: { renew: false, retry: false, refresh: true },
   to: { name: 'Bia', phone: null, conversationId: null, heldBy: null, noWhatsapp: false },
   sent: null,
   ...over,
 });
-const texts = (s: DealSale, items = [item('a')]) =>
-  Object.fromEntries(saleLines(pt, s, items).map((l) => [l.key, plain(l.text)]));
+const texts = (
+  s: DealSale,
+  items = [item('a')],
+  {
+    status = s.won ? 'won' : 'lost',
+    terms = none,
+  }: { status?: DealStatus; terms?: DealTerms } = {},
+) =>
+  Object.fromEntries(
+    saleLines(pt, s, { status, products: { items, terms, sending: true } }).map((l) => [
+      l.key,
+      plain(l.text),
+    ]),
+  );
 
 describe('discount, shipping and money received (5, 6)', () => {
   it('has one amount, and a limit rounded down', () => {
@@ -187,9 +201,11 @@ describe('before the status changes (20, 30)', () => {
       en('sale.closeLink'),
       en('sale.closeReceived'),
     ]);
-    expect(count(deal('won'), sale({ state: 'ordered', orderNumber: '7' }))).toEqual([
-      en('sale.closeOrdered'),
-    ]);
+    const paidSale = sale({ state: 'ordered', orderNumber: '7' });
+    expect(count(deal('won'), paidSale)).toEqual([en('sale.closeOrdered')]);
+    // 111-deal-actions criterion 8
+    expect(closingNotes(en, deal('won'), paidSale, 'ending')).toEqual([en('sale.closeEnding')]);
+    expect(count(deal('won'), { ...paidSale, returned: true })).toEqual([]);
   });
 });
 
@@ -209,6 +225,48 @@ describe('the sale in words (19)', () => {
     expect(texts(sale({ state: 'new_word', problem: 'new_problem' }))).toMatchObject({
       state: 'A loja está com a venda. Confira a situação lá.',
       problem: 'A loja aponta um problema nesta venda. Confira lá.',
+    });
+  });
+
+  it('never blames the sale of a deal for being open again (111-deal-actions 2, 4)', () => {
+    const again = (over: Partial<DealSale>, terms = none) => {
+      const { time, ...said } = texts(sale({ won: false, state: 'canceled', ...over }), undefined, {
+        status: 'open',
+        terms,
+      });
+      return said;
+    };
+    const stopped = { earlier: pt('dealPage.linkStopped') };
+    const received = { ...none, receivedCents: 1000 };
+    expect(again({})).toEqual({});
+    expect(again({ hadLink: true })).toEqual(stopped);
+    expect(again({ hadLink: true, status: 'sending', state: 'waiting' }).status).toBe(
+      'Pausando o link na loja…',
+    );
+    // the store was not told, or the customer is paying: the link did not stop
+    expect(again({ hadLink: true, status: 'given_up', state: 'waiting' })).not.toHaveProperty(
+      'earlier',
+    );
+    expect(again({ hadLink: true, state: 'paying' })).toEqual({ state: 'O cliente está pagando.' });
+    const paid = { state: 'ordered', orderNumber: '7', problem: 'changed_after_order' };
+    expect(again(paid)).toEqual({ earlier: pt('dealPage.orderGoesOn') });
+    // money received outside is told with the order too
+    expect(again(paid, received)).toEqual({
+      earlier: pt('dealPage.orderGoesOn'),
+      received: pt('sale.closeReceived'),
+    });
+    expect(again({ ...paid, problem: null, returned: true }, received)).toEqual({
+      earlier: pt('dealPage.sellAgain'),
+      received: pt('sale.closeReceived'),
+    });
+    expect(again({ hadLink: true, problem: 'refund_due' }, received)).toEqual({
+      ...stopped,
+      received: pt('sale.closeReceived'),
+    });
+    // lost before: the mark of the money is gone, the money is not
+    expect(again({ hadLink: true, problem: 'refund_due' })).toEqual({
+      ...stopped,
+      problem: pt('sale.problemRefundDue'),
     });
   });
 

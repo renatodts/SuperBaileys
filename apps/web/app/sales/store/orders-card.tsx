@@ -79,7 +79,7 @@ export function OrdersCard({
         hint={tr('orders.addressHint')}
       >
         <a className="button" href={`/sales?tab=closed&companyId=${companyId}`}>
-          {tr('closedSales.closed')}
+          {tr('closedSales.seeClosed')}
         </a>
       </StoreAddress>
     </>
