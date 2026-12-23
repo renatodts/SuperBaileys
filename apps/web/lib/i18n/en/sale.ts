@@ -54,7 +54,7 @@ export const sale = {
   termsChanged: 'Someone changed these amounts. Check them and save again.',
   noProducts: 'The deal has no products any more.',
   closedDeal: 'The deal is lost. Reopen it to change it.',
-  ordered: 'The order is paid: the sale can no longer be changed here.',
+  ordered: 'The sale already has an order in the store and can no longer be changed here.',
   productsOfOtherStore:
     '{name} was picked from the previous store. Take it out and pick the products again.',
   // before winning
@@ -123,7 +123,6 @@ export const sale = {
     'The saved keys can no longer be read. An admin should enter them again in Settings, Sales, Store.',
   // the link
   copy: 'Copy link',
-  copied: 'Link copied.',
   copyFailed: "Couldn't copy. Select the link and copy it.",
   link: 'Purchase link',
   sendLink: 'Send on WhatsApp',

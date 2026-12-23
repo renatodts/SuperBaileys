@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
-import { Hint } from '../../ui';
+import { CopyButton, Hint } from '../../ui';
 
 /** An address of this panel to give the store, and what else goes beside "Copy". */
 export function StoreAddress({
@@ -22,17 +22,7 @@ export function StoreAddress({
   // the address of the page, which only the browser knows
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
-  const [copied, setCopied] = useState<string | null>(null);
   const address = origin && `${origin}${path}`;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(tr('orders.copied'));
-    } catch {
-      setCopied(tr('orders.copyFailed'));
-    }
-  }
 
   return (
     <>
@@ -42,13 +32,8 @@ export function StoreAddress({
         <Hint id={id}>{hint}</Hint>
       </label>
       <div className="row-actions">
-        <button type="button" onClick={() => void copy()}>
-          {tr('orders.copy')}
-        </button>
+        <CopyButton value={address} label={tr('orders.copy')} failed={tr('orders.copyFailed')} />
         {children}
-        <span className="muted" role="status">
-          {copied}
-        </span>
       </div>
     </>
   );

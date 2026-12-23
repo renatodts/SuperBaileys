@@ -12,6 +12,8 @@ export const sales: Record<keyof typeof en, string> = {
   expectedOn: 'Previsão:',
   won3: 'ganho',
   lost3: 'perdido',
+  won4: 'ganhos',
+  lost4: 'perdidos',
   open3: 'aberto',
   title: 'título',
   value: 'valor',

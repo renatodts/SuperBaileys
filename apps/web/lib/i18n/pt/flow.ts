@@ -204,7 +204,7 @@ export const flow: Record<keyof typeof en, string> = {
   inHoursAfterTheBotFinishes:
     'Em horas. Depois que o bot termina um atendimento, ele só volta a atender a mesma conversa após esse tempo.',
   answersAfterAPauseAndShows:
-    'Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma pessoa. Enquanto digita, o número aparece online e o celular pode não receber notificações por alguns segundos.',
+    'Responde com uma pausa e mostra “digitando…” antes de cada mensagem. Enquanto digita, o número aparece online e o celular pode não receber notificações por alguns segundos.',
   waitAtLeast: 'Esperar no mínimo',
   waitAtMost: 'Esperar no máximo',
   inSeconds: 'Em segundos.',

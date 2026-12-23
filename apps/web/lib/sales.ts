@@ -347,11 +347,11 @@ export function dealCountsText(
   // the first part names what is counted: "2 open deals, 1 won and 3 lost"
   const wonText =
     open > 0
-      ? `${won} ${won === 1 ? tr('sales.won3') : 'ganhos'}`
+      ? `${won} ${won === 1 ? tr('sales.won3') : tr('sales.won4')}`
       : `${won} ${won === 1 ? tr('sales.wonDeal') : tr('sales.wonDeals')}`;
   const lostText =
     open > 0 || won > 0
-      ? `${lost} ${lost === 1 ? tr('sales.lost3') : 'perdidos'}`
+      ? `${lost} ${lost === 1 ? tr('sales.lost3') : tr('sales.lost4')}`
       : `${lost} ${lost === 1 ? tr('sales.lostDeal') : tr('sales.lostDeals')}`;
   return joinNames(tr, [
     ...(open > 0 ? [`${open} ${open === 1 ? tr('sales.openDeal') : tr('sales.openDeals')}`] : []),

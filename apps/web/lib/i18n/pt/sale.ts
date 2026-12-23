@@ -51,7 +51,7 @@ export const sale: Record<keyof typeof en, string> = {
   termsChanged: 'Alguém mudou estes valores. Confira e salve de novo.',
   noProducts: 'O negócio não tem mais produtos.',
   closedDeal: 'O negócio está perdido. Reabra para mudar.',
-  ordered: 'O pedido está pago: a venda não pode mais ser mudada aqui.',
+  ordered: 'A venda já tem um pedido na loja e não pode mais ser mudada aqui.',
   productsOfOtherStore:
     '{name} foi escolhido na loja anterior. Remova e escolha os produtos de novo.',
   winTitle: 'Confira antes de fechar',
@@ -113,7 +113,6 @@ export const sale: Record<keyof typeof en, string> = {
   unreadableKeys:
     'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Configurações, Vendas, Loja.',
   copy: 'Copiar link',
-  copied: 'Link copiado.',
   copyFailed: 'Não foi possível copiar. Selecione o link e copie.',
   link: 'Link de compra',
   sendLink: 'Enviar no WhatsApp',

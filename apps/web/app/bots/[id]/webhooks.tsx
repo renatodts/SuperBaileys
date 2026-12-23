@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { timeLabel } from '../../../lib/format';
@@ -21,7 +21,7 @@ import {
   webhookExample,
 } from '../../../lib/webhooks';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine, Hint, Modal, MoreMenu } from '../../ui';
+import { ConfirmButton, CopyButton, ErrorLine, Hint, Modal, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -50,7 +50,7 @@ export function Webhooks({
   const [editing, setEditing] = useState<{ current: Webhook | null } | null>(null);
   /** The webhook whose address is on screen, with its secret when it was just made. */
   const [shown, setShown] = useState<(Webhook & { secret?: string }) | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   /** The company's WhatsApp numbers. */
   const [numbers, setNumbers] = useState<{ id: string; label: string }[] | null | 'failed'>(null);
   useEffect(() => {
@@ -152,7 +152,6 @@ export function Webhooks({
           ))}
         </ul>
       )}
-      <ErrorLine error={error} />
       {ready && list.length < WEBHOOKS_PER_FLOW && (
         <button type="button" onClick={() => setEditing({ current: null })}>
           <Icon name="plus" />
@@ -370,33 +369,6 @@ function WebhookForm({
   );
 }
 
-function CopyButton({
-  label,
-  text,
-  primary = false,
-}: {
-  label: string;
-  text: string;
-  primary?: boolean;
-}) {
-  const tr = useT();
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className={primary ? 'primary' : undefined}
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        )
-      }
-    >
-      <span aria-live="polite">{copied ? tr('common.copied') : label}</span>
-    </button>
-  );
-}
-
 type Kept = string | null | 'loading' | 'failed';
 
 /** The address of a webhook, at any time, and how to connect the other system (105-webhook-address). */
@@ -414,7 +386,7 @@ function Address({
 }) {
   const tr = useT();
   const [read, setRead] = useState<Kept>('loading');
-  const [rotateError, setRotateError] = useState<string | null>(null);
+  const setRotateError = useToast('error');
   useEffect(() => {
     if (made) return;
     let on = true;
@@ -465,7 +437,6 @@ function Address({
                 }}
               />
             </div>
-            <ErrorLine error={rotateError} />
           </>
         )}
         {url && (
@@ -473,7 +444,7 @@ function Address({
             <code>{url}</code>
             <p className="muted">{tr('webhooks.anyoneWithTheAddress')}</p>
             <div className="row-actions">
-              <CopyButton label={tr('webhooks.copyAddress')} text={url} primary />
+              <CopyButton label={tr('webhooks.copyAddress')} value={url} className="primary" />
             </div>
           </>
         )}
@@ -485,7 +456,7 @@ function Address({
           {tr('webhooks.stepSend')}
           <pre className="webhook-example">{example}</pre>
           <div className="row-actions">
-            <CopyButton label={tr('webhooks.copyExample')} text={example} />
+            <CopyButton label={tr('webhooks.copyExample')} value={example} />
           </div>
           <p className="muted">{tr('webhooks.changeTheFields')}</p>
         </li>

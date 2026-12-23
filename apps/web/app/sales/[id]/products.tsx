@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Skeleton } from '@superbaileys/ui';
+import { Card, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -74,7 +74,7 @@ export function ProductsCard({
   // nothing to compare with once the store is off
   const catalog = store ? read : null;
   const [unread, setUnread] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [busy, setBusy] = useState(false);
   const open = deal.status === 'open';
   // what the api refuses is not offered
@@ -201,7 +201,6 @@ export function ProductsCard({
               : tr('store.reopenToChange')}
         </p>
       )}
-      <ErrorLine error={error} />
       {editing && (
         <SaleDialog
           deal={deal}

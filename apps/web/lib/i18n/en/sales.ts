@@ -10,6 +10,8 @@ export const sales = {
   expectedOn: 'Expected on',
   won3: 'won',
   lost3: 'lost',
+  won4: 'won',
+  lost4: 'lost',
   open3: 'open',
   title: 'title',
   value: 'value',

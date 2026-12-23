@@ -4,7 +4,7 @@ export const storeSales = {
   linkSentBy: 'Link sent by the store, by {who}, at {time}.',
   asked: 'Sale asked for by the store',
   lossAsked: 'End of a sale asked for by the store',
-  createdWon: '{actorName} created the deal in {stage}{pipeline}, already won',
+  createdWon: '{actorName} created the deal in {stage}{pipeline}, with the sale already closed',
   gaveUp: '{actorName} gave the sale up in the store; the deal stayed open here',
   saleNotFound: 'The sale is not one of this company.',
   saleNotWon: 'The deal had been reopened or lost.',

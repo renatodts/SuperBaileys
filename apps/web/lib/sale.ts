@@ -385,8 +385,11 @@ export function saleLines(
   if (sale.problem && !open) {
     out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
   }
-  if (order === 'returned' && deal.status === 'won') {
+  if (deal.status === 'won' && order === 'returned') {
     out.push({ key: 'earlier', text: tr('dealPage.sellAgain') });
+  }
+  if (deal.status === 'won' && order === 'ending') {
+    out.push({ key: 'earlier', text: tr('dealPage.cancelingGoesOn') });
   }
   const here = itemsTotal(items);
   if (sale.won && sale.status === 'settled' && !sale.pending && sale.itemsCents !== null) {
