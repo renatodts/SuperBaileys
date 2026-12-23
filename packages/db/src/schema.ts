@@ -1812,6 +1812,14 @@ export const aiSettings = pgTable('ai_settings', {
   updatedAt: updatedAt(),
 });
 
+/** The installation's own settings, one row `id = 1` (91-operation-mode); written on the owner connection only. */
+export const instanceSettings = pgTable('instance_settings', {
+  id: integer('id').primaryKey(),
+  /** `individual`, `business` or `agencies` (AD-111). */
+  mode: text('mode').notNull().default('agencies'),
+  updatedAt: updatedAt(),
+});
+
 // Knowledge base of AI agents (36-knowledge-base door 1, AD-053). RLS, composite FKs and CHECKs
 // live in the hand-written migration `0036_knowledge_base_rls.sql`.
 
