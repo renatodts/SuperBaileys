@@ -37,7 +37,8 @@ read status unchanged. It shows in every conversation and keeps each agent's las
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
 send it. The lightning button opens the same list, also in the middle of a message. Workspace admins
 write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
-the agent's.
+the agent's. Type `{{` in the text, or press the button in the box, to choose one; a variable that quick replies
+don't have is shown in red.
 
 **Signature.** In **My profile → Signature** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.

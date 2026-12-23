@@ -42,8 +42,8 @@ import {
 } from '../../../lib/canvas';
 import type { TraceBox } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
+import { VariableText } from '../../variable-field';
 import { Icon, type IconName } from '../../visual';
-import { VariableText } from './variable-field';
 
 // How a flow is drawn (49-flow-canvas): its blocks and arrows, the same on the editor's page and in
 // a preview of the builder. What a block shows is decided in `lib/canvas.ts`.
