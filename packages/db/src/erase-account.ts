@@ -14,6 +14,7 @@ import {
   auditLog,
   companies,
   companyMembers,
+  deals,
   invitations,
   users,
 } from './schema.js';
@@ -44,6 +45,8 @@ export async function eraseCompany(
   const c = await companyToErase(tx, id, typed);
   // its rows of the log name contacts and people
   await tx.delete(auditLog).where(eq(auditLog.companyId, id));
+  // a deal holds its contact and its stage, which would refuse to go
+  await tx.delete(deals).where(eq(deals.companyId, id));
   await tx.delete(companies).where(eq(companies.id, id));
   await audit(tx, actor, {
     agencyId: null,

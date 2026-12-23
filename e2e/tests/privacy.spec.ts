@@ -39,6 +39,10 @@ test('an admin downloads the data of a person and answers a request', async ({ p
       .toString(),
   ).toBe('PK');
   await expect(page.getByRole('button', { name: 'Baixar dados' })).toBeEnabled();
+  const out = page.getByRole('switch', { name: 'Não enviar para a IA' });
+  await expect(out).not.toBeChecked();
+  await out.click();
+  await expect(out).toBeChecked();
   await page.screenshot({ path: info.outputPath('contact.png'), fullPage: true });
 
   await page.goto(`/settings/service?tab=privacy&company=${s.companyId}`);
@@ -78,4 +82,27 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await expect(details).toBeHidden();
   await expect(page.getByText('Salvo.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('privacy.png') });
+
+  // the record of processing has what was just written
+  const [record] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Baixar registro' }).click(),
+  ]);
+  const text = readFileSync(await record.path(), 'utf8');
+  await info.attach('record.md', { body: text });
+  expect(text).toContain('Empresa de Teste LTDA');
+
+  // a time to keep says what goes before it is chosen; the other tests need the data, so not saved
+  await page.getByRole('button', { name: 'Abrir Por quanto tempo guardar' }).click();
+  await page.getByRole('dialog').getByRole('combobox').selectOption('24');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  const what = page.getByRole('dialog', { name: 'O que será apagado' });
+  await expect(what.getByRole('button', { name: /^Guardar por/ })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('retention.png') });
+  await what.getByRole('button', { name: 'Voltar' }).click();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Abrir Quem recebe dados' }).click();
+  await expect(page.getByRole('dialog').getByText('WhatsApp', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('recipients.png') });
 });
