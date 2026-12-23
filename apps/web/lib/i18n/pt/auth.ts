@@ -29,7 +29,7 @@ export const auth: Record<keyof typeof en, string> = {
   createTheSuperAdminAccountOf:
     'Crie a conta de super-admin desta instalação. O código de instalação aparece no log da api (linha <code>first-install</code>).',
   installationCode: 'Código de instalação',
-  yourCompanysName: 'Nome da sua empresa',
+  yourCompanysName: 'Nome do seu espaço',
   serviceStatus: 'Status dos serviços',
   youAlreadyHaveAnAccountPassword: 'Você já tem uma conta. Digite a senha dela para aceitar.',
 };

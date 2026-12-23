@@ -7,7 +7,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | [First visit](#first-visit)                                                         | The welcome, the tour and the first steps        |
 | [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
 | [Settings](#settings)                                                               | the categories of Settings and who sees each one |
-| [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
+| [Brand and domain of a workspace](#brand-and-domain-of-a-workspace)                 | Name, colour, logo and address of the panel      |
 | [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
 | [Privacy](#privacy)                                                                 | Copy, erasure, requests and how long to keep     |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
@@ -19,13 +19,13 @@ The first time a person opens the inbox, a welcome offers a tour of about a minu
 screen and says what each place is for. The arrow keys move it and Esc leaves it. **My profile → Details →
 Take the tour again** repeats it at any time.
 
-Who manages a company also sees the **First steps**: connect a number, invite the team, create a quick reply,
+Who manages a workspace also sees the **First steps**: connect a number, invite the team, create a quick reply,
 build a flow and take a conversation. Each one is checked by itself when it is done, and **Hide** puts the
 card away.
 
 ## Shared inbox
 
-After [linking a number](self-hosting.md#first-conversation), sign in at `/login` to see live conversations across your assigned companies. Choose **Take ownership**
+After [linking a number](self-hosting.md#first-conversation), sign in at `/login` to see live conversations across your assigned workspaces. Choose **Take ownership**
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
@@ -33,9 +33,9 @@ leave a private note or resolve it. A new customer message reopens a resolved co
 agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
 read status unchanged. It shows in every conversation and keeps each agent's last choice.
 
-**Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
+**Quick replies** are the workspace's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
-send it. The lightning button opens the same list, also in the middle of a message. Company admins
+send it. The lightning button opens the same list, also in the middle of a message. Workspace admins
 write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
 the agent's.
 
@@ -60,12 +60,12 @@ messages. It ends when nobody is looking, or after five minutes without using th
 **Your typing.** While you write a message in a conversation you are answering, the customer sees
 "typing…" on their phone, and the message box says so. Notes and blank text never show it.
 
-**Queues** split a company's conversations by department. Company admins create them in
+**Queues** split a workspace's conversations by department. Workspace admins create them in
 **Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
 **Devices**: new conversations of that number, and resolved ones a customer reopens, wait there. In
 the inbox **Filters** shows one queue, **My queues** or **No queue**, and **Transfer** also
-lists the company's queues; a conversation moved to a queue waits for a person, without the
-number's bot, until somebody resolves it. A queue only filters: everyone in the company still sees and can take
+lists the workspace's queues; a conversation moved to a queue waits for a person, without the
+number's bot, until somebody resolves it. A queue only filters: everyone in the workspace still sees and can take
 every conversation. A bot can send customers to a queue too (see **Transfer to queue** in
 [Bots and AI agents](#bots-and-ai-agents)); deleting a queue that a flow uses names the flow before you confirm.
 
@@ -111,7 +111,7 @@ mentions the business, mentions everyone or replies to one of your messages. Typ
 participant, or pick **Everyone** to notify the whole group. Group photos and stickers show at
 once; other group files download when an agent clicks the download button.
 
-**Bots in groups** are off until a company admin picks a flow in the group's side panel (**Bot in
+**Bots in groups** are off until a workspace admin picks a flow in the group's side panel (**Bot in
 the group**), optionally with keywords and a list of who may or may not call it. The flow then
 answers whoever mentions the number (or writes a keyword), quoting their message, and follows only
 that person until the flow ends. It stays quiet while an agent has the group, for two hours after
@@ -162,52 +162,52 @@ or PNG, as a photo) on the next press.
 | Category         | What is in it                                                    | Who sees it                   |
 | ---------------- | ---------------------------------------------------------------- | ----------------------------- |
 | My profile       | name, language, signature, password                              | everybody, also by their name |
-| People           | the team and the invitations                                     | masters and company admins    |
-| Service          | queues and quick replies                                         | masters and company admins    |
-| Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
-| Brand and domain | the look of the panel and its own address                        | masters and company admins    |
-| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and company admins    |
-| Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
+| People           | the team and the invitations                                     | masters and workspace admins  |
+| Service          | queues and quick replies                                         | masters and workspace admins  |
+| Sales            | pipelines, deal fields and the online store                      | masters and workspace admins  |
+| Brand and domain | the look of the panel and its own address                        | masters and workspace admins  |
+| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and workspace admins  |
+| Organization     | workspaces, masters and the audit log                            | masters; the super-admin too  |
 | Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
 
 The super-admin says in **Platform → General** how the installation is used: Personal, Team or Multiple workspaces.
-Team has **Companies** in place of Agency, and Personal has **Company**, with no pickers of companies or
-agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Multiple workspaces.
+Team has **Workspaces** in place of Organization, and Personal has **Workspace**, with no pickers of workspaces or
+organizations ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Multiple workspaces.
 
 **Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
-People, Service, Sales, and Brand and domain show one company at a time, picked at the top. In People a
-master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
-**Details** and adds one with **New agency**, beside the picker; its companies, masters and audit log show when they are also its master.
+People, Service, Sales, and Brand and domain show one workspace at a time, picked at the top. In People a
+master can also pick **All workspaces**. In Organization the super-admin picks the organization at the top, edits it in
+**Details** and adds one with **New organization**, beside the picker; its workspaces, masters and audit log show when they are also its master.
 
 When a newer version of SuperBaileys is published, the super-admin sees a dot on **Platform** and, inside it, a notice with that version, a
 link to what changed, a link to how to update and, when there are any, the breaking changes to read first. With no update, the installed
 version is at the end of the page.
 
-In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their agencies and
-companies, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
-conversations or the contacts of a company.
+In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their organizations and
+workspaces, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
+conversations or the contacts of a workspace.
 
 Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
 
-## Brand and domain of a company
+## Brand and domain of a workspace
 
-A master or a company admin gives each company its own look in **Settings → Brand and domain**: app name, main
-colour and logo. What you leave unset follows the agency's brand, which only masters edit: pick it
-under **Agencies** in the same list. Picking another agency there opens it in the whole panel, as the list in the
-top bar does; on a custom domain only that domain's agency is listed. People who work in a single company see its brand after they sign in;
-masters and people of several companies see the agency's. Invitations show the company's brand.
+A master or a workspace admin gives each workspace its own look in **Settings → Brand and domain**: app name, main
+colour and logo. What you leave unset follows the organization's brand, which only masters edit: pick it
+under **Organizations** in the same list. Picking another organization there opens it in the whole panel, as the list in the
+top bar does; on a custom domain only that domain's organization is listed. People who work in a single workspace see its brand after they sign in;
+masters and people of several workspaces see the organization's. Invitations show the workspace's brand.
 
-When the installation offers it (ask who runs it), the **Domain** tab registers the company's own address, such as
-`panel.yourcompany.com`, and shows the DNS records to create. The login page there already has the
-company's brand. Only the company's people and the agency's masters sign in there, and everyone sees
-only that company. See [domains](self-hosting.md#agency-domain-white-label) for the details.
+When the installation offers it (ask who runs it), the **Domain** tab registers the workspace's own address, such as
+`panel.yourdomain.com`, and shows the DNS records to create. The login page there already has the
+workspace's brand. Only the workspace's people and the organization's masters sign in there, and everyone sees
+only that workspace. See [domains](self-hosting.md#organization-domain-white-label) for the details.
 
 ## CRM and sales
 
-**Contacts** creates a customer record for each company when the first message arrives. Agents
+**Contacts** creates a customer record for each workspace when the first message arrives. Agents
 can also add contacts manually or preview a CSV import before applying it. Matching records are
 updated in place. Open the contact beside a chat to edit tags and custom fields (text, number, date,
 a list with one or several choices, yes or no, e-mail, link or an amount of money); the contact's
@@ -222,21 +222,21 @@ name already shown is never replaced. Bots, AI agents, webhooks and `{{nome}}` n
 book's name, which may be a private note: they use the person's own WhatsApp name or one typed in
 the panel.
 
-**Start a conversation** on the contact's page opens a chat on one of the company's connected
+**Start a conversation** on the contact's page opens a chat on one of the workspace's connected
 numbers; nothing is sent until you write. A phone that never wrote is checked on WhatsApp first, up
 to 50 new phones a day per number. In the inbox, the tag filter shows only conversations of contacts
 with that tag.
 
-Company admins and masters can export one company's contacts as a CSV file, with the search and tag
+Workspace admins and masters can export one workspace's contacts as a CSV file, with the search and tag
 of the list. The file opens in Excel and can be imported again, up to 10,000 rows at a time;
 contacts without a phone are in the file but the import skips them.
 
-The same customer can end up as two contacts, for example after an import. A company admin finds the
+The same customer can end up as two contacts, for example after an import. A workspace admin finds the
 likely pairs under **Contacts**, tab "Duplicates", or opens a contact and chooses to merge it with
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-**Suggested tags** (a tab of **Contacts**, for company admins and masters) keeps the tags tidy. An AI
+**Suggested tags** (a tab of **Contacts**, for workspace admins and masters) keeps the tags tidy. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
 links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
 (change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
@@ -245,12 +245,12 @@ agents to the tag that stays and cannot be undone, or keep them apart.
 
 **Sales** has two tabs. **In negotiation** is a Kanban board of the open deals, and of the lost ones when you pick
 them. The default stages are New, Qualification, Proposal
-and Negotiation. Each company can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
+and Negotiation. Each workspace can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
 
-**Closed sales** lists all that the company sold: the deals your team closed and, with an
+**Closed sales** lists all that the workspace sold: the deals your team closed and, with an
 [online store](#products-of-your-online-store), what was bought straight on its site. At the top is what was paid this month, by the
 team and on the site; a sale made outside the store counts there on the day it was closed. The filters above the list show how many sales
 are in each situation, such as those whose link was not sent yet. **See details**, or a click anywhere on the row, opens the sale over the list, with its next step or its order.
@@ -263,7 +263,7 @@ conversation to the next. What you typed in a new deal waits for you in its conv
 
 **New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
 with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
-shipping or money received, and fill in the company's own fields. The title, funnel, stage, owner and date
+shipping or money received, and fill in the workspace's own fields. The title, funnel, stage, owner and date
 come filled in, on one line that opens to change them. The form ends in one of two ways:
 
 - **Save in the pipeline** keeps the deal open.
@@ -275,20 +275,20 @@ If the store does not answer, the form asks only for the value and says why.
 The **deal page** starts with what the deal is worth. Under it, a box says how the sale is and highlights the one
 next step: close the sale, send the link, renew it, or fix what is wrong. When it is with the customer or the store,
 nothing is highlighted. An open deal is also moved or marked as lost there; **More options** reopens a won
-deal or deletes one. **Data** holds the title, value, owner, expected date and the company's fields, all changed
+deal or deletes one. **Data** holds the title, value, owner, expected date and the workspace's fields, all changed
 in one **Edit**.
 
-A company with more than one sales process can have up to 10 funnels, each with its own stages.
-Company admins create, rename, order and delete them in **Settings → Sales → Pipelines** and choose the default one,
+A workspace with more than one sales process can have up to 10 funnels, each with its own stages.
+Workspace admins create, rename, order and delete them in **Settings → Sales → Pipelines** and choose the default one,
 where deals start when nobody picks a funnel. With two or more, the board has a funnel selector, and
 a deal moves to another funnel by picking one of its stages in the chat or on the deal page. A funnel
-that has deals, open or closed, cannot be deleted. Admins also define the company's own deal fields
+that has deals, open or closed, cannot be deleted. Admins also define the workspace's own deal fields
 (**Settings → Sales → Fields**), separate from the contact fields and filled on the deal page. A field with **Show when creating** on, as each one
 starts, is also in the form of a new deal; none is required.
 
 ### Products of your online store
 
-An admin can connect the company's online store in **Settings → Sales → Store**, which **Configure** in Sales opens: the address and the keys the store
+An admin can connect the workspace's online store in **Settings → Sales → Store**, which **Configure** in Sales opens: the address and the keys the store
 gives, **Test connection**, then **Store on**. Any store that answers the
 [store contract](store-contract.md) can be connected; a secret is never shown again after it is saved.
 
@@ -299,8 +299,8 @@ the deal page marks a price that changed in the store, or a product that sold ou
 
 The same dialog, with one save, has the discount, the shipping
 agreed with the customer (blank leaves the choice to them, 0 is free) and the money already received outside
-the store. An agent gives up to the discount the company allows, 10% at first, and only an admin marks money
-as received, unless the company lets agents do it.
+the store. An agent gives up to the discount the workspace allows, 10% at first, and only an admin marks money
+as received, unless the workspace lets agents do it.
 
 ### Purchase link of a won deal
 
@@ -326,7 +326,7 @@ the page. If none is chosen and the store sells to somebody who gave only an e-m
 it, **E-mail** with the name of the store, and chooses it.
 
 - A contact goes to the store when it has a won deal with products of the store, or an order of the store. Nobody else
-  goes. A deal won before the company had products on its deals does not count by itself.
+  goes. A deal won before the workspace had products on its deals does not count by itself.
 - When the switch is turned on, those who already bought go at once; the sales won before do not.
 - From then on each change of name, phone or e-mail goes by itself, also after the deal is lost. Joined and deleted
   contacts are told too. To have the store forget somebody, delete the contact here.
@@ -420,10 +420,10 @@ with the check. A changed address turns the store off until you turn it on again
 
 ## Privacy
 
-What people may ask about their data, and what the company keeps.
+What people may ask about their data, and what the workspace keeps.
 
 **Erase data** on the contact's page is for when a person asks the company to delete what it keeps
-about them. Company admins and masters see it. The dialog counts what will go: the contact,
+about them. Workspace admins and masters see it. The dialog counts what will go: the contact,
 conversations, messages (those written in groups too), files and deals, the won ones as well. It
 cannot be undone, so save first what the law makes you keep. After it:
 
@@ -434,12 +434,12 @@ cannot be undone, so save first what the law makes you keep. After it:
 - WhatsApp keeps its own copy on the phones, and an online store or AI provider that received data
   keeps theirs: ask each of them.
 
-**Download data**, beside it, gives a ZIP with what the company keeps about that person, for when they ask for a copy: their
+**Download data**, beside it, gives a ZIP with what the workspace keeps about that person, for when they ask for a copy: their
 fields, conversations with the files, deals, orders and who else received the data. Colleagues appear as "team", and other people of a group are left out.
 Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out. Contact cards they sent are
 counted, not shown, because they are of other people. If the contact is joined to another or erased meanwhile, the download fails: try again.
 
-**Settings → Privacy** (company admins and masters) keeps what the law asks about these requests:
+**Settings → Privacy** (workspace admins and masters) keeps what the law asks about these requests:
 
 - **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
   one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
@@ -481,7 +481,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   - **Undo** and **Redo** cover every change of the board and of the blocks' texts. Leaving with changes
     not saved asks first. Press `?` for every shortcut.
 
-  A company admin can save answers to contact fields, test a flow, set business hours and entry
+  A workspace admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and choose the one bot of each number on the Devices page. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
@@ -506,7 +506,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   readable, a stage is gone or the AI does not answer, the deal is still created with the rest and
   the conversation's history says what was left out. With several funnels the block picks one;
   otherwise it follows the default. The block can also give the deal an owner, an expected close date
-  (in a number of days, or written) and values for the company's deal fields, each written, from
+  (in a number of days, or written) and values for the workspace's deal fields, each written, from
   variables or found by the AI. The deal's owner does not take over the conversation. The bot builder
   knows every funnel, person and deal field too. An open deal with the
   same title is not repeated, and groups skip the block. "Test" shows the deal it would create and
@@ -522,7 +522,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   waits for a person and the conversation's history says so. In a group the block works too, but
   groups are not distributed automatically. "Test" says which queue it would be.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
-  bearer token, or a user name and password. A company admin or a master saves them once; they are
+  bearer token, or a user name and password. A workspace admin or a master saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
   sent only there: moving it to another site asks for the secret again. One in use by a flow cannot
   be deleted.
@@ -546,9 +546,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   proposal against what you asked before you see it, and sends it back to be corrected up to twice; a big
   request is split among up to four AIs working at the same time. The panel shows each step, and **What
   you asked for** lists your requests, done or not. A check can be wrong: read the preview before applying. **View on canvas** highlights the new and changed blocks. Nothing is
-  saved before **Apply**, and **Undo** takes back the company's last apply while nobody changed
-  or started using it. A created bot is born inactive and without a number. It uses the agency's own
-  AI connection (one with a model) and at most 30% of its monthly token limit for the company, checks
+  saved before **Apply**, and **Undo** takes back the workspace's last apply while nobody changed
+  or started using it. A created bot is born inactive and without a number. It uses the organization's own
+  AI connection (one with a model) and at most 30% of its monthly token limit for the workspace, checks
   included, so the bots keep the rest. Save your edits on the page before asking for changes.
 - **Simulate typing** (per flow, off by default) makes the bot answer after a pause:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
@@ -568,16 +568,16 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   Each MCP tool that changes data runs either **Right away** (while the AI thinks, even if the reply
   is re-evaluated) or **After sending** (only once the reply is sent; the default for new tools).
 - **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
-  custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
+  custom dates, in the workspace's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by
   the flow a run started in or the flow it ended in after bridges; open a row for its end reasons.
 - **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model.
 - **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
-  tools for selected contact fields and tags, deal creation and movement (in any of the company's
+  tools for selected contact fields and tags, deal creation and movement (in any of the workspace's
   funnels, by name), time, calculations,
-  page retrieval and web search. Skills load company or global instructions on demand.
+  page retrieval and web search. Skills load workspace or global instructions on demand.
   Each tool shows **Enabled** or **Disabled** and follows the installation's global default until someone
   presses **Edit** and turns it on or off for that agent; **Use default** gives it back. Global skills and
   global MCP servers appear as a list to read; **Edit** shows their switches.
@@ -585,22 +585,22 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
-  whole company in Bots › AI agents › **Settings**, which also shows which agents have those tools on; the
+  whole workspace in Bots › AI agents › **Settings**, which also shows which agents have those tools on; the
   bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
   changes a value already there only after reading it.
-- **External tools** (`/bots/mcp`) connect AI agents to the company's other systems
-  (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds
+- **External tools** (`/bots/mcp`) connect AI agents to the workspace's other systems
+  (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A workspace admin adds
   the server's `https://` address and optional headers (stored encrypted, shown only by their
   last 4 characters), discovers its tools and ticks them per agent on the agent page. Tools the
   server marks read-only run for real in the test chat; the others are only described there. In a real
   conversation a tool that may change something is recorded before the call and never repeated
   with the same arguments in that run. Groups never get MCP tools.
-- **Knowledge base** (`/bots/knowledge`) holds a company's documents for its AI agents:
+- **Knowledge base** (`/bots/knowledge`) holds a workspace's documents for its AI agents:
   pasted text (up to 200,000 characters), a PDF with selectable text (up to 10 MB; scanned PDFs
-  have no text to read) or one public web page, which **Refresh** reads again. A company admin
-  or a master manages them; each company has up to 200 documents and 2,000,000 characters. An
+  have no text to read) or one public web page, which **Refresh** reads again. A workspace admin
+  or a master manages them; each workspace has up to 200 documents and 2,000,000 characters. An
   agent with the default tool **Search knowledge base** searches them (Portuguese full-text search, the 5
   best passages) in real conversations, groups included, and in the test chat. Anything in the base can
   be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
@@ -608,20 +608,20 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Settings → Platform → AI** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
   start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
-  daily limits per company and monthly limits per installation.
+  daily limits per workspace and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
-  included) with a daily call limit per company (default 200, 0 blocks). Agency masters can hide
-  a global MCP server or global skill for their whole agency on its list, and a default tool in
+  included) with a daily call limit per workspace (default 200, 0 blocks). Organization masters can hide
+  a global MCP server or global skill for their whole organization on its list, and a default tool in
   Bots › AI agents › Default tools (`/bots/tools`).
-- **Transcription** (`/bots/transcription`) turns a company's received and sent voice
+- **Transcription** (`/bots/transcription`) turns a workspace's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
-  It is off until a company admin turns it on and picks one of the agency's AI connections that
+  It is off until a workspace admin turns it on and picks one of the organization's AI connections that
   serves transcription (OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or an
   OpenAI-compatible server) and a model (for example `whisper-large-v3-turbo` on Groq,
   `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
-  Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per company (default
+  Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per workspace (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
-  To clear the company's saved connection, choose **None** in **Bots › Integrations › Transcription**.
+  To clear the workspace's saved connection, choose **None** in **Bots › Integrations › Transcription**.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
 - **Read images** (a switch of each AI agent, off by default) lets the agent see the photos customers
@@ -637,12 +637,12 @@ Before enabling a bot on a live number, run step 7 of the [go-live check](self-h
 
 ## AI providers (connections and AI agents)
 
-Agency masters add the agency's AI providers in **Bots › Integrations › AI connections**:
+Organization masters add the organization's AI providers in **Bots › Integrations › AI connections**:
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
-AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
+AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the organization's key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
-limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
-Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
+limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace.
+Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 
@@ -651,7 +651,7 @@ not only that a photo came. The photos go to the connection's AI provider and us
 token limit; how much depends on the model.
 
 - The agent's model must accept images. OpenRouter, Mistral AI, Anthropic and LiteLLM say which ones
-  do; for the others, or when they do not say, an agency master adds the names to **Models that accept images** in
+  do; for the others, or when they do not say, an organization master adds the names to **Models that accept images** in
   the connection. The agent's page warns when the chosen model is not known to accept them.
 - An answer uses at most the 3 newest photos the customer sent since the bot last answered; after
   that, only the newest one. Photos older than 24 hours, or sent before someone of the team wrote in the
@@ -662,23 +662,23 @@ token limit; how much depends on the model.
 - The **Test** chats take text only: try photos with a real WhatsApp message.
 - The worker reads the photos from S3, with the same `S3_*` variables as the gateway.
 
-**Deleting a connection.** If an AI agent uses the connection or a company has transcription
-enabled on it, the panel lists the agents and companies that block deletion. Switch those
-agents to another connection and change or disable transcription for those companies first.
-If only companies with transcription turned off have selected the connection, deleting it
-also clears their saved selection. If an archived company still references the connection,
-restore that company first so you can review its settings.
+**Deleting a connection.** If an AI agent uses the connection or a workspace has transcription
+enabled on it, the panel lists the agents and workspaces that block deletion. Switch those
+agents to another connection and change or disable transcription for those workspaces first.
+If only workspaces with transcription turned off have selected the connection, deleting it
+also clears their saved selection. If an archived workspace still references the connection,
+restore that workspace first so you can review its settings.
 
 A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
 created again with the Mistral AI preset to get its transcription settings. A Cloudflare
 connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
 id>/ai/v1`, and an API token with Workers AI permission. Cloudflare's free daily
-allocation (about 214 audio minutes of Whisper a day) belongs to the agency's own Cloudflare
-account and is shared by every company using that connection; SuperBaileys does not guarantee it.
+allocation (about 214 audio minutes of Whisper a day) belongs to the organization's own Cloudflare
+account and is shared by every workspace using that connection; SuperBaileys does not guarantee it.
 Mistral answers keys of accounts without a paid plan or credits with 402. Free provider
 plans (Groq's free tier, Cloudflare's daily allocation) have low rate limits and may use what they receive
 under their own terms; customer voice notes and messages are personal data, so choosing such a
-plan is the agency's call.
+plan is the organization's call.
 
 Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
 list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal

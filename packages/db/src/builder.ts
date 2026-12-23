@@ -1042,7 +1042,7 @@ export async function undoApply(
 const REFUSAL: Record<string, string> = {
   name_taken: 'o nome já está em uso; escolha outro',
   invalid_name: 'nome inválido (1 a 60 caracteres)',
-  limit_reached: 'a empresa chegou ao limite de itens deste tipo; mude um existente',
+  limit_reached: 'o espaço chegou ao limite de itens deste tipo; mude um existente',
   invalid_instructions: 'as instruções passam de 20000 caracteres',
   invalid_temperature: 'temperatura de 0 a 2, com até 2 casas',
   invalid_max_tokens: 'maxTokens de 1 a 8000',

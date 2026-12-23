@@ -56,7 +56,7 @@ export const chat = {
   theNumberIsDisconnectedConnectIt:
     'The WhatsApp number is disconnected. Connect it and try again.',
   theMessageNeedsBetween1And: 'The message needs between 1 and 4096 characters.',
-  thisPersonDoesntServeThisCompany: "This person doesn't serve this company.",
+  thisPersonDoesntServeThisCompany: "This person doesn't serve this workspace.",
   thisQueueNoLongerExistsRefresh: 'This queue no longer exists. Refresh the page.',
   theConversationIsntInService: "The conversation isn't assigned to anyone.",
   theConversationIsAlreadyResolved: 'The conversation is already resolved.',

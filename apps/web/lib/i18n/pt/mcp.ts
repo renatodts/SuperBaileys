@@ -41,7 +41,7 @@ export const mcp: Record<keyof typeof en, string> = {
   discovering: 'Descobrindo…',
   discoverTools: 'Descobrir ferramentas',
   mcpTools: 'Ferramentas externas',
-  showToTheAgency: 'Mostrar para a agência',
+  showToTheAgency: 'Mostrar para a organização',
   theServerAnsweredHttp: 'O servidor MCP respondeu {http}.',
   deleteNameAgentsAgentSUse:
     'Excluir "{name}"? {agents, plural, one {# agente usa este servidor MCP e perde} other {# agentes usam este servidor MCP e perdem}} as ferramentas dele.',
@@ -54,7 +54,7 @@ export const mcp: Record<keyof typeof en, string> = {
   toolsToolS: '{tools, plural, one {# ferramenta} other {# ferramentas}}',
   theAddressChangedToAnotherSite:
     'O endereço de “{name}” mudou de site: informe de novo o valor de {dropped}.',
-  dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} chamadas por empresa por dia',
+  dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} chamadas por espaço por dia',
   toolsTools: 'Ferramentas ({tools})',
   serverAddress: 'Endereço do servidor MCP',
   remoteMcpServersStreamableHttp: 'Servidores MCP remotos (Streamable HTTP).',
@@ -62,7 +62,7 @@ export const mcp: Record<keyof typeof en, string> = {
   addHeader: 'Adicionar cabeçalho',
   valuesAreStoredEncryptedAndAre:
     'Os valores ficam guardados criptografados e nunca aparecem de novo. Deixe em branco para manter o valor guardado.',
-  callsADayPerCompany: 'Chamadas por empresa por dia',
+  callsADayPerCompany: 'Chamadas por espaço por dia',
   from0To1000000: 'De 0 a 100.000; 0 bloqueia o servidor MCP.',
   noTools: 'Nenhuma ferramenta.',
   readOnly: 'Somente leitura',
@@ -73,7 +73,7 @@ export const mcp: Record<keyof typeof en, string> = {
     'Com Simular atendente ligado, uma ação “Depois do envio” só acontece se a resposta do bot for enviada; “Na hora” acontece mesmo se a resposta for reavaliada.',
   couldntLoadTheMcpServers: 'Não foi possível carregar os servidores MCP.',
   noMcpServersRegisterOneIn: 'Nenhum servidor MCP ainda. <a>Adicionar servidor MCP</a>',
-  hiddenByTheAgency: 'Escondido pela agência',
+  hiddenByTheAgency: 'Escondido pela organização',
   noToolsDiscovered: 'Nenhuma ferramenta descoberta.',
   run: 'Executar',
   rightAway: 'Na hora',

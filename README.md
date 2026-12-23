@@ -67,7 +67,7 @@ on your own and invite teammates later.
 - [See what changed in each version](CHANGELOG.md)
 - [Run the real-phone checklist](docs/self-hosting.md#go-live-check-with-a-real-phone)
 - [Manage team access](docs/self-hosting.md#accounts-and-access)
-- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#agency-domain-white-label)
+- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#organization-domain-white-label)
 - [Configure bots](docs/user-guide.md#bots-and-ai-agents) and [AI providers](docs/user-guide.md#ai-providers-connections-and-ai-agents)
 
 ## GDPR and LGPD compliance
@@ -79,7 +79,7 @@ SuperBaileys has the features to comply with the GDPR (European Union) and the L
 - [Choose how long data is kept](docs/user-guide.md#privacy); what is older is deleted every day.
 - [Register each request](docs/user-guide.md#privacy) with the deadline of the law.
 - [Keep a person out of AI](docs/user-guide.md#privacy), see which systems receive data and download a record of processing.
-- [Delete a client's company](docs/self-hosting.md#erase-a-company-or-an-account) with everything in it when the contract ends.
+- [Delete a workspace](docs/self-hosting.md#erase-a-workspace-or-an-account) with everything in it when it is no longer needed.
 
 [Privacy](docs/privacy.md) lists each article with its feature and its limits, with models of a
 [processing agreement](docs/privacy/processing-agreement.md) and an [incident runbook](docs/privacy/incident-runbook.md) for your lawyer to check.

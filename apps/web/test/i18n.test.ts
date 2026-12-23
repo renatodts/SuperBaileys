@@ -167,7 +167,9 @@ describe('texts of the api (criterion 10)', () => {
   it('are said by their code, and an unknown one as it came', () => {
     expect(toolName(en, { id: 'create_deal', label: 'x' })).toBe('Create deal');
     expect(toolName(en, { id: 'mcp_1', label: 'MCP Stock: find' })).toBe('MCP Stock: find');
-    expect(toolReason(en, { reason: 'x', reasonCode: 'hidden' })).toBe('Hidden by the agency');
+    expect(toolReason(en, { reason: 'x', reasonCode: 'hidden' })).toBe(
+      'Hidden by the organization',
+    );
     expect(toolReason(en, { reason: 'x', reasonCode: 'toString' })).toBe('x');
     expect(builderReply(en, { reply: 'x', replyCode: 'ready' })).toBe('The proposal is ready.');
     expect(builderReply(en, { reply: 'Qual tom?' })).toBe('Qual tom?');
