@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@superbaileys/bot-engine": "workspace:*",
     "@superbaileys/ui": "workspace:*",
     "@xyflow/react": "13.1.0",
     "next": "^16.5.3",
