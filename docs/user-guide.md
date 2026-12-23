@@ -520,8 +520,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Webhooks** (in the panel of the flow's trigger block) start the flow when another system sends a
   `POST` with JSON, such as an order paid in a shop. Choose the WhatsApp number, which field holds
   the phone, and the fields to use as variables. Phones outside Brazil must come with `+` and the
-  country code; without it a number is read as Brazilian. The full address appears once: copy it to the
-  other system. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
+  country code; without it a number is read as Brazilian. "Address and instructions" shows
+  the full address and what to send at any time: copy it to the other system. For a webhook made
+  before this version, the address appears after its next call. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
   at once. For systems that sign what they send (HMAC SHA-256), add the signature header and its
   secret. The last 20 calls show what happened and why a flow did not start: for example, the
   conversation is in progress, or someone of the team wrote in the last 2 hours.
@@ -572,7 +573,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
-  whole company in AI agents › Default tools; the bot keeps answering either way. With a deal tool on,
+  whole company in Bots › AI agents › **Settings**, which also shows which agents have those tools on; the
+  bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
   changes a value already there only after reading it.

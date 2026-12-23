@@ -7,6 +7,7 @@ import {
   presetBaseUrlOk,
   presetOf,
 } from '@superbaileys/ai/rules';
+import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
 import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import {
@@ -24,7 +25,9 @@ import {
   agentSkillIds,
   checkAgentTools,
   forcedOff,
+  globalTools,
   livePicks,
+  readAiSettings,
   setAgentSkills,
 } from './ai-tools.js';
 import type { CompanyRole } from './auth.js';
@@ -782,6 +785,10 @@ export interface AiAgentItem {
   name: string;
   connection: { id: string; name: string };
   model: string;
+  /** The tools that fill contacts and can act, once the company's "AI autofill" is on. */
+  autofillTools: string[];
+  /** What a tool that is on still needs: with no field or tag picked it changes nothing. */
+  autofillMissing: ('fields' | 'tags')[];
   updatedAt: string;
 }
 
@@ -835,6 +842,26 @@ const detailOf = (
   updatedAt: r.updatedAt.toISOString(),
 });
 
+/** Which tools of an agent fill contacts, and what the others that are on still need. */
+function autofillOf(
+  agent: typeof aiAgents.$inferSelect,
+  byDefault: ReadonlySet<string>,
+): Pick<AiAgentItem, 'autofillTools' | 'autofillMissing'> {
+  const crm = agentCrmOf(agent.crm);
+  const on = resolveTools({ tools: agent.tools, toolsOff: forcedOff(agent) }, byDefault).filter(
+    (t) => AUTOFILL_TOOLS.some((f) => f === t),
+  );
+  const lacks = (t: string) => {
+    if (t === 'save_field') return crm.fields.length === 0 ? 'fields' : null;
+    // a suggested tag is a new one: it needs none picked
+    return t !== 'suggest_tag' && crm.tags.length === 0 ? 'tags' : null;
+  };
+  return {
+    autofillTools: on.filter((t) => !lacks(t)),
+    autofillMissing: [...new Set(on.flatMap((t) => lacks(t) ?? []))],
+  };
+}
+
 export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promise<AiAgentItem[]> {
   requireAdminOf(a, companyId);
   const rows = await tx
@@ -843,12 +870,14 @@ export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promi
     .innerJoin(aiConnections, eq(aiConnections.id, aiAgents.connectionId))
     .where(eq(aiAgents.companyId, companyId))
     .orderBy(asc(aiAgents.name), asc(aiAgents.id));
+  const byDefault = globalTools(await readAiSettings(tx));
   return rows.map(({ agent, connectionName }) => ({
     id: agent.id,
     companyId: agent.companyId,
     name: agent.name,
     connection: { id: agent.connectionId, name: connectionName },
     model: agent.model,
+    ...autofillOf(agent, byDefault),
     updatedAt: agent.updatedAt.toISOString(),
   }));
 }

@@ -21,3 +21,11 @@ The migration's data change was run by hand on sample rows: only the ticks of to
 tools, skills and MCP tools are now parted by a light line (`.tool-list`), with the text at the start and the
 state, or the switch, always at the end. A tool of an agent has three columns: what it is, its state with
 where it comes from, and the action. The knob of a switch is light in the dark theme too.
+
+## Visual review (2026-12-23)
+
+Asked by Renato for every UI change: a fresh reviewer who did not build the screens judged screenshots (desktop,
+phone, dark) for clarity, ease of use and order. Round 1: six must-fix, all fixed (why nobody fills with the
+switch off, "Unavailable" for web search, which tools the warning is about, buttons that looked like captions, room
+over "Save", what the agency's switch does). Round 2: two, both fixed; one was a real gap, an agent shown as filling
+contacts with no field picked. Left: another name for the group "Default tools", and "Save" always in sight.

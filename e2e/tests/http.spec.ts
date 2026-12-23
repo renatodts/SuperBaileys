@@ -98,7 +98,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   await panel.getByLabel('Endereço').fill('https://api.loja.example/pedidos');
   await panel.getByLabel('Corpo').fill('{"cliente": "{{nome}}"}');
   await panel.getByRole('button', { name: 'Adicionar variável' }).click();
-  await panel.getByLabel('Campo da resposta 1').fill('pedido.numero');
+  await panel.getByLabel('Campo da resposta 1').fill('order.number');
   await panel.getByLabel('Variável 1', { exact: true }).fill('numero');
   await panel.getByRole('combobox', { name: 'Deu certo, vai para' }).selectOption('consulta');
   await noSideScroll(page);
@@ -162,10 +162,10 @@ test('a webhook of a flow, from its form to a call from another system', async (
   const form = page.getByRole('form', { name: 'Novo webhook' });
   await form.getByLabel('Nome', { exact: true }).fill('Pedido pago');
   await expect(form.getByLabel('Número do WhatsApp')).toContainText('Loja');
-  await expect(form.getByLabel('Campo do telefone')).toHaveValue('telefone');
-  await form.getByLabel('Campo do telefone').fill('cliente.telefone');
+  await expect(form.getByLabel('Campo do telefone')).toHaveValue('phone');
+  await form.getByLabel('Campo do telefone').fill('customer.phone');
   await form.getByRole('button', { name: 'Adicionar variável' }).click();
-  await form.getByLabel('Campo recebido 1').fill('pedido.numero');
+  await form.getByLabel('Campo recebido 1').fill('order.number');
   await form.getByLabel('Variável 1', { exact: true }).fill('numero');
   await expect(
     form.getByRole('switch', { name: 'Iniciar conversa com contatos novos' }),
@@ -176,14 +176,13 @@ test('a webhook of a flow, from its form to a call from another system', async (
   await noSideScroll(page);
   await form.getByRole('button', { name: 'Salvar' }).click();
 
-  // the address, once (criterion 22)
+  // the address and what to send (105 criterion 6)
   const once = page.getByRole('dialog', { name: 'Endereço do webhook' });
-  await expect(once).toContainText('Ele não será mostrado de novo.');
-  await expect(once.locator('pre')).toContainText('"numero": "valor de numero"');
+  await expect(once.locator('pre')).toContainText('"number": "exemplo de numero"');
   const address = (await once.locator('code').textContent()) ?? '';
   expect(address).toMatch(/\/api\/hooks\/[0-9a-f-]{36}\/[\w-]{43}$/);
   await noSideScroll(page);
-  await once.locator('.row-actions').getByRole('button', { name: 'Fechar' }).click();
+  await once.getByRole('button', { name: 'Fechar' }).click();
   await page.reload();
   expect(await page.content()).not.toContain(address.split('/').at(-1));
 
@@ -191,10 +190,10 @@ test('a webhook of a flow, from its form to a call from another system', async (
   // the call stays in progress; its start is covered in the worker tests.
   const system = await playwright.request.newContext();
   const good = await system.post(address, {
-    data: { cliente: { telefone: '11987654321' }, pedido: { numero: 7 } },
+    data: { customer: { phone: '11987654321' }, order: { number: 7 } },
   });
   expect(good.status()).toBe(202);
-  expect((await system.post(address, { data: { cliente: {} } })).status()).toBe(422);
+  expect((await system.post(address, { data: { customer: {} } })).status()).toBe(422);
   expect((await system.post(`${address}x`, { data: {} })).status()).toBe(404);
 
   await page.reload();
@@ -205,12 +204,25 @@ test('a webhook of a flow, from its form to a call from another system', async (
   await expect(hooks).not.toContainText('987654321');
   await noSideScroll(page);
 
-  // a new address stops the old one (criterion 22)
-  await moreOption(hooks, 'Gerar novo endereço');
+  // the same address again, at any time (105 criterion 2)
+  await hooks.getByRole('button', { name: 'Endereço e instruções' }).click();
+  await expect(once.locator('code')).toHaveText(address);
+  await expect(once.getByRole('listitem')).toHaveCount(3);
+  await noSideScroll(page);
+  await page.screenshot({ path: info.outputPath('webhook-address.png') });
+  await page.keyboard.press('Escape');
+
+  // one made before the address was kept: the dialog makes a new one (105 criterion 3)
+  await page.route('**/api/bot-webhooks/*/address', (r) => r.fulfill({ json: { secret: null } }));
+  await hooks.getByRole('button', { name: 'Endereço e instruções' }).click();
+  await expect(once).toContainText('O endereço atual ainda não pode ser mostrado.');
+  await once.getByRole('button', { name: 'Gerar novo endereço' }).click();
   const ask = page.getByRole('dialog', { name: 'Gerar novo endereço' });
   await ask.getByRole('button', { name: 'Gerar novo endereço' }).click();
-  await expect(once).toBeVisible();
+  // it stops the old one (criterion 22)
+  await expect(once.locator('code')).toBeVisible();
+  await expect(once.locator('code')).not.toHaveText(address);
   expect((await system.post(address, { data: {} })).status()).toBe(404);
-  await once.locator('.row-actions').getByRole('button', { name: 'Fechar' }).click();
+  await once.getByRole('button', { name: 'Fechar' }).click();
   await system.dispose();
 });

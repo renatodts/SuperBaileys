@@ -424,8 +424,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     through as "Reconsidered" in the panel, never reaches the phone, and a new reply that takes
     the second message into account arrives instead (AD-072).
 12. Webhooks: in the trigger block of an active flow create a webhook for the test number, with the
-    phone field `telefone` and new contacts allowed. From a terminal, `POST` to its address
-    `{"telefone": "<phone>"}` with a phone that has written to the number: the flow's first message
+    phone field `phone` and new contacts allowed. From a terminal, `POST` to its address
+    `{"phone": "<phone>"}` with a phone that has written to the number: the flow's first message
     arrives within a minute. Repeat with a phone that never wrote (a colleague's, who expects it),
     once with and once without the ninth digit: it arrives, and one contact is created. Then use a
     number without WhatsApp: the webhook's calls say so. A reply to the first contact lands in the

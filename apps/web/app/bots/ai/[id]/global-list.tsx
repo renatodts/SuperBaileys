@@ -34,7 +34,6 @@ export function GlobalList({
         <span className="tool-group-title">{title}</span>
         <button
           type="button"
-          className="quiet"
           aria-label={tr(editing ? 'ai.doneName' : 'ai.editName', { name: title })}
           onClick={() => setEditing(!editing)}
         >

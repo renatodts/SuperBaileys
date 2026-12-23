@@ -50,7 +50,7 @@ unique (indexes and the trigger of AD-100): two agencies can register the same h
 | Row         | Applies | What changes                                                                                   |
 | ----------- | ------- | ---------------------------------------------------------------------------------------------- |
 | Access      | yes     | new routes under `/admin/agencies/:id/domain`, super-admin alone; `GET /admin/domains` is gone |
-| Migration   | yes     | 0076 replaces the function and both triggers; no data changes                                  |
+| Migration   | yes     | 0077 replaces the function and both triggers; no data changes                                  |
 | Error texts | yes     | `domain_taken` speaks of a registration too, in both catalogs                                  |
 | Audit       | yes     | the same actions, by the super-admin                                                           |
 | Screen      | yes     | the agency form, its tab Domain, the address; checked by a fresh agent on real screenshots     |
