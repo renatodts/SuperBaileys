@@ -67,19 +67,31 @@ private again.
 ## First conversation
 
 SuperBaileys uses **Agency** for the top-level workspace and **Company** for the space that
-holds numbers, contacts and conversations. Individuals and businesses can start with one of each.
+holds numbers, contacts and conversations. Individuals and businesses start with one of each.
 Agencies managing several clients can create one company per client and assign access separately.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
-   code from the API's `first-install` log line, your account details and a company name.
+   code from the API's `first-install` log line, how you will use it, your account details and a name.
    On a fresh installation, setup creates the default agency and company with that name, makes
    you the agency master and company admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
+3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency** (**Companies** in the Business mode)
    when you need to keep client conversations and contacts separate.
 
-To give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
+How you will use it is the **operation mode**, and the panel shows only what it needs:
+
+| Mode       | For                                        | Shows                                       |
+| ---------- | ------------------------------------------ | ------------------------------------------- |
+| Individual | one person or one small company            | one company, one brand                      |
+| Business   | one business with one or more companies    | the list of companies                       |
+| Agencies   | an agency with clients, or several of them | companies and agencies, as before the modes |
+
+The super-admin changes it in **Settings → Platform → Operation mode** at any time; nothing is deleted. A smaller
+mode needs a single active agency and, for Individual, a single active company: archive or block the others first.
+Installations older than the modes start as Agencies, and so do those that skip the setup page.
+
+In the Agencies mode, to give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -98,7 +110,7 @@ For managed deployments, see [Coolify](#continuous-deployment-coolify) and [cust
 | Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
 | Agent         | Handles conversations for the companies they belong to.                                                                |
 
-Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** for the history of account and
+Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** (**Companies** or **Company** in the smaller modes) for the history of account and
 configuration changes. People can change their password in **My profile → Password** (ten wrong current
 passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
 password reset link. A company admin can step down to agent or leave a company in **Settings → People**
@@ -236,7 +248,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
 The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
-without the TXT proof.
+without the TXT proof, in the Agencies mode.
 
 ### Domains by hand
 
@@ -248,7 +260,7 @@ For each domain, the operator:
 1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
    company or the agency, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
-   **Settings → Agency → (the agency) → Details → Custom domain**, always.
+   **Settings → Agency → (the agency) → Details → Custom domain**, always, in the Agencies mode.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a

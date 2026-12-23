@@ -3,6 +3,14 @@ import { and, asc, desc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Access } from './auth.js';
 import type { Db, Tx } from './client.js';
 import { type Actor, history, InboxError } from './inbox.js';
+import {
+  assertModeTakesAgency,
+  assertModeTakesCompany,
+  getMode,
+  lockMode,
+  lockModeForCompany,
+  type Mode,
+} from './mode.js';
 import { hashPassword } from './password.js';
 import {
   agencies,
@@ -499,6 +507,8 @@ export interface InvitationView {
   email: string;
   accountExists: boolean;
   state: InvitationState;
+  /** With one agency only, its name says nothing beside the company's (AD-111). */
+  mode: Mode;
 }
 
 async function invitationByToken(tx: Tx, token: string, lock: boolean) {
@@ -557,6 +567,7 @@ export async function viewInvitation(
     email: i.email,
     accountExists: !!u,
     state,
+    mode: await getMode(tx),
   };
 }
 
@@ -668,6 +679,7 @@ export async function insertAgency(
     throw new InboxError(400, 'invalid_request');
   }
   const limits = parseLimits(input.limits ?? {});
+  await assertModeTakesAgency(tx);
   const [a] = await tx
     .insert(agencies)
     .values({ name, slug: input.slug, limits, isDefault: input.isDefault ?? false })
@@ -690,7 +702,9 @@ export async function insertAgency(
  */
 export async function insertCompany(tx: Tx, actor: AuditActor, agencyId: string, name: string) {
   const n = companyName(name);
+  await lockModeForCompany(tx);
   await lockAgency(tx, agencyId);
+  await assertModeTakesCompany(tx, agencyId);
   const [found] = await tx
     .select({ id: companies.id })
     .from(companies)
@@ -860,6 +874,7 @@ const companyName = (name: string) => {
 export async function createCompany(tx: Tx, m: Manager, name: string) {
   requireMaster(m);
   companyName(name);
+  await lockModeForCompany(tx);
   await assertRoom(tx, m.agencyId, 'companies');
   return insertCompany(tx, m, m.agencyId, name);
 }
@@ -870,10 +885,26 @@ async function companyForUpdate(tx: Tx, id: string) {
   return c;
 }
 
+/** With the mode `individual` the agency takes the name too while both had the same one. */
 export async function renameCompany(tx: Tx, m: Manager, id: string, name: string) {
   requireMaster(m);
   const n = companyName(name);
+  const agency = (await getMode(tx)) === 'individual' ? await lockAgency(tx, m.agencyId) : null;
   const c = await companyForUpdate(tx, id);
+  if (agency && agency.name === c.name && n !== c.name) {
+    await tx
+      .update(agencies)
+      .set({ name: n, updatedAt: new Date() })
+      .where(eq(agencies.id, agency.id));
+    const limits = parseLimits(agency.limits);
+    await audit(tx, m, {
+      agencyId: agency.id,
+      action: 'agency.updated',
+      targetType: 'agency',
+      targetId: agency.id,
+      detail: { from: { name: agency.name, limits }, to: { name: n, limits } },
+    });
+  }
   const [row] = await tx
     .update(companies)
     .set({ name: n, updatedAt: new Date() })
@@ -899,10 +930,14 @@ export async function setCompanyStatus(
   requireMaster(m);
   // Agency first, then the company: the order acceptInvitation takes, so an unarchive and an
   // accept never deadlock (29-accounts-security review finding 2).
+  await lockModeForCompany(tx);
   await lockAgency(tx, m.agencyId);
   const c = await companyForUpdate(tx, id);
   if (c.status === status) return c;
-  if (status === 'active') await assertRoom(tx, m.agencyId, 'companies');
+  if (status === 'active') {
+    await assertModeTakesCompany(tx, m.agencyId);
+    await assertRoom(tx, m.agencyId, 'companies');
+  }
   const [row] = await tx
     .update(companies)
     .set({ status, updatedAt: new Date() })
@@ -1421,8 +1456,11 @@ export async function setAgencyStatus(
   id: string,
   status: 'active' | 'blocked',
 ) {
+  // the mode's lock first, its check on the locked row: a block in between never skips it
+  if (status === 'active') await lockMode(tx);
   const a = await lockAgency(tx, id);
   if (a.status !== status) {
+    if (status === 'active') await assertModeTakesAgency(tx, id);
     await tx.update(agencies).set({ status, updatedAt: new Date() }).where(eq(agencies.id, id));
     await audit(tx, actor, {
       agencyId: id,

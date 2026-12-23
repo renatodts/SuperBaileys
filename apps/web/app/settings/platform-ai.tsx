@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
+import { severalAgencies } from '../../lib/mode';
 import { searchFailure } from '../../lib/server-text';
 import {
   deleteQuestion,
@@ -18,7 +19,7 @@ import { McpServerPanel } from '../mcp-servers';
 import { SkillForm } from '../skill-form';
 import { ConfirmButton, ErrorLine } from '../ui';
 import { Icon } from '../visual';
-import { Rows } from './parts';
+import { Rows, useSettings } from './parts';
 
 // Platform › AI (18-ai-tools criteria 25, 28-33, 36, 42): the instance's default tools, web search
 // and global skills. The search key is write-only: the page sees only "termina em 1a2b".
@@ -65,6 +66,7 @@ type Part = (typeof PARTS)[number];
 /** Platform › AI: what the installation offers to every agency, one part at a time. */
 export function PlatformAi() {
   const tr = useT();
+  const { me } = useSettings();
   const [data, setData] = useState<AdminAi | null>(null);
   const [servers, setServers] = useState<McpServer[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -131,7 +133,7 @@ export function PlatformAi() {
   });
   const search = data?.search.provider;
   const tools = defaultTools(tr);
-  const forAll = tr('settings.forEveryAgency');
+  const forAll = severalAgencies(me) ? tr('settings.forEveryAgency') : tr('mode.forEverybody');
   return (
     <div ref={list}>
       <Rows

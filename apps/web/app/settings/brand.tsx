@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_BRAND, type Brand as Look } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
+import { severalAgencies } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
@@ -69,6 +70,7 @@ function BrandForm({
 }) {
   const tr = useT();
   const { me, companyId } = useSettings();
+  const several = severalAgencies(me);
   const shown = settings.color ?? settings.inherited.color;
   const [appName, setAppName] = useState(settings.appName ?? '');
   const [color, setColor] = useState(shown);
@@ -204,8 +206,10 @@ function BrandForm({
           (companyId ? (
             <ConfirmButton
               className="quiet"
-              label={tr('settings.useTheAgencysBrand')}
-              question={tr('settings.useTheAgencysBrandAsk')}
+              label={several ? tr('settings.useTheAgencysBrand') : tr('mode.useTheDefaultBrand')}
+              question={
+                several ? tr('settings.useTheAgencysBrandAsk') : tr('mode.useTheDefaultBrandAsk')
+              }
               onConfirm={clear}
             />
           ) : (

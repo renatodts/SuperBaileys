@@ -59,10 +59,10 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION companies_with_tags() TO ${APP_ROLE}`);
       // The audit log is append-only for the runtime role (AD-025), also after the grant above.
       await tx.unsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${APP_ROLE}`);
-      // Instance AI settings and global skills: written by the super-admin through the owner pool
+      // Instance settings, AI settings and global skills: written by the super-admin through the owner pool
       // only (18-ai-tools door 1); every runtime reads them.
       await tx.unsafe(
-        `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ai_settings, ai_global_skills, ai_global_mcp_servers FROM ${APP_ROLE}`,
+        `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ai_settings, ai_global_skills, ai_global_mcp_servers, instance_settings FROM ${APP_ROLE}`,
       );
       await tx.unsafe(
         `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${APP_ROLE}`,

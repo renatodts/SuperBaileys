@@ -9,6 +9,7 @@ import {
 } from './accounts.js';
 import type { Db } from './client.js';
 import { InboxError } from './inbox.js';
+import { lockMode, type Mode, setMode } from './mode.js';
 import { hashPassword } from './password.js';
 import { agencies, auditLog, companies, users } from './schema.js';
 
@@ -64,7 +65,7 @@ export type SetupResult =
  */
 export async function completeSetup(
   ownerDb: Db,
-  input: { name: string; email: string; password: string; companyName: string },
+  input: { name: string; email: string; password: string; companyName: string; mode?: Mode },
 ): Promise<SetupResult> {
   const companyName = input.companyName.trim();
   if (!companyName || companyName.length > 80) throw new InboxError(400, 'invalid_request');
@@ -98,6 +99,7 @@ export async function completeSetup(
       detail: { email: u.email },
     });
     const actor = { id: u.id, name: u.name };
+    await lockMode(tx);
     const [found] = await tx.select().from(agencies).where(eq(agencies.isDefault, true));
     let agencyId: string;
     let companyId: string | null;
@@ -116,6 +118,8 @@ export async function completeSetup(
     }
     await insertAgencyMaster(tx, actor, agencyId, u.id);
     if (companyId) await upsertCompanyMember(tx, actor, { companyId, userId: u.id, role: 'admin' });
+    // 91-operation-mode criterion 2: agencies the CLI made before may not fit
+    await setMode(tx, actor, input.mode ?? 'agencies');
     return { status: 'created', userId: u.id, agencyId } as const;
   });
 }

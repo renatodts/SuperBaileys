@@ -19,6 +19,7 @@ export const shell: Record<keyof typeof en, string> = {
   youDontHaveAccessToAny:
     'Você ainda não tem acesso a nenhuma empresa. Peça um convite ao responsável pela sua agência.',
   nothingRecordedYet: 'Nada registrado ainda.',
+  theNumberNIsDisconnected: 'O número {n} está desconectado.',
   theNumberNCompanyIsDisconnected: 'O número {n} ({company}) está desconectado.',
   seeNumbers: 'Ver números',
 };

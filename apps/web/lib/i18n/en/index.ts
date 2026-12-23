@@ -18,6 +18,7 @@ import { groups } from './groups';
 import { inbox } from './inbox';
 import { knowledge } from './knowledge';
 import { mcp } from './mcp';
+import { mode } from './mode';
 import { newDeal } from './new-deal';
 import { numbers } from './numbers';
 import { orders } from './orders';
@@ -63,6 +64,7 @@ export const en = {
   inbox,
   knowledge,
   mcp,
+  mode,
   newDeal,
   numbers,
   orders,

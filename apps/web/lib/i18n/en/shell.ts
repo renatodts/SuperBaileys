@@ -17,6 +17,7 @@ export const shell = {
   youDontHaveAccessToAny:
     "You don't have access to any company yet. Ask the person in charge of your agency for an invitation.",
   nothingRecordedYet: 'Nothing recorded yet.',
+  theNumberNIsDisconnected: 'The number {n} is disconnected.',
   theNumberNCompanyIsDisconnected: 'The number {n} ({company}) is disconnected.',
   seeNumbers: 'See numbers',
 } as const;
