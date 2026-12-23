@@ -90,7 +90,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/settings/sales', /^New pipeline$/],
   [E2E_EMAIL, '/settings/sales?tab=fields', /^New field$/],
   [E2E_EMAIL, '/settings/sales?tab=store', /^Store$/],
-  [E2E_EMAIL, '/numbers', /^WhatsApp numbers$/],
+  [E2E_EMAIL, '/numbers', /^Devices$/],
   [E2E_EMAIL, '/settings/profile', /^My profile$/],
   [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],
   [E2E_EMAIL, '/settings/profile?tab=password', /^Change password$/],
