@@ -15,11 +15,11 @@ export const storeContacts: Record<keyof typeof en, string> = {
   refusedMany: 'A loja não aceitou {n} contatos. Corrija os dados para enviar de novo:',
   refusedGone: 'A loja não aceitou o aviso de um contato excluído.',
   held: 'A loja não está recebendo contatos. {reason} Próxima tentativa em {time}.',
-  address: 'Endereço para a loja ler as mudanças',
-  addressHint:
-    'Passe para quem cuida da loja, junto com a nossa chave de leitura. Por ele a loja lê as mudanças de contatos e vendas que perdeu.',
-  readAt: 'Última leitura: {time}.',
-  neverRead: 'A loja ainda não leu as mudanças.',
-  noKey: 'Para a loja ler as mudanças, preencha e salve a nossa chave de leitura.',
-  keyOff: 'A loja está desligada: as mudanças não podem ser lidas.',
+  address: 'URL da API desta plataforma',
+  addressHint: 'Informe na loja, junto com a chave de API desta plataforma.',
+  readAt: 'Última consulta da loja: {time}.',
+  neverRead: 'A loja ainda não consultou as mudanças.',
+  noKey:
+    'Para a loja consultar contatos e vendas, preencha e salve, em Conexão, a chave de API desta plataforma.',
+  keyOff: 'A loja está desligada: as mudanças não podem ser consultadas.',
 };
