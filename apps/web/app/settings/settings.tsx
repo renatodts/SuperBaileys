@@ -21,7 +21,7 @@ import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
-import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
+import { OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { AgencyDomain, Brand, Domain } from './brand';
@@ -209,7 +209,7 @@ export function Settings({
     section?.company === 'agency' && !pinned
       ? me.agencies.filter((a) => a.isMaster && a.id !== me.activeAgencyId)
       : [];
-  const switching = useRunner();
+  const switching = useRunner('toast');
   const [leaving, setLeaving] = useState(false);
   const options =
     lone && !own ? [] : [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
@@ -357,7 +357,6 @@ export function Settings({
               )}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
-            <ErrorLine error={switching.error} />
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
             {!noTabs && (
               <div className="settings-tabs">

@@ -21,7 +21,7 @@ import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { EmptyState, ErrorLine, Hint, MoreMenu } from '../../ui';
+import { EmptyState, Hint, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea } from '../area';
 

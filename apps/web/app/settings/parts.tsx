@@ -31,9 +31,8 @@ export interface AgencyChoice {
   failed: boolean;
   /** While the active agency changes. */
   busy: boolean;
-  /** Always null since 106-toasts: `setNotice` says it in a toast. */
-  notice: { id: string; text: string } | null;
-  setNotice: (notice: { id: string; text: string } | null) => void;
+  /** Says a success in a toast; it lives with the page, so it outlives the agency on screen. */
+  say: (text: string | null) => void;
   /** The agency on screen, known before the list is read. */
   id: string | null;
   picked: Agency | null;
@@ -90,14 +89,6 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
 export function InCompany({ children }: { children: (companyId: string) => ReactNode }) {
   const { companyId } = useSettings();
   return companyId ? children(companyId) : <NoCompany />;
-}
-
-/**
- * Says a success in a toast. The first value was the line it drew, and is always null: the screens that
- * still draw it move to `useToast('success')` as their threads end (106-toasts criterion 12).
- */
-export function useNotice() {
-  return [null, useToast('success')] as const;
 }
 
 export interface RowItem {
