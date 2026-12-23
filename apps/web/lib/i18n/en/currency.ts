@@ -13,6 +13,7 @@ export const currency = {
   UYU: 'Uruguayan peso',
   currency: 'Currency',
   zero: '0.00',
+  tooHigh: 'The value is too high. Check the numbers.',
   saved: 'Currency saved.',
   couldntLoad: "Couldn't load the currency.",
   change: 'Change currency',
