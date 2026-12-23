@@ -61,6 +61,10 @@ export const proposal = {
     'An active bot uses the agent “{name}”: the changes are live as soon as you apply them.',
   flowIsLive: '“{name}”: this bot is active: the changes are live as soon as you apply them.',
   usedByLive: '“{name}” is used by an active bot: the changes are live as soon as you apply them.',
+  unreachable: '“{name}”: no path reaches {steps}.',
+  endless:
+    '“{name}”: from {steps} on, the flow goes through many steps without waiting for the customer, and the bot stops halfway.',
+  unusedAgent: 'The agent “{name}” is not used in any flow of this proposal.',
   sendsData: '“{name}” sends data to another system: {sites}.',
   trigger: 'When it answers',
   maxMessages: 'Message limit',

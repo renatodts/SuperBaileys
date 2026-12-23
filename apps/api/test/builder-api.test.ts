@@ -170,23 +170,33 @@ const says = (content: string) => ({
     usage: { prompt_tokens: 100, completion_tokens: 10 },
   },
 });
-/** The provider answers these in order, the last one again and again. */
-const script = (
-  ...replies: (ReturnType<typeof says | typeof tool> | { json: unknown; status: number })[]
-) => {
+type Scripted = ReturnType<typeof says | typeof tool> | { json: unknown; status: number };
+interface Asked {
+  max_tokens?: number;
+  tools: { function: { name: string } }[];
+  messages: { role: string; content: string }[];
+}
+const offers = (b: Asked, name: string) => b.tools.some((t) => t.function.name === name);
+const PASSED = tool('verdict', {
+  requests: [{ text: 'Bot de vendas', state: 'done' }],
+  problems: [],
+});
+/** What the reader of a proposal answers, in order, the last one again and again (104). */
+let readers: Scripted[] = [PASSED];
+/** The builder is answered these in order, the last one again and again. */
+const script = (...replies: Scripted[]) => {
   let i = 0;
+  let c = 0;
   p.requests.length = 0;
-  p.on('/chat/completions', () => replies[Math.min(i++, replies.length - 1)] as { json: unknown });
-};
-const bodies = () =>
-  p.requests.map(
-    (r) =>
-      JSON.parse(r.body) as {
-        max_tokens?: number;
-        tools: { function: { name: string } }[];
-        messages: { role: string; content: string }[];
-      },
+  p.on('/chat/completions', (r) =>
+    offers(JSON.parse(r.body) as Asked, 'verdict')
+      ? (readers[Math.min(c++, readers.length - 1)] as { json: unknown })
+      : (replies[Math.min(i++, replies.length - 1)] as { json: unknown }),
   );
+};
+const all = () => p.requests.map((r) => JSON.parse(r.body) as Asked);
+const bodies = () => all().filter((b) => !offers(b, 'verdict'));
+const checks = () => all().filter((b) => offers(b, 'verdict'));
 
 let model = { connectionId: '', model: 'm1' };
 const send = (over: object = {}, who = 'Mara') =>
@@ -210,6 +220,7 @@ async function turn(over: object = {}) {
   return finish(r.body.turnId);
 }
 beforeEach(async () => {
+  readers = [PASSED];
   const keys = await redis.keys(`builder:*${id.x}*`);
   if (keys.length > 0) await redis.del(keys);
 });
@@ -283,7 +294,12 @@ describe('a turn', () => {
     expect(r).toMatchObject({ reply: 'Qual tom?', choices: ['Formal', 'Amigável'], preview: null });
     const [b] = bodies();
     expect(b?.max_tokens).toBe(8000);
-    expect(b?.tools.map((t) => t.function.name)).toEqual(['view_item', 'ask', 'propose']);
+    expect(b?.tools.map((t) => t.function.name)).toEqual([
+      'view_item',
+      'ask',
+      'propose',
+      'delegate',
+    ]);
     expect(b?.messages[0]?.content).toContain('Catálogo da empresa "Padaria"');
     expect(p.requests[0]?.body).not.toContain(KEY);
     expect(p.requests[0]?.body).not.toContain('Oficina');
@@ -306,7 +322,8 @@ describe('a turn', () => {
     ]);
     expect([flows, agents]).toEqual([[], []]);
     expect(usage?.every((u) => 'source' in u && u.source === 'builder')).toBe(true);
-    expect(usage).toHaveLength(3);
+    // a question, the refused proposal, its correction and the check
+    expect(usage).toHaveLength(4);
   });
 
   it('gives up with the previous draft when nothing valid comes (criterion 9)', async () => {
@@ -438,6 +455,184 @@ describe('a turn', () => {
     expect((await finish(r.body.turnId)).reply).toBe('Oi');
     await redis.del(`builder:turn:${r.body.turnId}`);
     expect((await call('mara', 'GET', `/bot-builder/turns/${r.body.turnId}`)).status).toBe(404);
+  });
+});
+
+describe('the builder checks its own work (104-builder-review)', () => {
+  const problem = (what: string, serious = true) => ({ what, fix: 'troque', serious });
+  const verdict = (state: string, ...problems: object[]) =>
+    tool('verdict', { requests: [{ text: 'Vender velas', state }], problems });
+  const named = (name: string, over: object = {}) => ({
+    ...proposal,
+    summary: `Proposta ${name}.`,
+    agents: [{ ...proposal.agents[0], name }],
+    ...over,
+  });
+  const agent = (r: { draft: { items: { kind: string; patch: { name: string } }[] } }) =>
+    r.draft.items.find((i) => i.kind === 'agent')?.patch.name;
+
+  it('gives the reader the request and the result, never how it was made (1)', async () => {
+    script(tool('propose', proposal));
+    const r = await turn();
+    expect(r.check).toEqual({
+      status: 'ok',
+      requests: [{ text: 'Bot de vendas', state: 'done' }],
+    });
+    const [asked] = checks();
+    expect(asked?.tools.map((t) => t.function.name)).toEqual(['view_item', 'verdict']);
+    expect(asked?.messages.map((m) => m.role)).toEqual(['system', 'user']);
+    expect(asked?.messages[1]?.content).toContain('PESSOA: Quero um bot de vendas');
+    expect(asked?.messages[1]?.content).toContain('ia (ai) > acaba e um atendente assume');
+    script(says('Oi!'));
+    expect((await turn()).check).toBeUndefined();
+    expect(checks()).toHaveLength(0);
+  });
+
+  it('corrects what the reader found and has it checked again (3)', async () => {
+    script(tool('propose', named('Um')), tool('propose', named('Dois')));
+    readers = [verdict('not_done', problem('Falta o preço.')), verdict('done')];
+    const r = await turn();
+    expect(agent(r)).toBe('Dois');
+    expect(r).toMatchObject({ reply: 'Proposta Dois.', check: { status: 'ok' } });
+    expect(r.draft.open).toBeUndefined();
+    expect(bodies()[1]?.messages.at(-1)?.content).toContain('Falta o preço.');
+    expect(checks()[1]?.messages[1]?.content).toContain('Falta o preço.');
+  });
+
+  it('stops after three checks with the best proposal and what is left (3)', async () => {
+    script(...['Um', 'Dois', 'Três'].map((n) => tool('propose', named(n))));
+    readers = [
+      verdict('done', problem('a'), problem('b')),
+      verdict('done', problem('c')),
+      verdict('done', problem('d'), problem('e'), problem('f', false)),
+    ];
+    const r = await turn();
+    expect([bodies().length, checks().length]).toEqual([3, 3]);
+    expect(agent(r)).toBe('Dois');
+    expect(r).toMatchObject({ reply: 'Proposta Dois.', check: { status: 'open' } });
+    expect(r.draft.open).toEqual(['c']);
+    expect(r.preview.warnings).toContain('c');
+  });
+
+  it('keeps the proposal and its points when the builder leaves them, or asks (3)', async () => {
+    readers = [verdict('done', problem('Preço inventado.'))];
+    script(tool('propose', named('Um')), says('OK'));
+    let r = await turn();
+    expect(r).toMatchObject({ reply: 'Proposta Um.', check: { status: 'open' } });
+    expect(r.draft.open).toEqual(['Preço inventado.']);
+    script(tool('propose', named('Um')), tool('ask', { question: 'Quanto?', options: ['1', '2'] }));
+    r = await turn();
+    expect(r).toMatchObject({ reply: 'Quanto?', choices: ['1', '2'] });
+    expect(r.draft.open).toEqual(['Preço inventado.']);
+  });
+
+  it('a check that cannot run never costs the proposal, nor hides what was known (5)', async () => {
+    const broken = { json: {}, status: 400 };
+    script(tool('propose', named('Um')));
+    for (const reader of [says('Está bom!'), broken]) {
+      readers = [reader];
+      const r = await turn();
+      expect(r.error).toBeUndefined();
+      expect(r).toMatchObject({ reply: 'Proposta Um.', check: { status: 'skipped' } });
+    }
+    readers = [verdict('done', problem('Preço inventado.')), broken];
+    script(tool('propose', named('Um')), tool('propose', named('Dois')));
+    const r = await turn();
+    expect(agent(r)).toBe('Dois');
+    expect(r.check).toEqual({ status: 'unconfirmed', requests: [] });
+    expect(r.draft.open).toEqual(['Preço inventado.']);
+  }, 20_000);
+
+  it('spends at most its share on checks and corrections (4)', async () => {
+    const dear = verdict('done', problem('a'));
+    dear.json.usage = { prompt_tokens: 75_000, completion_tokens: 0 };
+    readers = [dear];
+    script(tool('propose', named('Um')), tool('propose', named('Dois')));
+    const r = await turn();
+    expect([bodies().length, checks().length]).toEqual([1, 1]);
+    expect(r).toMatchObject({ reply: 'Proposta Um.', check: { status: 'open' } });
+  });
+
+  it('writes the AI agents of a big request at once, and joins them in a flow (7)', async () => {
+    const parts = ['new:v', 'new:t', 'new:q'].map((target) => ({
+      target,
+      brief: `Parte ${target}`,
+    }));
+    const flow = {
+      summary: 'Vendas e trocas.',
+      flows: [
+        {
+          target: 'new:b',
+          name: 'Loja',
+          start: 'ia',
+          steps: [
+            {
+              id: 'ia',
+              type: 'ai',
+              agentId: 'new:v',
+              goal: 'Vender',
+              routes: [{ name: 'troca', when: 'trocar', next: 'tr' }],
+            },
+            { id: 'tr', type: 'ai', agentId: 'new:t', goal: 'Trocar', routes: [] },
+          ],
+        },
+      ],
+    };
+    p.requests.length = 0;
+    const joined: string[] = [];
+    p.on('/chat/completions', (r) => {
+      const b = JSON.parse(r.body) as Asked;
+      const end = b.messages.at(-1)?.content ?? '';
+      if (offers(b, 'verdict')) return PASSED;
+      if (!offers(b, 'ask')) {
+        const target = /Agente: (\S+)/.exec(end)?.[1];
+        // one writer never gets there
+        if (target === 'new:q' || !target) return says('Não sei.');
+        return {
+          ...tool('propose', {
+            summary: 'x',
+            // what is not its part is left out
+            agents: [
+              { target, name: `Agente ${target.slice(4)}`, instructions: 'Atenda bem.' },
+              { target: 'new:outro', name: 'Outro', instructions: 'x' },
+            ],
+            flows: [{ target: 'new:z', name: 'Z' }],
+          }),
+          delayMs: 100,
+        };
+      }
+      if (b.messages.at(-1)?.role !== 'tool') return tool('delegate', { parts });
+      joined.push(end);
+      return tool('propose', flow);
+    });
+    const r = await turn();
+    expect(r.draft.items.map((i: { alias: string }) => i.alias)).toEqual([
+      'new:v',
+      'new:t',
+      'new:b',
+    ]);
+    expect(joined[0]).toContain('new:v: escrito');
+    expect(joined[0]).toContain('new:q: não foi escrito');
+    expect(r).toMatchObject({ reply: 'Vendas e trocas.', check: { status: 'ok' } });
+  });
+
+  it('says what it is doing while it works (6)', async () => {
+    script(tool('propose', named('Um')), tool('propose', named('Dois')));
+    readers = [verdict('done', problem('a')), { ...verdict('done'), delayMs: 400 } as Scripted];
+    const { body } = await send();
+    let progress: unknown[] = [];
+    for (let i = 0; i < 100 && progress.length < 4; i++) {
+      const r = await call('mara', 'GET', `/bot-builder/turns/${body.turnId}`);
+      progress = r.body.progress ?? progress;
+      await new Promise((x) => setTimeout(x, 10));
+    }
+    expect(progress).toEqual([
+      { code: 'working' },
+      { code: 'checking' },
+      { code: 'fixing', count: 1 },
+      { code: 'rechecking' },
+    ]);
+    await finish(body.turnId);
   });
 });
 

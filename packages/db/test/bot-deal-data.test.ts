@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { and, asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type CrmOutcome,
   commitCrmCall,
@@ -47,6 +47,12 @@ import { hashOfLink } from '../src/store-messages.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
+vi.mock('../src/bot-say.js', async (original) => ({
+  ...(await original<typeof import('../src/bot-say.js')>()),
+  OPENING_WAIT_MS: 0,
+}));
 
 // 87-bot-deal-fields against Postgres with RLS: the owner, the expected close date and the deal
 // fields, by the "Deal" step and by the AI's deal tools.

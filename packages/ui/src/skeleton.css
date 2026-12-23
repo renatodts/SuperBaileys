@@ -16,7 +16,13 @@
   max-width: 100%;
   height: 1lh;
   vertical-align: top;
-  /* it stays for a second at least (skeleton-time.ts), so it shows at once and the pulse is seen */
+  /* a fast answer never flashes: the room is there from the start, the bars come a moment later */
+  animation:
+    ui-bone-in 0.2s 0.15s ease-out backwards,
+    ui-bone-pulse 1.2s 0.35s ease-in-out infinite;
+}
+/* on a new page or tab it stays for a while (skeleton-time.ts), so it shows at once */
+.ui-skeleton[data-held] .ui-bone {
   animation:
     ui-bone-in 0.12s ease-out backwards,
     ui-bone-pulse 1.2s 0.12s ease-in-out infinite;
@@ -76,6 +82,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-bone {
+    animation: ui-bone-in 0.01s 0.15s backwards;
+  }
+  .ui-skeleton[data-held] .ui-bone {
     animation: none;
   }
 }
