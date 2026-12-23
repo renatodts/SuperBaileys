@@ -10,7 +10,8 @@ export const ai: Record<keyof typeof en, string> = {
   theProvidersFreeQuotaIsUsed: 'A cota gratuita do provedor acabou por hoje.',
   theProviderDidntAnswerWithin60: 'O provedor não respondeu em 60 segundos.',
   couldntConnectToTheProvider: 'Não foi possível conectar ao provedor.',
-  thisAddressPointsToAnInternal: 'Este endereço aponta para uma rede interna e não é permitido.',
+  thisAddressPointsToAnInternal:
+    'Este endereço não é permitido. Se for um endereço interno, adicione o nome dele à lista AI_PRIVATE_HOSTS do servidor.',
   thisConnectionsKeyCantBeRead: 'A chave desta conexão não pode ser lida. Informe a chave de novo.',
   thisProviderDoesntListModelsEnter:
     'Este provedor não lista modelos. Informe o modelo padrão e teste de novo.',
@@ -21,7 +22,8 @@ export const ai: Record<keyof typeof en, string> = {
   byTheAgents: 'pelos agentes',
   thisConnectionIsStillInUse: 'Esta conexão ainda está em uso. Recarregue a página.',
   enterANameOf1To: 'Dê um nome de 1 a 60 caracteres.',
-  useAValidHttpsAddress: 'Use um endereço https:// válido.',
+  useAValidHttpsAddress:
+    'Use um endereço https:// válido. Se for um endereço interno, adicione o nome dele à lista AI_PRIVATE_HOSTS do servidor.',
   useHttpsApiCloudflareComClient:
     'Use https://api.cloudflare.com/client/v4/accounts/<ID da conta>/ai/v1 com o ID da sua conta Cloudflare.',
   theKeyHasSpacesOrIs: 'A chave tem espaços ou é longa demais.',
