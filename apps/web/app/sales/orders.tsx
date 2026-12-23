@@ -196,7 +196,10 @@ export function OrderCard({
         {o.panelUrl && (
           <a
             className={next ? 'button primary' : 'button'}
-            href={o.panelUrl} target="_blank" rel="noopener noreferrer">
+            href={o.panelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {tr('orders.openInStore')}
           </a>
         )}

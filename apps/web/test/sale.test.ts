@@ -81,7 +81,10 @@ const sale = (over: Partial<DealSale> = {}): DealSale => ({
 const texts = (
   s: DealSale,
   items = [item('a')],
-  { status = s.won ? 'won' : 'lost', terms = none }: { status?: DealStatus; terms?: DealTerms } = {},
+  {
+    status = s.won ? 'won' : 'lost',
+    terms = none,
+  }: { status?: DealStatus; terms?: DealTerms } = {},
 ) =>
   Object.fromEntries(
     saleLines(pt, s, { status, products: { items, terms, sending: true } }).map((l) => [

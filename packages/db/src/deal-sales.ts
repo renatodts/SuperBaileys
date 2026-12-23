@@ -31,8 +31,8 @@ import {
 } from './schema.js';
 import { type ContactTicket, contactData, contactView, type StoreEyes } from './store-contacts.js';
 import { noteWaiting } from './store-events.js';
-import { saleReturned } from './store-orders.js';
 import { addressesOf, hashOfLink, type MessageTicket } from './store-messages.js';
+import { saleReturned } from './store-orders.js';
 import {
   CONTACTS,
   failMessage,

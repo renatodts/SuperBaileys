@@ -272,8 +272,7 @@ export function NextStep({
   );
   const actions: Record<Exclude<StepAction, 'order'>, () => ReactNode> = {
     close: () =>
-      page &&
-      button('close', tr(page.checking ? 'sale.checking' : step.close), page.onClose),
+      page && button('close', tr(page.checking ? 'sale.checking' : step.close), page.onClose),
     lose: () => page && button('lose', tr('sales.markAsLost'), page.onLose),
     reopen: () => page && button('reopen', tr('sales.reopen'), page.onReopen),
     products: () =>

@@ -153,7 +153,14 @@ function titleOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Or
 
 /** Closed, link sent, paid, delivered: each counts when a later one happened (criterion 3). */
 function progressOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Order | null) {
-  if (deal.status !== 'won' || !sale?.won || sale.state === 'canceled' || sale.returned || order?.canceling || order?.status === 'canceled') {
+  if (
+    deal.status !== 'won' ||
+    !sale?.won ||
+    sale.state === 'canceled' ||
+    sale.returned ||
+    order?.canceling ||
+    order?.status === 'canceled'
+  ) {
     return null;
   }
   const delivered = order?.stage === 'delivered';

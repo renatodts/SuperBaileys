@@ -43,13 +43,13 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 2. The box, by what the store has now:
 
-   | Earlier sale                                      | Title                     | Says                                                                                          | Buttons (first highlighted)                                         |
-   | ------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-   | none, or never got a link                         | In negotiation            | nothing                                                                                       | Close sale [and generate link]; Mark as lost                        |
-   | link not paid, valid or expired                   | In negotiation            | the link is stopped; closing brings the same address back, with the products and prices of now | Close sale with the same link; Mark as lost                         |
-   | order paid                                        | Order N: its state        | the order goes on in the store, nothing changed in it                                         | Back to closed sale; Mark as lost                                   |
-   | order paid, being canceled                        | Order N: Being canceled   | the cancellation ends in the store                                                            | Open in the store (on the order's card); Mark as lost; Back to closed sale |
-   | order canceled after paid                         | Order N: Canceled         | mark as lost; to sell again, create another deal                                              | Mark as lost; Back to closed sale                                   |
+   | Earlier sale                    | Title                   | Says                                                                                           | Buttons (first highlighted)                                                |
+   | ------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+   | none, or never got a link       | In negotiation          | nothing                                                                                        | Close sale [and generate link]; Mark as lost                               |
+   | link not paid, valid or expired | In negotiation          | the link is stopped; closing brings the same address back, with the products and prices of now | Close sale with the same link; Mark as lost                                |
+   | order paid                      | Order N: its state      | the order goes on in the store, nothing changed in it                                          | Back to closed sale; Mark as lost                                          |
+   | order paid, being canceled      | Order N: Being canceled | the cancellation ends in the store                                                             | Open in the store (on the order's card); Mark as lost; Back to closed sale |
+   | order canceled after paid       | Order N: Canceled       | mark as lost; to sell again, create another deal                                               | Mark as lost; Back to closed sale                                          |
 
    The stage stays editable in all of them. With the sending off, a sale without an order says only "Close sale".
 3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read shows "Close sale".
@@ -74,12 +74,12 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 ## Must never
 
-| Never                                                 | Mechanism                                                                      | Criterion |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ | --------- |
-| A second link or a second charge is promised or made  | the label comes from what the store answered; the address is one for life      | 2         |
-| The link reaches who could not see it                 | only a boolean is new                                                          | 2         |
-| An order still to be resolved leaves "attention"      | only `changed_after_order` with the sale's own order canceled is silenced      | 9         |
-| A button changes its meaning under a click            | nothing is offered before the read                                             | 3         |
+| Never                                                | Mechanism                                                                 | Criterion |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- | --------- |
+| A second link or a second charge is promised or made | the label comes from what the store answered; the address is one for life | 2         |
+| The link reaches who could not see it                | only a boolean is new                                                     | 2         |
+| An order still to be resolved leaves "attention"     | only `changed_after_order` with the sale's own order canceled is silenced | 9         |
+| A button changes its meaning under a click           | nothing is offered before the read                                        | 3         |
 
 ## Tests
 
@@ -88,10 +88,10 @@ one reopening goes back to the same link.
 
 ## Side effects
 
-| Item            | Applies? | Where                                                                                    |
-| --------------- | -------- | ---------------------------------------------------------------------------------------- |
-| Migration       | no       |                                                                                          |
-| Store contract  | no       | same events; `sale.lost` after `sale.won` exists                                         |
-| Access          | no       | same route and right as today's reopening and losing                                     |
-| Screen, copy    | yes      | board, contact, chat panel, closed sales, deal page; both languages and sizes            |
-| Docs, decisions | yes      | user guide (New deal, deal page, purchase link), AD-129, decisions index                 |
+| Item            | Applies? | Where                                                                         |
+| --------------- | -------- | ----------------------------------------------------------------------------- |
+| Migration       | no       |                                                                               |
+| Store contract  | no       | same events; `sale.lost` after `sale.won` exists                              |
+| Access          | no       | same route and right as today's reopening and losing                          |
+| Screen, copy    | yes      | board, contact, chat panel, closed sales, deal page; both languages and sizes |
+| Docs, decisions | yes      | user guide (New deal, deal page, purchase link), AD-129, decisions index      |

@@ -184,7 +184,11 @@ describe('a deal that is open again, by its earlier sale (111-deal-actions 2, 3)
   const off = deal('open', { products: products({ sending: false }) });
   const never = deal('open', { products: products({ hasSale: false }) });
   const canceling = order({ canceling: true });
-  const T = { open: 'Em negociação', paid: 'Pedido 12: Pago', ending: 'Pedido 12: Em cancelamento' };
+  const T = {
+    open: 'Em negociação',
+    paid: 'Pedido 12: Pago',
+    ending: 'Pedido 12: Em cancelamento',
+  };
   it.each([
     ['never sold', never, null, null, T.open, 'close', ['close', 'lose'], 'closeWithLink'],
     ['the sale could not be read', open, null, null, T.open, 'close', ['close', 'lose'], 'close'],

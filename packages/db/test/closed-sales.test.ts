@@ -160,7 +160,9 @@ describe('contactSales', () => {
     };
     expect(await with7({})).toBe(true);
     expect(await with7({ withdrawalAskedAt: at(9).toISOString() })).toBe(true);
-    expect(await with7({ status: 'canceled', refund: { state: 'waiting', cents: 100 } })).toBe(true);
+    expect(await with7({ status: 'canceled', refund: { state: 'waiting', cents: 100 } })).toBe(
+      true,
+    );
     expect(await with7({ status: 'canceled', refund: { state: 'done', cents: 100 } })).toBe(false);
     // another problem is not about the order
     await sale(lost, { problem: 'refund_due' });
