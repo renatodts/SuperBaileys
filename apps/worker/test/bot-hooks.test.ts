@@ -99,7 +99,8 @@ beforeAll(async () => {
     { agencyId: number.agencyId, companyIds: [number.companyId] },
     async (tx) => {
       const agent = await createAgent(tx, actor, { companyId: number.companyId, name: 'Avisos' });
-      await updateAgent(tx, actor, agent.id, { active: true, flow });
+      // the webhook that gives `pedido` is made after the flow
+      await updateAgent(tx, actor, agent.id, { active: true, flow }, { checkVariables: false });
       const w = await createWebhook(tx, actor, cipher, agent.id, {
         name: 'Pedido pago',
         numberId: number.id,

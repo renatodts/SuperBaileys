@@ -2,12 +2,12 @@ export const storeMessages = {
   title: 'Messages from the store',
   about:
     "The store's team can send a WhatsApp message from its own panel. It goes by your number and shows in the conversation, marked as sent by the store.",
-  number: 'Number for new conversations',
+  number: 'WhatsApp number for new conversations',
   numberHint:
     'Whoever already has a conversation gets it by the number of that conversation. If the number is disconnected, nothing is sent and the store is told.',
   noNumber: 'None: only who already has a conversation receives',
   numberGone: 'A number that is no longer here',
-  testNumbers: 'Test numbers',
+  testNumbers: 'WhatsApp test numbers',
   testNumbersHint:
     'One on each line. This is a test panel: only these numbers receive what the store asks for.',
   invalidNumbers: 'Check the test numbers: one valid phone on each line, up to 50.',

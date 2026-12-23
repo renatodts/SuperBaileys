@@ -77,8 +77,8 @@ buttons, four of them settings touched once. When this ships, one list has every
 8. "Closed sales": the month on top ("Paid this month", "By the team", "Straight on the site"; a company that never had a store has only "Sold this month" and no
    filters), the filters with their counts (one with nothing is not shown, unless it is the one picked), then the list: who, what, by whom or where, state, value and
    day. A sale the store's panel asked for says who asked, whoever changed it later.
-9. A row opens a panel beside the list with the deal (its next step and actions, as in the conversation) or the order (as its card says today). Its button
-   names what it needs: send link, send it again, choose contact, or see sale; it only opens. After an action the list and the panel follow, also when the
+9. A row opens a panel that slides over the list, which keeps its layout, with the deal (its next step and actions, as in the conversation) or the order (as its card says today). Its button
+   says "See details" on every row, because it only opens (both changed at Renato's request on 2026-12-23). After an action the list and the panel follow, also when the
    row left the filter: `GET /store-orders/:id` reads one order.
 10. Closing a sale in "New deal" leaves the person on "Closed sales" with every filter off, so that it is there; saving in the pipeline, on the board.
 11. Loading, failure, empty and "Load more" states; it follows changes live, also a link WhatsApp refused. 1280x800 and 390x844, both languages, no sideways scroll of the page.

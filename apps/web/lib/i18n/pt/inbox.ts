@@ -100,7 +100,7 @@ export const inbox: Record<keyof typeof en, string> = {
   couldntLoadTheConversations: 'Não foi possível carregar as conversas.',
   openingConversation: 'Abrindo a conversa…',
   loadingConversations: 'Carregando conversas…',
-  seeWhatsappNumbers: 'Ver números de WhatsApp',
+  seeWhatsappNumbers: 'Ver números do WhatsApp',
   newConversationsWillShowUpHere: 'Novas conversas aparecerão aqui.',
   seeAllConversations: 'Ver todas as conversas',
   backToConversations: 'Voltar às conversas',

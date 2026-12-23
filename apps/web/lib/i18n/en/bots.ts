@@ -48,6 +48,7 @@ export const bots = {
   theMenuNeeds1To10: 'The menu needs 1 to 10 options, each with up to 60 characters.',
   completeTheCondition: 'Complete the condition.',
   invalidVariableName: 'Invalid variable name.',
+  unknownVariable: 'A variable of this block is not available in it. Choose another one.',
   enterTheGoalUpTo2000:
     'Enter the goal (up to 2000 characters) and a maximum of AI answers between 1 and 50.',
   eachRouteNeedsAUniqueName:

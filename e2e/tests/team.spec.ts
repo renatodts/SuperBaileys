@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption } from '../fixtures.js';
 
 // 29-accounts-security in the browser. Ana is the only admin of both seeded companies, so her
 // own "Leave the company" is refused with the last-admin message and the seed is never changed.
@@ -23,7 +23,7 @@ test('an admin sees their own step-down controls; the last admin is refused (cri
   await own.getByRole('button', { name: 'Editar Ana' }).click();
   const panel = page.getByRole('dialog', { name: 'Editar Ana' });
   await expect(panel.getByRole('button', { name: 'Passar para atendente' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Sair da empresa' }).click();
+  await moreOption(panel, 'Sair da empresa');
   const dialog = page.getByRole('dialog', { name: 'Sair da empresa' });
   await expect(dialog.getByText(/^Sair de .+\? Você perde o acesso a essa empresa/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Sair', exact: true }).click();

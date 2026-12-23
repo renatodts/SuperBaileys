@@ -50,6 +50,7 @@ export const bots: Record<keyof typeof en, string> = {
   theMenuNeeds1To10: 'O menu precisa de 1 a 10 opções, cada uma com até 60 caracteres.',
   completeTheCondition: 'Complete a condição.',
   invalidVariableName: 'Nome de variável inválido.',
+  unknownVariable: 'Uma variável deste bloco não está disponível nele. Escolha outra.',
   enterTheGoalUpTo2000:
     'Escolha o objetivo (até 2000 caracteres) e um máximo de respostas da IA entre 1 e 50.',
   eachRouteNeedsAUniqueName:

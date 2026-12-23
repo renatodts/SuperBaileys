@@ -73,7 +73,7 @@ export const webhooks: Record<keyof typeof en, string> = {
   latestCalls: 'Últimas chamadas',
   noCalls: 'Nenhuma chamada.',
   whatsappNumber: 'Número do WhatsApp',
-  chooseANumber: 'Escolha um número',
+  chooseANumber: 'Escolha um número do WhatsApp',
   phoneField: 'Campo do telefone',
   phonesFromOutsideBrazilComeWith: 'Telefones de fora do Brasil vêm com + e o código do país.',
   nameField: 'Campo do nome',
