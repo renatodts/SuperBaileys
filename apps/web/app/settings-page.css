@@ -142,6 +142,9 @@
   align-content: start;
   min-width: 0;
 }
+.settings-tab > * {
+  min-width: 0;
+}
 .settings .once {
   margin: 0;
 }

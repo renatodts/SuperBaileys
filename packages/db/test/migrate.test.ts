@@ -121,6 +121,7 @@ describe('runMigrations (criterion 8)', () => {
       'wa_group_participants',
       'wa_groups',
       'wa_numbers',
+      'workspace_ai_connections',
       'workspace_ai_hidden',
     ]);
   });
@@ -266,6 +267,45 @@ describe('from organizations to workspaces (118-workspaces-only)', () => {
         select id, 'tool', 'ler_pagina' from agencies where name = 'B'`;
       await sql`insert into companies (agency_id, name) select id, 'B3' from agencies where name = 'B'`;
       expect(await hidden()).toEqual(['B1 ler_pagina', 'B2 ler_pagina', 'B3 ler_pagina']);
+    } finally {
+      await sql.end();
+    }
+  });
+
+  it('allows each AI connection only where it was used, also what v0.1.0 saves later (6, 8)', async () => {
+    const db = await createTestDatabase({ migrate: false });
+    dbs.push(db);
+    await runMigrations(db.ownerUrl, migrationsBefore(81));
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    const allowed = async () =>
+      (
+        await sql`select c.name, x.name as conn from workspace_ai_connections w
+          join companies c on c.id = w.workspace_id
+          join ai_connections x on x.id = w.connection_id order by 1, 2`
+      ).map((r) => `${r.name}: ${r.conn}`);
+    try {
+      await sql`with a as (insert into agencies (name, slug) values ('A', 'a'), ('B', 'b') returning id, name)
+        insert into companies (agency_id, name)
+          select id, name || n from a, generate_series(1, 2) n`;
+      // the same name in both, and one that nobody uses
+      await sql`insert into ai_connections (agency_id, name, preset, base_url)
+        select id, n, 'openai', 'https://o.ai/v1'
+        from agencies, unnest(array['OpenAI', 'OpenAI (A)', 'Spare']) n
+        where n = 'OpenAI' or name = 'A'`;
+      await sql`insert into ai_agents (agency_id, company_id, name, connection_id, model, max_tokens)
+        select c.agency_id, c.id, 'Vendas', x.id, 'm', 10 from companies c
+          join ai_connections x on x.agency_id = c.agency_id and x.name = 'OpenAI' where c.name = 'A1'`;
+      await sql`insert into ai_transcription (agency_id, company_id, enabled, connection_id, model)
+        select c.agency_id, c.id, false, x.id, 'm' from companies c
+          join ai_connections x on x.agency_id = c.agency_id and x.name = 'OpenAI' where c.name = 'B2'`;
+      await runMigrations(db.ownerUrl);
+      expect(await allowed()).toEqual(['A1: OpenAI (A) 2', 'B2: OpenAI (B)']);
+      await sql`update ai_agents set connection_id = (select id from ai_connections where name = 'Spare')`;
+      expect(await allowed()).toEqual(['A1: OpenAI (A) 2', 'A1: Spare', 'B2: OpenAI (B)']);
+      // an organization goes and its connection stays; a company goes with what it uses
+      await sql`delete from agencies where name = 'A'`;
+      expect(await allowed()).toEqual(['B2: OpenAI (B)']);
+      expect((await sql`select 1 from ai_connections`).length).toBe(4);
     } finally {
       await sql.end();
     }

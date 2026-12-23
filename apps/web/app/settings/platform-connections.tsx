@@ -9,32 +9,34 @@ import {
   FieldGroup,
   Fields,
   Skeleton,
+  Switch,
   useToast,
   WithUnit,
 } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
   aiFailureText,
   type Connection,
+  type ConnectionWorkspace,
   formatTokens,
+  inUseText,
   lgpdNotice,
   type Preset,
   parseBudget,
   type TestResult,
   type UsageRow,
-} from '../../../lib/ai';
-import { ApiError, api } from '../../../lib/client';
-import { monthLabel } from '../../../lib/dates';
-import type { Translate } from '../../../lib/i18n';
-import { addressExample, providerName } from '../../../lib/server-text';
-import { minutesUsed } from '../../../lib/transcription';
-import type { Me } from '../../../lib/types';
-import { FormDialog } from '../../form-dialog';
-import { useT } from '../../i18n';
-import { EmptyState, Hint, MoreMenu } from '../../ui';
-import { Icon } from '../../visual';
-import { BotArea } from '../area';
+} from '../../lib/ai';
+import { ApiError, api } from '../../lib/client';
+import { monthLabel } from '../../lib/dates';
+import type { Translate } from '../../lib/i18n';
+import { severalAgencies, severalCompanies } from '../../lib/mode';
+import { addressExample, providerName } from '../../lib/server-text';
+import { minutesUsed } from '../../lib/transcription';
+import { FormDialog } from '../form-dialog';
+import { useT } from '../i18n';
+import { EmptyState, ErrorLine, Hint, Modal, MoreMenu } from '../ui';
+import { AddButton, useSettings } from './parts';
 
 interface Form {
   id: string | null;
@@ -69,11 +71,15 @@ const keyLabel = (tr: Translate, c: Connection) =>
       ? tr('connections.keyKeyhint', { keyHint: c.keyHint ?? '' })
       : tr('connections.noKey');
 
-/** "Bots › AI connections" (13-ai-agents S1, S4): masters only. */
-export function Connections({ me }: { me: Me }) {
+/** Platform › AI connections (13-ai-agents S1, S4; 118-workspaces-only criteria 6-8). */
+export function PlatformConnections() {
   const tr = useT();
+  const { me } = useSettings();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [list, setList] = useState<Connection[] | null>(null);
+  const [workspaces, setWorkspaces] = useState<ConnectionWorkspace[]>([]);
+  /** The connection whose workspaces are open. */
+  const [sharing, setSharing] = useState<string | null>(null);
   const [usage, setUsage] = useState<{ month: string; rows: UsageRow[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -87,10 +93,13 @@ export function Connections({ me }: { me: Me }) {
   const load = useCallback(async () => {
     try {
       const [l, u] = await Promise.all([
-        api<Connection[]>('/ai-connections'),
-        api<{ month: string; rows: UsageRow[] }>('/ai-usage'),
+        api<{ connections: Connection[]; workspaces: ConnectionWorkspace[] }>(
+          '/admin/ai/connections',
+        ),
+        api<{ month: string; rows: UsageRow[] }>('/admin/ai/usage'),
       ]);
-      setList(l);
+      setList(l.connections);
+      setWorkspaces(l.workspaces);
       setUsage(u);
       setFailed(false);
     } catch {
@@ -102,6 +111,10 @@ export function Connections({ me }: { me: Me }) {
     void load();
     void api<Preset[]>('/ai-presets').then(setPresets, () => undefined);
   }, [load]);
+
+  // in Personal the one workspace uses them all
+  const several = severalCompanies(me);
+  const shared = list?.find((c) => c.id === sharing);
 
   const presetOf = (id: string) => presets.find((p) => p.id === id);
 
@@ -139,7 +152,7 @@ export function Connections({ me }: { me: Me }) {
     const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerCompany: audio };
     try {
       if (form.id) {
-        const saved = await api<Connection>(`/ai-connections/${form.id}`, {
+        const saved = await api<Connection>(`/admin/ai/connections/${form.id}`, {
           method: 'PATCH',
           body: {
             name: form.name,
@@ -155,7 +168,7 @@ export function Connections({ me }: { me: Me }) {
         if (saved.keyDropped) warn(tr('connections.theKeyWasRemovedBecauseThe'));
         else setNotice(tr('common.saved'));
       } else {
-        await api<Connection>('/ai-connections', {
+        const added = await api<Connection>('/admin/ai/connections', {
           method: 'POST',
           body: {
             name: form.name,
@@ -169,6 +182,8 @@ export function Connections({ me }: { me: Me }) {
           },
         });
         setNotice(tr('connections.connectionAdded'));
+        // nobody may use it yet: the next step opens by itself
+        if (several) setSharing(added.id);
       }
       setForm(null);
       await load();
@@ -185,7 +200,7 @@ export function Connections({ me }: { me: Me }) {
 
   async function removeKey(id: string) {
     try {
-      await api(`/ai-connections/${id}`, { method: 'PATCH', body: { apiKey: null } });
+      await api(`/admin/ai/connections/${id}`, { method: 'PATCH', body: { apiKey: null } });
       setForm(null);
       setNotice(tr('connections.keyRemoved'));
       await load();
@@ -199,7 +214,7 @@ export function Connections({ me }: { me: Me }) {
     setError(null);
     setNotice(null);
     try {
-      await api(`/ai-connections/${c.id}`, { method: 'DELETE' });
+      await api(`/admin/ai/connections/${c.id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
       setError(
@@ -216,7 +231,7 @@ export function Connections({ me }: { me: Me }) {
   async function test(c: Connection) {
     setTests((t) => ({ ...t, [c.id]: { busy: true, text: tr('connections.testing'), ok: true } }));
     try {
-      const r = await api<TestResult>(`/ai-connections/${c.id}/test`, { method: 'POST' });
+      const r = await api<TestResult>(`/admin/ai/connections/${c.id}/test`, { method: 'POST' });
       const text = r.ok
         ? r.via === 'chat'
           ? tr('connections.connectedTheProviderDoesntListModels')
@@ -239,23 +254,24 @@ export function Connections({ me }: { me: Me }) {
   }
 
   return (
-    <BotArea
-      me={me}
-      page="connections"
-      action={
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            setError(null);
-            setNotice(null);
-            setForm(blank(tr, presetOf('openai')));
-          }}
-        >
-          <Icon name="plus" /> {tr('connections.newConnection')}
-        </button>
-      }
-    >
+    <>
+      <AddButton
+        label={tr('connections.newConnection')}
+        onClick={() => {
+          setError(null);
+          setNotice(null);
+          setForm(blank(tr, presetOf('openai')));
+        }}
+      />
+      {shared && (
+        <WorkspacesDialog
+          connection={shared}
+          workspaces={workspaces}
+          showAgency={severalAgencies(me)}
+          onChanged={load}
+          onClose={() => setSharing(null)}
+        />
+      )}
       {form && (
         <FormDialog
           title={form.id ? tr('connections.editConnection') : tr('connections.newConnection')}
@@ -439,7 +455,7 @@ export function Connections({ me }: { me: Me }) {
         <EmptyState
           icon="spark"
           title={tr('connections.noAiConnectionsYet')}
-          text={tr('connections.theAgencysAiProvidersWithThe')}
+          text={tr('connections.addAProviderThenChoose')}
         />
       ) : (
         <ul className="ai-list">
@@ -462,6 +478,14 @@ export function Connections({ me }: { me: Me }) {
                       : tr('connections.agentsAgents', { agents: c.agents })}
                   </p>
                   <p className="muted ai-url">{c.baseUrl}</p>
+                  {(several || workspaces.some((w) => !c.workspaceIds.includes(w.id))) && (
+                    <p className="ai-shared">
+                      {allowedText(tr, c, workspaces)}
+                      <button type="button" className="link" onClick={() => setSharing(c.id)}>
+                        {tr('connections.chooseWorkspaces')}
+                      </button>
+                    </p>
+                  )}
                 </div>
                 <div className="row-actions">
                   <button type="button" disabled={tests[c.id]?.busy} onClick={() => void test(c)}>
@@ -551,6 +575,99 @@ export function Connections({ me }: { me: Me }) {
           )}
         </section>
       )}
-    </BotArea>
+    </>
+  );
+}
+
+const allowedText = (tr: Translate, c: Connection, workspaces: ConnectionWorkspace[]) => {
+  const n = workspaces.filter((w) => c.workspaceIds.includes(w.id)).length;
+  return n === 0 ? (
+    <span className="badge warn">{tr('connections.noWorkspaceMayUseIt')}</span>
+  ) : (
+    <span className="muted">
+      {tr('connections.nOfMaxWorkspaces', { n, max: workspaces.length })}
+    </span>
+  );
+};
+
+/** From this many workspaces on, the dialog has a search. */
+const SEARCH_FROM = 9;
+
+/** Which workspaces may use a connection: a switch each, saved at once. */
+function WorkspacesDialog({
+  connection,
+  workspaces,
+  showAgency,
+  onChanged,
+  onClose,
+}: {
+  connection: Connection;
+  workspaces: ConnectionWorkspace[];
+  showAgency: boolean;
+  onChanged: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const tr = useT();
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  const typed = q.trim().toLowerCase();
+  const shown = workspaces.filter((w) => `${w.name} ${w.agency}`.toLowerCase().includes(typed));
+
+  async function allow(w: ConnectionWorkspace, allowed: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/admin/ai/connections/${connection.id}/workspaces/${w.id}`, {
+        method: 'PUT',
+        body: { allowed },
+      });
+      await onChanged();
+    } catch (err) {
+      const text =
+        err instanceof ApiError && err.code === 'connection_in_use'
+          ? inUseText(tr, err.body, 'workspace')
+          : tr('common.couldntSave');
+      setError({ id: w.id, text });
+    }
+    setBusy(false);
+  }
+
+  const title = tr('connections.workspacesThatMayUse', { name: connection.name });
+  return (
+    <Modal label={title} title={title} onClose={onClose}>
+      <p className="muted">{tr('connections.onlyTheOnesTurnedOn')}</p>
+      {workspaces.length >= SEARCH_FROM && (
+        <input
+          type="search"
+          aria-label={tr('connections.searchWorkspaces')}
+          placeholder={tr('connections.searchWorkspaces')}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      )}
+      {shown.length === 0 && (
+        <p className="empty">
+          {tr(
+            workspaces.length ? 'connections.noWorkspaceFound' : 'connections.thereAreNoWorkspaces',
+          )}
+        </p>
+      )}
+      <div className="tool-list">
+        {shown.map((w) => (
+          <Fragment key={w.id}>
+            <Switch
+              className="tool-row"
+              label={<b>{w.name}</b>}
+              description={showAgency ? w.agency : undefined}
+              checked={connection.workspaceIds.includes(w.id)}
+              busy={busy}
+              onChange={(on) => void allow(w, on)}
+            />
+            {error?.id === w.id && <ErrorLine error={error.text} />}
+          </Fragment>
+        ))}
+      </div>
+    </Modal>
   );
 }

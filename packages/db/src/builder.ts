@@ -29,6 +29,7 @@ import {
   type AiActor,
   type AiAgentPatch,
   type AiConfig,
+  allowedConnections,
   createAiAgent,
   deleteAiAgent,
   updateAiAgent,
@@ -59,7 +60,6 @@ import { InboxError, listCompanyAssignees } from './inbox.js';
 import { companyFunnels } from './pipelines.js';
 import {
   aiAgents,
-  aiConnections,
   aiGlobalSkills,
   aiSkills,
   botAgents,
@@ -146,15 +146,11 @@ export async function builderModels(
   companyId: string,
 ): Promise<CatalogModel[]> {
   requireBuilder(a, companyId);
-  const conns = await tx
-    .select()
-    .from(aiConnections)
-    .where(eq(aiConnections.agencyId, a.agencyId))
-    .orderBy(asc(aiConnections.name), asc(aiConnections.id));
+  const conns = await allowedConnections(tx, [companyId]);
   const usable = new Map<string, string>();
   for (const c of conns) {
     try {
-      await useConnection(tx, a, cfg, c.id, { masterOnly: false, companyIds: [companyId] });
+      await useConnection(tx, a, cfg, c.id, [companyId]);
       usable.set(c.id, c.name);
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
@@ -249,10 +245,7 @@ export async function builderCatalog(
   const mcp = await listMcpServers(tx, a, companyId);
   const pickNames: Record<string, string> = {};
   for (const s of skills.global) if (s.hidden) pickNames[s.id] = s.name;
-  const conns = await tx
-    .select({ id: aiConnections.id, name: aiConnections.name })
-    .from(aiConnections)
-    .where(eq(aiConnections.agencyId, a.agencyId));
+  const conns = await allowedConnections(tx, [companyId]);
   for (const c of conns) pickNames[c.id] = c.name;
   const servers = [
     ...mcp.items.map((s) => ({ s, global: false })),

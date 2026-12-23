@@ -4,6 +4,7 @@ import { SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { type AiAgentItem, aiErrorText, type ConnectionChoice } from '../../../lib/ai';
 import { ApiError, api } from '../../../lib/client';
+import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
 import type { Me } from '../../../lib/types';
 import { leaving } from '../../form-dialog';
 import { rich, useT } from '../../i18n';
@@ -34,7 +35,7 @@ export function AiAgentList({ me }: { me: Me }) {
     try {
       const [agents, conns] = await Promise.all([
         api<AiAgentItem[]>(`/ai-agents?companyId=${companyId}`),
-        api<ConnectionChoice[]>('/ai-connections'),
+        api<ConnectionChoice[]>(`/ai-connections?companyId=${companyId}`),
       ]);
       setList(agents);
       setConnections(conns);
@@ -109,14 +110,14 @@ export function AiAgentList({ me }: { me: Me }) {
       )}
       {noConnection && (
         <p className="notice">
-          {me.isMaster
+          {me.isSuperAdmin
             ? rich(
                 tr,
                 'ai.noAiConnectionsYetAddConnection',
                 {},
-                { a: (c) => <a href="/bots/connections">{c}</a> },
+                { a: (c) => <a href={AI_CONNECTIONS_HREF}>{c}</a> },
               )
-            : tr('ai.askTheAgencyMasterToAdd')}
+            : tr('ai.askForAnAiConnection')}
         </p>
       )}
       {failed ? (

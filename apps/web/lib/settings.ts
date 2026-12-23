@@ -23,6 +23,9 @@ export interface SettingsSection {
 type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
   Partial<Pick<Me, 'companies'>>;
 
+/** Where the super-admin adds AI connections and says which workspaces may use them. */
+export const AI_CONNECTIONS_HREF = '/settings/platform?tab=connections';
+
 /** With `AGENCY_DOMAIN`, all there is of an agency that the super-admin does not work in. */
 export const AGENCY_DETAILS = 'details';
 /** The domain of an agency whose Brand and domain the super-admin cannot open. */
@@ -101,6 +104,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       icon: 'admin',
       tabs: [
         { id: 'accounts', label: tr('settings.accounts') },
+        { id: 'connections', label: tr('settings.aiConnections') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
         { id: 'mode', label: tr('settings.general') },

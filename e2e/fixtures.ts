@@ -1,16 +1,16 @@
 // Shared by the seed and the tests (10-chat-voice-deals S3).
 
-import type { Locator, Page } from '@playwright/test';
+import { type Locator, type Page, request } from '@playwright/test';
 
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
-/** An agency master (13-ai-agents): only masters see "AI connections". */
+/** An agency master (13-ai-agents). */
 export const E2E_MASTER_EMAIL = 'mara@e2e.test';
 /** The master of a second agency that has no company yet. */
 export const E2E_NEW_MASTER_EMAIL = 'nina@e2e.test';
 /** The master of a third agency, who signs in for the first time (95-ux-review criteria 13-16). */
 export const E2E_FIRST_TIME_EMAIL = 'duda@e2e.test';
-/** The instance's super-admin (18-ai-tools): Platform › AI. */
+/** The instance's super-admin (18-ai-tools): Platform › AI and AI connections. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';
 
 /** Twelve custom fields: enough to overflow the contact panel (criterion 17). */
@@ -117,4 +117,46 @@ export async function moreOption(scope: Page | Locator, item: string) {
 export async function closeSale(form: Locator, name: string) {
   await form.getByRole('button', { name: 'Outras formas de salvar' }).click();
   await form.getByRole('menuitem', { name, exact: true }).click();
+}
+
+/**
+ * Adds an AI connection as the super-admin, apart from who is signed in on the page, and lets the
+ * two companies of the seed use it (118-workspaces-only).
+ */
+export async function addConnection(data: Record<string, unknown>): Promise<string> {
+  const headers = { 'x-sb-csrf': '1' };
+  const api = await request.newContext({ baseURL: process.env.E2E_BASE_URL as string });
+  const ok = async (res: { ok(): boolean; status(): number; text(): Promise<string> }) => {
+    if (!res.ok()) throw new Error(`${res.status()} ${await res.text()}`);
+  };
+  try {
+    await ok(
+      await api.post('/api/auth/login', {
+        headers,
+        data: { email: E2E_SUPER_EMAIL, password: E2E_PASSWORD },
+      }),
+    );
+    const res = await api.post('/api/admin/ai/connections', {
+      headers,
+      data: { preset: 'custom', ...data },
+    });
+    // a retry of the test finds the one it added
+    if (res.status() !== 409) await ok(res);
+    const list = await api.get('/api/admin/ai/connections');
+    const { connections } = (await list.json()) as { connections: { id: string; name: string }[] };
+    const id = connections.find((c) => c.name === data.name)?.id;
+    if (!id) throw new Error('the connection was not added');
+    const { companyId, otherCompanyId } = seeded();
+    for (const w of [companyId, otherCompanyId]) {
+      await ok(
+        await api.put(`/api/admin/ai/connections/${id}/workspaces/${w}`, {
+          headers,
+          data: { allowed: true },
+        }),
+      );
+    }
+    return id;
+  } finally {
+    await api.dispose();
+  }
 }

@@ -1,7 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, toastSaying } from '../fixtures.js';
+import {
+  E2E_MASTER_EMAIL,
+  E2E_PASSWORD,
+  E2E_SUPER_EMAIL,
+  seeded,
+  toastSaying,
+} from '../fixtures.js';
 
 // 13-ai-agents in the browser: the Bots tabs (criterion 30), "AI connections" (1-7, 28, 33) and
 // an AI agent's editor with "Test" (17-19, 22, 26), against a fake OpenAI-compatible provider
@@ -88,17 +94,14 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('a master adds a connection, tests it and an AI agent answers in "Test"', async ({
+test('the super-admin adds a connection, lets a workspace use it, and an AI agent answers in "Test"', async ({
   page,
 }, info) => {
   const tag = info.project.name;
-  await login(page, E2E_MASTER_EMAIL);
-  await page.goto('/bots');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
-  await expect(tabs.getByRole('link', { name: 'Fluxos' })).toHaveAttribute('aria-current', 'page');
-  // a category leads to its first tab: for a master, the AI connections
-  await tabs.getByRole('link', { name: 'Integrações' }).click();
-  await expect(page).toHaveURL(/\/bots\/connections$/);
+  await login(page, E2E_SUPER_EMAIL);
+  // where the connections were before (118-workspaces-only)
+  await page.goto('/bots/connections');
+  await expect(page).toHaveURL(/\/settings\/platform\?tab=connections$/);
 
   await page.getByRole('button', { name: 'Nova conexão' }).click();
   const form = page.getByRole('form', { name: /^(Nova|Editar) conexão$/ });
@@ -110,19 +113,31 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(toastSaying(page, 'Conexão adicionada.')).toBeVisible();
 
+  // who may use it comes right after (criteria 6, 7)
+  const share = page.getByRole('dialog', { name: `Workspaces que podem usar Fake ${tag}` });
+  const riviera = share.getByRole('switch', { name: /^Riviera/ });
+  await expect(riviera).not.toBeChecked();
+  await riviera.click();
+  await expect(riviera).toBeChecked();
+  await noSideScroll(page);
+  await share.getByRole('button', { name: 'Fechar', exact: true }).click();
+
   const row = page.locator('.ai-list > li', { hasText: `Fake ${tag}` });
   await expect(row).toContainText('Chave ••••1234');
+  await expect(row).toContainText('Liberada para 1 de');
   await expect(page.getByText(KEY)).toHaveCount(0);
   await row.getByRole('button', { name: 'Testar' }).click();
   await expect(row.getByRole('status')).toContainText('Conectado. 2 modelos disponíveis.');
   await noSideScroll(page);
 
-  // the agent, in the first company of the selector
-  await page
-    .getByRole('navigation', { name: 'Bots' })
-    .getByRole('link', { name: 'Agentes de IA' })
-    .click();
+  // the agent, in the workspace that may use it
+  await login(page, E2E_MASTER_EMAIL);
+  await page.goto('/bots');
+  const tabs = page.getByRole('navigation', { name: 'Bots' });
+  await expect(tabs.getByRole('link', { name: 'Fluxos' })).toHaveAttribute('aria-current', 'page');
+  await tabs.getByRole('link', { name: 'Agentes de IA' }).click();
   await expect(page).toHaveURL(/\/bots\/ai$/);
+  await page.getByLabel('Workspace').selectOption(seeded().companyId);
   await page.getByRole('button', { name: 'Novo agente de IA' }).click();
   const create = page.getByRole('dialog', { name: 'Novo agente de IA' });
   await create.getByLabel('Nome').fill(`Vendas ${tag}`);
@@ -161,18 +176,28 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   const agentUrl = page.url();
   await openTab('Ferramentas');
-  await warning.getByRole('link', { name: 'Marcar em Conexões de IA' }).click();
+  await expect(warning).toContainText('Peça a quem administra a plataforma para marcar.');
+  await login(page, E2E_SUPER_EMAIL);
+  await page.goto('/settings/platform?tab=connections');
   await row.getByRole('button', { name: 'Editar' }).click();
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
   // the "Saved." of the agent may still be there: this one is the connection's
   const stored = page.waitForResponse(
-    (r) => r.request().method() === 'PATCH' && r.url().includes('/api/ai-connections/'),
+    (r) => r.request().method() === 'PATCH' && r.url().includes('/api/admin/ai/connections/'),
   );
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   expect((await stored).ok()).toBe(true);
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
+  // in use there, it is not taken away
+  await row.getByRole('button', { name: 'Escolher workspaces' }).click();
+  await riviera.click();
+  await expect(share.getByRole('alert')).toContainText(
+    `Em uso pelo agente Vendas ${tag} (Riviera)`,
+  );
+  await expect(riviera).toBeChecked();
+  await login(page, E2E_MASTER_EMAIL);
   await page.goto(agentUrl);
   await openTab('Ferramentas');
   await expect(images).toBeChecked();
@@ -202,7 +227,8 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(tester.locator('.tline')).toHaveCount(0);
 
   // the usage table counts the test call (criterion 28)
-  await page.goto('/bots/connections');
+  await login(page, E2E_SUPER_EMAIL);
+  await page.goto('/settings/platform?tab=connections');
   const usage = page.getByRole('region', { name: 'Uso' });
   await expect(usage.locator('tr', { hasText: `Fake ${tag}` })).toContainText('de 2.000.000');
   await noSideScroll(page);

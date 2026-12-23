@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  addConnection,
   E2E_MASTER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
@@ -140,11 +141,11 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
   try {
     await page.context().clearCookies();
     await login(page, E2E_MASTER_EMAIL);
-    const conn = await page.request.post('/api/ai-connections', {
-      headers: CSRF,
-      data: { name: `MCP ${tag}`, preset: 'custom', baseUrl: providerUrl, apiKey: 'sk-e2e-mcp' },
+    const conn = await addConnection({
+      name: `MCP ${tag}`,
+      baseUrl: providerUrl,
+      apiKey: 'sk-e2e-mcp',
     });
-    expect(conn.status()).toBe(201);
     const agent = await page.request.post('/api/ai-agents', {
       headers: CSRF,
       data: { companyId, name: `Estoquista ${tag}` },
@@ -152,7 +153,7 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
     const { id } = (await agent.json()) as { id: string };
     await page.request.patch(`/api/ai-agents/${id}`, {
       headers: CSRF,
-      data: { connectionId: ((await conn.json()) as { id: string }).id, model: 'modelo-a' },
+      data: { connectionId: conn, model: 'modelo-a' },
     });
 
     await page.goto(`/bots/ai/${id}`);

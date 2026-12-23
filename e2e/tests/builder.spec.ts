@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 50-bot-builder in the browser: a question with choices, the preview, "See on the canvas", "Apply",
 // a change to an existing agent and "Undo" (criteria 1, 5, 10-17, 21), against a fake
@@ -196,17 +196,12 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   const phone = info.project.name === 'phone';
   const { companyId } = seeded();
   await login(page);
-  const conn = await page.request.post('/api/ai-connections', {
-    headers: CSRF,
-    data: {
-      name: `Builder ${tag}`,
-      preset: 'custom',
-      baseUrl: base,
-      apiKey: KEY,
-      defaultModel: `modelo-${tag}`,
-    },
+  await addConnection({
+    name: `Builder ${tag}`,
+    baseUrl: base,
+    apiKey: KEY,
+    defaultModel: `modelo-${tag}`,
   });
-  expect(conn.status()).toBe(201);
 
   await page.goto('/bots');
   const picker = page.getByRole('combobox', { name: 'Workspace' });

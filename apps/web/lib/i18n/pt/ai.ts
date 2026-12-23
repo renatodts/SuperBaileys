@@ -3,7 +3,7 @@ import type { ai as en } from '../en/ai';
 export const ai: Record<keyof typeof en, string> = {
   simulated: ' (simulado)',
   conversationsSentToThisAgentAre:
-    'O provedor escolhido processa as conversas, com a chave e a conta da sua organização.',
+    'O provedor escolhido processa as conversas, com a chave e a conta salvas na conexão.',
   theProviderRefusedTheKey: 'A chave foi recusada pelo provedor.',
   modelNotFoundInThisConnection: 'Modelo não encontrado nesta conexão.',
   theProviderRefusedBecauseOfA: 'O provedor recusou por limite de uso ou de crédito.',
@@ -16,8 +16,6 @@ export const ai: Record<keyof typeof en, string> = {
   thisProviderDoesntListModelsEnter:
     'Este provedor não lista modelos. Informe o modelo padrão e teste de novo.',
   theProviderAnsweredInAnUnexpected: 'O provedor respondeu num formato inesperado.',
-  stillInUseInAnArchived:
-    'Ainda em uso num workspace arquivado. Desarquive o workspace, troque a conexão dele e tente de novo.',
   byTheAgent: 'pelo agente',
   byTheAgents: 'pelos agentes',
   thisConnectionIsStillInUse: 'Esta conexão ainda está em uso. Recarregue a página.',
@@ -34,7 +32,7 @@ export const ai: Record<keyof typeof en, string> = {
   theTemperatureGoesFrom0To:
     'A temperatura vai de 0 a 2, com até duas casas decimais, ou fica vazia.',
   theMaximumNumberOfTokensGoes: 'O máximo de tokens vai de 1 a 8.000.',
-  chooseOneOfTheAgencysConnections: 'Escolha uma conexão da organização.',
+  chooseOneOfTheConnections: 'Escolha uma das conexões que este workspace pode usar.',
   oneOfTheToolsDoesntExist: 'Uma das ferramentas não existe. Recarregue a página.',
   aChosenFieldOrTagNo: 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.',
   chooseUpTo20SkillsThat: 'Escolha até 20 skills que existam.',
@@ -45,14 +43,15 @@ export const ai: Record<keyof typeof en, string> = {
   aConnectionWithThisNameAlready: 'Já existe uma conexão com esse nome.',
   anAgentWithThisNameAlready: 'Já existe um agente com esse nome.',
   theModelDidntAnswerWithText: '(o modelo não respondeu com texto)',
-  askTheAgencyMasterToAdd: 'Peça ao master da organização para adicionar uma conexão de IA.',
-  limitOf20ConnectionsPerAgency: 'Limite de 20 conexões por organização.',
+  askForAnAiConnection:
+    'Este workspace ainda não tem conexão de IA. Peça uma a quem administra a plataforma.',
+  limitOf100Connections: 'Limite de 100 conexões.',
   limitOf50AiAgentsPer: 'Limite de 50 agentes de IA por workspace.',
   tooManyTestsInARow: 'Muitos testes seguidos. Aguarde um minuto.',
   tooManyModelRequestsWaitA: 'Muitas consultas de modelos. Aguarde um minuto.',
   waitForThePreviousTestTo: 'Aguarde o teste anterior terminar.',
   thisCompanyHasReachedTheMonthly:
-    'Este workspace atingiu o limite mensal de tokens desta conexão. Peça ao master da organização para aumentar.',
+    'Este workspace atingiu o limite mensal de tokens desta conexão. Peça a quem administra a plataforma para aumentar.',
   theTestConversationIsOverThe:
     'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).',
   notFound: 'Não encontrado.',
@@ -104,6 +103,10 @@ export const ai: Record<keyof typeof en, string> = {
   byTheAudioTranscriptionOfListed: 'pela transcrição de áudio de {listed}',
   byTheAudioTranscriptionOfTranscriptions:
     'pela transcrição de áudio de {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
+  inUsePartsChooseAnother:
+    'Em uso {parts}. Peça a um admin do workspace para escolher outra conexão antes.',
+  unarchiveFirst:
+    '{n, plural, one {{names} está arquivado: desarquive antes.} other {{names} estão arquivados: desarquive antes.}}',
   inUsePartsChangeTheConnection: 'Em uso {parts}. Troque a conexão antes de excluir.',
   usedInFlowsFlowSRemove:
     'Usado em {flows, plural, one {# fluxo} other {# fluxos}}. Tire o agente das etapas antes de excluir.',
@@ -112,7 +115,8 @@ export const ai: Record<keyof typeof en, string> = {
   turnOnTheSkillsTheAgent: 'Ligue as skills que o agente pode consultar, até {skillsmax}.',
   deleteTheAgentAgent: 'Excluir o agente {agent}?',
   couldntLoadTheAutofillSetting: 'Não foi possível carregar o preenchimento automático.',
-  noAiConnectionsYetAddConnection: 'Nenhuma conexão de IA ainda. <a>Adicionar conexão</a>',
+  noAiConnectionsYetAddConnection:
+    'Este workspace ainda não tem conexão de IA. <a>Abrir Conexões de IA</a>',
   couldntLoadTheAiAgents: 'Não foi possível carregar os agentes de IA.',
   noAiAgentsYet: 'Nenhum agente de IA ainda.',
   startOver: 'Recomeçar',
@@ -141,7 +145,7 @@ export const ai: Record<keyof typeof en, string> = {
   thisModelIsntMarkedMaster:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. <a>Marcar em Conexões de IA</a>',
   thisModelIsntMarkedAdmin:
-    'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Quem marca os modelos é a organização, na conexão de IA.',
+    'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Peça a quem administra a plataforma para marcar.',
   dealData: 'Dados do negócio',
   searchDealData: 'Buscar',
   dealOwner: 'Responsável',

@@ -1,3 +1,4 @@
+import { allowConnections } from './helpers.js';
 // 93-privacy S4, S5 and S7: the copy of a person's data, the requests with their deadlines, and who receives data.
 
 import { eq, sql } from 'drizzle-orm';
@@ -409,6 +410,7 @@ describe('who receives data (27)', () => {
           baseUrl: 'https://api.openai.com/v1',
         })
         .returning();
+      await allowConnections(tx);
       await tx
         .insert(aiAgents)
         .values(['a', 'b'].map((name) => ({ ...of, name, connectionId: c?.id as string })));

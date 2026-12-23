@@ -44,7 +44,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 35-mcp-servers S1-S3 rules against Postgres with RLS: servers, headers, discovery state, picks,
 // hidden global items and one turn's offered tools.
@@ -118,6 +118,7 @@ beforeAll(async () => {
         baseUrl: 'https://api.openai.com/v1',
       })
       .returning();
+    await allowConnections(tx);
     const [ax, ay] = await tx
       .insert(aiAgents)
       .values([

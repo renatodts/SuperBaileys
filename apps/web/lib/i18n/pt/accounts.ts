@@ -171,6 +171,8 @@ export const accounts: Record<keyof typeof en, string> = {
   whoCreatedTheAiConnectionName: '{who} criou a conexão de IA {name}',
   whoChangedAnAiConnection: '{who} alterou uma conexão de IA',
   whoDeletedTheAiConnectionName: '{who} excluiu a conexão de IA {name}',
+  whoAllowedAnAiConnection: '{who} liberou a conexão de IA {name} para {workspace}',
+  whoDisallowedAnAiConnection: '{who} tirou de {workspace} o acesso à conexão de IA {name}',
   whoDuplicatedAnAiAgentAs: '{who} duplicou um agente de IA como {name}',
   whoCreatedTheAiAgentName: '{who} criou o agente de IA {name}',
   whoChangedTheAiAgentName: '{who} alterou o agente de IA {name}',

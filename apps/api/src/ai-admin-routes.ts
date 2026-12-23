@@ -1,6 +1,7 @@
-import { SEARCH_CODE_TEXT, searchWeb, type WebOptions } from '@superbaileys/ai';
+import { type AiClient, SEARCH_CODE_TEXT, searchWeb, type WebOptions } from '@superbaileys/ai';
 import { currentToolIds, takeInstanceSearch } from '@superbaileys/bot-engine';
 import {
+  type AiConfig,
   type AuditActor,
   type AuthCipher,
   adminAiView,
@@ -20,6 +21,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { registerAiConnectionRoutes } from './ai-connection-routes.js';
 import type { Auth } from './session.js';
 
 // Platform › AI (18-ai-tools S3, S4, criteria 25, 28-36): the instance's default tools, web search
@@ -35,6 +37,8 @@ export interface AiAdminContext {
   redis: Redis;
   settingsCipher: AuthCipher;
   web: WebOptions;
+  cfg: AiConfig;
+  client: AiClient;
 }
 
 /** "Test search" calls per super-admin per minute (plan Surface). */
@@ -81,6 +85,15 @@ export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): 
     if (!parsed.success) throw new InboxError(400, 'invalid_request');
     return parsed.data;
   };
+
+  registerAiConnectionRoutes(app, {
+    superAdmin,
+    idParam,
+    ownerDb,
+    redis,
+    cfg: c.cfg,
+    client: c.client,
+  });
 
   // ---------------------------------------------------------------- settings (28-33, 36, 42)
 

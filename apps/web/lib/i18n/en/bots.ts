@@ -103,7 +103,6 @@ export const bots = {
   knowledgeBase: 'Knowledge base',
   reports: 'Reports',
   transcription: 'Transcription',
-  aiConnections: 'AI connections',
   eGFirstContact: 'E.g. First contact',
   state: 'State',
   whenItStepsIn: 'When it steps in',

@@ -9,7 +9,7 @@ import {
 } from '@superbaileys/ai/rules';
 import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
 import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
-import { audit } from './accounts.js';
+import { type AuditActor, audit } from './accounts.js';
 import {
   agentMcpPicks,
   agentMcpView,
@@ -34,20 +34,24 @@ import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { getMode } from './mode.js';
 import {
+  agencies,
   aiAgentSkills,
   aiAgents,
   aiConnections,
   aiTranscription,
   aiUsage,
   companies,
+  workspaceAiConnections,
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// AI connections, AI agents and usage (13-ai-agents, AD-034). Routes call these inside
-// `withTenant`; the provider call itself happens outside any transaction (`@superbaileys/ai`).
+// AI connections, AI agents and usage (13-ai-agents, AD-034). A connection belongs to the platform:
+// the super-admin manages it through the owner connection (`withSystem`), and a workspace uses the
+// ones in its list (118-workspaces-only). The other routes call these inside `withTenant`; the provider call itself happens outside any transaction (`@superbaileys/ai`).
 
-export const CONNECTION_LIMIT = 20;
+export const CONNECTION_LIMIT = 100;
 export const AI_AGENT_LIMIT = 50;
 export const AI_NAME_MAX = 60;
 export const MODEL_MAX = 200;
@@ -90,7 +94,15 @@ export interface ConnectionItem {
   imageModels: string[];
   knownImageModels: string[];
   agents: number;
+  /** The workspaces that may use it. */
+  workspaceIds: string[];
   updatedAt: string;
+}
+
+export interface ConnectionWorkspace {
+  id: string;
+  name: string;
+  agency: string;
 }
 
 export interface ConnectionChoice {
@@ -119,14 +131,46 @@ export interface AiConfig {
 
 export const keyAad = (id: string) => `ai_connections:${id}:api_key`;
 
-function requireMaster(a: AiActor): void {
-  if (!a.isMaster) throw new InboxError(403, 'forbidden');
+/** Those of `companyIds` that the caller administers; 403 without any (criterion 9). */
+function administered(a: AiActor, companyIds: string[]): string[] {
+  const ids = companyIds.filter((c) => a.roleIn(c) === 'admin');
+  if (ids.length === 0 && !a.isMaster) throw new InboxError(403, 'forbidden');
+  return ids;
 }
 
-/** A master, or an admin of at least one company: who may list connections (criterion 9). */
-function requireManager(a: AiActor, companyIds: string[]): void {
-  if (a.isMaster) return;
-  if (!companyIds.some((c) => a.roleIn(c) === 'admin')) throw new InboxError(403, 'forbidden');
+/** The connections these workspaces may use, by name: the one way a workspace gets to one. */
+export function allowedConnections(tx: Tx, companyIds: string[], id?: string) {
+  return tx
+    .select()
+    .from(aiConnections)
+    .where(
+      and(
+        id ? eq(aiConnections.id, id) : undefined,
+        inArray(
+          aiConnections.id,
+          tx
+            .select({ id: workspaceAiConnections.connectionId })
+            .from(workspaceAiConnections)
+            .where(inArray(workspaceAiConnections.workspaceId, companyIds)),
+        ),
+      ),
+    )
+    .orderBy(asc(aiConnections.name), asc(aiConnections.id));
+}
+
+/** One of them, held until the end of the transaction, so nobody takes it away meanwhile. */
+export async function holdConnection(tx: Tx, companyId: string, id: string) {
+  const [held] = await tx
+    .select({ id: workspaceAiConnections.connectionId })
+    .from(workspaceAiConnections)
+    .where(
+      and(
+        eq(workspaceAiConnections.workspaceId, companyId),
+        eq(workspaceAiConnections.connectionId, id),
+      ),
+    )
+    .for('share');
+  return held ? (await allowedConnections(tx, [companyId], id))[0] : undefined;
 }
 
 /** Admin of the company (masters: any); 404 when not visible, 403 when visible but not admin. */
@@ -228,7 +272,6 @@ function keyStateOf(cfg: AiConfig, row: { id: string; apiKey: Buffer | null }): 
 
 async function agentCounts(tx: Tx, ids: string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
-  // RLS limits `ai_agents` to the caller's visible companies; masters see every active one.
   const rows = await tx
     .select({ id: aiAgents.connectionId, n: count() })
     .from(aiAgents)
@@ -241,6 +284,7 @@ function itemOf(
   cfg: AiConfig,
   row: typeof aiConnections.$inferSelect,
   agents: number,
+  workspaceIds: string[],
 ): ConnectionItem {
   return {
     id: row.id,
@@ -255,6 +299,7 @@ function itemOf(
     imageModels: row.imageModels,
     knownImageModels: row.knownImageModels,
     agents,
+    workspaceIds,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -262,62 +307,92 @@ function itemOf(
 // ------------------------------------------------------------------ connections (S1)
 
 /**
- * Masters get every field but the key; company admins only the name, the preset (criterion 9) and
- * the models that accept images (76-ai-vision criterion 12).
+ * What an agent or the transcription may choose: only the name, the preset (criterion 9) and the
+ * models that accept images (76-ai-vision criterion 12), never the address or the key.
  */
 export async function listConnections(
   tx: Tx,
   a: AiActor,
-  cfg: AiConfig,
   companyIds: string[],
-): Promise<ConnectionItem[] | ConnectionChoice[]> {
-  requireManager(a, companyIds);
+): Promise<ConnectionChoice[]> {
+  const rows = await allowedConnections(tx, administered(a, companyIds));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    preset: r.preset,
+    imageModels: r.imageModels,
+    knownImageModels: r.knownImageModels,
+  }));
+}
+
+async function allowedIn(tx: Tx, ids: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (ids.length === 0) return out;
+  const rows = await tx
+    .select({ id: workspaceAiConnections.connectionId, w: workspaceAiConnections.workspaceId })
+    .from(workspaceAiConnections)
+    .where(inArray(workspaceAiConnections.connectionId, ids));
+  for (const r of rows) out.set(r.id, [...(out.get(r.id) ?? []), r.w]);
+  return out;
+}
+
+async function itemsOf(
+  tx: Tx,
+  cfg: AiConfig,
+  rows: (typeof aiConnections.$inferSelect)[],
+): Promise<ConnectionItem[]> {
+  const ids = rows.map((r) => r.id);
+  const counts = await agentCounts(tx, ids);
+  const allowed = await allowedIn(tx, ids);
+  return rows.map((r) => itemOf(cfg, r, counts.get(r.id) ?? 0, allowed.get(r.id) ?? []));
+}
+
+/** Every connection of the platform, and the active workspaces that may be given one. */
+export async function platformConnections(
+  tx: Tx,
+  cfg: AiConfig,
+): Promise<{ connections: ConnectionItem[]; workspaces: ConnectionWorkspace[] }> {
   const rows = await tx
     .select()
     .from(aiConnections)
-    .where(eq(aiConnections.agencyId, a.agencyId))
     .orderBy(asc(aiConnections.name), asc(aiConnections.id));
-  if (!a.isMaster) {
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      preset: r.preset,
-      imageModels: r.imageModels,
-      knownImageModels: r.knownImageModels,
-    }));
-  }
-  const counts = await agentCounts(
-    tx,
-    rows.map((r) => r.id),
-  );
-  return rows.map((r) => itemOf(cfg, r, counts.get(r.id) ?? 0));
+  const workspaces = await tx
+    .select({ id: companies.id, name: companies.name, agency: agencies.name })
+    .from(companies)
+    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
+    .where(and(eq(companies.status, 'active'), eq(agencies.status, 'active')))
+    .orderBy(asc(companies.name), asc(agencies.name), asc(companies.id));
+  return { connections: await itemsOf(tx, cfg, rows), workspaces };
 }
 
-async function lockedRow(tx: Tx, a: AiActor, id: string) {
-  const [row] = await tx
-    .select()
-    .from(aiConnections)
-    .where(and(eq(aiConnections.id, id), eq(aiConnections.agencyId, a.agencyId)))
-    .for('update');
+async function lockedRow(tx: Tx, id: string) {
+  const [row] = await tx.select().from(aiConnections).where(eq(aiConnections.id, id)).for('update');
   if (!row) throw new InboxError(404, 'not_found');
   return row;
 }
 
-async function nameTaken(tx: Tx, agencyId: string, name: string, except?: string) {
+/**
+ * One change of the connections or of who may use them at a time: the limit and the name check hold,
+ * and two super-admins never wait for each other in a circle.
+ */
+const lockConnections = (tx: Tx) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_connections'))`);
+
+async function nameTaken(tx: Tx, name: string, except?: string) {
   const rows = await tx
     .select({ id: aiConnections.id })
     .from(aiConnections)
-    .where(and(eq(aiConnections.agencyId, agencyId), eq(aiConnections.name, name)));
+    .where(eq(aiConnections.name, name));
   return rows.some((r) => r.id !== except);
 }
 
+/** In Personal the one workspace may use it at once; in the other modes, none until allowed. */
 export async function createConnection(
   tx: Tx,
-  a: AiActor,
+  a: AuditActor,
   cfg: AiConfig,
   input: ConnectionInput,
 ): Promise<ConnectionItem> {
-  requireMaster(a);
   const name = cleanName(input.name);
   const preset = cleanPreset(input.preset);
   // an empty Cloudflare address gets the hint of the account address, not the generic error
@@ -331,18 +406,16 @@ export async function createConnection(
   const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
   const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerCompany ?? 300);
   const imageModels = cleanImageModels(input.imageModels ?? []);
-  // Serializes concurrent creates of one agency, so the limit and the name check hold.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai_connections:${a.agencyId}`}))`);
-  const [{ n } = { n: 0 }] = await tx
-    .select({ n: count() })
-    .from(aiConnections)
-    .where(eq(aiConnections.agencyId, a.agencyId));
+  await lockConnections(tx);
+  const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiConnections);
   if (Number(n) >= CONNECTION_LIMIT) throw new InboxError(409, 'limit_reached');
-  if (await nameTaken(tx, a.agencyId, name)) throw new InboxError(409, 'name_taken');
+  if (await nameTaken(tx, name)) throw new InboxError(409, 'name_taken');
+  // the version before finds it only through its organization, if there is just one
+  const owners = await tx.select({ id: agencies.id }).from(agencies).limit(2);
   const [row] = await tx
     .insert(aiConnections)
     .values({
-      agencyId: a.agencyId,
+      agencyId: owners.length === 1 ? owners[0]?.id : null,
       name,
       preset,
       baseUrl,
@@ -365,14 +438,26 @@ export async function createConnection(
       .returning();
     if (withKey) stored = withKey;
   }
+  if ((await getMode(tx)) === 'individual') {
+    await tx.insert(workspaceAiConnections).select(
+      tx
+        .select({
+          workspaceId: companies.id,
+          connectionId: sql`${row.id}::uuid`.as('connection_id'),
+          createdAt: sql`now()`.as('created_at'),
+        })
+        .from(companies)
+        .where(eq(companies.status, 'active')),
+    );
+  }
   await audit(tx, a, {
-    agencyId: a.agencyId,
+    agencyId: null,
     action: 'ai_connection.create',
     targetType: 'ai_connection',
     targetId: row.id,
     detail: { name, preset },
   });
-  return itemOf(cfg, stored, 0);
+  return (await itemsOf(tx, cfg, [stored]))[0] as ConnectionItem;
 }
 
 export interface ConnectionPatch {
@@ -387,19 +472,19 @@ export interface ConnectionPatch {
 
 export async function updateConnection(
   tx: Tx,
-  a: AiActor,
+  a: AuditActor,
   cfg: AiConfig,
   id: string,
   patch: ConnectionPatch,
 ): Promise<{ item: ConnectionItem; keyDropped: boolean }> {
-  requireMaster(a);
-  const row = await lockedRow(tx, a, id);
+  await lockConnections(tx);
+  const row = await lockedRow(tx, id);
   const set: Partial<typeof aiConnections.$inferInsert> = {};
   const fields: string[] = [];
   if (patch.name !== undefined) {
     const name = cleanName(patch.name);
     if (name !== row.name) {
-      if (await nameTaken(tx, a.agencyId, name, id)) throw new InboxError(409, 'name_taken');
+      if (await nameTaken(tx, name, id)) throw new InboxError(409, 'name_taken');
       set.name = name;
       fields.push('name');
     }
@@ -472,15 +557,14 @@ export async function updateConnection(
       .returning();
     if (updated) stored = updated;
     await audit(tx, a, {
-      agencyId: a.agencyId,
+      agencyId: null,
       action: 'ai_connection.update',
       targetType: 'ai_connection',
       targetId: id,
       detail: { fields },
     });
   }
-  const counts = await agentCounts(tx, [id]);
-  return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
+  return { item: (await itemsOf(tx, cfg, [stored]))[0] as ConnectionItem, keyDropped };
 }
 
 /** Models of one provider kept as accepting images; the largest catalogs have a few hundred. */
@@ -489,10 +573,10 @@ export const KNOWN_IMAGE_MODELS_MAX = 1000;
 /**
  * Keeps which models the provider at `baseUrl` said accept images (76-ai-vision criterion 11).
  * The answer took a while: a connection that moved to another address meanwhile does not take it.
+ * Through the owner connection, after the caller got the connection by its own right.
  */
 export async function saveKnownImageModels(
   tx: Tx,
-  a: AiActor,
   id: string,
   baseUrl: string,
   models: string[],
@@ -504,7 +588,6 @@ export async function saveKnownImageModels(
     .where(
       and(
         eq(aiConnections.id, id),
-        eq(aiConnections.agencyId, a.agencyId),
         eq(aiConnections.baseUrl, baseUrl),
         ne(aiConnections.knownImageModels, known),
       ),
@@ -515,54 +598,59 @@ export async function saveKnownImageModels(
 export const IN_USE_NAMES = 10;
 
 /**
- * Deletes a connection (46-aiconn-delete). Live holders refuse with their names: AI agents and
- * companies whose transcription is on. Switched-off transcription settings do not hold it: they
- * are cleared in the same transaction, one audit row per company. Lock order is the connection,
- * then its setting rows, the same as `putTranscriptionSetting` (criterion 11).
+ * Takes the connection from one workspace, or from all (46-aiconn-delete). Live holders refuse with
+ * their names: AI agents and companies whose transcription is on. Switched-off transcription
+ * settings do not hold it: they are cleared, one audit row per company. The caller locked the
+ * list's lines first, then come the setting rows, as in `putTranscriptionSetting` (criterion 11).
  */
-export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<void> {
-  requireMaster(a);
-  const row = await lockedRow(tx, a, id);
+async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): Promise<void> {
+  const only = <T extends typeof aiAgents | typeof aiTranscription>(t: T) =>
+    and(eq(t.connectionId, id), companyId ? eq(t.companyId, companyId) : undefined);
   const settings = await tx
     .select({
       id: aiTranscription.id,
+      agencyId: aiTranscription.agencyId,
       companyId: aiTranscription.companyId,
       enabled: aiTranscription.enabled,
       company: companies.name,
+      status: companies.status,
     })
     .from(aiTranscription)
     .innerJoin(companies, eq(companies.id, aiTranscription.companyId))
-    .where(eq(aiTranscription.connectionId, id))
+    .where(only(aiTranscription))
     .orderBy(asc(companies.name), asc(companies.id))
     .for('update', { of: aiTranscription });
   const live = settings.filter((s) => s.enabled);
-  const [{ n } = { n: 0 }] = await tx
-    .select({ n: count() })
-    .from(aiAgents)
-    .where(eq(aiAgents.connectionId, id));
+  const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiAgents).where(only(aiAgents));
   const agents = Number(n);
   if (agents > 0 || live.length > 0) {
     const agentNames =
       agents > 0
         ? await tx
-            .select({ name: aiAgents.name, company: companies.name })
+            .select({ name: aiAgents.name, company: companies.name, status: companies.status })
             .from(aiAgents)
             .innerJoin(companies, eq(companies.id, aiAgents.companyId))
-            .where(eq(aiAgents.connectionId, id))
+            .where(only(aiAgents))
             .orderBy(asc(companies.name), asc(aiAgents.name), asc(aiAgents.id))
             .limit(IN_USE_NAMES)
         : [];
     throw new InboxError(409, 'connection_in_use', {
       agents,
       transcriptions: live.length,
-      agentNames,
+      agentNames: agentNames.map(({ name, company }) => ({ name, company })),
       companies: live.slice(0, IN_USE_NAMES).map((s) => s.company),
+      // the screens do not show an archived one, so the refusal says what to do with it
+      archived: [
+        ...new Set(
+          [...agentNames, ...live].filter((h) => h.status === 'archived').map((h) => h.company),
+        ),
+      ],
     });
   }
   for (const s of settings) {
     await tx.delete(aiTranscription).where(eq(aiTranscription.id, s.id));
     await audit(tx, a, {
-      agencyId: a.agencyId,
+      agencyId: s.agencyId,
       companyId: s.companyId,
       action: 'transcription.update',
       targetType: 'company',
@@ -570,20 +658,22 @@ export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<
       detail: { enabled: false, connection: null, cleared: true },
     });
   }
-  // A row of an archived company is not visible here; the RESTRICT FK still refuses (criterion 5).
-  // A 409 rolls back the whole transaction, the clean-up above included.
-  await tx.execute(sql`savepoint ai_connection_delete`);
-  try {
-    await tx.delete(aiConnections).where(eq(aiConnections.id, id));
-  } catch (err) {
-    const e = err as { code?: string; cause?: { code?: string } };
-    if (e.code !== '23503' && e.cause?.code !== '23503') throw err;
-    await tx.execute(sql`rollback to savepoint ai_connection_delete`);
-    // `agents: 1` keeps an older panel's sentence meaningful (break L13)
-    throw new InboxError(409, 'connection_in_use', { agents: 1, hidden: true });
-  }
+}
+
+export async function deleteConnection(tx: Tx, a: AuditActor, id: string): Promise<void> {
+  await lockConnections(tx);
+  // before the connection: `holdConnection` holds its line here, then needs the connection's
+  await tx
+    .select()
+    .from(workspaceAiConnections)
+    .where(eq(workspaceAiConnections.connectionId, id))
+    .orderBy(asc(workspaceAiConnections.workspaceId))
+    .for('update');
+  const row = await lockedRow(tx, id);
+  await release(tx, a, id);
+  await tx.delete(aiConnections).where(eq(aiConnections.id, id));
   await audit(tx, a, {
-    agencyId: a.agencyId,
+    agencyId: null,
     action: 'ai_connection.delete',
     targetType: 'ai_connection',
     targetId: id,
@@ -591,24 +681,62 @@ export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<
   });
 }
 
-/**
- * The connection ready for `@superbaileys/ai`, decrypted. `forTest` (masters' "Test") needs a
- * master; otherwise a master or an admin of some company may use it (criteria 9, 19, 22).
- */
-export async function useConnection(
+/** Lets a workspace use a connection, or no longer; what uses it there refuses. */
+export async function allowConnection(
   tx: Tx,
-  a: AiActor,
-  cfg: AiConfig,
+  a: AuditActor,
   id: string,
-  opts: { masterOnly: boolean; companyIds: string[] },
-): Promise<{ conn: Connection; defaultModel: string | null; budget: number; name: string }> {
-  if (opts.masterOnly) requireMaster(a);
-  else requireManager(a, opts.companyIds);
+  workspaceId: string,
+  allowed: boolean,
+): Promise<void> {
+  await lockConnections(tx);
   const [row] = await tx
-    .select()
+    .select({ name: aiConnections.name })
     .from(aiConnections)
-    .where(and(eq(aiConnections.id, id), eq(aiConnections.agencyId, a.agencyId)));
+    .where(eq(aiConnections.id, id))
+    .for('key share');
   if (!row) throw new InboxError(404, 'not_found');
+  const [workspace] = await tx
+    .select({ name: companies.name, agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, workspaceId));
+  if (!workspace) throw new InboxError(404, 'not_found');
+  const pair = and(
+    eq(workspaceAiConnections.workspaceId, workspaceId),
+    eq(workspaceAiConnections.connectionId, id),
+  );
+  let changed: unknown[];
+  if (allowed) {
+    changed = await tx
+      .insert(workspaceAiConnections)
+      .values({ workspaceId, connectionId: id })
+      .onConflictDoNothing()
+      .returning();
+  } else {
+    // waits for whoever is choosing it right now (`holdConnection`), then sees that choice
+    await tx.select().from(workspaceAiConnections).where(pair).for('update');
+    await release(tx, a, id, workspaceId);
+    changed = await tx.delete(workspaceAiConnections).where(pair).returning();
+  }
+  if (changed.length === 0) return;
+  await audit(tx, a, {
+    agencyId: workspace.agencyId,
+    companyId: workspaceId,
+    action: allowed ? 'ai_connection.allow' : 'ai_connection.disallow',
+    targetType: 'ai_connection',
+    targetId: id,
+    detail: { name: row.name, workspace: workspace.name },
+  });
+}
+
+export interface UsableConnection {
+  conn: Connection;
+  defaultModel: string | null;
+  budget: number;
+  name: string;
+}
+
+function opened(cfg: AiConfig, row: typeof aiConnections.$inferSelect): UsableConnection {
   let apiKey: string | null = null;
   if (row.apiKey) {
     try {
@@ -624,6 +752,33 @@ export async function useConnection(
     budget: row.monthlyTokensPerCompany,
     name: row.name,
   };
+}
+
+/**
+ * The connection ready for `@superbaileys/ai`, decrypted, for an admin of one of the workspaces
+ * that may use it (criteria 9, 19, 22).
+ */
+export async function useConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  id: string,
+  companyIds: string[],
+): Promise<UsableConnection> {
+  const [row] = await allowedConnections(tx, administered(a, companyIds), id);
+  if (!row) throw new InboxError(404, 'not_found');
+  return opened(cfg, row);
+}
+
+/** The same for "Test" of the platform's settings, whoever may use it. */
+export async function platformConnection(
+  tx: Tx,
+  cfg: AiConfig,
+  id: string,
+): Promise<UsableConnection> {
+  const [row] = await tx.select().from(aiConnections).where(eq(aiConnections.id, id));
+  if (!row) throw new InboxError(404, 'not_found');
+  return opened(cfg, row);
 }
 
 // ------------------------------------------------------------------ usage (criteria 25, 28, 33)
@@ -733,10 +888,8 @@ export interface UsageItem {
 
 export async function usageReport(
   tx: Tx,
-  a: AiActor,
   month?: string,
 ): Promise<{ month: string; rows: UsageItem[] }> {
-  requireMaster(a);
   const range = monthRange(month);
   const rows = await tx
     .select({
@@ -754,13 +907,7 @@ export async function usageReport(
     .from(aiUsage)
     .innerJoin(companies, eq(companies.id, aiUsage.companyId))
     .leftJoin(aiConnections, eq(aiConnections.id, aiUsage.connectionId))
-    .where(
-      and(
-        eq(aiUsage.agencyId, a.agencyId),
-        gte(aiUsage.createdAt, range.from),
-        lt(aiUsage.createdAt, range.to),
-      ),
-    )
+    .where(and(gte(aiUsage.createdAt, range.from), lt(aiUsage.createdAt, range.to)))
     .groupBy(
       aiUsage.companyId,
       companies.name,
@@ -931,12 +1078,8 @@ export async function createAiAgent(
   requireAdminOf(a, input.companyId);
   const name = cleanName(input.name);
   const co = await lockCompanyAgents(tx, input.companyId);
-  const [conn] = await tx
-    .select()
-    .from(aiConnections)
-    .where(eq(aiConnections.agencyId, co.agencyId))
-    .orderBy(asc(aiConnections.name), asc(aiConnections.id))
-    .limit(1);
+  const [first] = await allowedConnections(tx, [co.id]);
+  const conn = first && (await holdConnection(tx, co.id, first.id));
   if (!conn) throw new InboxError(409, 'no_connection');
   if (await agentNameTaken(tx, co.id, name)) throw new InboxError(409, 'name_taken');
   const [row] = await tx
@@ -987,14 +1130,11 @@ export interface AiAgentDraft {
 /** Validates an agent's settings (criterion 18); shared by save and "Test". */
 export async function checkAgentDraft(
   tx: Tx,
-  a: AiActor,
+  companyId: string,
   draft: AiAgentDraft,
 ): Promise<AiAgentDraft> {
-  const [conn] = await tx
-    .select({ id: aiConnections.id })
-    .from(aiConnections)
-    .where(and(eq(aiConnections.id, draft.connectionId), eq(aiConnections.agencyId, a.agencyId)));
-  if (!conn) throw new InboxError(400, 'invalid_connection');
+  if (!(await holdConnection(tx, companyId, draft.connectionId)))
+    throw new InboxError(400, 'invalid_connection');
   const model = cleanModel(draft.model, true) as string;
   if (draft.instructions.length > INSTRUCTIONS_MAX)
     throw new InboxError(400, 'invalid_instructions');
@@ -1042,7 +1182,7 @@ export async function updateAiAgent(
   if (name !== row.name && (await agentNameTaken(tx, row.companyId, name, id))) {
     throw new InboxError(409, 'name_taken');
   }
-  const draft = await checkAgentDraft(tx, a, {
+  const draft = await checkAgentDraft(tx, row.companyId, {
     connectionId: patch.connectionId ?? row.connectionId,
     model: patch.model ?? row.model,
     instructions: patch.instructions ?? row.instructions,

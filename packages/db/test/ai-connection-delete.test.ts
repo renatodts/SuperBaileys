@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, gte } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
-import { deleteConnection } from '../src/ai.js';
+import {
+  allowConnection,
+  checkAgentDraft,
+  createAiAgent,
+  createConnection,
+  deleteConnection,
+  listConnections,
+  useConnection,
+} from '../src/ai.js';
+import { agentConnection } from '../src/bot-ai.js';
+import { builderModels } from '../src/builder.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   agencies,
@@ -11,25 +21,24 @@ import {
   aiTranscription,
   auditLog,
   companies,
+  instanceSettings,
   users,
+  workspaceAiConnections,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { getTranscriptionSetting, putTranscriptionSetting } from '../src/transcription.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { createSecretCipher } from '../src/wa-crypto.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 46-aiconn-delete: a connection held only by switched-off transcription settings can be deleted;
-// live holders refuse with their names. The scope is built like `auth.ts` builds a master's:
-// the explicit list of active companies, never '*' (break-the-plan H4).
+// live holders refuse with their names. The super-admin deletes, so what archived
+// companies hold is named too (118-workspaces-only).
 
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const id = { agency: '', x: '', y: '', z: '', conn: '' };
 let master: AiActor;
-
-/** A master's request scope: active companies only (X and Y; Z is archived). */
-const asMaster = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -63,15 +72,16 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   id.conn = randomUUID();
-  await withSystem(owner.db, (tx) =>
-    tx.insert(aiConnections).values({
+  await withSystem(owner.db, async (tx) => {
+    await tx.insert(aiConnections).values({
       id: id.conn,
       agencyId: id.agency,
       name: `Mistral ${id.conn.slice(0, 6)}`,
       preset: 'mistral',
       baseUrl: 'https://api.mistral.ai/v1',
-    }),
-  );
+    });
+    await allowConnections(tx);
+  });
 });
 
 afterAll(async () => {
@@ -110,7 +120,7 @@ const clean = () =>
     await tx.delete(aiTranscription);
   });
 
-const del = () => asMaster((tx) => deleteConnection(tx, master, id.conn));
+const del = () => withSystem(owner.db, (tx) => deleteConnection(tx, master, id.conn));
 
 describe('deleting a connection (46-aiconn-delete)', () => {
   beforeEach(clean);
@@ -175,7 +185,13 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     await expect(del()).rejects.toMatchObject({
       status: 409,
       code: 'connection_in_use',
-      detail: { agents: 0, transcriptions: 2, agentNames: [], companies: ['Loja X', 'Loja Y'] },
+      detail: {
+        agents: 0,
+        transcriptions: 2,
+        agentNames: [],
+        companies: ['Loja X', 'Loja Y'],
+        archived: [],
+      },
     });
     expect(await state()).toEqual({ connection: 1, settings: 2 });
   });
@@ -213,15 +229,14 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     );
   });
 
-  it('a setting of an archived company still holds it: hidden, and nothing changes (criterion 5)', async () => {
+  it('an archived company holds it too, by name, and nothing changes (criterion 5)', async () => {
     await setting(id.x, false);
-    await setting(id.z, false);
+    await setting(id.z, true);
     await expect(del()).rejects.toMatchObject({
       status: 409,
       code: 'connection_in_use',
-      detail: { agents: 1, hidden: true },
+      detail: { agents: 0, companies: ['Loja Z'], archived: ['Loja Z'] },
     });
-    // the visible switched-off row was rolled back with the refusal
     expect(await state()).toEqual({ connection: 1, settings: 2 });
   });
 
@@ -281,7 +296,7 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
     const deletedP = new Promise<void>((r) => {
       deleted = r;
     });
-    const deleting = asMaster(async (tx) => {
+    const deleting = withSystem(owner.db, async (tx) => {
       await deleteConnection(tx, master, id.conn);
       deleted();
       await hold;
@@ -315,6 +330,132 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
         .where(and(eq(auditLog.companyId, id.x), gte(auditLog.createdAt, start))),
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('the workspaces that may use a connection (118-workspaces-only criteria 6, 7)', () => {
+  beforeEach(clean);
+  const allow = (companyId: string, allowed: boolean) =>
+    withSystem(owner.db, (tx) => allowConnection(tx, master, id.conn, companyId, allowed));
+  const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+    withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+
+  it('a workspace neither sees nor chooses one it may not use', async () => {
+    await setting(id.x, false);
+    await allow(id.x, false);
+    expect((await state()).settings).toBe(0);
+    const seen = (companyId: string) =>
+      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+        listConnections(tx, master, [companyId]),
+      ).then((l) => l.some((c) => c.id === id.conn));
+    expect([await seen(id.x), await seen(id.y)]).toEqual([false, true]);
+    const choose = { enabled: true, connectionId: id.conn, model: 'm' };
+    await expect(
+      inX((tx) => putTranscriptionSetting(tx, master, id.x, choose)),
+    ).rejects.toMatchObject({ code: 'connection_not_found' });
+    await expect(
+      inX((tx) =>
+        checkAgentDraft(tx, id.x, {
+          connectionId: id.conn,
+          model: 'm',
+          instructions: '',
+          temperature: null,
+          maxTokens: 10,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_connection' });
+    // the database refuses on its own too
+    await expect(agent(id.x, 'Vendas')).rejects.toThrow();
+    // and nobody but the super-admin changes the list
+    await expect(
+      inX((tx) =>
+        tx.insert(workspaceAiConnections).values({ workspaceId: id.x, connectionId: id.conn }),
+      ),
+    ).rejects.toThrow();
+    await allow(id.x, true);
+    expect(await seen(id.x)).toBe(true);
+  });
+
+  it('is not taken from a workspace that uses it, only from the others', async () => {
+    await agent(id.x, 'Vendas');
+    await expect(allow(id.x, false)).rejects.toMatchObject({
+      status: 409,
+      code: 'connection_in_use',
+      detail: { agents: 1, agentNames: [{ name: 'Vendas', company: 'Loja X' }] },
+    });
+    await allow(id.y, false);
+    expect((await state()).connection).toBe(1);
+  });
+
+  it('one organization uses what came from another, or from none (criterion 25)', async () => {
+    const [w] = await withSystem(owner.db, async (tx) => {
+      const [b] = await tx.insert(agencies).values({ name: 'B', slug: 'b' }).returning();
+      return tx
+        .insert(companies)
+        .values({ agencyId: b?.id as string, name: 'Loja W' })
+        .returning();
+    });
+    if (!w) throw new Error('seed');
+    const inW = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+      withTenant(app.db, { agencyId: w.agencyId, companyIds: '*' }, fn);
+    const cfg = { cipher: createSecretCipher('k'.repeat(40), 't/v1'), privateHosts: [] };
+    const input = { name: 'Da plataforma', preset: 'openai', apiKey: 'sk-1' };
+    const made = await withSystem(owner.db, (tx) => createConnection(tx, master, cfg, input));
+    expect(made.workspaceIds).toEqual([]);
+    const own = { ...master, agencyId: w.agencyId };
+    const use = (conn: string) => inW((tx) => useConnection(tx, own, cfg, conn, [w.id]));
+    for (const conn of [id.conn, made.id]) {
+      await expect(use(conn)).rejects.toMatchObject({ status: 404 });
+      await withSystem(owner.db, (tx) => allowConnection(tx, master, conn, w.id, true));
+      expect(await use(conn)).toMatchObject({ conn: { apiKey: conn === made.id ? 'sk-1' : null } });
+    }
+    // an agent and the transcription, saved and read by the runtime role
+    await inW(async (tx) => {
+      const agentId = (await createAiAgent(tx, own, { companyId: w.id, name: 'Lia' })).id;
+      const [row] = await tx.select().from(aiAgents).where(eq(aiAgents.id, agentId));
+      if (!row) throw new Error('no agent');
+      const opened = await agentConnection(tx, cfg.cipher, w.id, { ...row, model: 'm' });
+      expect(opened).toMatchObject({ conn: { preset: 'openai' } });
+      const voice = { enabled: true, connectionId: made.id, model: 'm' };
+      expect(await putTranscriptionSetting(tx, own, w.id, voice)).toMatchObject({
+        connectionId: made.id,
+        limitMinutes: 300,
+      });
+    });
+    // whoever runs both sees it only in the one that may use it
+    expect(await inX((tx) => builderModels(tx, master, cfg, id.x))).toEqual([]);
+    await withSystem(owner.db, (tx) => tx.delete(agencies).where(eq(agencies.id, w.agencyId)));
+  });
+
+  it('in Personal the active workspaces use a new one at once', async () => {
+    const cfg = { cipher: createSecretCipher('k'.repeat(40), 't/v1'), privateHosts: [] };
+    const made = await withSystem(owner.db, async (tx) => {
+      const [was] = await tx.select().from(instanceSettings);
+      await tx.update(instanceSettings).set({ mode: 'individual' });
+      const c = await createConnection(tx, master, cfg, { name: 'Pessoal', preset: 'openai' });
+      await tx.update(instanceSettings).set({ mode: was?.mode });
+      return c;
+    });
+    expect(made.workspaceIds.sort()).toEqual([id.x, id.y].sort());
+  });
+
+  it('taking it away waits for who is choosing it, and then sees the choice', async () => {
+    let chosen = () => {};
+    const choosing = new Promise<void>((r) => {
+      chosen = r;
+    });
+    const save = inX(async (tx) => {
+      await putTranscriptionSetting(tx, master, id.x, {
+        enabled: true,
+        connectionId: id.conn,
+        model: 'm',
+      });
+      chosen();
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    await choosing;
+    await expect(allow(id.x, false)).rejects.toMatchObject({ code: 'connection_in_use' });
+    await save;
   });
 });
 

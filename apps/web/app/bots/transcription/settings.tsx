@@ -3,6 +3,7 @@
 import { Bone, Fields, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
+import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
 import {
   minutesUsed,
   servesTranscription,
@@ -54,7 +55,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
     if (!companyId) return;
     try {
       const [list, s] = await Promise.all([
-        api<Choice[]>('/ai-connections'),
+        api<Choice[]>(`/ai-connections?companyId=${companyId}`),
         api<Setting>(`/companies/${companyId}/transcription`),
       ]);
       setConnections(list);
@@ -134,10 +135,10 @@ export function TranscriptionSettings({ me }: { me: Me }) {
           <p className="empty">
             <Icon name="bot" size={28} />
             <strong>{tr('transcription.noAiConnectionsYet')}</strong>
-            {me.isMaster ? (
-              <a href="/bots/connections">{tr('transcription.addConnection')}</a>
+            {me.isSuperAdmin ? (
+              <a href={AI_CONNECTIONS_HREF}>{tr('transcription.addConnection')}</a>
             ) : (
-              <span className="muted">{tr('transcription.askAMasterToCreateAn')}</span>
+              <span className="muted">{tr('ai.askForAnAiConnection')}</span>
             )}
           </p>
         </section>

@@ -40,7 +40,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 50-bot-builder against Postgres with RLS: catalog, trial, apply, undo (criteria 6, 9, 16-23).
 
@@ -109,6 +109,7 @@ beforeAll(async () => {
         defaultModel: 'm2',
       },
     ]);
+    await allowConnections(tx);
     const [t, ty] = await tx
       .insert(tags)
       .values([

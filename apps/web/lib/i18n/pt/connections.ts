@@ -36,8 +36,15 @@ export const connections: Record<keyof typeof en, string> = {
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} de {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
     'Desligue uma ferramenta para que nenhum agente deste workspace possa usá-la.',
-  theAgencysAiProvidersWithThe:
-    'Provedores de IA da organização, com a chave da organização. Os agentes de IA de todos os workspaces escolhem uma destas conexões.',
+  addAProviderThenChoose: 'Adicione um provedor com a chave e escolha quais workspaces podem usar.',
+  workspacesThatMayUse: 'Workspaces que podem usar {name}',
+  chooseWorkspaces: 'Escolher workspaces',
+  noWorkspaceMayUseIt: 'Nenhum workspace pode usar ainda',
+  nOfMaxWorkspaces: 'Liberada para {n} de {max} workspaces',
+  searchWorkspaces: 'Buscar workspaces',
+  noWorkspaceFound: 'Nenhum workspace encontrado.',
+  thereAreNoWorkspaces: 'Não há workspaces ativos.',
+  onlyTheOnesTurnedOn: 'Só os ligados podem escolher esta conexão. Cada mudança é salva na hora.',
   provider: 'Provedor',
   baseUrl: 'Endereço base',
   apiKey: 'Chave da API',

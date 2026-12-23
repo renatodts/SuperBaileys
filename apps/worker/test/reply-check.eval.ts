@@ -225,23 +225,22 @@ const config = loadConfig(workerSchema);
 const db = createDb(config.DATABASE_URL);
 const cfg = { cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1') };
 const conn = await withTenant(db.db, { agencyId, companyIds: '*' }, async (tx) => {
-  const rows = await tx.execute<{ id: string }>(
-    sql`select id from ai_connections order by created_at`,
+  const rows = await tx.execute<{ id: string; companyId: string }>(
+    sql`select w.connection_id as id, w.workspace_id as "companyId"
+        from workspace_ai_connections w join ai_connections x on x.id = w.connection_id
+        order by x.created_at`,
   );
-  const id = connectionId ?? rows[0]?.id;
-  if (!id) throw new Error('no AI connection');
+  const { id, companyId } = rows.find((r) => !connectionId || r.id === connectionId) ?? {};
+  if (!id || !companyId) throw new Error('no AI connection that a workspace may use');
   const actor = {
     id: '',
     name: 'eval',
     agencyId,
     isMaster: true,
-    roleIn: () => null,
+    roleIn: () => 'admin' as const,
   };
   return (
-    await useConnection(tx, actor, cfg as Parameters<typeof useConnection>[2], id, {
-      masterOnly: false,
-      companyIds: [],
-    })
+    await useConnection(tx, actor, cfg as Parameters<typeof useConnection>[2], id, [companyId])
   ).conn;
 });
 await db.sql.end();

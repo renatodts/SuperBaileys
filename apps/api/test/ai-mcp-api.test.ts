@@ -12,7 +12,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { allowConnections, createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -148,6 +148,7 @@ beforeAll(async () => {
       .insert(schema.aiConnections)
       .values({ agencyId: a.id, name: 'Fake', preset: 'custom', baseUrl: p.url })
       .returning();
+    await allowConnections(tx);
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({

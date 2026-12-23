@@ -877,7 +877,7 @@ export async function prepareSimAi(
   tx: Tx,
   a: AiActor,
   cfg: AiConfig,
-  input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
+  input: SimInput & { state: SimState; transcript: SimTranscriptLine[] },
 ): Promise<
   | (AiCall & { asked: SimAsked })
   | { exhausted: true; aiAgentName: string }
@@ -915,10 +915,7 @@ export async function prepareSimAi(
     return { looped: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
-  const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
-    masterOnly: false,
-    companyIds: input.companyIds,
-  });
+  const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [input.companyId]);
   await assertWithinBudget(tx, input.companyId, aiAgent.connectionId, used.budget);
   const t = await turnTools(tx, aiAgent, input.companyId, input.state.run, {
     values: input.state.fields,
@@ -978,7 +975,6 @@ async function simFill(
     state: SimState;
     step: DealStep;
     context: ContextMessage[];
-    companyIds: string[];
   },
 ) {
   const aiAgent = await fillAgent(tx, o.companyId, o.step);
@@ -986,10 +982,7 @@ async function simFill(
   const without = (code: string) => ({ noFill: code, aiAgentName: aiAgent.name });
   if (!aiAgent.model.trim()) return without('no_model');
   try {
-    const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
-      masterOnly: false,
-      companyIds: o.companyIds,
-    });
+    const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [o.companyId]);
     await assertWithinBudget(tx, o.companyId, aiAgent.connectionId, used.budget);
     return {
       fill: await fillRequest(tx, {

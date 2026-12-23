@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Test",
 // Bots › Skills, and the super-admin's Platform › AI, at 1280x800 and 390x844. The fake provider
@@ -72,11 +72,11 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   const tag = info.project.name;
   const { companyId } = seeded();
   await login(page, E2E_MASTER_EMAIL);
-  const conn = await page.request.post('/api/ai-connections', {
-    headers: CSRF,
-    data: { name: `Ferramentas ${tag}`, preset: 'custom', baseUrl: base, apiKey: 'sk-e2e-tools' },
+  const conn = await addConnection({
+    name: `Ferramentas ${tag}`,
+    baseUrl: base,
+    apiKey: 'sk-e2e-tools',
   });
-  expect(conn.status()).toBe(201);
   const agent = await page.request.post('/api/ai-agents', {
     headers: CSRF,
     data: { companyId, name: `Calculista ${tag}` },
@@ -85,7 +85,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   const { id } = (await agent.json()) as { id: string };
   const patched = await page.request.patch(`/api/ai-agents/${id}`, {
     headers: CSRF,
-    data: { connectionId: ((await conn.json()) as { id: string }).id, model: 'modelo-a' },
+    data: { connectionId: conn, model: 'modelo-a' },
   });
   expect(patched.status()).toBe(200);
 

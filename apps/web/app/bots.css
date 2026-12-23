@@ -438,6 +438,13 @@ button.link {
 .ai-row strong {
   font-size: 1.05em;
 }
+.ai-shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
 .ai-url {
   font-size: 0.85em;
 }
@@ -538,6 +545,11 @@ button.link {
 }
 .tool-list > :last-child {
   padding-bottom: 4px;
+}
+.tool-list > .error {
+  margin: 0 0 12px;
+  padding-block: 10px;
+  border-top: 0;
 }
 .tool-row {
   display: flex;

@@ -18,6 +18,7 @@ export const settings = {
   platform: 'Platform',
   limits: 'Limits',
   accounts: 'Accounts',
+  aiConnections: 'AI connections',
   ai: 'AI',
   agencies: 'Organizations',
   allCompanies: 'All workspaces',

@@ -39,7 +39,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 25-group-bots (AD-044): the group entry rule, follow-ups, limits, human priority, the end
 // status, CRM isolation and the AI context of group runs, against a real Postgres with RLS.
@@ -110,6 +110,7 @@ beforeAll(async () => {
       apiKey: cipher.encrypt(Buffer.from('sk-test-key-1234'), `ai_connections:${connId}:api_key`),
       keyHint: '1234',
     });
+    await allowConnections(tx);
     const [ai] = await tx
       .insert(aiAgents)
       .values({

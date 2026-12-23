@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import type { AiActor } from './ai.js';
-import { monthRange } from './ai.js';
+import { type AiActor, holdConnection, monthRange } from './ai.js';
 import { aiIsOffFor } from './ai-off.js';
 import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
@@ -266,12 +265,8 @@ export async function putTranscriptionSetting(
     return viewOf(tx, companyId);
   }
   if (input.enabled && !model) throw new InboxError(400, 'model_required');
-  // lock order: the connection, then the setting row, as `deleteConnection` (criterion 11)
-  const [conn] = await tx
-    .select({ id: aiConnections.id, name: aiConnections.name })
-    .from(aiConnections)
-    .where(and(eq(aiConnections.id, input.connectionId), eq(aiConnections.agencyId, a.agencyId)))
-    .for('share');
+  // lock order: the connection, then the setting row, as `release` (criterion 11)
+  const conn = await holdConnection(tx, companyId, input.connectionId);
   if (!conn) throw new InboxError(404, 'connection_not_found');
   const existing = await settingRow(tx, companyId, true);
   // a disabled row keeps its model; an empty model is stored only while off, as the last one

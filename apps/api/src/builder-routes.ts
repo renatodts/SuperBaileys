@@ -87,7 +87,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
   };
 
   const use = (tx: Tx, a: AiActor, companyId: string, connectionId: string) =>
-    useConnection(tx, a, cfg, connectionId, { masterOnly: false, companyIds: [companyId] });
+    useConnection(tx, a, cfg, connectionId, [companyId]);
 
   const assertBudget = async (tx: Tx, companyId: string, connectionId: string, budget: number) => {
     await assertWithinBudget(tx, companyId, connectionId, budget);

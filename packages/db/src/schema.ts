@@ -1584,14 +1584,16 @@ export const botRuns = pgTable(
   ],
 );
 
-/** AI provider connections of an agency (13-ai-agents door 1, AD-034); masters only write. */
+/**
+ * AI provider connections of the platform (13-ai-agents door 1, AD-034), written by the super-admin.
+ * `workspaceAiConnections` says which workspaces may use each (118-workspaces-only).
+ */
 export const aiConnections = pgTable(
   'ai_connections',
   {
     id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
+    /** For the version before alone, which sees only its agency's: null when there are several. */
+    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     /** One of `@superbaileys/ai` PRESET_IDS. */
     preset: text('preset').notNull(),
@@ -1618,6 +1620,27 @@ export const aiConnections = pgTable(
   (t) => [
     uniqueIndex('ai_connections_name_key').on(t.agencyId, t.name),
     uniqueIndex('ai_connections_id_agency_key').on(t.id, t.agencyId),
+  ],
+);
+
+/**
+ * The workspaces that may use a connection. An agent and a transcription setting point here too
+ * (migration 0081), so none can keep a connection its workspace may not use.
+ */
+export const workspaceAiConnections = pgTable(
+  'workspace_ai_connections',
+  {
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => aiConnections.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId] }),
+    index('workspace_ai_connections_connection_idx').on(t.connectionId),
   ],
 );
 

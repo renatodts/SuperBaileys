@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 16-ai-step in the browser: an "AI chat" step in the flow editor (criteria 1, 2, 36, 40) and
 // "Test" with the AI answering, then calling a route (criteria 33, 34), against a fake
@@ -85,9 +85,8 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await login(page);
 
   // set-up through the api: the connection and the AI agent are 13-ai-agents' screens
-  const conn = await post<{ id: string }>(page, '/ai-connections', {
+  const conn = await addConnection({
     name: `Fake rotas ${tag}`,
-    preset: 'custom',
     baseUrl: base,
     apiKey: KEY,
   });
@@ -98,7 +97,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await post(
     page,
     `/ai-agents/${ai.id}`,
-    { connectionId: conn.id, model: 'modelo-a', instructions: 'Você vende camisetas.' },
+    { connectionId: conn, model: 'modelo-a', instructions: 'Você vende camisetas.' },
     'PATCH',
   );
   const bot = await post<{ id: string }>(page, '/bot-agents', {
@@ -185,15 +184,14 @@ test('a new flow asks for its AI agent, and turns on once that is saved (112-ai-
 }) => {
   const companyId = seeded().otherCompanyId;
   await login(page);
-  const conn = await post<{ id: string }>(page, '/ai-connections', {
+  const conn = await addConnection({
     name: 'Fake novo fluxo',
-    preset: 'custom',
     baseUrl: base,
     apiKey: KEY,
   });
   const bot = await post<{ id: string }>(page, '/bot-agents', { companyId, name: 'Primeiro' });
   const ai = await post<{ id: string }>(page, '/ai-agents', { companyId, name: 'Sofia' });
-  await post(page, `/ai-agents/${ai.id}`, { connectionId: conn.id, model: 'modelo-a' }, 'PATCH');
+  await post(page, `/ai-agents/${ai.id}`, { connectionId: conn, model: 'modelo-a' }, 'PATCH');
 
   await page.goto(`/bots/${bot.id}`);
   const missing = page.getByText('Escolha um agente de IA deste workspace.');

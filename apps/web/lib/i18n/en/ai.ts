@@ -1,7 +1,7 @@
 export const ai = {
   simulated: ' (simulated)',
   conversationsSentToThisAgentAre:
-    'The chosen provider processes the conversations, with the key and account of your organization.',
+    'The chosen provider processes the conversations, with the key and account saved in the connection.',
   theProviderRefusedTheKey: 'The provider refused the key.',
   modelNotFoundInThisConnection: 'Model not found in this connection.',
   theProviderRefusedBecauseOfA: 'The provider refused because of a usage or credit limit.',
@@ -14,8 +14,6 @@ export const ai = {
   thisProviderDoesntListModelsEnter:
     "This provider doesn't list models. Enter the default model and test again.",
   theProviderAnsweredInAnUnexpected: 'The provider answered in an unexpected format.',
-  stillInUseInAnArchived:
-    'Still in use in an archived workspace. Unarchive the workspace, change its connection and try again.',
   byTheAgent: 'by the agent',
   byTheAgents: 'by the agents',
   thisConnectionIsStillInUse: 'This connection is still in use. Refresh the page.',
@@ -32,7 +30,7 @@ export const ai = {
   theTemperatureGoesFrom0To:
     'The temperature goes from 0 to 2, with up to two decimal places, or stays blank.',
   theMaximumNumberOfTokensGoes: 'The maximum number of tokens goes from 1 to 8,000.',
-  chooseOneOfTheAgencysConnections: "Choose one of the organization's connections.",
+  chooseOneOfTheConnections: 'Choose one of the connections this workspace may use.',
   oneOfTheToolsDoesntExist: "One of the tools doesn't exist. Refresh the page.",
   aChosenFieldOrTagNo: 'A chosen field or tag no longer exists. Refresh the page.',
   chooseUpTo20SkillsThat: 'Choose up to 20 skills that exist.',
@@ -42,14 +40,15 @@ export const ai = {
   aConnectionWithThisNameAlready: 'A connection with this name already exists.',
   anAgentWithThisNameAlready: 'An agent with this name already exists.',
   theModelDidntAnswerWithText: "(the model didn't answer with text)",
-  askTheAgencyMasterToAdd: 'Ask the organization master to add an AI connection.',
-  limitOf20ConnectionsPerAgency: 'Limit of 20 connections per organization.',
+  askForAnAiConnection:
+    'This workspace has no AI connection yet. Ask whoever runs the platform for one.',
+  limitOf100Connections: 'Limit of 100 connections.',
   limitOf50AiAgentsPer: 'Limit of 50 AI agents per workspace.',
   tooManyTestsInARow: 'Too many tests in a row. Wait a minute.',
   tooManyModelRequestsWaitA: 'Too many model requests. Wait a minute.',
   waitForThePreviousTestTo: 'Wait for the previous test to finish.',
   thisCompanyHasReachedTheMonthly:
-    'This workspace has reached the monthly token limit of this connection. Ask the organization master to raise it.',
+    'This workspace has reached the monthly token limit of this connection. Ask whoever runs the platform to raise it.',
   theTestConversationIsOverThe:
     'The test conversation is over the limit (30 messages of up to 4,000 characters).',
   notFound: 'Not found.',
@@ -101,6 +100,10 @@ export const ai = {
   byTheAudioTranscriptionOfListed: 'by the audio transcription of {listed}',
   byTheAudioTranscriptionOfTranscriptions:
     'by the audio transcription of {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
+  inUsePartsChooseAnother:
+    'In use {parts}. Ask an admin of the workspace to choose another connection first.',
+  unarchiveFirst:
+    '{n, plural, one {{names} is archived: unarchive it first.} other {{names} are archived: unarchive them first.}}',
   inUsePartsChangeTheConnection: 'In use {parts}. Change the connection before deleting it.',
   usedInFlowsFlowSRemove:
     'Used in {flows, plural, one {# flow} other {# flows}}. Remove the agent from the steps before deleting it.',
@@ -109,7 +112,8 @@ export const ai = {
   turnOnTheSkillsTheAgent: 'Turn on the skills the agent can look up, up to {skillsmax}.',
   deleteTheAgentAgent: 'Delete the agent {agent}?',
   couldntLoadTheAutofillSetting: "Couldn't load the autofill setting.",
-  noAiConnectionsYetAddConnection: 'No AI connections yet. <a>Add connection</a>',
+  noAiConnectionsYetAddConnection:
+    'This workspace has no AI connection yet. <a>Open AI connections</a>',
   couldntLoadTheAiAgents: "Couldn't load the AI agents.",
   noAiAgentsYet: 'No AI agents yet.',
   startOver: 'Start over',
@@ -138,7 +142,7 @@ export const ai = {
   thisModelIsntMarkedMaster:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
   thisModelIsntMarkedAdmin:
-    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The organization marks the models in the AI connection.",
+    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. Ask whoever runs the platform to mark it.",
   dealData: 'Deal data',
   searchDealData: 'Search',
   dealOwner: 'Owner',

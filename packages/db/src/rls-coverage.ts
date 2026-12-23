@@ -40,7 +40,8 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
       !policies.some(
         (p) =>
           (p.qual ?? '').includes('app_company_visible') &&
-          (p.check ?? '').includes('app_company_visible'),
+          // `false`: the runtime role only reads and locks
+          (p.check === 'false' || (p.check ?? '').includes('app_company_visible')),
       )
     ) {
       gaps.push(`${t.table}: has a company but no policy checks app_company_visible`);

@@ -1,5 +1,4 @@
 import type { Translate } from './i18n';
-import type { Me } from './types';
 
 /** One page of Bots. */
 export type BotPage =
@@ -8,7 +7,6 @@ export type BotPage =
   | 'skills'
   | 'knowledge'
   | 'tools'
-  | 'connections'
   | 'mcp'
   | 'credentials'
   | 'transcription'
@@ -24,9 +22,9 @@ export interface BotArea {
 
 /**
  * The categories of Bots with their tabs (95-ux-review criterion 9, AD-116). Company admins and
- * masters open them all, but the AI connections belong to the agency: only masters.
+ * masters open them all.
  */
-export function botAreas(tr: Translate, me: Pick<Me, 'isMaster'>): BotArea[] {
+export function botAreas(tr: Translate): BotArea[] {
   const area = (id: BotArea['id'], label: string, tabs: BotArea['tabs']): BotArea => ({
     id,
     label,
@@ -42,15 +40,6 @@ export function botAreas(tr: Translate, me: Pick<Me, 'isMaster'>): BotArea[] {
       { id: 'tools', label: tr('common.defaultTools'), href: '/bots/tools' },
     ]),
     area('integrations', tr('bots.integrations'), [
-      ...(me.isMaster
-        ? [
-            {
-              id: 'connections' as const,
-              label: tr('bots.aiConnections'),
-              href: '/bots/connections',
-            },
-          ]
-        : []),
       { id: 'mcp', label: tr('bots.externalTools'), href: '/bots/mcp' },
       { id: 'credentials', label: tr('common.credentials'), href: '/bots/credentials' },
       { id: 'transcription', label: tr('bots.transcription'), href: '/bots/transcription' },

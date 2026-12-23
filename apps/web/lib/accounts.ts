@@ -657,6 +657,18 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoCreatedTheAiConnectionName', { who, name: s('name') });
     case 'ai_connection.update':
       return tr('accounts.whoChangedAnAiConnection', { who });
+    case 'ai_connection.allow':
+      return tr('accounts.whoAllowedAnAiConnection', {
+        who,
+        name: s('name'),
+        workspace: s('workspace'),
+      });
+    case 'ai_connection.disallow':
+      return tr('accounts.whoDisallowedAnAiConnection', {
+        who,
+        name: s('name'),
+        workspace: s('workspace'),
+      });
     case 'ai_connection.delete':
       return tr('accounts.whoDeletedTheAiConnectionName', { who, name: s('name') });
     case 'ai_agent.create':

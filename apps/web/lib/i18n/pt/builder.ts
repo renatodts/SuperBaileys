@@ -10,12 +10,13 @@ export const builder: Record<keyof typeof en, string> = {
   whatDoYouWantToChange2:
     'O que você quer mudar neste agente? Por exemplo: deixe o tom mais formal.',
   saveYourChangesBeforeUsingThe: 'Salve suas mudanças antes de usar a IA.',
-  toUseTheBuilderAddAn: 'Para usar a IA, adicione uma conexão de IA com um modelo.',
+  toUseTheBuilderAddAn:
+    'Para usar a IA, libere para este workspace uma conexão de IA com um modelo.',
   toUseTheBuilderAskThe:
-    'Para usar a IA, peça ao master da organização para adicionar uma conexão de IA com um modelo.',
+    'Para usar a IA, peça a quem administra a plataforma uma conexão de IA com um modelo.',
   theRequestIsTooBigTo: 'O pedido ficou grande demais para uma vez só. Tente dividir em partes.',
   theBuilderHasUsedItsShare:
-    'A IA já usou a parte dela do limite mensal de tokens desta conexão; o resto fica para os bots atenderem. Escolha outro modelo ou peça ao master da organização para aumentar o limite.',
+    'A IA já usou a parte dela do limite mensal de tokens desta conexão; o resto fica para os bots atenderem. Escolha outro modelo ou peça a quem administra a plataforma para aumentar o limite.',
   theProviderTookTooLongTo:
     'O provedor demorou demais para responder. Tente dividir o pedido em partes.',
   theBuilderCouldntAnswer: 'A IA não conseguiu responder.',

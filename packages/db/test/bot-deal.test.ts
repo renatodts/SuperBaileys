@@ -50,7 +50,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
 vi.mock('../src/bot-say.js', async (original) => ({
@@ -104,6 +104,7 @@ beforeAll(async () => {
       apiKey: cipher.encrypt(Buffer.from('sk-test-key-1234'), `ai_connections:${connId}:api_key`),
       keyHint: '1234',
     });
+    await allowConnections(tx);
     const [ai, aiY] = await tx
       .insert(aiAgents)
       .values([
