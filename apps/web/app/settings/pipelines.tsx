@@ -26,7 +26,7 @@ export function Pipelines({ companyId }: { companyId: string }) {
     setError(null);
     try {
       await api(`/pipelines/${id}`, { method: 'PATCH', body: { after } });
-      await reload();
+      void reload();
       return true;
     } catch (err) {
       setError(errorOf(tr, err));
@@ -163,12 +163,14 @@ function PipelineDialog({
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const saving = useRef<Promise<boolean> | null>(null);
 
-  function run(fn: () => Promise<unknown>): Promise<boolean> {
+  /** `wait` is off for a move: the list already shows it, and the next one may start. */
+  function run(fn: () => Promise<unknown>, wait = true): Promise<boolean> {
     const act = async () => {
       setError(null);
       try {
         await fn();
-        await reload();
+        const read = reload();
+        if (wait) await read;
         return true;
       } catch (err) {
         setError(errorOf(tr, err));
@@ -265,7 +267,7 @@ function PipelineDialog({
           getId={(s) => s.id}
           getLabel={(s) => s.name}
           onMove={(id, after) =>
-            run(() => api(`/stages/${id}`, { method: 'PATCH', body: { after } }))
+            run(() => api(`/stages/${id}`, { method: 'PATCH', body: { after } }), false)
           }
           renderItem={(s, { handle }) => (
             <>

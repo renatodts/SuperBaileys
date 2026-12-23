@@ -56,7 +56,7 @@
   max-width: 82vw;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 250px);
+  max-height: calc(100dvh - 312px);
   min-height: 180px;
   background: var(--glass);
   border: 1px solid var(--rim);
@@ -424,7 +424,7 @@
   }
   .column {
     flex-basis: 78vw;
-    max-height: calc(100dvh - 300px);
+    max-height: calc(100dvh - 362px);
   }
   .sales-head .row-actions {
     width: 100%;
@@ -998,6 +998,11 @@ fieldset.status-filter {
 }
 .store-part :is(p, .tabs, .row-actions) {
   margin: 0;
+}
+@media (min-width: 821px) {
+  .store-part .tabs {
+    justify-self: start;
+  }
 }
 .stage-new {
   display: flex;

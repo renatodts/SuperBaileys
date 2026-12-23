@@ -38,8 +38,7 @@ export const storeEvents: Record<keyof typeof en, string> = {
   checkReplaced: 'Houve outra conferência depois.',
   sendingOff: 'O envio à loja está desligado.',
   correctIt: 'Corrija e será enviado de novo sozinho.',
-  storeRepeats:
-    'A loja envia de novo sozinha, e "Conferir agora", em Pedidos, traz o pedido.',
+  storeRepeats: 'A loja envia de novo sozinha, e "Conferir agora", em Pedidos, traz o pedido.',
   storeCorrects:
     'Precisa ser corrigido na loja. Depois disso, a loja ou a conferência traz o pedido.',
   readerRepeats: 'A loja lê de novo sozinha.',

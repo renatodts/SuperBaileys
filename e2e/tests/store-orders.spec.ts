@@ -8,7 +8,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 71-store-orders: orders of the simulated store arrive at the panel's own address, signed, and show in the
 // conversation, on the contact, on the deal and in Sales, at 1280x800 and 390x844. The store is left off and
@@ -95,14 +95,13 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
   let made: string | null = null;
   try {
     // the address to give the store, and what is wrong while it is wrong (criterion 6)
-    await page.goto(`/sales/store?companyId=${companyId}`);
-    const card = page.getByRole('region', { name: 'Pedidos', exact: true });
+    const card = await openStorePart(page, companyId, 'Pedidos');
     await expect(card.getByLabel('Endereço para a loja enviar os pedidos')).toHaveValue(to);
     await expect(card.getByText('Os pedidos desta loja estão sendo recebidos.')).toBeVisible();
     const first = sim.order({ customer: { name: 'Bruna C.', whatsapp: phone, email: null } });
     const other = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
     expect((await sendOrder(to, first, { secret: other })).status).toBe(401);
-    await page.reload();
+    await openStorePart(page, companyId, 'Pedidos');
     await expect(card.getByText(/A assinatura estava errada/)).toBeVisible();
     await fits(page);
     await shot('store', true);
@@ -169,8 +168,8 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
 
     // without a phone it waits in the company's page for a person (criterion 20)
     const lost = sim.order({ customer: { name: 'Sem Fone', whatsapp: '12', email: null } });
-    // it arrives while an admin types on the store page, whose read then fails: nothing typed is lost
-    await page.goto(`/sales/store?companyId=${companyId}`);
+    // it arrives while an admin types in the store's part, whose read then fails: nothing typed is lost
+    await openStorePart(page, companyId, 'Conexão');
     const typing = page.getByLabel('Segredo do que a loja envia');
     await typing.fill('whsec_pela_metade');
     await page.route('**/api/stores?*', (route) => route.abort());
@@ -179,18 +178,25 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await failing;
     await expect(typing).toHaveValue('whsec_pela_metade');
     await page.unroute('**/api/stores?*');
-    await page.goto(`/sales?companyId=${companyId}`);
-    if (isPhone(page)) {
-      await page.getByRole('button', { name: 'Mais opções' }).click();
-      await page.getByRole('menuitem', { name: 'Pedidos da loja' }).click();
-    } else await page.getByRole('button', { name: 'Pedidos da loja' }).click();
-    await page.getByRole('button', { name: /^Sem contato \([1-9]\d*\)$/ }).click();
-    const alone = page.getByRole('article', { name: `Pedido ${lost.number}` });
-    await expect(alone.getByText(/Comprado por Sem Fone/)).toBeVisible();
+    // the address there was before leads to the closed sales (92-sales-tabs)
+    await page.goto(`/sales/orders?companyId=${companyId}`);
+    await expect(page).toHaveURL(/\/sales\?tab=closed/);
+    const closed = page.getByRole('list', { name: 'Vendas fechadas' });
+    const sale = (n: number) =>
+      closed.getByRole('listitem').filter({ hasText: new RegExp(`Pedido ${n}(?!\\d)`) });
+    await page.getByRole('button', { name: /^Sem contato · [1-9]\d*$/ }).click();
+    await expect(sale(lost.number)).toContainText('Sem Fone');
     // the order linked by its phone is not here
-    await expect(page.getByRole('article', { name: `Pedido ${first.number}` })).toHaveCount(0);
+    await expect(sale(first.number)).toHaveCount(0);
     await fits(page);
-    await shot('orders');
+    await shot('closed');
+    await sale(lost.number)
+      .getByRole('button', { name: /^Escolher contato/ })
+      .click();
+    const beside = page.locator('.side-panel');
+    const alone = beside.getByRole('article', { name: `Pedido ${lost.number}` });
+    await expect(alone.getByText(/Comprado por Sem Fone/)).toBeVisible();
+    await shot('closed-order');
     await alone.getByRole('button', { name: 'Escolher contato' }).click();
     const pick = page.getByRole('dialog', { name: `Contato do pedido ${lost.number}` });
     await pick.getByRole('searchbox').fill(`Bruna Compra ${project}`);
@@ -198,8 +204,6 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await shot('link');
     await pick.getByRole('button', { name: 'Ligar' }).click();
     await expect(pick).toHaveCount(0);
-    await expect(alone).toHaveCount(0);
-    await page.getByRole('button', { name: 'Todos', exact: true }).click();
     await expect(alone.getByRole('link', { name: `Bruna Compra ${project}` })).toBeVisible();
 
     // a buyer nobody knew becomes a contact that says where it came from (criteria 11, 19)
@@ -211,8 +215,14 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
       },
     });
     await tell(site);
+    await beside.getByRole('button', { name: 'Fechar' }).click();
+    await page.getByRole('button', { name: /^Todas · \d+$/ }).click();
+    // the other size may have left an order of the same number
+    const bought = sale(site.number).filter({ hasText: `Marina ${project}` });
+    await expect(bought).toContainText('Direto no site');
+    await bought.getByRole('button').click();
     await page
-      .getByRole('article', { name: `Pedido ${site.number}` })
+      .locator('.side-panel')
       .getByRole('link', { name: `Marina ${project}` })
       .click();
     await expect(page.getByRole('heading', { name: `Marina ${project}` })).toBeVisible();
@@ -243,20 +253,12 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
       section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),
     ).toBeVisible();
 
-    // the board shows it among those not paid yet, until the order comes (criteria 23-26)
-    const filterUnpaid = async () => {
-      await page.goto(`/sales?companyId=${companyId}`);
-      const opener = page.getByRole('button', { name: /^Filtros/ });
-      if (isPhone(page)) await opener.click();
-      await page.getByRole('button', { name: 'Ganhos', exact: true }).click();
-      await page.getByLabel('Pagamento na loja').selectOption('Ainda não pagos');
-      await fits(page);
-      if (isPhone(page)) await page.keyboard.press('Escape');
-    };
-    const onBoard = page.getByRole('link', { name: new RegExp(`Pedido ${project}`) });
-    await filterUnpaid();
-    await expect(onBoard).toBeVisible();
-    await shot('board');
+    // among the closed sales it waits for its payment, until the order comes (criteria 23-26)
+    const mine = closed.getByRole('listitem').filter({ hasText: `Pedido ${project}` });
+    await page.goto(`/sales?companyId=${companyId}&tab=closed`);
+    await expect(mine).toContainText(/Falta enviar o link|Aguardando pagamento/);
+    await fits(page);
+    await shot('waiting');
     await page.goto(`/sales/${deal.id}`);
     await expect(
       section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),
@@ -269,9 +271,21 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     ).toBeVisible();
     await fits(page);
     await shot('deal', true);
-    await filterUnpaid();
-    await expect(page.getByRole('region').first()).toBeVisible();
-    await expect(onBoard).toHaveCount(0);
+    await page.goto(`/sales?companyId=${companyId}&tab=closed`);
+    await page.getByRole('button', { name: /^Pagas · \d+$/ }).click();
+    await expect(mine).toContainText('Pago');
+    await expect(page.getByText('Pago este mês')).toBeVisible();
+    await mine.getByRole('button').click();
+    await expect(
+      page.locator('.side-panel').getByRole('article', { name: `Pedido ${paid.number}` }),
+    ).toBeVisible();
+    await fits(page);
+    const sideways = await page.locator('.side-panel').evaluate((panel) => {
+      const body = panel.querySelector('.side-panel-body') as HTMLElement;
+      return [panel.scrollLeft, body.scrollWidth - body.clientWidth];
+    });
+    expect(sideways).toEqual([0, 0]);
+    await shot('closed-deal');
   } finally {
     await page.request.post(`/api/stores/${storeId}/active`, {
       headers: CSRF,
