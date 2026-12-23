@@ -85,7 +85,7 @@ export const flow = {
   startOver: 'Start over',
   startTest: 'Start test',
   customersAnswer: "Customer's answer",
-  botServiceEnded: 'Bot service ended',
+  botServiceEnded: 'The bot has ended',
   answerAsTheCustomer: 'Answer as the customer',
   agentTurnedOn: 'Flow turned on.',
   agentTurnedOff: 'Flow turned off.',
@@ -193,9 +193,6 @@ export const flow = {
   seeResponse: 'See response',
   simulatesTheFlowAsItIs: 'Simulates the flow as it is on screen. The customer receives nothing.',
   theFlowHasProblems: 'The flow has problems:',
-  pathShown: 'Path: {shown}',
-  wholePath: 'See the whole path',
-  lastSteps: 'See only the last steps',
   seeInTheFlow: 'See in the flow',
   thisRequestCanChangeDataIn:
     'This request can change data in the other system. How do you want to test it?',

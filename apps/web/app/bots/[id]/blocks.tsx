@@ -41,6 +41,7 @@ import {
   TRIGGER_SIZE,
   unreachableSteps,
 } from '../../../lib/canvas';
+import type { TraceBox } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
 import { VariableText } from '../../variable-field';
 import { Icon, type IconName } from '../../visual';
@@ -96,6 +97,10 @@ export interface BlockData extends Record<string, unknown> {
   opened: boolean;
   description: string;
   connectable: boolean;
+  /** The last thing "Test" did here (116-flow-test-trace). */
+  trace?: TraceBox | undefined;
+  /** Opens the trace on an entry. */
+  onTrace?: ((n: number) => void) | undefined;
   /** Keyboard focus reached the block: bring it into view. */
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
 }
@@ -112,6 +117,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
     data.problems.length ? 'bad' : '',
     data.lit ? 'lit' : '',
     data.proposed ? 'proposed' : '',
+    data.trace?.tone === 'bad' ? 'failed' : '',
     data.waiting ? 'waiting' : '',
     selected || data.opened ? 'selected' : '',
   ]
@@ -120,6 +126,22 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
   const descId = `cv-desc-${id}`;
   return (
     <div className={cls}>
+      {data.trace && (
+        <button
+          type="button"
+          className={`cv-trace nodrag nopan ${data.trace.tone}`}
+          title={data.trace.text}
+          aria-label={tr('trace.traceOpenEntry', { text: data.trace.text })}
+          onClick={(e) => {
+            // the block under it would open its own panel over the test
+            e.stopPropagation();
+            data.onTrace?.(data.trace?.n ?? 0);
+          }}
+        >
+          <span className="trace-n">{data.trace.n}</span>
+          <span className="cv-trace-text">{data.trace.text}</span>
+        </button>
+      )}
       {data.type && (
         <Handle type="target" position={Position.Left} isConnectable={data.connectable} />
       )}
@@ -137,7 +159,9 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         <span className="cv-type">{data.title}</span>
         {data.type && <span className="cv-id">{data.stepId}</span>}
         {data.isStart && <span className="badge">{tr('flow.start2')}</span>}
-        {data.waiting && <span className="badge neutral">{tr('common.waiting')}</span>}
+        {data.waiting && data.trace?.tone !== 'bad' && (
+          <span className="badge neutral">{tr('common.waiting')}</span>
+        )}
       </button>
       <span id={descId} className="sr">
         {data.description}
@@ -327,6 +351,9 @@ export interface DrawnFlow {
   /** The block whose panel is open. */
   opened?: string | null;
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
+  /** What "Test" did at each step. */
+  trace?: Readonly<Record<string, TraceBox>> | null;
+  onTrace?: ((n: number) => void) | undefined;
 }
 
 const NONE: Problem[] = [];
@@ -346,11 +373,14 @@ export function useBlocks({
   waiting = null,
   opened = null,
   onFocus,
+  trace = null,
+  onTrace,
 }: DrawnFlow): BlockNode[] {
   const tr = useT();
   const named = useStable(names);
   const light = useStable(highlight);
   const proposed = useStable(proposal);
+  const traced = useStable(trace);
   return useMemo(() => {
     const orphans = new Set(unreachableSteps(flow));
     const loops = new Set(loopsWithoutWait(flow));
@@ -406,6 +436,9 @@ export function useBlocks({
         },
       },
     ];
+    const byHeight = Object.keys(traced ?? {})
+      .filter((id) => flow.steps[id])
+      .sort((a, b) => at(a).y - at(b).y);
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
       const own = blockProblems(tr, step, byStep.get(id) ?? [], noAiAgents);
@@ -439,7 +472,11 @@ export function useBlocks({
           description: blockDescription(tr, flow, id),
           connectable: canManage,
           onFocus,
+          trace: traced?.[id],
+          onTrace,
         },
+        // the box is over the block, and must not go under the one above it, traced or not
+        ...(traced?.[id] ? { zIndex: 1 + byHeight.indexOf(id) } : {}),
       });
     }
     return nodes;
@@ -457,6 +494,8 @@ export function useBlocks({
     waiting,
     opened,
     onFocus,
+    traced,
+    onTrace,
     tr,
   ]);
 }

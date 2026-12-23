@@ -458,7 +458,7 @@ export type BlockNames = Record<
   Names
 >;
 
-function conditionText(
+export function conditionText(
   tr: Translate,
   w: Extract<Step, { type: 'condition' }>['when'],
   tags: Names,

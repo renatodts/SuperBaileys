@@ -45,6 +45,7 @@ import {
   typedField,
   undo,
 } from '../../../lib/flow-history';
+import { type TraceRow, traceBoxes } from '../../../lib/flow-trace';
 import type { Translate } from '../../../lib/i18n';
 import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
@@ -135,6 +136,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [tab, setTab] = useState<'flow' | 'settings'>('flow');
   const [testPath, setTestPath] = useState<Visit[]>([]);
   const [testState, setTestState] = useState<SimState | null>(null);
+  /** What each step of the test did (116-flow-test-trace); goes with the path when the flow changes. */
+  const [testTrace, setTestTrace] = useState<readonly TraceRow[]>([]);
+  /** The entry its box asked to open, and the block an entry asked to see. */
+  const [askedEntry, setAskedEntry] = useState<{ n: number; seq: number } | null>(null);
+  const [shownStep, setShownStep] = useState<{ id: string; seq: number } | null>(null);
   const [history, setHistory] = useState<History>(NO_HISTORY);
   /** Counts the reads of the flow: each one starts the board over. */
   const [loads, setLoads] = useState(0);
@@ -145,6 +151,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   /** The link waiting for the answer about unsaved changes. */
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   // what a key pressed later reads: the values of the last draw, not of its own closure
+  const openEntry = useCallback((n: number) => {
+    setBuilder(false);
+    setPanel({ kind: 'test' });
+    setAskedEntry((a) => ({ n, seq: (a?.seq ?? 0) + 1 }));
+  }, []);
   const now = useRef({ draft, saved, history, busy });
   now.current = { draft, saved, history, busy };
   /** The layout as loaded or last saved: "Save" sends `layout` only when it differs. */
@@ -170,6 +181,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaved(d);
       setHistory(NO_HISTORY);
       setLoads((n) => n + 1);
+      setTestPath([]);
+      setTestState(null);
+      setTestTrace([]);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setFailed(false);
@@ -307,6 +321,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (next.flow !== now.current.draft?.flow) {
       setTestPath([]);
       setTestState(null);
+      setTestTrace([]);
       // a new block may take the id of a removed one, not its problems
       setProblems((ps) => ps.filter((p) => !p.stepId || next.flow.steps[p.stepId]));
     }
@@ -338,6 +353,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     showBoard(to.board);
     setTestPath([]);
     setTestState(null);
+    setTestTrace([]);
   };
   const setFlow = (flow: Flow) => edit({ flow, positions: draft.positions });
   const setStep = (stepId: string, step: Step) => {
@@ -485,6 +501,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const light = testPath.length ? pathLight(tr, draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
+  const boxes = testTrace.length ? traceBoxes(tr, testTrace, names, draft.flow) : null;
+  const fieldLabels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
   const loops = loopsWithoutWait(draft.flow);
   const flowProblems = problems.filter((p) => !p.stepId);
   /** The step panel and the builder take the same side: one at a time. */
@@ -740,6 +758,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             canManage={canManage}
             highlight={light}
             waiting={waiting}
+            trace={boxes}
+            onTrace={openEntry}
+            show={shownStep}
             panel={panel}
             onPanel={showPanel}
             known={known}
@@ -836,7 +857,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   setTestState(state);
                 }}
                 onProblems={setProblems}
-                onShowFlow={() => setPanel(null)}
+                onTrace={setTestTrace}
+                asked={askedEntry}
+                names={names}
+                fieldLabels={fieldLabels}
+                onShowStep={(stepId) => {
+                  if (sheet) setPanel(null);
+                  setShownStep((s) => ({ id: stepId, seq: (s?.seq ?? 0) + 1 }));
+                }}
               />
             }
           />

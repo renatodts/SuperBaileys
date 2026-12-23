@@ -725,7 +725,8 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(reply.json()).toMatchObject({
       ok: true,
       replies: ['Olá!'],
-      ai: { agentName: 'Vendedora' },
+      ai: { agentName: 'Vendedora', asked: { goal: expect.any(String), messages: 2 } },
+      trace: [{ why: { code: 'ai_reply' }, sent: ['Olá!'] }],
     });
     const body = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
@@ -878,7 +879,12 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
       transcript: [{ role: 'customer', text: 'oi' }],
     });
     expect(p.requests).toHaveLength(0);
-    expect(end.json()).toMatchObject({ ok: true, replies: [], ended: { reason: 'loop' } });
+    expect(end.json()).toMatchObject({
+      ok: true,
+      replies: [],
+      ended: { reason: 'loop' },
+      trace: [{ why: { code: 'ai_chain', max: 5 } }],
+    });
   });
 });
 
