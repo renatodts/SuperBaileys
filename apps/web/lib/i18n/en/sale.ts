@@ -30,7 +30,7 @@ export const sale = {
   givenUpMany: '{n} sales stopped after 3 days of failures.',
   held: 'The store is not taking sales. {reason} Next try on {time}.',
   // refusals of the store page
-  secretRequired: 'Fill in and save the secret of what we send first.',
+  secretRequired: 'Fill in and save the outgoing webhook secret first.',
   invalidPercent: 'Enter a whole discount from 0 to 100.',
   invalidEmailField: 'Choose a contact field of the type e-mail.',
   // discount, shipping, received
@@ -116,7 +116,7 @@ export const sale = {
   refusedContact: "Check the contact's name, phone and e-mail.",
   refusedOther: 'Change the sale to send it again, or tell who takes care of the store.',
   refusedKeys:
-    "The store refused the keys. An admin should check the store's read key and the secret of what we send in Settings, Sales, Store.",
+    'The store refused the keys. An admin should check the store API key and the outgoing webhook secret in Settings, Sales, Store.',
   unreadableKeys:
     'The saved keys can no longer be read. An admin should enter them again in Settings, Sales, Store.',
   // the link

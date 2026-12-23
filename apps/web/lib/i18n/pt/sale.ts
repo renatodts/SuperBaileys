@@ -29,7 +29,7 @@ export const sale: Record<keyof typeof en, string> = {
   givenUpOne: '1 venda parada depois de 3 dias de falhas.',
   givenUpMany: '{n} vendas paradas depois de 3 dias de falhas.',
   held: 'A loja não está recebendo vendas. {reason} Próxima tentativa em {time}.',
-  secretRequired: 'Antes, preencha e salve o segredo do que enviamos.',
+  secretRequired: 'Antes, preencha e salve o segredo do webhook de saída.',
   invalidPercent: 'Informe um desconto inteiro de 0 a 100.',
   invalidEmailField: 'Escolha um campo do contato do tipo e-mail.',
   discount: 'Desconto',
@@ -107,7 +107,7 @@ export const sale: Record<keyof typeof en, string> = {
   refusedContact: 'Confira o nome, o telefone e o e-mail do contato.',
   refusedOther: 'Mude a venda para enviar de novo, ou avise quem cuida da loja.',
   refusedKeys:
-    'A loja recusou as chaves. Um admin deve conferir a chave de leitura da loja e o segredo do que enviamos em Configurações, Vendas, Loja.',
+    'A loja recusou as chaves. Um admin deve conferir a chave de API da loja e o segredo do webhook de saída em Configurações, Vendas, Loja.',
   unreadableKeys:
     'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Configurações, Vendas, Loja.',
   copy: 'Copiar link',
