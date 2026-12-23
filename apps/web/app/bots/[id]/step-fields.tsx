@@ -14,6 +14,7 @@ import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
+import { Icon } from '../../visual';
 import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
@@ -194,6 +195,18 @@ export function StepFields({
                       })
                     }
                   />
+                  <button
+                    type="button"
+                    className="option-remove"
+                    aria-label={tr('flow.removeOption')}
+                    title={tr('flow.removeOption')}
+                    disabled={step.options.length <= 1}
+                    onClick={() =>
+                      onChange({ ...step, options: step.options.filter((_, j) => j !== i) })
+                    }
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
                   <NextSelect
                     label={tr('flow.goesTo')}
                     value={o.next}
@@ -206,16 +219,6 @@ export function StepFields({
                       })
                     }
                   />
-                  <button
-                    type="button"
-                    className="link"
-                    disabled={step.options.length <= 1}
-                    onClick={() =>
-                      onChange({ ...step, options: step.options.filter((_, j) => j !== i) })
-                    }
-                  >
-                    {tr('flow.removeOption')}
-                  </button>
                 </div>
               ))}
               {step.options.length < 10 && (

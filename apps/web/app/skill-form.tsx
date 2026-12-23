@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ApiError } from '../lib/client';
 import { numberText } from '../lib/dates';
 import {
@@ -10,56 +10,42 @@ import {
   type SkillDraft,
   skillErrorText,
 } from '../lib/skills';
+import { FormDialog } from './form-dialog';
 import { useT } from './i18n';
-import { ErrorLine, Hint } from './ui';
+import { Hint } from './ui';
 
 // The skill editor of Bots › Skills and Platform › AI (18-ai-tools criteria 21, 28, 35): "Name",
-// "When to use" and "Content" with a counter. Focus goes to "Name" on open, not on a phone.
+// "When to use" and "Content" with a counter.
 
 export function SkillForm({
   title,
   initial,
   onSave,
-  onCancel,
+  onClose,
 }: {
   title: string;
   initial: SkillDraft;
   onSave: (d: SkillDraft) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const tr = useT();
   const [draft, setDraft] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (window.matchMedia?.('(pointer: coarse)').matches) return;
-    nameRef.current?.focus();
-  }, []);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
+  async function submit() {
     try {
       await onSave(draft);
+      return null;
     } catch (err) {
-      setError(skillErrorText(tr, err instanceof ApiError ? err.code : undefined));
-    } finally {
-      setSaving(false);
+      return skillErrorText(tr, err instanceof ApiError ? err.code : undefined);
     }
   }
 
   const set = (p: Partial<SkillDraft>) => setDraft((d) => ({ ...d, ...p }));
   return (
-    <form className="bot-box skill-form" onSubmit={submit} aria-label={title}>
-      <h2>{title}</h2>
+    <FormDialog title={title} size="wide" onSave={submit} onClose={onClose}>
       <label>
         {tr('common.name')}
         <input
-          ref={nameRef}
           value={draft.name}
           maxLength={SKILL_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
@@ -80,6 +66,7 @@ export function SkillForm({
       <label>
         {tr('skills.content')}
         <textarea
+          className="skill-text"
           aria-describedby="skill-content-help"
           value={draft.content}
           maxLength={SKILL_CONTENT_MAX}
@@ -92,15 +79,6 @@ export function SkillForm({
           {numberText(tr, draft.content.length)} / {numberText(tr, SKILL_CONTENT_MAX)}
         </span>
       </label>
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary">
-          {saving ? tr('common.saving') : tr('common.save')}
-        </button>
-        <button type="button" onClick={onCancel}>
-          {tr('common.cancel')}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

@@ -244,3 +244,20 @@
     height: min(62dvh, 560px);
   }
 }
+/* on the page of a flow the board takes what is left of the window (95-ux-review criterion 11) */
+.page.bot-editor .cv-board {
+  height: max(420px, calc(100dvh - 290px));
+}
+.page.bot-editor .cv-palette {
+  max-height: max(420px, calc(100dvh - 290px));
+  overflow-y: auto;
+}
+@media (min-width: 821px) {
+  .page.bot-editor .cv-tile {
+    min-height: 34px;
+    padding-block: 5px;
+  }
+}
+.page.bot-editor .cv-host {
+  margin-top: 0;
+}

@@ -40,8 +40,6 @@ export const sourceLabels = (tr: Translate): Record<KbSource, string> => ({
 /** Criterion 1 (product-owner condition 3): shown on the page and in every add form. */
 export const quoteWarning = (tr: Translate) => tr('knowledge.agentsCanQuoteAnyPartOf');
 
-export const emptyText = (tr: Translate) => tr('knowledge.noDocumentsAddTextsPdfsOr');
-
 export const pdfReplace = (tr: Translate) => tr('knowledge.toReplaceThePdfDeleteThis');
 
 const errorTexts = (tr: Translate): Record<string, string> => ({

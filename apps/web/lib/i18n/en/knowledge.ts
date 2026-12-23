@@ -1,9 +1,7 @@
 export const knowledge = {
   page: 'Page',
   agentsCanQuoteAnyPartOf:
-    "Agents can quote any part of these documents to customers, including in groups. Don't add internal information (costs, margins, passwords).",
-  noDocumentsAddTextsPdfsOr:
-    'No documents. Add texts, PDFs or pages for the agents to look up with the Search the knowledge base tool.',
+    "Agents can quote any part of these documents to customers. Don't add internal information.",
   toReplaceThePdfDeleteThis: 'To replace the PDF, delete this document and upload the new file.',
   fillInTheTitleUpTo:
     'Fill in the title (up to 120 characters) and the content (up to 200,000 characters).',
@@ -47,14 +45,13 @@ export const knowledge = {
   documentsOfMaxdocumentsDocumentsNumberOf:
     '{documents} of {maxDocuments} documents · {number} of {number2} characters',
   deleteTheDocumentDAgentsStop: 'Delete the document {d}? Agents stop looking it up.',
-  documentsThatAiAgentsLookUp:
-    "Documents that AI agents look up with the Search the knowledge base tool: policies, prices, catalog, frequent questions. Turn the tool on in each agent's page.",
   refresh: 'Refresh',
   addText: 'Add text',
   uploadPdf: 'Upload PDF',
   couldntLoadTheKnowledgeBase: "Couldn't load the knowledge base.",
   cutAt200000Characters2: '· cut at 200,000 characters',
-  open: 'Open',
   content: 'Content',
   address: 'Address',
+  noDocumentsYet: 'No documents yet',
+  whatTheKnowledgeBaseIs: 'Texts, PDFs and pages the AI agents look up to answer.',
 } as const;

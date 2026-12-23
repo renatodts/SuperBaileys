@@ -438,6 +438,11 @@ What the features do for each article of the LGPD and the GDPR, and what they do
 
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
 
+The page has four categories: **Flows**; **AI agents** (the agents, Skills, Knowledge base and Default
+tools); **Integrations** (AI connections, for masters, External tools, Credentials and Transcription);
+and **Reports**. A flow opens on its board; its name, when it steps in, where it is used and deleting it
+are in the **Settings** tab.
+
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
   Each flow opens as a board of blocks and arrows (AD-063): drag a block from the palette (or click
   it), drag an output's handle to the next block, select a block to edit it in the side panel, and
@@ -496,8 +501,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   most 20 a day per number: WhatsApp can ban numbers that write to strangers, so use it for people
   who expect the message. When the flow ends the conversation stays resolved, unless a customer's
   message got no answer.
-- **Bot builder** (the builder button on the flows list, a flow or an AI agent) builds and changes bots by
-  conversation. Say what the bot should do; the builder asks for what is missing, with answer
+- **Create with AI** (a button on the flows list, a flow and an AI agent) builds and changes bots by
+  conversation. Say what the bot should do; the AI asks for what is missing, with answer
   buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`
   what the account does not have. **View on canvas** highlights the new and changed blocks. Nothing is
   saved before **Apply**, and **Undo** takes back the company's last apply while nobody changed
@@ -536,11 +541,11 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
-  whole company on the AI agents tab; the bot keeps answering either way. With a deal tool on,
+  whole company in AI agents › Default tools; the bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
   changes a value already there only after reading it.
-- **MCP servers** (`/bots/mcp`) connect AI agents to the company's other systems
+- **External tools** (`/bots/mcp`) connect AI agents to the company's other systems
   (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds
   the server's `https://` address and optional headers (stored encrypted, shown only by their
   last 4 characters), discovers its tools and ticks them per agent on the agent page. Tools the
@@ -560,8 +565,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   daily limits per company and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
   included) with a daily call limit per company (default 200, 0 blocks). Agency masters can hide
-  a global MCP server or global skill for their whole agency on its list, and a default tool on
-  Bots › AI connections.
+  a global MCP server or global skill for their whole agency on its list, and a default tool in
+  Bots › AI agents › Default tools (`/bots/tools`).
 - **Transcription** (`/bots/transcription`) turns a company's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
   It is off until a company admin turns it on and picks one of the agency's AI connections that
@@ -570,7 +575,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
   Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per company (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
-  To clear the company's saved connection, choose **None** under **Bots → Transcription**.
+  To clear the company's saved connection, choose **None** in **Bots › Integrations › Transcription**.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
 - **Read images** (a switch of each AI agent, off by default) lets the agent see the photos customers
@@ -585,7 +590,7 @@ Before enabling a bot on a live number, run step 7 of the [go-live check](self-h
 
 ## AI providers (connections and AI agents)
 
-Agency masters add the agency's AI providers in **Bots › AI connections**:
+Agency masters add the agency's AI providers in **Bots › Integrations › AI connections**:
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
 AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token

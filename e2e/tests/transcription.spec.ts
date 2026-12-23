@@ -50,7 +50,11 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   await login(page, E2E_EMAIL);
   await page.goto('/bots');
   const tabs = page.getByRole('navigation', { name: 'Bots' });
-  await tabs.getByRole('link', { name: 'Transcrição' }).click();
+  await tabs.getByRole('link', { name: 'Integrações' }).click();
+  await page
+    .getByRole('navigation', { name: 'Integrações' })
+    .getByRole('link', { name: 'Transcrição' })
+    .click();
   await expect(page).toHaveURL(/\/bots\/transcription$/);
   await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
   const box = page.getByRole('region', { name: 'Transcrição de áudio' });

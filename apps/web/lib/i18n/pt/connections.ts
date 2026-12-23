@@ -11,7 +11,6 @@ export const connections: Record<keyof typeof en, string> = {
   keyRemoved: 'Chave removida.',
   testing: 'Testando…',
   connectedTheProviderDoesntListModels: 'Conectado (o provedor não lista modelos).',
-  aiConnection: 'Conexão de IA',
   editConnection: 'Editar conexão',
   newConnection: 'Nova conexão',
   putYourCloudflareAccountIdInside:

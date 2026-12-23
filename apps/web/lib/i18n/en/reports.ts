@@ -11,8 +11,6 @@ export const reports = {
   runsPerFlow: 'Runs per flow',
   reasonsForEndingValue: 'Reasons for ending: {value}',
   deleted: 'deleted',
-  howManyConversationsEachFlowAnswered:
-    'How many conversations each flow answered, completed and passed on to a person in the period.',
   period: 'Period',
   last7Days: 'Last 7 days',
   last30Days: 'Last 30 days',

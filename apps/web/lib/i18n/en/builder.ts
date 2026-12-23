@@ -1,5 +1,5 @@
 export const builder = {
-  theBuilderStoppedBeforeFinishing: 'The builder stopped before finishing.',
+  theBuilderStoppedBeforeFinishing: 'The AI stopped before finishing.',
   chooseThisBotOnTheNumbers:
     ' Choose this bot on the Numbers page and turn it on when it is ready.',
   tellMeHowTheBotShould:
@@ -7,34 +7,33 @@ export const builder = {
   whatDoYouWantToChange: 'What do you want to change in this flow?',
   whatDoYouWantToChange2:
     'What do you want to change in this agent? For example: make the tone more formal.',
-  saveYourChangesBeforeUsingThe: 'Save your changes before using the builder.',
-  toUseTheBuilderAddAn: 'To use the builder, add an AI connection with a model.',
+  saveYourChangesBeforeUsingThe: 'Save your changes before using the AI.',
+  toUseTheBuilderAddAn: 'To use the AI, add an AI connection with a model.',
   toUseTheBuilderAskThe:
-    'To use the builder, ask the agency master to add an AI connection with a model.',
+    'To use the AI, ask the agency master to add an AI connection with a model.',
   theRequestIsTooBigTo: 'The request is too big to do at once. Try splitting it into parts.',
   theBuilderHasUsedItsShare:
-    "The builder has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or ask the agency master to raise the limit.",
+    "The AI has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or ask the agency master to raise the limit.",
   theProviderTookTooLongTo:
     'The provider took too long to answer. Try splitting the request into parts.',
-  theBuilderCouldntAnswer: "The builder couldn't answer.",
+  theBuilderCouldntAnswer: "The AI couldn't answer.",
   anItem: 'An item',
   tooManyMessagesInARow: 'Too many messages in a row. Wait a minute.',
   theBuilderIsAlreadyWorkingOn:
-    'The builder is already working on other requests from this company. Wait for one of them to finish.',
+    'The AI is already working on other requests from this company. Wait for one of them to finish.',
   thisProposalHasAlreadyBeenApplied: 'This proposal has already been applied.',
   thisChangeCanNoLongerBe: 'This change can no longer be undone.',
   thisModelIsNoLongerAvailable: 'This model is no longer available. Choose another and send again.',
   theCompanyHasReachedTheLimit: 'The company has reached the limit of bots (20) or AI agents (50).',
-  theProposalHasAValueThat:
-    "The proposal has a value that can't be saved. Ask the builder to redo it.",
+  theProposalHasAValueThat: "The proposal has a value that can't be saved. Ask the AI to redo it.",
   undoTheLastChangeApplied: 'Undo the last change applied?',
   new: 'new',
   changed: 'changed',
   removed: 'removed',
   noConnectionToTheServerTry: 'No connection to the server. Try again.',
-  builder: 'Builder',
-  conversationWithTheBuilder: 'Conversation with the builder',
-  messageToTheBuilder: 'Message to the builder',
+  builder: 'Create with AI',
+  conversationWithTheBuilder: 'Conversation with the AI',
+  messageToTheBuilder: 'Message to the AI',
   undo: 'Undo',
   newConversation: 'New conversation',
   startAnotherConversationTheCurrentProposal:
@@ -51,19 +50,19 @@ export const builder = {
   theseNoLongerExistAndWere: ' These no longer exist and were left out: {dropped}.',
   changesUndoneGone: 'Changes undone.{gone}',
   itemChangedAfterThisPreviewAsk:
-    '{item} changed after this preview. Ask the builder to redo the proposal.',
+    '{item} changed after this preview. Ask the AI to redo the proposal.',
   cantUndoJoinnamesHasChangedOr:
     "Can't undo: {joinNames} {names, plural, one {has changed or is in use} other {have changed or are in use}} since this was applied.",
   itemCantBeSavedLikeThis: "{item} can't be saved like this. {stepId}{why}",
   stepStepid: 'Step {stepId}: ',
   anItemNamedItemAlreadyExists:
-    'An item named {item} already exists. Ask the builder to use another name.',
+    'An item named {item} already exists. Ask the AI to use another name.',
   theseWillBeDeletedValue: 'These will be deleted: {value}.',
   theseGoBackToWhatThey: 'These go back to what they were: {value}.',
   lastAppliedAtByItems: 'Last applied: {at}{by} ({items}).',
   byBy: ', by {by}',
   previewOfShown: 'Preview of {shown}',
-  useTheBuilder: 'Use the builder',
+  useTheBuilder: 'Create with AI',
   thinking: 'Thinking…',
   openAiConnections: 'Open AI connections',
   attention: 'Attention:',

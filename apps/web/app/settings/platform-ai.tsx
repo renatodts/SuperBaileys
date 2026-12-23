@@ -418,27 +418,24 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
   return (
     <section className="bot-box" aria-label={tr('admin.globalSkills')}>
       <h2>{tr('admin.globalSkills')}</h2>
-      {editing ? (
+      {editing && (
         <SkillForm
           key={editing.id ?? 'new'}
           title={editing.id ? tr('admin.editGlobalSkill') : tr('admin.newGlobalSkill')}
           initial={editing.draft}
           onSave={save}
-          onCancel={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
-      ) : (
-        <div className="row-actions">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setEditing({ id: null, draft: EMPTY })}
-          >
-            <Icon name="plus" />
-
-            {tr('admin.newSkill')}
-          </button>
-        </div>
       )}
+      <div className="row-actions">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => setEditing({ id: null, draft: EMPTY })}
+        >
+          <Icon name="plus" /> {tr('admin.newSkill')}
+        </button>
+      </div>
       <ErrorLine error={error} />
       {skills.length === 0 ? (
         <p className="muted">{tr('admin.noGlobalSkillsYet')}</p>
@@ -489,13 +486,28 @@ function GlobalMcp({
   reload: () => Promise<void>;
 }) {
   const tr = useT();
+  const [adding, setAdding] = useState(false);
   return (
     <section className="bot-box mcp-page" aria-label={tr('admin.globalMcpServers')}>
       <h2>{tr('admin.globalMcpServers')}</h2>
       {items === null ? (
         <p className="muted">{tr('admin.couldntLoadTheGlobalMcpServers')}</p>
       ) : (
-        <McpServerPanel items={items} base="/admin/ai/mcp" global onChanged={reload} />
+        <>
+          <div className="row-actions">
+            <button type="button" className="primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" /> {tr('mcp.newServer')}
+            </button>
+          </div>
+          <McpServerPanel
+            items={items}
+            base="/admin/ai/mcp"
+            global
+            onChanged={reload}
+            adding={adding}
+            onAdding={setAdding}
+          />
+        </>
       )}
     </section>
   );

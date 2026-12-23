@@ -166,8 +166,8 @@ async function shot(page: Page, name: string) {
 }
 
 const openBuilder = async (page: Page) => {
-  await page.getByRole('button', { name: 'Usar o builder' }).click();
-  const panel = page.getByRole('dialog', { name: 'Builder' });
+  await page.getByRole('button', { name: 'Criar com IA' }).click();
+  const panel = page.getByRole('dialog', { name: 'Criar com IA' });
   await expect(panel).toBeVisible();
   return panel;
 };
@@ -203,10 +203,10 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   }
 
   // a question with choices; a tap on one answers it (criterion 10)
-  await panel.getByLabel('Mensagem para o builder').fill('Quero um bot que venda velas');
+  await panel.getByLabel('Mensagem para a IA').fill('Quero um bot que venda velas');
   await panel.getByRole('button', { name: 'Enviar' }).click();
   await expect(panel).toContainText('Qual tom o bot deve usar?');
-  await expect(panel.getByLabel('Mensagem para o builder')).toHaveValue('');
+  await expect(panel.getByLabel('Mensagem para a IA')).toHaveValue('');
   await shot(page, `${tag}-1-question`);
   await panel.getByRole('button', { name: 'Amigável' }).click();
 
@@ -249,12 +249,12 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
 
   // a change to the flow on screen shows on its own board, and nothing is saved (criterion 13)
   panel = await openBuilder(page);
-  await panel.getByLabel('Mensagem para o builder').fill('troque a saudação');
+  await panel.getByLabel('Mensagem para a IA').fill('troque a saudação');
   await panel.getByRole('button', { name: 'Enviar' }).click();
   await expect(preview).toContainText('~ Mensagem · oi (mudou)');
   await preview.getByRole('button', { name: 'Ver no canvas' }).click();
   const flow = page.getByRole('region', { name: 'Fluxo', exact: true });
-  await expect(flow).toContainText('Prévia do builder');
+  await expect(flow).toContainText('Prévia da IA');
   await expect(flow.locator('.cv-block.proposed:visible')).toHaveCount(1);
   await expect(flow.locator('.cv-block.proposed:visible')).toContainText('Bem-vindo!');
   await page.waitForTimeout(400);
@@ -265,18 +265,19 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   if (phone) await openBuilder(page);
   // discarding the proposal takes its board down
   await preview.getByRole('button', { name: 'Ver no canvas' }).click();
-  await expect(flow).toContainText('Prévia do builder');
+  await expect(flow).toContainText('Prévia da IA');
   if (phone) await openBuilder(page);
   await preview.getByRole('button', { name: 'Descartar' }).click();
   await expect(preview).toHaveCount(0);
-  await expect(flow).not.toContainText('Prévia do builder');
+  await expect(flow).not.toContainText('Prévia da IA');
   await panel.getByRole('button', { name: 'Fechar' }).click();
 
   // unsaved edits hold the builder back (criterion 15)
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Outro nome');
   panel = await openBuilder(page);
-  await expect(panel).toContainText('Salve suas mudanças antes de usar o builder.');
-  await panel.getByLabel('Mensagem para o builder').fill('oi');
+  await expect(panel).toContainText('Salve suas mudanças antes de usar a IA.');
+  await panel.getByLabel('Mensagem para a IA').fill('oi');
   await expect(panel.getByRole('button', { name: 'Enviar' })).toBeDisabled();
   await shot(page, `${tag}-5-flow-page`);
 
@@ -288,7 +289,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await page.goto(`/bots/ai/${agentId}`);
   panel = await openBuilder(page);
   await expect(panel.getByRole('button', { name: 'Enviar' })).toBeVisible();
-  await panel.getByLabel('Mensagem para o builder').fill('deixa o tom mais formal');
+  await panel.getByLabel('Mensagem para a IA').fill('deixa o tom mais formal');
   await expect(panel.getByRole('button', { name: 'Enviar' })).toBeEnabled();
   await panel.getByRole('button', { name: 'Enviar' }).click();
   await expect(preview).toContainText(`Agente de IA “Vendedora ${tag}” vai mudar`);
@@ -300,7 +301,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await noSideScroll(page);
   await preview.getByRole('button', { name: 'Aplicar' }).click();
   await expect(panel).toContainText('Mudanças aplicadas.');
-  const text = page.getByLabel('Instruções');
+  const text = page.getByRole('textbox', { name: /^Instruções/ });
   await expect(text).toHaveValue('Venda velas. Trate o cliente por senhor.');
 
   // one step back (criterion 21)

@@ -1,9 +1,11 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Menu, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  type AgentTab,
   type AiAgentDetail,
+  agentTabOf,
   aiErrorText,
   type ConnectionChoice,
   lgpdNotice,
@@ -17,7 +19,8 @@ import type { Translate } from '../../../../lib/i18n';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { rich, useT } from '../../../i18n';
-import { ConfirmButton, ErrorLine, Hint } from '../../../ui';
+import { ConfirmDialog, ErrorLine, Hint, Tabs } from '../../../ui';
+import { Icon } from '../../../visual';
 import { BuilderButton, BuilderHost } from '../../builder';
 import { AgentMcpTools } from './mcp';
 import { AiTester } from './tester';
@@ -96,6 +99,8 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [builder, setBuilder] = useState(false);
+  const [tab, setTab] = useState<AgentTab>('instructions');
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(() => {
     return Promise.all([
@@ -175,6 +180,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     const body = draftBody(tr, draft);
     if (!body.ok) {
       setError(aiErrorText(tr, body.code, {}, 'agent'));
+      setTab('advanced');
       return;
     }
     setBusy(true);
@@ -200,6 +206,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       setNotice(tr('common.saved'));
     } catch (err) {
       setError(errText(tr, err));
+      if (err instanceof ApiError) setTab((t) => agentTabOf(err.code) ?? t);
     } finally {
       setBusy(false);
     }
@@ -235,12 +242,21 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     chosen !== undefined &&
     !seesImages(model, chosen, said?.connectionId === chosen.id ? said.images : null);
 
+  const blindText = me.isMaster
+    ? rich(
+        tr,
+        'ai.thisModelIsntMarkedMaster',
+        {},
+        { a: (c) => <a href="/bots/connections">{c}</a> },
+      )
+    : tr('ai.thisModelIsntMarkedAdmin');
+
   return (
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bot-editor ai-editor">
         <a className="back-link" href="/bots/ai">
-          {tr('ai.aiAgents')}
+          <Icon name="back" size={16} /> {tr('common.aiAgents')}
         </a>
         <div className="sales-head">
           <div>
@@ -254,14 +270,20 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
               {tr('common.save')}
             </button>
-            <button type="button" onClick={() => void duplicate()}>
-              {tr('ai.duplicate')}
-            </button>
-            <ConfirmButton
-              label={tr('common.delete')}
-              question={tr('ai.deleteTheAgentAgent', { agent: agent.name })}
-              confirmLabel={tr('common.delete')}
-              onConfirm={remove}
+            <Menu
+              label={tr('inbox.moreOptions')}
+              items={[
+                {
+                  id: 'duplicate',
+                  label: tr('ai.duplicate'),
+                  onSelect: () => void duplicate(),
+                },
+                {
+                  id: 'delete',
+                  label: tr('common.delete'),
+                  onSelect: () => setDeleting(true),
+                },
+              ]}
             />
           </div>
         </div>
@@ -281,6 +303,15 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             return load();
           }}
         >
+          {deleting && (
+            <ConfirmDialog
+              label={tr('common.delete')}
+              question={tr('ai.deleteTheAgentAgent', { agent: agent.name })}
+              confirmLabel={tr('common.delete')}
+              onConfirm={remove}
+              onClose={() => setDeleting(false)}
+            />
+          )}
           <ErrorLine error={error} />
           {notice && (
             <p className="notice" role="status">
@@ -289,7 +320,20 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           )}
           <div className="flow-layout">
             <div className="agent-column">
-              <Card title={tr('ai.settings')} className="agent-card">
+              <Tabs
+                tabs={[
+                  { id: 'instructions', label: tr('ai.instructions') },
+                  { id: 'tools', label: tr('ai.tools') },
+                  { id: 'advanced', label: tr('ai.advanced') },
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+              <section
+                className="ui-card agent-card"
+                aria-label={tr('ai.instructions')}
+                hidden={tab !== 'instructions'}
+              >
                 <div className="bot-grid">
                   <label>
                     {tr('common.name')}
@@ -330,6 +374,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     )}
                     {modelsFailed && <span className="muted">{modelsFailed}</span>}
                   </label>
+                  <div className="wide">
+                    <p className="muted" role="status">
+                      {blind && blindText}
+                    </p>
+                    <p className="muted">{lgpdNotice(tr)}</p>
+                  </div>
                   <label className="wide">
                     {tr('ai.instructions')}
                     <textarea
@@ -345,6 +395,39 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       })}{' '}
                     </span>
                   </label>
+                </div>
+              </section>
+              <div className="agent-column" hidden={tab !== 'tools'}>
+                <section className="ui-card agent-card" aria-label={tr('ai.readImages')}>
+                  <Switch
+                    label={tr('ai.readImages')}
+                    description={tr('ai.thePhotosCustomersSendGoTo')}
+                    checked={draft.readImages}
+                    onChange={(readImages) => set({ readImages })}
+                  />
+                  <p className="muted" role="status">
+                    {blind && blindText}
+                  </p>
+                </section>
+                <AgentTools
+                  companyId={agent.companyId}
+                  isMaster={me.isMaster}
+                  value={draft.choice}
+                  onChange={(choice) => set({ choice })}
+                />
+                <AgentMcpTools
+                  companyId={agent.companyId}
+                  value={draft.choice.mcpTools}
+                  saved={agent.mcpTools}
+                  onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
+                />
+              </div>
+              <section
+                className="ui-card agent-card"
+                aria-label={tr('ai.advanced')}
+                hidden={tab !== 'advanced'}
+              >
+                <div className="bot-grid">
                   <label>
                     {tr('ai.temperature')}
                     <input
@@ -364,37 +447,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     />
                   </label>
                 </div>
-                <Switch
-                  label={tr('ai.readImages')}
-                  description={tr('ai.thePhotosCustomersSendGoTo')}
-                  checked={draft.readImages}
-                  onChange={(readImages) => set({ readImages })}
-                />
-                <p className="muted" role="status">
-                  {blind &&
-                    (me.isMaster
-                      ? rich(
-                          tr,
-                          'ai.thisModelIsntMarkedMaster',
-                          {},
-                          { a: (c) => <a href="/bots/connections">{c}</a> },
-                        )
-                      : tr('ai.thisModelIsntMarkedAdmin'))}
-                </p>
-                <p className="muted">{lgpdNotice(tr)}</p>
-              </Card>
-              <AgentTools
-                companyId={agent.companyId}
-                isMaster={me.isMaster}
-                value={draft.choice}
-                onChange={(choice) => set({ choice })}
-              />
-              <AgentMcpTools
-                companyId={agent.companyId}
-                value={draft.choice.mcpTools}
-                saved={agent.mcpTools}
-                onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
-              />
+              </section>
             </div>
             <AiTester
               companyId={agent.companyId}

@@ -358,3 +358,28 @@ export function pickedChips(
 ): { id: string; label: string }[] {
   return ids.map((id) => choices.find((c) => c.id === id) ?? { id, label: id });
 }
+
+export type AgentTab = 'instructions' | 'tools' | 'advanced';
+
+/** The tab of an AI agent's page with the field an error is about; null for one of no field. */
+export function agentTabOf(code: string | undefined): AgentTab | null {
+  switch (code) {
+    case 'invalid_name':
+    case 'name_taken':
+    case 'invalid_connection':
+    case 'invalid_model':
+    case 'invalid_instructions':
+      return 'instructions';
+    case 'invalid_tools':
+    case 'invalid_crm':
+    case 'invalid_skills':
+    case 'invalid_run_mode':
+    case 'invalid_mcp_tools':
+      return 'tools';
+    case 'invalid_temperature':
+    case 'invalid_max_tokens':
+      return 'advanced';
+    default:
+      return null;
+  }
+}
