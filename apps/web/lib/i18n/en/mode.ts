@@ -24,10 +24,10 @@ export const mode = {
   individualTakes: 'This mode works with only one agency and only one company.',
   businessTakes: 'This mode works with only one agency.',
   blockTheOtherAgencies:
-    'Pick each agency you do not use and block it, until one is left. Its people lose access, but nothing is deleted.',
+    'Block the agencies you do not use, until only one is left. The people of the blocked agencies lose access, but nothing is deleted.',
   unblockAnAgency: 'Unblock the one you will use.',
   archiveTheOtherCompanies:
-    'Open each company you do not use and archive it, until one is left. Its attendants lose access, but nothing is deleted.',
+    'Archive the companies you do not use, until only one is left. The attendants of the archived companies lose access, but nothing is deleted.',
   unarchiveACompany: 'Unarchive the one you will use.',
   askAMaster: 'Ask a master of the agency to leave only one company active. Nothing is deleted.',
   askAMasterToUnarchive: 'Ask a master of the agency to unarchive a company.',

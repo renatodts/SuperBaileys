@@ -24,10 +24,10 @@ export const mode: Record<keyof typeof en, string> = {
   individualTakes: 'Este modo funciona com só uma agência e só uma empresa.',
   businessTakes: 'Este modo funciona com só uma agência.',
   blockTheOtherAgencies:
-    'Escolha cada agência que você não usa e bloqueie, até sobrar uma. As pessoas dela perdem o acesso, mas nada é apagado.',
+    'Bloqueie as agências que você não usa, até sobrar só uma. As pessoas das agências bloqueadas perdem o acesso, mas nada é apagado.',
   unblockAnAgency: 'Desbloqueie a que você vai usar.',
   archiveTheOtherCompanies:
-    'Abra cada empresa que você não usa e arquive, até sobrar uma. Os atendentes dela perdem o acesso, mas nada é apagado.',
+    'Arquive as empresas que você não usa, até sobrar só uma. Os atendentes das empresas arquivadas perdem o acesso, mas nada é apagado.',
   unarchiveACompany: 'Desarquive a que você vai usar.',
   askAMaster: 'Peça a um master da agência para deixar só uma empresa ativa. Nada é apagado.',
   askAMasterToUnarchive: 'Peça a um master da agência para desarquivar uma empresa.',

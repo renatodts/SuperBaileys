@@ -23,3 +23,4 @@ Test gap left: the brand picker staying for a company with its own brand has a u
 Visual gate by a fresh agent on 16 screenshots (desktop and phone, light and dark): easy to use and well organized passed; clear failed on
 two sentences without "only". Fixed with its wording, and with what it found in the code: a second press on the same card brings the
 reason back into view, saving takes it away, the text says that people lose access, and a refused save reads the counts again.
+A second fresh agent looked at the new screenshots: one sentence could be read as the remaining agency losing access; rewritten with its words.
