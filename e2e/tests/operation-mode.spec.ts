@@ -111,7 +111,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await tabs.filter({ hasText: 'Dados' }).click();
   await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Bloquear' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Mais opções de/ })).toHaveCount(0);
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await shot(page, 'business-details');
   await save.click();

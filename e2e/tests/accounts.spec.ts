@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
+import { E2E_PASSWORD, E2E_SUPER_EMAIL, moreOption } from '../fixtures.js';
 
 // 45-default-org: the default agency and its two companies, managed in Settings › Agency.
 // Nothing here changes the seed; a new agency ends blocked.
@@ -54,7 +54,7 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
     await page.screenshot({ path: `${process.env.E2E_SHOTS}/agency-own-${info.project.name}.png` });
 
   // blocking also gives the super-admin of the other tests their one agency-less session back
-  await page.getByRole('button', { name: 'Bloquear' }).click();
+  await moreOption(page, 'Bloquear');
   await page
     .getByRole('dialog', { name: 'Bloquear' })
     .getByRole('button', { name: 'Bloquear' })
@@ -66,7 +66,7 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
   await page.getByRole('button', { name: 'Desbloquear' }).click();
   await expect(tabs).toHaveCount(4);
   await page.goto('/settings/agency');
-  await page.getByRole('button', { name: 'Bloquear' }).click();
+  await moreOption(page, 'Bloquear');
   await page
     .getByRole('dialog', { name: 'Bloquear' })
     .getByRole('button', { name: 'Bloquear' })

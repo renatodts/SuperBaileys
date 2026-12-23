@@ -1281,6 +1281,10 @@ button.link {
   border: 0;
   min-width: 0;
 }
+.poll-answers > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
 .poll-answers > div {
   display: flex;
   align-items: center;

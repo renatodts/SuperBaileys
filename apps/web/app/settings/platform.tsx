@@ -146,7 +146,7 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
     );
   if (!account) return <p className="muted">{tr('common.loading')}</p>;
   return (
-    <div className="stack account">
+    <div className="stack account-panel">
       <p className="muted">{account.email}</p>
       {account.isSuperAdmin && (
         <p>

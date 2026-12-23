@@ -132,6 +132,7 @@ export const flow = {
     'The agent calls a route when the conversation reaches an outcome. The fields the route asks for become flow variables, like {{product}}.',
   remove: 'Remove',
   addRoute: 'Add route',
+  removeRoute: 'Remove route',
   attendantAlwaysAvailableTransfersToAn: 'Attendant: always available, transfers to an attendant',
   maximumAiAnswers: 'Maximum AI answers',
   theBotsMessageLimitMaxmessagesIs:

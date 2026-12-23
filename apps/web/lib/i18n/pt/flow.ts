@@ -134,6 +134,7 @@ export const flow: Record<keyof typeof en, string> = {
     'O agente chama uma rota quando a conversa chega a um final. Os campos que a rota pede viram variáveis do fluxo, como {{produto}}.',
   remove: 'Remover',
   addRoute: 'Adicionar rota',
+  removeRoute: 'Remover rota',
   attendantAlwaysAvailableTransfersToAn:
     'Atendente: sempre disponível, transfere para um atendente',
   maximumAiAnswers: 'Máximo de respostas da IA',

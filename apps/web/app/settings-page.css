@@ -188,17 +188,15 @@
   margin: 0;
 }
 
-/* quiet actions beside the main one */
-button.quiet {
+.modal-foot .apart {
+  margin-right: auto;
+}
+/* the way back is navigation, not an action */
+button.settings-back {
   background: none;
   border-color: transparent;
   box-shadow: none;
   color: var(--muted);
-}
-.modal-foot .apart {
-  margin-right: auto;
-}
-.settings-back {
   justify-self: start;
   padding-inline: 8px 14px;
 }
@@ -299,6 +297,9 @@ button.quiet {
 .page .agency-head h2 {
   margin: 0;
 }
+.agency-menu {
+  margin-left: auto;
+}
 .agency-head p {
   flex-basis: 100%;
 }
@@ -318,14 +319,14 @@ button.quiet {
 }
 
 /* an account of the platform: where it works, and its numbers */
-.page .account :is(h3, h4) {
+.page .account-panel :is(h3, h4) {
   margin: 0;
 }
-.page .account h3 {
+.page .account-panel h3 {
   margin-top: 8px;
   font-size: 15px;
 }
-.account h4 {
+.account-panel h4 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -337,33 +338,36 @@ button.quiet {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.account ul,
-.account dl {
+.account-panel ul,
+.account-panel dl {
   display: grid;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.account li,
-.account dl > div {
+.account-panel li,
+.account-panel dl > div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
-.account li > :last-child,
-.account dd {
+.account-panel li > :last-child,
+.account-panel dd {
   flex: none;
   margin: 0;
   text-align: right;
 }
-.account li .badge {
+.account-panel li .badge {
   margin-left: 8px;
 }
-.account dt {
+.account-panel > button {
+  margin-top: 8px;
+}
+.account-panel dt {
   color: var(--muted);
 }
-.account dd {
+.account-panel dd {
   font-weight: 600;
 }
 
@@ -592,8 +596,14 @@ button.quiet {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
+    margin: 0;
     padding: 0;
+    border: 0;
     border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .page.settings table.rows tbody tr:first-child:has(.row-end > button:not(.row-open)) {
+    border-top: 0;
   }
   .page.settings table.rows tr:has(.row-end > button:not(.row-open)) td {
     width: auto;

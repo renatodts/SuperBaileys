@@ -157,7 +157,7 @@ export function PollDialog({
             </div>
           ))}
           {answers.length < ANSWERS_MAX && (
-            <button type="button" className="link" onClick={add}>
+            <button type="button" onClick={add}>
               {tr('chat.addAnswer')}
             </button>
           )}

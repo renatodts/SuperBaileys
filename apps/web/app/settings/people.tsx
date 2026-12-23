@@ -176,7 +176,9 @@ export function Team() {
     return typeof at === 'number'
       ? tr('settings.nCompanies', { n: at })
       : at === 'master'
-        ? tr('team.master')
+        ? severalAgencies(me)
+          ? tr('accounts.agencyMaster')
+          : tr('team.master')
         : roleLabels(tr)[at];
   };
   return (
@@ -555,11 +557,17 @@ function useInvitations(of: { companyId: string | null; home: string | null } | 
             {tr('settings.newLink')}
           </button>
         ) : (
-          <ConfirmButton
-            label={tr('team.cancelInvitation')}
-            name={tr('settings.cancelInvitationOf', { email: i.email })}
-            question={tr('team.cancelTheInvitationForEmailThe', { email: i.email })}
-            onConfirm={() => revoke(i.id)}
+          <MoreMenu
+            name={i.email}
+            items={[
+              {
+                id: 'cancel',
+                label: tr('team.cancelInvitation'),
+                danger: true,
+                question: tr('team.cancelTheInvitationForEmailThe', { email: i.email }),
+                onSelect: () => revoke(i.id),
+              },
+            ]}
           />
         ),
     }));

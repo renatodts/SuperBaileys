@@ -53,7 +53,7 @@ test("a master changes a person's roles in the panel, and links show at the top 
   const token = (await link.textContent())?.split('/invite/')[1];
 
   await page.getByRole('button', { name: 'Convites' }).click();
-  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Até ');
+  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Pendente');
   // the link is shown once, so another tab does not lose it
   await expect(link).toBeVisible();
   await check(page, 'invitations');
