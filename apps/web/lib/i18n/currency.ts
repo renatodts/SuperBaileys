@@ -1,4 +1,4 @@
-// The currencies an installation may work in (96-platform-currency, AD-118), the same list as
+// The currencies an installation may work in (103-platform-currency, AD-121), the same list as
 // `packages/bot-engine/src/currency.ts`. All have two decimals.
 
 export const CURRENCIES = [

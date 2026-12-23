@@ -1,11 +1,11 @@
 'use client';
 
 import { type ComponentProps, type CSSProperties, useState } from 'react';
-import { currencySymbol, moneyValue, typeMoney } from '../lib/money';
+import { changeOf, currencySymbol, moneyValue, typeMoney } from '../lib/money';
 import { useT } from './i18n';
 
 /**
- * The one field of an amount (96-platform-currency criteria 7 to 9): the currency's symbol inside it,
+ * The one field of an amount (103-platform-currency criteria 7 to 9): the currency's symbol inside it,
  * thousands grouped while the person types, cents completed when they leave. `value` and what
  * `onChange` gives are always the complete amount ("50,00"), or the text when it is not one.
  */
@@ -39,13 +39,12 @@ export function MoneyInput({
         value={shown}
         onChange={(e) => {
           const box = e.currentTarget;
-          const { data } = e.nativeEvent as InputEvent;
           const next = typeMoney(
             tr,
             shown,
             box.value,
             box.selectionStart ?? box.value.length,
-            typeof data === 'string' ? data.length === 1 : undefined,
+            changeOf(e.nativeEvent as InputEvent, shown, box.value),
           );
           // written here, so React finds the text it is about to draw and leaves the cursor alone
           if (box.value !== next.text) box.value = next.text;

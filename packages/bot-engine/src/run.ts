@@ -85,7 +85,7 @@ export interface RunContext {
   tagIds: Set<string>;
   /** A group run: no contact, so no deal (57-flow-deal-step criterion 11). */
   group?: true;
-  /** What amounts are written and read in (96-platform-currency). */
+  /** What amounts are written and read in (103-platform-currency). */
   currency: Currency;
   /** Keys of the fields of an amount, shown as one (61-crm-tools criterion 18). */
   moneyFields?: ReadonlySet<string>;

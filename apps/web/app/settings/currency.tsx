@@ -15,7 +15,7 @@ interface CurrencyState {
   stores: number;
 }
 
-/** Platform › General: the currency (96-platform-currency criteria 4, 5). */
+/** Platform › General: the currency (103-platform-currency criteria 4, 5). */
 export function PlatformCurrency() {
   const tr = useT();
   const router = useRouter();

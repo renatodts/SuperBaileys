@@ -64,7 +64,7 @@ describe('in a flow', () => {
     }
     expect(answers('1234', 'equals', 'renda', { renda: 1234.5 })).toEqual(['não']);
     expect(answers('0', 'equals', 'renda', {})).toEqual(['não']);
-    // an amount in another currency equals nothing (96-platform-currency)
+    // an amount in another currency equals nothing (103-platform-currency)
     expect(answers('US$ 1.234,50', 'equals', 'renda', { renda: 1234.5 })).toEqual(['não']);
   });
 

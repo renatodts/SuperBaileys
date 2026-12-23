@@ -145,7 +145,7 @@ describe('S1: first install to the first master', () => {
       password: PASSWORD,
       companyName: `Casa ${run}`,
       mode: 'individual',
-      // 96-platform-currency criterion 2
+      // 103-platform-currency criterion 2
       currency: 'USD',
     });
     expect(ok.statusCode).toBe(201);
@@ -203,7 +203,7 @@ describe('S1: first install to the first master', () => {
     expect((await as(superCookie).get('/me')).json().mode).toBe('agencies');
   });
 
-  it('only the super-admin changes the currency (96-platform-currency 3)', async () => {
+  it('only the super-admin changes the currency (103-platform-currency 3)', async () => {
     expect((await as().get('/admin/currency')).statusCode).toBe(401);
     expect((await as(superCookie).get('/admin/currency')).json()).toEqual({
       currency: 'USD',

@@ -12,7 +12,7 @@ import { ErrorLine, Hint, useRunner } from '../ui';
 /**
  * First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code, and
  * with it the installation's agency and company (45-default-org criteria 1, 4), in the
- * operation mode and the currency they pick (91-operation-mode criterion 7, 96-platform-currency 2).
+ * operation mode and the currency they pick (91-operation-mode criterion 7, 103-platform-currency 2).
  */
 export default function SetupPage() {
   const tr = useT();

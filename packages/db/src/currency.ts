@@ -5,7 +5,7 @@ import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { instanceSettings, stores } from './schema.js';
 
-// The currency of the installation (96-platform-currency, AD-118). Stored amounts are numbers in
+// The currency of the installation (103-platform-currency, AD-121). Stored amounts are numbers in
 // hundredths with no currency of their own: a change converts nothing.
 
 /** What the stores' contract speaks (AD-088). */

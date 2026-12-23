@@ -18,7 +18,7 @@ export interface Translate {
   locale: Locale;
   /** The tag `Intl` takes for dates and numbers. */
   intl: 'en-US' | 'pt-BR';
-  /** What every amount of the platform is in (AD-118). */
+  /** What every amount of the platform is in (AD-121). */
   currency: Currency;
 }
 

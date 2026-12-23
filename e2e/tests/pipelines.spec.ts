@@ -238,7 +238,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await data.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(data.getByRole('alert')).toContainText('Mensalidade');
     await data.getByLabel('Mensalidade').fill('1.234,50');
-    // typed key by key, the mask groups and completes it (96-platform-currency criteria 7, 8)
+    // typed key by key, the mask groups and completes it (103-platform-currency criteria 7, 8)
     await data.getByLabel('Valor').pressSequentially('2500');
     await expect(data.getByLabel('Valor')).toHaveValue('2.500');
     await data.getByLabel('Mensalidade').focus();

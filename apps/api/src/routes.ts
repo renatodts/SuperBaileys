@@ -242,7 +242,7 @@ function meOf(
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
     mode,
-    // 96-platform-currency: what every amount is in
+    // 103-platform-currency: what every amount is in
     currency,
   };
 }

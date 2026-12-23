@@ -75,7 +75,7 @@ describe('the Agency category', () => {
       'Auditoria',
     ]);
   });
-  it('is in the last tab of Platform, General (criterion 8, 96-platform-currency 4)', () => {
+  it('is in the last tab of Platform, General (criterion 8, 103-platform-currency 4)', () => {
     const platform = settingsSections(pt, both).find((s) => s.id === 'platform');
     expect(platform?.tabs.at(-1)).toEqual({ id: 'mode', label: 'Geral' });
   });

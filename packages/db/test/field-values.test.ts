@@ -91,7 +91,7 @@ describe('parseFieldValue, the new types (criterion 17)', () => {
       ],
       'USD',
     );
-    // 96-platform-currency criterion 10
+    // 103-platform-currency criterion 10
     expect(ctx.parseField('renda', 'US$ 50')).toEqual({ ok: true, value: 50 });
     expect(ctx.parseField('renda', 'R$ 50')).toEqual({ ok: false });
     expect(ctx.moneyFields?.has('renda')).toBe(true);

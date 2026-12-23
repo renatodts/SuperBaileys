@@ -265,7 +265,7 @@ export function dealToolSpec(
   };
 }
 
-/** The amount of a deal in the platform's currency (96-platform-currency criterion 10). */
+/** The amount of a deal in the platform's currency (103-platform-currency criterion 10). */
 function inCurrency(spec: AiToolSpec, currency: Currency): AiToolSpec {
   const params = spec.parameters as { properties: Record<string, unknown> };
   if (!('value' in params.properties)) return spec;

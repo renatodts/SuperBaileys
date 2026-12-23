@@ -1,4 +1,4 @@
-# 96-platform-currency
+# 103-platform-currency
 
 The installation works in one currency, chosen on `/setup` and changed later in Settings, and every field that holds an amount
 shows its symbol and formats what is typed.
@@ -12,9 +12,10 @@ that cannot be read stays and is refused, two decimals for every currency, turni
 currency with a remembered cookie, one canonical text for each amount, required currency arguments, nothing equals what is not read.
 Accepted: in the minutes between the deploy of the api and of the worker a new currency reaches bots late.
 
-**Side effects check:** pending
-**Docs check:** pending
-**Review:** pending
+**Side effects check:** every row below done; unit, database, api and worker tests, and the browser specs of deals, funnels, store and setup.
+**Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, ui-guidelines and the `AGENTS.md` of db, web and bot-engine; README needed no change.
+**Review:** approved with fixes by a fresh reviewer (`review.md`): two high, two medium, two low.
+**Fix pass:** done, all six.
 
 ## Request
 
@@ -76,7 +77,7 @@ the amounts at all.
 8. WHEN the field loses focus THEN "50" SHALL become "50,00" and "50," the same; empty stays empty; Enter without leaving saves the same
 9. WHEN a field is opened and left without typing THEN nothing SHALL count as changed
 10. Bots and AI SHALL write amounts to customers in the platform's currency ("US$ 1.234,50"), tell the model its name, and read "US$ 50",
-    "50 dólares", "$50" (where the currency writes "$") and "50" as 50; an amount in another currency is not read, as an invalid one today,
+    "50" with its name, "$50" (where the currency writes "$") and "50" as 50; an amount in another currency is not read, as an invalid one today,
     and equals nothing in a condition
 11. The words "in reais" SHALL leave the panel, but where they speak of the store; the symbol takes their place, with no new hint
 12. Orders and refunds of the store SHALL always show in reais, also after it is off and the currency is another
@@ -119,4 +120,4 @@ under both currencies, as each deal does.
 | Copy               | yes      | both catalogs                                                             |
 | WhatsApp behaviour | yes      | amounts in texts of bots; unchanged in BRL                                |
 | Docs               | yes      | user guide, self-hosting, AGENTS of db, web and bot-engine, ui-guidelines |
-| Decisions          | yes      | AD-118                                                                    |
+| Decisions          | yes      | AD-121                                                                    |

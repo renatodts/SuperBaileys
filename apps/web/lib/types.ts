@@ -28,7 +28,7 @@ export interface Me {
   };
   /** The operation mode of the installation (91-operation-mode); read it with `modeOf`. */
   mode?: Mode;
-  /** What every amount is in (AD-118); the api of the version before says none. */
+  /** What every amount is in (AD-121); the api of the version before says none. */
   currency?: Currency;
 }
 
