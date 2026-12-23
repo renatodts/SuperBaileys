@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createAgency,
   freeSlug,
+  insertCompany,
   listAgencies,
   listCompanies,
   manageCtx,
@@ -67,10 +68,9 @@ async function err(p: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 
-/** The data-only statements of migration 0038, run again on the current data. */
-async function markDefaults() {
-  const file = readFileSync(new URL('../migrations/0038_default_org.sql', import.meta.url), 'utf8');
-  const updates = file
+/** The statements of a migration without their comments. */
+function statements(name: string) {
+  return readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8')
     .split('--> statement-breakpoint')
     .map((s) =>
       s
@@ -78,8 +78,12 @@ async function markDefaults() {
         .filter((l) => !l.startsWith('--'))
         .join('\n')
         .trim(),
-    )
-    .filter((s) => s.startsWith('UPDATE'));
+    );
+}
+
+/** The data-only statements of migration 0038, run again on the current data. */
+async function markDefaults() {
+  const updates = statements('0038_default_org').filter((s) => s.startsWith('UPDATE'));
   expect(updates).toHaveLength(2);
   for (const u of updates) await owner.db.execute(sql.raw(u));
 }
@@ -292,6 +296,8 @@ describe('defaults first, self as master (criteria 7, 8)', () => {
     expect(out.master).toBe(true);
     expect(out.invitation).toBeNull();
     expect(out.agency.usage.users).toBe(1);
+    // 86-agency-first-company criterion 1: with its default company here too
+    expect(out.agency.usage.companies).toBe(1);
     const rows = await owner.db
       .select()
       .from(agencyMembers)
@@ -343,5 +349,98 @@ describe('defaults first, self as master (criteria 7, 8)', () => {
         ),
       ),
     ).toBe('400 invalid_request');
+  });
+});
+
+describe('every agency has a default company (86-agency-first-company)', () => {
+  const actor = { id: null, name: 'Plataforma' };
+  const create = (slug: string, limits = {}) =>
+    withSystem(owner.db, (tx) =>
+      createAgency(tx, actor, { name: 'CT Labs', slug, limits, masterEmail: 'm@x.com' }),
+    );
+
+  it('a new agency is born with it, audited (criterion 1)', async () => {
+    const { agency } = await create('ct');
+    expect(agency.usage.companies).toBe(1);
+    const cs = await owner.db.select().from(companies);
+    expect(cs.map((c) => [c.agencyId, c.name, c.isDefault, c.status])).toEqual([
+      [agency.id, 'CT Labs', true, 'active'],
+    ]);
+    const log = await owner.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, 'company.created'));
+    expect(log.map((l) => [l.agencyId, l.companyId, l.detail])).toEqual([
+      [agency.id, cs[0]?.id, { name: 'CT Labs' }],
+    ]);
+  });
+
+  it('no room for one company refuses the agency; room for one is enough (criterion 1)', async () => {
+    expect(await err(create('zero', { companies: 0 }))).toBe('422 limit_reached');
+    expect(await owner.db.select().from(agencies)).toHaveLength(0);
+    expect((await create('one', { companies: 1 })).agency.usage.companies).toBe(1);
+  });
+
+  it('only the first company of an agency is the default, also at once (criterion 2)', async () => {
+    const [a] = await owner.db.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
+    if (!a) throw new Error('seed');
+    const add = (name: string) =>
+      withSystem(owner.db, (tx) => insertCompany(tx, actor, a.id, name));
+    await Promise.all(['X', 'Y', 'Z'].map(add));
+    const cs = await owner.db.select().from(companies);
+    expect(cs).toHaveLength(3);
+    expect(cs.filter((c) => c.isDefault)).toHaveLength(1);
+  });
+
+  it('migration 0068 fills what is missing and changes nothing else (criteria 3, 4)', async () => {
+    const made = await owner.db
+      .insert(agencies)
+      .values(
+        ['kept', 'active', 'archived', 'empty'].map((slug) => ({
+          name: slug,
+          slug,
+          limits: { companies: 0 },
+        })),
+      )
+      .returning();
+    const id = (slug: string) => made.find((a) => a.slug === slug)?.id as string;
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+    await owner.db.insert(companies).values([
+      { agencyId: id('kept'), name: 'K1', createdAt: day(1) },
+      { agencyId: id('kept'), name: 'K2', createdAt: day(2), isDefault: true },
+      { agencyId: id('active'), name: 'A1', createdAt: day(1), status: 'archived' },
+      { agencyId: id('active'), name: 'A2', createdAt: day(3) },
+      { agencyId: id('active'), name: 'A3', createdAt: day(2) },
+      { agencyId: id('archived'), name: 'R1', createdAt: day(2), status: 'archived' },
+      { agencyId: id('archived'), name: 'R2', createdAt: day(1), status: 'archived' },
+    ]);
+    // twice: the second run finds nothing to do
+    for (let i = 0; i < 2; i++) {
+      for (const s of statements('0068_agency_default_company')) await owner.db.execute(sql.raw(s));
+    }
+    const cs = await owner.db.select().from(companies);
+    expect(cs).toHaveLength(8);
+    expect(
+      cs
+        .filter((c) => c.isDefault)
+        .map((c) => [c.name, c.status])
+        .sort(),
+    ).toEqual([
+      ['A3', 'active'],
+      ['K2', 'active'],
+      ['R2', 'archived'],
+      ['empty', 'active'],
+    ]);
+    const log = await owner.db.select().from(auditLog);
+    const made0 = cs.find((c) => c.name === 'empty')?.id;
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      action: 'company.created',
+      agencyId: id('empty'),
+      companyId: made0,
+      targetId: made0,
+      actorUserId: null,
+      detail: { name: 'empty' },
+    });
   });
 });
