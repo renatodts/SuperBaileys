@@ -141,6 +141,16 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await toggle.click();
     await expect(toggle).toBeChecked();
     await fits(page);
+    // it sends from then on; this test is about the products alone, so an admin turns that off (AD-128)
+    const shown = (await (
+      await page.request.get(`/api/stores?companyId=${otherCompanyId}`)
+    ).json()) as { store: { id: string; sales: { sending: boolean } } };
+    expect(shown.store.sales.sending).toBe(true);
+    await page.request.post(`/api/stores/${shown.store.id}/sending`, {
+      headers: CSRF,
+      data: { sending: false },
+      failOnStatusCode: true,
+    });
 
     // the products, with the price and stock of now (criteria 13-15)
     await page.goto(`/sales/${deal.id}`);

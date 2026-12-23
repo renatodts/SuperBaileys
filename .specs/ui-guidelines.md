@@ -94,6 +94,7 @@ All of them come from `@superbaileys/ui`.
    and actions in the header. Use it instead of a bare `section` with an `h2`.
 6. `Switch`: anything a person turns on or off (a tool, "Active", "Show to the agency").
    Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
+   never one that saves at once in the same dialog as a form with **Save**: there it is a field of the form (AD-128),
    and an optional one-line `description` under the label. Radios and selects stay as they are.
    Exception: a mode button in a toolbar (Internal note in the message box) is a plain button with
    `aria-pressed` and a highlight colour while on, never a switch inside or beside it; its name

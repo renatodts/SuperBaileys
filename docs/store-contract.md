@@ -34,8 +34,8 @@ An admin types the store's base address in **Settings → Sales → Store**, for
 `GET`, `Accept: application/json` and `Authorization: Bearer <the store API key>`, and sends signed
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
-Reading needs only the store API key, also the daily check of the [orders](#get-orders). Won deals and the contacts who bought are sent once the admin also turns on
-**Send sales and contacts to the store**, which needs the outgoing webhook secret. [Orders](#orders) arrive while the store is on, which needs the
+Reading needs only the store API key, also the daily check of the [orders](#get-orders). Won deals and the contacts who bought are sent while the store is on,
+which needs the outgoing webhook secret, unless an admin turned off **Send sales and contacts to the store**. [Orders](#orders) arrive while the store is on, which needs the
 incoming webhook secret. The store [reads what changed](#reading-what-changed) with this platform's API key, saved on
 the same page. The two signing
 secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
