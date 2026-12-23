@@ -514,7 +514,7 @@ export async function clearLogo(
 
 /**
  * Writes the domain or the registration of an agency or of a company; false when another one holds
- * the host. The trigger `panel_domain_unique` decides over both tables (AD-100, AD-123).
+ * the host. The trigger `panel_domain_unique` decides over both tables (AD-100, AD-124).
  */
 export async function writePanelHost(
   tx: Tx,

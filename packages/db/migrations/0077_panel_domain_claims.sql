@@ -1,4 +1,4 @@
--- One host, one owner, registrations included (104-one-domain-place, AD-123).
+-- One host, one owner, registrations included (104-one-domain-place, AD-124).
 -- A registration that waits for its DNS keeps the host for 7 days from its start, or from its proof.
 -- After that somebody else may register it, so nobody holds a host they do not control for ever; the
 -- old registration may still prove itself, and the first that goes live has the host.
