@@ -47,6 +47,10 @@ one, or **Automatic** to follow the browser: Portuguese when the browser prefers
 otherwise. The choice changes only that person's panel; messages to customers, bots and what AI
 agents read stay as they were written.
 
+**Theme.** The panel follows the light or dark theme of the device. The menu under the person's name
+(the picture at the top, on a phone) picks **System**, **Light** or **Dark** for that device only; My profile
+and Sign out are in the same menu.
+
 **Who is there.** The conversation's header names the colleagues who have it open right now. On
 numbers where an admin turned on **Show when the customer is typing** (WhatsApp numbers, in the number's
 **Details**), it also shows the customer typing or recording. It is off by default: while a conversation of

@@ -1,13 +1,22 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { listMove } from './chips';
 
 export interface MenuItem {
   /** Stable key. */
   id: string;
   label: string;
-  onSelect: () => void;
+  /** What it does; an item with `href` may have none. */
+  onSelect?: () => void;
+  /** The item is a link to this address, which also opens in a new tab. */
+  href?: string;
+  /** The link leads to the page that is open. */
+  current?: boolean;
+  /** One of several choices (`menuitemradio`): the chosen one has a tick. */
+  chosen?: boolean;
+  /** Items in a row with the same group are drawn together, under this heading and between lines. */
+  group?: string;
   /** A switch item (`menuitemcheckbox`): shows its state and stays a toggle. */
   checked?: boolean;
   disabled?: boolean;
@@ -48,32 +57,95 @@ function menuKeys(
     e.preventDefault();
     close(true);
   } else if (e.key === 'Tab') close(false);
+  else if (e.key === ' ' && document.activeElement instanceof HTMLAnchorElement) {
+    // a button takes Space by itself, a link does not
+    e.preventDefault();
+    document.activeElement.click();
+  }
 }
 
-function MenuLines({ items, close }: { items: MenuItem[]; close: (refocus: boolean) => void }) {
-  return items.map((it) => (
-    <button
-      key={it.id}
-      type="button"
-      {...(it.checked === undefined
-        ? { role: 'menuitem' }
-        : { role: 'menuitemcheckbox', 'aria-checked': it.checked })}
-      disabled={it.disabled}
-      tabIndex={-1}
-      className={`ui-menu-item${it.danger ? ' ui-menu-danger' : ''}`}
-      onClick={() => {
-        close(true);
-        it.onSelect();
-      }}
-    >
+type Close = (refocus: boolean) => void;
+
+function MenuLine({ item: it, close }: { item: MenuItem; close: Close }) {
+  const line = {
+    tabIndex: -1,
+    className: `ui-menu-item${it.danger ? ' ui-menu-danger' : ''}`,
+    onClick: () => {
+      close(true);
+      it.onSelect?.();
+    },
+  };
+  const inside = (
+    <>
       {it.icon}
       <span className="ui-menu-label">{it.label}</span>
       {it.hint}
       {it.checked !== undefined && (
         <span className={`ui-menu-switch${it.checked ? ' on' : ''}`} aria-hidden="true" />
       )}
+      {it.chosen && (
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path
+            d="m5 12 5 5L20 7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </>
+  );
+  if (it.href)
+    return (
+      <a role="menuitem" href={it.href} aria-current={it.current ? 'page' : undefined} {...line}>
+        {inside}
+      </a>
+    );
+  return (
+    <button
+      type="button"
+      {...(it.chosen !== undefined
+        ? { role: 'menuitemradio', 'aria-checked': it.chosen }
+        : it.checked !== undefined
+          ? { role: 'menuitemcheckbox', 'aria-checked': it.checked }
+          : { role: 'menuitem' })}
+      disabled={it.disabled}
+      {...line}
+    >
+      {inside}
     </button>
-  ));
+  );
+}
+
+function MenuLines({ items, close }: { items: MenuItem[]; close: Close }) {
+  const runs: MenuItem[][] = [];
+  for (const it of items) {
+    const last = runs.at(-1);
+    if (last && last[0]?.group === it.group) last.push(it);
+    else runs.push([it]);
+  }
+  return runs.map((run, i) => {
+    const lines = run.map((it) => <MenuLine key={it.id} item={it} close={close} />);
+    const group = run[0]?.group;
+    return (
+      <Fragment key={run[0]?.id}>
+        {i > 0 && <hr className="ui-menu-sep" />}
+        {group ? (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset is no part of a menu
+          <div role="group" aria-label={group} className="ui-menu-group">
+            <span className="ui-menu-heading" aria-hidden="true">
+              {group}
+            </span>
+            {lines}
+          </div>
+        ) : (
+          lines
+        )}
+      </Fragment>
+    );
+  });
 }
 
 /**
@@ -106,7 +178,7 @@ export function Menu({ label, items, icon, className }: MenuProps) {
     const h = el.offsetHeight;
     const below = r.bottom + 6;
     const above = r.top - 6 - h;
-    el.style.top = `${Math.round(below + h > window.innerHeight - 8 && above >= 8 ? above : below)}px`;
+    el.style.top = `${Math.round(Math.max(8, below + h > window.innerHeight - 8 && above >= 8 ? above : Math.min(below, window.innerHeight - h - 8)))}px`;
     el.style.left = `${Math.round(Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)))}px`;
     itemsOf(el)[0]?.focus();
     const onToggle = (e: Event) => {

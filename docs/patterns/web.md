@@ -86,6 +86,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
   rules in a `.ts` with tests, and a `.css` imported once in `app/layout.tsx`.
 - Main navigation items come only from `navItems(me)` (`lib/nav.ts`), for the rail, the tablet row and
   the phone drawer.
+- The theme of the device is `useTheme()` (`app/theme.tsx`, rules in `lib/theme.ts`, AD-127).
 - Tokens and the "Glass" look in `app/base.css`; one stylesheet per area (`inbox.css`,
   `sales.css`, `bots.css`, `settings.css`). Rules for the conversation header must be
   `.chat > header`, or they also hit headers of panels and dialogs inside the chat.

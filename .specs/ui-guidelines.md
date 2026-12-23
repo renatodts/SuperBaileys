@@ -45,7 +45,8 @@ Added by 65-i18n-web at Renato's request.
 
 - The "Glass" design in `apps/web/app/base.css`: tokens `--ink`, `--muted`, `--glass`, `--sheet`,
   `--solid`, `--line`, `--rim`, `--shadow`, `--accent`, `--action`, `--radius`. Use them; never a
-  raw colour outside `base.css`. Light and dark come from `light-dark()`.
+  raw colour outside `base.css`. Light and dark come from `light-dark()`, never from `prefers-color-scheme`:
+  the person may have picked the other one (AD-127).
 - Icons only from `Icon` in `apps/web/app/visual.tsx` (one stroke path each, 24 px grid).
 - Dialogs use `Modal` from `@superbaileys/ui` (native `<dialog>`, Esc closes, focus inside); the
   phone navigation uses `Drawer` (native modal `<dialog>` from the left, AD-054). See Components.
@@ -123,7 +124,8 @@ All of them come from `@superbaileys/ui`.
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
    Chips are low, with clear room between them, and the X draws no border of its own.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
-   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`. A right click
+   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`, one of several choices
+   a `chosen` item inside a `group` with its heading (the theme, in the menu under the person's name). A right click
    opens `ContextMenu`, whose actions must also have a button or a key.
    **A destructive action exists only inside this menu**, never as a button or link in sight, even when
    it is the menu's only item: delete, remove, discard, block, cancel an invitation. It is the last item
