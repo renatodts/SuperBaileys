@@ -40,7 +40,6 @@ export function useAgencyChoice(
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const say = useToast('success');
-  const setNotice = useCallback<AgencyChoice['setNotice']>((n) => say(n?.text ?? null), [say]);
   // a link to an agency of theirs opens the active one: the top bar may have changed it since. On a
   // custom domain the active one never changes, so there the link says what was on screen
   const { pinned } = useBrand();
@@ -77,14 +76,13 @@ export function useAgencyChoice(
       list,
       failed,
       busy,
-      notice: null,
-      setNotice,
+      say,
       picked: list?.find((a) => a.id === id) ?? null,
       reload,
       pick,
       id,
       foreign: id !== null && id !== me.activeAgencyId,
     }),
-    [list, failed, busy, setNotice, reload, pick, id, me.activeAgencyId],
+    [list, failed, busy, say, reload, pick, id, me.activeAgencyId],
   );
 }
