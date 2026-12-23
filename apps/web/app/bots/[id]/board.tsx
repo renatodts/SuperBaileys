@@ -255,8 +255,7 @@ function Canvas({
   roomNow.current = room;
 
   const fit = useCallback(
-    (ids?: string[], ms = 200) => {
-      if (!wrap.current?.clientWidth) return;
+    (ids?: string[], duration = soft(200)) => {
       const r = roomNow.current;
       void rf.fitView({
         padding: {
@@ -266,7 +265,7 @@ function Canvas({
           right: `${r.right + ROOM.edge}px`,
         },
         maxZoom: 1,
-        duration: soft(ms),
+        duration,
         ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}),
       });
     },
@@ -280,9 +279,9 @@ function Canvas({
       clearTimeout(later);
       // after xyflow read the new size
       later = setTimeout(() => {
-        // at once: a move that starts while the builder's proposal takes the place of this board
-        // reads a width of 0, and its NaN takes the page down
-        if (untouched.current) fit(undefined, 0);
+        // at once: an animation begins later, and on a canvas hidden meanwhile (a proposal, another
+        // tab) it divides by a width of zero, which breaks the page
+        if (untouched.current && el.clientWidth > 0) fit(undefined, 0);
       }, 60);
     });
     seen.observe(el);
