@@ -159,4 +159,15 @@ export const ai = {
   done: 'Done',
   doneName: 'Done with {name}',
   unitTokens: 'tokens',
+  checkBeforeAnswering: 'Check before answering',
+  checkBeforeAnsweringHelp:
+    'A second AI reading checks prices, dates, promises and actions before the customer gets the answer. It takes a few more seconds and uses more tokens.',
+  checkOk: 'Checked: nothing to correct.',
+  checkFixed: 'Checked and corrected before answering:',
+  checkKept: 'The check raised a doubt, and the agent kept its answer:',
+  checkHandedOff:
+    "The check found a mistake that the agent couldn't correct, so a person takes over:",
+  checkSkippedLimit: "Not checked: this month's tokens are almost used up.",
+  checkSkippedFailed: "Not checked: the AI couldn't do the check this time.",
+  checkFirstAnswer: 'See the first answer',
 } as const;

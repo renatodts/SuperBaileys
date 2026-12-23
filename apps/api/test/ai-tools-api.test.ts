@@ -347,6 +347,7 @@ describe('18-ai-tools S3: skills', () => {
           maxTokens: 200,
           tools: ['calculator'],
           skillIds: [],
+          checkReplies: false,
         },
         messages: [{ role: 'user', content: 'quanto dá?' }],
       });

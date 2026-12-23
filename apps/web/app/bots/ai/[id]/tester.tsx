@@ -1,16 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { aiErrorText, aiFailureText, type ChatResult, toolLineText } from '../../../../lib/ai';
+import {
+  aiErrorText,
+  aiFailureText,
+  type ChatResult,
+  type ReplyCheck,
+  toolLineText,
+} from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
 import type { McpPick } from '../../../../lib/mcp';
 import { useT } from '../../../i18n';
+import { CheckLine } from '../../check-line';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'tool';
+  who: 'bot' | 'customer' | 'system' | 'tool' | 'check';
   text: string;
+  check?: ReplyCheck;
   meta?: string;
 }
 
@@ -31,6 +39,7 @@ export interface AgentDraft {
   dealFields: string[];
   skillIds: string[];
   mcpTools: McpPick[];
+  checkReplies: boolean;
 }
 
 const lengthText = (tr: Translate) => tr('ai.theTokenLimitRanOutBefore');
@@ -90,6 +99,7 @@ export function AiTester({
         setLines((l) => [
           ...l,
           ...used,
+          ...(r.check ? [{ who: 'check' as const, text: '', check: r.check }] : []),
           {
             who: r.reply.trim() ? 'bot' : 'system',
             text: reply,
@@ -151,7 +161,7 @@ export function AiTester({
       <div className="tester-lines" aria-live="polite">
         {lines.map((l, i) => (
           <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
-            {l.text}
+            {l.check ? <CheckLine check={l.check} /> : l.text}
             {l.meta && <small className="tline-meta">{l.meta}</small>}
           </div>
         ))}

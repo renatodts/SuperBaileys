@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { countedCalls } from './ai.js';
 import { notAutomatic } from './automatic.js';
 import { notStruck } from './bot-say.js';
 import type { Tx } from './client.js';
@@ -213,7 +214,11 @@ export async function aiCallsSpent(tx: Tx, c: Conversation, now: Date): Promise<
     .from(aiUsage)
     .innerJoin(botRuns, eq(botRuns.id, aiUsage.botRunId))
     .where(
-      and(eq(botRuns.conversationId, c.id), gt(aiUsage.createdAt, new Date(now.getTime() - DAY))),
+      and(
+        eq(botRuns.conversationId, c.id),
+        gt(aiUsage.createdAt, new Date(now.getTime() - DAY)),
+        countedCalls(),
+      ),
     );
   return Number(n) >= GROUP_AI_CALLS_PER_DAY;
 }

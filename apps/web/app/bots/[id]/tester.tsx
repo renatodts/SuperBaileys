@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
+import { aiErrorText, aiFailureText, type ReplyCheck, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
@@ -20,10 +20,13 @@ import type { Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 import { simDealText } from '../../../lib/deal-step';
 import { useT } from '../../i18n';
+import { CheckLine } from '../check-line';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system';
+  who: 'bot' | 'customer' | 'system' | 'check';
   text: string;
+  /** What the AI's check of its answer did (114-check-before-answer criterion 10). */
+  check?: ReplyCheck;
   /** A call's answer, under its line (51-http-integrations criterion 20). */
   call?: SimHttpCall;
 }
@@ -114,7 +117,7 @@ export function Tester({
 
   const transcriptOf = (all: Line[]) =>
     all
-      .filter((l) => l.who !== 'system')
+      .filter((l) => l.who === 'bot' || l.who === 'customer')
       .slice(-30)
       .map((l) => ({ role: l.who === 'customer' ? 'customer' : 'bot', text: l.text }));
 
@@ -160,6 +163,7 @@ export function Tester({
     const before: Line[] = [
       ...all,
       ...toolLines,
+      ...(r.ai.check ? [{ who: 'check' as const, text: '', check: r.ai.check }] : []),
       ...(r.route
         ? [{ who: 'system' as const, text: tr('flow.aiChoseTheRouteRoute', { route: r.route }) }]
         : []),
@@ -325,7 +329,7 @@ export function Tester({
       <div className="tester-lines" aria-live="polite">
         {lines.map((l, i) => (
           <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
-            {l.text}
+            {l.check ? <CheckLine check={l.check} /> : l.text}
             {l.call && <CallAnswer call={l.call} />}
           </div>
         ))}

@@ -38,6 +38,7 @@ export interface Draft {
   choice: ToolChoice;
   /** 76-ai-vision criterion 1 */
   readImages: boolean;
+  checkReplies: boolean;
 }
 
 const draftOf = (a: AiAgentDetail): Draft => ({
@@ -48,6 +49,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   temperature: a.temperature === null ? '' : String(a.temperature),
   maxTokens: String(a.maxTokens),
   readImages: a.readImages,
+  checkReplies: a.checkReplies,
   choice: {
     tools: a.tools,
     toolsOff: a.toolsOff,
@@ -209,6 +211,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           skillIds: draft.choice.skillIds,
           mcpTools: draft.choice.mcpTools,
           readImages: draft.readImages,
+          checkReplies: draft.checkReplies,
         },
       });
       setAgent(saved);
@@ -442,6 +445,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     </WithUnit>
                   </label>
                 </Fields>
+                <Switch
+                  label={tr('ai.checkBeforeAnswering')}
+                  description={tr('ai.checkBeforeAnsweringHelp')}
+                  checked={draft.checkReplies}
+                  onChange={(checkReplies) => set({ checkReplies })}
+                />
               </section>
             </div>
             <AiTester
@@ -460,6 +469,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       dealFields: draft.choice.crm.dealFields,
                       skillIds: draft.choice.skillIds,
                       mcpTools: draft.choice.mcpTools,
+                      checkReplies: draft.checkReplies,
                     }
                   : null
               }

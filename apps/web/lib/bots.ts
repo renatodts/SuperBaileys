@@ -2,7 +2,7 @@
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
 import type { Outside } from '@superbaileys/bot-engine/variables';
-import type { ToolLine } from './ai';
+import type { ReplyCheck, ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
 import type { Translate } from './i18n';
 import { httpFailure } from './server-text';
@@ -200,6 +200,7 @@ export type SimAiResult =
         completionTokens: number;
         durationMs: number;
         tools?: ToolLine[];
+        check?: ReplyCheck;
       };
     })
   | { ok: false; code: string; status?: number; message?: string; tools?: ToolLine[] };

@@ -249,6 +249,25 @@ button.link {
   border-radius: 4px;
   padding: 4px 10px;
 }
+/* 114-check-before-answer criterion 10: what the check of the answer did, before it */
+.tline.check {
+  align-self: flex-start;
+  font-size: 0.85em;
+  color: var(--muted);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 4px 10px;
+  white-space: normal;
+}
+.tline.check ul {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--ink);
+}
+.tline.check details p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
 /* 51-http-integrations criterion 20: another system's answer, and the question before a change */
 .tline details {
   margin-top: 6px;

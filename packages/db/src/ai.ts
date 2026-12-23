@@ -633,7 +633,8 @@ export interface UsageRow {
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
-  source: 'test' | 'bot' | 'transcribe' | 'builder';
+  /** `check`: the check of a bot's answer (AD-133), outside the caps of calls: `countedCalls`. */
+  source: 'test' | 'bot' | 'check' | 'transcribe' | 'builder';
   model: string;
   promptTokens: number;
   completionTokens: number;
@@ -641,6 +642,18 @@ export interface UsageRow {
   outcome: string;
   botRunId?: string | null;
 }
+
+/**
+ * The rows that count in the caps of model calls of a run and of a group: a check never ends a
+ * conversation sooner (114-check-before-answer criterion 6).
+ */
+export const countedCalls = () => ne(aiUsage.source, 'check');
+
+/** Past this share of the month's tokens no answer is checked (114 criterion 6). */
+export const CHECK_BUDGET_SHARE = 0.9;
+/** How many more tokens a company may spend this month before the checks stop. */
+export const checkTokensLeft = (budget: number, used: number): number =>
+  Math.ceil(budget * CHECK_BUDGET_SHARE) - used;
 
 export async function recordUsage(tx: Tx, row: UsageRow): Promise<void> {
   await tx.insert(aiUsage).values(row);
@@ -811,6 +824,8 @@ export interface AiAgentDetail {
   mcpTools: McpPickView[];
   /** 76-ai-vision criterion 1: the photos customers send go to the connection's provider. */
   readImages: boolean;
+  /** 114-check-before-answer criterion 9: risky answers are read again before they leave. */
+  checkReplies: boolean;
   updatedAt: string;
 }
 
@@ -839,6 +854,7 @@ const detailOf = (
   crm: agentCrmOf(r.crm),
   skillIds,
   readImages: r.readImages,
+  checkReplies: r.checkReplies,
   updatedAt: r.updatedAt.toISOString(),
 });
 
@@ -1012,6 +1028,7 @@ export interface AiAgentPatch {
   skillIds?: string[];
   mcpTools?: McpPick[];
   readImages?: boolean;
+  checkReplies?: boolean;
 }
 
 export async function updateAiAgent(
@@ -1071,6 +1088,7 @@ export async function updateAiAgent(
       toolsOff: toolsIn.toolsOff,
       crm: toolsIn.crm,
       readImages: patch.readImages ?? row.readImages,
+      checkReplies: patch.checkReplies ?? row.checkReplies,
       updatedAt: new Date(),
     })
     .where(eq(aiAgents.id, id))
@@ -1115,6 +1133,7 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
       toolsOff: src.toolsOff,
       crm: src.crm,
       readImages: src.readImages,
+      checkReplies: src.checkReplies,
     })
     .returning({ id: aiAgents.id });
   if (!row) throw new Error('agent not stored');

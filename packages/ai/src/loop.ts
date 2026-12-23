@@ -105,6 +105,8 @@ export interface LoopInput {
 export type LoopResult = LoopEnd & {
   /** The turn went on without its images: refused by the provider, or no longer fitting. */
   imagesDropped?: boolean;
+  /** The turn's messages up to the last tool result; the answer that ended it is not among them. */
+  messages: ChatMessage[];
 };
 
 type LoopEnd =
@@ -164,6 +166,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     ...r,
     ...(held ? { held, heldAt } : {}),
     ...(imagesDropped ? { imagesDropped } : {}),
+    messages,
     tools,
     calls,
     tokens,

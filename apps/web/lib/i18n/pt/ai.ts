@@ -163,4 +163,15 @@ export const ai: Record<keyof typeof en, string> = {
   doneName: 'Concluir {name}',
   showInDefaultTools: 'Mostrar em Ferramentas padrão',
   unitTokens: 'tokens',
+  checkBeforeAnswering: 'Conferir antes de responder',
+  checkBeforeAnsweringHelp:
+    'Uma segunda leitura da IA confere preços, datas, promessas e ações antes de a resposta ir para o cliente. Leva alguns segundos a mais e usa mais tokens.',
+  checkOk: 'Conferida: nada a corrigir.',
+  checkFixed: 'Conferida e corrigida antes de responder:',
+  checkKept: 'A conferência levantou uma dúvida, e o agente manteve a resposta:',
+  checkHandedOff:
+    'A conferência achou um erro que o agente não conseguiu corrigir, então uma pessoa assume:',
+  checkSkippedLimit: 'Não conferida: os tokens do mês estão quase no fim.',
+  checkSkippedFailed: 'Não conferida: a IA não conseguiu conferir desta vez.',
+  checkFirstAnswer: 'Ver a primeira resposta',
 };

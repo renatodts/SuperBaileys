@@ -27,6 +27,8 @@ import {
   type AiActor,
   type AiConfig,
   assertWithinBudget,
+  checkTokensLeft,
+  countedCalls,
   MESSAGE_MAX,
   readsImages,
   TRANSCRIPT_MAX,
@@ -173,6 +175,8 @@ export interface AiCall {
    * photos stay out of the calls; `messages` name the photos in `image`.
    */
   photoTokensLeft: number;
+  /** 114-check-before-answer: absent when the agent's switch is off; its tokens left (criterion 6). */
+  checkTokensLeft?: number;
 }
 
 export type Prepared =
@@ -198,6 +202,10 @@ export async function loadTurn(tx: Tx, ref: AiTurnRef) {
   return { c, run };
 }
 
+/** Whether the turn is still the conversation's current one; `applyAiTurn` asks again under lock. */
+export const turnIsCurrent = (appDb: Db, ref: AiTurnRef): Promise<boolean> =>
+  withTenant(appDb, ctxOf(ref), async (tx) => (await loadTurn(tx, ref)) !== null);
+
 /** Ends the run through the "Attendant" route (criteria 18, 19), the error in the summary. */
 async function endThroughAttendant(
   tx: Tx,
@@ -222,7 +230,10 @@ export async function agentConnection(
   cipher: AuthCipher,
   companyId: string,
   aiAgent: AiAgentRow,
-): Promise<{ conn: Connection; photoTokensLeft: number; readsImages: boolean } | { code: string }> {
+): Promise<
+  | { conn: Connection; photoTokensLeft: number; checkTokensLeft: number; readsImages: boolean }
+  | { code: string }
+> {
   const [conn] = await tx
     .select()
     .from(aiConnections)
@@ -244,6 +255,7 @@ export async function agentConnection(
   return {
     conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
     photoTokensLeft: Math.ceil(budget * PHOTO_BUDGET_SHARE) - used,
+    checkTokensLeft: checkTokensLeft(budget, used),
     readsImages: readsImages(aiAgent, conn),
   };
 }
@@ -440,7 +452,7 @@ export async function prepareAiTurn(
     const [{ n } = { n: 0 }] = await tx
       .select({ n: count() })
       .from(aiUsage)
-      .where(eq(aiUsage.botRunId, run.id));
+      .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
     if (Number(n) >= AI_CALLS_PER_RUN) {
       await endRun(tx, c, run, 'limit');
       return done({ ...none(), changed: changedOf(c) });
@@ -509,6 +521,7 @@ export async function prepareAiTurn(
         mcp: t.mcp,
         simulate: (await simulationOf(tx, agent, state)) !== null,
         photoTokensLeft: link.photoTokensLeft,
+        ...(aiAgent.checkReplies ? { checkTokensLeft: link.checkTokensLeft } : {}),
       },
     };
   });
@@ -678,14 +691,19 @@ export interface BotUsage {
 }
 
 /** One `ai_usage` row per call (criterion 23), and the company's rows past 90 days go. */
-export async function recordBotUsage(appDb: Db, u: BotUsage, now = new Date()): Promise<void> {
+export async function recordBotUsage(
+  appDb: Db,
+  u: BotUsage,
+  now = new Date(),
+  source: 'bot' | 'check' = 'bot',
+): Promise<void> {
   await withTenant(appDb, ctxOf(u), async (tx) => {
     await tx.insert(aiUsage).values({
       agencyId: u.agencyId,
       companyId: u.companyId,
       agentId: u.aiAgentId,
       connectionId: u.connectionId,
-      source: 'bot',
+      source,
       model: u.model,
       promptTokens: u.promptTokens,
       completionTokens: u.completionTokens,
@@ -898,6 +916,14 @@ export async function prepareSimAi(
     mcp: t.mcp,
     // "Test" takes text only
     photoTokensLeft: 0,
+    ...(aiAgent.checkReplies
+      ? {
+          checkTokensLeft: checkTokensLeft(
+            used.budget,
+            await usedThisMonth(tx, input.companyId, aiAgent.connectionId),
+          ),
+        }
+      : {}),
   };
 }
 
