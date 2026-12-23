@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import {
@@ -558,15 +558,29 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     expect(left).toHaveLength(0);
   });
 
+  it('a group turn gets no CRM tool through the global default either (96: 4)', async () => {
+    await sys((tx) => tx.execute(sql`update ai_settings set crm_tools = '{nota_interna}'`));
+    try {
+      const none = { tools: [], toolsOff: [] };
+      const alone = await inX((tx) => toolSetup(tx, id.x, none, []));
+      expect(alone.offered).toContain('internal_note');
+      const group = await inX((tx) => toolSetup(tx, id.x, none, [], { noCrm: true }));
+      expect(group.offered).toEqual(['date_time', 'calculator', 'read_page']);
+    } finally {
+      await sys((tx) => tx.execute(sql`update ai_settings set crm_tools = '{}'`));
+    }
+  });
+
   it('a hidden default tool or global skill is not offered; ticks stay (25, 27)', async () => {
     const skill = { name: 'Global', when: 'sempre', content: 'x', globalId: id.globalSkill };
-    let setup = await inX((tx) => toolSetup(tx, id.x, ['calculator', 'date_time'], [skill]));
+    const only = { tools: [], toolsOff: ['read_page', 'search_knowledge'] };
+    let setup = await inX((tx) => toolSetup(tx, id.x, only, [skill]));
     expect(setup.offered).toEqual(['date_time', 'calculator', 'load_skill']);
     await inAgency((tx) =>
       setHidden(tx, master(), { mcp: [], skills: [id.globalSkill], tools: ['calculator'] }),
     );
     try {
-      setup = await inX((tx) => toolSetup(tx, id.x, ['calculator', 'date_time'], [skill]));
+      setup = await inX((tx) => toolSetup(tx, id.x, only, [skill]));
       expect(setup.offered).toEqual(['date_time']);
       expect(setup.skills).toEqual([]);
       const catalog = await inX(async (tx) =>

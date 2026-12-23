@@ -152,9 +152,14 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
     await page.goto(`/bots/ai/${id}`);
     await page.getByRole('button', { name: 'Ferramentas', exact: true }).click();
     const section = page.getByRole('region', { name: 'Ferramentas externas' });
-    await expect(section).toContainText('O servidor recebe o que o agente enviar');
+    await expect(section).toContainText('O servidor MCP recebe o que o agente enviar');
+    // the global ones are a list to read, until "Edit" (96-global-tool-defaults criterion 9)
+    await expect(section.locator('.global-list')).toContainText('Disponível');
+    await section.getByRole('button', { name: 'Editar Servidores MCP globais' }).click();
     await section.getByRole('switch', { name: /^Consultar estoque/ }).check();
-    await page.getByRole('button', { name: 'Salvar' }).click();
+    await section.getByRole('button', { name: 'Concluir Servidores MCP globais' }).click();
+    await expect(section.locator('.global-list')).toContainText('1 ferramenta em uso');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
     const tester = page.getByRole('complementary', { name: 'Testar' });

@@ -57,6 +57,11 @@ export function AgencyTools() {
           description={
             <>
               {toolAbout(tr, t)}
+              <span className="tool-reason">
+                {tr('connections.globalDefaultState', {
+                  state: t.globalOn ? tr('ai.enabled') : tr('ai.disabled'),
+                })}
+              </span>
               {t.reason && <span className="tool-reason">{toolReason(tr, t)}</span>}
             </>
           }
