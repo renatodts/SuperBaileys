@@ -1,4 +1,4 @@
-# ![SuperBaileys — A self-hosted inbox for WhatsApp for individuals, businesses and agencies](docs/assets/superbaileys.svg)
+# ![SuperBaileys — A self-hosted inbox for WhatsApp, made for individuals, businesses and agencies](docs/assets/superbaileys.svg)
 
 <p align="center">
   <a href="#project-status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-b45309"></a>
@@ -8,7 +8,7 @@
   <a href="docs/self-hosting.md"><img alt="Self-hosted with Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2366a2?logo=docker&amp;logoColor=white"></a>
 </p>
 
-**SuperBaileys** is a self-hosted inbox for WhatsApp for **individuals, businesses and agencies**.
+**SuperBaileys** is a self-hosted inbox for WhatsApp, made for **individuals, businesses and agencies**.
 Link your numbers, reply to messages and keep contact details and sales opportunities alongside each conversation.
 
 <a id="project-status"></a>
