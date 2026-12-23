@@ -523,14 +523,16 @@ export async function receiveWebhook(
     if (!w) return { ok: false, code: 'invalid_signature' };
     if (keptSecret(cipher, w) === null) {
       // made before the address was kept: this call brings it (105 criterion 4)
-      const sealed = seal(cipher, w.id, request.secret);
       const inUse = and(
         eq(botWebhooks.id, w.id),
         eq(botWebhooks.secretHash, sha256(request.secret)),
       );
       // apart: a call is never lost for it, and the next one tries again
       await tx
-        .transaction((sp) => sp.update(botWebhooks).set({ secret: sealed }).where(inUse))
+        .transaction(async (sp) => {
+          const secret = seal(cipher, w.id, request.secret);
+          await sp.update(botWebhooks).set({ secret }).where(inUse);
+        })
         .catch(() => undefined);
     }
     const refuse = async (code: WebhookRefusal): Promise<Received> => {

@@ -178,7 +178,7 @@ test('a webhook of a flow, from its form to a call from another system', async (
 
   // the address and what to send (105 criterion 6)
   const once = page.getByRole('dialog', { name: 'Endereço do webhook' });
-  await expect(once.locator('pre')).toContainText('"number": "valor de numero"');
+  await expect(once.locator('pre')).toContainText('"number": "exemplo de numero"');
   const address = (await once.locator('code').textContent()) ?? '';
   expect(address).toMatch(/\/api\/hooks\/[0-9a-f-]{36}\/[\w-]{43}$/);
   await noSideScroll(page);
@@ -212,11 +212,16 @@ test('a webhook of a flow, from its form to a call from another system', async (
   await page.screenshot({ path: info.outputPath('webhook-address.png') });
   await page.keyboard.press('Escape');
 
-  // a new address stops the old one (criterion 22)
-  await moreOption(hooks, 'Gerar novo endereço');
+  // one made before the address was kept: the dialog makes a new one (105 criterion 3)
+  await page.route('**/api/bot-webhooks/*/address', (r) => r.fulfill({ json: { secret: null } }));
+  await hooks.getByRole('button', { name: 'Endereço e instruções' }).click();
+  await expect(once).toContainText('O endereço atual ainda não pode ser mostrado.');
+  await once.getByRole('button', { name: 'Gerar novo endereço' }).click();
   const ask = page.getByRole('dialog', { name: 'Gerar novo endereço' });
   await ask.getByRole('button', { name: 'Gerar novo endereço' }).click();
-  await expect(once).toBeVisible();
+  // it stops the old one (criterion 22)
+  await expect(once.locator('code')).toBeVisible();
+  await expect(once.locator('code')).not.toHaveText(address);
   expect((await system.post(address, { data: {} })).status()).toBe(404);
   await once.getByRole('button', { name: 'Fechar' }).click();
   await system.dispose();
