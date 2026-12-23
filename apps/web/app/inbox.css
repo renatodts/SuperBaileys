@@ -17,14 +17,49 @@
 }
 .filters {
   display: grid;
-  gap: 16px;
-  padding: 24px 16px 16px;
+  gap: 12px;
+  padding: 22px 16px 14px;
   border-bottom: 1px solid var(--line);
   grid-template-columns: minmax(0, 1fr);
 }
 .filters h1 {
   font-size: 25px;
   padding-left: 5px;
+}
+.list-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.filter-button {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 34px;
+}
+.filter-fields {
+  display: grid;
+  gap: 12px;
+}
+.filter-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.filter-fields select {
+  width: 100%;
+}
+.filter-fields .link {
+  justify-self: start;
+}
+.filters .chip {
+  max-width: 100%;
+}
+.chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
 }
 .filters .tabs {
   width: 100%;
@@ -235,7 +270,6 @@
 
 .chat > header,
 .actions,
-.mark-read,
 .bar,
 .replying,
 .attachment,
@@ -275,13 +309,7 @@
   color: var(--accent);
   font-weight: 500;
 }
-.chat > header :where(.actions > button),
-.mark-read {
-  font-size: 13px;
-  padding: 7px 12px;
-  min-height: 34px;
-}
-.mark-read {
+.chat > header :where(.actions > button) {
   cursor: pointer;
   gap: 6px;
   color: var(--muted);
@@ -299,6 +327,21 @@
 }
 .timeline > * {
   flex: none;
+}
+.day-line {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.day-line::before,
+.day-line::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
 }
 .history-top {
   align-self: center;
@@ -663,10 +706,6 @@ button.link {
   .chat > header .actions > .ui-menu-button {
     flex: none;
     min-width: 44px;
-  }
-  .mark-read {
-    padding: 2px 4px;
-    min-height: 24px;
   }
   .back {
     display: inline-flex;

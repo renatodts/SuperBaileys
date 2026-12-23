@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import {
   type ActivityItem,
@@ -12,7 +12,7 @@ import { dateTimeText } from '../../../lib/dates';
 import { timeLabel } from '../../../lib/format';
 import type { TimelineItem } from '../../../lib/types';
 import { useT } from '../../i18n';
-import { Bubble } from '../../inbox';
+import { Bubble, DayLine } from '../../inbox';
 
 /**
  * The contact's conversations, one per number, and the chosen one's messages read-only
@@ -94,7 +94,12 @@ function ReadOnlyTimeline({
   }
 
   return (
-    <section className="timeline readonly" aria-label={tr('contacts.conversationMessages')}>
+    <section
+      className="timeline readonly"
+      aria-label={tr('contacts.conversationMessages')}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it
+      tabIndex={0}
+    >
       {failed && (
         <p className="error" role="alert">
           {tr('contacts.couldntLoadTheMessages')}
@@ -107,8 +112,11 @@ function ReadOnlyTimeline({
         </button>
       )}
       {items?.length === 0 && <p className="muted">{tr('contacts.noMessages')}</p>}
-      {items?.map((m) => (
-        <Bubble key={m.id} m={m} />
+      {items?.map((m, i) => (
+        <Fragment key={m.id}>
+          <DayLine at={m.createdAt} before={items[i - 1]?.createdAt} />
+          <Bubble m={m} />
+        </Fragment>
       ))}
     </section>
   );

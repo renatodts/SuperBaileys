@@ -9,6 +9,7 @@ import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
+import { Icon } from '../visual';
 import { errorOf } from './tags';
 
 export const foreignHint = (tr: Translate) => tr('contacts.numbersFromOtherCountriesNeedTo');
@@ -156,15 +157,15 @@ export function ImportButton({
       {open && (
         <Modal
           label={tr('contacts.importCsv')}
+          title={tr('contacts.importCsv')}
           onClose={() => {
             setOpen(false);
             reset();
           }}
         >
-          <h2>{tr('contacts.importCsv')}</h2>
           {!result && (
             <form
-              className="field-form"
+              className="field-form stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(true);
@@ -291,13 +292,17 @@ export function NewContactButton({
   return (
     <>
       <button type="button" className="primary" onClick={() => setOpen(true)}>
+        <Icon name="plus" />
         {tr('contacts.newContact')}
       </button>
       {open && (
-        <Modal label={tr('contacts.newContact')} onClose={() => setOpen(false)}>
-          <h2>{tr('contacts.newContact')}</h2>
+        <Modal
+          label={tr('contacts.newContact')}
+          title={tr('contacts.newContact')}
+          onClose={() => setOpen(false)}
+        >
           <form
-            className="field-form"
+            className="field-form stack"
             onSubmit={(e) => {
               e.preventDefault();
               void save();

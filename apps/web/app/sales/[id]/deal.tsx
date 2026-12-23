@@ -16,7 +16,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
-import { ConfirmDialog, ErrorLine, Hint, Modal } from '../../ui';
+import { ConfirmDialog, EmptyState, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { DataCard } from './data';
 import { History } from './history';
@@ -55,7 +55,7 @@ export function useDeal(id: string) {
 /** What is said while there is no deal to show. */
 export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
   const tr = useT();
-  if (read.missing) return <p className="empty">{tr('sales.dealNotFound')}</p>;
+  if (read.missing) return <EmptyState icon="sales" title={tr('sales.dealNotFound')} />;
   if (read.failed) {
     return (
       <p className="error" role="alert">

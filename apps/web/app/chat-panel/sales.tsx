@@ -19,6 +19,7 @@ import { useFunnels } from '../sales/funnels';
 import { NewDealForm } from '../sales/new-deal';
 import { OrderCard } from '../sales/orders';
 import { usePages } from '../sales/pages';
+import { EmptyState } from '../ui';
 import { Icon } from '../visual';
 
 /** What the contact bought, and how much is going on; read with the conversation, for its button. */
@@ -248,7 +249,7 @@ function SalesLists({
           {tr('common.loading')}
         </p>
       )}
-      {nothing && <p className="empty">{tr('chatPanel.nothing')}</p>}
+      {nothing && <EmptyState icon="sales" title={tr('chatPanel.nothing')} />}
       {open.deals && open.deals.length > 0 && (
         <section aria-label={tr('sales.open')}>
           <h3>{tr('sales.open')}</h3>

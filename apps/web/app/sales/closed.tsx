@@ -20,6 +20,7 @@ import type { StoreOrder } from '../../lib/orders';
 import { moneyLabel } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
+import { EmptyState } from '../ui';
 import { DealBody, DealNotice, useDeal } from './[id]/deal';
 import { MoreDeals, useMoreFocus } from './deals';
 import { OrderCard } from './orders';
@@ -107,9 +108,10 @@ export function ClosedSales({
             </p>
           )}
           {list?.items.length === 0 && (
-            <p className="empty">
-              {filtered ? tr('closedSales.noneFound') : tr('closedSales.none')}
-            </p>
+            <EmptyState
+              icon="sales"
+              title={filtered ? tr('closedSales.noneFound') : tr('closedSales.none')}
+            />
           )}
           {list && list.items.length > 0 && (
             <ul className="closed-list" ref={rows} aria-label={tr('closedSales.closed')}>

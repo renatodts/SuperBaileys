@@ -12,7 +12,7 @@ import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
 import { OrderList, useOrders } from '../../sales/orders';
-import { ConfirmButton, ErrorLine } from '../../ui';
+import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { ContactAvatar } from '../avatar';
 import { FieldsEditor } from '../fields';
@@ -72,7 +72,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
             <Icon name="back" size={16} /> {tr('contacts.contacts')}
           </a>
         </p>
-        {missing && <p className="empty">{tr('contacts.contactNotFound')}</p>}
+        {missing && <EmptyState icon="contacts" title={tr('contacts.contactNotFound')} />}
         {failed && (
           <p className="error" role="alert">
             {tr('contacts.couldntLoadTheContact')}{' '}
@@ -122,13 +122,26 @@ function ContactBody({
     <>
       <NameHeader contact={contact} namesCompany={namesCompany} onChange={onChange} />
       <div className="contact-grid">
-        <FieldsEditor
-          id={contact.id}
-          definitions={contact.definitions}
-          values={contact.fields}
-          onSaved={reload}
-          card
-        />
+        <div className="contact-main">
+          <FieldsEditor
+            id={contact.id}
+            definitions={contact.definitions}
+            values={contact.fields}
+            onSaved={reload}
+            card
+          />
+          <ContactDeals
+            userId={userId}
+            contact={{
+              id: contact.id,
+              name: contact.name,
+              customerName: contact.customerName,
+              phone: contact.phone,
+              companyId: contact.company.id,
+            }}
+            onCreated={reload}
+          />
+        </div>
         <div className="contact-side">
           <Card title={tr('contacts.service')}>
             <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
@@ -148,17 +161,6 @@ function ContactBody({
               onChanged={reload}
             />
           </Card>
-          <ContactDeals
-            userId={userId}
-            contact={{
-              id: contact.id,
-              name: contact.name,
-              customerName: contact.customerName,
-              phone: contact.phone,
-              companyId: contact.company.id,
-            }}
-            onCreated={reload}
-          />
         </div>
       </div>
       {(orders.failed || (orders.page && orders.page.total > 0)) && (
@@ -306,6 +308,8 @@ function NameHeader({
             <span className="chip">{tr('orders.cameFromStore')}</span>
           </p>
         )}
+      </div>
+      <div className="contact-head-actions">
         <StartConversation contact={contact} />
         {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
       </div>

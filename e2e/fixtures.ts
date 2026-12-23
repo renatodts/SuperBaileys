@@ -61,6 +61,12 @@ export function seeded(): Seeded {
   return JSON.parse(raw) as Seeded;
 }
 
+/** Opens the filters of the conversation list and gives one of them (95-ux-review criterion 1). */
+export async function inboxFilter(page: Page, name: string) {
+  await page.getByRole('button', { name: /^Filtros/ }).click();
+  return page.getByRole('combobox', { name });
+}
+
 /**
  * Runs one of the conversation header's actions (48-screen-layout criterion 21): a button above
  * 820 px; on a phone everything but the primary action sits in the "Mais opções" menu.

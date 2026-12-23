@@ -105,9 +105,19 @@ All of them come from `@superbaileys/ui`.
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
     `Menu` "Mais opções", and a filter row longer than the search box moves into a `SidePanel`
     "Filtros" (with " · n" for the filters that differ from the default).
+    The conversation list has the same at every width: one button "Filters", and with it closed each
+    filter that is applied is a chip with an X (95-ux-review).
 11. A board of cards (Sales) moves a card by a handle button, never by the whole card: mouse and
     finger drag with a placeholder and edge auto-scroll, and Space/Enter, arrows, Esc on the
     handle with a live announcement; the move sends `PATCH {stageId?, after}` (AD-064).
+
+12. A list with nothing in it is an `EmptyState` (`apps/web/app/ui.tsx`): icon, what it is, at most
+    one line, at most one action. A line of loose text is only for a part of a card.
+13. One thing picked from a list in a dialog (a person, a queue) is a row of `.pick-list`, never loose
+    buttons. Every dialog has `title` and, with actions, `footer`.
+14. In a conversation the days are separated by `DayLine` and each message shows only its hour. A phone is
+    written by `phoneLabel`, everywhere.
+15. What destroys data is red in the dialog that asks; the button that opens it is quiet.
 
 ## Focus
 

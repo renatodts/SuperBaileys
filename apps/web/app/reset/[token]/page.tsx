@@ -20,9 +20,9 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
       .then((r) => setEmail(r.email))
       .catch((err) =>
         setGone(
-          err instanceof ApiError && err.status !== 404
+          err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429
             ? tr('auth.thisLinkHasExpiredOrWas')
-            : accountErrorText(tr, 'not_found'),
+            : accountErrorText(tr, undefined),
         ),
       );
   }, [token, tr]);
@@ -46,7 +46,14 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
       <form onSubmit={submit}>
         <BrandMark size="login" />
         <h1>{tr('auth.newPassword')}</h1>
-        {gone && <p>{gone}</p>}
+        {gone && (
+          <>
+            <p>{gone}</p>
+            <a className="button" href="/login">
+              {tr('auth.goToSignIn')}
+            </a>
+          </>
+        )}
         {email && (
           <>
             <p>{rich(tr, 'auth.accountEmail', { email }, { b: (c) => <strong>{c}</strong> })}</p>

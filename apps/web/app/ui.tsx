@@ -8,6 +8,7 @@ import { clearSessions } from '../lib/builder';
 import { ApiError, api } from '../lib/client';
 import type { Me } from '../lib/types';
 import { useT } from './i18n';
+import { Icon, type IconName } from './visual';
 
 /** Criterion 7: someone with no agency or company left. */
 export function NoAccess({ me }: { me: Me }) {
@@ -34,10 +35,39 @@ export function NoAccess({ me }: { me: Me }) {
 export function NoCompany() {
   const tr = useT();
   return (
-    <div className="empty">
-      <strong>{tr('team.noActiveCompany')}</strong>
-      <p>{tr('team.createOrUnarchiveACompany')}</p>
-      <a href="/settings/agency">{tr('team.goToCompanies')}</a>
+    <EmptyState
+      icon="company"
+      title={tr('team.noActiveCompany')}
+      text={tr('team.createOrUnarchiveACompany')}
+    >
+      <a className="button primary" href="/settings/agency">
+        {tr('team.goToCompanies')}
+      </a>
+    </EmptyState>
+  );
+}
+
+/** A list with nothing in it (95-ux-review criterion 8): what it is, one line, and what to do. */
+export function EmptyState({
+  icon = 'box',
+  title,
+  text,
+  children,
+}: {
+  icon?: IconName;
+  title: string;
+  text?: ReactNode;
+  /** The one action, when there is one. */
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty empty-state" role="status">
+      <span className="empty-icon">
+        <Icon name={icon} size={24} />
+      </span>
+      <strong>{title}</strong>
+      {text && <p>{text}</p>}
+      {children}
     </div>
   );
 }

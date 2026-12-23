@@ -25,7 +25,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
+import { ConfirmButton, EmptyState, ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
 import { FieldInput, inputValue } from './field-input';
 import { errorOf } from './tags';
@@ -533,7 +533,9 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
       )}
       {!creating && <ErrorLine error={error} />}
       {!fields && <p className="muted">{tr('contacts.loadingFields')}</p>}
-      {fields && fields.length === 0 && <p className="empty">{tr('contacts.noFieldsYet')}</p>}
+      {fields && fields.length === 0 && (
+        <EmptyState icon="note" title={tr('contacts.noFieldsYet')} />
+      )}
       {fields && fields.length > 0 && (
         <div className="side-panel-host">
           <div className="table-scroll">

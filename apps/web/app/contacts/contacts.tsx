@@ -13,7 +13,7 @@ import {
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { NoCompany, Pager, Tabs } from '../ui';
+import { EmptyState, NoCompany, Pager, Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
@@ -249,9 +249,11 @@ function ContactList({
         </p>
       )}
       {data && data.total === 0 && (
-        <p className="empty">
-          {searching ? tr('contacts.noContactsFound') : tr('contacts.noContactsYet')}
-        </p>
+        <EmptyState
+          icon="contacts"
+          title={searching ? tr('contacts.noContactsFound') : tr('contacts.noContactsYet')}
+          {...(searching ? {} : { text: tr('contacts.whoWritesShowsUpHere') })}
+        />
       )}
       {data && data.total > 0 && (
         <>
