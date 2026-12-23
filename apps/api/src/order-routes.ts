@@ -1,4 +1,5 @@
 import {
+  contactSales,
   type DealChanged,
   InboxError,
   linkOrder,
@@ -44,6 +45,7 @@ const listQuery = z.union([
   z.object({ dealId: uuid, page }).strict(),
   z.object({ companyId: uuid, unlinked: z.enum(['0', '1']).optional(), page }).strict(),
 ]);
+const pageQuery = z.object({ page }).strict();
 const linkBody = z.object({ contactId: uuid }).strict();
 
 /** Every way the contacts could not be waited for; the store asks again. */
@@ -102,6 +104,16 @@ export function registerOrderRoutes(
       const { page: n, ...q } = parse(listQuery, req.query);
       const scope = 'companyId' in q ? { ...q, unlinked: q.unlinked === '1' } : q;
       return scoped(auth, (tx) => listOrders(tx, auth.actor, scope, n));
+    }),
+  );
+
+  // what a contact bought: the deals that ended and the orders in one list (87-chat-sales-panel)
+  app.get(
+    '/contacts/:id/sales',
+    authed(async (req, _reply, auth) => {
+      const { page } = parse(pageQuery, req.query);
+      const id = idParam(req);
+      return scoped(auth, (tx) => contactSales(tx, auth.actor, id, page));
     }),
   );
 

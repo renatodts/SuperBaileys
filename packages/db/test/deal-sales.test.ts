@@ -1072,6 +1072,46 @@ describe('the link to the customer (S4)', () => {
     expect((await view())?.to).toMatchObject({ name: 'Other', conversationId: null });
   });
 
+  it('goes to the conversation on screen, only when it is of the contact (87-chat-sales-panel 13)', async () => {
+    await sold();
+    await asOwner((tx) => tx.update(contacts).set({ jid: '554899990000@s.whatsapp.net' }));
+    const older = await conversation({ lastMessageAt: new Date(Date.now() - 60_000) });
+    const [n] = await asOwner((tx) =>
+      tx
+        .insert(waNumbers)
+        .values({ agencyId: id.agency, companyId: id.x, label: 'Other' })
+        .returning(),
+    );
+    const newer = await conversation({ waNumberId: n?.id as string, lastMessageAt: new Date() });
+    const besides = (c?: string) => inX((tx) => dealSale(tx, agent, cipher, dealId, c));
+    expect((await besides())?.to).toMatchObject({ conversationId: newer, noWhatsapp: false });
+    expect((await besides(older))?.to.conversationId).toBe(older);
+    const sendTo = (key: string, c: string) =>
+      inX((tx) => sendSaleLink(tx, agent, cipher, dealId, key, c));
+    const first = await sendTo('00000000-0000-4000-8000-000000000011', older);
+    expect(first.conversationId).toBe(older);
+    // asked again, whatever is on screen by then, it is the same message
+    const again = await sendTo('00000000-0000-4000-8000-000000000011', newer);
+    expect(again).toMatchObject({ conversationId: older, messageId: first.messageId });
+
+    const stranger = await conversation({ contactId: await contact({ name: 'Other' }) });
+    const refused = { status: 422, code: 'invalid_conversation' };
+    await expect(besides(stranger)).rejects.toMatchObject(refused);
+    await expect(sendTo('00000000-0000-4000-8000-000000000012', stranger)).rejects.toMatchObject(
+      refused,
+    );
+    expect(await sent()).toHaveLength(1);
+  });
+
+  it('says that a contact has no address on WhatsApp (87-chat-sales-panel 13)', async () => {
+    await sold();
+    await conversation();
+    await asOwner((tx) => tx.update(contacts).set({ jid: null, lid: null }));
+    expect((await view())?.to.noWhatsapp).toBe(true);
+    await asOwner((tx) => tx.update(contacts).set({ lid: '123@lid' }));
+    expect((await view())?.to.noWhatsapp).toBe(false);
+  });
+
   it('is hidden from what a model reads, however it was written (27)', async () => {
     await sold();
     const c = await conversation();
