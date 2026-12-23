@@ -258,7 +258,9 @@ export const flow: Record<keyof typeof en, string> = {
   variableWebhook: 'Webhook',
   noVariableFound: 'Nenhuma variável encontrada.',
   variablesNotAvailable:
-    '{names} {n, plural, one {não está disponível aqui. Clique nela para trocar.} other {não estão disponíveis aqui. Clique em cada uma para trocar.}}',
+    '{names} {n, plural, one {não está disponível aqui.} other {não estão disponíveis aqui.}}',
+  clickToSwap:
+    '{n, plural, one {Clique nela para trocar.} other {Clique em cada uma para trocar.}}',
   variablesDontWorkHere: 'Variáveis não funcionam neste campo.',
   variableGone: '{name} (não disponível)',
   chooseVariable: 'Escolha uma variável',

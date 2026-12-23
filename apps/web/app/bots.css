@@ -866,7 +866,7 @@ textarea.skill-text {
   background: var(--hover);
   color: var(--accent);
 }
-fieldset:disabled .var-add {
+fieldset:disabled :is(.var-add, .var-swap) {
   display: none;
 }
 .var-missing {

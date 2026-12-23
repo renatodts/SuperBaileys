@@ -256,7 +256,8 @@ export const flow = {
   variableWebhook: 'Webhook',
   noVariableFound: 'No variable found.',
   variablesNotAvailable:
-    '{names} {n, plural, one {is not available here. Click it to swap.} other {are not available here. Click each one to swap.}}',
+    '{names} {n, plural, one {is not available here.} other {are not available here.}}',
+  clickToSwap: '{n, plural, one {Click it to swap.} other {Click each one to swap.}}',
   variablesDontWorkHere: "Variables don't work in this field.",
   variableGone: '{name} (not available)',
   chooseVariable: 'Choose a variable',

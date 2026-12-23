@@ -35,7 +35,7 @@ export interface TextPart {
 export function splitVariables(text: string): TextPart[] {
   const out: TextPart[] = [];
   let at = 0;
-  for (const m of text.matchAll(/\{\{([^{}\n]*)\}\}/g)) {
+  for (const m of text.matchAll(/\{\{(\s*[a-z][a-z0-9_]*\s*|[^{}\n]*)\}\}/gi)) {
     if (m.index > at) out.push({ text: text.slice(at, m.index), from: at });
     const name = (m[1] as string).trim().toLowerCase();
     out.push({
@@ -151,9 +151,11 @@ function reach(flow: VariableFlow, from: string): Set<string> {
   return seen;
 }
 
-function add(list: SavedVariable[], v: SavedVariable) {
-  const same = list.find((x) => x.name === v.name);
-  if (!same) list.push({ ...v });
+type Saved = Map<string, SavedVariable>;
+
+function add(list: Saved | undefined, v: SavedVariable) {
+  const same = list?.get(v.name);
+  if (!same) list?.set(v.name, { ...v });
   // saved as a variable somewhere: no longer only a field's key
   else if (same.field && !v.field) {
     same.stepId = v.stepId;
@@ -178,23 +180,22 @@ function savesOf(id: string, step: VariableStep): SavedVariable[] {
  * step has them all; a step nothing leads to yet is offered what any step saves.
  */
 export function savedVariables(flow: VariableFlow, loops = false): Map<string, SavedVariable[]> {
-  const out = new Map<string, SavedVariable[]>(Object.keys(flow.steps).map((id) => [id, []]));
+  const out = new Map<string, Saved>(Object.keys(flow.steps).map((id) => [id, new Map()]));
   const connected = reach(flow, flow.start);
-  const any: SavedVariable[] = [];
+  const any: Saved = new Map();
   for (const [id, step] of Object.entries(flow.steps)) {
     for (const v of savesOf(id, step)) {
       add(any, v);
-      if (loops && connected.has(id)) for (const to of connected) add(out.get(to) ?? [], v);
+      if (loops && connected.has(id)) for (const to of connected) add(out.get(to), v);
     }
     // a step nothing leads to never runs, so it gives nothing to the ones that do
     if (!connected.has(id)) continue;
     for (const e of exits(id, step)) {
       if (e.saves.length === 0) continue;
-      for (const to of reach(flow, e.to)) for (const v of e.saves) add(out.get(to) ?? [], v);
+      for (const to of reach(flow, e.to)) for (const v of e.saves) add(out.get(to), v);
     }
   }
-  for (const id of out.keys()) if (!connected.has(id)) out.set(id, any);
-  return out;
+  return new Map([...out].map(([id, v]) => [id, [...(connected.has(id) ? v : any).values()]]));
 }
 
 /** A variable that is there when the flow starts. */
@@ -268,7 +269,16 @@ export function knownVariables(
   outside: Outside,
   fieldKeys: Iterable<string>,
 ): Map<string, Set<string>> {
-  const always = [NAME_VARIABLE, ...fieldKeys, ...outside.vars.map((v) => v.name)];
+  return runVariables(flow, outside, [NAME_VARIABLE, ...fieldKeys]);
+}
+
+/** The variables the run may have at each step, the only ones a condition reads; `more` are added. */
+export function runVariables(
+  flow: VariableFlow,
+  outside: Outside,
+  more: string[] = [],
+): Map<string, Set<string>> {
+  const always = [...more, ...outside.vars.map((v) => v.name)];
   return new Map(
     [...savedVariables(flow, outside.loops)].map(([id, saved]) => [
       id,
@@ -284,7 +294,7 @@ export function missingVariables(
   fieldKeys: string[],
 ): { stepId: string; name: string }[] {
   const known = knownVariables(flow, outside, fieldKeys);
-  const runOnly = knownVariables(flow, outside, []);
+  const runOnly = runVariables(flow, outside);
   return Object.entries(flow.steps).flatMap(([stepId, step]) => {
     const names = variableTexts(step).flatMap((t) =>
       missingIn(t, known.get(stepId) as Set<string>, step.type === 'http'),
@@ -292,7 +302,7 @@ export function missingVariables(
     if (step.type === 'condition' && step.when.source === 'var' && step.when.key) {
       // a condition reads the run's variables only, by the exact name
       const { key } = step.when;
-      if (key === NAME_VARIABLE || !runOnly.get(stepId)?.has(key)) names.push(key);
+      if (!runOnly.get(stepId)?.has(key)) names.push(key);
     }
     return [...new Set(names)].map((name) => ({ stepId, name }));
   });

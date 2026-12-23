@@ -97,6 +97,12 @@ describe('what a step can use', () => {
       fim: say('{{cpf}}'),
     });
     expect(missing(f)).toEqual(['c:Cpf']);
+    // `nome` is one only when a step saves it
+    expect(missing(flow({ a: ask('nome', 'b'), b: when('nome'), fim: say('') }))).toEqual([]);
+    expect(missing(flow({ a: when('nome'), fim: say('{{cpf\n}}') }))).toEqual([
+      'a:nome',
+      'fim:{{cpf}}',
+    ]);
     // a contact field is not a variable of the run
     expect(missing(flow({ a: when('cidade'), fim: say('') }), none, ['cidade'])).toEqual([
       'a:cidade',
