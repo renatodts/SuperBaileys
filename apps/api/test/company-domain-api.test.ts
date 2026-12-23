@@ -197,7 +197,7 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
     const o = { cookie, host: X };
     expect((await call('GET', '/me', o)).body.isSuperAdmin).toBe(false);
     expect((await call('GET', '/admin/agencies', o)).status).toBe(403);
-    expect((await call('GET', '/admin/domains', o)).status).toBe(403);
+    expect((await call('GET', `/admin/agencies/${id.sol}/domain`, o)).status).toBe(403);
     expect((await call('GET', '/account/audit', o)).status).toBe(403);
     expect((await call('GET', '/account/branding', o)).status).toBe(403);
     expect((await call('GET', `/account/companies/${id.y}/branding`, o)).status).toBe(403);
