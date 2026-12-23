@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 16-ai-step in the browser: an "AI chat" step in the flow editor (criteria 1, 2, 36, 40) and
 // "Test" with the AI answering, then calling a route (criteria 33, 34), against a fake
@@ -141,7 +141,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await second.getByLabel('Quando usar').fill('quando o cliente escolher a cor');
   await second.getByLabel('Campos que a rota pede').fill('produto');
   await second.getByLabel('Campos que a rota pede').blur();
-  await old.getByRole('button', { name: 'Remover', exact: true }).click();
+  await moreOption(old, 'Remover rota');
   const route = step.getByRole('group', { name: 'Rota 1' });
   await expect(route.getByLabel('Nome')).toHaveValue('pedido');
   await expect(route.getByRole('button', { name: 'Remover produto' })).toBeVisible();

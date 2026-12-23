@@ -1284,6 +1284,10 @@ button.link {
   border: 0;
   min-width: 0;
 }
+.poll-answers > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
 .poll-answers > div {
   display: flex;
   align-items: center;
@@ -1295,4 +1299,9 @@ button.link {
 }
 .poll-answers > button {
   justify-self: start;
+}
+
+/* names of fields and values in the panel beside the messages: a long word breaks */
+.chat-panel-body {
+  overflow-wrap: anywhere;
 }

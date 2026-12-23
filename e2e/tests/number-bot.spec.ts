@@ -38,7 +38,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await expect(uses).toContainText('Nenhum número do WhatsApp, fila ou grupo usa este bot.');
   await expect(uses.getByRole('switch')).toHaveCount(0);
   await expect(uses.getByRole('button')).toHaveCount(0);
-  await uses.getByRole('link', { name: 'Ir para Números do WhatsApp' }).click();
+  await uses.getByRole('link', { name: 'Ir para Dispositivos' }).click();
 
   const card = page.getByRole('region', { name: label });
   await expect(card).toContainText('Sem bot');
