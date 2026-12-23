@@ -7,7 +7,7 @@ export const privacy: Record<keyof typeof en, string> = {
   downloadData: 'Baixar dados',
   downloading: 'Preparando...',
   copyLimit: 'Você baixou várias cópias agora há pouco. Tente de novo em um minuto.',
-  // Settings › Service › Privacy
+  // Settings › Privacy
   item: 'Item',
   requests: 'Pedidos',
   requestsAbout: 'O que as pessoas pediram sobre os dados delas',

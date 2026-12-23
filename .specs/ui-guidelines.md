@@ -57,7 +57,8 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
 Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he refused a menu of 13 items.
 
 1. Few categories, tabs inside. A new setting goes into a tab that exists; a new tab needs a name that
-   says what is in it; a new category needs a subject that none of the others has.
+   says what is in it; a new category needs a subject that none of the others has. A category of one
+   screen (Privacy) has no tabs, and its main action is on the line of the title.
 2. A screen has the title, the company when it is of one, the tabs with the main action at their end,
    and one card or one list. No paragraph over a list: details go in a `Hint` next to the field.
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,

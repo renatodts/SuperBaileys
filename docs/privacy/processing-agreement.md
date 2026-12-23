@@ -52,7 +52,7 @@ Between **[company]**, [registration number, address], the _controller_, and **[
 | People         | customers and other contacts, members of WhatsApp groups, the controller's team                                                                                  |
 | Data           | name, phone, WhatsApp ids, photo, messages, audios, images, files, fields the company created, deals and orders; of the team, name, e-mail and what each one did |
 | Sensitive data | [none is asked for; people may write it in messages]                                                                                                             |
-| Kept for       | [the time chosen in Settings → Service → Privacy]                                                                                                                |
+| Kept for       | [the time chosen in Settings → Privacy]                                                                                                                          |
 
 The record that **Download record** makes in the panel has these items for one company, and can be attached here.
 
