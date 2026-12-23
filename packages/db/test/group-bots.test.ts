@@ -731,6 +731,24 @@ describe('S4: AI turns in a group', () => {
     expect(c.id).toBe((await conv()).c.id);
   });
 
+  it('who is out of the AI is not read in a group either, by any id (93-privacy 30)', async () => {
+    const c = await setup(aiFlowId);
+    const { out } = await say('@loja quero ajuda', { mentionsMe: true });
+    const ref = out.schedule.ai as AiTurnRef;
+    const of = { agencyId: id.agency, companyId: id.x, name: 'Ana', aiOff: true };
+    // only the phone is known, and the group shows the other id
+    await withSystem(owner.db, async (tx) => {
+      await tx.delete(contacts).where(eq(contacts.phone, '5511911110000'));
+      await tx.insert(contacts).values({ ...of, phone: '5511911110000' });
+    });
+    try {
+      expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('done');
+      expect((await runs(c.id)).at(-1)?.endReason).toBe('ai_error');
+    } finally {
+      await withSystem(owner.db, (tx) => tx.delete(contacts).where(eq(contacts.aiOff, true)));
+    }
+  });
+
   it('100 model calls a day per group end the run as ai_budget (criterion 24)', async () => {
     const c = await setup(aiFlowId);
     await withSystem(owner.db, async (tx) => {

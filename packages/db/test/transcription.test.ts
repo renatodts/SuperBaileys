@@ -12,6 +12,8 @@ import {
   aiUsage,
   auditLog,
   companies,
+  contacts,
+  conversations,
   messages,
   users,
   waNumbers,
@@ -263,6 +265,33 @@ describe('the company setting (criteria 1, 2)', () => {
         deleteConnection(tx, master, id.conn),
       ),
     ).rejects.toMatchObject({ status: 409, code: 'connection_in_use' });
+  });
+});
+
+describe('a contact out of the AI (93-privacy criterion 30)', () => {
+  it('has no audio transcribed: not by itself, not asked, not what was queued', async () => {
+    await enable();
+    const { m } = await receivedAudio();
+    const ref = { agencyId: id.agency, companyId: id.x, messageId: m.id };
+    const queued = await autoTranscription(app.db, ref);
+    const [chat] = await withSystem(owner.db, (tx) =>
+      tx.select().from(conversations).where(eq(conversations.id, m.conversationId)),
+    );
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(contacts)
+        .set({ aiOff: true })
+        .where(eq(contacts.id, chat?.contactId as string)),
+    );
+    const prepared = await prepareTranscription(app.db, cipher, queued as TranscribeJobRef);
+    expect(prepared.kind).not.toBe('call');
+    expect(await transcriptOf(m.id)).toMatchObject({ status: 'failed', reason: 'ai_off' });
+    await expect(inX((tx) => queueTranscription(tx, m.id, { manual: true }))).rejects.toMatchObject(
+      {
+        status: 409,
+        code: 'ai_off',
+      },
+    );
   });
 });
 

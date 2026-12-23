@@ -10,6 +10,7 @@ import { applyContactNames } from '../src/contact-names.js';
 import { createContact, deleteContact, getContact, updateContact } from '../src/contacts.js';
 import { createWonDeal } from '../src/deal-create.js';
 import { deleteDeal } from '../src/deals.js';
+import { eraseCompany } from '../src/erase-account.js';
 import {
   claimFiles,
   companiesWithFilesDue,
@@ -25,6 +26,7 @@ import {
   auditLog,
   botRuns,
   botWebhookCalls,
+  companies,
   contacts,
   contactWaIds,
   conversations,
@@ -916,5 +918,42 @@ describe('files (13)', () => {
     expect((await f.asOwner((tx) => tx.select().from(fileDeletions))).map((r) => r.key)).toEqual([
       'b',
     ]);
+  });
+});
+
+describe('erasing a company (31)', () => {
+  it('leaves no row of it in any table, and the other companies whole', async () => {
+    await everywhere();
+    const rowsOf = (companyId: string) =>
+      f.asOwner(async (tx) => {
+        const rows = await tx.execute<{ name: string }>(
+          sql`select c.table_name as name from information_schema.columns c
+              join information_schema.tables t using (table_schema, table_name)
+              where c.table_schema = 'public' and c.column_name = 'company_id'
+                and t.table_type = 'BASE TABLE' order by 1`,
+        );
+        const counts: Record<string, number> = {};
+        for (const { name } of rows) {
+          const n = await tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from ${sql.identifier(name)} where company_id = ${companyId}`,
+          );
+          if (n[0]?.n) counts[name] = n[0].n;
+        }
+        return counts;
+      });
+    const before = await rowsOf(f.id.x);
+    expect(Object.keys(before)).toEqual(
+      expect.arrayContaining(['contacts', 'deals', 'messages', 'audit_log', 'bot_runs']),
+    );
+    const other = await rowsOf(f.id.y);
+    const [x] = await f.asOwner((tx) =>
+      tx.update(companies).set({ status: 'archived' }).where(eq(companies.id, f.id.x)).returning(),
+    );
+    await f.asOwner((tx) =>
+      eraseCompany(tx, { id: null, name: 'Operator' }, f.id.x, x?.name as string),
+    );
+    expect(await rowsOf(f.id.x)).toEqual({});
+    expect(await rowsOf(f.id.y)).toEqual(other);
+    expect(await traces(['secretword', PHONE])).toEqual([]);
   });
 });

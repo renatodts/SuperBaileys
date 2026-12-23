@@ -144,7 +144,12 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-async function call(who: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
+async function call(
+  who: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  url: string,
+  payload?: object,
+) {
   const res = await app.inject({
     method: 'POST',
     url: '/auth/login',
@@ -259,6 +264,8 @@ describe('the copy and the requests', () => {
       details,
       open: 0,
       recipients: [],
+      retention: { months: null, from: null },
+      company: 'X',
     });
     const ask = { contactId: id.contact, kind: 'access', receivedOn: '2026-02-30' };
     const url = `${base}/requests`;
@@ -269,6 +276,38 @@ describe('the copy and the requests', () => {
     expect((await call('carla', 'POST', close, { outcome: 'done' })).statusCode).toBe(404);
     expect((await call('bruno', 'POST', close, { outcome: 'identity' })).statusCode).toBe(200);
     expect((await call('bruno', 'POST', close, { outcome: 'done' })).statusCode).toBe(409);
+  });
+});
+
+describe('how long data is kept, and who is out of the AI', () => {
+  it('is for who manages the company, in the months on offer', async () => {
+    const url = `/companies/${id.x}/retention`;
+    expect((await call('ana', 'PUT', url, { months: 12 })).statusCode).toBe(403);
+    expect((await call('carla', 'PUT', url, { months: 12 })).statusCode).toBe(404);
+    expect((await call('bruno', 'PUT', url, { months: 7 })).statusCode).toBe(400);
+    expect((await call('ana', 'GET', `${url}/preview?months=12`)).statusCode).toBe(403);
+    expect((await call('bruno', 'GET', `${url}/preview?months=12`)).json()).toMatchObject({
+      messages: 0,
+    });
+    const saved = await call('bruno', 'PUT', url, { months: 12 });
+    expect(saved.statusCode).toBe(200);
+    const read = async () =>
+      (await call('bruno', 'GET', `/companies/${id.x}/privacy`)).json().retention;
+    expect(await read()).toMatchObject({ months: 12 });
+    await call('bruno', 'PUT', url, { months: null });
+    expect(await read()).toMatchObject({ months: null });
+  });
+
+  it('turns the AI off for a contact, for who can edit it', async () => {
+    const url = `/contacts/${id.contact}`;
+    expect((await call('carla', 'PATCH', url, { aiOff: true })).statusCode).toBe(404);
+    expect((await call('ana', 'PATCH', url, { aiOff: true })).statusCode).toBe(200);
+    expect((await call('ana', 'GET', url)).json()).toMatchObject({ aiOff: true });
+    const log = await system((tx) =>
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'contact.ai_off')),
+    );
+    expect(log).toHaveLength(1);
+    await call('ana', 'PATCH', url, { aiOff: false });
   });
 });
 
