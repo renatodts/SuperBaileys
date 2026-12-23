@@ -147,7 +147,7 @@ const audits = (companyId: string) =>
       .orderBy(desc(auditLog.createdAt)),
   );
 
-describe('the currency of the platform (96-platform-currency)', () => {
+describe('the currency of the platform (103-platform-currency)', () => {
   const sys = <T>(fn: (tx: Tx) => Promise<T>) => withSystem(owner.db, fn);
   const set = (c: Currency) => sys((tx) => setCurrency(tx, { id: null, name: 'Sara' }, c));
   afterEach(async () => {

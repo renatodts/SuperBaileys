@@ -2,10 +2,17 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { translator } from '../lib/i18n';
 import { CURRENCIES, pickCurrency } from '../lib/i18n/currency';
-import { moneyLabel, moneyValue, parseMoney, storeMoneyLabel, typeMoney } from '../lib/money';
+import {
+  changeOf,
+  moneyLabel,
+  moneyValue,
+  parseMoney,
+  storeMoneyLabel,
+  typeMoney,
+} from '../lib/money';
 import { en, pt } from './tr';
 
-// 96-platform-currency: the platform's currency on screen, and the mask of a field of an amount.
+// 103-platform-currency: the platform's currency on screen, and the mask of a field of an amount.
 
 const usd = translator('pt-BR', 'USD');
 const plain = (s: string) => s.replace(/\s/g, ' ');
@@ -15,7 +22,7 @@ function press(tr: typeof pt, keys: string, from = '') {
   let text = from;
   for (const k of keys) {
     const next = k === '<' ? text.slice(0, -1) : text + k;
-    text = typeMoney(tr, text, next, next.length).text;
+    text = typeMoney(tr, text, next, next.length, k === '<' ? 'delete' : 'key').text;
   }
   return { text, held: moneyValue(tr, text) };
 }
@@ -44,7 +51,10 @@ describe('the mask (criteria 7, 8)', () => {
   });
 
   it('reads a paste whole, or leaves it for the save to refuse', () => {
-    const paste = (tr: typeof pt, s: string) => typeMoney(tr, '7', s, s.length).text;
+    const paste = (tr: typeof pt, s: string) =>
+      typeMoney(tr, '1.200,00', s, s.length, 'whole').text;
+    expect(paste(pt, '49.90')).toBe('49,90');
+    expect(paste(pt, '1.234')).toBe('1.234,00');
     expect(paste(pt, 'R$ 1.234,56')).toBe('1.234,56');
     expect(paste(pt, '1234.5')).toBe('1.234,50');
     expect(paste(usd, 'US$ 50')).toBe('50,00');
@@ -55,12 +65,28 @@ describe('the mask (criteria 7, 8)', () => {
     expect(paste(usd, 'R$ 50')).toBe('R$ 50');
   });
 
+  it('never makes decimals of the mark that groups', () => {
+    // a digit typed over "34", then over "234"
+    expect(typeMoney(pt, '1.234', '1.25', 4, 'key').text).toBe('125');
+    expect(typeMoney(pt, '1.234,00', '1.5', 3, 'key').text).toBe('15');
+  });
+
+  it('knows a key from a deletion and from a text put in whole', () => {
+    const of = (inputType: string, data: string | null) => changeOf({ inputType, data }, '5', '50');
+    expect(of('insertText', '0')).toBe('key');
+    expect(of('insertCompositionText', '50')).toBe('key');
+    expect(of('insertText', '50')).toBe('whole');
+    expect(of('insertFromPaste', null)).toBe('whole');
+    expect(of('deleteContentBackward', null)).toBe('delete');
+    expect(changeOf({}, '1.234', '7')).toBe('delete');
+  });
+
   it('keeps the cursor after the same digit', () => {
     // 1|234 -> 19|.234, and 1.2|34,00 without its 2 -> 1|34,00
-    expect(typeMoney(pt, '1.234', '19.234', 2)).toEqual({ text: '19.234', caret: 2 });
-    expect(typeMoney(pt, '123', '1923', 2)).toEqual({ text: '1.923', caret: 3 });
-    expect(typeMoney(pt, '1.234,00', '1.34,00', 2)).toEqual({ text: '134,00', caret: 1 });
-    expect(typeMoney(pt, '50,00', '50,x00', 4)).toEqual({ text: '50,00', caret: 3 });
+    expect(typeMoney(pt, '1.234', '19.234', 2, 'key')).toEqual({ text: '19.234', caret: 2 });
+    expect(typeMoney(pt, '123', '1923', 2, 'key')).toEqual({ text: '1.923', caret: 3 });
+    expect(typeMoney(pt, '1.234,00', '1.34,00', 2, 'delete')).toEqual({ text: '134,00', caret: 1 });
+    expect(typeMoney(pt, '50,00', '50,x00', 4, 'key')).toEqual({ text: '50,00', caret: 3 });
   });
 
   it('a complete amount is its own text, so opening a field changes nothing (9)', () => {

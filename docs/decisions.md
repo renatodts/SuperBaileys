@@ -146,7 +146,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
 - AD-111 - Operation mode of the installation (`individual`, `business`, `agencies`): hides what exists only for several companies or agencies, refuses a second active one, never decides access
-- AD-118 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, the store stays in reais, panel fields of an amount use `MoneyInput`
+- AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, the store stays in reais, panel fields of an amount use `MoneyInput`
 - AD-102 - One Settings page with a few categories in place of Team, Admin and the profile; the old addresses redirect
 
 ## Infra, deploy and tests

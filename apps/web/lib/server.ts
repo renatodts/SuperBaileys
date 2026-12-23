@@ -68,7 +68,7 @@ async function savedTexts(): Promise<{ locale: Locale | null; currency: unknown 
   }
 }
 
-/** Server-side: the language and the currency of this request (65-i18n-web criteria 1-6, AD-084, AD-118). */
+/** Server-side: the language and the currency of this request (65-i18n-web criteria 1-6, AD-084, AD-121). */
 export const loadLocale = cache(async () => {
   const me = await savedTexts();
   const saved = me?.locale;

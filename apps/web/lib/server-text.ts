@@ -2,7 +2,7 @@
 // a code beside the text when there is one, else by the few texts that are stored as they are.
 
 import { type MessageKey, messageOf, type Translate } from './i18n';
-import { currencySymbol } from './money';
+import { toldAmount } from './money';
 
 /** What the database holds, whatever the panel's language: compared and sent as it is. */
 export const STORED = { name: 'Nome', phone: 'Telefone', yes: 'Sim', no: 'Não' } as const;
@@ -94,7 +94,7 @@ export function simulatedResult(
       case 'create_deal':
         return `${tr('server.wouldCreateDeal', {
           title: a.title,
-          value: a.value ? ` (${currencySymbol(tr)} ${a.value})` : '',
+          value: a.value ? ` (${toldAmount(tr, a.value)})` : '',
           pipeline,
         })}${filled}`;
       case 'move_deal':

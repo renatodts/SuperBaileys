@@ -181,7 +181,7 @@ describe('texts of the api (criterion 10)', () => {
   it('say what a simulated tool would do', () => {
     const args = { title: 'Pedido', value: '10' };
     expect(simulatedResult(en, { name: 'create_deal', args, result: 'x' })).toBe(
-      'nothing was saved (a real conversation would create the deal Pedido (R$ 10))',
+      'nothing was saved (a real conversation would create the deal Pedido (R$10.00))',
     );
     expect(simulatedResult(en, { name: 'mcp_1', result: 'x' })).toContain('nothing was run');
   });

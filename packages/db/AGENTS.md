@@ -12,7 +12,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
 - `src/account-list.ts` - every account of the installation and one's access and numbers, for the super-admin (owner connection)
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
-- `src/mode.ts` - the installation's operation mode and what it refuses to add (AD-111); take its lock before any row lock; `src/currency.ts` - its currency, held in reais while a store is on (AD-118): pass `getCurrency(tx)` to whatever reads or words an amount
+- `src/mode.ts` - the installation's operation mode and what it refuses to add (AD-111); take its lock before any row lock; `src/currency.ts` - its currency, held in reais while a store is on (AD-121): pass `getCurrency(tx)` to whatever reads or words an amount
 - `src/branding.ts` - brand and host pin of an agency or a company (AD-026, AD-100: `companyId` null means the agency's); `src/agency-domains.ts` - their domains: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/onboarding.ts` - what a person already saw of the welcome, and the first steps of the companies they manage (AD-117)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)

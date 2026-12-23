@@ -94,7 +94,7 @@ describe('values and titles (8, 8a)', () => {
     expect(parseMoney(raw, 'BRL')).toBeNull();
   });
 
-  // 96-platform-currency criterion 10
+  // 103-platform-currency criterion 10
   it.each<[string, Currency, number | null]>([
     ['US$ 50', 'USD', 5000],
     ['$1,234.50', 'USD', 123450],

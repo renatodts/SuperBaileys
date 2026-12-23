@@ -170,7 +170,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         companyName: name80,
         // 91-operation-mode criterion 2
         mode: z.enum(MODES).optional(),
-        // 96-platform-currency criterion 2
+        // 103-platform-currency criterion 2
         currency: z.enum(CURRENCIES).optional(),
       }),
       req,
@@ -359,7 +359,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     }),
   );
 
-  // 96-platform-currency criteria 3 to 5
+  // 103-platform-currency criteria 3 to 5
   const currencyOf = async (tx: Tx) => ({
     currency: await getCurrency(tx),
     stores: await storesOn(tx),

@@ -1,8 +1,8 @@
-// Amounts in the platform's currency (96-platform-currency, AD-118): how they show, how a person's text
+// Amounts in the platform's currency (103-platform-currency, AD-121): how they show, how a person's text
 // is read, and the mask of a field. Every currency here has two decimals.
 
 import { numberText } from './dates';
-import type { MessageKey, Translate } from './i18n';
+import { type MessageKey, type Translate, translator } from './i18n';
 import { CURRENCIES, type Currency } from './i18n/currency';
 import { decimalMark, plainNumber } from './i18n/numbers';
 
@@ -90,6 +90,16 @@ export function parseMoney(
   return { ok: true, cents };
 }
 
+/** An amount as the model wrote it, the Portuguese way first; as it is when it cannot be read. */
+export function toldAmount(tr: Translate, raw: string): string {
+  for (const locale of ['pt-BR', 'en'] as const) {
+    const reader = translator(locale, tr.currency);
+    const told = parseMoney(reader, moneyValue(reader, raw));
+    if (told.ok && told.cents !== null) return moneyLabel(tr, told.cents);
+  }
+  return raw;
+}
+
 // ------------------------------------------------------------------ the mask of a field
 
 const groupMark = (tr: Translate) => (decimalMark(tr.locale) === ',' ? '.' : ',');
@@ -130,6 +140,23 @@ export function moneyValue(tr: Translate, text: string): string {
 
 const isAmount = (tr: Translate, text: string) => parseMoney(tr, moneyValue(tr, text)).ok;
 
+/** How the text of the field changed: a key, a deletion, or a text put in whole (paste, drop, autofill). */
+export type Change = 'key' | 'delete' | 'whole';
+
+/** The kind of a browser's input event; an old browser says none, and then the length tells. */
+export function changeOf(
+  e: { inputType?: string; data?: string | null },
+  before: string,
+  after: string,
+): Change {
+  if (e.inputType?.startsWith('delete')) return 'delete';
+  // a composition brings all of its text again with each key
+  if (e.inputType === 'insertCompositionText') return 'key';
+  if (e.inputType) return e.inputType === 'insertText' && e.data?.length === 1 ? 'key' : 'whole';
+  if (after.length < before.length) return 'delete';
+  return after.length === before.length + 1 ? 'key' : 'whole';
+}
+
 /**
  * What the field shows after a change (criterion 7), and where the cursor goes. A key that does not fit
  * changes nothing; a paste is read whole, or stays as it is so that saving says it is not valid.
@@ -139,26 +166,27 @@ export function typeMoney(
   before: string,
   after: string,
   caret: number,
-  /** One character came in, from the keyboard. */
-  key = after.length === before.length + 1,
+  change: Change,
 ): { text: string; caret: number } {
   const asIs = { text: after, caret };
   if (!isAmount(tr, before)) return asIs;
-  if (!key && after.length > before.length) {
+  if (change === 'whole') {
     const text = moneyValue(tr, after);
     return text === after ? asIs : { text, caret: text.length };
   }
+  const key = change === 'key';
   const undo = { text: before, caret: Math.max(0, caret - 1) };
-  const p = partsOf(tr, after, isPending(tr, after) && (key || isPending(tr, before)));
+  // only the mark just typed, or one still waiting, may become decimals: never one that groups
+  const waits = isPending(tr, before) || (key && after[caret - 1] === groupMark(tr));
+  const p = partsOf(tr, after, isPending(tr, after) && waits);
   if (!p) return key ? undo : asIs;
   const digits = p.int.replace(/\D/g, '');
   const int = digits.replace(/^0+(?=\d)/, '');
   if (int.length > String(VALUE_MAX_CENTS).length - 2) return key ? undo : asIs;
   const text = `${grouped(tr, int)}${p.dec === null ? '' : p.mark + p.dec}`;
   // after the same digit as before, and after the mark when it was
-  let left =
-    after.slice(0, caret).replace(/\D/g, '').length -
-    Math.min(digits.length - int.length, after.slice(0, caret).replace(/\D/g, '').length);
+  const passed = after.slice(0, caret).replace(/\D/g, '').length;
+  let left = Math.max(0, passed - (digits.length - int.length));
   let to = 0;
   while (left > 0 && to < text.length) if (/\d/.test(text[to++] ?? '')) left--;
   if (p.at >= 0 && caret > p.at) to = Math.max(to, text.lastIndexOf(p.mark) + 1);

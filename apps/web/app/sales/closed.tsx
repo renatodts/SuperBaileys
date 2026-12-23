@@ -154,19 +154,19 @@ export function ClosedSales({
 function Month({ month, store }: { month: { team: number; site: number }; store: boolean }) {
   const tr = useT();
   const all = month.team + month.site;
-  const figures: [string, number][] = store
+  const figures: [string, number, boolean?][] = store
     ? [
         [tr('closedSales.paidThisMonth'), all],
         [tr('closedSales.byTheTeam'), month.team],
-        [tr('closedSales.onTheSite'), month.site],
+        [tr('closedSales.onTheSite'), month.site, true],
       ]
     : [[tr('closedSales.soldThisMonth'), all]];
   return (
     <dl className="sale-month">
-      {figures.map(([name, cents]) => (
+      {figures.map(([name, cents, told]) => (
         <div key={name}>
           <dt>{name}</dt>
-          <dd>{moneyLabel(tr, cents)}</dd>
+          <dd>{told ? storeMoneyLabel(tr, cents) : moneyLabel(tr, cents)}</dd>
         </div>
       ))}
     </dl>

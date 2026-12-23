@@ -1,4 +1,4 @@
-// The currency of the installation (96-platform-currency, AD-118) as customers and models read and
+// The currency of the installation (103-platform-currency, AD-121) as customers and models read and
 // write it, in Portuguese. All of them have two decimals: a stored amount is in hundredths.
 
 export const CURRENCIES = [
@@ -35,7 +35,7 @@ const WRITTEN: Record<Currency, { name: string; marks: string[]; words: string }
   UYU: { name: 'pesos uruguaios', marks: ['$U', 'UY$', '$'], words: 'pesos?' },
 };
 
-/** "reais", "dólares americanos": what an amount is in, for the model. */
+/** What an amount is in, for the model. */
 export const currencyName = (currency: Currency): string => WRITTEN[currency].name;
 
 /** "R$", "US$": how `moneyText` marks an amount. */
