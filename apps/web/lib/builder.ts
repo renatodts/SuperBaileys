@@ -68,12 +68,23 @@ export interface BuilderDraft {
   items: unknown[];
   summary: string;
   missing: string[];
+  open?: string[];
+}
+/** What a running turn is doing, in order; the last one is under way (104-builder-review). */
+export interface Progress {
+  code: string;
+  count?: number;
+}
+export interface Check {
+  status: string;
+  requests: { text: string; state: string }[];
 }
 export interface TurnResult {
   reply?: string;
   replyCode?: string;
   choices?: string[];
   error?: Omit<AiFailure, 'ok'>;
+  check?: Check;
   draft: BuilderDraft;
   preview: Preview | null;
 }
@@ -85,6 +96,8 @@ export interface Line {
   /** A failed turn: "Try again" sends the same conversation. */
   retry?: boolean;
   links?: { href: string; label: string }[];
+  /** How the check of this proposal ended. */
+  check?: Check;
   /** What the model reads in place of this line. */
   say?: string;
 }
@@ -184,13 +197,19 @@ export const hasProposal = (s: Session): boolean => (s.draft?.items.length ?? 0)
 /** The session after a turn ended. A finished turn never drops a proposal the api kept. */
 export function withResult(tr: Translate, s: Session, r: TurnResult): Session {
   const line: Line = r.error
-    ? { who: 'system', text: turnErrorText(tr, r.error), retry: true }
+    ? {
+        who: 'system',
+        text: turnErrorText(tr, r.error),
+        retry: true,
+        ...(r.check ? { check: r.check } : {}),
+      }
     : {
         who: 'builder',
         text: builderReply(tr, r),
         // the model reads the reply as it was given, not in the panel's language
         ...(r.replyCode ? { say: r.reply } : {}),
         ...(r.choices?.length ? { choices: r.choices } : {}),
+        ...(r.check ? { check: r.check } : {}),
       };
   // a failure without a preview says nothing about the proposal on screen
   const kept = r.error && !r.preview && r.draft.items.length > 0;
@@ -271,6 +290,38 @@ export const greetings = (tr: Translate): Record<'list' | BuilderKind, string> =
   flow: tr('builder.whatDoYouWantToChange'),
   agent: tr('builder.whatDoYouWantToChange2'),
 });
+/** A step of a running turn; one this page does not know yet is still work being done. */
+export function progressText(tr: Translate, p: Progress): string {
+  switch (p.code) {
+    case 'writing':
+      return tr('builder.writingAgents', { count: p.count ?? 2 });
+    case 'joining':
+      return tr('builder.joining');
+    case 'checking':
+      return tr('builder.checking');
+    case 'fixing':
+      return tr('builder.fixing', { count: p.count ?? 1 });
+    case 'rechecking':
+      return tr('builder.rechecking');
+    default:
+      return tr('builder.working');
+  }
+}
+
+/** Says "does everything" only for the api's own `ok` (104-builder-review criterion 5). */
+export function checkText(tr: Translate, c: Check): string {
+  switch (c.status) {
+    case 'ok':
+      return tr('builder.checkedOk');
+    case 'open':
+      return tr('builder.checkedOpen');
+    case 'unconfirmed':
+      return tr('builder.checkedUnconfirmed');
+    default:
+      return tr('builder.checkedSkipped');
+  }
+}
+
 export const unsavedText = (tr: Translate) => tr('builder.saveYourChangesBeforeUsingThe');
 export const noModelText = (tr: Translate, isMaster: boolean) =>
   isMaster ? tr('builder.toUseTheBuilderAddAn') : tr('builder.toUseTheBuilderAskThe');
