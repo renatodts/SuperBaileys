@@ -4,6 +4,7 @@ import { Drawer } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
+import { severalCompanies } from '../lib/mode';
 import { navItems, placeName } from '../lib/nav';
 import { listenRealtime } from '../lib/realtime';
 import type { Me, NumberItem } from '../lib/types';
@@ -200,7 +201,7 @@ export function useNumbers() {
   return { numbers, failed, reload: load };
 }
 
-export function NumbersBanner({ numbers }: { numbers: NumberItem[] | null }) {
+export function NumbersBanner({ me, numbers }: { me: Me; numbers: NumberItem[] | null }) {
   const tr = useT();
   const problems = (numbers ?? []).filter((n) => n.problem);
   if (problems.length === 0) return null;
@@ -208,7 +209,9 @@ export function NumbersBanner({ numbers }: { numbers: NumberItem[] | null }) {
     <div className="banner" role="status">
       {problems.map((n) => (
         <p key={n.id}>
-          {tr('shell.theNumberNCompanyIsDisconnected', { n: n.label, company: n.company.name })}{' '}
+          {severalCompanies(me)
+            ? tr('shell.theNumberNCompanyIsDisconnected', { n: n.label, company: n.company.name })
+            : tr('shell.theNumberNIsDisconnected', { n: n.label })}{' '}
           <a href="/numbers">{tr('shell.seeNumbers')}</a>
         </p>
       ))}

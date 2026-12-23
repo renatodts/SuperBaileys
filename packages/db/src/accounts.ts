@@ -7,6 +7,7 @@ import {
   assertModeTakesAgency,
   assertModeTakesCompany,
   getMode,
+  lockMode,
   lockModeForCompany,
   type Mode,
 } from './mode.js';
@@ -1455,15 +1456,11 @@ export async function setAgencyStatus(
   id: string,
   status: 'active' | 'blocked',
 ) {
-  if (status === 'active') {
-    const [now] = await tx
-      .select({ status: agencies.status })
-      .from(agencies)
-      .where(eq(agencies.id, id));
-    if (now?.status === 'blocked') await assertModeTakesAgency(tx, id);
-  }
+  // the mode's lock first, its check on the locked row: a block in between never skips it
+  if (status === 'active') await lockMode(tx);
   const a = await lockAgency(tx, id);
   if (a.status !== status) {
+    if (status === 'active') await assertModeTakesAgency(tx, id);
     await tx.update(agencies).set({ status, updatedAt: new Date() }).where(eq(agencies.id, id));
     await audit(tx, actor, {
       agencyId: id,

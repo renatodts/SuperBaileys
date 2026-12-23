@@ -144,7 +144,7 @@ export function Settings({
   }, [reads, me.isMaster]);
 
   const managed = managedCompanies(me);
-  // 91-operation-mode criterion 10: with one company only, everybody is its list
+  // 91-operation-mode criterion 10: with one company only, no picker
   const one = !severalCompanies(me) && managed.length === 1 ? (managed[0]?.id ?? null) : null;
   const special = section?.company === 'agency' || (section?.company === 'all' && !one);
   const extra =
@@ -283,7 +283,8 @@ export function Settings({
                   </select>
                 </label>
               )}
-              {severalAgencies(me) && agencies.list && agencies.list.length > 1 && (
+              {/* in a smaller mode, only while none is active: any of them can be unblocked */}
+              {agencies.list && agencies.list.length > 1 && (
                 <label>
                   {tr('common.agency')}
                   <select
@@ -314,6 +315,7 @@ export function Settings({
               />
             )}
             {/* another company or tab starts clean: no open panel, no late answer */}
+            {asking && <p className="muted">{tr('common.loading')}</p>}
             {ready && (
               <div className="settings-tab" key={`${tab} ${place}`}>
                 {TABS[section.id][tab]?.()}

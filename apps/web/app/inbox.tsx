@@ -420,7 +420,7 @@ export function Inbox({ me }: { me: Me }) {
   return (
     <div className="app">
       <TopBar me={me} current="inbox" />
-      <NumbersBanner numbers={numbers} />
+      <NumbersBanner me={me} numbers={numbers} />
       {stopped.map((d) => (
         <div className="banner" role="alert" key={d.id}>
           <span>{tr('inbox.notEverythingWasSentToD', { d: d.name, error: d.error })}</span>

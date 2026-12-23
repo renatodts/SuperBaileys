@@ -11,7 +11,7 @@ import { useNotice, useSettings } from './parts';
 export function CompanyDetails() {
   const tr = useT();
   const router = useRouter();
-  const { me } = useSettings();
+  const { me, agencies } = useSettings();
   const [notice, setNotice] = useNotice();
   const { error, busy, run } = useRunner();
   const company = me.companies[0];
@@ -27,6 +27,8 @@ export function CompanyDetails() {
     if (!r) return;
     setNotice(tr('settings.companySaved'));
     router.refresh();
+    // the agency may have followed the name
+    if (me.isSuperAdmin) void agencies.reload();
   }
   return (
     <form className="ui-card" onSubmit={(e) => void save(e)} aria-label={tr('team.companyName')}>

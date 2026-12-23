@@ -24,7 +24,7 @@ export const mode = {
   removeAsMasterAsk: 'Remove {m} as a master?',
   forEverybody: 'For the whole platform',
   tooSmall:
-    'This mode takes fewer active agencies or companies than there are now. Refresh the page.',
+    'This mode takes fewer active agencies or companies than there are now. Pick another mode.',
   singleAgency: 'The operation mode takes only one active agency.',
   singleCompany: 'The operation mode takes only one active company.',
   whoChangedTheMode: '{who} changed the operation mode from {from} to {to}',

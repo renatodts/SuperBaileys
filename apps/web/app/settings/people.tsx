@@ -22,6 +22,7 @@ import {
   canEdit,
   invitationsOf,
   linkCompany,
+  listedCompany,
   type Member,
   peopleOf,
   standing,
@@ -125,12 +126,17 @@ function usePeople(shown: (list: Member[]) => Member[]) {
 export function Team() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { list, failed, load, openerOf, panel } = usePeople((all) => peopleOf(all, companyId));
+  const { list, failed, load, openerOf, panel } = usePeople((all) =>
+    peopleOf(all, listedCompany(me, companyId)),
+  );
   const [inviting, setInviting] = useState(false);
   const canInvite = managedCompanies(me).length > 0;
 
   const state = (m: Member): ReactNode => {
-    const at = standing(m, companyId);
+    // someone only of an archived company shows the role they have there
+    const here =
+      listedCompany(me, companyId) !== null || m.companies.some((c) => c.id === companyId);
+    const at = standing(m, here ? companyId : null);
     return typeof at === 'number'
       ? tr('settings.nCompanies', { n: at })
       : at === 'master'
@@ -483,7 +489,7 @@ function InviteDialog({
 }
 
 /** The invitations of a list as rows, with their one action (criteria 10, 12). */
-function useInvitations(of: { companyId: string | null } | 'masters') {
+function useInvitations(of: { companyId: string | null; home: string | null } | 'masters') {
   const tr = useT();
   const links = useOneTimeLink();
   const { list, failed, load } = useList<Invitation>('/account/invitations');
@@ -510,7 +516,7 @@ function useInvitations(of: { companyId: string | null } | 'masters') {
       name: i.email,
       sub: [
         of === 'masters' ? tr('settings.invitation') : roleLabels(tr)[i.role],
-        of !== 'masters' && of.companyId === null && i.company?.name,
+        of !== 'masters' && of.companyId === null && i.company?.id !== of.home && i.company?.name,
         tr('settings.invitedByWho', { who: i.invitedBy ?? tr('team.platform') }),
       ]
         .filter(Boolean)
@@ -546,7 +552,10 @@ function useInvitations(of: { companyId: string | null } | 'masters') {
 export function Invitations() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { items, error, failed, load } = useInvitations({ companyId });
+  const { items, error, failed, load } = useInvitations({
+    companyId: listedCompany(me, companyId),
+    home: companyId,
+  });
   const [inviting, setInviting] = useState(false);
   return (
     <>

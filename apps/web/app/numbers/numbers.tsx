@@ -112,7 +112,7 @@ export function Numbers({ me }: { me: Me }) {
   return (
     <div className="app">
       <TopBar me={me} current="numbers" />
-      <NumbersBanner numbers={numbers} />
+      <NumbersBanner me={me} numbers={numbers} />
       <main className="page numbers">
         <div className="page-title">
           <h1>{tr('numbers.whatsappNumbers')}</h1>

@@ -11,7 +11,7 @@ import {
   severalCompanies,
 } from '../lib/mode';
 import { placeName } from '../lib/nav';
-import { settingsSections } from '../lib/settings';
+import { listedCompany, settingsSections } from '../lib/settings';
 import { pt } from './tr';
 
 // 91-operation-mode: what each mode shows.
@@ -107,6 +107,12 @@ describe('the modes', () => {
       'Nome da agência',
     ]);
   });
+});
+
+it('a master of one company sees the people of the archived ones too (criterion 10)', () => {
+  expect(listedCompany({ mode: 'individual', isMaster: true }, 'c')).toBeNull();
+  expect(listedCompany({ mode: 'individual', isMaster: false }, 'c')).toBe('c');
+  expect(listedCompany({ mode: 'business', isMaster: true }, 'c')).toBe('c');
 });
 
 it('a blocked agency shows only while it is the only kind there is', () => {
