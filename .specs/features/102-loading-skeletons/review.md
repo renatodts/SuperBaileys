@@ -42,3 +42,35 @@ Failures were stubbed as 500 in the browser on this build and on main: conversat
 - Not seen running: QR code, history dialog of a number while loading, comparing two contacts, `/c/[id]`, agencies, privacy requests, an opened closed sale, "Load more" while busy; read in the code only.
 - The knowledge failure was not reached (the stub did not match its route); its branch is unchanged in the diff. The pulse and reduced motion were read in the CSS, not watched.
 - Scripts and captures: `/tmp/skreview`. The working tree already had an uncommitted line in `plan.md`; it was left as it was.
+
+## S3
+
+verified_sha: 13aef707721c7800cbd6509cc09ce9c405c4e072
+
+**Verdict: does what the request and stage S3 ask; nothing wrong was confirmed.** Every screen of the stage shows pulsing shapes in place of "Loading…", the first row or card starts at the same
+height (0 px of difference with the stubbed data, at both sizes), and the failure, empty, retry and disabled states are the ones of the commit before.
+
+**How it was checked.** The app at 4100, its api and its database were down (the machine had restarted) and were not started again. A copy of the build on disk (made 7 s before the commit, same
+`BUILD_ID`) ran from `/tmp/skreview3` on another port, against a stub api with invented data. So nothing here was seen with the seed data or the real api. The commit before was compared by reading, not by running it.
+
+- Loading, then loaded, at 1280x800 and 390x844, as a master: AI agents, the page of an agent and its tools tab, skills, connections, credentials, external tools, default tools, transcription; global AI as a super-admin.
+- Failed reads (500) at 1280x800: each of them, with the tools and external tools of an agent; none kept a shape, and all say what failed. Global AI at both sizes: "Try again" brings the list.
+- Empty: agents, skills, connections, credentials; no connection in AI agents and in transcription.
+- Changing the company with a list on screen, the answer held and then failed: agents, skills, external tools and transcription keep what is there; credentials empties first, as before.
+- Must never: 25 presses of Tab on a loading agent never entered the shapes and "AI agents" (the way back) stays a link; the hidden "Loading…" is outside the inert box; no animation under reduced motion.
+
+### Findings
+
+None.
+
+### Notes
+
+- AI agents: "New AI agent" now shows disabled while loading, and goes away when the agency has no connection; before, it appeared only with one. After a failed first read it is absent, as before.
+- External tools: a real server has one or two lines and two buttons more than its shape, so a card grows from 93 to 116 px (157 to 251 px on a phone) and the ones below move.
+- Skills on a phone: the shape lacks the "Actions" name of the last cell, so each card grows from 252 to 290 px; at 1280x800 the columns also change width.
+- The tools tab of an agent draws 8 tools in one group; the real card is about twice as tall (707 to 1396 px with 10 tools), and the skills card enters above external tools, which moves far down.
+- The page of an agent: the failure has no way back to the list, as before; only the loading state gained it.
+- The switch of AI autofill shows off and disabled until its answer comes, as before: no text, but it can look like a value.
+- `STATE.md` already says S3 was delivered through a pull request; that is true only after the merge.
+- Not seen: a company admin, dark theme, the boxes of an agent's test and of "Create with AI" while they work.
+- Scripts and captures: `/tmp/skreview3`.
