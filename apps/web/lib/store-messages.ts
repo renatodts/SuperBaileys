@@ -29,7 +29,7 @@ export function numberChoices(
       ? [
           {
             value: saved,
-            label: tr(numbers === null ? 'common.loading' : 'storeMessages.numberGone'),
+            label: numbers === null ? '…' : tr('storeMessages.numberGone'),
           },
         ]
       : []),

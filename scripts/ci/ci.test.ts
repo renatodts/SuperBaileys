@@ -500,6 +500,17 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(ci.split(/^jobs:$/m)[0]).not.toContain('concurrency:');
   });
 
+  it('a cancelled job leaves no process for the next one of its runner (AD-091)', () => {
+    const setup = readFileSync(join(root, '.github/actions/setup/action.yml'), 'utf8');
+    expect(setup).toMatch(
+      /if: runner\.environment == 'self-hosted'\n\s+shell: bash\n\s+run: infra\/runner\/clean-processes\.sh/,
+    );
+    // GitHub's runner finds the processes to end by this variable, and the stacks get no other environment
+    expect(readFileSync(join(root, 'e2e/run.mjs'), 'utf8')).toContain(
+      'base.RUNNER_TRACKING_ID = process.env.RUNNER_TRACKING_ID',
+    );
+  });
+
   it('the two environments share no app', () => {
     const dev = uuids(job('deploy-dev'));
     const prod = uuids(job('deploy-production'));

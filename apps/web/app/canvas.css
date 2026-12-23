@@ -565,10 +565,9 @@
 }
 .fe-loading {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 60px;
+  gap: min(60px, 5vw);
 }
 :is(.fe-empty, .fe-state) button {
   pointer-events: auto;
