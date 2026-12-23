@@ -1,7 +1,7 @@
 # Flow editor as a full-page canvas
 
 **Approved**: 2026-12-23 - product-owner proxy: "APPROVE with 3 conditions. Nothing needs to go to Renato." (Approved by proxy under Renato's standing authorization of 2026-12-20)
-**Settled mid-build:** none
+**Settled mid-build:** "Delete flow" moves from Settings to "More options" of the header, as a `danger` item that asks first; dividers are `Sep` (PR 123, ui-guidelines Components 8)
 **Review:** pending
 **Fix pass:** pending
 **Side effects check:** pending
@@ -23,27 +23,27 @@ and undoes, adds a block where an arrow is dropped, and does the frequent things
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A key pressed while typing changes the flow | `editorShortcut(event, place)` in `lib/shortcuts.ts` answers null for fields, a modal dialog, an open menu, and controls inside the side panel (a tooltip does not count); tested | 19 |
-| Work is lost by a key or by leaving | removing is one undo step; one guard for unload and for in-app links while the draft differs from the saved one | 14, 15, 22 |
-| Working here makes the person look away and their queue skips them | the shell calls `usePanelPresence()` itself, also while loading and after a failed load | 1 |
-| A key changes a canvas nobody sees | `editorShortcut` gets `boardVisible`; false in Settings and with a proposal shown | 19 |
-| A save overwrites what the builder is storing | `BuilderHost` tells the page while it stores; saving and every edit wait for it | 19 |
-| Undo brings back a flow the server no longer has | history holds only `{flow, positions}` of this draft and is emptied by every load (first load, builder apply or undo) | 15 |
-| A copied block keeps a link to a step that does not exist, or takes an id in use | pure `copyBlocks` / `pasteBlocks` in `lib/canvas.ts`: new ids by `newStepId`, links inside the copy follow the copy, links outside are kept only while that very step exists (removing a step also drops the clipboard's links to it, a load empties the clipboard); the step limit is respected | 13 |
-| A flow saved here runs differently | same `Flow` object and the same `cleanFlow` and save as today; layout stays out of the flow JSON (AD-063) | 17 |
-| A viewer who cannot manage edits by a key or a menu | every edit goes through one `edit()` that returns when `canManage` is false | 20 |
+| Must never                                                                       | Mechanism                                                                                                                                                                                                                                                                                        | Criterion  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| A key pressed while typing changes the flow                                      | `editorShortcut(event, place)` in `lib/shortcuts.ts` answers null for fields, a modal dialog, an open menu, and controls inside the side panel (a tooltip does not count); tested                                                                                                                | 19         |
+| Work is lost by a key or by leaving                                              | removing is one undo step; one guard for unload and for in-app links while the draft differs from the saved one                                                                                                                                                                                  | 14, 15, 22 |
+| Working here makes the person look away and their queue skips them               | the shell calls `usePanelPresence()` itself, also while loading and after a failed load                                                                                                                                                                                                          | 1          |
+| A key changes a canvas nobody sees                                               | `editorShortcut` gets `boardVisible`; false in Settings and with a proposal shown                                                                                                                                                                                                                | 19         |
+| A save overwrites what the builder is storing                                    | `BuilderHost` tells the page while it stores; saving and every edit wait for it                                                                                                                                                                                                                  | 19         |
+| Undo brings back a flow the server no longer has                                 | history holds only `{flow, positions}` of this draft and is emptied by every load (first load, builder apply or undo)                                                                                                                                                                            | 15         |
+| A copied block keeps a link to a step that does not exist, or takes an id in use | pure `copyBlocks` / `pasteBlocks` in `lib/canvas.ts`: new ids by `newStepId`, links inside the copy follow the copy, links outside are kept only while that very step exists (removing a step also drops the clipboard's links to it, a load empties the clipboard); the step limit is respected | 13         |
+| A flow saved here runs differently                                               | same `Flow` object and the same `cleanFlow` and save as today; layout stays out of the flow JSON (AD-063)                                                                                                                                                                                        | 17         |
+| A viewer who cannot manage edits by a key or a menu                              | every edit goes through one `edit()` that returns when `canManage` is false                                                                                                                                                                                                                      | 20         |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| `@xyflow/react` 13.1.0 (installed): `panOnScroll` pans with the wheel, `ctrlKey` + wheel (also a trackpad pinch) zooms, `zoomActivationKeyCode` turns the wheel into zoom while held (needed for ⌘) | doc | read in the installed source, `createPanOnScrollHandler` and `createFilter` of `@xyflow/system` 1.0.2, 2026-12-23 |
-| `selectionOnDrag` draws a box only when the left button does not pan (`panOnDrag={[1]}`); touch still pans; holding `panActivationKeyCode` (Space) pans with the left button | doc | `Pane/index.tsx`, `FlowRenderer/index.tsx` of the installed source |
-| Space or a left-button pan never starts on a draggable block (`nopan`), so `nodesDraggable` goes off while Space is held or Hand is on; after a selection box the library lays `NodesSelection` over the blocks with its own pointer events and no click, so the page turns it off (`nodesSelectionActive: false` on selection end) and drags the selection by its blocks | doc | `xypanzoom/filter.ts`, `NodeWrapper/index.tsx`, `NodesSelection/index.tsx`, `base.css:243` |
-| `onConnectEnd` runs also when the arrow is dropped on nothing; `MiniMap` takes `pannable` and `zoomable` | doc | `dist/index.d.ts` of the installed package |
-| `deleteKeyCode`, `disableKeyboardA11y` null/true keep the library from deleting or moving blocks by itself | doc | `useGlobalKeyHandler.ts`, `NodeWrapper/index.tsx` |
+| Behavior relied on                                                                                                                                                                                                                                                                                                                                                        | Verified by | Evidence                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `@xyflow/react` 13.1.0 (installed): `panOnScroll` pans with the wheel, `ctrlKey` + wheel (also a trackpad pinch) zooms, `zoomActivationKeyCode` turns the wheel into zoom while held (needed for ⌘)                                                                                                                                                                       | doc         | read in the installed source, `createPanOnScrollHandler` and `createFilter` of `@xyflow/system` 1.0.2, 2026-12-23 |
+| `selectionOnDrag` draws a box only when the left button does not pan (`panOnDrag={[1]}`); touch still pans; holding `panActivationKeyCode` (Space) pans with the left button                                                                                                                                                                                              | doc         | `Pane/index.tsx`, `FlowRenderer/index.tsx` of the installed source                                                |
+| Space or a left-button pan never starts on a draggable block (`nopan`), so `nodesDraggable` goes off while Space is held or Hand is on; after a selection box the library lays `NodesSelection` over the blocks with its own pointer events and no click, so the page turns it off (`nodesSelectionActive: false` on selection end) and drags the selection by its blocks | doc         | `xypanzoom/filter.ts`, `NodeWrapper/index.tsx`, `NodesSelection/index.tsx`, `base.css:243`                        |
+| `onConnectEnd` runs also when the arrow is dropped on nothing; `MiniMap` takes `pannable` and `zoomable`                                                                                                                                                                                                                                                                  | doc         | `dist/index.d.ts` of the installed package                                                                        |
+| `deleteKeyCode`, `disableKeyboardA11y` null/true keep the library from deleting or moving blocks by itself                                                                                                                                                                                                                                                                | doc         | `useGlobalKeyHandler.ts`, `NodeWrapper/index.tsx`                                                                 |
 
 ## Shape
 
@@ -69,11 +69,11 @@ flowchart LR
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | none |
-| stored data | nothing to migrate |
-| readers | none |
+| Front       | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| stored data | nothing to migrate                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| readers     | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | shared code | `FlowCanvas` - callers `bots/[id]/editor.tsx`, `bots/builder.tsx` (`ProposalBoard`, criterion 21); `SHORTCUTS` - readers `keys.tsx` (dialog, `Tip`), inbox listener: gains a `scope`, so the inbox dialog and `matchShortcut` see only their own; `SidePanel` unchanged (the variables thread adds `actions`); `BuilderHost` - callers list, flow page, AI agent page: only the flow page restyles it, and it gains an optional `onStoring`; `TopBar` - not drawn here, so its `usePanelPresence()` moves with the page |
 
 Data: none - nothing stored changes.
@@ -150,38 +150,38 @@ editor by a new decision (AD-118, number confirmed at merge).
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| What is inside the step panel, the variable picker and highlight | the thread that lands before this one |
-| Copy between flows | tags, agents and queues belong to one company; needs its own rule |
-| Comments, groups of blocks, live co-editing, renaming step ids | new capabilities nobody asked for |
-| A new way to save (autosave) | the bot answers customers with what is saved; saving stays a decision |
+| Excluded                                                         | Why                                                                   |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| What is inside the step panel, the variable picker and highlight | the thread that lands before this one                                 |
+| Copy between flows                                               | tags, agents and queues belong to one company; needs its own rule     |
+| Comments, groups of blocks, live co-editing, renaming step ids   | new capabilities nobody asked for                                     |
+| A new way to save (autosave)                                     | the bot answers customers with what is saved; saving stays a decision |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Main menu on this page | hidden; the back button leaves | "full page, like a Figma" | y |
-| Plain drag on empty canvas | selection box, with a visible Hand tool | what Figma and n8n do | y |
-| Plain wheel | pans; zoom with Ctrl/⌘ or pinch | what Figma and n8n do | y |
-| Click on a block | opens its panel, as today | one gesture fewer than n8n's double click | y |
-| Minimap | on at first above 820 px | navigation is the complaint | y |
-| Removing blocks | no question, with "Undo" | reversible, and nothing is live until "Save" | y |
+| Assumption                 | Chosen default                          | Rationale                                    | Confirmed? |
+| -------------------------- | --------------------------------------- | -------------------------------------------- | ---------- |
+| Main menu on this page     | hidden; the back button leaves          | "full page, like a Figma"                    | y          |
+| Plain drag on empty canvas | selection box, with a visible Hand tool | what Figma and n8n do                        | y          |
+| Plain wheel                | pans; zoom with Ctrl/⌘ or pinch         | what Figma and n8n do                        | y          |
+| Click on a block           | opens its panel, as today               | one gesture fewer than n8n's double click    | y          |
+| Minimap                    | on at first above 820 px                | navigation is the complaint                  | y          |
+| Removing blocks            | no question, with "Undo"                | reversible, and nothing is live until "Save" | y          |
 
 **Open questions:** none - all resolved by the product-owner proxy (Answers).
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Screen or control | yes | 1-23, both sizes, light and dark |
-| Copy | yes | every new text in both catalogs |
-| Access | yes | 20 |
-| Decisions | yes | AD-118 supersedes parts of AD-037 and AD-063 |
-| Docs | yes | 24 |
-| Deploy | yes | dev after the merge; production by version |
-| Queue presence | yes | 1 |
-| Audit, tenant, errors, realtime, env, migration, dependency, WhatsApp, contact data, logs, paid service | no | web only |
+| Item                                                                                                    | Applies? | Where                                        |
+| ------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------- |
+| Screen or control                                                                                       | yes      | 1-23, both sizes, light and dark             |
+| Copy                                                                                                    | yes      | every new text in both catalogs              |
+| Access                                                                                                  | yes      | 20                                           |
+| Decisions                                                                                               | yes      | AD-118 supersedes parts of AD-037 and AD-063 |
+| Docs                                                                                                    | yes      | 24                                           |
+| Deploy                                                                                                  | yes      | dev after the merge; production by version   |
+| Queue presence                                                                                          | yes      | 1                                            |
+| Audit, tenant, errors, realtime, env, migration, dependency, WhatsApp, contact data, logs, paid service | no       | web only                                     |
 
 ## Answers
 
