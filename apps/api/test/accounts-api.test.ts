@@ -7,6 +7,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { prepareSetup, SETUP_KEY } from '../src/setup.js';
+import { versionInfo } from '../src/updates.js';
 
 // 05-accounts through the api: first install, super-admin, team, invitations, limits, profile.
 
@@ -21,6 +22,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 let ip = 0;
+const updates = async () => versionInfo('v1.0.0', [{ tag: 'v1.1.0', breaking: false }], true);
 const nextIp = () => `10.9.${Math.floor(++ip / 250)}.${ip % 250}`;
 
 beforeAll(async () => {
@@ -28,7 +30,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 3 });
   appDb = createDb(tdb.appUrl, { max: 4 });
   await redis.del(SETUP_KEY);
-  app = buildApp({ checks: {}, inbox: { db: appDb.db, ownerDb: owner.db, redis } });
+  app = buildApp({ checks: {}, inbox: { db: appDb.db, ownerDb: owner.db, redis, updates } });
 });
 
 afterAll(async () => {
@@ -215,6 +217,15 @@ describe('S1: first install to the first master', () => {
     expect((await as(superCookie).get('/me')).json().currency).toBe('BRL');
   });
 
+  it('only the super-admin reads whether there is a new version (107-version-notice 1)', async () => {
+    expect((await as().get('/admin/version')).statusCode).toBe(401);
+    expect((await as(superCookie).get('/admin/version')).json()).toMatchObject({
+      current: 'v1.0.0',
+      latest: { tag: 'v1.1.0' },
+      update: true,
+    });
+  });
+
   it('the super-admin logs in to the default agency and the login is audited (criteria 7, 32)', async () => {
     const c = await login('root');
     const me = (await as(c).get('/me')).json();
@@ -329,7 +340,7 @@ describe('S1: first install to the first master', () => {
   });
 
   it('a non super-admin gets 403 on /admin (criterion 3)', async () => {
-    for (const path of ['/admin/accounts', `/admin/accounts/${randomUUID()}`]) {
+    for (const path of ['/admin/accounts', `/admin/accounts/${randomUUID()}`, '/admin/version']) {
       expect((await as(masterCookie).get(path)).statusCode).toBe(403);
       expect((await as().get(path)).statusCode).toBe(401);
     }

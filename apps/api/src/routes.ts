@@ -132,6 +132,7 @@ import {
 } from './session.js';
 import { registerStoreRoutes } from './store-routes.js';
 import { registerTranscriptionRoutes } from './transcription-routes.js';
+import type { VersionInfo } from './updates.js';
 
 export interface InboxDeps {
   db: Db;
@@ -143,6 +144,8 @@ export interface InboxDeps {
   pingMs?: number;
   /** Owner connection for instance-level account routes (05-accounts); absent in older tests. */
   ownerDb?: Db;
+  /** Tests only: what is known of new versions, without asking GitHub (107-version-notice). */
+  updates?: () => Promise<VersionInfo>;
   /** How long queuing a read receipt may take before `/read` answers 503 (07 criterion 10). */
   queueTimeoutMs?: number;
   /** How long a person waits for WhatsApp to answer the api (61-crm-tools); shorter in tests. */
@@ -969,6 +972,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       authed,
       publish,
       meOf: me,
+      ...(deps.updates ? { updates: deps.updates } : {}),
     });
   }
 

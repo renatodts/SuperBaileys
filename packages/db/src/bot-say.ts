@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { notAutomatic } from './automatic.js';
 import { type BotOutcome, type BotSend, none, owedSchedule } from './bot.js';
 import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
@@ -37,6 +37,13 @@ export const SAY_OVERDUE_MS = 10 * 60_000;
 export const REPLY_DELAY_MIN_S = 1;
 export const REPLY_DELAY_MAX_S = 120;
 
+/**
+ * The bot's first message of a run leaves at least this long after the customer's
+ * (109-opening-wait, AD-128): the WhatsApp Business app sends its greeting about a second after
+ * the customer writes, and it must come first.
+ */
+export const OPENING_WAIT_MS = 5_000;
+
 /** `messages.payload.botSay` of a planned bot message. */
 export interface BotSayPlan {
   plannedAt: string;
@@ -69,11 +76,12 @@ const between = (min: number, max: number, rand: () => number) =>
  * wait in the range counted from `start` (the customer message, or now), and never before its own
  * typing time from now; each next one a short pause plus its typing after the previous.
  * `after` is the conversation's last planned message still waiting: the turn goes after it.
+ * `notBefore` holds the first text back (the opening wait of a run).
  */
 export function planSays(
   texts: string[],
   settings: SaySettings,
-  o: { now: Date; start?: Date | null; after?: Date | null },
+  o: { now: Date; start?: Date | null; after?: Date | null; notBefore?: Date | null },
   rand: () => number = Math.random,
 ): { typingAt: Date; dueAt: Date }[] {
   const now = o.now.getTime();
@@ -86,7 +94,7 @@ export function planSays(
     let due: number;
     if (i === 0) {
       const wait = between(settings.minSeconds * 1000, settings.maxSeconds * 1000, rand);
-      due = Math.max(start + wait, now + typing);
+      due = Math.max(start + wait, now + typing, o.notBefore?.getTime() ?? 0);
     } else {
       due = prev + between(SAY_GAP_MIN_MS, SAY_GAP_MAX_MS, rand) + typing;
     }
@@ -94,6 +102,14 @@ export function planSays(
     prev = due;
   });
   return out;
+}
+
+/** A first turn with no simulation: sent at `at`, in order, with no "typing" (109-opening-wait). */
+export function planOpening(texts: string[], at: Date): { typingAt: Date; dueAt: Date }[] {
+  return texts.map((_, i) => {
+    const due = new Date(at.getTime() + i * SAY_GAP_MIN_MS);
+    return { typingAt: due, dueAt: due };
+  });
 }
 
 /** The moments "typing" is sent for a plan: at `typingAt`, then every 8 s while more than 10 s remain. */
@@ -224,6 +240,30 @@ export async function cancelSays(tx: Tx, conversationId: string): Promise<number
     'bot_cancelled',
   );
   return rows.length;
+}
+
+/**
+ * An automatic reply that came while the bot's messages are planned reaches the customer before
+ * them, so they move behind it in the chat (109-opening-wait criterion 6). Not once the customer
+ * wrote again: the AI would read the bot's message as coming after those words. True when moved.
+ */
+export async function moveSaysBehind(
+  tx: Tx,
+  conversationId: string,
+  greetingAt: Date,
+): Promise<boolean> {
+  const moved = await tx
+    .update(messages)
+    .set({ createdAt: new Date(greetingAt.getTime() + 1) })
+    .where(
+      and(
+        plannedWhere(conversationId),
+        lte(messages.createdAt, greetingAt),
+        sql`not exists (select 1 from messages later where later.conversation_id = ${conversationId} and later.direction = 'in' and later.created_at > ${messages.createdAt})`,
+      ),
+    )
+    .returning({ id: messages.id });
+  return moved.length > 0;
 }
 
 export interface SayRef extends InboxTenant {

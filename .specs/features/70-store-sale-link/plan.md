@@ -58,7 +58,7 @@ nothing is sent twice with a different meaning.
 
 ## External behavior
 
-The contract is the owner's text (`/mnt/project-files/store-integration/prompt-romantize.md` over
+The contract is the owner's text (`/mnt/project-files/store-integration/store-prompt.md` over
 `contrato-original.md`), accepted by the store's team in writing (`resposta-da-loja.md`). The real routes
 may not be up, so all of it is verified against the simulated store, which gains the same rules. What
 the plan relies on:
@@ -324,6 +324,6 @@ None.
 ## Sources
 
 - discovery https://claude.ai/artifact/FGqAWRwqcLFBsZeinJPuwz, stage 2 - binding
-- `/mnt/project-files/store-integration/`: `prompt-romantize.md`, then `contrato-original.md`,
+- `/mnt/project-files/store-integration/`: `store-prompt.md`, then `contrato-original.md`,
   `resposta-da-loja.md`, `consequencias-da-resposta.md` - binding, the first wins
 - `.specs/STATE.md` AD-003, AD-006, AD-036, AD-066, AD-087, AD-088 - binding

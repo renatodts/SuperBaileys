@@ -18,13 +18,15 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `ChipsInput` (`src/chips-input.tsx`): a list of short values as chips, separators per field,
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
-  rules shared with chips (`listMove` in `src/chips.ts`); an item may show its keys (`hint`).
+  rules shared with chips (`listMove` in `src/chips.ts`); an item may show its keys (`hint`), be a link
+  (`href`), one of several choices (`chosen`) or part of a named `group`.
   `ContextMenu` is the same menu at a point, for a right click
 - `Tour` (`src/tour.tsx`): a light over the real screen and a card for each step (AD-117); where the
   card goes and which step is shown are pure rules in `src/tour-place.ts`
 - `Skeleton`, `Bone`, `Bones`, `SkeletonTable` (`src/skeleton.tsx`): the shape of what is loading, drawn with
   the real elements and classes (AD-119); the shapes are inert, the word for a screen reader is outside them.
-  It stays for at least `SKELETON_MIN_MS` (`src/skeleton-time.ts`, one second): who reads data waits for `skeletonsSettled()`
+  On a new page or tab (`skeletonsNavigated()`) it stays for at least `SKELETON_MIN_MS` (`src/skeleton-time.ts`, 500 ms):
+  who reads data waits for `skeletonsSettled()`. Any other skeleton is never held
 - `Toaster`, `toast`, `useToast` (`src/toaster.tsx`): what an action answered, over the page and out of its layout
   (AD-125). One box in the top layer that moves into the modal dialog in front and back; how long, how many and where
   are pure rules in `src/toast.ts`, with the clocks

@@ -62,6 +62,10 @@ export const proposal: Record<keyof typeof en, string> = {
   agentIsLive: 'Há bot ativo com o agente “{name}”: as mudanças valem assim que você aplicar.',
   flowIsLive: '“{name}”: este bot está ativo: as mudanças valem assim que você aplicar.',
   usedByLive: '“{name}” é usado por um bot ativo: vale assim que você aplicar.',
+  unreachable: '“{name}”: nenhum caminho chega a {steps}.',
+  endless:
+    '“{name}”: a partir de {steps} o fluxo segue por muitos passos sem esperar o cliente, e o bot para no meio.',
+  unusedAgent: 'O agente “{name}” não é usado em nenhum fluxo desta proposta.',
   sendsData: '“{name}” envia dados para outro sistema: {sites}.',
   trigger: 'Quando atende',
   maxMessages: 'Limite de mensagens',

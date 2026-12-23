@@ -52,7 +52,7 @@ const install = (mode?: Mode) =>
     name: 'Renato',
     email: 'renato@x.com',
     password: 'longenoughpass',
-    companyName: 'Romantize',
+    companyName: 'Riviera',
     ...(mode ? { mode } : {}),
   });
 
@@ -256,7 +256,7 @@ describe('names (criteria 10, 12)', () => {
     const m = await master();
     const [, , id] = await names();
     await as(m, (tx) => renameCompany(tx, m, id, 'Ana'));
-    expect((await names()).slice(0, 2)).toEqual(['Romantize', 'Ana']);
+    expect((await names()).slice(0, 2)).toEqual(['Riviera', 'Ana']);
   });
 
   it('an invitation carries the mode', async () => {

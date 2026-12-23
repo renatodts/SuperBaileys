@@ -3,6 +3,7 @@ import {
   type BuilderDraft,
   type BuilderState,
   builderErrorText,
+  checkText,
   choicesActive,
   clearSessions,
   emptySession,
@@ -11,6 +12,7 @@ import {
   modelFor,
   type Preview,
   type PreviewItem,
+  progressText,
   proposalLight,
   readSession,
   resumed,
@@ -53,6 +55,23 @@ const draft: BuilderDraft = { v: 1, items: [{}], summary: 's', missing: [] };
 const none: BuilderDraft = { v: 1, items: [], summary: '', missing: [] };
 const preview: Preview = { items: [], warnings: ['x'], names: {} };
 const user = (text: string): Line => ({ who: 'user', text });
+
+describe('the check of a proposal (104-builder-review)', () => {
+  it('claims "everything" only for ok, and an unknown status is not a check', () => {
+    const say = (status: string) => checkText(pt, { status, requests: [] });
+    const all = ['ok', 'open', 'unconfirmed', 'skipped', 'new-one'].map(say);
+    expect(all.filter((t) => t.includes('faz tudo'))).toEqual([say('ok')]);
+    expect(say('new-one')).toBe(say('skipped'));
+  });
+
+  it('goes with the reply, and a step this page does not know is still work', () => {
+    const check = { status: 'ok', requests: [{ text: 'Vender', state: 'done' }] };
+    const s = withResult(pt, emptySession(), { reply: 'Oi', check, draft, preview });
+    expect(s.lines.at(-1)).toMatchObject({ text: 'Oi', check });
+    expect(progressText(pt, { code: 'fixing', count: 1 })).toBe('Corrigindo 1 ponto');
+    expect(progressText(pt, { code: 'new-one' })).toBe('Trabalhando no seu pedido');
+  });
+});
 
 describe('the stored conversation', () => {
   it('is kept per person and company, and "Sign out" forgets all of them', () => {

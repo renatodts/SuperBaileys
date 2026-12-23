@@ -80,6 +80,14 @@ describe('planSays and friends (criteria 2, 4)', () => {
     expect(a?.dueAt.toISOString()).toBe('2026-12-21T12:01:04.000Z');
   });
 
+  it('never goes before the opening wait of a run (109)', () => {
+    const now = new Date('2026-12-21T12:00:00Z');
+    const notBefore = new Date('2026-12-21T12:00:05Z');
+    const [a] = planSays(['oi'], { minSeconds: 1, maxSeconds: 1 }, { now, notBefore });
+    expect(a?.dueAt).toEqual(notBefore);
+    expect(a?.typingAt.toISOString()).toBe('2026-12-21T12:00:03.500Z');
+  });
+
   it('a random wait stays inside the range', () => {
     const now = new Date();
     for (const r of [0, 0.3, 0.999, 1]) {
@@ -211,6 +219,9 @@ function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessa
   };
 }
 
+/** A customer message old enough for the bot's first message to go at once (109). */
+const secondsAgo = (s: number) => ({ timestamp: Math.floor(Date.now() / 1000) - s });
+
 async function customer(text: string, over: Partial<InboundMessage> = {}) {
   const e = inbound(text, over);
   await ingestInbound(app.db, e);
@@ -277,10 +288,65 @@ describe('S1: planned replies (criteria 1-8)', () => {
     await inX((tx) =>
       updateAgent(tx, actor, agentId, { simulate: { on: false, minSeconds: 5, maxSeconds: 5 } }),
     );
-    const { out } = await customer('oi');
+    const { out } = await customer('oi', secondsAgo(6));
     expect(out.sends).toHaveLength(1);
     expect(out.sends[0]?.say).toBeUndefined();
     expect(out.sends[0]?.text).toBe('Olá!\n\nQual o seu nome?');
+  });
+
+  it('the first message of a run leaves 5 s after the customer, behind the greeting (109)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { simulate: { on: false, minSeconds: 5, maxSeconds: 5 } }),
+    );
+    const { e, out } = await customer('oi');
+    // one message, as without the simulation, with no "typing" before it
+    expect(out.sends.map((s) => s.text)).toEqual(['Olá!\n\nQual o seu nome?']);
+    const plan = out.sends[0]?.say;
+    expect(Date.parse(plan?.dueAt ?? '')).toBe((e.timestamp + 5) * 1000);
+    expect(plan?.typingAt).toBe(plan?.dueAt);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'open', ownerType: 'bot' });
+    const id = plan?.messageId ?? '';
+    const due = new Date(plan?.dueAt ?? '');
+    expect((await botSayStep(app.db, say(c, id, 'typing'), due)).kind).toBe('none');
+
+    // the greeting comes a second later: the chat shows it before the bot's message too
+    const greeting = { fromMe: true, automatic: true, timestamp: e.timestamp + 2 } as const;
+    expect((await customer('Obrigado pelo contato!', greeting)).out.changed).toBeTruthy();
+    const { items } = await inX((tx) => listMessages(tx, c.id));
+    expect(items.flatMap((m) => (m.direction === 'internal' ? [] : [m.text]))).toEqual([
+      'oi',
+      'Obrigado pelo contato!',
+      'Olá!\n\nQual o seu nome?',
+    ]);
+    const sent = await botSayStep(app.db, say(c, id, 'send'), due);
+    expect(sent.kind === 'send' && sent.read?.keys.map((k) => k.waMessageId)).toEqual([
+      e.waMessageId,
+    ]);
+
+    // from the second message on it answers at once
+    const next = await customer('Bia');
+    expect(next.out.sends[0]?.text).toContain('Escolha:');
+    expect(next.out.sends[0]?.say).toBeUndefined();
+  });
+
+  it('in the opening wait the customer answers no step, and a person keeps the bot out (109)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { simulate: { on: false, minSeconds: 5, maxSeconds: 5 } }),
+    );
+    const { out } = await customer('oi');
+    // the customer has not seen the question yet: this answers no step
+    expect((await customer('quero saber o preço')).out.sends).toEqual([]);
+    // nor does a greeting move the bot's message behind words it does not answer
+    const soon = Math.floor(Date.now() / 1000);
+    await customer('E a entrega?', { timestamp: soon + 1 });
+    const greeting = { fromMe: true, automatic: true, timestamp: soon + 2 } as const;
+    expect((await customer('Obrigado pelo contato!', greeting)).out.changed).toBeNull();
+    await customer('Oi, sou a dona', { fromMe: true });
+    const c = await conv();
+    const step = await botSayStep(app.db, say(c, out.sends[0]?.say?.messageId ?? '', 'send'));
+    expect(step.kind).toBe('none');
+    expect((await botMessages(c.id)).map((m) => m.failureReason)).toContain('bot_cancelled');
   });
 
   it('plans one message per text, counted as one turn, timers after the plan (criteria 3, 3a, 4, 5a)', async () => {
@@ -385,7 +451,7 @@ describe('S1: planned replies (criteria 1-8)', () => {
     expect(left.kind === 'send' && left.read).toBeFalsy();
     expect(late.e.waMessageId).toBeTruthy();
     phone = `55119${String(30_000_000 + seq)}`;
-    const second = await customer('oi');
+    const second = await customer('oi', secondsAgo(6));
     expect(second.out.read?.keys.map((k) => k.waMessageId)).toEqual([second.e.waMessageId]);
   });
 

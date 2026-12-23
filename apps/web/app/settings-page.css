@@ -667,3 +667,71 @@ button.settings-back {
 .modal .privacy-list li > :first-child {
   flex: 1 1 14rem;
 }
+
+/* A newer version of the platform (107-version-notice) */
+.settings-mark,
+.settings-trigger > .settings-mark {
+  flex: none;
+  position: relative;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.settings-body > .version-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 16px 18px;
+}
+.version-notice > svg {
+  flex: none;
+  align-self: flex-start;
+  color: var(--accent);
+}
+.version-notice > div:not(.version-links) {
+  flex: 1 1 16rem;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.version-notice h2 {
+  margin: 0;
+}
+.version-breaking {
+  color: var(--amber);
+}
+.version-breaking > span {
+  margin-right: 14px;
+}
+.version-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.version-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.version-line > :not(:last-child)::after {
+  content: "·";
+  margin-left: 8px;
+}
+@media (max-width: 820px) {
+  .version-breaking a {
+    display: inline-block;
+    padding: 12px 6px;
+    margin: -8px -6px;
+  }
+  .version-links {
+    flex: 1 1 100%;
+  }
+  .version-links > a {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+  }
+}

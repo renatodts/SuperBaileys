@@ -159,7 +159,8 @@ flowchart TD
    The gateway marks the number online just before "typing" and offline 30 s later (AD-068).
    The turn's actions wait in `bot_runs.state.pending` and are committed by the send step of its
    last message; a customer message re-evaluates a planned AI reply (AD-072). Deferred MCP writes
-   run as a `bot.mcp` job on `bot-ai`.
+   run as a `bot.mcp` job on `bot-ai`. Without the simulation, only a run's first message is planned
+   this way, to leave 5 s after the customer's (AD-128).
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
@@ -296,7 +297,7 @@ erDiagram
 - Instance: `instance_settings` (the operation mode, AD-111, and the currency, AD-121; read only to the runtime role), `users` (with what of the welcome each one ended, AD-117), `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
-- `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state lives in Redis under `builder:turn:<id>`.
+- `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state and the steps the panel shows live in Redis under `builder:turn:<id>`. A turn may make several model calls at once: writers of a big request, then the reader that checks the proposal (AD-130).
 - `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113). `privacy_requests` has no free text and stays after an erasure, without the contact; the law and who answers for the data are in `companies.privacy`, and how long to keep in `companies.retention_months` (from `retention_from`; the `privacy` queue deletes once a day).
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
@@ -318,8 +319,8 @@ flowchart LR
   D -- version tag --> G[release-gate.sh] --> S[deploy.sh]
   S --> A[4. superbaileys-api]
   A --> R[5. superbaileys-web, superbaileys-worker, superbaileys-wa-gateway]
-  R --> N[6. GitHub Release]
-  R --> I[7. images on ghcr.io]
+  R --> I[6. images on ghcr.io]
+  I -- version tag --> N[7. GitHub Release]
   D -- release candidate --> I
 ```
 
@@ -334,11 +335,14 @@ flowchart LR
 4. The api deploys first because it migrates; migrations stay backward compatible with the version in
    production. The other three are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
-6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Settings › Platform and `/health`.
-7. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
+   `deploy.sh` also sets `APP_VERSION`, shown in Settings › Platform and `/health`; there the api
+   compares it with the GitHub Releases (AD-126).
+6. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
    `smoke.sh` installs, backs up and restores in an empty folder, `publish.sh` pushes `vX.Y.Z` and moves the
    channels `stable` and `next` (`channels.sh`). They serve [installs that do not
 compile](self-hosting.md#install-from-published-images), whose files are in `infra/install`; Coolify builds its own.
+7. `release` (AD-129): only after the images, with the section of the version in `CHANGELOG.md` as its text
+   (`infra/release/notes.sh`, which also runs before the deploy: without notes nothing is deployed).
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).

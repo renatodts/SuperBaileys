@@ -49,7 +49,7 @@ CSS. No rule changes an outcome. Data: none.
 
 1. `Skeleton`, `Bone`, `Bones` and `SkeletonTable` exist in `@superbaileys/ui`, with tokens only, in light and dark.
 2. What is inside is hidden from the keyboard and from a screen reader, which hears "Loading…" ("Carregando…") instead.
-3. The bars show at once and pulse (opacity only). With reduced motion they stand still. (Until S8 they waited 120 ms, so a fast answer did not flash.)
+3. The bars pulse (opacity only). With reduced motion they stand still. When they show: criterion 15.
 
 ### S2 - Screens no other thread is changing
 
@@ -82,7 +82,7 @@ CSS. No rule changes an outcome. Data: none.
 8. When all are done, no visible text says that something is loading (`common.loading`, any `loading*` key and `numbers.historyLoading` are searched in
    `apps/web/app`), and `ui-guidelines` says how a new screen loads.
 
-### S8 - At least one second (Renato, 2026-12-23 16:08 UTC)
+### S8 - At least one second (Renato, 2026-12-23 16:08 UTC; replaced by S9)
 
 Renato (translated): "About the skeleton, force the effect for at least 1 second, so there is no layout shift, even if it has already loaded."
 
@@ -98,6 +98,19 @@ Renato (translated): "About the skeleton, force the effect for at least 1 second
 | An older answer lands on top of a newer one | who asks later never goes before who waits already (`SkeletonClock.settled`) |
 | A screen waits for ever for a skeleton      | the wait has a fixed end, whatever happens to the skeleton                   |
 | A message or a save gets a second slower    | only `GET` waits                                                             |
+
+### S9 - 500 ms, only on a new page or tab (Renato, 2026-12-23 17:44 UTC)
+
+Renato (translated): "it is 1 s for everything, as I asked, but now everything feels slow, even small changes like switching chats. What I need is that it stays only for big
+changes: a change of page, or of tab in the navigation. And make it 500 ms, not 1 s. The others can have no time limit. When the answer arrives, let it go."
+
+12. The skeletons that appear first after a page opens, or after a tab of the navigation is picked, stay for at least 500 ms. This takes the place of criterion 9; its order of answers holds, and a
+    skeleton that takes the place of a held one goes on with its time.
+13. Any other skeleton (another conversation, a panel and its tabs, a dialog, a filter, a later part of the same page) is never held: the answer replaces it as soon as it comes. The one exception:
+    while a held skeleton is on screen, every reading waits with it, so that answers keep their order (at most what is left of the 500 ms).
+14. A page is a new address (path), by a full load or not. A tab is one of `Tabs`; buttons that filter a list are not. It counts
+    whoever changes it, a click or the screen itself. A tab with nothing to load holds nothing that is opened later.
+15. A skeleton that is not held draws its bars 150 ms late, with its room kept from the start, so a fast answer does not flash.
 
 ## Not covered
 
