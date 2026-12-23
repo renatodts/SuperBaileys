@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Fields, Skeleton, Switch } from '@superbaileys/ui';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -752,19 +752,22 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               <>
                 <fieldset className="step-fields" disabled={!canManage}>
                   <legend className="sr">{tr('flow.trigger')}</legend>
-                  <label>
-                    {tr('flow.whenItStepsIn')}
-                    <select
-                      value={draft.mode}
-                      onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                    >
-                      {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                        <option key={m} value={m}>
-                          {entryLabels(tr)[m]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Fields>
+                    {' '}
+                    <label>
+                      {tr('flow.whenItStepsIn')}
+                      <select
+                        value={draft.mode}
+                        onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                      >
+                        {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
+                          <option key={m} value={m}>
+                            {entryLabels(tr)[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </Fields>
                   {(draft.mode === 'off_hours' || draft.mode === 'after_minutes') && (
                     <p className="muted">
                       {tr(

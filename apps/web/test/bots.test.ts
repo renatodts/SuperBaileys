@@ -107,14 +107,14 @@ describe('history lines (criteria 30, 31)', () => {
     );
   });
 
-  it('shows "Don\'t use bot" in the contact history', () => {
+  it('shows the bot switch in the contact history', () => {
     const base = { id: '1', actorName: 'Ana', createdAt: '' };
     expect(
       activityText(pt, { ...base, action: 'contact.bot', detail: { from: false, to: true } }),
-    ).toBe('Ana marcou "Não usar bot"');
+    ).toBe('Ana desligou o bot');
     expect(
       activityText(pt, { ...base, action: 'contact.bot', detail: { from: true, to: false } }),
-    ).toBe('Ana desmarcou "Não usar bot"');
+    ).toBe('Ana ligou o bot');
   });
 });
 
@@ -141,12 +141,14 @@ describe('12-bot-resolve: Resolver and the panel', () => {
   it('says why the bot cannot answer now (criterion 12a)', () => {
     expect(botBlockedText(pt, bot, 'none')).toBeNull();
     expect(botBlockedText(pt, bot, 'bot')).toBeNull();
-    expect(botBlockedText(pt, bot, 'user')).toBe('Um atendente está com a conversa.');
+    expect(botBlockedText(pt, bot, 'user')).toBe(
+      'O bot espera enquanto um atendente está com a conversa.',
+    );
     expect(botBlockedText(pt, { ...bot, available: false }, 'none')).toBe(
       'Nenhum bot ativo neste número.',
     );
     expect(botBlockedText(pt, { ...bot, contactDisabled: true }, 'none')).toBe(
-      'O contato está marcado como Não usar bot.',
+      'O bot está desligado para este contato.',
     );
   });
 

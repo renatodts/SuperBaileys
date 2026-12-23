@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch, useToast } from '@superbaileys/ui';
+import { Bone, Fields, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
@@ -111,13 +111,13 @@ export function TranscriptionSettings({ me }: { me: Me }) {
         <section className="bot-box">
           <h2>{tr('transcription.audioTranscription')}</h2>
           <Skeleton>
-            <div className="bot-grid">
+            <Fields>
               <span className="ui-switch wide">
                 <Bone kind="button" w={38} h={22} />
                 <Bone w={130} />
               </span>
               <FieldBones n={2} />
-            </div>
+            </Fields>
             <p className="muted">
               <Bone w="70%" />
             </p>
@@ -145,7 +145,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       {connections && setting && !none && (
         <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
           <h2>{tr('transcription.audioTranscription')}</h2>
-          <div className="bot-grid">
+          <Fields>
             <Switch
               className="wide"
               label={tr('transcription.transcribeAudio')}
@@ -204,7 +204,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                 onChange={(e) => setDraft({ ...draft, model: e.target.value })}
               />
             </label>
-          </div>
+          </Fields>
           {chosen && !servesTranscription(chosen.preset) && (
             <p className="muted">{tr('transcription.thisProviderDoesntOfferAudioTranscription')}</p>
           )}

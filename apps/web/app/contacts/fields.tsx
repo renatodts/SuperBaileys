@@ -6,6 +6,9 @@ import {
   ChipsInput,
   chipLabels,
   chipsOf,
+  Fact,
+  Facts,
+  Fields,
   SidePanel,
   SkeletonTable,
   SortableList,
@@ -121,7 +124,12 @@ export function FieldsEditor({
   const tr = useT();
   const frame = (body: ReactNode, action?: ReactNode) =>
     card ? (
-      <Card title={tr('contacts.fields')} actions={action} className="contact-fields">
+      <Card
+        icon={<Icon name="list" />}
+        title={tr('contacts.fields')}
+        actions={action}
+        className="contact-fields"
+      >
         {body}
       </Card>
     ) : (
@@ -183,16 +191,13 @@ export function FieldsEditor({
 
   if (!editing) {
     return frame(
-      <dl className="field-list">
+      <Facts>
         {definitions.map((d) => (
-          <div key={d.id}>
-            <dt>{d.label}</dt>
-            <dd>
-              <FieldText def={d} value={values[d.key]} />
-            </dd>
-          </div>
+          <Fact key={d.id} label={d.label}>
+            <FieldText def={d} value={values[d.key]} />
+          </Fact>
         ))}
-      </dl>,
+      </Facts>,
       <button type="button" onClick={start}>
         {tr('contacts.editFields')}
       </button>,
@@ -200,16 +205,18 @@ export function FieldsEditor({
   }
 
   return frame(
-    <form className="field-form" onSubmit={save} aria-label={tr('contacts.editFields')}>
-      {definitions.map((d) => (
-        <FieldInput
-          key={d.id}
-          def={d}
-          inputId={`field-${id}-${d.key}`}
-          value={draft[d.key] ?? ''}
-          onChange={(v) => setDraft((prev) => ({ ...prev, [d.key]: v }))}
-        />
-      ))}
+    <form className="stack" onSubmit={save} aria-label={tr('contacts.editFields')}>
+      <Fields>
+        {definitions.map((d) => (
+          <FieldInput
+            key={d.id}
+            def={d}
+            inputId={`field-${id}-${d.key}`}
+            value={draft[d.key] ?? ''}
+            onChange={(v) => setDraft((prev) => ({ ...prev, [d.key]: v }))}
+          />
+        ))}
+      </Fields>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy}>

@@ -126,8 +126,8 @@ export const ai = {
   instructions: 'Instructions',
   numberOf20000: '{number} of 20,000',
   temperature: 'Temperature',
-  optionalFrom0To2: 'Optional, from 0 to 2.',
-  maximumTokensInTheAnswer: 'Maximum tokens in the answer',
+  optionalFrom0To2: 'Optional, from 0 to 2. Higher makes the answers more varied.',
+  maximumTokensInTheAnswer: 'Maximum size of the answer',
   firstAndSecond: '{first} and {second}',
   firstApartFromSecond: '{first}; and {second}',
   markUpTo50ModelsThatAccept:
@@ -158,4 +158,5 @@ export const ai = {
   available: 'Available',
   done: 'Done',
   doneName: 'Done with {name}',
+  unitTokens: 'tokens',
 } as const;

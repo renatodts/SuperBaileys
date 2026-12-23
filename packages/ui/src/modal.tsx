@@ -13,8 +13,8 @@ export interface ModalProps {
   actions?: ReactNode;
   /** Actions at the bottom of the dialog. */
   footer?: ReactNode;
-  /** `wide` for a dialog with a list or a form of several columns. */
-  size?: 'normal' | 'wide';
+  /** `small` for a question, a code or a welcome; `wide` for a list or a form of several columns. */
+  size?: 'small' | 'normal' | 'wide';
   children: ReactNode;
 }
 
@@ -50,7 +50,7 @@ export function Modal({
   }, []);
   return (
     <dialog
-      className={`modal${size === 'wide' ? ' modal-wide' : ''}`}
+      className={`modal${size === 'normal' ? '' : ` modal-${size}`}`}
       ref={ref}
       aria-label={title ? undefined : label}
       aria-labelledby={title ? titleId : undefined}

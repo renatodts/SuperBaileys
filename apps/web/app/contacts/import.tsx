@@ -8,7 +8,7 @@ import { skippedReason } from '../../lib/server-text';
 import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ErrorLine, Modal } from '../ui';
+import { ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
 import { errorOf } from './tags';
 
@@ -165,7 +165,7 @@ export function ImportButton({
         >
           {!result && (
             <form
-              className="field-form stack"
+              className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(true);
@@ -302,7 +302,7 @@ export function NewContactButton({
           onClose={() => setOpen(false)}
         >
           <form
-            className="field-form stack"
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
@@ -327,6 +327,7 @@ export function NewContactButton({
               {tr('contacts.phone')}
               <input
                 id="new-contact-phone"
+                aria-describedby="new-contact-phone-help"
                 type="tel"
                 required
                 placeholder="(11) 98765-4321"
@@ -334,8 +335,8 @@ export function NewContactButton({
                 maxLength={40}
                 onChange={(e) => setPhone(e.target.value)}
               />
+              <Hint id="new-contact-phone-help">{foreignHint(tr)}</Hint>
             </label>
-            <p className="muted">{foreignHint(tr)}</p>
             <ErrorLine error={error} />
             {existing && (
               <p>

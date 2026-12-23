@@ -7,7 +7,7 @@ export const skills: Record<keyof typeof en, string> = {
   skillNotFound: 'Skill não encontrada.',
   theSkillCouldntBeSaved: 'Não foi possível salvar a skill.',
   eGDeliveryPolicy: 'Ex.: Política de entrega',
-  eGWhenTheCustomerAsks: 'Ex.: quando o cliente perguntar sobre prazo ou frete',
+  eGWhenTheCustomerAsks: 'Ex.: perguntas sobre frete',
   couldntOpenTheSkill: 'Não foi possível abrir a skill.',
   theGlobalSkillCouldntBeChanged: 'Não foi possível mudar a skill global.',
   couldntDeleteTheSkill: 'Não foi possível excluir a skill.',

@@ -182,7 +182,7 @@ test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion
     const block = page.locator('.react-flow__node[data-id="f"]');
     await block.click();
     const handoff = page.getByRole('dialog', { name: 'Transferir para atendente · f' });
-    await handoff.getByRole('combobox', { name: 'Tipo do passo' }).selectOption('queue');
+    await handoff.getByRole('combobox', { name: 'Tipo do bloco' }).selectOption('queue');
     const panel = page.getByRole('dialog', { name: 'Transferir para fila · f' });
     const pick = panel.getByRole('combobox', { name: 'Fila', exact: true });
     await expect(pick.locator('option:checked')).toHaveText('Escolha');

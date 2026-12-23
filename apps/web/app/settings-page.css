@@ -155,8 +155,7 @@
 }
 /* a field: its label over it */
 .settings-form > label:not(.button),
-.settings-fields > label,
-.settings .field,
+.settings .field:not(.ui-fields > *),
 .settings-form .field > label {
   display: grid;
   gap: 6px;
@@ -164,13 +163,8 @@
   min-width: 0;
   font-weight: 500;
 }
-.settings :is(.settings-form, .settings-fields) .row-actions {
+.settings .settings-form .row-actions {
   margin: 0;
-}
-.settings-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 18px;
 }
 .settings-tab > .ui-card {
   gap: 20px;
@@ -320,20 +314,6 @@ button.settings-back {
 .agency-domain p {
   margin-top: 4px;
   overflow-wrap: anywhere;
-}
-.agency-limits {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.agency-limits legend {
-  margin-bottom: 10px;
-  padding: 0;
-  font-weight: 600;
-}
-.agency-limits .settings-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }
 
 /* an account of the platform: where it works, and its numbers */

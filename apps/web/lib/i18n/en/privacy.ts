@@ -91,8 +91,9 @@ export const privacy = {
     'It starts in 24 hours, and from then on runs every day. Until then you can change it back here.',
   // the record of processing
   downloadRecord: 'Download record',
-  aiOff: "Don't send to AI",
-  aiOffAbout: 'No agent reads this contact and their audios are not transcribed.',
+  sendToAi: 'Send to AI',
+  sendToAiAbout:
+    'If you turn it off, no agent reads this contact and their audios are not transcribed.',
   whoAiOff: '{who} chose not to send a contact to AI',
   whoAiOn: '{who} allowed sending a contact to AI again',
   erasedAiOff: '{who} changed the use of AI for a contact whose data was erased',

@@ -277,8 +277,8 @@ export function Settings({
   // until the page is in the browser no company is known, and nothing is asked for the wrong one
   const ready = !asking && (!section.company || place !== '' || managed.length === 0);
   const alone = sections.length === 1;
-  // one tab with the category's own name would only repeat the title: its action goes beside it
-  const noTabs = section.tabs.length === 1 && section.tabs[0]?.id === section.id;
+  // one tab alone is nothing to choose: its action goes beside the title
+  const noTabs = section.tabs.length === 1;
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">

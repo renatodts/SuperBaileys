@@ -4,14 +4,12 @@ import { Bone, Card, Menu, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
-import { dateText } from '../../../lib/dates';
 import { moneyLabel } from '../../../lib/money';
 import { closingNotes } from '../../../lib/sale';
 import {
   type DealDetail,
   type DealStatus,
   dealStatusLabels,
-  ownerLabel,
   salesErrorText,
 } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
@@ -79,7 +77,6 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
           <p className="deal-head-facts">
             <Bone w={110} />
             <Bone w={90} />
-            <Bone w={120} />
           </p>
         </div>
         <div className="deal-head-worth">
@@ -103,14 +100,14 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
         </div>
       </div>
       <div className="deal-grid">
-        <CardBones>
+        <CardBones icon={<Icon name="box" />}>
           <p className="muted">
             <Bone w={190} />
           </p>
           <Bone kind="button" w={140} />
         </CardBones>
-        <CardBones action={70}>
-          <FactBones n={2} list="field-list" />
+        <CardBones icon={<Icon name="list" />} action={70}>
+          <FactBones n={4} />
         </CardBones>
       </div>
     </Skeleton>
@@ -270,18 +267,7 @@ export function DealBody({
                 {personLabel(tr, deal.contact)}
               </a>
             )}
-            <span>
-              {deal.owner
-                ? tr('proposal.dealOwner', { name: ownerLabel(tr, deal.owner) })
-                : ownerLabel(tr, null)}
-            </span>
-            <span>{tr('dealPage.since', { date: dateText(tr, deal.createdAt) })}</span>
             {severalCompanies && <span>{deal.company.name}</span>}
-            {deal.conversationId && !inChat && (
-              <a href={`/?c=${deal.conversationId}`} {...apart}>
-                {tr('sale.openConversation')}
-              </a>
-            )}
             {beside && (
               <a href={`/sales/${deal.id}`} target="_blank" rel="noopener">
                 {tr('chatPanel.openPage')}
@@ -298,6 +284,11 @@ export function DealBody({
             {deal.valueCents === null ? tr('newDeal.noValue') : moneyLabel(tr, deal.valueCents)}
           </strong>
         </div>
+        {deal.conversationId && !inChat && (
+          <a className="button" href={`/?c=${deal.conversationId}`} {...apart}>
+            <Icon name="chat" size={16} /> {tr('sale.openConversation')}
+          </a>
+        )}
         {more.length > 0 && <Menu label={tr('sales.moreOptions')} items={more} />}
       </header>
 
@@ -327,12 +318,12 @@ export function DealBody({
           reload={reload}
         />
         <DataCard deal={deal} newTab={beside} reload={reload} />
+        {!beside && (
+          <Card icon={<Icon name="clock" />} title={tr('sales.history')} className="deal-history">
+            <History dealId={deal.id} version={version} />
+          </Card>
+        )}
       </div>
-      {!beside && (
-        <Card title={tr('sales.history')}>
-          <History dealId={deal.id} version={version} />
-        </Card>
-      )}
 
       {deleting && (
         <ConfirmDialog

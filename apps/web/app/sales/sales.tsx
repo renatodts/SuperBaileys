@@ -130,12 +130,16 @@ export function Sales({
     />
   );
   const contactChip: ReactNode = contact && (
-    <span className="chip contact-filter">
-      {tr('sales.contactContact', { contact: contact.label ?? '…' })}
-      <button type="button" className="link" onClick={clearContact}>
-        {tr('sales.clear')}
-      </button>
-    </span>
+    <p className="list-filter">
+      <span className="chip contact-filter">
+        <span title={contact.label ?? undefined}>
+          {tr('sales.contactContact', { contact: contact.label ?? '…' })}
+        </span>
+        <button type="button" className="link" onClick={clearContact}>
+          {tr('sales.clear')}
+        </button>
+      </span>
+    </p>
   );
   const shared = { companyId, query, search, contactId: contact?.id, contactChip, mine };
 

@@ -22,4 +22,5 @@ export const newDeal = {
   showOnCreate: 'Show when creating',
   showOnCreateHint: 'The field appears in the form of a new deal.',
   filled: 'fields filled in: {fields}',
+  details: 'More details',
 } as const;

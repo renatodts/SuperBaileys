@@ -13,6 +13,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `SectionNav` (`src/section-nav.tsx`): a side list of a page's sections above 820 px, one
   sideways-scrolling row at 820 px or less
 - `Card`, `CardSection` (`src/card.tsx`): a titled region with a description and actions
+- `FieldGroup`, `Fields`, `WithUnit` (`src/form.tsx`): the layout of every form: groups under a title, labels,
+  controls and helps aligned across a row, the unit inside the field
 - `Switch` (`src/switch.tsx`): an on/off control (`role="switch"`), optional description and busy
   state; replaces every checkbox of the panel (AD-062)
 - `ChipsInput` (`src/chips-input.tsx`): a list of short values as chips, separators per field,

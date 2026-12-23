@@ -1,6 +1,14 @@
 'use client';
 
-import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
+import {
+  ChipsInput,
+  chipLabels,
+  chipsOf,
+  FieldGroup,
+  Fields,
+  Switch,
+  WithUnit,
+} from '@superbaileys/ui';
 import {
   type AgentDetail,
   type EntryMode,
@@ -50,8 +58,8 @@ export function FlowSettings({
   );
   return (
     <>
-      <section className="bot-box" aria-label={tr('flow.settings')}>
-        <div className="bot-grid">
+      <section className="bot-box flow-form" aria-label={tr('flow.settings')}>
+        <Fields>
           <label>
             {tr('common.name')}
             <input
@@ -60,65 +68,121 @@ export function FlowSettings({
               onChange={(e) => set({ name: e.target.value })}
             />
           </label>
-          <label>
-            {tr('flow.whenItStepsIn')}
-            <select value={draft.mode} onChange={(e) => set({ mode: e.target.value as EntryMode })}>
-              {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                <option key={m} value={m}>
-                  {entryLabels(tr)[m]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {draft.mode === 'after_minutes' && (
+        </Fields>
+        <FieldGroup title={tr('flow.whenTheFlowAnswers')}>
+          <Fields>
             <label>
-              {tr('flow.minutesWithoutAReply')}
-              <input
-                type="number"
-                min={1}
-                max={1440}
-                value={draft.minutes}
-                onChange={(e) => set({ minutes: e.target.value })}
-              />
+              {tr('flow.whenItStepsIn')}
+              <select
+                value={draft.mode}
+                onChange={(e) => set({ mode: e.target.value as EntryMode })}
+              >
+                {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
+                  <option key={m} value={m}>
+                    {entryLabels(tr)[m]}
+                  </option>
+                ))}
+              </select>
             </label>
-          )}
-          <label>
-            {tr('flow.botMessageLimitPerService')}
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={draft.maxMessages}
-              onChange={(e) => set({ maxMessages: e.target.value })}
-            />
-          </label>
-          <label>
-            {tr('flow.answerAgainAfter')}
-            <input
-              type="number"
-              min={1}
-              max={168}
-              step={1}
-              value={draft.reentryHours}
-              onChange={(e) => set({ reentryHours: e.target.value })}
-              aria-describedby="reentry-help"
-            />
-            <Hint id="reentry-help">{tr('flow.inHoursAfterTheBotFinishes')}</Hint>
-          </label>
-          <div className="wide simulate">
-            <Switch
-              label={tr('flow.simulateAnAttendant')}
-              checked={draft.simulate}
-              onChange={(next) => set({ simulate: next })}
-              describedBy="simulate-help"
-            />
-            <Hint id="simulate-help">{tr('flow.answersAfterAPauseAndShows')}</Hint>
-            {draft.simulate && (
-              <div className="simulate-range">
-                <label>
-                  {tr('flow.waitAtLeast')}
+            {draft.mode === 'after_minutes' && (
+              <label>
+                {tr('flow.minutesWithoutAReply')}
+                <WithUnit unit={tr('flow.unitMinutes')}>
                   <input
-                    aria-describedby="delay-help"
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={draft.minutes}
+                    onChange={(e) => set({ minutes: e.target.value })}
+                  />
+                </WithUnit>
+              </label>
+            )}
+            <label>
+              {tr('flow.answerAgainAfter')}
+              <WithUnit unit={tr('flow.unitHours')}>
+                <input
+                  type="number"
+                  min={1}
+                  max={168}
+                  step={1}
+                  value={draft.reentryHours}
+                  onChange={(e) => set({ reentryHours: e.target.value })}
+                />
+              </WithUnit>
+            </label>
+          </Fields>
+          {draft.mode === 'off_hours' && (
+            <fieldset className="hours" aria-describedby="hours-help">
+              <legend>{tr('flow.businessHours')}</legend>
+              <label>
+                {tr('flow.timeZone')}
+                <input value={draft.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+              </label>
+              {weekdays(tr).map((d) => {
+                return (
+                  <div key={d.key} className="chips-field">
+                    <span className="field-label">{d.label}</span>
+                    <ChipsInput
+                      label={d.label}
+                      items={chipsOf(draft.hours[d.key] ?? [])}
+                      onChange={(items) =>
+                        set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
+                      }
+                      placeholder={tr('flow.closed')}
+                      validate={(label) => rangeError(tr, label)}
+                      max={RANGES_MAX}
+                    />
+                  </div>
+                );
+              })}
+              <p id="hours-help" className="muted">
+                {tr('flow.theBotAnswersOutsideTheseHours')}
+              </p>
+              {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
+            </fieldset>
+          )}
+        </FieldGroup>
+        <FieldGroup title={tr('flow.handingOver')}>
+          <Fields>
+            <div className="wide chips-field">
+              <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
+              <ChipsInput
+                label={tr('flow.wordsThatCallAnAttendant')}
+                items={chipsOf(draft.keywords)}
+                onChange={(items) => set({ keywords: chipLabels(items) })}
+                placeholder={tr('flow.attendantHumanPerson')}
+              />
+            </div>
+            <label>
+              {tr('flow.botMessageLimitPerService')}
+              <WithUnit unit={tr('flow.unitMessages')}>
+                <input
+                  aria-describedby="limit-help"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.maxMessages}
+                  onChange={(e) => set({ maxMessages: e.target.value })}
+                />
+              </WithUnit>
+              <Hint id="limit-help">{tr('flow.thenWaitsForAnAttendant')}</Hint>
+            </label>
+          </Fields>
+        </FieldGroup>
+        <FieldGroup title={tr('flow.paceOfTheAnswers')}>
+          <Switch
+            label={tr('flow.simulateAnAttendant')}
+            description={tr('flow.answersAfterAPauseAndShows')}
+            checked={draft.simulate}
+            onChange={(next) => set({ simulate: next })}
+          />
+          {draft.simulate && (
+            <Fields>
+              <label>
+                {tr('flow.waitAtLeast')}
+                <WithUnit unit={tr('flow.unitSeconds')}>
+                  <input
                     type="number"
                     min={1}
                     max={120}
@@ -126,11 +190,12 @@ export function FlowSettings({
                     value={draft.delayMin}
                     onChange={(e) => set({ delayMin: e.target.value })}
                   />
-                </label>
-                <label>
-                  {tr('flow.waitAtMost')}
+                </WithUnit>
+              </label>
+              <label>
+                {tr('flow.waitAtMost')}
+                <WithUnit unit={tr('flow.unitSeconds')}>
                   <input
-                    aria-describedby="delay-help"
                     type="number"
                     min={1}
                     max={120}
@@ -138,51 +203,11 @@ export function FlowSettings({
                     value={draft.delayMax}
                     onChange={(e) => set({ delayMax: e.target.value })}
                   />
-                </label>
-                <Hint id="delay-help">{tr('flow.inSeconds')}</Hint>
-              </div>
-            )}
-          </div>
-          <div className="wide chips-field">
-            <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
-            <ChipsInput
-              label={tr('flow.wordsThatCallAnAttendant')}
-              items={chipsOf(draft.keywords)}
-              onChange={(items) => set({ keywords: chipLabels(items) })}
-              placeholder={tr('flow.attendantHumanPerson')}
-            />
-          </div>
-        </div>
-        {draft.mode === 'off_hours' && (
-          <fieldset className="hours" aria-describedby="hours-help">
-            <legend>{tr('flow.businessHours')}</legend>
-            <label>
-              {tr('flow.timeZone')}
-              <input value={draft.timezone} onChange={(e) => set({ timezone: e.target.value })} />
-            </label>
-            {weekdays(tr).map((d) => {
-              return (
-                <div key={d.key} className="chips-field">
-                  <span className="field-label">{d.label}</span>
-                  <ChipsInput
-                    label={d.label}
-                    items={chipsOf(draft.hours[d.key] ?? [])}
-                    onChange={(items) =>
-                      set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
-                    }
-                    placeholder={tr('flow.closed')}
-                    validate={(label) => rangeError(tr, label)}
-                    max={RANGES_MAX}
-                  />
-                </div>
-              );
-            })}
-            <p id="hours-help" className="muted">
-              {tr('flow.theBotAnswersOutsideTheseHours')}
-            </p>
-            {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
-          </fieldset>
-        )}
+                </WithUnit>
+              </label>
+            </Fields>
+          )}
+        </FieldGroup>
       </section>
 
       <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>

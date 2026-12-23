@@ -38,7 +38,7 @@ export function ConversationHistory({
           <li key={cv.id} aria-current={cv.id === open}>
             <div className="history-head">
               <button type="button" className="link history-pick" onClick={() => setOpen(cv.id)}>
-                {cv.number.label}
+                {tr('contacts.whatsappNumber', { number: cv.number.label })}
               </button>
               <span className="muted nowrap">{timeLabel(tr, cv.lastMessageAt)}</span>
             </div>

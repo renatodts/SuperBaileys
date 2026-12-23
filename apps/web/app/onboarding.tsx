@@ -89,7 +89,7 @@ export function Welcome({ onStart, onClose }: { onStart: () => void; onClose: ()
   const brand = useBrand();
   const title = tr('onboarding.welcomeTo', { brand: brand.appName });
   return (
-    <Modal label={title} onClose={onClose}>
+    <Modal label={title} size="small" onClose={onClose}>
       <div className="hello">
         <div className="hello-scene" aria-hidden="true">
           <span className="hello-in">

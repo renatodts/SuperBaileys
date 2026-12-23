@@ -12,6 +12,30 @@
 .sales-filters .tabs {
   margin: 0;
 }
+.contact-filters input[type="search"] {
+  text-overflow: ellipsis;
+}
+/* what filters, apart from the search: it goes to the next line whole */
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.contact-filters:has(+ .list-filter) {
+  margin-bottom: 10px;
+}
+.contact-filter {
+  max-width: 100%;
+}
+/* the name of a person can be long: one line, whole in its title */
+.contact-filter > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.contact-filter > button {
+  flex: none;
+}
 /* 63-sales-pipelines criterion 5: the funnel on screen */
 .page .contact-filters select.funnel-select {
   flex: 0 1 260px;
@@ -23,11 +47,22 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* a lone switch goes under the search, which needs the width for its hint */
+  .contact-filters.sales-filters > .filter-group {
+    flex: 1 0 100%;
+  }
 }
 .sales-filter-panel {
   display: grid;
   gap: 16px;
   justify-items: start;
+}
+/* the filters are stacked here, so the line between them lies down */
+.sales-filter-panel > .action-sep {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0;
 }
 .check {
   display: inline-flex;
@@ -52,8 +87,9 @@
   overflow-wrap: normal;
 }
 .column {
-  flex: 0 0 280px;
-  max-width: 82vw;
+  /* they fill the width of the page; past it, they scroll */
+  flex: 1 0 280px;
+  max-width: min(420px, 82vw);
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 312px);
@@ -292,19 +328,42 @@
 .deal-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  /* the history sits under the products, beside the facts: no hole, whatever is longer */
+  grid-template-rows: auto 1fr;
   gap: 16px;
   align-items: start;
 }
-.deal-grid .deal-data {
-  grid-template-columns: minmax(0, 1fr);
-}
-.deal-page .deal-data {
+.deal-grid > .ui-card {
   margin: 0;
+}
+@media (min-width: 821px) {
+  .deal-page .deal-grid > .deal-facts {
+    grid-area: 1 / 2 / span 2;
+  }
+  .deal-page .deal-grid > .deal-history {
+    grid-area: 2 / 1;
+  }
+  /* the stage and what can be done in one line */
+  .next-step:has(> .step-stage) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+  .next-step:has(> .step-stage) > * {
+    grid-column: 1 / -1;
+  }
+  .next-step > label.step-stage {
+    grid-column: 1;
+  }
+  .next-step > .step-stage + .step-actions {
+    grid-column: 2;
+    justify-content: flex-end;
+    margin: 0;
+  }
 }
 @media (max-width: 820px) {
   .deal-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    grid-template-rows: none;
   }
 }
 @media (max-width: 640px) {
@@ -317,6 +376,12 @@
   .deal-head-worth {
     flex: 1;
     justify-items: start;
+  }
+  /* the menu stays beside the value, the way to the conversation has a line of its own */
+  .deal-head > a.button {
+    order: 1;
+    flex: 1 1 100%;
+    justify-content: center;
   }
   .step-actions > :is(button, .button, .ui-bone-button) {
     flex: 1 1 100%;
@@ -337,12 +402,18 @@
   gap: 4px;
 }
 .contact-picker {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 10px 12px 12px;
+  border: 0;
+  padding: 0;
   margin: 0;
+  min-width: 0;
   display: grid;
   gap: 8px;
+}
+.contact-picker > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
 }
 .picker-list {
   list-style: none;
@@ -607,7 +678,7 @@ fieldset.status-filter {
   gap: 8px;
   padding: 12px 14px;
   background: var(--solid);
-  border: 1px solid var(--rim);
+  border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shine);
   overflow-wrap: anywhere;
@@ -633,19 +704,6 @@ fieldset.status-filter {
 .order-items {
   margin: 0;
   padding-left: 18px;
-}
-.order-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
-  margin: 0;
-}
-.order-facts dt {
-  font-size: 12px;
-  color: var(--muted);
-}
-.order-facts dd {
-  margin: 0;
 }
 /* What went to the store and came from it (73-store-check) */
 .store-event-list {
@@ -736,18 +794,15 @@ fieldset.status-filter {
 .new-deal-products .pick-list {
   max-height: min(280px, 36vh);
 }
-.new-deal-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
+/* its parts: who, what, the company's fields, the rest */
+#new-deal > :is(.new-deal-products, .ui-fields, .new-deal-place):not(:first-child) {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
-.new-deal-grid :is(input:not([type="checkbox"]), select) {
-  width: 100%;
-}
-.new-deal-grid > :is(.ui-switch, .product-mark),
-.new-deal-grid .field:has(.choices) {
-  grid-column: 1 / -1;
+.new-deal-place > summary strong {
+  margin-right: 6px;
+  color: var(--ink);
+  font-weight: 600;
 }
 /* a line of text that opens, not the app's button-like summary */
 .new-deal-place > summary {
@@ -769,12 +824,6 @@ fieldset.status-filter {
 #new-deal p {
   margin: 0;
 }
-@media (max-width: 480px) {
-  .new-deal-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* The Sales tab beside a conversation (88-chat-sales-panel): one column, whatever the window */
 .panel-sales {
   display: grid;
@@ -798,7 +847,8 @@ fieldset.status-filter {
 }
 .sale-rows {
   list-style: none;
-  margin: 0;
+  /* the text of a row lines up with the title of the list */
+  margin: 0 -8px;
   padding: 0;
 }
 .sale-rows li + li {
@@ -806,7 +856,8 @@ fieldset.status-filter {
 }
 .sale-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
   gap: 2px 12px;
   width: 100%;
   padding: 10px 8px;
@@ -827,8 +878,13 @@ fieldset.status-filter {
 .sale-row-worth {
   white-space: nowrap;
 }
+.sale-row > svg {
+  grid-area: 1 / 3 / span 2;
+  margin-left: -4px;
+  color: var(--muted);
+}
 .sale-row-state {
-  grid-column: 1 / -1;
+  grid-column: 1 / 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -847,7 +903,7 @@ fieldset.status-filter {
 .sale-row-state .order-bad {
   color: var(--alert);
 }
-.panel-sales :is(.deal-grid, .new-deal-grid) {
+.panel-sales .deal-grid {
   grid-template-columns: minmax(0, 1fr);
 }
 .panel-sales .deal-grid {
@@ -1052,6 +1108,9 @@ fieldset.status-filter {
   display: flex;
   align-items: end;
   gap: 8px;
+}
+.stage-new > button {
+  min-height: 41px;
 }
 .stage-new label {
   flex: 1;

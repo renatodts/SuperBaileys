@@ -22,7 +22,7 @@ import {
 import { toolReason } from '../lib/server-text';
 import { FormDialog } from './form-dialog';
 import { useT } from './i18n';
-import { EmptyState, MoreMenu } from './ui';
+import { EmptyState, Hint, MoreMenu } from './ui';
 import { Icon } from './visual';
 
 // The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
@@ -94,6 +94,7 @@ export function McpServerForm({
       <label>
         {tr('mcp.serverAddress')}
         <input
+          aria-describedby="mcp-url-help"
           value={draft.url}
           maxLength={500}
           inputMode="url"
@@ -101,7 +102,7 @@ export function McpServerForm({
           placeholder={tr('mcp.httpsMcpExampleComMcp')}
           required
         />
-        <span className="muted">{tr('mcp.remoteMcpServersStreamableHttp')}</span>
+        <Hint id="mcp-url-help">{tr('mcp.remoteMcpServersStreamableHttp')}</Hint>
       </label>
       <fieldset className="mcp-headers">
         <legend>{tr('mcp.headers')}</legend>
@@ -145,18 +146,22 @@ export function McpServerForm({
             {tr('mcp.addHeader')}
           </button>
         )}
-        <span className="muted">{tr('mcp.valuesAreStoredEncryptedAndAre')}</span>
+        <span className="muted">
+          {tr('mcp.valuesAreStoredEncryptedAndAre')}
+          {draft.headers.some((h) => h.hint !== undefined) && ` ${tr('mcp.leaveBlankToKeep')}`}
+        </span>
       </fieldset>
       {global && (
         <label>
           {tr('mcp.callsADayPerCompany')}
           <input
+            aria-describedby="mcp-daily-help"
             inputMode="numeric"
             value={draft.dailyPerCompany ?? ''}
             onChange={(e) => set({ dailyPerCompany: e.target.value })}
             placeholder={String(MCP_DAILY_DEFAULT)}
           />
-          <span className="muted">{tr('mcp.from0To1000000')}</span>
+          <Hint id="mcp-daily-help">{tr('mcp.from0To1000000')}</Hint>
         </label>
       )}
     </FormDialog>

@@ -1,0 +1,120 @@
+/* Forms: groups, aligned fields and units (110-forms). Tokens come from apps/web/app/base.css. */
+.ui-field-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+:is(.ui-field-group, .ui-fields) + .ui-field-group {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.ui-field-group > :is(h3, p) {
+  margin: 0;
+}
+.ui-field-group > h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ui-field-group > .ui-field-group-desc {
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+/* two columns at most; under 220 px each, one */
+.ui-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(min(220px, 100%), 36%), 1fr));
+  gap: 6px 16px;
+  min-width: 0;
+  /* the last row has the same room under it as the others */
+  margin-bottom: -10px;
+}
+.ui-fields > * {
+  grid-column: 1 / -1;
+  margin-block: 0 10px;
+  min-width: 0;
+}
+/* name, control and help are rows of the grid: they line up across it */
+.ui-fields > :is(label, .field, .bone-field):not(.ui-switch, .wide) {
+  display: grid;
+  grid-column: auto;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  /* a long name grows up, so its control stays in line with the one beside it */
+  align-items: end;
+}
+.ui-fields > :is(label, .field) > :is(small, .muted) {
+  align-self: start;
+}
+.ui-fields > label.wide:not(.ui-switch),
+.ui-fields > :is(.chips-field, .field.wide) {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* a dialog has its own gap between its parts */
+.stack > :is(.ui-field-group, .ui-fields) + .ui-field-group {
+  margin-top: 2px;
+}
+/* no help: its empty row takes no room of its own */
+.ui-fields > :is(label, .field, .bone-field):not(.ui-switch, .wide, :has(> :is(small, .muted))) {
+  margin-bottom: 4px;
+}
+/* no field alone in half a row */
+.ui-fields
+  > :nth-child(odd of :is(label, .field, .bone-field):not(.ui-switch, .wide)):not(
+    :has(+ :is(label, .field, .bone-field):not(.ui-switch, .wide))
+  ) {
+  grid-column: 1 / -1;
+}
+.ui-fields > :is(label:not(.ui-switch), .field) > :is(input, select, textarea, .money, .ui-unit) {
+  width: 100%;
+}
+:is(.ui-fields, .stack) label:not(.ui-switch) > :is(small, .muted) {
+  font-size: 13px;
+  font-weight: 400;
+}
+.ui-unit {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.ui-unit::after {
+  content: attr(data-unit);
+  position: absolute;
+  inset: 0 14px 0 auto;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ui-unit > input {
+  width: 100%;
+  padding-right: 110px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.ui-unit > input::-webkit-inner-spin-button {
+  display: none;
+}
+/* beside a canvas or a conversation there is room for one column */
+:is(.step-fields, .panel-sales) .ui-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* several choices of one field, side by side */
+.ui-fields .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ui-fields .choices legend {
+  margin-bottom: 6px;
+  padding: 0;
+}

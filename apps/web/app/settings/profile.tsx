@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch, useToast } from '@superbaileys/ui';
+import { Card, Fields, Switch, useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { canWork } from '../../lib/brand';
 import { api } from '../../lib/client';
@@ -41,7 +41,7 @@ export function Details() {
   return (
     <>
       <form className="ui-card" onSubmit={save} aria-label={tr('settings.details')}>
-        <div className="settings-fields">
+        <Fields>
           <label>
             {tr('profile.displayName')}
             <input name="name" defaultValue={me.user.name} required maxLength={80} />
@@ -59,11 +59,11 @@ export function Details() {
             </select>
             <Hint id="language-help">{tr('profile.automaticFollowsYourBrowser')}</Hint>
           </label>
-          <div>
+          <div className="field">
             <span className="field-label">{tr('common.email')}</span>
             <p className="muted">{me.user.email}</p>
           </div>
-        </div>
+        </Fields>
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy}>
@@ -123,7 +123,7 @@ export function Signature() {
             void save({ signature: signature.trim() || null });
           }}
         >
-          <div className="settings-fields">
+          <Fields>
             <label>
               {tr('profile.howToSign')}
               <input
@@ -139,7 +139,7 @@ export function Signature() {
               <br />
               {tr('profile.helloHowCanIHelp')}
             </figure>
-          </div>
+          </Fields>
           <div className="row-actions">
             <button type="submit" className="primary" disabled={busy}>
               {tr('common.save')}
@@ -180,7 +180,7 @@ export function Password() {
 
   return (
     <form className="ui-card" onSubmit={save} aria-label={tr('common.password')}>
-      <div className="settings-fields">
+      <Fields>
         <label>
           {tr('profile.currentPassword')}
           <input name="currentPassword" type="password" required autoComplete="current-password" />
@@ -197,7 +197,7 @@ export function Password() {
           />
           <Hint id="password-help">{tr('profile.atLeast12Characters')}</Hint>
         </label>
-      </div>
+      </Fields>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary" disabled={busy}>

@@ -15,9 +15,8 @@ export const connections = {
   putYourCloudflareAccountIdInside:
     "Put your Cloudflare account ID inside the address, in the place shown. You find it on the account's home page.",
   itMustBeOpenaiCompatible: 'It must be OpenAI compatible.',
-  alreadyFilledInForThisProvider:
-    'Already filled in for this provider. Change it only if you use another address.',
-  leaveBlankToKeepTheCurrent: 'Leave blank to keep the current key',
+  alreadyFilledInForThisProvider: 'Change it only if you use another address.',
+  leaveBlankToKeepTheCurrent: 'Leave blank to keep the current key.',
   n1Agent: '1 agent',
   usage: 'Usage',
   deletedConnection: 'Deleted connection',
@@ -42,8 +41,8 @@ export const connections = {
   apiKey: 'API key',
   useAnApiTokenWithThe: 'Use an API token with the Workers AI permission.',
   defaultModel: 'Default model',
-  monthlyTokenLimitPerCompany: 'Monthly token limit per workspace',
-  audioMinutesPerCompanyAMonth: 'Audio minutes per workspace a month',
+  monthlyTokenLimitPerCompany: 'Tokens',
+  audioMinutesPerCompanyAMonth: 'Transcribed audio',
   removeKey: 'Remove key',
   couldntLoadTheConnections: "Couldn't load the connections.",
   noAiConnectionsYet: 'No AI connections yet.',
@@ -52,6 +51,10 @@ export const connections = {
   inputTokens: 'Input tokens',
   outputTokens: 'Output tokens',
   modelsThatAcceptImages: 'Models that accept images',
-  theAiAgentsThatUseThese:
-    'AI agents that use these models can read the photos customers send. When the provider itself says which models accept images, they count without being listed here.',
+  theAiAgentsThatUseThese: 'The ones that can read photos. Press Enter after each one.',
+  access: 'Access',
+  models: 'Models',
+  monthlyLimitPerCompany: 'Monthly limit per workspace',
+  unitTokens: 'tokens',
+  unitMinutes: 'minutes',
 } as const;
