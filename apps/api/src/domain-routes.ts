@@ -55,8 +55,8 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
 
   const managing = panelManaging(db, c.authed);
   const as = <T>(m: Manager, fn: (tx: Tx) => Promise<T>) => withTenant(db, manageCtx(m), fn);
-  /** With registration off, the super-admin sets domains by hand (AD-100). */
-  const byHand = (auth: Auth) => !targetHost && auth.session.isSuperAdmin;
+  /** With registration off, a super-admin who is a master sets domains by hand (AD-100). */
+  const byHand = (auth: Auth) => !targetHost && auth.session.isSuperAdmin && auth.access.isMaster;
   const mayChange = (auth: Auth) => {
     if (!targetHost && !byHand(auth)) throw new InboxError(409, 'domains_disabled');
   };

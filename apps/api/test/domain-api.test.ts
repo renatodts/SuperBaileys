@@ -35,6 +35,7 @@ let master = '';
 let admin = '';
 let root = '';
 let rootmaster = '';
+let login: (n: string) => Promise<string>;
 let companyId = '';
 
 let dns: DnsAnswers | null = { txt: [], addresses: [] };
@@ -70,10 +71,10 @@ beforeAll(async () => {
     if (!a) throw new Error('seed');
     agencyId = a.id;
     const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
-    const [m, c, , rm] = await tx
+    const [m, c, , rm, ra] = await tx
       .insert(schema.users)
       .values(
-        ['master', 'admin', 'root', 'rootmaster'].map((n) => ({
+        ['master', 'admin', 'root', 'rootmaster', 'rootadmin'].map((n) => ({
           name: n,
           email: `${n}-${run}@x.com`,
           passwordHash: hash,
@@ -81,17 +82,19 @@ beforeAll(async () => {
         })),
       )
       .returning();
-    if (!x || !m || !c || !rm) throw new Error('seed');
+    if (!x || !m || !c || !rm || !ra) throw new Error('seed');
     companyId = x.id;
     await tx.insert(schema.agencyMembers).values([m, rm].map((u) => ({ agencyId, userId: u.id })));
     await tx
       .insert(schema.companyMembers)
-      .values({ agencyId, companyId: x.id, userId: c.id, role: 'admin' });
+      .values(
+        [c, ra].map((u) => ({ agencyId, companyId: x.id, userId: u.id, role: 'admin' as const })),
+      );
   });
   const base = { db: appDb.db, ownerDb: owner.db, redis };
   on = buildApp({ checks: {}, inbox: { ...base, domains: { targetHost: TARGET, net } } });
   off = buildApp({ checks: {}, inbox: { ...base, domains: { targetHost: '', net } } });
-  const login = async (n: string) => {
+  login = async (n: string) => {
     const res = await on.inject({
       method: 'POST',
       url: '/auth/login',
@@ -172,9 +175,13 @@ describe('who and when (criteria 2, 18, 19)', () => {
     const put = (base: string, domain: string, extra: object = {}) =>
       call('PUT', `${base}/domain`, { ...o, ...extra, payload: { domain } });
     const x = `/account/companies/${companyId}`;
-    // a super-admin of no agency, and a company admin, get nothing new
+    // a super-admin of no agency or only a company's admin, and a company admin, get nothing new
     expect((await put(x, H, { cookie: root })).status).toBe(403);
     expect((await put(x, H, { cookie: admin })).body.error).toBe('domains_disabled');
+
+    const rootadmin = await login('rootadmin');
+    expect((await put(x, H, { cookie: rootadmin })).body.error).toBe('domains_disabled');
+    expect((await call('GET', `${x}/domain`, { ...o, cookie: rootadmin })).body.byHand).toBe(false);
 
     const agency = await put('/account', H);
     expect([agency.status, agency.body.byHand, agency.body.live.domain]).toEqual([200, true, H]);
@@ -190,6 +197,13 @@ describe('who and when (criteria 2, 18, 19)', () => {
     expect((await put(x, 'app.example.com')).body.error).toBe('domain_in_use');
     expect((await put(x, 'no dots')).body.error).toBe('invalid_domain');
     expect((await put(x, H)).body.live).toMatchObject({ domain: H, status: 'verified' });
+    const audits = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, 'company.domain_set'));
+    expect(audits.map((a) => [a.companyId, a.detail])).toEqual([
+      [companyId, { from: null, to: H, company: 'X' }],
+    ]);
     const brand = await call('GET', '/branding', { app: off, host: H, cookie: 'x=1' });
     expect(brand.body).toMatchObject({ companyId, pinned: true });
     // on that domain the super-admin has no instance power
