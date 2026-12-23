@@ -59,6 +59,19 @@ describe('versionInfo', () => {
     expect(info.upToDate).toBe(installed === 'v1.1.0');
   });
 
+  it('orders 0.x versions, and puts builds of the withdrawn v1.0.0 before them', () => {
+    const list = known('v0.1.0', 'v0.2.0', 'v0.10.0');
+    const update = (installed: string, of = list) => versionInfo(installed, of, true).update;
+    expect(versionInfo('v0.2.0', list, true).latest?.tag).toBe('v0.10.0');
+    expect(update('v0.2.0')).toBe(true);
+    expect(update('v0.10.0')).toBe(false);
+    expect(update('v1.0.0-200-gabc1234')).toBe(true);
+    // a real v1.0.0, not in the list yet, is never offered an older one
+    expect(update('v1.0.0')).toBe(false);
+    expect(update('v1.0.0-rc.1')).toBe(false);
+    expect(update('v1.0.0-3-gabc1234', known('v0.10.0', 'v1.0.0'))).toBe(false);
+  });
+
   it('names every newer version that breaks something, not the installed one', () => {
     const body = '## Breaking changes\n\n- x';
     const list = readReleases([

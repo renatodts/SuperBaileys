@@ -8,6 +8,9 @@ taken: a dot on Platform in the settings menu, the notice replaces the version l
 **Settled mid-build:** the visual gate (fresh agent, 2026-12-23) changed four things: a failed lookup is said in the quiet line instead of
 nothing, so silence is not read as "up to date"; the breaking line says what it is; on the phone the button of the settings menu carries the
 dot too; in the line of criterion 11 the version itself is the link. The AD number is 126: 124 and 125 are taken by open branches.
+**Settled after the review:** Renato, 2026-12-23: the next version is v0.1.0 and the tag v1.0.0 is withdrawn ("Boaa. Manda ver!", to the
+coordinator's proposal). A build after that tag, `v1.0.0-200-gabc1234`, counts as older than every 0.x until a real v1.0.0 is published;
+plain v1.0.0 does not have this notice. The 1.x versions below are examples.
 **Side effects check:** access, screen, copy, logs, docs, decisions - none missing; no table, queue, variable, audit row or dependency.
 **Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, `AGENTS.md` of api and web - all updated; README and
 ui-guidelines needed nothing.

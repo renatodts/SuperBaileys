@@ -65,6 +65,12 @@ const STABLE = /^v(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/;
 /** A candidate (`v1.2.0-rc.1`), or a build some commits after a tag (`v1.1.0-12-gabc1234`). */
 const INSTALLED = /^(v\d{1,9}\.\d{1,9}\.\d{1,9})(-rc\.\d+)?(-\d+-g[0-9a-f]+)?(-dirty)?$/;
 
+/**
+ * The first tag, withdrawn when the numbering went back to 0.x: a build of `main` of those days
+ * (`v1.0.0-200-gabc1234`) is older than any published version, until a real v1.0.0 is published.
+ */
+const WITHDRAWN = 'v1.0.0';
+
 const numbers = (tag: string): Numbers | null => {
   const m = STABLE.exec(tag);
   return m && [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -95,8 +101,10 @@ export function versionInfo(installed: string, releases: Release[], checked: boo
   const current = installed && installed !== '0.0.0' ? installed : null;
   const newest = releases[0];
   const m = INSTALLED.exec(installed);
-  const base = m?.[1] ? numbers(m[1]) : null;
   const candidate = !!m?.[2];
+  const withdrawn =
+    m?.[1] === WITHDRAWN && !candidate && !!m[3] && !releases.some((r) => r.tag === WITHDRAWN);
+  const base = withdrawn ? ([0, 0, 0] as Numbers) : m?.[1] ? numbers(m[1]) : null;
   const newer = base
     ? releases.filter((r) => {
         const c = compare(numbers(r.tag) as Numbers, base);
