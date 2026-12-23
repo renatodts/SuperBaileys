@@ -57,8 +57,29 @@ export const ai: Record<keyof typeof en, string> = {
     'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).',
   notFound: 'Não encontrado.',
   aiAutofill: 'Preenchimento automático pela IA',
-  whenOffNoAiAgentSaves:
-    'Desligado, nenhum agente de IA salva campos nem mexe em etiquetas dos contatos desta empresa.',
+  letsTheAgentsFillContacts:
+    'Permite que os agentes salvem campos e mexam nas etiquetas dos contatos desta empresa.',
+  agentSettings: 'Configurações dos agentes de IA',
+  whoFills: 'Quais agentes preenchem',
+  eachAgentNeedsItsTools:
+    'O agente também precisa ter Salvar campo ou uma ferramenta de etiqueta habilitada, com os campos e as etiquetas escolhidos.',
+  pickTheFields: 'Falta escolher os campos no agente',
+  pickTheTags: 'Falta escolher as etiquetas no agente',
+  noFieldPicked: 'Nenhum campo escolhido. A IA só lê e salva os campos que você escolher aqui.',
+  noTagPicked: 'Nenhuma etiqueta escolhida. A IA só usa as etiquetas que você escolher aqui.',
+  fillsContacts: 'Preenche',
+  noToolOn: 'Nenhuma dessas ferramentas habilitada',
+  doesntFill: 'Não preenche',
+  noEffectNow: 'Sem efeito agora',
+  seeTools: 'Ver ferramentas',
+  toolsOfName: 'Ver ferramentas de {name}',
+  fillPaused: 'Pausado',
+  unavailable: 'Indisponível',
+  noAgentFillsUntil:
+    'O preenchimento está desligado nesta empresa. Nenhum agente preenche até você ligar a chave acima.',
+  offByAutofill:
+    'O preenchimento automático está desligado nesta empresa. Salvar campo e as ferramentas de etiqueta ficam sem efeito até você ligar.',
+  openSettings: 'Abrir configurações',
   newAiAgent: 'Novo agente de IA',
   agent: 'Agente',
   theTokenLimitRanOutBefore:
