@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
+import { ChatScroll, type ChatScrollHandle, Menu, type MenuItem, Switch } from '@superbaileys/ui';
 import {
   Fragment,
   useCallback,
@@ -50,6 +50,7 @@ import {
   kindLabel,
   mediaFetchText,
   mediaStateText,
+  newestOf,
   REEVALUATED,
   statusLabels,
   timeLabel,
@@ -96,14 +97,7 @@ import {
   quickQuery,
   slashSend,
 } from '../lib/quick-replies';
-import {
-  markReadApplies,
-  markReadLabel,
-  markReadLabelElsewhere,
-  markReadSaveError,
-  READ_RETRY_PAUSE_MS,
-  shouldCallRead,
-} from '../lib/read-receipts';
+import { READ_RETRY_PAUSE_MS, shouldCallRead } from '../lib/read-receipts';
 import { previewLine } from '../lib/server-text';
 import {
   ariaKeys,
@@ -286,9 +280,26 @@ export function Inbox({ me }: { me: Me }) {
     helpReturn.current = null;
     if (back instanceof HTMLElement && back.isConnected) requestAnimationFrame(() => back.focus());
   }, []);
-  // "Mark as read" lives on the person (criterion 2): kept here so every conversation shares it.
-  const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
+  const botPrefSaves = useRef(0);
+  const rememberBotPref = useCallback((v: BotOnResolve) => {
+    botPrefSaves.current += 1;
+    setBotPref(v);
+  }, []);
+  // It is chosen in My profile, maybe in another tab, and Back can show this page as it was then.
+  useEffect(() => {
+    const read = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const asked = botPrefSaves.current;
+      const now = await api<Me>('/me').catch(() => null);
+      // an answer older than "Remember my choice" says what it was before
+      if (now?.preferences?.botOnResolve && asked === botPrefSaves.current)
+        setBotPref(now.preferences.botOnResolve);
+    };
+    void read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, []);
 
   // Queues (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
   const [queues, setQueues] = useState<Queue[]>([]);
@@ -313,7 +324,12 @@ export function Inbox({ me }: { me: Me }) {
   }, [queues, queuesLoaded, companyId]);
   // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another company, filters no more
   const [tagId, setTagId] = useState('');
-  const { tags } = useTags(companyId || null);
+  const { tags: tagsRead } = useTags(companyId || null);
+  // the filter stays in its place while the tags of another workspace are read
+  const [tags, setTags] = useState(tagsRead);
+  useEffect(() => {
+    if (tagsRead) setTags(tagsRead);
+  }, [tagsRead]);
   useEffect(() => {
     if (tags) setTagId((t) => (tags.some((x) => x.id === t) ? t : ''));
   }, [tags]);
@@ -629,10 +645,8 @@ export function Inbox({ me }: { me: Me }) {
             id={selected}
             me={me}
             queues={queues}
-            markRead={markRead}
-            onMarkReadChange={setMarkRead}
             botPref={botPref}
-            onBotPrefChange={setBotPref}
+            onBotPrefChange={rememberBotPref}
             handle={chatRef}
             carried={draft.current?.id === selected ? draft.current : null}
             onMoved={moveTo}
@@ -676,8 +690,6 @@ function Chat({
   id,
   me,
   queues,
-  markRead,
-  onMarkReadChange,
   botPref,
   onBotPrefChange,
   handle,
@@ -692,8 +704,6 @@ function Chat({
   id: string;
   me: Me;
   queues: Queue[];
-  markRead: boolean;
-  onMarkReadChange: (on: boolean) => void;
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
@@ -713,7 +723,6 @@ function Chat({
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savingMarkRead, setSavingMarkRead] = useState(false);
   const phone = usePhone();
   const [text, setText] = useState(carried?.text ?? '');
   const [noteMode, setNoteMode] = useState(carried?.note ?? false);
@@ -764,7 +773,7 @@ function Chat({
       () => setPeople([]),
     );
   }, [id, isGroup]);
-  const bottom = useRef<HTMLDivElement | null>(null);
+  const chatScroll = useRef<ChatScrollHandle>(null);
   const timeline = useRef<HTMLDivElement | null>(null);
   // Older history (26-history-sync criteria 21, 22): the last state seen, and loads in flight.
   const historyState = useRef<HistoryView['state'] | null>(null);
@@ -776,6 +785,7 @@ function Chat({
   // When the person last moved the timeline themselves; the scroll to the bottom on open is not
   // a request (criterion 21, review finding 2).
   const userScrollAt = useRef(0);
+  const timelineTop = useRef(0);
   const attachTimeline = useCallback((el: HTMLDivElement | null) => {
     timeline.current = el;
     if (!el || el.dataset.userScroll) return;
@@ -865,25 +875,6 @@ function Chat({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refresh]);
 
-  async function toggleMarkRead(on: boolean) {
-    // One save at a time: the switch is busy until the api answers (48-screen-layout criterion 3).
-    if (savingMarkRead) return;
-    setSavingMarkRead(true);
-    onMarkReadChange(on);
-    setError(null);
-    try {
-      await api('/me/preferences', { method: 'PATCH', body: { markReadOnWhatsApp: on } });
-    } catch {
-      onMarkReadChange(!on);
-      setError(markReadSaveError(tr));
-      return;
-    } finally {
-      setSavingMarkRead(false);
-    }
-    // Checking it marks what is on screen at once (criterion 14).
-    if (on) await refresh(true);
-  }
-
   // what Alt+↑ / Alt+↓ in the inbox may do with this conversation (criterion 13a)
   const workRef = useRef<() => boolean>(() => true);
   useEffect(() => {
@@ -901,31 +892,25 @@ function Chat({
     void refresh(true);
   }, [refresh]);
 
-  const lastId = messages?.[messages.length - 1]?.id;
-  useEffect(() => {
-    if (lastId) bottom.current?.scrollIntoView({ block: 'end' });
-  }, [lastId]);
-
   async function loadOlder() {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;
     loadingOlder.current = true;
-    const el = timeline.current;
-    const height = el?.scrollHeight ?? 0;
     try {
       const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
         `/conversations/${id}/messages?before=${first.id}`,
       );
-      setMessages((prev) => [
-        ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
-        ...(prev ?? []),
-      ]);
-      setHasMore(page.hasMore);
+      // the message the person was reading stays in place
+      const add = () => {
+        setMessages((prev) => [
+          ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
+          ...(prev ?? []),
+        ]);
+        setHasMore(page.hasMore);
+      };
       reachedTop.current = !page.hasMore;
-      // keep the message the person was reading in place
-      requestAnimationFrame(() => {
-        if (el) el.scrollTop += el.scrollHeight - height;
-      });
+      if (chatScroll.current) chatScroll.current.hold(add);
+      else add();
     } catch (err) {
       setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     } finally {
@@ -951,7 +936,11 @@ function Chat({
   /** Scrolling to the top loads the next page, then asks WhatsApp once (criterion 21). */
   function onTimelineScroll() {
     const el = timeline.current;
-    if (!el || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
+    if (!el) return;
+    // the chat also scrolls by itself, to follow: only a move up is the person's
+    const up = el.scrollTop < timelineTop.current;
+    timelineTop.current = el.scrollTop;
+    if (!up || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
     if (Date.now() - userScrollAt.current > 1500) return;
     if (hasMore) {
       void loadOlder();
@@ -982,6 +971,16 @@ function Chat({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** "Return to the queue" can be the only item of its menu, which then goes away with the focus. */
+  async function release() {
+    if (!(await act('release'))) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const at = (which: string) => header.current?.querySelector<HTMLElement>(which);
+      (at('button.primary') ?? at('button'))?.focus();
+    });
   }
 
   /** "Resolve" (12-bot-resolve criteria 1, 5, 5a): ask, apply the remembered choice, or plain. */
@@ -1129,6 +1128,7 @@ function Chat({
     // its own id, never a failed text's (32: 5)
     const clientMessageId = sendIds.current.file(blob);
     outbox.clearError(id);
+    chatScroll.current?.toEnd();
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -1328,6 +1328,7 @@ function Chat({
       setReplyTo(null);
       setError(null);
     });
+    chatScroll.current?.toEnd();
     void outbox.start(id, conversationLabel(tr, detail), { caption, own, quote });
     focusBox('if-allowed');
   }
@@ -1343,6 +1344,7 @@ function Chat({
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
         : { text: posted, mentions: [], mentionAll: false };
+    chatScroll.current?.toEnd();
     sending.current = true;
     flushSync(() => {
       setBusy(true);
@@ -1543,7 +1545,7 @@ function Chat({
     if (can.release) {
       list.push({
         label: tr('inbox.returnToQueue'),
-        run: () => void act('release'),
+        run: () => void release(),
         seldom: true,
       });
     }
@@ -1572,19 +1574,6 @@ function Chat({
     if (a !== phonePrimary) phoneMenu.push(item);
     if (a.seldom) deskMenu.push(item);
   }
-  const markReadHere = !!detail && markReadApplies(detail, me.user.id);
-  if (detail) {
-    const markReadItem: MenuItem = {
-      id: 'mark-read',
-      label: markReadHere ? markReadLabel(tr) : markReadLabelElsewhere(tr),
-      checked: markRead,
-      disabled: savingMarkRead,
-      onSelect: () => void toggleMarkRead(!markRead),
-    };
-    phoneMenu.push(markReadItem);
-    deskMenu.push(markReadItem);
-  }
-
   if (!detail || !messages) {
     if (!error) return <ChatSkeleton onBack={onBack} phone={phone} />;
     return (
@@ -1679,7 +1668,7 @@ function Chat({
                 {phonePrimary.label}
               </button>
             )}
-            <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />
+            {phoneMenu.length > 0 && <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />}
           </div>
         ) : (
           <div className="actions" ref={header}>
@@ -1739,14 +1728,21 @@ function Chat({
                   {a.label}
                 </button>
               ))}
-            <Menu label={tr('inbox.moreOptions')} items={deskMenu} />
+            {deskMenu.length > 0 && <Menu label={tr('inbox.moreOptions')} items={deskMenu} />}
           </div>
         )}
       </header>
       {groupOpen && detail.group && <GroupPanel conversationId={detail.id} onClose={closeGroup} />}
       <div className="chat-body">
         <div className="chat-main">
-          <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
+          <ChatScroll
+            className="timeline"
+            scrollerRef={attachTimeline}
+            onScroll={onTimelineScroll}
+            chat={chatScroll}
+            newest={newestOf(messages, me.user.id)}
+            onJump={() => focusBox()}
+          >
             {hasMore ? (
               <button
                 type="button"
@@ -1783,8 +1779,7 @@ function Chat({
                 />
               </Fragment>
             ))}
-            <div ref={bottom} />
-          </div>
+          </ChatScroll>
           <div className={`composer${noteMode ? ' note-mode' : ''}`}>
             {ownTyping.shown && !noteMode && (
               <p className="own-typing" aria-live="polite">
@@ -2119,6 +2114,7 @@ function Chat({
               onSent={() => {
                 // closed first: the dialog hands focus to its button, then the box takes it
                 flushSync(() => setPolling(false));
+                chatScroll.current?.toEnd();
                 focusBox('if-allowed');
                 onChanged();
                 void refresh();
@@ -2150,8 +2146,6 @@ function Chat({
                       conversationBot: {
                         bot: detail.bot,
                         ownerType: detail.owner.type,
-                        pref: botPref,
-                        onPrefChange: onBotPrefChange,
                         onChanged: () => void refresh(),
                       },
                     }
@@ -2590,7 +2584,12 @@ function ResolveBotDialog({
     >
       <p>{tr('inbox.letTheBotAnswerWhenThe')}</p>
       {off && <p className="muted">{tr('inbox.theBotIsOffInThis')}</p>}
-      <Switch label={tr('inbox.rememberMyChoice')} checked={remember} onChange={setRemember} />
+      <Switch
+        label={tr('inbox.rememberMyChoice')}
+        description={tr('inbox.changeItLaterInMyProfile')}
+        checked={remember}
+        onChange={setRemember}
+      />
     </Modal>
   );
 }

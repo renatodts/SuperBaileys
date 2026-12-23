@@ -14,10 +14,40 @@ let server: http.Server;
 let base = '';
 const seenKeys: string[] = [];
 
+/** A price with no source, the reader that says so, and the agent's correction (114). */
+function answerTo(body: string) {
+  const { messages = [], tools = [] } = JSON.parse(body || '{}');
+  const last = String(messages.at(-1)?.content ?? '');
+  const verdict = { problems: [{ what: 'O preço não está nas instruções.', fix: 'Tire.' }] };
+  if (tools.some((t: { function: { name: string } }) => t.function.name === 'verdict')) {
+    return {
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        {
+          id: 'v1',
+          type: 'function',
+          function: { name: 'verdict', arguments: JSON.stringify(verdict) },
+        },
+      ],
+    };
+  }
+  if (last.includes('ainda não foi enviada')) {
+    return { role: 'assistant', content: 'Vou confirmar o valor com a equipe.' };
+  }
+  return {
+    role: 'assistant',
+    content: last.includes('quanto custa') ? 'Custa R$ 99,00.' : 'Olá! Posso ajudar?',
+  };
+}
+
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     seenKeys.push(String(req.headers.authorization ?? ''));
-    req.resume();
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+    });
     req.on('end', () => {
       res.writeHead(200, { 'content-type': 'application/json' });
       if ((req.url ?? '').endsWith('/models')) {
@@ -28,13 +58,7 @@ test.beforeAll(async () => {
       }
       res.end(
         JSON.stringify({
-          choices: [
-            {
-              index: 0,
-              message: { role: 'assistant', content: 'Olá! Posso ajudar?' },
-              finish_reason: 'stop',
-            },
-          ],
+          choices: [{ index: 0, message: answerTo(body), finish_reason: 'stop' }],
           usage: { prompt_tokens: 21, completion_tokens: 5 },
         }),
       );
@@ -161,6 +185,18 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(tester.locator('.tline-meta')).toContainText('21 + 5 tokens');
   await noSideScroll(page);
   expect(seenKeys.every((k) => k === '' || k === `Bearer ${KEY}`)).toBe(true);
+
+  // a price nobody gave is corrected before the answer, and the chat says so (114 criterion 10)
+  await tester.getByLabel('Mensagem do cliente').fill('E quanto custa?');
+  await tester.getByRole('button', { name: 'Enviar' }).click();
+  await expect(tester.locator('.tline.bot').last()).toContainText('Vou confirmar o valor');
+  const check = tester.locator('.tline.checked');
+  await expect(check).toContainText('O preço não está nas instruções.');
+  await check.getByText('Ver a primeira resposta').click();
+  await expect(check).toContainText('Custa R$ 99,00.');
+  await noSideScroll(page);
+  await openTab('Avançado');
+  await expect(page.getByRole('switch', { name: 'Conferir antes de responder' })).toBeChecked();
 
   await tester.getByRole('button', { name: 'Recomeçar' }).click();
   await expect(tester.locator('.tline')).toHaveCount(0);

@@ -9,17 +9,18 @@ import {
   type StepType,
   stepLabels,
 } from '../../../lib/bots';
+import { lacksAgent } from '../../../lib/canvas';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
 import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
+import { NoVariables, VariableField } from '../../variable-field';
 import { Icon } from '../../visual';
 import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
-import { NoVariables, VariableField } from './variable-field';
 
 function NextSelect({
   label,
@@ -68,6 +69,7 @@ export function StepFields({
   step,
   isStart,
   unreachable,
+  endless,
   ids,
   tags,
   fields,
@@ -89,10 +91,12 @@ export function StepFields({
   step: Step;
   isStart: boolean;
   unreachable: boolean;
+  endless: boolean;
   ids: string[];
   tags: TagDef[];
   fields: FieldDef[];
-  aiAgents: Choice[];
+  /** Null while they are not known. */
+  aiAgents: Choice[] | null;
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
   funnels: Funnel[];
@@ -109,6 +113,13 @@ export function StepFields({
 }) {
   const tr = useT();
   const { service } = variables;
+  // with no AI agent to choose, the field itself says to create one
+  const shown: Problem[] = lacksAgent(step)
+    ? [
+        ...problems.filter((p) => p.code !== 'missing_agent'),
+        ...(aiAgents?.length !== 0 ? [{ stepId: id, code: 'missing_agent' }] : []),
+      ]
+    : problems;
   const key = step.type === 'condition' ? step.when.key : undefined;
   const text = (
     label: string,
@@ -147,7 +158,12 @@ export function StepFields({
           {tr('flow.noBlockLeadsToThisOne')}
         </p>
       )}
-      {problems.map((p) => (
+      {endless && (
+        <p className="step-warn" role="status">
+          {tr('flow.loopMayNotWaitHelp')}
+        </p>
+      )}
+      {shown.map((p) => (
         <p key={p.code} className="error">
           {problemTexts(tr)[p.code] ?? p.code}
         </p>

@@ -95,19 +95,17 @@ export interface DealActivity {
   createdAt: string;
 }
 
-/** Of the board: a won deal is in the closed sales (92-sales-tabs criterion 7). */
-export const statusFilters = (tr: Translate): { id: DealStatus; label: string }[] => [
-  { id: 'open', label: tr('sales.open') },
-  { id: 'lost', label: tr('sales.lost') },
-];
+/** The tabs of Sales, one for each status; `closed` is the address the won ones always had (92-sales-tabs). */
+export const salesTabs = ['open', 'closed', 'lost'] as const;
+export type SalesTab = (typeof salesTabs)[number];
 
-/** Filters that differ from the board's default (open deals of everyone), for "Filters · n" (48-screen-layout 20). */
-export function salesFilterCount(f: { status: DealStatus; mine: boolean }): number {
-  return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0);
-}
+/** The tab an address asks for; what is not one opens the board. */
+export const salesTabOf = (v: string | undefined): SalesTab =>
+  salesTabs.find((t) => t === v) ?? 'open';
 
-export const salesFiltersLabel = (tr: Translate, n: number) =>
-  n > 0 ? tr('sales.filtersN', { n }) : tr('sales.filters');
+/** Where a deal of this status is listed. */
+export const dealListAddress = (status: DealStatus): string =>
+  status === 'open' ? '/sales' : `/sales?tab=${status === 'won' ? 'closed' : 'lost'}`;
 
 export const dealStatusLabels = (tr: Translate): Record<DealStatus, string> => ({
   open: tr('sales.open'),

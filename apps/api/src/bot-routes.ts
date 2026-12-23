@@ -82,6 +82,14 @@ export const simState = z
         })
         .strict()
         .optional(),
+      // 117-flow-loops criterion 1
+      loop: z
+        .object({
+          seen: z.array(z.string().max(100)).max(200),
+          said: z.array(z.string().max(100)).max(200),
+        })
+        .strict()
+        .optional(),
       // 18-ai-tools criteria 17a, 26a
       aiActions: z.array(z.string().max(300)).max(20).optional(),
       aiUrls: z.array(z.string().max(2000)).max(50).optional(),
@@ -93,6 +101,8 @@ export const simState = z
       queueId: uuid.optional(),
       // criterion 14: which variables the summary leaves out
       httpVars: z.array(z.string().max(40)).max(500).optional(),
+      // 116-flow-test-trace criterion 8
+      secretVars: z.array(z.string().max(40)).max(500).optional(),
     }),
     name: z.string().max(120).nullable(),
     fields: z.record(

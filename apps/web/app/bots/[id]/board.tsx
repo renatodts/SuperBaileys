@@ -174,6 +174,8 @@ export interface FlowBoardProps extends Omit<DrawnFlow, 'opened' | 'onFocus'> {
   renderStep: (id: string) => ReactNode;
   trigger: ReactNode;
   tester: ReactNode;
+  /** A block to bring into view; a new `seq` asks again. */
+  show?: { id: string; seq: number } | null;
 }
 
 export function FlowBoard(props: FlowBoardProps) {
@@ -216,6 +218,7 @@ function Canvas({
   renderStep,
   trigger,
   tester,
+  show = null,
   ...drawn
 }: FlowBoardProps) {
   const { flow, positions, canManage } = drawn;
@@ -298,6 +301,8 @@ function Canvas({
       const all = wrap.current?.getBoundingClientRect();
       if (!el || !all?.width) return;
       const r = el.getBoundingClientRect();
+      const box = el.querySelector('.cv-trace')?.getBoundingClientRect();
+      const top = box ? box.top : r.top;
       const free = roomNow.current;
       const map = wrap.current?.querySelector('.react-flow__minimap')?.getBoundingClientRect();
       const end =
@@ -305,7 +310,7 @@ function Canvas({
           ? map.top - all.top - ROOM.edge
           : all.height - free.bottom;
       const by = moveInto(
-        { x: r.left - all.left, y: r.top - all.top, w: r.width, h: r.height },
+        { x: r.left - all.left, y: top - all.top, w: r.width, h: r.bottom - top },
         {
           x: free.left + ROOM.edge,
           y: free.top,
@@ -370,6 +375,18 @@ function Canvas({
       ns.map((n) => (!!n.selected === want.has(n.id) ? n : { ...n, selected: want.has(n.id) })),
     );
   }, []);
+
+  useEffect(() => {
+    if (!show) return;
+    untouched.current = false;
+    // after a phone's sheet closed, so the canvas has its room back
+    const later = setTimeout(() => {
+      // readable and picked out, even when the whole flow was on screen
+      pick([show.id]);
+      fit([show.id]);
+    }, 80);
+    return () => clearTimeout(later);
+  }, [show, pick, fit]);
 
   // a panel shows one block, so it goes when others are picked (criterion 12)
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the selection closes it
@@ -1089,6 +1106,7 @@ function Canvas({
         open={panel !== null}
         onClose={() => onPanel(null)}
         title={title}
+        fill={panel?.kind === 'test'}
         actions={
           panel?.kind === 'step' &&
           step &&

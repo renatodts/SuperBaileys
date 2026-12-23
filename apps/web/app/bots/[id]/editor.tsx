@@ -11,6 +11,7 @@ import {
   entryLabels,
   type Flow,
   hoursFormatText,
+  loopsWithoutWait,
   type Problem,
   parseKeywords,
   parseRanges,
@@ -22,8 +23,10 @@ import {
 } from '../../../lib/bots';
 import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
+  agentToChoose,
   type Board,
   type FlowLayout,
+  lacksAgent,
   layoutOf,
   pathLight,
   positionsFor,
@@ -42,6 +45,7 @@ import {
   typedField,
   undo,
 } from '../../../lib/flow-history';
+import { type TraceRow, traceBoxes } from '../../../lib/flow-trace';
 import type { Translate } from '../../../lib/i18n';
 import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
@@ -113,7 +117,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   );
   const [tags, setTags] = useState<TagDef[]>([]);
   const [fields, setFields] = useState<FieldDef[]>([]);
-  const [aiAgents, setAiAgents] = useState<Choice[]>([]);
+  /** Null until read, and when it could not be read. */
+  const [aiAgents, setAiAgents] = useState<Choice[] | null>(null);
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
@@ -131,6 +136,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [tab, setTab] = useState<'flow' | 'settings'>('flow');
   const [testPath, setTestPath] = useState<Visit[]>([]);
   const [testState, setTestState] = useState<SimState | null>(null);
+  /** What each step of the test did (116-flow-test-trace); goes with the path when the flow changes. */
+  const [testTrace, setTestTrace] = useState<readonly TraceRow[]>([]);
+  /** The entry its box asked to open, and the block an entry asked to see. */
+  const [askedEntry, setAskedEntry] = useState<{ n: number; seq: number } | null>(null);
+  const [shownStep, setShownStep] = useState<{ id: string; seq: number } | null>(null);
   const [history, setHistory] = useState<History>(NO_HISTORY);
   /** Counts the reads of the flow: each one starts the board over. */
   const [loads, setLoads] = useState(0);
@@ -141,6 +151,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   /** The link waiting for the answer about unsaved changes. */
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   // what a key pressed later reads: the values of the last draw, not of its own closure
+  const openEntry = useCallback((n: number) => {
+    setBuilder(false);
+    setPanel({ kind: 'test' });
+    setAskedEntry((a) => ({ n, seq: (a?.seq ?? 0) + 1 }));
+  }, []);
   const now = useRef({ draft, saved, history, busy });
   now.current = { draft, saved, history, busy };
   /** The layout as loaded or last saved: "Save" sends `layout` only when it differs. */
@@ -166,6 +181,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaved(d);
       setHistory(NO_HISTORY);
       setLoads((n) => n + 1);
+      setTestPath([]);
+      setTestState(null);
+      setTestTrace([]);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setFailed(false);
@@ -178,7 +196,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setFieldsRead(true);
       // "AI chat" and "Go to another bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
-        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
+        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => null),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
         })),
@@ -197,7 +215,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setCredentials(vault.items);
       setFunnels(funnel.pipelines);
       setQueues(lines.map((x) => ({ id: x.id, name: x.name })));
-      setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
+      setAiAgents(ais?.map((x) => ({ id: x.id, name: x.name })) ?? null);
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
       setFailed(true);
@@ -303,6 +321,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (next.flow !== now.current.draft?.flow) {
       setTestPath([]);
       setTestState(null);
+      setTestTrace([]);
       // a new block may take the id of a removed one, not its problems
       setProblems((ps) => ps.filter((p) => !p.stepId || next.flow.steps[p.stepId]));
     }
@@ -334,6 +353,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     showBoard(to.board);
     setTestPath([]);
     setTestState(null);
+    setTestTrace([]);
   };
   const setFlow = (flow: Flow) => edit({ flow, positions: draft.positions });
   const setStep = (stepId: string, step: Step) => {
@@ -349,7 +369,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     );
   };
 
-  async function run(fn: () => Promise<void>, ok: string) {
+  async function run(fn: () => Promise<void>, ok: string, unsaved = false) {
     setError(null);
     setSaid(null);
     setBusy(true);
@@ -358,12 +378,24 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaid({ text: ok });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
+        // the problems are of the stored flow, not of the one on the board
+        if (unsaved) {
+          setError(tr('flow.saveBeforeTurningOn'));
+          return;
+        }
         const found = (err.body.problems as Problem[] | undefined) ?? [];
         setProblems(found);
         showTab('flow');
-        // the variable may be far from the block that was changed: show where it is
-        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId;
+        const steps = now.current.draft?.flow.steps ?? {};
+        const waits = found.filter((p) => p.stepId && lacksAgent(steps[p.stepId] as Step));
+        // the variable may be far from the block that was changed, and a phone draws the board too
+        // small to read what a block asks: show where it is
+        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId ?? waits[0]?.stepId;
         if (lost) showPanel({ kind: 'step', id: lost });
+        if (waits.length > 0 && waits.length === found.length) {
+          setError(agentToChoose(tr, aiAgents?.length === 0));
+          return;
+        }
       } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) showTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
@@ -443,6 +475,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         setAgent({ ...agent, active } as AgentDetail);
       },
       active ? tr('flow.agentTurnedOn') : tr('flow.agentTurnedOff'),
+      savedFlow.current !== JSON.stringify(cleanFlow((now.current.draft as Draft).flow)),
     );
   }
 
@@ -458,7 +491,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const nameOf = (list: { id: string; name: string }[]) =>
     Object.fromEntries(list.map((x) => [x.id, x.name]));
   const names = {
-    agents: nameOf(aiAgents),
+    agents: nameOf(aiAgents ?? []),
     flows: nameOf(flows),
     tags: nameOf(tags),
     queues: nameOf(queues),
@@ -468,6 +501,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const light = testPath.length ? pathLight(tr, draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
+  const boxes = testTrace.length ? traceBoxes(tr, testTrace, names, draft.flow) : null;
+  const fieldLabels = Object.fromEntries(fields.map((f) => [f.key, f.label]));
+  const loops = loopsWithoutWait(draft.flow);
   const flowProblems = problems.filter((p) => !p.stepId);
   /** The step panel and the builder take the same side: one at a time. */
   const showPanel = (p: PanelKind | null) => {
@@ -715,12 +751,16 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             onSay={(text, undoable) => setSaid({ text, ...(undoable ? { undoable } : {}) })}
             problems={problems}
             names={names}
+            noAiAgents={aiAgents?.length === 0}
             entryText={tr('flow.whenItStepsInEntrylabel', {
               entrylabel: entryLabels(tr)[draft.mode],
             })}
             canManage={canManage}
             highlight={light}
             waiting={waiting}
+            trace={boxes}
+            onTrace={openEntry}
+            show={shownStep}
             panel={panel}
             onPanel={showPanel}
             known={known}
@@ -730,6 +770,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 step={draft.flow.steps[stepId] as Step}
                 isStart={draft.flow.start === stepId}
                 unreachable={orphans.includes(stepId)}
+                endless={loops.includes(stepId)}
                 ids={ids}
                 tags={tags}
                 fields={fields}
@@ -816,7 +857,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   setTestState(state);
                 }}
                 onProblems={setProblems}
-                onShowFlow={() => setPanel(null)}
+                onTrace={setTestTrace}
+                asked={askedEntry}
+                names={names}
+                fieldLabels={fieldLabels}
+                onShowStep={(stepId) => {
+                  if (sheet) setPanel(null);
+                  setShownStep((s) => ({ id: stepId, seq: (s?.seq ?? 0) + 1 }));
+                }}
               />
             }
           />

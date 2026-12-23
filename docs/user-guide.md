@@ -29,17 +29,25 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
-**Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
-agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
-read status unchanged. It shows in every conversation and keeps each agent's last choice.
+The conversation follows new messages by itself. If you scroll up to read older ones it stays where you are, and a button shows
+**New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
+work the same way.
+
+**Read receipts are opt-in for each agent.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
+the customer's ticks turn blue when the agent opens a conversation assigned to them. With it off, neither opening nor
+replying turns them blue. A bot always marks what it answers.
+
+**Bot after I resolve a conversation**, in the same place, is what happens to the bot when the agent resolves: ask each time,
+always turn it on or always turn it off.
 
 **Quick replies** are the workspace's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
 send it. The lightning button opens the same list, also in the middle of a message. Workspace admins
 write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
-the agent's.
+the agent's. Type `{{` in the text, or press the button in the box, to choose one; a variable that quick replies
+don't have is shown in red.
 
-**Signature.** In **My profile → Signature** each agent can sign their messages: the customer reads the name in
+**Signature.** In **My profile → Conversations** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.
 
 **Language.** The panel is in English and Portuguese. In **My profile → Details** each person picks
@@ -159,16 +167,16 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                    | Who sees it                   |
-| ---------------- | ---------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, signature, password                              | everybody, also by their name |
-| People           | the team and the invitations                                     | masters and workspace admins  |
-| Service          | queues and quick replies                                         | masters and workspace admins  |
-| Sales            | pipelines, deal fields and the online store                      | masters and workspace admins  |
-| Brand and domain | the look of the panel and its own address                        | masters and workspace admins  |
-| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and workspace admins  |
-| Organization     | workspaces, masters and the audit log                            | masters; the super-admin too  |
-| Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
+| Category         | What is in it                                                           | Who sees it                   |
+| ---------------- | ----------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password | everybody, also by their name |
+| People           | the team and the invitations                                            | masters and workspace admins  |
+| Service          | queues and quick replies                                                | masters and workspace admins  |
+| Sales            | pipelines, deal fields and the online store                             | masters and workspace admins  |
+| Brand and domain | the look of the panel and its own address                               | masters and workspace admins  |
+| Privacy          | requests about personal data, how long to keep it, who gets it          | masters and workspace admins  |
+| Organization     | workspaces, masters and the audit log                                   | masters; the super-admin too  |
+| Platform         | accounts, AI, the audit log, the operation mode and the currency        | the super-admin               |
 
 The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. An installation that already
 uses Multiple organizations sees that one too. In the Workspaces mode the Organization category is called **Workspaces**. In Personal it is
@@ -237,15 +245,16 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-**Suggested tags** (a tab of **Contacts**, for workspace admins and masters) keeps the tags tidy. An AI
+The **Tags** tab of **Contacts** (for workspace admins and masters) also helps to keep the tags tidy: a notice over the
+list says what waits for a decision, and **Review** opens it. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
-links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
-(change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
+links the contact to the name it suggests. **Review** shows each new name with its contacts; apply it
+(change the name or pick a color first) to put the tag on all of them, or discard it. It also
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
-**Sales** has two tabs. **In negotiation** is a Kanban board of the open deals, and of the lost ones when you pick
-them. The default stages are New, Qualification, Proposal
+**Sales** has three tabs: In negotiation, Won and Lost. **In negotiation** is a Kanban board of the open deals, and
+**Lost** is the same board with the lost ones. The default stages are New, Qualification, Proposal
 and Negotiation. Each workspace can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or
@@ -473,12 +482,19 @@ and **Reports**. A flow opens on its board, over the whole window; its name, whe
 is used are in the **Settings** tab, and deleting it is in **More options**.
 
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
+  A new flow starts with an **AI chat** that answers the customer and passes the conversation to a person. It
+  has the workspace's AI agent when there is only one; otherwise its block asks for one, and the flow is
+  saved and turned on only after you choose it.
   Each flow opens as a board of blocks and arrows (AD-063) that fills the window, with the tools
   floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
-  "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
-  the blocks and arrows the test conversation passed.
+  "Tidy up" lays the board out again. Block positions are saved with the flow.
+  - **Test** talks to the flow as a customer would, and nothing reaches WhatsApp. It lights the blocks and arrows
+    the conversation passed, and puts a small box over each block with what happened there. Select a box, or open
+    the **Trace** tab, to see each step in order: why the flow took that way, the other ways it had, what
+    the step knew at that moment, and what the AI or the HTTP call received and answered. Passwords, keys and
+    tokens show as dots.
   - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
     minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
   - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or
@@ -492,6 +508,11 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Loops:** a flow may go back to an earlier block. If it goes round without the customer writing, the same text of a
+  message block is sent only once, and the next **AI chat** that already acted waits for their answer. An AI that comes back
+  after a new message or an HTTP request goes on at once, with its tools. A loop with no question, menu or AI chat is
+  marked on the board: it stops after 10 blocks and a person takes over. "Test" stops at the same limits as a real
+  conversation and says so.
 - **Variables** in a block's texts are highlighted, in the panel and on the board. Type `{{` or press the
   button inside the text box to pick one: the list has only what that block can use (what came before
   it in the flow, webhooks, the contact). Click a highlighted variable to swap it. One that nothing
@@ -579,6 +600,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model.
+  After you resolve a conversation, the customer's next message starts a new service: the agent knows what was
+  said before as short quotes, but does not act on an old request. When someone of the team had the conversation and
+  lets the bot back in without resolving, only messages nobody answered are still open for it.
 - **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
   tools for selected contact fields and tags, deal creation and movement (in any of the workspace's
   funnels, by name), time, calculations,
@@ -650,6 +674,20 @@ limit per workspace (default 2,000,000; 0 blocks), and the same page shows this 
 Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+
+**Check before answering.** A switch in the **Advanced** tab of an AI agent, on for every agent. An answer that
+states a price, a date or a deadline, speaks of payment, exchange or delivery, promises something, says that
+something was done, or comes after a tool that changed a deal or another system is read a second time by the AI
+before the customer gets it. Plain talk goes straight out.
+
+- The second reading compares the answer with the agent's instructions, the knowledge base, the tools it used and
+  the conversation. What the customer claims proves nothing. What it finds goes back to the agent, which corrects the answer once.
+- If the reading fails, the answer goes out as it was. If the correction fails, the customer reads that someone
+  of the team will continue, and the conversation goes to a person with a note of what could not be confirmed.
+- A checked answer takes a few seconds more, up to 40 in the worst case, and uses more of the monthly token limit.
+  Once 90% of the month's limit is spent answers are no longer checked, so that the agent can keep answering.
+- The agent's and the flow's **Test** chats run the same check and show, before the answer, what it found; the flow's **Trace** tab shows it too.
+- It lowers the risk and does not remove it: write prices and rules in the instructions or in the knowledge base.
 
 **Photos in AI answers.** Turn on **Read images** in an AI agent and it sees the photos customers send,
 not only that a photo came. The photos go to the connection's AI provider and use more of the monthly

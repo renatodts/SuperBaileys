@@ -1,22 +1,12 @@
 'use client';
 
-import { Bone, Bones, SidePanel, Skeleton, Switch, useToast } from '@superbaileys/ui';
+import { Bone, Bones, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { moneyLabel } from '../../lib/money';
-import {
-  type Board,
-  type BoardStage,
-  type DealPage,
-  type DealStatus,
-  type FunnelCount,
-  salesFilterCount,
-  salesFiltersLabel,
-  statusFilters,
-} from '../../lib/sales';
+import type { Board, BoardStage, DealPage, FunnelCount } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { usePhone } from '../phone';
 import { DealBones } from '../skeletons';
 import { ErrorLine, Sep } from '../ui';
 import { Icon } from '../visual';
@@ -25,15 +15,16 @@ import { DealSummary } from './deals';
 import type { useFunnelChoice } from './funnels';
 
 /**
- * "In negotiation" (09-sales S1, S2, S4; 92-sales-tabs criterion 7): the company's funnel as a kanban of
- * its deals by stage. A won deal is in the closed sales.
+ * "In negotiation" and "Lost" (09-sales S1, S2, S4; 92-sales-tabs criterion 7): the company's funnel as a
+ * kanban of its deals by stage. A won deal is in the list of the won ones.
  */
 export function SalesBoard({
   companyId,
   funnel,
+  funnels,
+  setFunnels,
   onFunnel,
   status,
-  onStatus,
   mine,
   onMine,
   query,
@@ -45,9 +36,11 @@ export function SalesBoard({
 }: {
   companyId: string;
   funnel: ReturnType<typeof useFunnelChoice>;
+  /** Kept outside, so that the choice stays on screen from one tab to the other. */
+  funnels: FunnelCount[];
+  setFunnels: (f: FunnelCount[]) => void;
   onFunnel: (id: string) => void;
-  status: DealStatus;
-  onStatus: (s: DealStatus) => void;
+  status: 'open' | 'lost';
   mine: boolean;
   onMine: (mine: boolean) => void;
   query: string;
@@ -60,7 +53,6 @@ export function SalesBoard({
   shown: RefObject<string | null>;
 }) {
   const tr = useT();
-  const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
@@ -101,7 +93,7 @@ export function SalesBoard({
       if (err instanceof ApiError && err.code === 'pipeline_not_found') forget();
       else setFailed(true);
     }
-  }, [companyId, funnelId, forget, filterParams, shown]);
+  }, [companyId, funnelId, forget, filterParams, shown, setFunnels]);
 
   // what runs later reads the funnel on screen by then, not the one it started with
   loadRef.current = load;
@@ -172,29 +164,6 @@ export function SalesBoard({
     active: cardBusy,
   });
 
-  // 48-screen-layout criterion 20: on a phone the filters live in a side panel, applied at once
-  const phone = usePhone();
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterControls = (
-    <>
-      <fieldset className="tabs status-filter">
-        <legend className="sr">{tr('common.status')}</legend>
-        {statusFilters(tr).map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-pressed={status === s.id}
-            onClick={() => onStatus(s.id)}
-          >
-            {s.label}
-          </button>
-        ))}
-      </fieldset>
-      <Sep />
-      <Switch label={tr('sales.myDeals')} checked={mine} onChange={onMine} />
-    </>
-  );
-
   return (
     <>
       <div className="contact-filters sales-filters">
@@ -216,25 +185,12 @@ export function SalesBoard({
           </select>
         )}
         {search}
-        {phone ? (
-          <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
-            <Icon name="filter" size={16} />
-            {salesFiltersLabel(tr, salesFilterCount({ status, mine }))}
-          </button>
-        ) : (
-          <div className="filter-group">{filterControls}</div>
-        )}
+        <div className="filter-group">
+          <Sep />
+          <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
+        </div>
       </div>
       {contactChip}
-      {phone && (
-        <SidePanel
-          open={filtersOpen}
-          onClose={() => setFiltersOpen(false)}
-          title={tr('sales.filters')}
-        >
-          <div className="sales-filter-panel">{filterControls}</div>
-        </SidePanel>
-      )}
       {failed && (
         <p className="error" role="alert">
           {tr('sales.couldntLoadThePipeline')}{' '}

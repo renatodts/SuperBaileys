@@ -237,6 +237,9 @@ importers:
 
   packages/ai:
     dependencies:
+      '@superbaileys/bot-engine':
+        specifier: workspace:*
+        version: link:../bot-engine
       undici:
         specifier: 8.13.1
         version: 8.13.1

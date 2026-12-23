@@ -19,16 +19,26 @@ import {
   httpStepOf,
   httpTurn,
   isValidTimeZone,
+  maskedPreview,
+  maskSecrets,
   type Outside,
+  onlyAgentsToChoose,
   type Problem,
   pickPlace,
   type RunContext,
   type RunState,
   readSaves,
+  type StepTrace,
+  savesSecret,
+  secretsIn,
+  secretsOf,
+  seenNow,
   starterFlow,
   startTurn,
   storedText,
+  type TraceWhy,
   type TurnResult,
+  traceStep,
   type Visit,
   wantsHuman,
   withStepQueue,
@@ -196,6 +206,16 @@ export async function listAgents(
   };
 }
 
+/** The AI agent a new flow starts with: the company's only one; with several the person chooses. */
+async function onlyAiAgent(tx: Tx, companyId: string): Promise<string | undefined> {
+  const found = await tx
+    .select({ id: aiAgents.id })
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId))
+    .limit(2);
+  return found.length === 1 ? found[0]?.id : undefined;
+}
+
 /** `POST /bot-agents` (criterion 2): inactive, with the starter flow. */
 export async function createAgent(
   tx: Tx,
@@ -224,7 +244,7 @@ export async function createAgent(
       agencyId: co.agencyId,
       companyId: co.id,
       name,
-      flow: starterFlow(),
+      flow: starterFlow(await onlyAiAgent(tx, co.id)),
     })
     .returning({ id: botAgents.id });
   if (!row) throw new Error('agent not stored');
@@ -307,7 +327,7 @@ export async function flowRefProblems(
   const steps = Object.entries(flow.steps);
   const agentIds = [
     ...new Set(
-      steps.flatMap(([, s]) => (s.type === 'ai' || s.type === 'deal' ? (s.agentId ?? []) : [])),
+      steps.flatMap(([, s]) => (s.type === 'ai' || s.type === 'deal' ? s.agentId || [] : [])),
     ),
   ];
   const flowIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'bridge' ? [s.flowId] : [])))];
@@ -427,6 +447,21 @@ export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: st
   ).length;
 }
 
+/** Another flow of the company continues in this one. */
+async function hasBridgeTo(tx: Tx, companyId: string, flowId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: botAgents.id, flow: botAgents.flow })
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId));
+  return rows.some(
+    (r) =>
+      r.id !== flowId &&
+      Object.values((r.flow as Flow).steps ?? {}).some(
+        (s) => s.type === 'bridge' && s.flowId === flowId,
+      ),
+  );
+}
+
 function cleanKeywords(raw: string[]): string[] {
   if (raw.length > KEYWORDS_MAX) throw new InboxError(400, 'invalid_request');
   const out: string[] = [];
@@ -446,8 +481,15 @@ export async function updateAgent(
   actor: Actor,
   id: string,
   patch: AgentPatch,
-  /** The builder looks at the variables once, after all its flows are stored. */
-  { checkVariables = true }: { checkVariables?: boolean } = {},
+  {
+    checkVariables = true,
+    agentsToChoose = false,
+  }: {
+    /** The builder looks at the variables once, after all its flows are stored. */
+    checkVariables?: boolean;
+    /** The builder's undo brings back a flow whose AI agent was never chosen, if it stays off. */
+    agentsToChoose?: boolean;
+  } = {},
 ): Promise<AgentChanged> {
   const a = await loadAgent(tx, id, true);
   assertCanManage(actor, a.companyId);
@@ -462,14 +504,18 @@ export async function updateAgent(
   }
   if (patch.flow !== undefined) {
     const checked = checkFlow(patch.flow);
-    if (!checked.ok) invalidFlow(checked.problems);
-    const refs = await flowRefProblems(tx, a.companyId, a.id, checked.flow);
+    // a bridge runs its target even while that is off
+    const mayWait =
+      agentsToChoose && !(patch.active ?? a.active) && !(await hasBridgeTo(tx, a.companyId, a.id));
+    const waits = (problems: Problem[]) =>
+      mayWait && onlyAgentsToChoose(patch.flow as Flow, problems);
+    if (!checked.ok && !waits(checked.problems)) invalidFlow(checked.problems);
+    const flow = checked.ok ? checked.flow : (patch.flow as Flow);
+    const refs = await flowRefProblems(tx, a.companyId, a.id, flow);
     if (checkVariables)
-      refs.push(
-        ...(await flowVariableProblems(tx, a.companyId, a.id, checked.flow, a.flow as Flow)),
-      );
-    if (refs.length > 0) invalidFlow(refs);
-    set.flow = { ...checked.flow, version: FLOW_VERSION };
+      refs.push(...(await flowVariableProblems(tx, a.companyId, a.id, flow, a.flow as Flow)));
+    if (refs.length > 0 && !waits(refs)) invalidFlow(refs);
+    set.flow = { ...flow, version: FLOW_VERSION };
     set.flowVersion = a.flowVersion + 1;
     changed.push('flow');
   }
@@ -764,6 +810,8 @@ export interface SimResult {
   deals?: SimDeal[];
   /** Steps of the edited flow this turn ran, with the output each left by (49-flow-canvas door 3). */
   path: Visit[];
+  /** What each step had, did and why, secrets hidden (116-flow-test-trace). */
+  trace: StepTrace[];
 }
 
 export interface SimInput {
@@ -774,6 +822,9 @@ export interface SimInput {
   maxMessages?: number | undefined;
   handoffKeywords?: string[] | undefined;
 }
+
+/** The start of a call's answer that "Test" shows. */
+const TEST_PREVIEW_MAX = 2000;
 
 const emptySim = (): SimState => ({
   run: emptyState(),
@@ -791,7 +842,17 @@ async function simContext(tx: Tx, companyId: string, prev: SimState): Promise<Ru
     fields: { ...prev.fields } as Record<string, unknown>,
     tagIds: new Set(prev.tagIds),
     ...fieldContext(defs, await getCurrency(tx)),
+    trace: [],
   };
+}
+
+/** The secret values a test holds now, to hide in whatever is shown of it (116 criterion 8). */
+export const simSecrets = (s: Pick<SimState, 'run' | 'fields'>): string[] =>
+  secretsOf(s.run, s.fields);
+
+/** The saved flow the entries from `from` on belong to: its blocks are not on the board. */
+function traceIn(trace: StepTrace[], from: number, flow: { id: string; name: string }): void {
+  for (const e of trace.slice(from)) e.flow = flow;
 }
 
 /** The flow the simulated run is in: the draft, or the saved flow a bridge moved it to. */
@@ -864,9 +925,26 @@ async function finishSim(
   ctx: RunContext,
   first: TurnResult,
   route?: string,
+  /** Secret values of this turn that no variable holds. */
+  hidden: string[] = [],
 ): Promise<SimResult> {
   // only steps of the edited flow, before any bridge is followed (49-flow-canvas criterion 11)
   const path = prev.run.flowId === undefined ? (first.visited ?? []) : [];
+  const trace = ctx.trace ?? [];
+  /** One more entry about the step the run stopped at. */
+  const stopped = (why: TraceWhy) => {
+    const last = trace.at(-1);
+    if (!last) return;
+    const { via: _via, to: _to, unsent: _unsent, ...step } = last;
+    trace.push({ ...step, seen: seenNow(result.state, ctx), sent: [], why });
+  };
+  if (prev.run.flowId !== undefined) {
+    const [at] = await tx
+      .select({ id: botAgents.id, name: botAgents.name })
+      .from(botAgents)
+      .where(eq(botAgents.id, prev.run.flowId));
+    if (at) traceIn(trace, 0, at);
+  }
   let result = first;
   const bridges: string[] = [];
   while (result.bridge) {
@@ -875,6 +953,7 @@ async function finishSim(
     const base: TurnResult = { ...result };
     delete base.bridge;
     if (n > BRIDGES_MAX) {
+      stopped({ code: 'bridge_limit' });
       result = { ...base, end: { reason: 'loop', resolve: false } };
       break;
     }
@@ -884,11 +963,19 @@ async function finishSim(
       .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, input.companyId)));
     const checked = row ? checkFlow(row.flow) : null;
     if (!row || !checked?.ok) {
+      stopped({ code: 'bridge_broken' });
       result = { ...base, end: { reason: 'flow_changed', resolve: false } };
       break;
     }
     bridges.push(row.name);
-    const next = startTurn(checked.flow, ctx, { ...result.state, flowId: row.id, bridges: n });
+    const from = trace.length;
+    const next = startTurn(
+      checked.flow,
+      ctx,
+      { ...result.state, flowId: row.id, bridges: n },
+      result.texts.length > 0,
+    );
+    traceIn(trace, from, { id: row.id, name: row.name });
     result = {
       ...next,
       texts: [...result.texts, ...next.texts],
@@ -903,8 +990,16 @@ async function finishSim(
   replies = capped.texts;
   if (capped.limit) {
     end = 'limit';
+    // a text past the limit was written by its step and never left
+    const left = [...replies];
+    for (const e of trace) {
+      if (e.sent.length > 0 && !e.sent.every((t) => left.some((r) => r.includes(t.trim()))))
+        e.unsent = true;
+    }
+    stopped({ code: 'message_limit', max });
     result = withOwedDeal(result);
   }
+  const secrets = [...simSecrets(prev), ...secretsOf(result.state, ctx.fields), ...hidden];
   const queue =
     end && !result.end?.resolve ? await queueAtEnd(tx, input.companyId, end, result.state) : null;
   return {
@@ -929,8 +1024,9 @@ async function finishSim(
     ...(!end && result.awaitHttp ? await waitingHttp(tx, input, result.state) : {}),
     ...(bridges.length ? { bridges } : {}),
     ...(route ? { route } : {}),
-    ...(await simDeals(tx, input.companyId, result)),
+    ...maskSecrets(await simDeals(tx, input.companyId, result), secrets),
     path,
+    trace: maskSecrets(trace, secrets),
   };
 }
 
@@ -945,8 +1041,20 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
   const ctx = await simContext(tx, input.companyId, prev);
   const first = input.state === undefined;
   const keywords = input.handoffKeywords ?? DEFAULT_HANDOFF_KEYWORDS;
+  const said = input.text ?? '';
+  const called = first ? undefined : keywords.find((k) => wantsHuman(said, [k]));
+  if (called !== undefined && prev.run.stepId) {
+    traceStep(
+      flow,
+      prev.run.stepId,
+      prev.run,
+      ctx,
+      { code: 'keyword', answer: said, keyword: called },
+      { sent: [CUSTOMER_ASKED_TEXT] },
+    );
+  }
   const result: TurnResult =
-    !first && wantsHuman(input.text ?? '', keywords)
+    called !== undefined
       ? {
           texts: [CUSTOMER_ASKED_TEXT],
           effects: [],
@@ -994,6 +1102,30 @@ export async function simulateAiChoice(
   return finishSim(tx, input, prev, ctx, turn, route);
 }
 
+/** AI turns in a row with no customer message (criterion 20). */
+export const AI_CHAIN_MAX = 5;
+
+/** "Test" at the limit of AI turns in a row: it ends as the real run does (117-flow-loops criterion 6). */
+export async function simulateLoopEnd(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const ctx = await simContext(tx, input.companyId, input.state);
+  const { run } = input.state;
+  if (run.stepId) {
+    const flow = await simFlow(tx, input, input.state);
+    traceStep(flow, run.stepId, run, ctx, { code: 'ai_chain', max: AI_CHAIN_MAX });
+  }
+  return finishSim(tx, input, input.state, ctx, {
+    texts: [],
+    effects: [],
+    state: { ...input.state.run, stepId: null },
+    end: { reason: 'loop', resolve: false },
+  });
+}
+
 /**
  * The call of a simulated `http` step (51-http-integrations criterion 20): the draft flow, the
  * tester's variables, the company's own credential, the same refusals as a real run.
@@ -1022,21 +1154,43 @@ export async function simulateHttpResult(
   actor: Actor,
   input: SimInput & { state: SimState },
   answer: { ok: boolean; text: string },
-): Promise<SimResult & { saved: Record<string, string> }> {
+): Promise<SimResult & { saved: Record<string, string>; preview: string }> {
   assertCanManage(actor, input.companyId);
   const flow = await simFlow(tx, input, input.state);
   const step = httpStepOf(flow, input.state.run);
   if (!step) throw new InboxError(409, 'not_waiting_http');
   const calls = (input.state.run.httpCalls ?? 0) + 1;
+  // a value read from a secret of the answer stays hidden under any name (116 criterion 8)
+  const hidden = secretsIn(answer.text);
   const run: RunState = { ...input.state.run, httpCalls: calls };
   const ctx = await simContext(tx, input.companyId, input.state);
   const saved = readSaves(answer.text, step.save);
+  const secret = (step.save ?? [])
+    .filter((s) => savesSecret(s.path, saved[s.name] ?? '', hidden))
+    .map((s) => s.name);
+  const before = (run.secretVars ?? []).filter((name) => !(name in saved));
+  if (secret.length + before.length > 0) run.secretVars = [...before, ...secret];
+  else delete run.secretVars;
+  if (calls > HTTP_CALLS_PER_RUN)
+    traceStep(flow, run.stepId as string, run, ctx, { code: 'http_limit' });
   // the real run's own brake (criterion 17)
   const turn: TurnResult =
     calls > HTTP_CALLS_PER_RUN
       ? { texts: [], effects: [], state: run, end: { reason: 'loop', resolve: false } }
       : httpTurn(flow, run, { ok: answer.ok, vars: saved }, ctx);
-  return { ...(await finishSim(tx, input, { ...input.state, run }, ctx, turn)), saved };
+  // also what the call has just written over
+  const old = simSecrets(input.state);
+  const secrets = [
+    ...simSecrets({ run: turn.state, fields: input.state.fields }),
+    ...old,
+    ...hidden,
+  ];
+  const all = [...old, ...hidden];
+  return {
+    ...(await finishSim(tx, input, { ...input.state, run }, ctx, turn, undefined, all)),
+    saved: maskSecrets(saved, secrets),
+    preview: maskedPreview(answer.text, secrets, TEST_PREVIEW_MAX),
+  };
 }
 
 /** For the numbers page (criterion 6): the flow of each visible number. */

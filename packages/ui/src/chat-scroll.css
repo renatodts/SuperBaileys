@@ -1,0 +1,58 @@
+/* The messages of a chat (113-chat-scroll, AD-133). Tokens come from apps/web/app/base.css. */
+.chat-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-scroll-view {
+  /* a hidden text for a screen reader never escapes the scroll */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.chat-scroll-view:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chat-scroll-view > * {
+  flex: none;
+}
+.chat-scroll-end {
+  position: absolute;
+  z-index: 2;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 99px;
+  border: 1px solid var(--edge);
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.chat-scroll-end.fresh {
+  padding: 0 12px 0 16px;
+  font-weight: 600;
+  color: white;
+  background: var(--action);
+  border-color: #ffffff26;
+}
+@media (pointer: coarse) {
+  .chat-scroll-end {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

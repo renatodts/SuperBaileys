@@ -62,7 +62,6 @@ export const sales: Record<keyof typeof en, string> = {
   moveCanceled: 'Movimento cancelado.',
   contactUnavailable: 'contato indisponível',
   couldntLoadMoreDeals: 'Não foi possível carregar mais negócios.',
-  myDeals: 'Meus negócios',
   moreOptions: 'Mais opções',
   pipeline: 'Funil',
   searchDeals: 'Buscar negócios',

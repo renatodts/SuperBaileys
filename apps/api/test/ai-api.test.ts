@@ -680,6 +680,8 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
   it('runs the AI step against the real model, follows the route, records test usage (32, 31)', async () => {
     const yuri = await as('yuri');
     const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Vendedora' })).json().id;
+    // the check of the answers has its own test (114-check-before-answer)
+    await yuri.patch(`/ai-agents/${ai}`, { checkReplies: false });
     const flowAgent = (
       await yuri.post('/bot-agents', { companyId: id.y, name: 'Principal' })
     ).json().id;
@@ -725,7 +727,8 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(reply.json()).toMatchObject({
       ok: true,
       replies: ['Olá!'],
-      ai: { agentName: 'Vendedora' },
+      ai: { agentName: 'Vendedora', asked: { goal: expect.any(String), messages: 2 } },
+      trace: [{ why: { code: 'ai_reply' }, sent: ['Olá!'] }],
     });
     const body = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
@@ -859,6 +862,31 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     const two = (await turn(answered.state, 'quero')).json();
     expect(p.requests).toHaveLength(0);
     expect(two).toMatchObject({ ok: true, replies: ['Sem decisão'], ended: { reason: 'end' } });
+  });
+  it('"Test" ends as a loop at 5 AI turns in a row, without a model call (117-flow-loops 6)', async () => {
+    const yuri = await as('yuri');
+    const agentId = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Volta' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'vendas',
+      steps: { vendas: { type: 'ai', agentId, goal: 'Vender', routes: [] } },
+    };
+    const { state } = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    p.requests.length = 0;
+    const end = await yuri.post('/bot-agents/simulate-ai', {
+      companyId: id.y,
+      flow,
+      // the state as the api answered it, `loop` included
+      state: { ...state, run: { ...state.run, ai: { turns: 0, chain: 5 } } },
+      transcript: [{ role: 'customer', text: 'oi' }],
+    });
+    expect(p.requests).toHaveLength(0);
+    expect(end.json()).toMatchObject({
+      ok: true,
+      replies: [],
+      ended: { reason: 'loop' },
+      trace: [{ why: { code: 'ai_chain', max: 5 } }],
+    });
   });
 });
 
@@ -1035,7 +1063,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
       await bruno.post('/ai-agents/test', {
         companyId: id.x,
         agentId,
-        agent: { ...draft(), tools: ['calculadora', 'calculator'] },
+        agent: { ...draft(), tools: ['calculadora', 'calculator'], checkReplies: false },
         messages: [{ role: 'user', content: 'quanto dá 3 de 34,90?' }],
       })
     ).json();
@@ -1335,6 +1363,118 @@ describe('76-ai-vision: who reads images', () => {
     expect((await bruno.patch(`/ai-agents/${made}`, { readImages: 'sim' })).statusCode).toBe(400);
     await bruno.del(`/ai-agents/${copy}`);
     await bruno.del(`/ai-agents/${made}`);
+  });
+});
+
+describe('114-check-before-answer: both "Test" chats run the check', () => {
+  /** The first answer has no source, the reader says so, and the agent corrects it. */
+  const script = () => {
+    let n = 0;
+    p.on('/chat/completions', () => {
+      const message = [
+        { role: 'assistant', content: 'Custa R$ 10.' },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'v',
+              type: 'function',
+              function: {
+                name: 'verdict',
+                arguments: '{"problems":[{"what":"Preço sem fonte.","fix":"Não diga o preço."}]}',
+              },
+            },
+          ],
+        },
+        { role: 'assistant', content: 'Vou confirmar o valor.' },
+      ][n++];
+      return {
+        json: {
+          choices: [{ message, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 5, completion_tokens: 2 },
+        },
+      };
+    });
+  };
+  const check = { status: 'fixed', problems: ['Preço sem fonte.'], first: 'Custa R$ 10.' };
+
+  it("the agent's follows the switch on screen; the saved one is on, edited and copied (7, 9, 10)", async () => {
+    const bruno = await as('bruno');
+    const ask = async (over: object) =>
+      (
+        await bruno.post('/ai-agents/test', {
+          companyId: id.x,
+          agent: { ...draft(), ...over },
+          messages: [{ role: 'user', content: 'quanto custa?' }],
+        })
+      ).json();
+    script();
+    expect(await ask({})).toMatchObject({
+      ok: true,
+      reply: 'Vou confirmar o valor.',
+      promptTokens: 15,
+      check,
+    });
+    script();
+    const off = await ask({ checkReplies: false });
+    p.reset('/chat/completions');
+    expect(off.reply).toBe('Custa R$ 10.');
+    expect(off.check).toBeUndefined();
+
+    const made = (await bruno.post('/ai-agents', { companyId: id.x, name: 'Confere' })).json().id;
+    const saved = async (agent: string) =>
+      (await bruno.get(`/ai-agents/${agent}`)).json().checkReplies;
+    expect(await saved(made)).toBe(true);
+    await bruno.patch(`/ai-agents/${made}`, { checkReplies: false });
+    await bruno.patch(`/ai-agents/${made}`, { instructions: 'Oi' });
+    const copy = (await bruno.post(`/ai-agents/${made}/duplicate`)).json().id;
+    expect([await saved(made), await saved(copy)]).toEqual([false, false]);
+    await bruno.del(`/ai-agents/${copy}`);
+    await bruno.del(`/ai-agents/${made}`);
+  });
+
+  it("the flow's follows the saved switch (7, 10)", async () => {
+    const yuri = await as('yuri');
+    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Confere' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'vendas',
+      steps: {
+        vendas: {
+          type: 'ai',
+          agentId: ai,
+          goal: 'Vender',
+          routes: [{ name: 'fechado', when: 'comprou', fields: [], next: 'fim' }],
+        },
+        fim: { type: 'end', text: 'Fim' },
+      },
+    };
+    const first = (
+      await yuri.post('/bot-agents/simulate', { companyId: id.y, flow, text: 'oi' })
+    ).json();
+    const ask = async () =>
+      (
+        await yuri.post('/bot-agents/simulate-ai', {
+          companyId: id.y,
+          flow,
+          state: first.state,
+          transcript: [{ role: 'customer', text: 'quanto custa?' }],
+        })
+      ).json();
+    script();
+    expect(await ask()).toMatchObject({
+      ok: true,
+      replies: ['Vou confirmar o valor.'],
+      ai: { check },
+    });
+    await yuri.patch(`/ai-agents/${ai}`, { checkReplies: false });
+    script();
+    const off = await ask();
+    p.reset('/chat/completions');
+    expect(off.replies).toEqual(['Custa R$ 10.']);
+    expect(off.ai.check).toBeUndefined();
+    await yuri.del(`/ai-agents/${ai}`);
   });
 });
 

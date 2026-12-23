@@ -1,8 +1,9 @@
 // Bot by flow (11-bot) browser-side types and presentation helpers. Rules stay in the api; these
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
+import type { StepTrace } from '@superbaileys/bot-engine/trace';
 import type { Outside } from '@superbaileys/bot-engine/variables';
-import type { ToolLine } from './ai';
+import type { ReplyCheck, ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
 import type { Translate } from './i18n';
 import { httpFailure } from './server-text';
@@ -166,6 +167,7 @@ export interface SimState {
     flowId?: string;
     bridges?: number;
     ai?: { turns: number; chain: number };
+    secretVars?: string[];
   };
   name: string | null;
   fields: Record<string, string | number | string[]>;
@@ -188,21 +190,36 @@ export interface SimResult {
   route?: string;
   /** Steps of the edited flow this turn ran (49-flow-canvas door 3); absent from an old api. */
   path?: { id: string; via?: string }[];
+  /** What each step did and why (116-flow-test-trace); absent from an old api. */
+  trace?: StepTrace[];
+}
+
+/** What the AI step of a test cost and was asked, also when it failed. */
+export interface SimAi {
+  agentName: string;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  tools?: ToolLine[];
+  asked?: { model: string; instructions?: string; goal?: string; messages: number };
+  /** What the check of the answer did (114-check-before-answer criterion 10). */
+  check?: ReplyCheck;
 }
 
 /** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */
 export type SimAiResult =
   | (SimResult & {
       ok: true;
-      ai: {
-        agentName: string;
-        promptTokens: number;
-        completionTokens: number;
-        durationMs: number;
-        tools?: ToolLine[];
-      };
+      ai: SimAi;
     })
-  | { ok: false; code: string; status?: number; message?: string; tools?: ToolLine[] };
+  | {
+      ok: false;
+      code: string;
+      status?: number;
+      message?: string;
+      tools?: ToolLine[];
+      ai?: SimAi;
+    };
 
 /** `POST /bot-agents/simulate-http` (51-http-integrations criterion 20). */
 export interface SimHttpCall {
@@ -569,34 +586,63 @@ export function cleanFlow(flow: Flow): Flow {
   return { ...flow, version: 2, steps };
 }
 
+/** The steps an output of this one leads to. */
+function targetsOf(step: Step): string[] {
+  switch (step.type) {
+    case 'message':
+    case 'question':
+    case 'tag':
+    case 'deal':
+      return step.next ? [step.next] : [];
+    case 'menu':
+      return step.options.map((o) => o.next);
+    case 'condition':
+      return [step.yes, step.no];
+    case 'http':
+      return [step.next, step.error].filter((t): t is string => !!t);
+    case 'ai':
+      return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
+    default:
+      return [];
+  }
+}
+
+/** The steps where a run stops for the customer (an AI chat too, once the flow goes round, AD-136). */
+const waits = (s: Step): boolean => s.type === 'menu' || s.type === 'question' || s.type === 'ai';
+
+/**
+ * Steps of a loop with no step that waits for the customer (117-flow-loops criterion 7): only the
+ * engine's limit stops it. A condition or a call may be its way out, so it is a warning.
+ */
+export function loopsWithoutWait(flow: Flow): string[] {
+  const next = (id: string): string[] => {
+    const step = flow.steps[id];
+    return step && !waits(step) ? targetsOf(step) : [];
+  };
+  const comesBack = (id: string): boolean => {
+    const seen = new Set<string>();
+    const stack = next(id);
+    while (stack.length > 0) {
+      const at = stack.pop() as string;
+      if (at === id) return true;
+      if (seen.has(at)) continue;
+      seen.add(at);
+      stack.push(...next(at));
+    }
+    return false;
+  };
+  return Object.keys(flow.steps).filter(comesBack);
+}
+
 /** Steps no path from the start reaches: saved, but shown with a warning (criterion 4). */
 export function unreachableSteps(flow: Flow): string[] {
-  const targets = (step: Step): string[] => {
-    switch (step.type) {
-      case 'message':
-      case 'question':
-      case 'tag':
-      case 'deal':
-        return step.next ? [step.next] : [];
-      case 'menu':
-        return step.options.map((o) => o.next);
-      case 'condition':
-        return [step.yes, step.no];
-      case 'http':
-        return [step.next, step.error].filter((t): t is string => !!t);
-      case 'ai':
-        return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
-      default:
-        return [];
-    }
-  };
   const seen = new Set<string>();
   const stack = [flow.start];
   while (stack.length > 0) {
     const id = stack.pop() as string;
     if (seen.has(id) || !flow.steps[id]) continue;
     seen.add(id);
-    stack.push(...targets(flow.steps[id] as Step));
+    stack.push(...targetsOf(flow.steps[id] as Step));
   }
   return Object.keys(flow.steps).filter((id) => !seen.has(id));
 }

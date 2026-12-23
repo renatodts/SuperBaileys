@@ -20,8 +20,6 @@ export const inbox = {
   thisCompanyAlreadyHas200Quick:
     'This workspace already has 200 quick replies. Delete one to create another.',
   thisReplyNoLongerExistsRefresh: 'This reply no longer exists. Refresh the page.',
-  markAsRead: 'Mark as read on WhatsApp',
-  markAsReadInTheConversations: 'Mark as read in the conversations I handle',
   quickReplies: 'Quick replies',
   chooseAQuickReply: 'Choose a quick reply',
   searchQuickReplies: 'Search quick replies',
@@ -74,6 +72,7 @@ export const inbox = {
   image: 'Image',
   resolveConversation: 'Resolve conversation',
   rememberMyChoice: 'Remember my choice',
+  changeItLaterInMyProfile: 'Change it later in My profile, Conversations.',
   aIsViewing: '{a} is viewing',
   aAndBAreViewing: '{a} and {b} are viewing',
   aBAndNamesMoreAre: '{a}, {b} and {names} more are viewing',

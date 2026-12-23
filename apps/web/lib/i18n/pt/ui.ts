@@ -10,6 +10,8 @@ export const ui: Record<keyof typeof en, string> = {
   listChanged: 'A lista mudou. Movimento cancelado.',
   messages: 'Avisos',
   closeMessage: 'Fechar aviso',
+  toLatest: 'Ir para a última mensagem',
+  newMessages: 'Mensagens novas',
   tourCount: '{at} de {count}',
   tourBack: 'Voltar',
   tourNext: 'Avançar',

@@ -1647,6 +1647,8 @@ export const aiAgents = pgTable(
       .default({ fields: [], tags: [] }),
     /** "Read images": customers' photos go to the connection's provider (76-ai-vision door 1). */
     readImages: boolean('read_images').notNull().default(false),
+    /** "Check before answering": a second reading of risky answers (114-check-before-answer door 1). */
+    checkReplies: boolean('check_replies').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

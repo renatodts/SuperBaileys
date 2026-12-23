@@ -18,6 +18,7 @@ import {
   readDealAnswer,
 } from '@superbaileys/bot-engine';
 import { and, asc, count, eq } from 'drizzle-orm';
+import { countedCalls } from './ai.js';
 import {
   type activeRun,
   applyTurn,
@@ -218,7 +219,7 @@ export async function prepareFill(
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(aiUsage)
-    .where(eq(aiUsage.botRunId, run.id));
+    .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
   if (Number(n) >= AI_CALLS_PER_RUN) return without('ai_limit');
   const link = await agentConnection(tx, cipher, c.companyId, aiAgent);
   if ('code' in link) return without(link.code);
@@ -230,7 +231,7 @@ export async function prepareFill(
       aiAgent,
       conn: link.conn,
       vars: await hideSaleLinks(tx, c.companyId, state.vars),
-      context: await contextOf(tx, c.id),
+      context: await contextOf(tx, c.id, run),
       contactId: c.contactId,
     }),
   };

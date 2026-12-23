@@ -94,7 +94,7 @@ describe('the list (criteria 4, 8)', () => {
   it('offers the filters that have something, and the one picked', () => {
     const labels = (picked: SaleFilter | null) =>
       saleFilters(pt, { ...none, link: 2, done: 7, other: 1 }, picked).map((f) => f.label);
-    expect(labels(null)).toEqual(['Todas · 9', 'Falta enviar o link · 2', 'Fora da loja · 7']);
+    expect(labels(null)).toEqual(['Todos · 9', 'Falta enviar o link · 2', 'Fora da loja · 7']);
     expect(labels('none')).toContain('Sem contato · 0');
   });
 

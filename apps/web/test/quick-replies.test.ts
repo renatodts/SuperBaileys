@@ -5,8 +5,10 @@ import {
   type QuickReply,
   quickOptions,
   quickQuery,
+  replyVariables,
   slashSend,
 } from '../lib/quick-replies';
+import { missingIn } from '../lib/variables';
 import { inUse, typingText, viewersText } from '../lib/viewing';
 import { pt } from './tr';
 
@@ -48,6 +50,13 @@ describe('quick replies (criteria 6-8)', () => {
     );
     expect(fillReply('Olá, {{nome}}!', { ...names, contact: null })).toBe('Olá!');
     expect(fillReply('{{nome}}', { ...names, contact: '$& $1' })).toBe('$& $1');
+  });
+
+  it('offers and accepts only the variables it fills (113 criteria 2, 3)', () => {
+    const { choices, known } = replyVariables(pt);
+    const text = `${choices.map((c) => `{{${c.name}}}`).join('')}{{cpf}}`;
+    expect(missingIn(text, known as Set<string>)).toEqual(['{{cpf}}']);
+    expect(fillReply(text, { contact: 'Lia', attendant: 'Ana' })).toBe('LiaAna{{cpf}}');
   });
 
   it('replaces the slash word, or keeps what was typed when opened from the button', () => {

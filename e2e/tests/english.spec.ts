@@ -87,6 +87,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/contacts', /^Contacts$/],
   [E2E_EMAIL, '/sales', /^Sales$/],
   [E2E_EMAIL, '/sales?tab=closed', /^Won$/],
+  [E2E_EMAIL, '/sales?tab=lost', /^Lost$/],
   [E2E_EMAIL, '/settings/sales', /^New pipeline$/],
   [E2E_EMAIL, '/settings/sales?tab=fields', /^New field$/],
   [E2E_EMAIL, '/settings/sales?tab=store', /^Store$/],

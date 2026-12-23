@@ -25,12 +25,13 @@ import {
   type BlockKind,
   type BlockNames,
   blockDescription,
+  blockProblems,
   blockSize,
   edgeId,
   type Highlight,
   isBridgeArrow,
   kindOf,
-  missingOutputs,
+  loopsWithoutWait,
   type Output,
   outputsOf,
   type Point,
@@ -40,9 +41,10 @@ import {
   TRIGGER_SIZE,
   unreachableSteps,
 } from '../../../lib/canvas';
+import type { TraceBox } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
+import { VariableText } from '../../variable-field';
 import { Icon, type IconName } from '../../visual';
-import { VariableText } from './variable-field';
 
 // How a flow is drawn (49-flow-canvas): its blocks and arrows, the same on the editor's page and in
 // a preview of the builder. What a block shows is decided in `lib/canvas.ts`.
@@ -85,6 +87,8 @@ export interface BlockData extends Record<string, unknown> {
   outputs: Output[];
   isStart: boolean;
   unreachable: boolean;
+  /** In a loop that may never wait for the customer. */
+  endless: boolean;
   problems: string[];
   lit: boolean;
   proposed: boolean;
@@ -93,6 +97,10 @@ export interface BlockData extends Record<string, unknown> {
   opened: boolean;
   description: string;
   connectable: boolean;
+  /** The last thing "Test" did here (116-flow-test-trace). */
+  trace?: TraceBox | undefined;
+  /** Opens the trace on an entry. */
+  onTrace?: ((n: number) => void) | undefined;
   /** Keyboard focus reached the block: bring it into view. */
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
 }
@@ -109,6 +117,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
     data.problems.length ? 'bad' : '',
     data.lit ? 'lit' : '',
     data.proposed ? 'proposed' : '',
+    data.trace?.tone === 'bad' ? 'failed' : '',
     data.waiting ? 'waiting' : '',
     selected || data.opened ? 'selected' : '',
   ]
@@ -117,6 +126,22 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
   const descId = `cv-desc-${id}`;
   return (
     <div className={cls}>
+      {data.trace && (
+        <button
+          type="button"
+          className={`cv-trace nodrag nopan ${data.trace.tone}`}
+          title={data.trace.text}
+          aria-label={tr('trace.traceOpenEntry', { text: data.trace.text })}
+          onClick={(e) => {
+            // the block under it would open its own panel over the test
+            e.stopPropagation();
+            data.onTrace?.(data.trace?.n ?? 0);
+          }}
+        >
+          <span className="trace-n">{data.trace.n}</span>
+          <span className="cv-trace-text">{data.trace.text}</span>
+        </button>
+      )}
       {data.type && (
         <Handle type="target" position={Position.Left} isConnectable={data.connectable} />
       )}
@@ -134,7 +159,9 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         <span className="cv-type">{data.title}</span>
         {data.type && <span className="cv-id">{data.stepId}</span>}
         {data.isStart && <span className="badge">{tr('flow.start2')}</span>}
-        {data.waiting && <span className="badge neutral">{tr('common.waiting')}</span>}
+        {data.waiting && data.trace?.tone !== 'bad' && (
+          <span className="badge neutral">{tr('common.waiting')}</span>
+        )}
       </button>
       <span id={descId} className="sr">
         {data.description}
@@ -149,6 +176,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         </p>
       )}
       {data.unreachable && <p className="cv-warn">{tr('flow.noBlockLeadsToThisOne')}</p>}
+      {data.endless && <p className="cv-warn">{tr('flow.loopMayNotWait')}</p>}
       {data.problems.map((p) => (
         <p key={p} className="cv-problem">
           {p}
@@ -311,6 +339,8 @@ export interface DrawnFlow {
   /** The variables each step can use, once known (96-flow-variables). */
   known?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   names: BlockNames;
+  /** The workspace has no AI agent to choose; absent while that is not known. */
+  noAiAgents?: boolean | undefined;
   entryText: string;
   canManage: boolean;
   /** The path of "Test" (criterion 11). */
@@ -321,6 +351,9 @@ export interface DrawnFlow {
   /** The block whose panel is open. */
   opened?: string | null;
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
+  /** What "Test" did at each step. */
+  trace?: Readonly<Record<string, TraceBox>> | null;
+  onTrace?: ((n: number) => void) | undefined;
 }
 
 const NONE: Problem[] = [];
@@ -332,6 +365,7 @@ export function useBlocks({
   problems = NONE,
   known,
   names,
+  noAiAgents = false,
   entryText,
   canManage,
   highlight = null,
@@ -339,13 +373,17 @@ export function useBlocks({
   waiting = null,
   opened = null,
   onFocus,
+  trace = null,
+  onTrace,
 }: DrawnFlow): BlockNode[] {
   const tr = useT();
   const named = useStable(names);
   const light = useStable(highlight);
   const proposed = useStable(proposal);
+  const traced = useStable(trace);
   return useMemo(() => {
     const orphans = new Set(unreachableSteps(flow));
+    const loops = new Set(loopsWithoutWait(flow));
     const lit = new Set(light?.nodes ?? []);
     const changed = new Set(proposed?.nodes ?? []);
     const byStep = new Map<string, string[]>();
@@ -381,6 +419,7 @@ export function useBlocks({
           outputs: [],
           isStart: false,
           unreachable: false,
+          endless: false,
           problems:
             startMissing && Object.keys(flow.steps).length > 0
               ? [problemTexts(tr).missing_start ?? 'missing_start']
@@ -397,10 +436,12 @@ export function useBlocks({
         },
       },
     ];
+    const byHeight = Object.keys(traced ?? {})
+      .filter((id) => flow.steps[id])
+      .sort((a, b) => at(a).y - at(b).y);
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
-      const own = [...(byStep.get(id) ?? [])];
-      if (missingOutputs(tr, step)) own.push(tr('flow.chooseWhereItGoes2'));
+      const own = blockProblems(tr, step, byStep.get(id) ?? [], noAiAgents);
       nodes.push({
         id,
         type: 'block',
@@ -422,6 +463,7 @@ export function useBlocks({
           outputs: outputsOf(tr, step),
           isStart: flow.start === id,
           unreachable: orphans.has(id),
+          endless: loops.has(id),
           problems: own,
           lit: lit.has(id),
           proposed: changed.has(id),
@@ -430,7 +472,11 @@ export function useBlocks({
           description: blockDescription(tr, flow, id),
           connectable: canManage,
           onFocus,
+          trace: traced?.[id],
+          onTrace,
         },
+        // the box is over the block, and must not go under the one above it, traced or not
+        ...(traced?.[id] ? { zIndex: 1 + byHeight.indexOf(id) } : {}),
       });
     }
     return nodes;
@@ -440,6 +486,7 @@ export function useBlocks({
     problems,
     known,
     named,
+    noAiAgents,
     entryText,
     canManage,
     light,
@@ -447,6 +494,8 @@ export function useBlocks({
     waiting,
     opened,
     onFocus,
+    traced,
+    onTrace,
     tr,
   ]);
 }

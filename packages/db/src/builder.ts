@@ -928,8 +928,9 @@ async function undoStored(
         a,
         i.id,
         { ...(before as AgentPatch), ...(layout !== undefined ? { layout } : {}) },
-        // what was stored before comes back whole, also with a variable nothing fills
-        { checkVariables: false },
+        // what was stored before comes back whole, also with a variable nothing fills or an AI step
+        // that waits for its agent
+        { checkVariables: false, agentsToChoose: true },
       ),
     );
   }

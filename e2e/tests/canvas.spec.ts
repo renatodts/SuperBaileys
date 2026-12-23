@@ -3,7 +3,8 @@ import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 49-flow-canvas in the browser (criteria 1-11, 15): the flow as a board, a block added from the
 // palette, an arrow made by dragging (desktop) or in the side panel (phone), positions kept after a
-// reload, an arrow removed with Delete, and "Test" lighting the path the conversation took.
+// reload, an arrow removed with Delete, and "Test" lighting the path the conversation took,
+// with what each step did.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -143,13 +144,23 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
   await expect(tester.locator('.tline.bot').first()).toContainText('Como podemos ajudar?');
   await tester.getByLabel('Resposta do cliente').fill('1');
   await tester.getByRole('button', { name: 'Enviar' }).click();
-  await expect(tester).toContainText('Caminho: menu → msg → pergunta');
-  if (phone) await tester.getByRole('button', { name: 'Ver no fluxo' }).click();
+  // the trace: one entry per step, and the way back to its block (116-flow-test-trace)
+  await expect(tester.locator('.tline.bot').last()).toContainText('Seu e-mail?');
+  await tester.getByRole('button', { name: 'Rastreio' }).click();
+  const entries = tester.locator('.trace-line');
+  await expect(entries).toHaveCount(4);
+  await entries.nth(3).click();
+  await tester.getByRole('button', { name: 'Ver no fluxo' }).click();
   await expect(node(page, 'msg').locator('.cv-block.lit')).toBeVisible();
   await expect(node(page, 'pergunta').locator('.cv-block.waiting')).toContainText('Aguardando');
   await expect(edge(page, 'menu:opt:0')).toHaveClass(/lit/);
   await expect(edge(page, 'menu:opt:1')).not.toHaveClass(/lit/);
   await expect(node(page, 'humano').locator('.cv-block.lit')).toHaveCount(0);
+  // a box over the step opens its entry
+  await expect(page.locator('.cv-trace')).toHaveCount(3);
+  await node(page, 'menu').locator('.cv-trace').click();
+  await expect(tester.locator('.trace-line[aria-expanded="true"]')).toBeVisible();
+  if (phone) await tester.getByRole('button', { name: 'Ver no fluxo' }).click();
   await noSideScroll(page);
   if (process.env.E2E_SHOTS) {
     await page.screenshot({
@@ -180,7 +191,14 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
     await expect(blocks).toHaveCount(6);
     await expect(page.getByText('Não salvo')).toHaveCount(0);
 
-    // an arrow dropped on nothing asks which block goes there
+    // an arrow dropped on nothing asks which block goes there; the test's panel lies over that spot
+    await page
+      .getByRole('dialog', { name: 'Testar' })
+      .getByRole('button', { name: 'Fechar' })
+      .click();
+    // the whole flow again: the trace had brought one block near
+    await page.keyboard.press('Shift+1');
+    await page.waitForTimeout(300);
     const out = await node(page, 'passo-1').locator('.react-flow__handle.source').boundingBox();
     if (!out) throw new Error('no box');
     await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);

@@ -1,6 +1,7 @@
 import { AiError, type Connection, presetOf } from '@superbaileys/ai/rules';
 import type { Currency } from '@superbaileys/bot-engine';
 import {
+  AI_CONTEXT_MAX,
   type AiChoice,
   type AiPromptMessage,
   type AiStep,
@@ -15,6 +16,7 @@ import {
   type DealStep,
   dealStepOf,
   linksIn,
+  maskSecrets,
   maxTurnsOf,
   type RunContext,
   type RunState,
@@ -27,6 +29,8 @@ import {
   type AiActor,
   type AiConfig,
   assertWithinBudget,
+  checkTokensLeft,
+  countedCalls,
   MESSAGE_MAX,
   readsImages,
   TRANSCRIPT_MAX,
@@ -68,7 +72,7 @@ import {
   simulationOf,
   stateNow,
 } from './bot.js';
-import { type SimInput, type SimState, simFlow } from './bot-agents.js';
+import { AI_CHAIN_MAX, type SimInput, type SimState, simFlow, simSecrets } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
 import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
@@ -90,6 +94,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { type Earlier, earlierOf } from './service-border.js';
 import { withTenant } from './tenant.js';
 import { audioNotReady, transcriptText } from './transcription.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
@@ -106,8 +111,6 @@ export const PHOTO_BUDGET_SHARE = 0.9;
 export const PHOTO_WAIT_MS = 30_000;
 /** A larger file keeps its marker (76-ai-vision criterion 5). */
 export const PHOTO_MAX_BYTES = 16 * 1024 * 1024;
-/** AI turns in a row with no customer message (criterion 20). */
-export const AI_CHAIN_MAX = 5;
 /** `ai_usage` rows older than this are deleted on write (criterion 23). */
 export const AI_USAGE_KEEP_DAYS = 90;
 
@@ -173,6 +176,18 @@ export interface AiCall {
    * photos stay out of the calls; `messages` name the photos in `image`.
    */
   photoTokensLeft: number;
+  /** 114-check-before-answer: absent when the agent's switch is off; its tokens left (criterion 6). */
+  checkTokensLeft?: number;
+}
+
+/** What "Test" shows of what the AI was asked: its own texts, never the whole prompt (116). */
+export interface SimAsked {
+  model: string;
+  /** Absent in the fill of a "Deal" step, which asks with neither. */
+  instructions?: string;
+  goal?: string;
+  /** Messages of the conversation it read. */
+  messages: number;
 }
 
 export type Prepared =
@@ -198,6 +213,10 @@ export async function loadTurn(tx: Tx, ref: AiTurnRef) {
   return { c, run };
 }
 
+/** Whether the turn is still the conversation's current one; `applyAiTurn` asks again under lock. */
+export const turnIsCurrent = (appDb: Db, ref: AiTurnRef): Promise<boolean> =>
+  withTenant(appDb, ctxOf(ref), async (tx) => (await loadTurn(tx, ref)) !== null);
+
 /** Ends the run through the "Attendant" route (criteria 18, 19), the error in the summary. */
 async function endThroughAttendant(
   tx: Tx,
@@ -222,7 +241,10 @@ export async function agentConnection(
   cipher: AuthCipher,
   companyId: string,
   aiAgent: AiAgentRow,
-): Promise<{ conn: Connection; photoTokensLeft: number; readsImages: boolean } | { code: string }> {
+): Promise<
+  | { conn: Connection; photoTokensLeft: number; checkTokensLeft: number; readsImages: boolean }
+  | { code: string }
+> {
   const [conn] = await tx
     .select()
     .from(aiConnections)
@@ -244,6 +266,7 @@ export async function agentConnection(
   return {
     conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
     photoTokensLeft: Math.ceil(budget * PHOTO_BUDGET_SHARE) - used,
+    checkTokensLeft: checkTokensLeft(budget, used),
     readsImages: readsImages(aiAgent, conn),
   };
 }
@@ -440,7 +463,7 @@ export async function prepareAiTurn(
     const [{ n } = { n: 0 }] = await tx
       .select({ n: count() })
       .from(aiUsage)
-      .where(eq(aiUsage.botRunId, run.id));
+      .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
     if (Number(n) >= AI_CALLS_PER_RUN) {
       await endRun(tx, c, run, 'limit');
       return done({ ...none(), changed: changedOf(c) });
@@ -458,12 +481,19 @@ export async function prepareAiTurn(
       );
     }
     const rows = group ? await groupContextRows(tx, c, run) : await contextRows(tx, c.id);
+    const earlier = await earlierOf(tx, c.id, run, rows);
     const photos =
       link.readsImages && link.photoTokensLeft > 0
-        ? await photosOf(tx, c.id, rows, { wait: !group })
+        ? await photosOf(
+            tx,
+            c.id,
+            // a photo of an earlier service is only its marker (115-service-border criterion 7)
+            rows.filter((m) => !earlier.has(m.id)),
+            { wait: !group },
+          )
         : new Map<string, string>();
     if (!photos) return { kind: 'wait' };
-    const context = await contextFrom(tx, c.companyId, rows, photos);
+    const context = await contextFrom(tx, c.companyId, rows, { photos, earlier });
     const t = await turnTools(tx, aiAgent, c.companyId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
@@ -509,6 +539,7 @@ export async function prepareAiTurn(
         mcp: t.mcp,
         simulate: (await simulationOf(tx, agent, state)) !== null,
         photoTokensLeft: link.photoTokensLeft,
+        ...(aiAgent.checkReplies ? { checkTokensLeft: link.checkTokensLeft } : {}),
       },
     };
   });
@@ -533,11 +564,18 @@ function asContext(
 
 /**
  * The conversation as the model may see it (criteria 10, 11): only this conversation's
- * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first.
+ * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first, each marked
+ * when it was said before the service `run` is in (115-service-border).
  */
-export async function contextOf(tx: Tx, conversationId: string): Promise<ContextMessage[]> {
+export async function contextOf(
+  tx: Tx,
+  conversationId: string,
+  run: Pick<Run, 'startedAt'>,
+): Promise<ContextMessage[]> {
   const rows = await contextRows(tx, conversationId);
-  return rows[0] ? contextFrom(tx, rows[0].companyId, rows) : [];
+  if (!rows[0]) return [];
+  const earlier = await earlierOf(tx, conversationId, run, rows);
+  return contextFrom(tx, rows[0].companyId, rows, { earlier });
 }
 
 type ContextRow = Pick<
@@ -550,11 +588,12 @@ async function contextFrom(
   tx: Tx,
   companyId: string,
   rows: ContextRow[],
-  photos?: ReadonlyMap<string, string>,
+  o: { photos?: ReadonlyMap<string, string>; earlier: ReadonlyMap<string, Earlier> },
 ): Promise<ContextMessage[]> {
   const context = rows.map((m) => {
-    const image = photos?.get(m.id);
-    return { ...asContext(m), ...(image ? { image } : {}) };
+    const image = o.photos?.get(m.id);
+    const earlier = o.earlier.get(m.id);
+    return { ...asContext(m), ...(image ? { image } : {}), ...(earlier ? { earlier } : {}) };
   });
   // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
   return hideSaleLinks(tx, companyId, context);
@@ -620,6 +659,8 @@ async function contextRows(tx: Tx, conversationId: string) {
       id: messages.id,
       authorType: messages.authorType,
       createdAt: messages.createdAt,
+      botTurnAt: messages.botTurnAt,
+      status: messages.status,
       companyId: messages.companyId,
       direction: messages.direction,
       kind: messages.kind,
@@ -678,14 +719,19 @@ export interface BotUsage {
 }
 
 /** One `ai_usage` row per call (criterion 23), and the company's rows past 90 days go. */
-export async function recordBotUsage(appDb: Db, u: BotUsage, now = new Date()): Promise<void> {
+export async function recordBotUsage(
+  appDb: Db,
+  u: BotUsage,
+  now = new Date(),
+  source: 'bot' | 'check' = 'bot',
+): Promise<void> {
   await withTenant(appDb, ctxOf(u), async (tx) => {
     await tx.insert(aiUsage).values({
       agencyId: u.agencyId,
       companyId: u.companyId,
       agentId: u.aiAgentId,
       connectionId: u.connectionId,
-      source: 'bot',
+      source,
       model: u.model,
       promptTokens: u.promptTokens,
       completionTokens: u.completionTokens,
@@ -833,10 +879,12 @@ export async function prepareSimAi(
   cfg: AiConfig,
   input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
 ): Promise<
-  | AiCall
+  | (AiCall & { asked: SimAsked })
   | { exhausted: true; aiAgentName: string }
+  /** The AI acted too many times in a row: the run ends as a loop (117-flow-loops criterion 6). */
+  | { looped: true; aiAgentName: string }
   /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
-  | { fill: FillCall }
+  | { fill: FillCall; asked: SimAsked }
   | { noFill: string; aiAgentName: string }
 > {
   if (input.transcript.length > TRANSCRIPT_MAX) throw new InboxError(400, 'invalid_messages');
@@ -862,6 +910,9 @@ export async function prepareSimAi(
   // "Maximum AI answers" reached: "No decision", without a call, as the real run does
   if ((input.state.run.ai?.turns ?? 0) >= maxTurnsOf(step)) {
     return { exhausted: true, aiAgentName: aiAgent.name };
+  }
+  if ((input.state.run.ai?.chain ?? 0) >= AI_CHAIN_MAX) {
+    return { looped: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
   const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
@@ -898,6 +949,23 @@ export async function prepareSimAi(
     mcp: t.mcp,
     // "Test" takes text only
     photoTokensLeft: 0,
+    ...(aiAgent.checkReplies
+      ? {
+          checkTokensLeft: checkTokensLeft(
+            used.budget,
+            await usedThisMonth(tx, input.companyId, aiAgent.connectionId),
+          ),
+        }
+      : {}),
+    asked: maskSecrets(
+      {
+        model: aiAgent.model,
+        instructions: aiAgent.instructions,
+        goal: step.goal,
+        messages: Math.min(context.length, AI_CONTEXT_MAX),
+      },
+      simSecrets(input.state),
+    ),
   };
 }
 
@@ -933,6 +1001,13 @@ async function simFill(
         context: o.context,
         contactId: null,
       }),
+      asked: maskSecrets(
+        {
+          model: aiAgent.model,
+          messages: Math.min(o.context.length, AI_CONTEXT_MAX),
+        },
+        simSecrets(o.state),
+      ),
     };
   } catch (err) {
     if (err instanceof AiError) return without(err.code);

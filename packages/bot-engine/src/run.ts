@@ -11,6 +11,7 @@ import {
 import { shownText } from './field-text.js';
 import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
 import type { HttpStep } from './http.js';
+import { type StepTrace, seenNow, type TraceWhy, traceStep } from './trace.js';
 
 // Pure execution of a flow (11-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
 // `packages/db/src/bot.ts`, or the editor's "Test") owns persistence, ownership and sending.
@@ -41,6 +42,11 @@ export interface RunState {
   bridges?: number;
   /** While on an `ai` step: AI replies in this visit, AI turns since the last customer message. */
   ai?: { turns: number; chain: number };
+  /**
+   * Since the last customer message: the `ai` steps the run got to and what its message steps said,
+   * to tell a flow going round (117-flow-loops criterion 1).
+   */
+  loop?: { seen: string[]; said: string[] };
   /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
   aiQueued?: number;
   /** Committed tool writes of the run, shown to later AI turns (18-ai-tools criterion 17a). */
@@ -74,6 +80,8 @@ export interface RunState {
   queueBot?: true;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
   httpVars?: string[];
+  /** "Test" only: variables read from a secret of an answer, whatever their name (116). */
+  secretVars?: string[];
 }
 
 export type ParsedField =
@@ -91,6 +99,8 @@ export interface RunContext {
   moneyFields?: ReadonlySet<string>;
   /** Parses an answer for a custom field (the CRM's `parseFieldValue`); 'missing' if deleted. */
   parseField: (key: string, raw: string) => ParsedField;
+  /** "Test" only: where each step says what it did and why (116-flow-test-trace). */
+  trace?: StepTrace[];
 }
 
 export type Effect =
@@ -222,12 +232,13 @@ export function normaliseAnswer(raw: string): string {
     : v;
 }
 
-function conditionHolds(
+/** What a condition finds; null for a tag, which is there or not. */
+function conditionFinds(
   when: Extract<Step, { type: 'condition' }>['when'],
   ctx: RunContext,
   vars: RunState['vars'],
-): boolean {
-  if (when.source === 'tag') return !!when.key && ctx.tagIds.has(when.key);
+): string | null {
+  if (when.source === 'tag') return null;
   const raw =
     when.source === 'name'
       ? ctx.name
@@ -235,7 +246,18 @@ function conditionHolds(
         ? vars[when.key ?? '']
         : ctx.fields[when.key ?? ''];
   const money = when.source === 'field' && ctx.moneyFields?.has(when.key ?? '');
-  const value = fold(shownText(raw, money && ctx.currency));
+  return shownText(raw, money && ctx.currency);
+}
+
+function conditionHolds(
+  when: Extract<Step, { type: 'condition' }>['when'],
+  ctx: RunContext,
+  vars: RunState['vars'],
+): boolean {
+  const found = conditionFinds(when, ctx, vars);
+  if (found === null) return !!when.key && ctx.tagIds.has(when.key);
+  const money = when.source === 'field' && ctx.moneyFields?.has(when.key ?? '');
+  const value = fold(found);
   switch (when.op) {
     case 'filled':
       return value !== '';
@@ -262,9 +284,19 @@ function clean(raw: string): string {
  * Runs from `fromId` until a step waits for an answer, the flow ends, or `STEPS_PER_TURN` steps
  * ran (a loop). Mutates `ctx` with the run's own writes so later steps see them.
  */
-function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, out: TurnResult) {
+function runFrom(
+  flow: Flow,
+  fromId: string,
+  state: RunState,
+  ctx: RunContext,
+  out: TurnResult,
+  /** Something came that the AI has not seen: a call's answer, a filled deal, a text before a bridge. */
+  news = false,
+) {
   let id: string | undefined = fromId;
   let ran = 0;
+  /** A message step had nothing new to say. */
+  let repeated = false;
   while (id !== undefined) {
     const step: Step | undefined = flow.steps[id];
     if (!step) {
@@ -274,48 +306,76 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
     }
     ran += 1;
     if (ran > STEPS_PER_TURN) {
+      traceStep(flow, id, state, ctx, { code: 'loop', max: STEPS_PER_TURN });
       out.end = { reason: 'loop', resolve: false };
       state.stepId = null;
       return;
     }
     const v = visit(out, id);
+    const at: string = id;
+    const seen = ctx.trace && seenNow(state, ctx);
+    const said = out.texts.length;
+    // an output that leads nowhere was still the one taken
+    const note = (why: TraceWhy, via = v.via) =>
+      traceStep(flow, at, state, ctx, why, { sent: out.texts.slice(said), via, seen });
     switch (step.type) {
-      case 'message':
-        out.texts.push(render(step.text, ctx, state.vars));
+      case 'message': {
+        const text = render(step.text, ctx, state.vars);
+        if (firstTime(state, 'said', `${id}:${textKey(text)}`)) out.texts.push(text);
+        else repeated = true;
         if (step.next) v.via = 'next';
+        note({ code: out.texts.length > said ? 'next' : 'said_before' }, 'next');
         id = step.next;
         break;
+      }
       case 'menu':
         out.texts.push(menuText(step, ctx, state.vars));
+        note({ code: 'asked' });
         state.stepId = id;
         state.retries = 0;
         return;
       case 'question':
         out.texts.push(render(step.text, ctx, state.vars));
+        note({ code: 'asked' });
         state.stepId = id;
         state.retries = 0;
         return;
       case 'condition': {
         const holds = conditionHolds(step.when, ctx, state.vars);
         v.via = holds ? 'yes' : 'no';
+        const found = conditionFinds(step.when, ctx, state.vars);
+        note({
+          code: 'condition',
+          source: step.when.source,
+          op: step.when.op ?? 'filled',
+          holds,
+          ...(step.when.key ? { key: step.when.key } : {}),
+          ...(step.when.value !== undefined ? { expected: step.when.value } : {}),
+          ...(found !== null ? { found } : {}),
+        });
         id = holds ? step.yes : step.no;
         break;
       }
-      case 'tag':
-        if (!ctx.tagIds.has(step.tagId)) {
+      case 'tag': {
+        const had = ctx.tagIds.has(step.tagId);
+        if (!had) {
           out.effects.push({ type: 'addTag', tagId: step.tagId });
           ctx.tagIds.add(step.tagId);
         }
         if (step.next) v.via = 'next';
+        note({ code: 'tag', tagId: step.tagId, had }, 'next');
         id = step.next;
         break;
+      }
       case 'handoff':
         if (step.text?.trim()) out.texts.push(render(step.text, ctx, state.vars));
+        note({ code: 'end' });
         out.end = { reason: 'handoff', resolve: false };
         state.stepId = null;
         return;
       case 'queue':
         if (step.text?.trim()) out.texts.push(render(step.text, ctx, state.vars));
+        note({ code: 'end' });
         out.end = { reason: 'handoff', resolve: false };
         state.queueId = step.queueId;
         state.queueBot = true;
@@ -323,18 +383,25 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         return;
       case 'end':
         if (step.text?.trim()) out.texts.push(render(step.text, ctx, state.vars));
+        note({ code: 'end', resolve: step.resolve === true });
         out.end = { reason: 'end', resolve: step.resolve === true };
         state.stepId = null;
         return;
-      case 'ai':
+      case 'ai': {
         state.stepId = id;
         state.retries = 0;
+        const again = !firstTime(state, 'seen', id);
         state.ai = { turns: 0, chain: state.ai?.chain ?? 0 };
         setQueue(state, step.queueId);
         if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
-        else out.awaitAi = true;
+        // going round with nothing new for the customer nor for the AI: it waits for them
+        else if (!(again && repeated && !news && out.texts.length === 0)) out.awaitAi = true;
+        if (out.awaitAi) note({ code: 'pending' });
+        else note({ code: step.opening?.trim() ? 'asked' : 'loop_wait' });
         return;
+      }
       case 'http':
+        note({ code: 'pending' });
         state.stepId = id;
         state.retries = 0;
         out.awaitHttp = true;
@@ -346,6 +413,7 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
           state.retries = 0;
           out.awaitAi = true;
           out.owedDeal = dealEffect(step, ctx, state.vars, {}, ['message_limit']);
+          note({ code: 'pending' });
           return;
         }
         if (!ctx.group) {
@@ -353,9 +421,14 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
           out.effects.push(dealEffect(step, ctx, state.vars, {}, notes));
         }
         if (step.next) v.via = 'next';
+        note(
+          { code: 'deal', ai: false, ...(dealUsesAi(step) ? { note: 'ai_limit' } : {}) },
+          'next',
+        );
         id = step.next;
         break;
       case 'bridge':
+        note({ code: 'bridge' });
         state.stepId = null;
         out.bridge = { flowId: step.flowId };
         return;
@@ -364,6 +437,34 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
   // a step with no `next`: the flow is over, a human takes it from here
   out.end = { reason: 'end', resolve: false };
   state.stepId = null;
+}
+
+const loopOf = (state: RunState) => state.loop ?? { seen: [], said: [] };
+
+/** Notes a step in `state.loop`; false when it was there since the last customer message. */
+function firstTime(state: RunState, list: 'seen' | 'said', key: string): boolean {
+  const known = loopOf(state);
+  const own = `${state.flowId ?? ''}:${key}`;
+  if (known[list].includes(own)) return false;
+  state.loop = { ...known, [list]: [...known[list], own] };
+  return true;
+}
+
+/** A short key for a text (FNV-1a), so the run's state keeps no copy of what was said. */
+function textKey(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * The customer wrote and no step answers it yet (a call, a fill or a planned message is due): what
+ * comes next is not a loop, and the AI must read them (117-flow-loops criterion 4). As at an
+ * answer, the AI turns in a row start again.
+ */
+export function heard(state: RunState): RunState {
+  const { loop: _loop, ...rest } = state;
+  return rest.ai ? { ...rest, ai: { ...rest.ai, chain: 0 } } : rest;
 }
 
 function setQueue(state: RunState, queueId: string | undefined): void {
@@ -389,16 +490,23 @@ const copy = (s: RunState): RunState => ({
   vars: { ...s.vars },
   answers: [...s.answers],
   ...(s.ai ? { ai: { ...s.ai } } : {}),
+  ...(s.loop ? { loop: { seen: [...s.loop.seen], said: [...s.loop.said] } } : {}),
 });
 
 /**
  * The first turn of a run: from `start` (criterion 7). With `carry`, a bridge continues in
  * `flow` keeping the run's variables, answers and counters (16-ai-step criterion 28).
  */
-export function startTurn(flow: Flow, ctx: RunContext, carry?: RunState): TurnResult {
+export function startTurn(
+  flow: Flow,
+  ctx: RunContext,
+  carry?: RunState,
+  /** The turn already said something before the bridge. */
+  news = false,
+): TurnResult {
   const state = carry ? { ...copy(carry), stepId: null, retries: 0 } : emptyState();
   const out: TurnResult = { texts: [], effects: [], state };
-  runFrom(flow, flow.start, state, ctx, out);
+  runFrom(flow, flow.start, state, ctx, out, news);
   return out;
 }
 
@@ -412,10 +520,13 @@ export function answerTurn(
   const state = withStepQueue(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
+  delete state.loop;
   if (step?.type === 'ai') {
+    firstTime(state, 'seen', state.stepId as string);
     // the AI answers it (criterion 12); a customer message restarts the chain (criterion 20)
     state.ai = { turns: state.ai?.turns ?? 0, chain: 0 };
     out.awaitAi = true;
+    traceStep(flow, previous.stepId as string, state, ctx, { code: 'pending' });
     return out;
   }
   if (!step || (step.type !== 'menu' && step.type !== 'question')) {
@@ -423,9 +534,21 @@ export function answerTurn(
     state.stepId = null;
     return out;
   }
-  const retry = (text: string) => {
+  const here = previous.stepId as string;
+  const seen = ctx.trace && seenNow(state, ctx);
+  const retry = (text: string, reason?: 'empty' | 'long' | 'field') => {
     state.retries += 1;
-    if (state.retries >= MAX_RETRIES) {
+    const last = state.retries >= MAX_RETRIES;
+    const tried = { answer, attempt: state.retries, max: MAX_RETRIES };
+    traceStep(
+      flow,
+      here,
+      state,
+      ctx,
+      reason ? { code: 'refused', reason, ...tried } : { code: 'no_option', ...tried },
+      { sent: last ? [] : [text], seen },
+    );
+    if (last) {
       out.end = { reason: 'invalid_answer', resolve: false };
       state.stepId = null;
       return;
@@ -442,20 +565,29 @@ export function answerTurn(
     const option = step.options[i] as { label: string; next: string };
     state.answers.push({ question: summaryQuestion(step.text, ctx, state), answer: option.label });
     state.retries = 0;
-    visit(out, previous.stepId as string, `opt:${i}`);
+    visit(out, here, `opt:${i}`);
+    traceStep(
+      flow,
+      here,
+      state,
+      ctx,
+      { code: 'option', answer, option: option.label },
+      { via: `opt:${i}`, seen },
+    );
     runFrom(flow, option.next, state, ctx, out);
     return out;
   }
   const value = clean(answer);
   const question = summaryQuestion(step.text, ctx, state);
-  const again = () => retry(`${INVALID_ANSWER_PREFIX} ${render(step.text, ctx, state.vars)}`);
+  const again = (reason: 'empty' | 'long' | 'field') =>
+    retry(`${INVALID_ANSWER_PREFIX} ${render(step.text, ctx, state.vars)}`, reason);
   if (!value) {
-    again();
+    again('empty');
     return out;
   }
   if (step.save.to === 'name') {
     if (value.length > 120) {
-      again();
+      again('long');
       return out;
     }
     out.effects.push({ type: 'setName', value });
@@ -473,7 +605,7 @@ export function answerTurn(
       // the field was deleted meanwhile: keep the answer in the run only
       setVar(state, step.save.key, value);
     } else if (!parsed.ok) {
-      again();
+      again('field');
       return out;
     } else {
       out.effects.push({ type: 'setField', key: step.save.key, value: parsed.value });
@@ -481,14 +613,28 @@ export function answerTurn(
     }
   } else {
     if (value.length > 500) {
-      again();
+      again('long');
       return out;
     }
     setVar(state, step.save.name, value);
   }
   state.answers.push({ question, answer: value });
   state.retries = 0;
-  visit(out, previous.stepId as string, step.next ? 'next' : undefined);
+  visit(out, here, step.next ? 'next' : undefined);
+  const { save } = step;
+  traceStep(
+    flow,
+    here,
+    state,
+    ctx,
+    {
+      code: 'saved',
+      answer: value,
+      to: save.to,
+      ...(save.to === 'field' ? { key: save.key } : save.to === 'var' ? { key: save.name } : {}),
+    },
+    { via: 'next', seen },
+  );
   if (!step.next) {
     out.end = { reason: 'end', resolve: false };
     state.stepId = null;
@@ -545,6 +691,10 @@ export function aiTurn(
   }
   const ai = { turns: state.ai?.turns ?? 0, chain: (state.ai?.chain ?? 0) + 1 };
   state.ai = ai;
+  const here = previous.stepId as string;
+  const note = (why: TraceWhy, sent = '', via?: string) =>
+    traceStep(flow, here, state, ctx, why, { sent: sent ? [sent] : [], via, seen });
+  const seen = ctx.trace && seenNow(state, ctx);
   const summarise = (summary: string | null) => {
     if (summary) state.answers.push({ question: `Resumo da IA (${agentName})`, answer: summary });
   };
@@ -552,23 +702,26 @@ export function aiTurn(
     case 'reply':
       out.texts.push(choice.text);
       ai.turns += 1;
+      note({ code: 'ai_reply' }, choice.text);
       return out;
     case 'attendant':
       if (choice.text) out.texts.push(choice.text);
       summarise(choice.summary);
+      note({ code: 'ai_attendant', summary: choice.summary }, choice.text);
       out.end = { reason: 'handoff', resolve: false };
       state.stepId = null;
       delete state.ai;
       return out;
     case 'no_decision':
       delete state.ai;
+      note({ code: 'ai_limit', max: maxTurnsOf(step) }, '', 'nodecision');
       if (!step.noDecision) {
         out.end = { reason: 'handoff', resolve: false };
         state.stepId = null;
         return out;
       }
       delete state.queueId;
-      visit(out, previous.stepId as string, 'nodecision');
+      visit(out, here, 'nodecision');
       runFrom(flow, step.noDecision, state, ctx, out);
       return out;
     case 'route': {
@@ -593,7 +746,12 @@ export function aiTurn(
       // keep the chain across steps so AI-to-AI routes stay bounded (criterion 20)
       state.ai = { turns: 0, chain };
       delete state.queueId;
-      visit(out, previous.stepId as string, `route:${index}`);
+      visit(out, here, `route:${index}`);
+      note(
+        { code: 'ai_route', route: route.name, summary: choice.summary },
+        choice.text,
+        `route:${index}`,
+      );
       runFrom(flow, route.next, state, ctx, out);
       if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
       return out;
@@ -625,16 +783,26 @@ export function httpTurn(
     state.stepId = null;
     return out;
   }
+  const seen = ctx.trace && seenNow(state, ctx);
   Object.assign(state.vars, result.vars);
   state.httpVars = [...new Set([...(state.httpVars ?? []), ...Object.keys(result.vars)])];
   const to = result.ok ? step.next : step.error;
-  visit(out, previous.stepId as string, to ? (result.ok ? 'next' : 'error') : undefined);
+  const via = to ? (result.ok ? 'next' : 'error') : undefined;
+  visit(out, previous.stepId as string, via);
+  traceStep(
+    flow,
+    previous.stepId as string,
+    state,
+    ctx,
+    { code: 'http', ok: result.ok },
+    { via: result.ok ? 'next' : 'error', seen },
+  );
   if (!to) {
     out.end = { reason: result.ok ? 'end' : 'http_error', resolve: false };
     state.stepId = null;
     return out;
   }
-  runFrom(flow, to, state, ctx, out);
+  runFrom(flow, to, state, ctx, out, true);
   // the AI chain survives a call, so AI and HTTP steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;
@@ -663,13 +831,22 @@ export function dealTurn(
   if (!ctx.group) {
     out.effects.push(dealEffect(step, ctx, state.vars, filled ?? {}, note ? [note] : []));
   }
-  visit(out, previous.stepId as string, step.next ? 'next' : undefined);
+  const via = step.next ? 'next' : undefined;
+  visit(out, previous.stepId as string, via);
+  traceStep(
+    flow,
+    previous.stepId as string,
+    state,
+    ctx,
+    { code: 'deal', ai: true, ...(note ? { note } : {}) },
+    { via: 'next' },
+  );
   if (!step.next) {
     out.end = { reason: 'end', resolve: false };
     state.stepId = null;
     return out;
   }
-  runFrom(flow, step.next, state, ctx, out);
+  runFrom(flow, step.next, state, ctx, out, true);
   // the AI chain survives a fill, so AI and deal steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;

@@ -25,11 +25,12 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
 - `app/bots/[id]/editor.tsx` - the flow editor, a page without `TopBar` (it calls `usePanelPresence()` itself): the canvas and the bars that float over it (AD-122). `board.tsx` - its canvas (`@xyflow/react`, AD-063): gestures, keys, menus, copy and paste; `blocks.tsx` - the blocks and arrows; `palette.tsx` - the list of blocks; `canvas.tsx` - the read-only drawing of the builder's previews. Rules in `lib/canvas.ts`, undo in `lib/flow-history.ts`, keys in `lib/shortcuts.ts` (`editorShortcut`)
-- `app/bots/[id]/variable-field.tsx` - every text of a step that takes variables: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
+- `app/bots/[id]/tester.tsx`, `trace.tsx` - "Test" of a flow, with the tabs Conversation and Trace; the words of each reason and the box over each block come from `lib/flow-trace.ts` (AD-135)
+- `app/variable-field.tsx` - every text that takes variables, of a flow's step or of a quick reply: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065), the steps of a turn and how its check ended (AD-130); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
-- `app/sales/sales.tsx` - Sales: the head and its two tabs, `board.tsx` (in negotiation) and `closed.tsx` (closed sales, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)
+- `app/sales/sales.tsx` - Sales: the head and its three tabs, `board.tsx` (in negotiation and lost) and `closed.tsx` (won, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)
 - `app/sales/funnels.tsx` - the company's funnels: read, picked and remembered (AD-082); `app/settings/pipelines.tsx` and `deal-fields.tsx` manage them and the deal fields
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
 - `app/sales/store/` - the company's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
@@ -37,7 +38,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact, in a dialog or in the panel (`frame`); rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
 - `app/sales/[id]/step.tsx` - the one next step of a deal, with its sale in the store and the link; also in the dialog after a new deal. What it highlights is decided only in `lib/next-step.ts` (AD-105); texts of the sale in `lib/sale.ts` (AD-089). `data.tsx` - the deal's data and fields
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and the closed sales; texts in `lib/orders.ts` (AD-090)
-- `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
+- `app/contacts/tags.tsx` - the tags, with a notice of what waits for a decision; `suggested-tags.tsx` - its dialog, suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
 - `app/contacts/[id]/copy.tsx`, `app/settings/privacy.tsx` - the ZIP of a person's data, and Settings › Privacy, whose record of processing is made in the browser by `processingRecord` (AD-113)
 - `app/contacts/[id]/erase.tsx` - erasing a person; its texts and the sentences of erased audit rows in `lib/privacy.ts` (AD-113)
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per

@@ -33,8 +33,6 @@ export interface HttpRouteContext extends Pick<CrmRouteContext, 'authed' | 'scop
 
 /** Calls of "Test" per company per minute (criterion 20). */
 export const TEST_CALLS_PER_MINUTE = 20;
-/** The start of the answer the tester shows. */
-export const TEST_PREVIEW_MAX = 2000;
 
 const uuid = z.string().uuid();
 const secret = z.union([
@@ -125,7 +123,7 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
           privateHosts: c.privateHosts,
         });
       }
-      const { saved, ...result } = await scoped(auth, (tx) =>
+      const { saved, preview, ...result } = await scoped(auth, (tx) =>
         simulateHttpResult(tx, auth.actor, sim, answer),
       );
       return {
@@ -141,7 +139,7 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
           ...(answer.code ? { code: answer.code } : {}),
           durationMs: answer.durationMs,
           saved,
-          preview: answer.text.slice(0, TEST_PREVIEW_MAX),
+          preview,
         },
       };
     }),

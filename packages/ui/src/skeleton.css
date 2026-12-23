@@ -21,11 +21,9 @@
     ui-bone-in 0.2s 0.15s ease-out backwards,
     ui-bone-pulse 1.2s 0.35s ease-in-out infinite;
 }
-/* on a new page or tab it stays for a while (skeleton-time.ts), so it shows at once */
+/* on a new page or tab it stays for a while (skeleton-time.ts), too short on a tab to fade in */
 .ui-skeleton[data-held] .ui-bone {
-  animation:
-    ui-bone-in 0.12s ease-out backwards,
-    ui-bone-pulse 1.2s 0.12s ease-in-out infinite;
+  animation: ui-bone-pulse 1.2s ease-in-out infinite;
 }
 .ui-bone::before {
   content: "";

@@ -10,6 +10,7 @@ import {
   type EndReason,
   emptyState,
   type Flow,
+  heard,
   httpStepOf,
   isWithinHours,
   type RunContext,
@@ -106,6 +107,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { fromClosedService } from './service-border.js';
 import { isPhoneOnly } from './special.js';
 import { withTenant } from './tenant.js';
 
@@ -210,7 +212,7 @@ export const END_REASON_TEXT: Record<BotEndReason, string> = {
   flow_changed: 'fluxo alterado',
   agent_off: 'agente desligado',
   invalid_answer: 'respostas inválidas',
-  loop: 'laço no fluxo',
+  loop: 'o fluxo ficou se repetindo',
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
   conversation_off: 'bot desligado na conversa',
@@ -293,6 +295,9 @@ export type BotEvent =
       queueGone?: true;
       /** The queue has a bot, which stays out: too many bots already (75-queue-bot 11). */
       queueBotLimit?: true;
+      /** This end resolved the conversation, and whose goodbye may be stored after it (AD-134). */
+      resolvedAt?: string;
+      botRunId?: string;
     }
   | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
@@ -457,6 +462,7 @@ export async function endRun(
     reason,
     ...(queue === 'gone' ? { queueGone: true } : queue ? { queueName: queue.name } : {}),
     ...(entry === 'limit' ? { queueBotLimit: true } : {}),
+    ...(resolve ? { resolvedAt: now.toISOString(), botRunId: run.id } : {}),
   });
   if (reason === 'human') return true;
   await tx
@@ -615,7 +621,12 @@ export async function followBridges(
       return { ...base, end: { reason: 'flow_changed', resolve: false } };
     }
     await event(tx, c, { event: 'bot_bridge', agentName: from, to: row.name });
-    const next = startTurn(checked.flow, ctx, { ...out.state, flowId: row.id, bridges });
+    const next = startTurn(
+      checked.flow,
+      ctx,
+      { ...out.state, flowId: row.id, bridges },
+      out.texts.length > 0,
+    );
     out = {
       ...next,
       texts: [...out.texts, ...next.texts],
@@ -1089,7 +1100,7 @@ async function onPendingInbound(
     );
     const turn = run.turn + 1;
     const { aiQueued: _a, httpQueued: _h, ...rest } = withoutPending(run.state as RunState, true);
-    const state = { ...rest, reevaluations: count + 1, aiQueued: turn } as RunState;
+    const state = { ...heard(rest), reevaluations: count + 1, aiQueued: turn } as RunState;
     // a struck reply never counts toward the message limit (review 6)
     const messagesSent = Math.max(0, run.messagesSent - (p.counted ?? 0));
     await tx.update(botRuns).set({ state, turn, messagesSent }).where(eq(botRuns.id, run.id));
@@ -1107,10 +1118,13 @@ async function onPendingInbound(
   // otherwise the next step decides, as a message sent during the wait always did (AD-059 6a)
   const now = run.state as RunState;
   const stays = p.next.stepId === now.stepId && p.next.flowId === now.flowId && !p.end;
-  if (p.aiStep && stays && !p.awaitAi) {
+  const awaitAi = p.awaitAi || (p.aiStep && stays);
+  if (awaitAi || p.next.loop) {
+    // they wrote: what comes after the commit is not a loop (117-flow-loops criterion 4)
+    const pending = { ...p, next: heard(p.next), ...(awaitAi ? { awaitAi } : {}) };
     await tx
       .update(botRuns)
-      .set({ state: { ...(run.state as RunState), pending: { ...p, awaitAi: true } } as RunState })
+      .set({ state: { ...now, pending } as RunState })
       .where(eq(botRuns.id, run.id));
   }
   return none();
@@ -1817,6 +1831,7 @@ async function groupOnInbound(
     // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
     // crash is queued again
     if (httpStepOf(current.flow, state)) {
+      await markHeard(tx, run);
       return { ...none(), schedule: await owedSchedule(tx, c, run) };
     }
     // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
@@ -1992,12 +2007,12 @@ export async function botOnInbound(
       // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
       // crash is queued again
       if (httpStepOf(current.flow, state)) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return { ...none(), schedule: await owedSchedule(tx, c, run) };
       }
       // the AI is filling a deal: the message moves nothing (57-flow-deal-step criterion 7a)
       if (dealStepOf(current.flow, state)) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return { ...none(), schedule: await owedFill(tx, c, run) };
       }
       // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
@@ -2006,7 +2021,7 @@ export async function botOnInbound(
       // a message sent while the bot's reply is still planned answers no flow step: the
       // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return none();
       }
       const ctx = await runContext(tx, contact);
@@ -2057,11 +2072,20 @@ export interface TimeoutRef extends InboxTenant {
   messageId: string;
 }
 
-/** A webhook run remembers a message it will not answer, so it does not end resolved (51, 32). */
-async function markMissed(tx: Tx, run: Run): Promise<void> {
-  if (run.trigger !== 'webhook') return;
-  const state: RunState = { ...(run.state as RunState), missed: true };
+/**
+ * A customer message that no step answers now: the run is not in a loop any more (117-flow-loops
+ * criterion 4). On a webhook run it is also owed an answer (51-http-integrations criterion 32).
+ */
+async function markHeard(tx: Tx, run: Run): Promise<void> {
+  const pending = pendingOf(run.state);
+  if (run.trigger !== 'webhook' && !(run.state as RunState).loop && !pending?.next.loop) return;
+  const state = {
+    ...heard(run.state as RunState),
+    ...(pending ? { pending: { ...pending, next: heard(pending.next) } } : {}),
+    ...(run.trigger === 'webhook' ? { missed: true } : {}),
+  } as RunState;
   await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
+  run.state = state;
 }
 
 /**
@@ -2123,6 +2147,8 @@ export async function botOnTimeout(
     if (await activeRun(tx, c.id)) return none();
     const [trigger] = await tx.select().from(messages).where(eq(messages.id, ref.messageId));
     if (!trigger || trigger.conversationId !== c.id) return none();
+    // of a service resolved since: the message that reopened it has its own timer (AD-134)
+    if (await fromClosedService(tx, trigger)) return none();
     const [human] = await tx
       .select({ id: messages.id })
       .from(messages)

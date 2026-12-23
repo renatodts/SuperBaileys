@@ -31,7 +31,8 @@ export interface VariableChoice {
   label: string;
   /** Where the value comes from. */
   source?: string;
-  group: 'contact' | 'service';
+  /** The heading it goes under; a short list has none. */
+  group?: 'contact' | 'service';
 }
 
 /** What a step's texts can use, ready for `VariableField`. */
