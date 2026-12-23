@@ -141,13 +141,13 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
   // the chat list preview: the chips and the preview follow one token rule (44-mention-preview).
   it.each([
     ['oi @111 e @222', ['111@lid'], 'oi @Participante e @222'],
-    ['@15380277915842 blz?', ['15380277915842@lid'], '@+55 43 9361-8446 blz?'],
-    ['ligue 15380277915842', ['15380277915842@lid'], 'ligue 15380277915842'],
-    ['@1538027791584299 não', ['15380277915842@lid'], '@1538027791584299 não'],
-    ['a@15380277915842', ['15380277915842@lid'], 'a@+55 43 9361-8446'],
+    ['@10000000000001 blz?', ['10000000000001@lid'], '@+55 11 9000-0001 blz?'],
+    ['ligue 10000000000001', ['10000000000001@lid'], 'ligue 10000000000001'],
+    ['@1000000000000199 não', ['10000000000001@lid'], '@1000000000000199 não'],
+    ['a@10000000000001', ['10000000000001@lid'], 'a@+55 11 9000-0001'],
     ['@todos reunião', ['111111111111111@lid'], '@todos reunião'],
   ])('renders %s as the preview does', (text, jids, expected) => {
-    const names: Record<string, string> = { '15380277915842@lid': '+55 43 9361-8446' };
+    const names: Record<string, string> = { '10000000000001@lid': '+55 11 9000-0001' };
     const mentions = jids.map((jid) => ({
       jid,
       user: jid.split('@')[0] ?? jid,
