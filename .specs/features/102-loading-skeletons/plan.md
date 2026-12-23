@@ -105,6 +105,9 @@ and message box moved 8 px or less on every measured screen (conversations, chat
 brand). Looked at by hand: the panels of a conversation and of a group, the tabs of Contacts, invitation, new password, closed sales; dark theme on the inbox and the
 sales board. Not seen in a browser: service lists (empty in the seed), QR code, dialogs of numbers and of merging. No route, permission or event changed.
 
+S3 (2026-12-23), measured the same way: AI agents and their page, skills, connections, default tools and transcription moved 4 px or less at the top; credentials and external
+tools have no data in the seed and use the same rows as each other. Global AI already loads with the rows of Settings.
+
 **Review:** sent at f7a339d
 
 **Fix pass:** done - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the

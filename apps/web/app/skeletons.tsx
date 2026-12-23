@@ -322,3 +322,57 @@ export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted
     </Skeleton>
   );
 }
+
+/** Tools to turn on or off, each with the line that explains it. */
+export function ToolBones({ n }: { n: number }) {
+  return (
+    <Bones n={n}>
+      {(i) => (
+        <span className="ui-switch tool-row">
+          <Bone kind="button" w={38} h={22} />
+          <span className="ui-switch-text">
+            <Bone w={110 + ((i * 53) % 80)} />
+            <span className="ui-switch-desc">
+              <Bone w={240 + ((i * 71) % 120)} />
+              <br />
+              <Bone w={110} />
+            </span>
+          </span>
+        </span>
+      )}
+    </Bones>
+  );
+}
+
+/** The registered things of Integrations: servers, credentials, webhooks. */
+export function ItemsSkeleton() {
+  return (
+    <Skeleton>
+      <ul className="mcp-list">
+        <Bones n={3}>
+          {(i) => (
+            <li className="mcp-item">
+              <div className="mcp-head">
+                <div>
+                  <strong>
+                    <Bone w={110 + ((i * 41) % 80)} />
+                  </strong>
+                  <span className="muted mcp-url">
+                    <Bone w={210} />
+                  </span>
+                  <span className="muted">
+                    <Bone w={90} />
+                  </span>
+                </div>
+                <div className="row-actions">
+                  <Bone kind="button" w={70} />
+                  <Bone kind="button" w={40} />
+                </div>
+              </div>
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
+  );
+}

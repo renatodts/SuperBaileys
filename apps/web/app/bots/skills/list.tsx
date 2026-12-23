@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, boneWidth, SkeletonTable, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { setHiddenItem } from '../../../lib/mcp';
@@ -121,7 +121,22 @@ export function SkillList({ me }: { me: Me }) {
       {failed ? (
         <p className="empty">{tr('skills.couldntLoadTheSkills')}</p>
       ) : lists === null ? (
-        <p className="empty">{tr('common.loading')}</p>
+        <SkeletonTable
+          cols={[
+            { label: tr('skills.skill') },
+            { label: tr('common.whenToUse'), cell: (i) => <Bone w={boneWidth(i)} /> },
+            { label: tr('skills.agents'), cell: () => <Bone w={16} /> },
+            {
+              title: '',
+              cell: () => (
+                <div className="row-actions">
+                  <Bone kind="button" w={70} />
+                  <Bone kind="button" w={40} />
+                </div>
+              ),
+            },
+          ]}
+        />
       ) : (
         <>
           {lists.skills.length === 0 ? (
