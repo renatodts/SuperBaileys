@@ -8,7 +8,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 79-store-sales: a sale somebody registers in the store's panel is a won deal here, and its page says who asked
 // for it and who gave it up. At 1280x800 and 390x844.
@@ -70,8 +70,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
     expect(asked).toMatchObject({ status: 200, body: { sale: { version: 1 } } });
     const saleId = (asked.body as { sale: { id: string } }).sale.id;
 
-    await page.goto(`/sales/store?companyId=${companyId}`);
-    const events = page.getByRole('region', { name: 'Últimos eventos' });
+    const events = await openStorePart(page, companyId, 'Eventos');
     const event = (text: string) => events.getByRole('listitem').filter({ hasText: text }).first();
     await expect(event('Venda pedida pela loja')).toContainText('Feito');
     await page.goto(`/sales/${saleId}`);

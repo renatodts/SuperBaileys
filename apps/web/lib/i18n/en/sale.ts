@@ -1,5 +1,7 @@
 export const sale = {
   // the store page
+  on: 'Sent to the store',
+  notOn: 'Not sent to the store',
   title: 'Sales',
   send: 'Send sales and contacts to the store',
   sendHint:
@@ -76,7 +78,7 @@ export const sale = {
   sendingLost: 'Telling the store that the sale was canceled…',
   waiting: 'The store does not know the latest change yet. {reason} Next try on {time}.',
   givenUp: 'The store does not know the latest change, after 3 days of tries. {reason}',
-  off: 'Sending is off: the store does not know the latest change. An admin can turn it on in Sales, Store.',
+  off: 'Sending is off: the store does not know the latest change. An admin can turn it on in Settings, Sales, Store.',
   lastAnswer: 'Last answer of the store, on {time}:',
   tryAgain: 'Try again',
   notSentBefore:
@@ -114,9 +116,9 @@ export const sale = {
   refusedContact: "Check the contact's name, phone and e-mail.",
   refusedOther: 'Change the sale to send it again, or tell who takes care of the store.',
   refusedKeys:
-    "The store refused the keys. An admin should check the store's read key and the secret of what we send in Sales, Store.",
+    "The store refused the keys. An admin should check the store's read key and the secret of what we send in Settings, Sales, Store.",
   unreadableKeys:
-    'The saved keys can no longer be read. An admin should enter them again in Sales, Store.',
+    'The saved keys can no longer be read. An admin should enter them again in Settings, Sales, Store.',
   // the link
   copy: 'Copy link',
   copied: 'Link copied.',

@@ -5,7 +5,7 @@ import {
   type SimStore,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, openStorePart, seeded } from '../fixtures.js';
 
 // 69-store-products and 70-store-sale-link: the store page and the store's products on a deal, against the simulated
 // store, at 1280x800 and 390x844. A connection is never deleted, so the second size finds the
@@ -87,12 +87,15 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(page.getByRole('heading', { name: 'Dados', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Produtos' })).toHaveCount(0);
 
+    // one link from Sales to its settings, on the same company (92-sales-tabs)
     await page.goto(`/sales?companyId=${otherCompanyId}`);
-    if (isPhone(page)) {
-      await page.getByRole('button', { name: 'Mais opções' }).click();
-      await page.getByRole('menuitem', { name: 'Loja', exact: true }).click();
-    } else await page.getByRole('button', { name: 'Loja', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Loja', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Configurar' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Loja', exact: true }).click();
+    // the second size finds the connection of the first
+    const first = page.getByRole('heading', { name: 'Dados da conexão' });
+    const part = page.getByRole('button', { name: 'Abrir Conexão' });
+    await expect(first.or(part)).toBeVisible();
+    if (await part.isVisible()) await part.click();
 
     // the connection: refused, then saved; its secrets never come back (criteria 2-4)
     const form = page.getByRole('form', { name: 'Dados da conexão' });
@@ -111,22 +114,23 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
       .getByLabel('Segredo do que enviamos')
       .fill(`whsec_${Buffer.alloc(32, 3).toString('base64')}`);
     await save.click();
-    await expect(form.getByRole('status')).toHaveText('Salvo.');
+    // a first connection opens its part: what comes next is the test
+    await expect(page.getByRole('dialog', { name: 'Conexão', exact: true })).toBeVisible();
     await expect(key).toHaveValue('');
     await expect(form.getByText('Preenchido. Deixe em branco para manter.')).toHaveCount(2);
     await expect(form.getByText('Ainda não preenchido.')).toHaveCount(2);
 
     // the test, and on only after a good answer (criteria 8-10)
-    const connection = page.getByRole('region', { name: 'Conexão', exact: true });
+    const connection = page.getByRole('dialog', { name: 'Conexão', exact: true });
     const toggle = connection.getByRole('switch', { name: 'Loja ligada' });
     sim.state.info.test = false;
     await toggle.click();
     await expect(connection.getByRole('alert')).toContainText('não é do mesmo ambiente');
-    await expect(connection.getByRole('status')).toContainText('não é do mesmo ambiente');
+    await expect(connection.locator('.store-check')).toContainText('não é do mesmo ambiente');
     await expect(toggle).not.toBeChecked();
     sim.reset();
     await connection.getByRole('button', { name: 'Testar conexão' }).click();
-    await expect(connection.getByRole('status')).toContainText(
+    await expect(connection.locator('.store-check')).toContainText(
       'Loja Simulada respondeu com 5 produtos. É uma loja de teste.',
     );
     await toggle.click();
@@ -298,8 +302,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   const section = page.getByRole('region', { name: 'Próximo passo' });
   try {
     // the company turns the sending on and says who may do what (criteria 1, 4)
-    await page.goto(`/sales/store?companyId=${companyId}`);
-    const card = page.getByRole('region', { name: 'Vendas', exact: true });
+    const card = await openStorePart(page, companyId, 'Vendas');
     const toggle = card.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
@@ -441,7 +444,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(section.getByText(/A loja ainda não sabe da última mudança/)).toBeVisible();
     await expect(link).toHaveCount(0);
     delete sim.state.saleFaults[deal.id];
-    await page.goto(`/sales/store?companyId=${companyId}`);
+    await openStorePart(page, companyId, 'Vendas');
     await expect(card.getByText('1 venda esperando para ser enviada.')).toBeVisible();
     // off drops nothing that the store already knows, and on again catches up (criterion 2)
     await toggle.click();

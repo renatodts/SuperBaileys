@@ -148,6 +148,7 @@ or PNG, as a photo) on the next press.
 | My profile       | name, language, signature, password                              | everybody, also by their name |
 | People           | the team and the invitations                                     | masters and company admins    |
 | Service          | queues and quick replies                                         | masters and company admins    |
+| Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
 | Brand and domain | the look of the panel and its own address                        | masters and company admins    |
 | Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
 | Platform         | accounts, AI, the audit log of everything and the operation mode | the super-admin               |
@@ -156,7 +157,7 @@ The super-admin says in **Platform → Operation mode** if the installation is f
 A business has **Companies** in place of Agency, and an individual has **Company**, with no pickers of companies or
 agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Agencies.
 
-People, Service, and Brand and domain show one company at a time, picked at the top. In People a
+People, Service, Sales, and Brand and domain show one company at a time, picked at the top. In People a
 master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
 **Details** and adds one with **New agency**; its companies, masters and audit log show when they are also its master.
 
@@ -164,7 +165,7 @@ In Platform, **Accounts** lists everybody of the installation, with a search by 
 companies, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a company.
 
-Old links to Team, Admin and the profile open the new place.
+Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
 
 ## Brand and domain of a company
 
@@ -217,11 +218,17 @@ links the contact to the name it suggests. The tab shows each new name with its 
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
-**Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
+**Sales** has two tabs. **In negotiation** is a Kanban board of the open deals, and of the lost ones when you pick
+them. The default stages are New, Qualification, Proposal
 and Negotiation. Each company can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
+
+**Closed sales** lists all that the company sold: the deals your team closed and, with an
+[online store](#products-of-your-online-store), what was bought straight on its site. At the top is what was paid this month, by the
+team and on the site; a sale made outside the store counts there on the day it was closed. The filters above the list show how many sales
+are in each situation, such as those whose link was not sent yet. A click opens the sale beside the list, with its next step or its order.
 
 In a conversation, **Contact** and **Sales** open a panel beside the messages, and on a phone they are in **More options**.
 **Sales** has **New deal**, the open deals and the history of what the contact bought, from your team or on the site of
@@ -247,16 +254,16 @@ deal or deletes one. **Data** holds the title, value, owner, expected date and t
 in one **Edit**.
 
 A company with more than one sales process can have up to 10 funnels, each with its own stages.
-Company admins create, rename, order and delete them under **Funis** and choose the default one,
+Company admins create, rename, order and delete them in **Settings → Sales → Pipelines** and choose the default one,
 where deals start when nobody picks a funnel. With two or more, the board has a funnel selector, and
 a deal moves to another funnel by picking one of its stages in the chat or on the deal page. A funnel
 that has deals, open or closed, cannot be deleted. Admins also define the company's own deal fields
-(**Campos do negócio**), separate from the contact fields and filled on the deal page. A field with **Show when creating** on, as each one
+(**Settings → Sales → Fields**), separate from the contact fields and filled on the deal page. A field with **Show when creating** on, as each one
 starts, is also in the form of a new deal; none is required.
 
 ### Products of your online store
 
-An admin can connect the company's online store in **Sales → Store**: the address and the keys the store
+An admin can connect the company's online store in **Settings → Sales → Store**, which **Configure** in Sales opens: the address and the keys the store
 gives, **Test connection**, then **Store on**. Any store that answers the
 [store contract](store-contract.md) can be connected; a secret is never shown again after it is saved.
 
@@ -272,7 +279,7 @@ as received, unless the company lets agents do it.
 
 ### Purchase link of a won deal
 
-An admin turns on **Send sales and contacts to the store** in **Sales → Store**. From then on a deal won with products
+An admin turns on **Send sales and contacts to the store** in **Settings → Sales → Store**. From then on a deal won with products
 goes to the store, and the box at the top of the deal page shows the purchase link and the way of the
 sale: closed, link sent, paid with the order's number, and delivered. Deals closed before are never
 sent; reopen one and close it again to send it.
@@ -285,7 +292,7 @@ sent; reopen one and close it again to send it.
 - A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or
   deleting the deal makes the link stop working, so the page asks first.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
-  **Try again** on the deal or on the store page sends it.
+  **Try again** on the deal, or in **Sales** under **Settings → Sales → Store**, sends it.
 
 ### Contacts of your online store
 
@@ -297,16 +304,16 @@ the page.
 - When the switch is turned on, those who already bought go at once; the sales won before do not.
 - From then on each change of name, phone or e-mail goes by itself, also after the deal is lost. Joined and deleted
   contacts are told too. To have the store forget somebody, delete the contact here.
-- **Sales → Store** shows, under **Contacts**, how many the store has, how many wait and which ones it did not accept:
+- **Settings → Sales → Store** shows, under **Contacts**, how many the store has, how many wait and which ones it did not accept:
   correct the contact and it goes again.
 - With each contact goes a link to their conversation here, so the store's team opens it with one click, after signing in.
   Only who may see the conversation gets in. A contact without a conversation has no link.
-- The same card has the address where the store reads the changes it missed, with **Our read key**, and when it last did.
+- The same place has the address where the store reads the changes it missed, with **Our read key**, and when it last did.
 
 ### Orders of your online store
 
 With the store on and its sending secret saved, every order of the store arrives by itself, also those bought
-directly on its site. **Sales → Store** shows the address to give the store, when the last order arrived and,
+directly on its site. **Settings → Sales → Store** shows the address to give the store, when the last order arrived and,
 if one was refused, why.
 
 - The conversation shows them in **Sales**, beside the messages: products, total, payment, delivery, tracking and
@@ -314,12 +321,12 @@ if one was refused, why.
   deal that was sold show them too.
 - An order finds its contact by the sale, the phone or the e-mail. When nobody matches, a contact is created and
   says **Came from the store**. **Change contact** corrects a wrong one.
-- **Sales → Store orders** lists all of them. Those without a valid phone wait in **Without contact** until
+- **Sales → Closed sales** has all of them. Those without a valid phone wait in **Without contact** until
   somebody chooses one.
-- An order never changes a deal or sends a message. On the board, **Won** deals have the filters **Not paid
-  yet** and **Paid and canceled later**.
+- An order never changes a deal or sends a message. **Closed sales** has filters for what waits for payment, what is
+  paid and what was **Paid and canceled**.
 - Once a day the panel checks the orders with the store and brings what is missing or old, including the orders from
-  before the connection, which come when the store is turned on. **Sales → Store** says when the last check was and how
+  before the connection, which come when the store is turned on. **Settings → Sales → Store** says when the last check was and how
   many orders it corrected, and **Check now** makes one at once. A check does not bring back a contact
   you deleted when an order of theirs was already here: the new one waits in **Without contact**.
 
@@ -330,12 +337,12 @@ leaves from your number and shows in the conversation with **Sent by the store, 
 
 - Each message comes from somebody's click there. Nothing is sent by itself, and one that failed is not tried again.
 - It goes by the number of the customer's latest conversation. For who has none, choose the **Number for new conversations** in
-  **Sales → Store**, card **Messages from the store**. If the number is disconnected, nothing is sent and the store is told.
+  **Settings → Sales → Store**, in **Messages from the store**. If the number is disconnected, nothing is sent and the store is told.
 - The conversation keeps its owner, its status and its bot. A new one begins resolved, and opens when the customer answers.
 - A message that cannot leave within 10 minutes of the click is dropped, and shows as not sent.
 - **Tell the store what happened to each message** starts off. Turn it on when whoever takes care of the store says that it
   already receives this.
-- On a test panel the card also has **Test numbers**: only they receive.
+- On a test panel it also has **Test numbers**: only they receive.
 
 ### Sales made in your online store's panel
 
@@ -349,7 +356,7 @@ and its page says **Asked for by the store, by Bia**. Who bought is found among 
 
 ### Events of your online store
 
-**Sales → Store** ends with the latest events, and **See all events** lists what was sent to the store and what came from
+**Events**, in **Settings → Sales → Store**, lists what was sent to the store and what came from
 it in the last 30 days: when, what, which deal, contact or order, how it ended and, for a failure, why. It shows no customer
 data and no purchase link. Only admins see it.
 
@@ -363,7 +370,7 @@ data and no purchase link. Only admins see it.
 Whoever takes care of the store gives you its address and its read key. The two secrets and the other key are made once, by
 either side, and typed on both. Never send them by chat or e-mail; use a password manager.
 
-| Field in **Sales → Store**         | What it is for                                     | On the store's side it is                                                        |
+| Field in **Connection**            | What it is for                                     | On the store's side it is                                                        |
 | ---------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------- |
 | **Store address**                  | where the store answers                            | its own address, up to the integration (`https://store.example/api/integration`) |
 | **Store's read key**               | reading products, sales and orders                 | the key that opens its reading                                                   |
@@ -371,15 +378,15 @@ either side, and typed on both. Never send them by chat or e-mail; use a passwor
 | **Secret of what the store sends** | proves that an order came from the store           | the secret of what it sends                                                      |
 | **Our read key**                   | lets the store read the changes it missed          | the key it reads this panel with                                                 |
 
-The page also shows two addresses to give the store: where it sends the orders (card **Orders**) and where it reads the
-changes (card **Contacts**).
+Two addresses go to the store: where it sends the orders (in **Orders**) and where it reads the
+changes (in **Contacts**).
 
-1. Fill in the fields and press **Save**, then **Test connection**.
+1. In **Settings → Sales → Store**, fill in the fields and press **Save**, then **Test connection**.
 2. **Store on**: products in deals, orders arriving and the daily check. The orders the store already has come now, and
    buyers nobody knew become contacts. Nothing is sent to the store yet.
 3. **Send sales and contacts to the store**: deals won from now on, and those who bought. Nothing is ever sent to a
    customer by itself.
-4. Look at **Latest events**: there should be a check that ended well and, after the first won deal, a sale.
+4. Look at **Events**: there should be a check that ended well and, after the first won deal, a sale.
 
 To stop, turn off **Send sales and contacts to the store**, and only what is sent stops; or turn off **Store on**, and everything
 stops: products, sending, orders and the check. What was saved stays. When it is on again, the orders missed meanwhile come

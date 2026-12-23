@@ -1,6 +1,5 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -48,7 +47,7 @@ export function OrdersCard({
   }
 
   return (
-    <Card title={tr('orders.orders')}>
+    <>
       <div role="status">
         <p className={state.ok ? undefined : 'sale-alert'}>{state.text}</p>
         <p className="sale-muted">
@@ -80,10 +79,10 @@ export function OrdersCard({
         label={tr('orders.address')}
         hint={tr('orders.addressHint')}
       >
-        <a className="button" href={`/sales/orders?companyId=${companyId}`}>
-          {tr('orders.storeOrders')}
+        <a className="button" href={`/sales?tab=closed&companyId=${companyId}`}>
+          {tr('closedSales.closed')}
         </a>
       </StoreAddress>
-    </Card>
+    </>
   );
 }

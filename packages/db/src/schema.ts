@@ -608,6 +608,10 @@ export const auditLog = pgTable(
   (t) => [
     index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id),
     index('audit_log_actor_idx').on(t.actorUserId, t.createdAt),
+    // whether the customer has the link of a sale (92-sales-tabs)
+    index('audit_log_link_send_idx')
+      .on(t.targetId, t.createdAt.desc())
+      .where(sql`action = 'deal.link_send'`),
   ],
 );
 

@@ -1,0 +1,299 @@
+'use client';
+
+import { SidePanel, Switch } from '@superbaileys/ui';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, api } from '../../lib/client';
+import {
+  type CompanySale,
+  type CompanySales,
+  mergeCompanySales,
+  type SaleFilter,
+  saleAction,
+  saleFilters,
+  saleFrom,
+  saleStateText,
+  saleWhat,
+  saleWho,
+} from '../../lib/closed-sales';
+import { dateText } from '../../lib/dates';
+import type { StoreOrder } from '../../lib/orders';
+import { moneyLabel } from '../../lib/sales';
+import { useRealtime } from '../chrome';
+import { useT } from '../i18n';
+import { DealBody, DealNotice, useDeal } from './[id]/deal';
+import { MoreDeals, useMoreFocus } from './deals';
+import { OrderCard } from './orders';
+import { usePages } from './pages';
+
+type Opened = { kind: 'deal' | 'order'; id: string };
+
+/** "Closed sales" (92-sales-tabs criteria 8 and 9): what came in this month, then every sale of the company. */
+export function ClosedSales({
+  companyId,
+  search,
+  mine,
+  onMine,
+  contactId,
+  query,
+  contactChip,
+}: {
+  companyId: string;
+  search: ReactNode;
+  query: string;
+  mine: boolean;
+  onMine: (mine: boolean) => void;
+  contactId: string | undefined;
+  contactChip: ReactNode;
+}) {
+  const tr = useT();
+  const [state, setState] = useState<SaleFilter | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const params = new URLSearchParams({ companyId });
+  if (state) params.set('state', state);
+  if (mine) params.set('mine', '1');
+  if (query.trim()) params.set('q', query.trim());
+  if (contactId) params.set('contact', contactId);
+  const { pages, failed, loadingMore, reload, more } = usePages<CompanySales>(
+    `/sales?${params}`,
+    (e) =>
+      e.companyId === companyId &&
+      (e.kind === 'deal' || e.kind === 'order' || e.kind === 'contact'),
+  );
+  const list = pages && mergeCompanySales(pages);
+  // the numbers stay on screen while the list of another filter is read
+  const [head, setHead] = useState<CompanySales | null>(null);
+  const read = pages?.[0];
+  if (read && read !== head) setHead(read);
+  const rows = useRef<HTMLUListElement | null>(null);
+  const markMore = useMoreFocus(rows, list?.items.length ?? 0);
+  const filtered = !!(state || mine || query.trim() || contactId);
+
+  return (
+    <>
+      {head?.month && <Month month={head.month} store={!!head.store} />}
+      <div className="contact-filters sales-filters">
+        {search}
+        <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
+        {contactChip}
+      </div>
+      {head?.store && head.counts && (
+        <fieldset className="sale-chips">
+          <legend className="sr">{tr('closedSales.filter')}</legend>
+          {saleFilters(tr, head.counts, state).map((f) => (
+            <button
+              key={f.id ?? 'all'}
+              type="button"
+              aria-pressed={state === f.id}
+              onClick={() => setState(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      <div className="side-panel-host closed-sales">
+        <div>
+          {failed && (
+            <p className="error" role="alert">
+              {tr('closedSales.couldntLoad')}{' '}
+              <button type="button" onClick={() => void reload()}>
+                {tr('common.tryAgain')}
+              </button>
+            </p>
+          )}
+          {!list && !failed && (
+            <p className="muted" aria-busy="true">
+              {tr('common.loading')}
+            </p>
+          )}
+          {list?.items.length === 0 && (
+            <p className="empty">
+              {filtered ? tr('closedSales.noneFound') : tr('closedSales.none')}
+            </p>
+          )}
+          {list && list.items.length > 0 && (
+            <ul className="closed-list" ref={rows} aria-label={tr('closedSales.closed')}>
+              {list.items.map((s) => (
+                <SaleRow
+                  key={s.id}
+                  sale={s}
+                  current={opened?.id === s.id}
+                  onOpen={() => setOpened({ kind: s.kind, id: s.id })}
+                />
+              ))}
+            </ul>
+          )}
+          {list?.more && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
+        </div>
+        <SidePanel
+          open={opened !== null}
+          onClose={() => setOpened(null)}
+          title={tr('closedSales.sale')}
+        >
+          <div className="panel-sales">
+            {opened?.kind === 'deal' && (
+              <OpenedDeal key={opened.id} id={opened.id} onChanged={() => void reload()} />
+            )}
+            {opened?.kind === 'order' && (
+              <OpenedOrder
+                key={opened.id}
+                id={opened.id}
+                companyId={companyId}
+                onChanged={() => void reload()}
+              />
+            )}
+          </div>
+        </SidePanel>
+      </div>
+    </>
+  );
+}
+
+function Month({ month, store }: { month: { team: number; site: number }; store: boolean }) {
+  const tr = useT();
+  const all = month.team + month.site;
+  const figures: [string, number][] = store
+    ? [
+        [tr('closedSales.paidThisMonth'), all],
+        [tr('closedSales.byTheTeam'), month.team],
+        [tr('closedSales.onTheSite'), month.site],
+      ]
+    : [[tr('closedSales.soldThisMonth'), all]];
+  return (
+    <dl className="sale-month">
+      {figures.map(([name, cents]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{moneyLabel(tr, cents)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SaleRow({
+  sale: s,
+  current,
+  onOpen,
+}: {
+  sale: CompanySale;
+  current: boolean;
+  onOpen: () => void;
+}) {
+  const tr = useT();
+  const state = saleStateText(tr, s);
+  const action = saleAction(tr, s);
+  const [who, what] = [saleWho(tr, s), saleWhat(tr, s)];
+  return (
+    <li className={current ? 'closed-sale current' : 'closed-sale'}>
+      <span className="closed-who">
+        <strong>{who}</strong>
+        <span>{what}</span>
+      </span>
+      <span className="closed-from">{saleFrom(tr, s)}</span>
+      <span className={`closed-state order-${state.tone}`}>{state.text}</span>
+      <span className="closed-worth">
+        {s.valueCents !== null && <strong>{moneyLabel(tr, s.valueCents)}</strong>}
+        <span>{dateText(tr, s.at)}</span>
+      </span>
+      {/* the button covers the row: the whole of it opens the sale */}
+      <button
+        type="button"
+        className={action.needed ? 'closed-open primary' : 'closed-open'}
+        aria-label={tr('closedSales.actionOf', { action: action.text, who, what })}
+        aria-pressed={current}
+        onClick={onOpen}
+      >
+        {action.text}
+      </button>
+    </li>
+  );
+}
+
+function OpenedDeal({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const read = useDeal(id);
+  const { reload: again } = read;
+  const listed = useRef(onChanged);
+  listed.current = onChanged;
+  const reload = useCallback(() => {
+    again();
+    listed.current();
+  }, [again]);
+  return (
+    <>
+      <DealNotice read={read} />
+      {read.deal && <DealBody deal={read.deal} version={read.version} beside reload={reload} />}
+    </>
+  );
+}
+
+function OpenedOrder({
+  id,
+  companyId,
+  onChanged,
+}: {
+  id: string;
+  companyId: string;
+  onChanged: () => void;
+}) {
+  const tr = useT();
+  const { order, gone, failed, reload } = useOrder(id, companyId);
+  if (gone) return <p className="empty">{tr('closedSales.orderGone')}</p>;
+  if (order) {
+    return (
+      <OrderCard
+        order={order}
+        companyId={companyId}
+        whose
+        onLinked={() => {
+          void reload();
+          onChanged();
+        }}
+      />
+    );
+  }
+  if (failed) {
+    return (
+      <p className="error" role="alert">
+        {tr('orders.couldntLoad')}{' '}
+        <button type="button" onClick={() => void reload()}>
+          {tr('common.tryAgain')}
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p className="muted" aria-busy="true">
+      {tr('common.loading')}
+    </p>
+  );
+}
+
+/** One order as it is now, whether or not its row is still on the list. */
+function useOrder(id: string, companyId: string) {
+  const [order, setOrder] = useState<StoreOrder | null>(null);
+  const [state, setState] = useState<'ok' | 'gone' | 'failed'>('ok');
+  const latest = useRef(0);
+  const reload = useCallback(async () => {
+    const ticket = ++latest.current;
+    try {
+      const next = await api<StoreOrder>(`/store-orders/${id}`);
+      if (ticket !== latest.current) return;
+      setOrder(next);
+      setState('ok');
+    } catch (err) {
+      if (ticket !== latest.current) return;
+      setState(err instanceof ApiError && err.status === 404 ? 'gone' : 'failed');
+    }
+  }, [id]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  useRealtime(
+    (e) => {
+      if (e.companyId === companyId && (e.kind === 'order' || e.kind === 'contact')) void reload();
+    },
+    () => void reload(),
+  );
+  return { order, gone: state === 'gone', failed: state === 'failed', reload };
+}
