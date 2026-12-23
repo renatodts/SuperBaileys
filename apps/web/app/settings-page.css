@@ -252,6 +252,34 @@ button.danger-quiet {
   border-radius: 14px;
 }
 
+/* the agency on screen: its name and state, with its numbers under them */
+.agency-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.page .agency-head h2 {
+  margin: 0;
+}
+.agency-head p {
+  flex-basis: 100%;
+}
+.agency-limits {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.agency-limits legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 600;
+}
+.agency-limits .settings-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+
 /* a select and the button that applies it */
 .with-button {
   display: flex;
