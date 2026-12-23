@@ -1,14 +1,7 @@
 export const orders = {
   orders: 'Orders',
-  storeOrders: 'Store orders',
-  about: "What the company's customers bought in the online store.",
   noOrders: 'No orders yet.',
-  noneUnlinked: 'Every order has a contact.',
-  noStore: 'This company has no online store.',
   couldntLoad: "Couldn't load the orders.",
-  filter: 'Which orders',
-  all: 'All',
-  unlinked: 'Without contact ({n})',
   // one order
   number: 'Order {n}',
   test: 'Test',

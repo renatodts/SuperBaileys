@@ -1,9 +1,5 @@
 export const storeEvents = {
   title: 'Events',
-  latest: 'Latest events',
-  about:
-    'What was sent to the store and what came from it in the last 30 days. It shows no customer data.',
-  seeAll: 'See all events',
   none: 'Nothing was sent or received in the last 30 days.',
   noneFailed: 'No failures in the last 30 days.',
   couldntLoad: "Couldn't load the events.",
@@ -45,7 +41,7 @@ export const storeEvents = {
   sendingOff: 'Sending to the store is off.',
   correctIt: 'Correct it and it is sent again by itself.',
   storeRepeats:
-    'The store sends it again by itself, and "Check now" on the store page brings the order.',
+    'The store sends it again by itself, and "Check now", in Orders, brings the order.',
   storeCorrects:
     'It has to be corrected in the store. After that, the store or the check brings the order.',
   readerRepeats: 'The store reads again by itself.',
@@ -58,7 +54,7 @@ export const storeEvents = {
   endless:
     'The store kept answering without ever reaching the end. Tell who takes care of the store.',
   changedMeanwhile: 'The connection was changed at that moment.',
-  noFeedKey: 'Our read key is not filled in on the store page.',
+  noFeedKey: 'Our read key is not filled in, in Connection.',
   badFeedKey: 'The key was wrong. Check that our read key is the same on both sides.',
   cannotRetry: 'This no longer waits. The list was updated.',
   // the check, on the card of the orders

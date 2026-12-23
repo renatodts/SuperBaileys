@@ -2,15 +2,8 @@ import type { orders as en } from '../en/orders';
 
 export const orders: Record<keyof typeof en, string> = {
   orders: 'Pedidos',
-  storeOrders: 'Pedidos da loja',
-  about: 'O que os clientes da empresa compraram na loja virtual.',
   noOrders: 'Nenhum pedido ainda.',
-  noneUnlinked: 'Todos os pedidos têm contato.',
-  noStore: 'Esta empresa não tem loja virtual.',
   couldntLoad: 'Não foi possível carregar os pedidos.',
-  filter: 'Quais pedidos',
-  all: 'Todos',
-  unlinked: 'Sem contato ({n})',
   number: 'Pedido {n}',
   test: 'Teste',
   awaitingPayment: 'Aguardando pagamento',

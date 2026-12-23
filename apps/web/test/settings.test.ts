@@ -9,6 +9,7 @@ import {
   type Member,
   offersAll,
   peopleOf,
+  salesSettingsAddress,
   settingsHome,
   settingsSections,
   standing,
@@ -25,10 +26,10 @@ const ids = (me: typeof attendant) => settingsSections(pt, me).map((s) => s.id);
 describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('follow what the person can manage', () => {
     expect(ids(attendant)).toEqual(['profile']);
-    expect(ids(admin)).toEqual(['profile', 'people', 'service', 'brand']);
-    expect(ids(master)).toEqual(['profile', 'people', 'service', 'brand', 'agency']);
+    expect(ids(admin)).toEqual(['profile', 'people', 'service', 'sales', 'brand']);
+    expect(ids(master)).toEqual(['profile', 'people', 'service', 'sales', 'brand', 'agency']);
     expect(ids({ ...attendant, isSuperAdmin: true })).toEqual(['profile', 'agency', 'platform']);
-    expect(ids({ ...master, isSuperAdmin: true })).toHaveLength(6);
+    expect(ids({ ...master, isSuperAdmin: true })).toHaveLength(7);
   });
   it('are in the main navigation only for who manages something', () => {
     expect([attendant, admin, { ...attendant, isSuperAdmin: true }].map(hasSettings)).toEqual([
@@ -183,5 +184,22 @@ describe('the invitations of a list (criteria 10, 12)', () => {
     expect(of('masters')).toEqual([1]);
     expect(of({ companyId: 'c1' })).toEqual([2]);
     expect(of({ companyId: null })).toEqual([2, 3]);
+  });
+});
+
+describe('the old addresses of the settings of Sales (92-sales-tabs criterion 13)', () => {
+  const works = (role: 'admin' | 'agent') => ({ companies: [{ id: 'k', role }] }) as never;
+  it('lead to the tab, on the same company', () => {
+    expect(salesSettingsAddress(works('admin'), 'store', { companyId: 'k' })).toBe(
+      '/settings/sales?tab=store&company=k',
+    );
+    expect(salesSettingsAddress(works('admin'), 'fields', {})).toBe('/settings/sales?tab=fields');
+    expect(salesSettingsAddress(works('admin'), 'store', { companyId: '//x&tab=1' })).toBe(
+      '/settings/sales?tab=store&company=%2F%2Fx%26tab%3D1',
+    );
+  });
+  it('lead to Sales who manages no company', () => {
+    expect(salesSettingsAddress(works('agent'), 'store', { companyId: 'k' })).toBe('/sales');
+    expect(salesSettingsAddress({ companies: [] }, 'store', {})).toBe('/sales');
   });
 });

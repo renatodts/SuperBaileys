@@ -218,6 +218,27 @@ button.danger-quiet {
   text-align: right;
   white-space: nowrap;
 }
+/* put in order by a handle: it stays above the area that opens the row (92-sales-tabs) */
+.page.settings table.rows-sorted td:nth-child(2) {
+  width: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page.settings table.rows-sorted .sort-cell {
+  width: 52px;
+  min-width: 0;
+  padding: 4px 0 4px 6px;
+}
+.page.settings .rows-sorted .sort-cell button {
+  position: relative;
+  z-index: 1;
+}
+.row-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
 .two-lines {
   display: -webkit-box;
   -webkit-box-orient: vertical;

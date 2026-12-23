@@ -64,8 +64,6 @@ export const sales: Record<keyof typeof en, string> = {
   contactUnavailable: 'contato indisponível',
   couldntLoadMoreDeals: 'Não foi possível carregar mais negócios.',
   myDeals: 'Meus negócios',
-  editStages: 'Editar etapas',
-  dealFields: 'Campos do negócio',
   moreOptions: 'Mais opções',
   pipeline: 'Funil',
   searchDeals: 'Buscar negócios',
@@ -96,7 +94,6 @@ export const sales: Record<keyof typeof en, string> = {
   invalidValueInBody: 'Valor inválido em {body}.',
   moveTheNDealsOfThis: 'Mova os {n} negócios desta etapa antes de excluí-la.',
   movingTitleStageStagePositionIndex: 'Movendo {title}. Etapa {stage}, posição {index} de {count}.',
-  nameOfThePipelineP: 'Nome do funil {p}',
   makePTheDefaultPipelineDeals:
     'Tornar "{p}" o funil padrão? Os negócios ficam onde estão. Bots sem funil escolhido passam a usar este.',
   deleteP: 'Excluir {p}',
@@ -107,6 +104,7 @@ export const sales: Record<keyof typeof en, string> = {
   ownerNoAccess: '{owner} (sem acesso)',
   default: 'Padrão',
   newPipeline: 'Novo funil',
+  editPipeline: 'Editar {p}',
   add: 'Adicionar',
   couldntLoadTheDeals: 'Não foi possível carregar os negócios.',
   noDeals: 'Nenhum negócio',
@@ -132,5 +130,4 @@ export const sales: Record<keyof typeof en, string> = {
   reason: 'Motivo',
   couldntLoadTheHistory: 'Não foi possível carregar o histórico.',
   nothingYet: 'Nada ainda.',
-  theInformationYourCompanyKeepsIn: 'As informações que a sua empresa guarda em cada negócio.',
 };
