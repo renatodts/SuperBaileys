@@ -7,6 +7,7 @@ import {
   InboxError,
   keepListed,
   type OrderChanged,
+  type PersonKeys,
   pauseCheck,
   purgeStoreEvents,
   type StoreRef,
@@ -40,6 +41,8 @@ export interface StoreCheckOptions {
   realtime: RealtimeSink;
   /** HKDF info `stores/v1`. */
   cipher: AuthCipher;
+  /** Knows who was erased (88-privacy, AD-108). */
+  personKeys?: PersonKeys;
   store: StoreClientOptions;
   prefix?: string | undefined;
   everyMs?: number;
@@ -119,7 +122,9 @@ async function checkStore(
     let stop: string | null = null;
     for (const listed of page.orders) {
       try {
-        const ch = await inTenant((tx) => keepListed(tx, c, listed, o.store.mode === 'test'));
+        const ch = await inTenant((tx) =>
+          keepListed(tx, c, listed, o.store.mode === 'test', o.personKeys),
+        );
         if (ch) changed.push(ch);
       } catch (err) {
         if (err instanceof InboxError) stop = err.code;

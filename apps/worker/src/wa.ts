@@ -20,6 +20,7 @@ import {
   markSayQueued,
   mediaMaxBytes,
   mediaStateOf,
+  type PersonKeys,
   type ReadReceipts,
   touchLastMessage,
   typingMoments,
@@ -145,6 +146,7 @@ export async function processWaInbound(
     new Date(e.at),
   );
   const changed = await ingestInbound(db, e, {
+    personKeys: media?.personKeys,
     mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
   });
   // Queue the file's fetch while the row is pending, also on a retry or repeat, so an enqueue
@@ -205,10 +207,11 @@ export async function processWaHistory(
   db: Db,
   data: unknown,
   realtime?: RealtimeSink,
-  media?: Pick<MediaOptions, 'maxMb'>,
+  media?: Pick<MediaOptions, 'maxMb' | 'personKeys'>,
 ): Promise<Changed[]> {
   const e = parse(waHistoryBatchSchema, data, 'wa.history.batch');
   const changed = await ingestHistoryBatch(db, e, {
+    personKeys: media?.personKeys,
     mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
   });
   if (realtime) {
@@ -234,9 +237,10 @@ export async function processWaContactNames(
   db: Db,
   data: unknown,
   realtime?: RealtimeSink,
+  personKeys?: PersonKeys,
 ): Promise<number> {
   const e = parse(waContactNamesSchema, data, 'wa.contact.names');
-  const changed = await applyContactNames(db, e);
+  const changed = await applyContactNames(db, e, { personKeys });
   if (changed > 0) {
     await realtime?.({ agencyId: e.agencyId, companyId: e.companyId, kind: 'contact' });
   }
@@ -251,9 +255,10 @@ export async function processWaGroupUpdate(
   db: Db,
   data: unknown,
   realtime?: RealtimeSink,
+  personKeys?: PersonKeys,
 ): Promise<Changed[]> {
   const e = parse(waGroupUpdateSchema, data, 'wa.group.update');
-  const changed = await applyGroupUpdate(db, e);
+  const changed = await applyGroupUpdate(db, e, { personKeys });
   if (realtime) for (const c of changed) await realtime(conversationEvent(c, 'conversation'));
   return changed;
 }
@@ -501,6 +506,8 @@ export interface MediaOptions {
   prefix?: string | undefined;
   /** `WA_MEDIA_MAX_MB` (criterion 4). */
   maxMb?: number;
+  /** Knows who was erased (88-privacy, AD-108). */
+  personKeys?: PersonKeys | undefined;
 }
 
 /**
@@ -643,7 +650,12 @@ export async function processWaSendExpiry(
 export function startWaWorkers(
   redis: Redis,
   db: Db,
-  options: { prefix?: string; realtime?: RealtimeSink; mediaMaxMb?: number } = {},
+  options: {
+    prefix?: string;
+    realtime?: RealtimeSink;
+    mediaMaxMb?: number;
+    personKeys?: PersonKeys;
+  } = {},
 ): Worker[] {
   const connection = redis.duplicate();
   const common = { connection, prefix: options.prefix };
@@ -653,6 +665,7 @@ export function startWaWorkers(
     connection: redis,
     prefix: options.prefix,
     ...(options.mediaMaxMb ? { maxMb: options.mediaMaxMb } : {}),
+    personKeys: options.personKeys,
   };
   return [
     new Worker(WA_QUEUES.sessionStatus, (job: Job) => processWaStatus(db, job.data, realtime), {
@@ -682,13 +695,17 @@ export function startWaWorkers(
     // Names: own lane, so an address book of thousands never delays a message.
     new Worker(
       WA_CONTACT_NAMES_QUEUE,
-      (job: Job) => processWaContactNames(db, job.data, realtime),
+      (job: Job) => processWaContactNames(db, job.data, realtime, options.personKeys),
       { ...common, concurrency: 1 },
     ),
-    new Worker(WA_QUEUES.groupUpdate, (job: Job) => processWaGroupUpdate(db, job.data, realtime), {
-      ...common,
-      concurrency: 1,
-    }),
+    new Worker(
+      WA_QUEUES.groupUpdate,
+      (job: Job) => processWaGroupUpdate(db, job.data, realtime, options.personKeys),
+      {
+        ...common,
+        concurrency: 1,
+      },
+    ),
     new Worker(
       WA_QUEUES.messageUpdate,
       (job: Job) =>
