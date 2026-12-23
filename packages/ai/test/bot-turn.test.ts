@@ -142,6 +142,8 @@ describe('runBotTurn', () => {
     expect(ran).toEqual(['create_deal', 'calculator']);
     expect(r.check).toEqual({ status: 'fixed', problems: ['Preço sem fonte.'], first: PRICE });
     expect(r.answer.text).toBe('Vou confirmar o valor.');
+    // a write that was refused is not told as used
+    expect(r.tools.map((t) => t.name)).toEqual(['create_deal', 'calculator']);
     // the route it had chosen stands
     expect(r.answer.toolCalls.map((c) => c.function.name)).toEqual(['route_fim']);
     const fix = asked[3];
@@ -157,6 +159,16 @@ describe('runBotTurn', () => {
     expect(fix?.messages.at(-1)?.content).toContain('create_deal');
   });
 
+  it('a route chosen again takes the corrected values (review 5)', async () => {
+    const { r, asked } = await play([
+      says(PRICE, call('route_fim', { valor: '99' })),
+      verdict('O preço é 150.'),
+      says('Fica R$ 150,00.', call('route_fim', { valor: '150' })),
+    ]);
+    expect(asked[1]?.messages.at(-1)?.content).toContain('99');
+    expect(r.answer.toolCalls[0]?.function.arguments).toBe('{"valor":"150"}');
+  });
+
   it('the agent may keep its answer, or hand over with no text (4)', async () => {
     const kept = await play([says(PRICE), verdict('Preço sem fonte.'), says('MANTER')]);
     expect(kept.r.answer.text).toBe(PRICE);
@@ -170,7 +182,7 @@ describe('runBotTurn', () => {
     ['fails', [new AiError('ai_provider_error'), new AiError('ai_provider_error')]],
     ['breaks', [new Error('boom')]],
     ['says nothing', [says('')]],
-    ['talks about the notice', [says('A conferência errou, é esse o preço.')]],
+    ['talks about the notice', [says('Recebi o aviso interno.')]],
   ])('never sends the wrong answer when the correction %s (5)', async (_name, last) => {
     const { r } = await play([says(PRICE), verdict('Preço sem fonte.'), ...last]);
     expect(r.answer.text).toBe(HAND_OFF_TEXT);

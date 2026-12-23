@@ -377,12 +377,9 @@ export async function processBotAi(
       tokens: loop.tokens,
       ...(seen.images > 0 ? { images: seen.images } : {}),
       ...(loop.imagesDropped ? { imagesDropped: true } : {}),
-      ...(loop.kind === 'answer' && loop.check
-        ? {
-            check: loop.check.status,
-            checkCalls: loop.checkSpent?.calls ?? 0,
-            checkTokens: loop.checkSpent?.tokens ?? 0,
-          }
+      ...(loop.kind === 'answer' && loop.check ? { check: loop.check.status } : {}),
+      ...(loop.kind === 'answer' && loop.checkSpent
+        ? { checkCalls: loop.checkSpent.calls, checkTokens: loop.checkSpent.tokens }
         : {}),
     };
     // a write tool found the conversation changed: nothing is applied (criterion 14)

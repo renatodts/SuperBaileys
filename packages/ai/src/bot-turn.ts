@@ -27,6 +27,8 @@ import {
   type LoopLimits,
   type LoopResult,
   runToolLoop,
+  TOOL_LIMIT_TEXT,
+  TOOL_TIME_TEXT,
   type ToolRun,
 } from './loop.js';
 
@@ -97,6 +99,12 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
     },
   });
   if (first.kind !== 'answer') return first;
+  // calls that the turn's own limits refused never ran, and count as refused
+  for (const t of first.tools) {
+    if (t.content === TOOL_LIMIT_TEXT || t.content === TOOL_TIME_TEXT) {
+      calls.push({ name: t.name, arguments: '{}', content: t.content, ok: false });
+    }
+  }
   const answer = settleFollowUp(first);
   const settled = { ...first, answer };
   if (!check || !needsCheck(answer.text, calls, check.readOnlyMcp)) return settled;
@@ -134,12 +142,14 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   /** The correction's loop, or null when it broke. */
   let fix: { loop: LoopResult; answer: ChatResult | null } | null = null;
   try {
-    if (!(await current())) return settled;
+    if (!(await current())) return { ...settled, checkSpent: spent };
     fix = await correct(input, first, answer, calls, problems, check.readOnlyMcp, count);
   } catch {
     // the first answer is known to be wrong: the fixed text below takes its place (criterion 5)
   }
-  const tools = [...first.tools, ...(fix?.loop.tools ?? [])];
+  // a write it asked for was refused: the history must not list it as used
+  const looked = (fix?.loop.tools ?? []).filter((t) => !changesThings(t.name, check.readOnlyMcp));
+  const tools = [...first.tools, ...looked];
   const end = (out: ChatResult, status: ReplyCheck['status']): BotTurnResult => ({
     ...settled,
     answer: out,
@@ -187,6 +197,9 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   );
 }
 
+const routeOf = (input: BotTurnInput, answer: ChatResult) =>
+  answer.toolCalls.find((c) => input.isFinal(c.function.name))?.function ?? null;
+
 const contentText = (m: ChatMessage): string => (typeof m.content === 'string' ? m.content : '');
 
 /** The second reader: one call with a clean context; null when it gave no usable verdict. */
@@ -204,8 +217,8 @@ async function readReply(
     check.knowledge && tools.some((t) => t.name === KNOWLEDGE_TOOL)
       ? await check.knowledge(query)
       : null;
-  const route = answer.toolCalls.find((c) => input.isFinal(c.function.name))?.function.name;
-  const about = tools.find((t) => t.name === route)?.description ?? '';
+  const route = routeOf(input, answer);
+  const about = tools.find((t) => t.name === route?.name)?.description ?? '';
   const t0 = now();
   let r: ChatResult;
   try {
@@ -219,7 +232,7 @@ async function readReply(
         calls,
         passages,
         reply: answer.text,
-        route: route ? { name: route, about } : null,
+        route: route ? { ...route, about } : null,
       }),
       maxTokens: VERDICT_TOKENS,
       tools: [VERDICT_TOOL],
@@ -270,8 +283,7 @@ async function correct(
           role: 'user',
           content: correctionNotice({
             problems,
-            route:
-              answer.toolCalls.find((c) => input.isFinal(c.function.name))?.function.name ?? null,
+            route: routeOf(input, answer),
             writes: calls.filter((c) => c.ok && changes(c.name)),
             attendant: input.isFinal(ATTENDANT_TOOL),
           }),
