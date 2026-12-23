@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as route from '../app/api/[...path]/route';
 import {
+  type AccountDetails,
   accountErrorText,
+  accountStats,
+  agencyAccess,
   auditSentence,
   auditTime,
   companiesToAdd,
@@ -9,7 +12,7 @@ import {
   inviteLink,
   limitText,
   parseLimitInput,
-  rolesText,
+  permissionText,
   safeNext,
   slugify,
 } from '../lib/accounts';
@@ -118,17 +121,6 @@ describe('proxy methods (criterion 35, break H3)', () => {
 });
 
 describe('29-accounts-security wording', () => {
-  it('role labels in the super-admin lookup, unknown codes as they are (criterion 16)', () => {
-    expect(
-      rolesText(pt, [
-        { name: 'Agência Alfa', roles: ['agent'] },
-        { name: 'Beta', roles: ['master', 'admin'] },
-        { name: 'Gama', roles: ['owner'] },
-      ]),
-    ).toBe('Agência Alfa (Atendente); Beta (Master da agência, Admin da empresa); Gama (owner)');
-    expect(rolesText(pt, [])).toBe('');
-  });
-
   it('texts for the new codes (criteria 7, 14)', () => {
     expect(accountErrorText(pt, 'agency_blocked')).toBe(
       'Este convite não pode ser aceito agora porque a agência está bloqueada. Fale com quem convidou você.',
@@ -151,5 +143,53 @@ describe('the companies a person can still join (45-default-org criterion 11)', 
     expect(companiesToAdd(active, { companies: [{ id: 'a' }] })).toEqual([{ id: 'b' }]);
     expect(companiesToAdd(active, { companies: [{ id: 'a' }, { id: 'b' }] })).toEqual([]);
     expect(companiesToAdd(active, { companies: [] })).toEqual(active);
+  });
+});
+
+describe('90-account-list', () => {
+  const account: AccountDetails = {
+    id: '1',
+    name: 'Ana',
+    email: 'ana@x.com',
+    isSuperAdmin: false,
+    createdAt: '2026-12-01T15:00:00Z',
+    agencies: [],
+    stats: { lastSignInAt: null, sessions: 0, openConversations: 2, messagesSent: 1234 },
+  };
+
+  it('says every permission in words (criterion 1)', () => {
+    expect(
+      (['super', 'master', 'admin', 'agent', null] as const).map((p) => permissionText(pt, p)),
+    ).toEqual(['Super-admin', 'Master da agência', 'Admin da empresa', 'Atendente', 'Sem acesso']);
+  });
+
+  it('a master has one line, others one for each company (criterion 4)', () => {
+    const agency = { id: 'a', name: 'Alfa', status: 'active' as const };
+    expect(
+      agencyAccess(pt, { ...agency, masterOf: 3, companies: [] }).map((l) => [l.name, l.detail]),
+    ).toEqual([['Master da agência', '3 empresas']]);
+    expect(
+      agencyAccess(pt, {
+        ...agency,
+        masterOf: null,
+        companies: [
+          { id: 'x', name: 'X', status: 'active', role: 'admin' },
+          { id: 'y', name: 'Y', status: 'archived', role: 'agent' },
+        ],
+      }),
+    ).toEqual([
+      { id: 'x', name: 'X', detail: 'Admin da empresa', archived: false },
+      { id: 'y', name: 'Y', detail: 'Atendente', archived: true },
+    ]);
+  });
+
+  it('shows the numbers, and "Never" with no sign-in (criterion 5)', () => {
+    expect(accountStats(pt, account)).toEqual([
+      ['Conta criada', '01/12/2026'],
+      ['Último login', 'Nunca'],
+      ['Sessões ativas', '0'],
+      ['Conversas em aberto', '2'],
+      ['Mensagens enviadas em 30 dias', '1.234'],
+    ]);
   });
 });

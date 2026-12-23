@@ -1,0 +1,3 @@
+CREATE INDEX "audit_log_actor_idx" ON "audit_log" USING btree ("actor_user_id","created_at");--> statement-breakpoint
+CREATE INDEX "conversations_owner_idx" ON "conversations" USING btree ("owner_user_id") WHERE "conversations"."owner_user_id" is not null;--> statement-breakpoint
+CREATE INDEX "messages_author_idx" ON "messages" USING btree ("author_user_id","created_at") WHERE "messages"."author_user_id" is not null;

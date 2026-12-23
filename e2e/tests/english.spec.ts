@@ -109,7 +109,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MASTER_EMAIL, '/settings/agency?tab=masters', /^Add master$/],
   [E2E_MASTER_EMAIL, '/settings/agency?tab=audit', /^What happened$/],
   [E2E_SUPER_EMAIL, '/settings/agency', /^New agency$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Search$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Permission$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every agency$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
 ];
