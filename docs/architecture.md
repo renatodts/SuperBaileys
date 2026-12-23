@@ -161,7 +161,7 @@ flowchart TD
    last message; a customer message re-evaluates a planned AI reply (AD-072). Deferred MCP writes
    run as a `bot.mcp` job on `bot-ai`. Without the simulation, only a run's first message is planned
    this way, to leave 5 s after the customer's (AD-128).
-5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider.
+5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider. What was said before the current service (`packages/db/src/service-border.ts`, AD-134) goes as one block of quotes, not as turns.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.

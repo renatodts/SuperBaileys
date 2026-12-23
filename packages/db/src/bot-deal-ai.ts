@@ -230,7 +230,7 @@ export async function prepareFill(
       aiAgent,
       conn: link.conn,
       vars: await hideSaleLinks(tx, c.companyId, state.vars),
-      context: await contextOf(tx, c.id),
+      context: await contextOf(tx, c.id, run),
       contactId: c.contactId,
     }),
   };

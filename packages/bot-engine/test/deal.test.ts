@@ -318,6 +318,22 @@ describe('the request of a fill (7)', () => {
     expect(user?.content).toContain('- Fone X2');
     expect(user?.content).toContain('Cliente: quero o X2\nEmpresa: claro');
     expect(user?.content).toContain('- produto: X2');
+    expect(system?.content).not.toContain('histórico');
+  });
+
+  it('a purchase of an earlier service is history, not the conversation (115 criterion 6)', () => {
+    const [system, user] = dealMessages(
+      {},
+      [
+        { direction: 'in', kind: 'text', text: 'quero o X1', earlier: 'closed' },
+        { direction: 'in', kind: 'text', text: 'quero o X2' },
+      ],
+      [],
+    );
+    expect(system?.content).toContain('não tire dele produto, valor');
+    const [before, now] = (user?.content ?? '').split('Conversa:\n');
+    expect(before).toContain('- Cliente: quero o X1');
+    expect(now).toBe('Cliente: quero o X2');
   });
 
   const answer = (args: string, name = DEAL_TOOL) => ({
