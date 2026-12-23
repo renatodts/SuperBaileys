@@ -33,9 +33,12 @@ The conversation follows new messages by itself. If you scroll up to read older 
 **New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
 work the same way.
 
-**Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
-agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
-read status unchanged. It shows in every conversation and keeps each agent's last choice.
+**Read receipts are opt-in for each agent.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
+the customer's ticks turn blue when the agent opens a conversation assigned to them. With it off, neither opening nor
+replying turns them blue. A bot always marks what it answers.
+
+**Bot after I resolve a conversation**, in the same place, is what happens to the bot when the agent resolves: ask each time,
+always turn it on or always turn it off.
 
 **Quick replies** are the workspace's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
@@ -44,7 +47,7 @@ write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the
 the agent's. Type `{{` in the text, or press the button in the box, to choose one; a variable that quick replies
 don't have is shown in red.
 
-**Signature.** In **My profile → Signature** each agent can sign their messages: the customer reads the name in
+**Signature.** In **My profile → Conversations** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.
 
 **Language.** The panel is in English and Portuguese. In **My profile → Details** each person picks
@@ -164,16 +167,16 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                    | Who sees it                   |
-| ---------------- | ---------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, signature, password                              | everybody, also by their name |
-| People           | the team and the invitations                                     | masters and workspace admins  |
-| Service          | queues and quick replies                                         | masters and workspace admins  |
-| Sales            | pipelines, deal fields and the online store                      | masters and workspace admins  |
-| Brand and domain | the look of the panel and its own address                        | masters and workspace admins  |
-| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and workspace admins  |
-| Organization     | workspaces, masters and the audit log                            | masters; the super-admin too  |
-| Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
+| Category         | What is in it                                                           | Who sees it                   |
+| ---------------- | ----------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password | everybody, also by their name |
+| People           | the team and the invitations                                            | masters and workspace admins  |
+| Service          | queues and quick replies                                                | masters and workspace admins  |
+| Sales            | pipelines, deal fields and the online store                             | masters and workspace admins  |
+| Brand and domain | the look of the panel and its own address                               | masters and workspace admins  |
+| Privacy          | requests about personal data, how long to keep it, who gets it          | masters and workspace admins  |
+| Organization     | workspaces, masters and the audit log                                   | masters; the super-admin too  |
+| Platform         | accounts, AI, the audit log, the operation mode and the currency        | the super-admin               |
 
 The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. An installation that already
 uses Multiple organizations sees that one too. In the Workspaces mode the Organization category is called **Workspaces**. In Personal it is
@@ -587,6 +590,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model.
+  After you resolve a conversation, the customer's next message starts a new service: the agent knows what was
+  said before as short quotes, but does not act on an old request. When someone of the team had the conversation and
+  lets the bot back in without resolving, only messages nobody answered are still open for it.
 - **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
   tools for selected contact fields and tags, deal creation and movement (in any of the workspace's
   funnels, by name), time, calculations,
