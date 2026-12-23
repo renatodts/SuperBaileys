@@ -213,7 +213,7 @@ export const flow = {
   checkTheMarkedHours: 'Check the marked hours.',
   noNumberOrGroupUsesThis:
     'No WhatsApp number, queue or group uses this bot. Choose it on a number or a queue for it to start answering.',
-  goToNumbers: 'Go to WhatsApp numbers',
+  goToNumbers: 'Go to Devices',
   builderPreview: 'AI preview',
   backToMyFlow: 'Back to my flow',
   startsAt: 'Starts at',
