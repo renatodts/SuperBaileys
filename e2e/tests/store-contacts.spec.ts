@@ -89,7 +89,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     await expect(sales.getByText(/as vendas e os contatos não estão sendo enviados/)).toBeVisible();
     await openStorePart(page, companyId, 'Contatos');
     await expect(card.getByText(/ser(á|ão) enviados? quando o envio for ligado/)).toBeVisible();
-    await expect(card.getByLabel('Endereço para a loja ler as mudanças')).toHaveValue(changes);
+    await expect(card.getByLabel('URL da API desta plataforma')).toHaveValue(changes);
     expect(sim.contacts.size).toBe(0);
 
     // turned on: the contact arrives by itself and the page shows it, the old sale does not (3, 11)

@@ -256,6 +256,9 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   Do not explain the product's internal rules, limits or prerequisites there (for example "needs
   at least one document"); when a prerequisite blocks an action, show it where it blocks, as the
   disabled reason or an error. Renato asked for this on 2026-12-21.
+- Name a technical field by the term people already know from other products (API URL, API key, webhook secret,
+  incoming, outgoing), never by a description of our own such as "secret of what we send"; the helper line under
+  it says in one short sentence who gives it or what it does (Renato, 2026-12-23).
 - A WhatsApp number is always called that in full, in both languages, never just "Number": alone it
   reads as a figure. The short form is fine right after the full one, in the same title or sentence
   (Renato, 2026-12-23).
