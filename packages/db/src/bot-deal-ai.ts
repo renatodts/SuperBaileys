@@ -200,6 +200,8 @@ export async function prepareFill(
   cipher: AuthCipher,
   p: FillPlace,
   step: DealStep,
+  /** The contact is out of the AI: the deal is made without what it would fill. */
+  aiOff = false,
 ): Promise<Prepared> {
   const without = async (note?: string): Promise<Prepared> => ({
     kind: 'done',
@@ -209,6 +211,7 @@ export async function prepareFill(
   const state = run.state as RunState;
   // the flow was edited while the run waited: nothing left for the AI to fill
   if (!dealUsesAi(step)) return without();
+  if (aiOff) return without('ai_off');
   const aiAgent = await fillAgent(tx, c.companyId, step);
   if (!aiAgent) return without('missing_agent');
   const [{ n } = { n: 0 }] = await tx

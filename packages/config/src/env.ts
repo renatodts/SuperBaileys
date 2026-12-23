@@ -126,6 +126,9 @@ export const waCliSchema = baseSchema.extend({
   DATABASE_OWNER_URL: url(['postgres:', 'postgresql:']),
 });
 
+/** `accounts company erase` also deletes the company's files; nothing else there needs storage. */
+export const accountsCliSchema = waCliSchema.extend(s3Schema.partial().shape);
+
 export type ApiConfig = z.infer<typeof apiSchema>;
 export type WorkerConfig = z.infer<typeof workerSchema>;
 export type GatewayConfig = z.infer<typeof gatewaySchema>;

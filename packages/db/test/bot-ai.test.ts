@@ -4,7 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteAiAgent } from '../src/ai.js';
 import { botOnInbound } from '../src/bot.js';
-import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setContactAi, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import {
   AI_CALLS_PER_RUN,
   type AiTurnRef,
@@ -251,6 +251,11 @@ async function aiTurnFor(text: string) {
   return refOf(ai);
 }
 
+const getContactAi = async (contactId: string) =>
+  (
+    await withSystem(owner.db, (tx) => tx.select().from(contacts).where(eq(contacts.id, contactId)))
+  )[0];
+
 describe('S1: the AI step on a real conversation', () => {
   it('a customer message starts the run and queues the AI turn after 4 s (5, 12)', async () => {
     const { out } = await customer('oi');
@@ -440,6 +445,18 @@ describe('S1: the AI step on a real conversation', () => {
     const note = (await timeline(c.id)).find((m) => m.kind === 'note');
     expect(note?.text).toContain('Erro da IA: A chave foi recusada pelo provedor.');
     expect(c.status).toBe('waiting');
+  });
+
+  it('a contact out of the AI goes to a person, even with the turn queued (93-privacy 30)', async () => {
+    const ref = await aiTurnFor('oi');
+    const { id: chat, contactId } = await conv();
+    await inX((tx) => setContactAi(tx, actor, contactId as string, 'aiOff', true));
+    expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('done');
+    expect(await runOf(chat)).toMatchObject({ endReason: 'ai_error' });
+    expect(await conv()).toMatchObject({ status: 'waiting' });
+    // the switch back lets the AI in again
+    await inX((tx) => setContactAi(tx, actor, contactId as string, 'aiOff', false));
+    expect((await getContactAi(contactId as string))?.aiOff).toBe(false);
   });
 
   it('a reached budget hands off as ai_budget without a call (19)', async () => {

@@ -1,6 +1,7 @@
 import type { transcription as en } from '../en/transcription';
 
 export const transcription: Record<keyof typeof en, string> = {
+  contactOutOfAi: 'Este contato está marcado para não enviar à IA.',
   audioFormatNotSupported: 'Formato de áudio não suportado.',
   audioTooLongOver10Minutes: 'Áudio longo demais (mais de 10 minutos ou 25 MB).',
   thisMonthsTranscriptionMinutesAreUsed: 'O limite de minutos de transcrição deste mês acabou.',

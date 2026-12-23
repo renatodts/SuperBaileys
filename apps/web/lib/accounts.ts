@@ -4,6 +4,7 @@ import { dateText, dateTimeText, dayMonthText, numberText, timeText } from './da
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
 import { MODES, modeText } from './mode';
+import { erasedSentence, privacySentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
 
@@ -241,9 +242,13 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
   const d = item.detail;
   const who = item.actorName;
   const s = (k: string) => String(d[k] ?? '');
+  const erased = erasedSentence(tr, item, who);
+  if (erased) return erased;
   const where = d.companyName
     ? tr('accounts.inCompanyname', { companyName: s('companyName') })
     : '';
+  const privacy = privacySentence(tr, item, who, where);
+  if (privacy) return privacy;
   const names = (k: string) => {
     const list = d[k];
     if (!Array.isArray(list)) return '';
@@ -321,6 +326,10 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoRenamedTheCompanyFromTo', { who, from: s('from'), to: s('to') });
     case 'company.archived':
       return tr('accounts.whoArchivedTheCompanyName', { who, name: s('name') });
+    case 'company.erased':
+      return tr('accounts.whoErasedTheCompanyName', { who, name: s('name') });
+    case 'user.erased':
+      return tr('accounts.whoErasedTheAccountOf', { who, name: s('name') });
     case 'company.unarchived':
       return tr('accounts.whoUnarchivedTheCompanyName', { who, name: s('name') });
     case 'invitation.created':
@@ -452,6 +461,9 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         contact: s('contact') || tr('accounts.aContact'),
         number: s('number'),
       });
+    // 93-privacy
+    case 'contact.erase':
+      return tr('privacy.whoErased', { who });
     case 'contact.create':
       return tr('accounts.whoCreatedAContact', { who });
     case 'store_order.link':

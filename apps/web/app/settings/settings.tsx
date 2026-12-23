@@ -34,6 +34,7 @@ import { Invitations, Masters, Team } from './people';
 import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
+import { PrivacyAdmin } from './privacy';
 import { Details, Password, Signature } from './profile';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
@@ -49,6 +50,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   service: {
     queues: () => <InCompany>{(id) => <QueuesAdmin companyId={id} />}</InCompany>,
     'quick-replies': () => <InCompany>{(id) => <QuickRepliesAdmin companyId={id} />}</InCompany>,
+    privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
   },
   sales: {
     pipelines: () => <InCompany>{(id) => <Pipelines companyId={id} />}</InCompany>,

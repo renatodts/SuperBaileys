@@ -781,7 +781,8 @@ export async function deleteDeal(tx: Tx, actor: Actor, id: string): Promise<Deal
     action: 'deal.delete',
     targetType: 'deal',
     targetId: id,
-    detail: { title: d.title },
+    // `contactId`: the row is found when the contact is erased later (AD-113)
+    detail: { title: d.title, contactId: d.contactId },
   });
   return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
 }

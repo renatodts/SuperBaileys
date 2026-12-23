@@ -71,6 +71,8 @@ export const accounts = {
   whoCreatedTheCompanyName: '{who} created the company {name}',
   whoRenamedTheCompanyFromTo: '{who} renamed the company {from} to {to}',
   whoArchivedTheCompanyName: '{who} archived the company {name}',
+  whoErasedTheCompanyName: '{who} erased the company {name} and everything in it',
+  whoErasedTheAccountOf: '{who} erased the account of {name}',
   whoUnarchivedTheCompanyName: '{who} unarchived the company {name}',
   whoInvitedEmailAsRolewordWhere: '{who} invited {email} as {roleWord}{where}',
   whoCanceledTheInvitationForEmail: '{who} canceled the invitation for {email}',

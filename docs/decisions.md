@@ -83,6 +83,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
+- AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a company reuse it
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simular atendente"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened

@@ -38,6 +38,9 @@ importers:
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       ioredis:
         specifier: ^5.11.1
         version: 5.11.1
@@ -2094,6 +2097,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   find-my-way@9.10.2:
     resolution: {integrity: sha512-gbLMuTm2FV5QiRh/eM0uhL4nyOvbSqqa2K3mASAtkIqxvY8ZmoLOCLMd2syLWT/SyhrvOR7GPxOKj/kcV6o8bg==}
@@ -4231,6 +4237,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.4: {}
 
   find-my-way@9.10.2:
     dependencies:

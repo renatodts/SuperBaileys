@@ -127,6 +127,13 @@ export const pollText = (p: { question: string; options: string[] }) =>
     p.options.map((o) => `- ${o}`),
   );
 
+/** Contact cards as text: a name and its phones on each line. */
+export const contactsText = (people: { name: string; phones: string[] }[]) =>
+  withOptions(
+    [],
+    people.map((p) => [p.name, p.phones.join(', ')].filter(Boolean).join(': ')),
+  );
+
 /**
  * The equivalent text: the message, then its options one per line, at most `SPECIAL_TEXT_MAX`. A
  * long body is shortened, down to 300 characters, before the options are (criterion 9).

@@ -162,7 +162,9 @@ export function OrderCard({
               {orderContactText(tr, o.contact)}
             </a>
           ) : (
-            <span className="sale-alert">{tr('orders.noContact')}</span>
+            <span className={o.via === 'erased' ? 'sale-muted' : 'sale-alert'}>
+              {tr(o.via === 'erased' ? 'privacy.erasedBuyer' : 'orders.noContact')}
+            </span>
           )}
         </p>
       )}
@@ -185,9 +187,11 @@ export function OrderCard({
             {tr('orders.deal')}
           </a>
         )}
-        <button type="button" onClick={() => setLinking(true)}>
-          {o.contact ? tr('orders.changeContact') : tr('orders.chooseContact')}
-        </button>
+        {o.via !== 'erased' && (
+          <button type="button" onClick={() => setLinking(true)}>
+            {o.contact ? tr('orders.changeContact') : tr('orders.chooseContact')}
+          </button>
+        )}
       </div>
       {linking && (
         <LinkDialog
@@ -236,7 +240,9 @@ function LinkDialog({
       setError(
         err instanceof ApiError && err.status === 404
           ? tr('orders.contactGone')
-          : tr('common.somethingWentWrongTryAgain'),
+          : err instanceof ApiError && err.code === 'order_erased'
+            ? tr('privacy.orderErased')
+            : tr('common.somethingWentWrongTryAgain'),
       );
       setBusy(false);
     }

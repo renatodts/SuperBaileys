@@ -38,6 +38,7 @@ Put commands, implementation details and decision references in the relevant gui
 | `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                                        |
 | `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                              |
 | `package.json` scripts, test setup                          | root `AGENTS.md` "Commands", `docs/development.md`, `docs/patterns/testing.md`                                     |
+| a new use, copy or recipient of contact data                | `docs/privacy.md`: the duty's row, or what the software does not reach                                             |
 | `docs/**`, `AGENTS.md`                                      | this file's [writing rules](#writing-for-agents)                                                                   |
 
 ## Docs check before the review

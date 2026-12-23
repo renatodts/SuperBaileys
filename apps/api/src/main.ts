@@ -6,6 +6,7 @@ import {
   assertRestrictedRole,
   bootstrapSuperAdmin,
   createDb,
+  createPersonKeys,
   createSecretCipher,
   defaultMigrationsDir,
   ensureAppRole,
@@ -87,6 +88,7 @@ runMain(logger, async () => {
       redis,
       hub,
       domains: { targetHost: config.CUSTOM_DOMAIN_TARGET },
+      personKeys: createPersonKeys(config.APP_SECRET),
       store: {
         cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
         mode: config.STORE_MODE,
