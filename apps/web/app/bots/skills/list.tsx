@@ -13,7 +13,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { SkillForm } from '../../skill-form';
-import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
+import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
@@ -154,10 +154,17 @@ export function SkillList({ me }: { me: Me }) {
                       <button type="button" onClick={() => void open(s.id)}>
                         {tr('common.edit')}
                       </button>
-                      <ConfirmButton
-                        label={tr('common.delete')}
-                        question={deleteQuestion(tr, s.name, s.agents)}
-                        onConfirm={() => remove(s.id)}
+                      <MoreMenu
+                        name={s.name}
+                        items={[
+                          {
+                            id: 'delete',
+                            label: tr('common.delete'),
+                            danger: true,
+                            question: deleteQuestion(tr, s.name, s.agents),
+                            onSelect: () => remove(s.id),
+                          },
+                        ]}
                       />
                     </td>
                   </tr>
