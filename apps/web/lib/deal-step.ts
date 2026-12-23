@@ -2,7 +2,7 @@
 
 import type { DealFill, DealStep } from './bots';
 import type { Translate } from './i18n';
-import { type Funnel, moneyLabel } from './sales';
+import { dayLabel, type Funnel, moneyLabel } from './sales';
 
 /** A deal "Testar" would create. */
 export interface SimDeal {
@@ -11,6 +11,9 @@ export interface SimDeal {
   /** The funnel, in a company with several (63-sales-pipelines). */
   pipeline?: string;
   valueCents: number | null;
+  owner?: string;
+  closeOn?: string;
+  fields?: { label: string; value: string }[];
   notes: string[];
 }
 
@@ -24,13 +27,18 @@ const noteTexts = (tr: Translate): Record<string, string> => ({
   message_limit: tr('flow.messageLimitOfTheService'),
   ai_budget: tr('flow.aiTokenLimit'),
   missing_agent: tr('flow.aiAgentNotFound'),
+  owner: tr('flow.dealOwnerLeftOut'),
+  closeOn: tr('flow.dealDateLeftOut'),
   no_model: tr('flow.theAiAgentHasNoModel'),
 });
+/** `field:<label>` of a deal field; the others by their code. */
+const noteText = (tr: Translate, n: string) =>
+  n.startsWith('field:')
+    ? tr('flow.dealFieldLeftOut', { field: n.slice('field:'.length) })
+    : (noteTexts(tr)[n] ?? tr('flow.theAiDidntAnswer'));
 /** What was left out of a deal; any other code is a failure of the AI call. */
 const notesText = (tr: Translate, notes: readonly string[] | undefined): string =>
-  notes?.length
-    ? ` (${[...new Set(notes.map((n) => noteTexts(tr)[n] ?? tr('flow.theAiDidntAnswer')))].join('; ')})`
-    : '';
+  notes?.length ? ` (${[...new Set(notes.map((n) => noteText(tr, n)))].join('; ')})` : '';
 
 const skipTexts = (tr: Translate): Record<string, string> => ({
   duplicate: tr('flow.theCustomerAlreadyHasAnOpen'),
@@ -49,11 +57,27 @@ const place = (
     valueCents === null || valueCents === undefined ? '' : `, ${moneyLabel(tr, valueCents)}`
   }`;
 
+/** The owner, the date and the fields a deal is born with, after its place. */
+const dataText = (
+  tr: Translate,
+  d: { owner?: string; closeOn?: string },
+  fields: readonly string[] | undefined,
+) =>
+  [
+    d.owner ? tr('flow.dealWithOwner', { owner: d.owner }) : '',
+    d.closeOn ? tr('flow.dealWithDate', { date: dayLabel(tr, d.closeOn) }) : '',
+    fields?.length ? tr('flow.dealWithFields', { fields: fields.join(', ') }) : '',
+  ].join('');
+
 /** "Criaria o negócio Fone X2 na etapa Novo, R$ 349,90" (criterion 13). */
 export const simDealText = (tr: Translate, d: SimDeal): string =>
   tr('flow.wouldCreateTheDealDPlace', {
     d: d.title,
-    place: place(tr, d.stage, d.valueCents, d.pipeline),
+    place: `${place(tr, d.stage, d.valueCents, d.pipeline)}${dataText(
+      tr,
+      d,
+      d.fields?.map((f) => `${f.label} ${f.value}`),
+    )}`,
     notes: notesText(tr, d.notes),
   });
 
@@ -65,6 +89,9 @@ export function dealEventText(
     stage?: string;
     pipeline?: string;
     valueCents?: number;
+    owner?: string;
+    closeOn?: string;
+    fields?: string[];
     skipped?: string;
     notes?: string[];
   },
@@ -78,14 +105,17 @@ export function dealEventText(
   }
   return tr('flow.createdTheDealEPlaceNotes', {
     e: e.title ?? '',
-    place: place(tr, e.stage, e.valueCents, e.pipeline),
+    place: `${place(tr, e.stage, e.valueCents, e.pipeline)}${dataText(tr, e, e.fields)}`,
     notes: notesText(tr, e.notes),
   });
 }
 
 const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
 /** Whether a field is left to the AI: only then the step needs an agent (criterion 2). */
-export const dealUsesAi = (s: DealStep): boolean => isAi(s.title) || isAi(s.value) || isAi(s.stage);
+export const dealUsesAi = (s: DealStep): boolean =>
+  [s.title, s.value, s.stage, s.owner, s.closeOn, ...(s.fields ?? []).map((f) => f.fill)].some(
+    isAi,
+  );
 
 export const blankFill = (from: string): DealFill =>
   from === 'ai' ? { from: 'ai' } : { from: 'text', text: '' };
@@ -134,12 +164,21 @@ export function cleanDeal(s: DealStep): DealStep {
       : { from: 'ai', ...(f.about?.trim() ? { about: f.about.trim() } : {}) };
   const blank = (f: { from: string; text?: string } | undefined) =>
     !f || (f.from === 'text' && !(f.text ?? '').trim());
-  const { value, stage, pipelineId, agentId, next, ...rest } = s;
+  const { value, stage, owner, closeOn, fields, pipelineId, agentId, next, ...rest } = s;
+  // a deal field with nothing in it is one the person gave up on
+  const filled = (fields ?? []).filter((f) => !blank(f.fill));
   return {
     ...rest,
     title: fill(s.title),
     ...(value && !blank(value) ? { value: fill(value) } : {}),
     ...(stage && !blank(stage) ? { stage: stage.from === 'stage' ? stage : fill(stage) } : {}),
+    ...(owner && !blank(owner) ? { owner: owner.from === 'user' ? owner : fill(owner) } : {}),
+    ...(closeOn && !blank(closeOn)
+      ? { closeOn: closeOn.from === 'days' ? closeOn : fill(closeOn) }
+      : {}),
+    ...(filled.length > 0
+      ? { fields: filled.map((f) => ({ key: f.key, fill: fill(f.fill) })) }
+      : {}),
     ...(pipelineId ? { pipelineId } : {}),
     ...(agentId && dealUsesAi(s) ? { agentId } : {}),
     ...(next ? { next } : {}),

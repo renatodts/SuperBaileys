@@ -47,6 +47,7 @@ import { takeSlot } from '@superbaileys/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type AiRouteContext, actorOf, withinRate } from './ai-routes.js';
+import { assertWorkerReads } from './flow-guard.js';
 import type { Auth } from './session.js';
 
 // The bot builder (50-bot-builder, AD-065). A message starts a turn that runs apart from the
@@ -434,16 +435,26 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     { bodyLimit: BODY_LIMIT },
     authed(async (req, _reply, auth) => {
       const body = parse(applyBody, req.body);
-      return scoped(auth, (tx) => applyDraft(tx, actorOf(auth), body.companyId, body.draft));
+      return scoped(auth, async (tx) => {
+        const applied = await applyDraft(tx, actorOf(auth), body.companyId, body.draft);
+        const flows = body.draft.items.flatMap((i) =>
+          i.kind === 'flow' && i.patch.flow ? [i.id] : [],
+        );
+        await assertWorkerReads(tx, redis, flows);
+        return applied;
+      });
     }),
   );
 
   app.post(
     '/bot-builder/applies/:id/undo',
     authed(async (req, _reply, auth) => {
-      const { items, dropped } = await scoped(auth, (tx) =>
-        undoApply(tx, actorOf(auth), idParam(req)),
-      );
+      const { items, dropped } = await scoped(auth, async (tx) => {
+        const undone = await undoApply(tx, actorOf(auth), idParam(req));
+        const flows = undone.items.flatMap((i) => (i.kind === 'flow' ? [i.id] : []));
+        await assertWorkerReads(tx, redis, flows);
+        return undone;
+      });
       return { items, dropped };
     }),
   );

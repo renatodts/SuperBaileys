@@ -326,6 +326,8 @@ export function builderErrorText(
     }
     case 'invalid_model':
       return tr('builder.thisModelIsNoLongerAvailable');
+    case 'updating':
+      return tr('bots.updatingTryAgain');
     case 'invalid_flow': {
       const p = (Array.isArray(body.problems) ? body.problems : [])[0] as Problem | undefined;
       const why = p ? (problemTexts(tr)[p.code] ?? '') : '';

@@ -84,7 +84,7 @@ export interface AiAgentDetail {
   maxTokens: number;
   /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  crm: { fields: string[]; tags: string[]; dealFields: string[] };
   skillIds: string[];
   /** 35-mcp-servers: ticked MCP tools, each available or why not. */
   mcpTools: McpPickView[];
