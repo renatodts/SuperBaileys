@@ -1,0 +1,28 @@
+# Review of 114-check-before-answer
+
+## Code (fresh reviewer, 2026-12-23)
+
+| #   | Severity | Finding                                                                                         | Outcome                                                                  |
+| --- | -------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 1   | high     | "The answer above is right" and the marker after other words went to the customer as the answer | fixed, tested                                                            |
+| 2   | high     | Prices without a currency, number words and days of the week were not checked                   | fixed: any number of two digits, weekdays, today; tested                 |
+| 3   | high     | A question that only closes the sentence switched the check off                                 | fixed, tested                                                            |
+| 4   | high     | A customer could write a line in the business's name in what the reader gets                    | fixed: every message, result and answer is one quoted line; tested       |
+| 5   | medium   | A corrected text kept the route's old values                                                    | fixed: the reader sees them, the notice asks for the route again; tested |
+| 6   | low      | A pattern took 0.7 s on a runaway answer                                                        | fixed, tested                                                            |
+| 7   | low      | Calls refused by the turn's own limits were invisible to the check                              | fixed                                                                    |
+| 8   | low      | A write refused in the correction was listed as used                                            | fixed, tested                                                            |
+| 9   | low      | A stale turn left the reader's tokens out of the job's result                                   | fixed                                                                    |
+| 10  | low      | New web with the old api: saving an agent is refused for the minutes of a deploy                | accepted, as for every new field                                         |
+| 11  | low      | STATE row without its last columns, this file missing                                           | fixed                                                                    |
+
+A route with no text is not checked: there is no answer to correct (criterion 1).
+
+## Screens (fresh reviewer, 26 screenshots, both sizes and themes)
+
+First round: easy to use and organized passed, clear did not. Changed after it:
+
+- The outcome is in strong text and has its colour: checked, with a doubt or not corrected, not checked.
+- The first answer says that it was not sent, sits on its own background, and its link says hide when open.
+- Every line starts with the outcome, in fewer words. The switch says which answers are read again.
+- The line is closer to its answer, the link has a larger press area on the phone, and a light line separates the switch from the numbers.

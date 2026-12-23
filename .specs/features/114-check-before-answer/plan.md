@@ -10,24 +10,24 @@ When this ships, an answer that carries risk is read by a second reader before i
 
 ## Must never
 
-| Must never                                                         | Mechanism                                                                                                                           | Criterion |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Must never                                                         | Mechanism                                                                                                                                 | Criterion |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | The customer gets no answer because of the check                   | a reader that fails, times out or says nothing usable lets the first answer go; a failed correction sends a fixed text and calls a person | 3, 5      |
-| An answer known to be wrong goes out because the correction failed | the fixed text of 5 takes its place                                                                                                 | 5         |
-| A correction repeats or adds a write                               | the correction has only reading tools and the routes; a call to any other tool is refused                                           | 4         |
-| Small talk gets slower or costs more                               | a rule on the text and on the tools that ran, with no model call, decides whether to check                                          | 1         |
-| The checks use up the month and stop the agent                     | none once 90% of the connection's monthly tokens are spent; one reader call and at most 3 calls to correct                          | 6         |
-| The checks end a run or a group's day sooner                       | their calls are usage rows of source `check`, which the caps of calls per run and per group do not count                            | 6         |
-| "Test" and real service drift apart                                | both call `runBotTurn`; neither may call `runToolLoop` for an answer                                                                | 7         |
-| The text of the conversation commands the reader                   | everything it reads is marked as data; it has one tool, whose result is only a list of problems                                     | 2         |
-| Prompts, answers or problems in logs                               | the job returns the status code alone                                                                                               | 8         |
+| An answer known to be wrong goes out because the correction failed | the fixed text of 5 takes its place                                                                                                       | 5         |
+| A correction repeats or adds a write                               | the correction has only reading tools and the routes; a call to any other tool is refused                                                 | 4         |
+| Small talk gets slower or costs more                               | a rule on the text and on the tools that ran, with no model call, decides whether to check                                                | 1         |
+| The checks use up the month and stop the agent                     | none once 90% of the connection's monthly tokens are spent; one reader call and at most 3 calls to correct                                | 6         |
+| The checks end a run or a group's day sooner                       | their calls are usage rows of source `check`, which the caps of calls per run and per group do not count                                  | 6         |
+| "Test" and real service drift apart                                | both call `runBotTurn`; neither may call `runToolLoop` for an answer                                                                      | 7         |
+| The text of the conversation commands the reader                   | everything it reads is marked as data; it has one tool, whose result is only a list of problems                                           | 2         |
+| Prompts, answers or problems in logs                               | the job returns the status code alone                                                                                                     | 8         |
 
 ## External behavior
 
-| Behavior relied on                                     | Verified by | Evidence                                                                   |
-| ------------------------------------------------------ | ----------- | -------------------------------------------------------------------------- |
-| A model may answer the reader's request with plain text | test        | counted as not checked (3)                                                 |
-| A real model finds real faults and seldom invents them | dev         | not provable here; the status code of each job gives the rate after the merge |
+| Behavior relied on                                      | Verified by | Evidence                                                                      |
+| ------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| A model may answer the reader's request with plain text | test        | counted as not checked (3)                                                    |
+| A real model finds real faults and seldom invents them  | dev         | not provable here; the status code of each job gives the rate after the merge |
 
 ## Shape
 
@@ -39,11 +39,11 @@ When this ships, an answer that carries risk is read by a second reader before i
 
 ## Landing
 
-| One-way door | Literal shape                                                                       | Alternative rejected                                                                |
-| ------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1. Column    | `ai_agents.check_replies` boolean not null default true, for agents that exist too  | off for them: Renato asked for it on, without configuring                           |
-| 2. Usage     | `ai_usage.source` also takes `check`                                                | rows of source `bot`: a run would reach its cap of 60 calls in a third of the turns |
-| 3. AD-133    | which answers are checked, what the check may do, what leaves when it fails         |                                                                                     |
+| One-way door | Literal shape                                                                      | Alternative rejected                                                                |
+| ------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1. Column    | `ai_agents.check_replies` boolean not null default true, for agents that exist too | off for them: Renato asked for it on, without configuring                           |
+| 2. Usage     | `ai_usage.source` also takes `check`                                               | rows of source `bot`: a run would reach its cap of 60 calls in a third of the turns |
+| 3. AD-133    | which answers are checked, what the check may do, what leaves when it fails        |                                                                                     |
 
 ## Criteria
 
@@ -54,7 +54,7 @@ When this ships, an answer that carries risk is read by a second reader before i
    - outside a question, it speaks of price, payment, exchange, return, delivery, shipping, stock or warranty; or, anywhere, of discount, refund, free or guarantee (Portuguese, English and Spanish);
    - it says that something was done or will be done for the customer (ordered, booked, cancelled, sent; "I promise");
    - in this turn a tool ran that writes to deals or to another system (MCP), whatever its result. Tags, fields and notes do not count: the customer is not told of them.
-   This rule is the autonomous decision: no model is asked whether to check.
+     This rule is the autonomous decision: no model is asked whether to check.
 2. The reader SHALL be one call on the agent's connection and model, at most 15 s, that answers with the tool `verdict`: a list of problems, each with what is wrong and how to correct it; empty is the common case. A problem is only: a fact,
    price, date or rule that the instructions, the knowledge base, the tools or the conversation contradict or do not give; a promise or permission the instructions do not give; something said to be done that no tool did.
    Tone, style and completeness are not problems, and in doubt there is none.
@@ -73,26 +73,26 @@ When this ships, an answer that carries risk is read by a second reader before i
 
 ## Out of scope
 
-| Excluded                                   | Why                                                              |
-| ------------------------------------------ | ---------------------------------------------------------------- |
-| Asking another specialist agent            | a later stage, said by the coordinator                           |
-| Showing the check in the real conversation | not asked; the team sees the answer that left                    |
-| The builder turning the switch             | on for all; turning it off is a person's choice                  |
-| Reading the corrected answer again         | at most one correction; a third call doubles the wait once more  |
-| Another model for the reader               | needs a setting; same choice as AD-130                           |
+| Excluded                                   | Why                                                             |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| Asking another specialist agent            | a later stage, said by the coordinator                          |
+| Showing the check in the real conversation | not asked; the team sees the answer that left                   |
+| The builder turning the switch             | on for all; turning it off is a person's choice                 |
+| Reading the corrected answer again         | at most one correction; a third call doubles the wait once more |
+| Another model for the reader               | needs a setting; same choice as AD-130                          |
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                          |
-| ----------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| Audit sentence    | existing | `ai_agent.update` lists the changed fields                                                      |
-| Migration         | yes      | additive column, wider CHECK of `ai_usage.source`                                              |
-| Screen, copy      | yes      | 9, 10: both catalogs and sizes, visual review                                                  |
-| WhatsApp behavior | yes      | a checked answer leaves some seconds later; the worst case adds 40 s                            |
-| Contact data      | no       | nothing new is stored; the same provider reads the same content                                |
-| Logs              | yes      | 8                                                                                              |
-| Paid service      | no       | the connection the agency already has                                                          |
-| Docs, decisions   | yes      | AD-133, user guide, architecture, AGENTS of ai, bot-engine, worker, api                        |
+| Item              | Applies? | Where                                                                   |
+| ----------------- | -------- | ----------------------------------------------------------------------- |
+| Audit sentence    | existing | `ai_agent.update` lists the changed fields                              |
+| Migration         | yes      | additive column, wider CHECK of `ai_usage.source`                       |
+| Screen, copy      | yes      | 9, 10: both catalogs and sizes, visual review                           |
+| WhatsApp behavior | yes      | a checked answer leaves some seconds later; the worst case adds 40 s    |
+| Contact data      | no       | nothing new is stored; the same provider reads the same content         |
+| Logs              | yes      | 8                                                                       |
+| Paid service      | no       | the connection the agency already has                                   |
+| Docs, decisions   | yes      | AD-133, user guide, architecture, AGENTS of ai, bot-engine, worker, api |
 
 ## Tests
 
@@ -103,6 +103,12 @@ When this ships, an answer that carries risk is read by a second reader before i
 Renato asked to confirm the plan before the build, and on 2026-12-23 at 20:38 UTC confirmed it and picked the agent's Advanced tab for the switch (criterion 9).
 
 **Approved by proxy under Renato's standing authorization of 2026-12-20**, and by Renato as above.
+
+**Side effects check:** every row walked by the reviewer. Audit, tenant isolation, access, realtime, env, dependency, paid service: nothing new or as listed. Gaps fixed: the api's test slot, the usage caps, the docs. Real phone: after the dev deploy, a WhatsApp message that asks a price is answered once, some seconds later than small talk.
+**Docs check:** user guide, architecture, decisions index, STATE, AGENTS of ai, bot-engine, db, api, worker. Privacy re-read: still true, the same provider gets the same content.
+**Review:** a fresh code reviewer and a fresh visual reviewer (`review.md`). **Fix pass:** done, one.
+
+Changed while building: any number of two digits counts as a figure, since people write prices without a currency; what was said before the current service (AD-134) reaches the reader as history, apart from the conversation.
 
 **Product-owner proxy, 2026-12-23:** APPROVE WITH CONDITIONS. Q1 to Q5: yes. **Break the plan:** a fresh agent, no critical, five high. Both are taken here and win over the text above:
 
@@ -128,4 +134,3 @@ Renato asked to confirm the plan before the build, and on 2026-12-23 at 20:38 UT
 - Q3 a corrected answer goes out without a second reading?
 - Q4 a failed correction calls a person rather than sending the first answer?
 - Q5 the agent may keep its answer against the reader?
-

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aiMessages,
   type CheckedCall,
   correctionNotice,
   needsCheck,
@@ -115,6 +116,23 @@ describe('the reader (criterion 2)', () => {
     expect(text).toContain('Troca em 7 dias.');
     expect(text).toContain('passa para a equipe');
     expect(text).toContain('valor');
+  });
+
+  it('what was said before this service is context, never a line of the customer (115)', () => {
+    const step = { type: 'ai' as const, agentId: 'a', goal: 'Vender', routes: [], next: null };
+    const messages = aiMessages('Você vende fones.', step as never, {}, [
+      { direction: 'in', kind: 'text', text: 'quero trocar', earlier: 'closed' },
+      { direction: 'in', kind: 'text', text: 'oi' },
+    ] as never);
+    const text = readerMessages({
+      messages,
+      calls: [],
+      passages: null,
+      reply: 'Oi!',
+      route: null,
+    }).at(-1)?.content as string;
+    expect(text).toMatch(/# Histórico\n".*quero trocar/);
+    expect(text).toContain('# Conversa\nCLIENTE: "oi"\n');
   });
 
   it('a verdict nobody can use is none (3)', () => {

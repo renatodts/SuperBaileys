@@ -165,13 +165,14 @@ export const ai: Record<keyof typeof en, string> = {
   unitTokens: 'tokens',
   checkBeforeAnswering: 'Conferir antes de responder',
   checkBeforeAnsweringHelp:
-    'Uma segunda leitura da IA confere preços, datas, promessas e ações antes de a resposta ir para o cliente. Leva alguns segundos a mais e usa mais tokens.',
+    'A IA relê respostas com preços, datas, promessas ou ações antes de enviar. Demora alguns segundos a mais e usa mais tokens.',
   checkOk: 'Conferida: nada a corrigir.',
-  checkFixed: 'Conferida e corrigida antes de responder:',
-  checkKept: 'A conferência levantou uma dúvida, e o agente manteve a resposta:',
-  checkHandedOff:
-    'A conferência achou um erro que o agente não conseguiu corrigir, então uma pessoa assume:',
-  checkSkippedLimit: 'Não conferida: os tokens do mês estão quase no fim.',
+  checkFixed: 'Conferida e corrigida. O que estava errado:',
+  checkKept: 'Conferida, com dúvida. A resposta foi mantida:',
+  checkHandedOff: 'Erro não corrigido. Uma pessoa vai assumir:',
+  checkSkippedLimit: 'Não conferida: o limite de tokens do mês está quase no fim.',
   checkSkippedFailed: 'Não conferida: a IA não conseguiu conferir desta vez.',
   checkFirstAnswer: 'Ver a primeira resposta',
+  checkHideFirstAnswer: 'Ocultar a primeira resposta',
+  checkNotSent: 'Primeira resposta, não enviada:',
 };

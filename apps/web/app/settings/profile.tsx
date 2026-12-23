@@ -1,10 +1,11 @@
 'use client';
 
 import { Card, Fields, Switch, useToast } from '@superbaileys/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { botOnResolveLabels } from '../../lib/bots';
 import { canWork } from '../../lib/brand';
 import { api } from '../../lib/client';
-import type { Me } from '../../lib/types';
+import type { BotOnResolve, Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, useRunner } from '../ui';
 import { useSettings } from './parts';
@@ -86,8 +87,81 @@ export function Details() {
   );
 }
 
+/** What the person chose for every conversation they answer (114-read-in-profile). */
+export function Conversations() {
+  return (
+    <>
+      <Preferences />
+      <Signature />
+    </>
+  );
+}
+
+type Choice = { markReadOnWhatsApp?: boolean; botOnResolve?: BotOnResolve };
+
+/** Read receipts (AD-027) and the bot after resolving (AD-033): each control saves at once. */
+function Preferences() {
+  const tr = useT();
+  const { me, setMe } = useSettings();
+  const setNotice = useToast('success');
+  const { busy, run } = useRunner('toast');
+  // what is being saved shows at once, and goes back if the api refuses it
+  const [saving, setSaving] = useState<Choice | null>(null);
+  const now = { markReadOnWhatsApp: false, botOnResolve: 'ask', ...me.preferences, ...saving };
+
+  // one save at a time, in order: a list moved fast with the arrows ends on the last choice
+  const queue = useRef({ last: Promise.resolve(), waiting: 0 });
+  function save(choice: Choice) {
+    setSaving((s) => ({ ...s, ...choice }));
+    queue.current.waiting += 1;
+    queue.current.last = queue.current.last.then(() => send(choice));
+  }
+  async function send(choice: Choice) {
+    setNotice(null);
+    const r = await run(() => api<Me>('/me/preferences', { method: 'PATCH', body: choice }));
+    queue.current.waiting -= 1;
+    if (queue.current.waiting === 0) setSaving(null);
+    if (!r) return;
+    setMe(r);
+    setNotice(tr('common.saved'));
+  }
+
+  return (
+    <>
+      <div className="ui-card">
+        <Switch
+          label={tr('profile.markMessagesAsRead')}
+          description={tr('profile.theTicksTurnBlue')}
+          checked={now.markReadOnWhatsApp}
+          busy={busy}
+          onChange={(on) => save({ markReadOnWhatsApp: on })}
+        />
+      </div>
+      <div className="ui-card">
+        <Fields>
+          <label>
+            {tr('profile.botAfterIResolve')}
+            <select
+              value={now.botOnResolve}
+              aria-describedby="bot-after-help"
+              onChange={(e) => save({ botOnResolve: e.target.value as BotOnResolve })}
+            >
+              {Object.entries(botOnResolveLabels(tr)).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <Hint id="bot-after-help">{tr('profile.whetherTheBotAnswers')}</Hint>
+          </label>
+        </Fields>
+      </div>
+    </>
+  );
+}
+
 /** How the person signs messages (57-inbox-replies criteria 10, 14). */
-export function Signature() {
+function Signature() {
   const tr = useT();
   const { me, setMe } = useSettings();
   const prefs = me.preferences;

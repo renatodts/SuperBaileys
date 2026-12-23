@@ -90,7 +90,7 @@ export function ChatSkeleton({ onBack, phone }: { onBack: () => void; phone: boo
             </div>
           </div>
           <div className="actions">
-            {(phone ? [92, 44] : [96, 92, 104, 104, 44]).map((w, i) => (
+            {(phone ? [92, 44] : [96, 92, 104, 104]).map((w, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: shapes have no id and never move
               <Bone key={i} kind="button" w={w} />
             ))}

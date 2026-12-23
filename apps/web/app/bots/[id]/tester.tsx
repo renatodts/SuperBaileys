@@ -327,12 +327,16 @@ export function Tester({
         </p>
       )}
       <div className="tester-lines" aria-live="polite">
-        {lines.map((l, i) => (
-          <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
-            {l.check ? <CheckLine check={l.check} /> : l.text}
-            {l.call && <CallAnswer call={l.call} />}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.check ? (
+            <CheckLine key={`${i.toString()}-check`} check={l.check} />
+          ) : (
+            <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
+              {l.text}
+              {l.call && <CallAnswer call={l.call} />}
+            </div>
+          ),
+        )}
         {asking && (
           <fieldset className="tester-ask">
             <legend>{tr('flow.thisRequestCanChangeDataIn')}</legend>

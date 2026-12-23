@@ -445,12 +445,14 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     </WithUnit>
                   </label>
                 </Fields>
-                <Switch
-                  label={tr('ai.checkBeforeAnswering')}
-                  description={tr('ai.checkBeforeAnsweringHelp')}
-                  checked={draft.checkReplies}
-                  onChange={(checkReplies) => set({ checkReplies })}
-                />
+                <div className="agent-check">
+                  <Switch
+                    label={tr('ai.checkBeforeAnswering')}
+                    description={tr('ai.checkBeforeAnsweringHelp')}
+                    checked={draft.checkReplies}
+                    onChange={(checkReplies) => set({ checkReplies })}
+                  />
+                </div>
               </section>
             </div>
             <AiTester
