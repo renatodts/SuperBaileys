@@ -481,6 +481,11 @@
   overflow-x: auto;
   border-radius: 18px;
 }
+/* what people wrote, a link or a long word too: it breaks and never pushes */
+.free-text,
+.page td.free-text {
+  overflow-wrap: anywhere;
+}
 .page td.nowrap,
 .nowrap {
   white-space: nowrap;
@@ -666,6 +671,9 @@
   padding: 0;
   margin: 0;
   display: grid;
+  /* a long word never makes the list wider than its place */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
 }
 .history-list > li {
@@ -676,9 +684,6 @@
 }
 .history-list > li[aria-current="true"] {
   border-color: var(--accent);
-}
-.history-list .preview {
-  margin-block: 4px 8px;
 }
 /* Merging contacts (60-contact-merge). */
 .duplicates > li {
@@ -704,6 +709,8 @@
 }
 .suggested-tags {
   display: grid;
+  /* a long word never makes it wider than its place */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .suggestion-list > li {
@@ -838,6 +845,7 @@
 .history {
   display: grid;
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 18px;
   align-items: start;
 }
@@ -848,12 +856,27 @@
   background: var(--glass);
   padding: 18px;
 }
+/* one conversation: its number and hour, who has it, the start of the last message, the way to it */
+.history-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
 button.history-pick {
-  /* one line of words, never two columns that break inside a word */
-  display: inline;
+  min-width: 0;
+  font-weight: 600;
   text-align: left;
   white-space: normal;
-  overflow-wrap: break-word;
+}
+/* what someone wrote can be one long link: it is cut, never wider than its card */
+.history-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-block: 6px 12px;
+  overflow-wrap: anywhere;
 }
 .activity {
   list-style: none;
@@ -872,7 +895,7 @@ button.history-pick {
 }
 @media (max-width: 760px) {
   .history {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -932,6 +955,7 @@ button.history-pick {
 /* forms in dialogs and panels (45-default-org) */
 .page .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -942,6 +966,7 @@ button.history-pick {
 }
 .modal .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }

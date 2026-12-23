@@ -187,6 +187,10 @@ All of them come from `@superbaileys/ui`.
     keys people know from other editors (AD-122). A squeezed canvas inside a page is not an editor.
 23. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
+24. A text that a customer or a colleague wrote (message, name, tag, field, email) can be one long link with
+    no space. In a list it is cut by an ellipsis, elsewhere it breaks (`overflow-wrap: anywhere`), and a grid
+    that holds it has `minmax(0, 1fr)` columns: it never makes its box wider than its place (Renato,
+    2026-12-23).
 
 ## Focus
 

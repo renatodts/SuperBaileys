@@ -1300,3 +1300,8 @@ button.link {
 .poll-answers > button {
   justify-self: start;
 }
+
+/* names of fields and values in the panel beside the messages: a long word breaks */
+.chat-panel-body {
+  overflow-wrap: anywhere;
+}
