@@ -163,3 +163,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-114 - Fast CI and only essential tests: test databases copied from a template, test files in parallel, a browser stack for each screen size, a newer push to `main` cancels the older one's tests, packages kept on the self-hosted runner
 - AD-116 - Bots in four categories with tabs over the same addresses: Flows, AI agents, Integrations, Reports; on screen only the AI one is an agent
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
+- AD-118 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"

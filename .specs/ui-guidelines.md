@@ -137,6 +137,10 @@ All of them come from `@superbaileys/ui`.
 17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
     a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
     of the menu gets one step, a new button does not.
+18. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
+    the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
+    filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
+    is working keeps its own words.
 
 ## Focus
 
