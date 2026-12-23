@@ -1031,6 +1031,22 @@ export async function simulateAiChoice(
   return finishSim(tx, input, prev, ctx, turn, route);
 }
 
+/** "Test" at the limit of AI turns in a row: it ends as the real run does (117-flow-loops criterion 4). */
+export async function simulateLoopEnd(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const ctx = await simContext(tx, input.companyId, input.state);
+  return finishSim(tx, input, input.state, ctx, {
+    texts: [],
+    effects: [],
+    state: { ...input.state.run, stepId: null },
+    end: { reason: 'loop', resolve: false },
+  });
+}
+
 /**
  * The call of a simulated `http` step (51-http-integrations criterion 20): the draft flow, the
  * tester's variables, the company's own credential, the same refusals as a real run.

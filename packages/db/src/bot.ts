@@ -10,6 +10,7 @@ import {
   type EndReason,
   emptyState,
   type Flow,
+  heard,
   httpStepOf,
   isWithinHours,
   type RunContext,
@@ -1089,7 +1090,7 @@ async function onPendingInbound(
     );
     const turn = run.turn + 1;
     const { aiQueued: _a, httpQueued: _h, ...rest } = withoutPending(run.state as RunState, true);
-    const state = { ...rest, reevaluations: count + 1, aiQueued: turn } as RunState;
+    const state = { ...heard(rest), reevaluations: count + 1, aiQueued: turn } as RunState;
     // a struck reply never counts toward the message limit (review 6)
     const messagesSent = Math.max(0, run.messagesSent - (p.counted ?? 0));
     await tx.update(botRuns).set({ state, turn, messagesSent }).where(eq(botRuns.id, run.id));
@@ -1107,10 +1108,13 @@ async function onPendingInbound(
   // otherwise the next step decides, as a message sent during the wait always did (AD-059 6a)
   const now = run.state as RunState;
   const stays = p.next.stepId === now.stepId && p.next.flowId === now.flowId && !p.end;
-  if (p.aiStep && stays && !p.awaitAi) {
+  // nor does a turn that parked the run at an AI step because of a loop: they wrote (117 criterion 4)
+  const awaitAi = p.awaitAi || (p.aiStep && stays) || (p.next.loop?.waits === true && !p.end);
+  if (awaitAi || p.next.loop) {
+    const pending = { ...p, next: heard(p.next), ...(awaitAi ? { awaitAi } : {}) };
     await tx
       .update(botRuns)
-      .set({ state: { ...(run.state as RunState), pending: { ...p, awaitAi: true } } as RunState })
+      .set({ state: { ...now, pending } as RunState })
       .where(eq(botRuns.id, run.id));
   }
   return none();
@@ -1817,6 +1821,7 @@ async function groupOnInbound(
     // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
     // crash is queued again
     if (httpStepOf(current.flow, state)) {
+      await markHeard(tx, run);
       return { ...none(), schedule: await owedSchedule(tx, c, run) };
     }
     // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
@@ -1992,12 +1997,12 @@ export async function botOnInbound(
       // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
       // crash is queued again
       if (httpStepOf(current.flow, state)) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return { ...none(), schedule: await owedSchedule(tx, c, run) };
       }
       // the AI is filling a deal: the message moves nothing (57-flow-deal-step criterion 7a)
       if (dealStepOf(current.flow, state)) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return { ...none(), schedule: await owedFill(tx, c, run) };
       }
       // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
@@ -2006,7 +2011,7 @@ export async function botOnInbound(
       // a message sent while the bot's reply is still planned answers no flow step: the
       // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
-        await markMissed(tx, run);
+        await markHeard(tx, run);
         return none();
       }
       const ctx = await runContext(tx, contact);
@@ -2057,11 +2062,16 @@ export interface TimeoutRef extends InboxTenant {
   messageId: string;
 }
 
-/** A webhook run remembers a message it will not answer, so it does not end resolved (51, 32). */
-async function markMissed(tx: Tx, run: Run): Promise<void> {
-  if (run.trigger !== 'webhook') return;
-  const state: RunState = { ...(run.state as RunState), missed: true };
+/**
+ * A customer message that no step answers now: the run is not in a loop any more (117-flow-loops
+ * criterion 4). On a webhook run it is also owed an answer (51-http-integrations criterion 32).
+ */
+async function markHeard(tx: Tx, run: Run): Promise<void> {
+  const state = heard(run.state as RunState);
+  if (run.trigger === 'webhook') state.missed = true;
+  else if (!(run.state as RunState).loop) return;
   await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
+  run.state = state;
 }
 
 /**

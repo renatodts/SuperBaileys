@@ -69,6 +69,7 @@ export function StepFields({
   step,
   isStart,
   unreachable,
+  endless,
   ids,
   tags,
   fields,
@@ -90,6 +91,7 @@ export function StepFields({
   step: Step;
   isStart: boolean;
   unreachable: boolean;
+  endless: boolean;
   ids: string[];
   tags: TagDef[];
   fields: FieldDef[];
@@ -154,6 +156,11 @@ export function StepFields({
       {unreachable && (
         <p className="step-warn" role="status">
           {tr('flow.noBlockLeadsToThisOne')}
+        </p>
+      )}
+      {endless && (
+        <p className="step-warn" role="status">
+          {tr('flow.loopMayNotWaitHelp')}
         </p>
       )}
       {shown.map((p) => (

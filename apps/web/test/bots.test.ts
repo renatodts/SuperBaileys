@@ -5,6 +5,7 @@ import {
   cleanFlow,
   entrySummary,
   type Flow,
+  loopsWithoutWait,
   newStepId,
   parseKeywords,
   parseRanges,
@@ -123,6 +124,36 @@ describe('unreachable steps (criterion 4)', () => {
     expect(unreachableSteps(flow)).toEqual([]);
     const orphan: Flow = { ...flow, steps: { ...flow.steps, solto: { type: 'end' } } };
     expect(unreachableSteps(orphan)).toEqual(['solto']);
+  });
+});
+
+describe('117-flow-loops: a loop that never waits for the customer (6)', () => {
+  const loop = (back: Flow['steps'][string]): Flow => ({
+    version: 2,
+    start: 'a',
+    steps: {
+      a: { type: 'message', text: 'a', next: 'c' },
+      c: { type: 'condition', when: { source: 'name', op: 'filled' }, yes: 'b', no: 'fim' },
+      b: back,
+      fim: { type: 'end' },
+    },
+  });
+  it('lists the steps of the loop, and none when a step of it waits', () => {
+    expect(loopsWithoutWait(loop({ type: 'message', text: 'b', next: 'a' }))).toEqual([
+      'a',
+      'c',
+      'b',
+    ]);
+    expect(loopsWithoutWait(loop({ type: 'message', text: 'b', next: 'fim' }))).toEqual([]);
+    const question = { type: 'question', text: 'b', save: { to: 'name' }, next: 'a' } as const;
+    expect(loopsWithoutWait(loop(question))).toEqual([]);
+    const ai = {
+      type: 'ai',
+      agentId: 'x',
+      goal: 'g',
+      routes: [{ name: 'r', when: 'w', next: 'a' }],
+    } as const;
+    expect(loopsWithoutWait(loop(ai as unknown as Flow['steps'][string]))).toEqual([]);
   });
 });
 

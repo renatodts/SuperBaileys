@@ -123,6 +123,9 @@ export const flow: Record<keyof typeof en, string> = {
     'Excluir o fluxo {agent}? Isso não pode ser desfeito.{deletedWithFlow}',
   start2: 'Início',
   noBlockLeadsToThisOne: 'Nenhum bloco leva a este.',
+  loopMayNotWait: 'Repete sem esperar o cliente.',
+  loopMayNotWaitHelp:
+    'Esta volta pode se repetir sem esperar o cliente. Inclua nela uma pergunta, um menu ou um Chat com IA.',
   tidyUp: 'Organizar',
   aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA neste workspace. Crie um em',
   createAnAiAgentFirst: 'Crie um agente de IA primeiro.',

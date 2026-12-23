@@ -178,3 +178,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-128 - The bot's first message of a run leaves at least 5 s after the customer's, as a planned `bot.say`, so the Business app's greeting comes first; not in groups, webhook runs or AI turns
 - AD-131 - A store that is on sends sales and contacts unless an admin chose not to; that choice survives turning it off and on
 - AD-132 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once
+- AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on

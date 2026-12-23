@@ -835,6 +835,8 @@ export async function prepareSimAi(
 ): Promise<
   | AiCall
   | { exhausted: true; aiAgentName: string }
+  /** The AI acted too many times in a row: the run ends as a loop (117-flow-loops criterion 4). */
+  | { looped: true; aiAgentName: string }
   /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
   | { fill: FillCall }
   | { noFill: string; aiAgentName: string }
@@ -862,6 +864,9 @@ export async function prepareSimAi(
   // "Maximum AI answers" reached: "No decision", without a call, as the real run does
   if ((input.state.run.ai?.turns ?? 0) >= maxTurnsOf(step)) {
     return { exhausted: true, aiAgentName: aiAgent.name };
+  }
+  if ((input.state.run.ai?.chain ?? 0) >= AI_CHAIN_MAX) {
+    return { looped: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
   const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {

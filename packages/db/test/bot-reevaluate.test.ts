@@ -306,6 +306,54 @@ async function sendAll(cid: string) {
   return outs;
 }
 
+describe('117-flow-loops: a message while the reply that closes a loop is going out (4)', () => {
+  it('the AI answers it after the commit instead of waiting', async () => {
+    const f = mainFlow();
+    const flow = {
+      ...f,
+      steps: {
+        vendas: { ...f.steps.vendas, routes: [{ name: 'r', when: 'w', next: 'vendas2' }] },
+        vendas2: { ...f.steps.vendas2, routes: [{ name: 'r', when: 'w', next: 'msg' }] },
+        msg: { type: 'message', text: 'Você é legal.', next: 'vendas' },
+      },
+    } as Flow;
+    await inX((tx) => updateAgent(tx, actor, mainId, { flow }));
+    const turn = async (ref: AiTurnRef, stepId: string, text = '') =>
+      applyAiTurn(
+        app.db,
+        ref,
+        { aiAgentName: 'V', stepId },
+        { choice: { kind: 'route', name: 'r', text, vars: {}, summary: null } },
+      );
+    const owed = (ai?: Parameters<typeof refOf>[0]) => {
+      if (!ai) throw new Error('no ai turn queued');
+      return refOf(ai);
+    };
+    const one = await turn(await aiTurnFor('oi'), 'vendas');
+    await turn(owed(one.schedule.ai), 'vendas2');
+    const cid = (await conv()).id;
+    const sent = (await sendAll(cid)).at(-1);
+    const three = await turn(
+      owed(sent?.kind === 'send' ? sent.outcome?.schedule.ai : undefined),
+      'vendas',
+    );
+    await turn(owed(three.schedule.ai), 'vendas2', 'Certo!');
+    const waits = async () => (await stateOf(cid)).pending as Pending & { next: { loop?: object } };
+    expect((await waits()).next).toMatchObject({ stepId: 'vendas', loop: { waits: true } });
+    // the reply is on its way out, so it is not thought over again
+    const last = (await botOut(cid)).find((m) => m.text === 'Certo!');
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({ status: 'sent' })
+        .where(eq(messages.id, last?.id as string)),
+    );
+    await customer('espera');
+    expect((await waits()).awaitAi).toBe(true);
+    expect((await waits()).next.loop).toBeUndefined();
+  });
+});
+
 describe('S1: a planned turn keeps its actions until its last message is queued (1-3)', () => {
   it('a planned reply bumps the turn and the count now; its step change waits (1)', async () => {
     const { ref, out } = await aiAnswers('oi');
