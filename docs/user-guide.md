@@ -240,7 +240,7 @@ losing.
 **Closed sales** lists all that the company sold: the deals your team closed and, with an
 [online store](#products-of-your-online-store), what was bought straight on its site. At the top is what was paid this month, by the
 team and on the site; a sale made outside the store counts there on the day it was closed. The filters above the list show how many sales
-are in each situation, such as those whose link was not sent yet. A click opens the sale beside the list, with its next step or its order.
+are in each situation, such as those whose link was not sent yet. **See details**, or a click anywhere on the row, opens the sale over the list, with its next step or its order.
 
 In a conversation, **Contact** and **Sales** open a panel beside the messages, and on a phone they are in **More options**.
 **Sales** has **New deal**, the open deals and the history of what the contact bought, from your team or on the site of
