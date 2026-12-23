@@ -14,7 +14,7 @@ import {
   needsCheck,
 } from '../../lib/domains';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
+import { CopyButton, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { TabAction } from './parts';
 
 const CHECK_EVERY_MS = 15_000;
@@ -33,6 +33,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
   /** Grows with every change the person makes; a check that started before one is stale. */
   const edits = useRef(0);
   const { error, setError, busy, run } = useRunner();
+  const removal = useRunner('toast');
 
   const check = useCallback(async () => {
     if (inFlight.current) return;
@@ -75,16 +76,17 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
     return () => clearInterval(t);
   }, [pending, check]);
 
-  async function change(call: () => Promise<DomainView>) {
-    const v = await run(call);
+  async function change(call: () => Promise<DomainView>, by = run) {
+    const v = await by(call);
     if (!v) return false;
     edits.current++;
     setView(v);
     return true;
   }
   const remove = (domain: string) =>
-    change(() =>
-      api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
+    change(
+      () => api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
+      removal.run,
     );
 
   if (!view)
@@ -109,7 +111,6 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           </button>
         </TabAction>
       )}
-      {!adding && <ErrorLine error={error} />}
       {!live && !claim && (
         <p className="empty">
           {canEdit
@@ -124,21 +125,33 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           title={claim.domain}
           className="domain-card"
           description={domainNextStep(tr, claim.status) ?? undefined}
-          actions={<StatusBadge status={claim.status} />}
+          actions={
+            <>
+              <StatusBadge status={claim.status} />
+              <MoreMenu
+                name={claim.domain}
+                items={[
+                  {
+                    id: 'cancel',
+                    label: tr('domains.cancelRegistration'),
+                    danger: true,
+                    question: tr('domains.cancelTheRegistrationOfDomainTo', {
+                      domain: claim.domain,
+                    }),
+                    confirmLabel: tr('domains.yesCancel'),
+                    onSelect: async () => {
+                      await remove(claim.domain);
+                    },
+                  },
+                ]}
+              />
+            </>
+          }
         >
           <Problems problems={claim.problems} found={claim.found} />
           <Records records={claim.records} root={claim.root} />
           <div className="row-actions">
             <CheckButton checking={checking} onCheck={check} />
-            <ConfirmButton
-              className="quiet"
-              label={tr('domains.cancelRegistration')}
-              question={tr('domains.cancelTheRegistrationOfDomainTo', { domain: claim.domain })}
-              confirmLabel={tr('domains.yesCancel')}
-              onConfirm={async () => {
-                await remove(claim.domain);
-              }}
-            />
           </div>
         </Card>
       )}
@@ -151,24 +164,37 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           }
           label={live.domain}
           className="domain-card"
-          actions={<StatusBadge status={live.status} />}
+          actions={
+            <>
+              <StatusBadge status={live.status} />
+              {canEdit && (
+                <MoreMenu
+                  name={live.domain}
+                  items={[
+                    {
+                      id: 'remove',
+                      label: tr('domains.removeDomain'),
+                      danger: true,
+                      question: tr('domains.removeDomainItStopsOpeningYour', {
+                        domain: live.domain,
+                      }),
+                      onSelect: async () => {
+                        await remove(live.domain);
+                      },
+                    },
+                  ]}
+                />
+              )}
+            </>
+          }
         >
           <Problems problems={live.problems} />
-          {canEdit ? (
+          {canEdit && live.status !== 'active' && (
             <div className="row-actions">
-              {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
-              <ConfirmButton
-                className="danger"
-                label={tr('domains.removeDomain')}
-                question={tr('domains.removeDomainItStopsOpeningYour', { domain: live.domain })}
-                onConfirm={async () => {
-                  await remove(live.domain);
-                }}
-              />
+              <CheckButton checking={checking} onCheck={check} />
             </div>
-          ) : (
-            <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>
           )}
+          {!canEdit && <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>}
         </Card>
       )}
       {adding && (
@@ -178,6 +204,8 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           busy={busy}
           error={error}
           onClose={() => {
+            // its answer has no other place to be read
+            if (busy) return;
             setError(null);
             setAdding(false);
           }}
@@ -267,27 +295,16 @@ function Record({ record: r }: { record: DomainRecord }) {
 
 function Copyable({ label, of, value }: { label: string; of: string; value: string }) {
   const tr = useT();
-  const [copied, setCopied] = useState(false);
   return (
     <div>
       <dt>{label}</dt>
       <dd>
         <code>{value}</code>
-        <button
-          type="button"
-          aria-label={tr('domains.copyTheTolowercaseOfTheOf', {
-            toLowerCase: label.toLowerCase(),
-            of,
-          })}
-          onClick={() => {
-            navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-        >
-          {copied ? tr('common.copied') : tr('common.copy')}
-        </button>
+        <CopyButton
+          value={value}
+          label={tr('common.copy')}
+          name={tr('domains.copyTheTolowercaseOfTheOf', { toLowerCase: label.toLowerCase(), of })}
+        />
       </dd>
     </div>
   );
@@ -353,6 +370,7 @@ function AddDomain({
             {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourcompany')}
           </span>
         </label>
+        <ErrorLine error={error} />
         {looksLikeRoot(domain) && (
           <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>
         )}
@@ -363,7 +381,6 @@ function AddDomain({
               : tr('domains.currentKeepsWorkingUntilTheNew', { current })}
           </p>
         )}
-        <ErrorLine error={error} />
       </form>
     </Modal>
   );

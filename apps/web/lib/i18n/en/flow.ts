@@ -132,6 +132,7 @@ export const flow = {
     'The agent calls a route when the conversation reaches an outcome. The fields the route asks for become flow variables, like {{product}}.',
   remove: 'Remove',
   addRoute: 'Add route',
+  removeRoute: 'Remove route',
   attendantAlwaysAvailableTransfersToAn: 'Attendant: always available, transfers to an attendant',
   maximumAiAnswers: 'Maximum AI answers',
   theBotsMessageLimitMaxmessagesIs:
@@ -201,7 +202,7 @@ export const flow = {
   inHoursAfterTheBotFinishes:
     'In hours. After the bot finishes a service, it only answers the same conversation again after this time.',
   answersAfterAPauseAndShows:
-    'Answers after a pause and shows “typing…” before each message, like a person. While typing, the number appears online and the phone may not get notifications for a few seconds.',
+    'Answers after a pause and shows “typing…” before each message. While typing, the number appears online and the phone may not get notifications for a few seconds.',
   waitAtLeast: 'Wait at least',
   waitAtMost: 'Wait at most',
   inSeconds: 'In seconds.',
@@ -212,7 +213,7 @@ export const flow = {
   checkTheMarkedHours: 'Check the marked hours.',
   noNumberOrGroupUsesThis:
     'No WhatsApp number, queue or group uses this bot. Choose it on a number or a queue for it to start answering.',
-  goToNumbers: 'Go to WhatsApp numbers',
+  goToNumbers: 'Go to Devices',
   builderPreview: 'AI preview',
   backToMyFlow: 'Back to my flow',
   startsAt: 'Starts at',

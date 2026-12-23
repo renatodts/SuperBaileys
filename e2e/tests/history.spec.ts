@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 26-history-sync in the browser: the top of the timeline asks WhatsApp for older messages, and
 // the number's "Sync recent history" dialog. No gateway runs here, so a request stays
@@ -33,10 +33,7 @@ test('a company admin syncs a number’s recent history (criterion 23)', async (
   await expect(dialog.getByLabel('Período')).toHaveValue('30');
   await expect(dialog.getByLabel('Conversas')).toHaveValue('10');
   await dialog.getByRole('button', { name: 'Sincronizar' }).click();
-  await expect(dialog.getByRole('status')).toHaveText(
-    /conversas? na fila de sincronização\.|Nenhuma conversa para sincronizar\./,
-  );
-  await dialog.getByRole('button', { name: 'Fechar' }).click();
+  await expect(toastSaying(page, /conversas? na fila de sincronização\./)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
 

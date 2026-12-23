@@ -13,5 +13,6 @@
 ## Checklist
 
 - [ ] `pr-checks` passes
+- [ ] Visual review of every screen changed, or no screen changed (`.specs/ui-guidelines.md#visual-review`)
 - [ ] Docs changed in the same PR where behavior changed (`docs/docs-maintenance.md`)
 - [ ] Code, docs and commits in English; product text in Portuguese (AD-041)

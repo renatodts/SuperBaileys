@@ -1,6 +1,6 @@
 # Architecture
 
-How the services, stores and queues support a self-hosted WhatsApp inbox for individuals, businesses and agencies.
+How the services, stores and queues support a self-hosted inbox for WhatsApp conversations.
 
 | Section                                               | What                               |
 | ----------------------------------------------------- | ---------------------------------- |
@@ -296,7 +296,7 @@ erDiagram
 - Instance: `instance_settings` (the operation mode, AD-111, and the currency, AD-121; read only to the runtime role), `users` (with what of the welcome each one ended, AD-117), `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
-- `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state and the steps the panel shows live in Redis under `builder:turn:<id>`. A turn may make several model calls at once: writers of a big request, then the reader that checks the proposal (AD-126).
+- `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state and the steps the panel shows live in Redis under `builder:turn:<id>`. A turn may make several model calls at once: writers of a big request, then the reader that checks the proposal (AD-130).
 - `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113). `privacy_requests` has no free text and stays after an erasure, without the contact; the law and who answers for the data are in `companies.privacy`, and how long to keep in `companies.retention_months` (from `retention_from`; the `privacy` queue deletes once a day).
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).

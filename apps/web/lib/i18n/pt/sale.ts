@@ -112,7 +112,6 @@ export const sale: Record<keyof typeof en, string> = {
   unreadableKeys:
     'Não é mais possível ler as chaves salvas. Um admin deve informar de novo em Configurações, Vendas, Loja.',
   copy: 'Copiar link',
-  copied: 'Link copiado.',
   copyFailed: 'Não foi possível copiar. Selecione o link e copie.',
   link: 'Link de compra',
   sendLink: 'Enviar no WhatsApp',

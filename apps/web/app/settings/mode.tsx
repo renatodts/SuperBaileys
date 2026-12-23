@@ -1,24 +1,28 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
-import { type Mode, type ModeState, modeBlocked } from '../../lib/mode';
+import { type Mode, type ModeState, modeBlocked, modeHelp } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
 import { ModeBones } from '../skeletons';
 import { ErrorLine, useRunner } from '../ui';
-import { useNotice } from './parts';
+import { useSettings } from './parts';
 
 /** Platform › General: the operation mode (91-operation-mode criterion 8). */
 export function OperationMode() {
   const tr = useT();
   const router = useRouter();
+  const { me } = useSettings();
   const [state, setState] = useState<ModeState | null>(null);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<Mode | null>(null);
-  const [notice, setNotice] = useNotice();
+  // an object: a second press on the same card shows the answer again
+  const [tried, setTried] = useState<{ mode: Mode } | null>(null);
+  const help = useRef<HTMLDivElement>(null);
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
   const load = useCallback(async () => {
     const r = await api<ModeState>('/admin/mode').catch(() => null);
@@ -28,6 +32,10 @@ export function OperationMode() {
   useEffect(() => {
     void load();
   }, [load]);
+  // on a phone the cards are a column, and the answer to a press on the first is below the last
+  useEffect(() => {
+    if (tried) help.current?.scrollIntoView({ block: 'nearest' });
+  }, [tried]);
 
   if (!state)
     return failed ? (
@@ -49,11 +57,14 @@ export function OperationMode() {
     );
 
   const mode = picked ?? state.mode;
+  const why = tried && modeHelp(tr, me, tried.mode, state);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
+    setTried(null);
     const r = await run(() => api<ModeState>('/admin/mode', { method: 'PUT', body: { mode } }));
-    if (!r) return;
+    // what is active may have changed meanwhile
+    if (!r) return void load();
     setState(r);
     setPicked(null);
     setNotice(tr('mode.modeSaved'));
@@ -62,17 +73,38 @@ export function OperationMode() {
   }
   return (
     <form className="ui-card" onSubmit={(e) => void save(e)} aria-label={tr('mode.operationMode')}>
-      <ModeCards
-        legend={tr('mode.operationMode')}
-        value={mode}
-        onChange={(m) => {
-          setNotice(null);
-          setPicked(m);
-        }}
-        blocked={(m) => modeBlocked(tr, m, state)}
-      />
+      <div>
+        <ModeCards
+          legend={tr('mode.operationMode')}
+          value={mode}
+          onChange={(m) => {
+            setNotice(null);
+            setTried(null);
+            setPicked(m);
+          }}
+          blocked={(m) => modeBlocked(tr, m, state)}
+          tried={tried?.mode ?? null}
+          onBlocked={(m) => {
+            setNotice(null);
+            setTried({ mode: m });
+          }}
+        />
+        <div role="status" className="mode-answer" ref={help}>
+          {why && (
+            <div className="mode-help">
+              <strong>{why.title}</strong>
+              <p>{why.why}</p>
+              <p>{why.how}</p>
+              {why.link && (
+                <a className="button" href={why.link.href}>
+                  {why.link.label}
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
       <ErrorLine error={error} />
-      {notice}
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy || mode === state.mode}>
           {busy ? tr('common.saving') : tr('common.save')}

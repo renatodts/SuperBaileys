@@ -1,16 +1,18 @@
 'use client';
 
 import { Bone, Skeleton, Switch } from '@superbaileys/ui';
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { severalAgencies, severalCompanies } from '../../lib/mode';
+import { AGENCY_DOMAIN } from '../../lib/settings';
 import { useT } from '../i18n';
 import { CardBones, FieldBones } from '../skeletons';
-import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
-import { openAgency } from './agency-choice';
+import { ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { Icon } from '../visual';
+import { openAgency, openAgencyBrand } from './agency-choice';
 import { useSettings } from './parts';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
@@ -95,7 +97,7 @@ export function NewAgencyButton() {
         type="button"
         disabled={agencies.busy}
         onClick={() => {
-          agencies.setNotice(null);
+          agencies.say(null);
           setAdding(true);
         }}
       >
@@ -106,7 +108,7 @@ export function NewAgencyButton() {
           onClose={() => setAdding(false)}
           onCreated={async ({ id, name }, url) => {
             setAdding(false);
-            agencies.setNotice({ id, text: tr('admin.agencyCreated') });
+            agencies.say(tr('admin.agencyCreated'));
             if (url) showLink({ url, alt: null, note: `${name}: ${onceNote(tr)}` });
             await agencies.reload();
             // with no invitation the person is its master
@@ -125,22 +127,13 @@ export function NewAgencyButton() {
 export function AgencyDetails() {
   const tr = useT();
   const { agencies } = useSettings();
-  const { list, failed, picked, reload, notice, setNotice } = agencies;
+  const { list, failed, picked, reload } = agencies;
 
   return (
     <>
-      {notice && notice.id === picked?.id && (
-        <p className="ok" role="status">
-          {notice.text}
-        </p>
-      )}
       {picked ? (
         // the server's values come back into the fields only for another agency
-        <EditAgency
-          key={picked.id}
-          agency={picked}
-          setNotice={(text) => setNotice(text ? { id: picked.id, text } : null)}
-        />
+        <EditAgency key={picked.id} agency={picked} />
       ) : failed ? (
         <div className="empty">
           <p>{tr('admin.couldntLoadTheAgencies')}</p>
@@ -274,23 +267,15 @@ function NewAgency({
 }
 
 /** The agency's name, limits, domain and access (05-accounts criteria 9-11; 06 criteria 15, 16). */
-function EditAgency({
-  agency: a,
-  setNotice,
-}: {
-  agency: Agency;
-  setNotice: (text: string | null) => void;
-}) {
+function EditAgency({ agency: a }: { agency: Agency }) {
   const tr = useT();
-  const { me, setMe, agencies, showLink } = useSettings();
+  const { me, setMe, agencies, openTab, showLink } = useSettings();
   const { error, setError, busy, run } = useRunner();
   const master = useRunner();
-  const [domainsOn, setDomainsOn] = useState(false);
-  useEffect(() => {
-    api<{ enabled: boolean }>('/admin/domains')
-      .then((r) => setDomainsOn(r.enabled))
-      .catch(() => undefined);
-  }, []);
+  /** What has no field to answer beside: the access, and opening the domain. */
+  const action = useRunner('toast');
+  const form = useRef<HTMLFormElement>(null);
+  const [leaving, setLeaving] = useState(false);
   /** Its own Masters tab is here, which invites them. */
   const managed = me.isMaster && me.activeAgencyId === a.id;
   // 91-operation-mode criteria 9, 10: with one agency, only what no other screen has
@@ -301,8 +286,9 @@ function EditAgency({
   const blocked = a.status !== 'active';
 
   async function setStatus(to: 'block' | 'unblock') {
-    setNotice(null);
-    const r = await run(() => api(`/admin/agencies/${a.id}/${to}`, { method: 'POST' }));
+    agencies.say(null);
+    setError(null);
+    const r = await action.run(() => api(`/admin/agencies/${a.id}/${to}`, { method: 'POST' }));
     if (!r) return;
     // it was the active one: the session is now of another agency, or of none
     if (to === 'block' && me.activeAgencyId === a.id) return openAgency(a.id);
@@ -313,7 +299,7 @@ function EditAgency({
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setNotice(null);
+    agencies.say(null);
     const f = new FormData(e.currentTarget);
     const limits = limited ? limitsFrom(tr, f) : undefined;
     if (limits === null) return setError(tr('admin.limitsMustBeWholeNumbers'));
@@ -324,13 +310,12 @@ function EditAgency({
         body: {
           ...(named ? { name: String(f.get('name') ?? '') } : {}),
           ...(limits ? { limits } : {}),
-          ...(domain ? { domain: String(f.get('domain') ?? '').trim() || null } : {}),
         },
       }),
     );
     // a success line only after the api said OK (05 criteria 12-16)
     if (!r) return;
-    setNotice(several ? tr('admin.agencySaved') : tr('common.saved'));
+    agencies.say(several ? tr('admin.agencySaved') : tr('common.saved'));
     if (named) {
       const name = String(f.get('name') ?? '').trim();
       setMe({ ...me, agencies: me.agencies.map((x) => (x.id === a.id ? { ...x, name } : x)) });
@@ -338,9 +323,18 @@ function EditAgency({
     await agencies.reload();
   }
 
+  /** The one place that changes a domain (104-one-domain-place): Brand and domain, or its tab here. */
+  const openDomain = () =>
+    managed ? action.run(() => openAgencyBrand(a.id, 'domain')) : openTab(AGENCY_DOMAIN);
+  /** Anything typed on the tab, the e-mail of a new master too. */
+  const edited = () =>
+    [...(form.current?.parentElement?.querySelectorAll('input') ?? [])].some(
+      (i) => i.value !== i.defaultValue,
+    );
+
   async function newMasterLink(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setNotice(null);
+    agencies.say(null);
     const form = e.currentTarget;
     const email = String(new FormData(form).get('email') ?? '');
     const r = await master.run(() =>
@@ -360,6 +354,7 @@ function EditAgency({
   return (
     <>
       <form
+        ref={form}
         className="ui-card"
         onSubmit={(e) => void save(e)}
         aria-label={tr('admin.editA', { a: a.name })}
@@ -367,6 +362,23 @@ function EditAgency({
         <div className="agency-head">
           <h2>{a.name}</h2>
           {(several || blocked) && <StatusBadge status={a.status} />}
+          {several && !blocked && (
+            <div className="agency-menu">
+              <MoreMenu
+                name={a.name}
+                items={[
+                  {
+                    id: 'block',
+                    label: tr('admin.block'),
+                    danger: true,
+                    question: tr('admin.blockAThePeopleInThe', { a: a.name }),
+                    icon: <Icon name="lock" size={16} />,
+                    onSelect: () => setStatus('block'),
+                  },
+                ]}
+              />
+            </div>
+          )}
           <p className="muted">
             {usageLine(tr, several ? a : { ...a, isDefault: false })}
             {several && (
@@ -377,25 +389,27 @@ function EditAgency({
             )}
           </p>
         </div>
-        {(named || domain) && (
+        {named && (
           <div className="settings-fields">
-            {named && (
-              <label>
-                {tr('common.name')}
-                <input name="name" defaultValue={a.name} required maxLength={80} />
-              </label>
-            )}
-            {domain && (
-              <label>
-                {tr('admin.customDomain')}
-                <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
-                <span className="muted">
-                  {domainsOn
-                    ? tr('admin.eGPanelYouragencyComThe')
-                    : tr('admin.eGPanelYouragencyComAfter')}
-                </span>
-              </label>
-            )}
+            <label>
+              {tr('common.name')}
+              <input name="name" defaultValue={a.name} required maxLength={80} />
+            </label>
+          </div>
+        )}
+        {domain && (
+          <div className="agency-domain">
+            <div>
+              <span className="field-label">{tr('admin.customDomain')}</span>
+              <p className={a.domain ? undefined : 'muted'}>{a.domain ?? tr('admin.noDomain')}</p>
+            </div>
+            <button
+              type="button"
+              disabled={busy || action.busy}
+              onClick={() => (edited() ? setLeaving(true) : void openDomain())}
+            >
+              {tr('admin.manageDomain')}
+            </button>
           </div>
         )}
         {limited && (
@@ -408,33 +422,38 @@ function EditAgency({
         )}
         <ErrorLine error={error} />
         <div className="row-actions">
-          {(named || domain || limited) && (
-            <button type="submit" className="primary" disabled={busy}>
+          {(named || limited) && (
+            <button type="submit" className="primary" disabled={busy || action.busy}>
               {busy ? tr('common.saving') : tr('common.save')}
             </button>
           )}
-          {!blocked ? (
-            several && (
-              <ConfirmButton
-                className="danger"
-                label={tr('admin.block')}
-                question={tr('admin.blockAThePeopleInThe', { a: a.name })}
-                onConfirm={() => setStatus('block')}
-              />
-            )
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void setStatus('unblock')}>
+          {blocked && (
+            <button
+              type="button"
+              disabled={busy || action.busy}
+              onClick={() => void setStatus('unblock')}
+            >
               {tr('admin.unblock')}
             </button>
           )}
         </div>
       </form>
+      {leaving && (
+        <ConfirmDialog
+          label={tr('admin.leaveWithoutSavingAsk')}
+          question={tr('admin.unsavedIsLost')}
+          confirmLabel={tr('admin.leaveWithoutSaving')}
+          onConfirm={() => void openDomain()}
+          onClose={() => setLeaving(false)}
+        />
+      )}
       {!managed && (
         <form
           className="ui-card"
           onSubmit={(e) => void newMasterLink(e)}
           aria-label={tr('admin.newMasterLink')}
         >
+          <h2>{tr('admin.inviteMaster')}</h2>
           <div className="settings-form">
             <label>
               {tr('admin.mastersEmail')}

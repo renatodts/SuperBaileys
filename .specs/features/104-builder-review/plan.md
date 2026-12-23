@@ -103,7 +103,7 @@ No table, route, environment variable or queue changes.
 | Screen or control                                                                     | yes      | 6, both sizes, light and dark, and an AI look at pictures |
 | Copy                                                                                  | yes      | 2, 6: both catalogs                                       |
 | Logs                                                                                  | yes      | 6                                                         |
-| Docs, decisions                                                                       | yes      | AD-126, AGENTS of bot-engine, api, web, user guide        |
+| Docs, decisions                                                                       | yes      | AD-130, AGENTS of bot-engine, api, web, user guide        |
 | Audit, tenant, access, queue, realtime, env, migration, dependency, WhatsApp, contact | no       | no route, table or message changes                        |
 
 ## Tests
@@ -131,7 +131,7 @@ writers sharing one draft (7); the limit of steps counted as the engine counts i
 
 **Side effects check:** 2026-12-23 - screen (both sizes, light and dark, two AI looks at pictures), copy in both catalogs, logs (codes and counts only), docs; gap found and fixed: the flow editor's page could go down when a proposal took the place of its board while the board was still moving (98).
 
-**Docs check:** 2026-12-23 - user guide, architecture, decisions, STATE (AD-126), AGENTS of api, web and bot-engine; `docs/privacy.md` stays true (the same provider reads the same content).
+**Docs check:** 2026-12-23 - user guide, architecture, decisions, STATE (AD-130), AGENTS of api, web and bot-engine; `docs/privacy.md` stays true (the same provider reads the same content).
 
 **Review:** 2026-12-23 - `review.md`: 2 high, 7 medium, 9 low.
 

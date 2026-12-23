@@ -259,10 +259,6 @@
   align-items: center;
   flex-wrap: wrap;
 }
-/* the live text of "copied" takes no room until it says something */
-.step-actions > :empty:not(.ui-bone) {
-  position: absolute;
-}
 .step-actions [aria-disabled="true"] {
   opacity: 0.52;
   cursor: not-allowed;
@@ -331,6 +327,9 @@
 /* New deal, lost reason, stage editor */
 .deal-form {
   display: grid;
+  /* a long word never makes it wider than its place */
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 12px;
 }
 .deal-form label:not(.ui-switch) {
@@ -355,15 +354,31 @@
   max-height: 220px;
   overflow-y: auto;
 }
+.picker-list {
+  gap: 0;
+}
+/* rows of a list with a light line, not buttons */
+.picker-list li + li {
+  border-top: 1px solid var(--line);
+}
 .picker-list button {
   width: 100%;
+  flex-wrap: wrap;
   justify-content: flex-start;
+  gap: 0 8px;
+  padding: 8px 10px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
   text-align: left;
   font-weight: 400;
 }
+.picker-list button:hover {
+  background: var(--hover);
+}
 .picker-list button[aria-pressed="true"] {
   background: var(--tint);
-  border-color: var(--accent);
 }
 .stage-list {
   list-style: none;
@@ -689,7 +704,7 @@ fieldset.status-filter {
   display: grid;
   gap: 8px;
 }
-.new-deal-products > .link {
+.new-deal-products > button {
   justify-self: start;
 }
 .new-deal-products .pick-list {

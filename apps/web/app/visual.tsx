@@ -57,6 +57,7 @@ const paths = {
   tidy: 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 17h6',
   map: 'M3 5h18v14H3ZM12 11h6v5h-6Z',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  edit: 'M4 20l1-5L16 4l4 4L9 19ZM13.5 6.5l4 4',
   copy: 'M9 9h11v11H9ZM5 15H4V4h11v1',
   play: 'M7 4v16l13-8Z',
   search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm5-2 5 5',

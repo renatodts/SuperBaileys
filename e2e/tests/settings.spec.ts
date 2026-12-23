@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 82-settings-page: one page with a menu of categories, a company at the top and tabs.
 
@@ -53,7 +53,7 @@ test("a master changes a person's roles in the panel, and links show at the top 
   const token = (await link.textContent())?.split('/invite/')[1];
 
   await page.getByRole('button', { name: 'Convites' }).click();
-  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Até ');
+  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Pendente');
   // the link is shown once, so another tab does not lose it
   await expect(link).toBeVisible();
   await check(page, 'invitations');
@@ -129,12 +129,32 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
   await check(own, 'attendant');
   // the name is saved with its own button
   await own.getByLabel('Nome de exibição').fill('Caio Lima');
-  await own.getByRole('button', { name: 'Salvar' }).click();
-  await expect(own.getByRole('status')).toHaveText('Salvo.');
+  const save = own.getByRole('button', { name: 'Salvar' });
+  const before = await save.boundingBox();
+  await save.click();
+  // the answer floats: nothing moves (106-toasts criterion 1)
+  await expect(toastSaying(own, 'Salvo.')).toBeVisible();
+  expect(await save.boundingBox()).toEqual(before);
   await expect(own.locator('.topbar')).toContainText('Caio Lima');
   const me = (await (await own.request.get('/api/me')).json()) as { user: { id: string } };
   await context.close();
   await page.request.delete(`/api/account/companies/${s.otherCompanyId}/members/${me.user.id}`, {
     headers: CSRF,
   });
+});
+
+test('Privacy is in the menu of Settings, with its list (93-privacy criterion 17) @phone', async ({
+  page,
+}) => {
+  await login(page, E2E_MASTER_EMAIL);
+  await page.goto('/settings/people');
+  const nav = await menu(page);
+  const link = nav.getByRole('link', { name: 'Privacidade' });
+  await link.click({ trial: true }); // the drawer stopped moving
+  if (isPhone(page)) await check(page, 'privacy-menu');
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Privacidade', level: 1 })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Por quanto tempo guardar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Baixar registro' })).toBeVisible();
+  await check(page, 'privacy');
 });

@@ -154,8 +154,6 @@ describe('who and when (criteria 2, 18, 19)', () => {
       expect((await call(method, url, { cookie: admin })).status).toBe(403);
       expect((await call(method, url, { cookie: 'x=1' })).status).toBe(401);
     }
-    expect((await call('GET', '/admin/domains')).status).toBe(403);
-    expect((await call('GET', '/admin/domains', { cookie: root })).body).toEqual({ enabled: true });
   });
   it('off: nothing to register or remove', async () => {
     const o = { app: off };
@@ -220,6 +218,28 @@ describe('who and when (criteria 2, 18, 19)', () => {
       'pending',
     ]);
     await call('DELETE', `/account/domain/${H}`, { cookie: rootmaster });
+  });
+});
+
+describe('the domain of any agency, by the super-admin (104-one-domain-place)', () => {
+  it('sets, registers and removes it without working there; nobody else', async () => {
+    const url = `/admin/agencies/${agencyId}/domain`;
+    const H = 'operador.sol.com.br';
+    const payload = { domain: H };
+    expect((await call('GET', url)).status).toBe(403);
+    expect((await call('PUT', url, { cookie: admin, payload })).status).toBe(403);
+    const missing = `/admin/agencies/${companyId}/domain`;
+    expect((await call('GET', missing, { cookie: root })).status).toBe(404);
+
+    const hand = await call('PUT', url, { app: off, cookie: root, payload });
+    expect([hand.status, hand.body.byHand, hand.body.live.domain]).toEqual([200, true, H]);
+    expect((await call('DELETE', `${url}/${H}`, { app: off, cookie: root })).body.live).toBeNull();
+    const proof = await call('PUT', url, { cookie: root, payload });
+    expect([proof.body.byHand, proof.body.claim.status]).toEqual([false, 'pending']);
+    // the same host for a company of that agency
+    const again = await call('PUT', `/account/companies/${companyId}/domain`, { payload });
+    expect([again.status, again.body.error]).toEqual([409, 'domain_taken']);
+    expect((await call('DELETE', `${url}/${H}`, { cookie: root })).body.claim).toBeNull();
   });
 });
 

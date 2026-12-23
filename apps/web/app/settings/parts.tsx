@@ -1,7 +1,7 @@
 'use client';
 
-import { SortableList } from '@superbaileys/ui';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { SortableList, useToast } from '@superbaileys/ui';
+import { createContext, type ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
@@ -31,9 +31,10 @@ export interface AgencyChoice {
   failed: boolean;
   /** While the active agency changes. */
   busy: boolean;
-  /** A success line, said of one agency, so it never shows under another. */
-  notice: { id: string; text: string } | null;
-  setNotice: (notice: { id: string; text: string } | null) => void;
+  /** Says a success in a toast; it lives with the page, so it outlives the agency on screen. */
+  say: (text: string | null) => void;
+  /** The agency on screen, known before the list is read. */
+  id: string | null;
   picked: Agency | null;
   reload: () => Promise<void>;
   /** Shows an agency; one the person works in (`own`; asked of the api when true) also becomes the active one of the panel. */
@@ -52,6 +53,8 @@ export interface SettingsView {
   reloadCompanies: () => Promise<void>;
   agencyDomain: string | null;
   agencies: AgencyChoice;
+  /** Opens another tab of the category. */
+  openTab: (id: string) => void;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */
@@ -86,17 +89,6 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
 export function InCompany({ children }: { children: (companyId: string) => ReactNode }) {
   const { companyId } = useSettings();
   return companyId ? children(companyId) : <NoCompany />;
-}
-
-/** A success line that goes away with the tab. */
-export function useNotice() {
-  const [text, setText] = useState<string | null>(null);
-  const line = text && (
-    <p className="ok" role="status">
-      {text}
-    </p>
-  );
-  return [line, setText] as const;
 }
 
 export interface RowItem {

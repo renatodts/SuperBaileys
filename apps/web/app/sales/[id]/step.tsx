@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, Skeleton, useToast } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -13,7 +13,7 @@ import { randomId } from '../../chat-presence';
 import { useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { FieldBones } from '../../skeletons';
-import { ErrorLine, Modal } from '../../ui';
+import { CopyButton, Modal } from '../../ui';
 import { StageOptions } from '../funnels';
 import { OrderList, useOrders } from '../orders';
 import { readCatalog } from './products';
@@ -174,9 +174,8 @@ export function NextStep({
   const orders = useOrders(products.hasSale ? { dealId: deal.id } : null);
   const order = orderOf(sale, orders.page?.items ?? []);
   const step = nextStep(tr, deal, sale, order);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [busy, setBusy] = useState<'send' | 'renew' | 'retry' | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
   const box = useRef<HTMLElement | null>(null);
   const acted = useRef(0);
 
@@ -219,15 +218,6 @@ export function NextStep({
     lastSent.set(key, now);
     const body = { clientMessageId: now.id, ...(conversationId ? { conversationId } : {}) };
     if (await act('send', body)) now.sentAt ??= Date.now();
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(sale?.link ?? '');
-      setCopied(tr('sale.copied'));
-    } catch {
-      setCopied(tr('sale.copyFailed'));
-    }
   }
 
   const waiting = busy !== null || !!page?.busy || !!page?.checking;
@@ -286,7 +276,16 @@ export function NextStep({
     },
     renew: () => button('renew', tr('sale.renew'), () => void act('renew')),
     retry: () => button('retry', tr('sale.tryAgain'), () => void act('retry')),
-    copy: () => button('copy', tr('sale.copy'), () => void copy()),
+    copy: () => (
+      <CopyButton
+        key="copy"
+        value={sale?.link ?? ''}
+        label={tr('sale.copy')}
+        className={step.primary === 'copy' ? 'primary' : undefined}
+        waiting={waiting}
+        failed={tr('sale.copyFailed')}
+      />
+    ),
   };
   const name = sale?.to.name ?? sale?.to.phone;
 
@@ -361,9 +360,6 @@ export function NextStep({
           {step.actions.includes('send') && name && (
             <span className="muted">{tr('sale.sendTo', { name })}</span>
           )}
-          <span className="muted" role="status">
-            {copied}
-          </span>
         </div>
       )}
       {sale?.link && sale.to.noWhatsapp && <p className="sale-muted">{tr('sale.noWhatsapp')}</p>}
@@ -394,7 +390,6 @@ export function NextStep({
       {sale?.asked.lost && (
         <p className="sale-muted">{tr('storeSales.lostBy', { name: sale.asked.lost })}</p>
       )}
-      <ErrorLine error={error} />
       {(orders.failed || (orders.page && orders.page.items.length > 0)) && (
         <OrderList orders={orders} companyId={deal.company.id} empty="" />
       )}

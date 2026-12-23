@@ -423,7 +423,7 @@ export async function nameBook(
   };
 }
 
-/** The user part of a JID (`15380277915842@lid` -> `15380277915842`), device suffix dropped. */
+/** The user part of a JID (`10000000000001@lid` -> `10000000000001`), device suffix dropped. */
 export const jidUser = (jid: string) => jid.split('@')[0]?.split(':')[0] ?? jid;
 
 const MENTION_TOKEN = /@(\d+)/g;

@@ -15,6 +15,7 @@
     "./chips.css": "./src/chips.css",
     "./skeleton.css": "./src/skeleton.css",
     "./menu.css": "./src/menu.css",
+    "./toast.css": "./src/toast.css",
     "./tour.css": "./src/tour.css"
   },
   "scripts": {

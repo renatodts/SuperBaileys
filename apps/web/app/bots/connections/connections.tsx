@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, ChipsInput, chipLabels, chipsOf, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, ChipsInput, chipLabels, chipsOf, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
@@ -21,7 +21,7 @@ import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { EmptyState, ErrorLine, Hint, MoreMenu } from '../../ui';
+import { EmptyState, Hint, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea } from '../area';
 
@@ -66,8 +66,9 @@ export function Connections({ me }: { me: Me }) {
   const [usage, setUsage] = useState<{ month: string; rows: UsageRow[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setError = useToast('error');
+  const setNotice = useToast('success');
+  const warn = useToast('warning');
   const [tests, setTests] = useState<Record<string, { busy: boolean; text: string; ok: boolean }>>(
     {},
   );
@@ -96,6 +97,7 @@ export function Connections({ me }: { me: Me }) {
   function edit(c: Connection) {
     setError(null);
     setNotice(null);
+    warn(null);
     setForm({
       id: c.id,
       name: c.name,
@@ -138,9 +140,9 @@ export function Connections({ me }: { me: Me }) {
             ...audioPart,
           },
         });
-        setNotice(
-          saved.keyDropped ? tr('connections.theKeyWasRemovedBecauseThe') : tr('common.saved'),
-        );
+        // the connection does not work until the key is typed again
+        if (saved.keyDropped) warn(tr('connections.theKeyWasRemovedBecauseThe'));
+        else setNotice(tr('common.saved'));
       } else {
         await api<Connection>('/ai-connections', {
           method: 'POST',
@@ -243,13 +245,6 @@ export function Connections({ me }: { me: Me }) {
         </button>
       }
     >
-      <ErrorLine error={error} />
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-
       {form && (
         <FormDialog
           title={form.id ? tr('connections.editConnection') : tr('connections.newConnection')}
