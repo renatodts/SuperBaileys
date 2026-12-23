@@ -190,15 +190,20 @@ export function BotReports({ me }: { me: Me }) {
         loading || !companyId ? (
           <>
             <p className="muted report-period">
-              <Bone w={220} />
+              <Bone w={220} /> <Bone w={130} />
             </p>
-            <SkeletonTable
-              cols={[
-                { label: '' },
-                ...reportColumns(tr).map((c) => ({ label: c.label, cell: () => <Bone w={28} /> })),
-                { label: tr('reports.completed'), cell: () => <Bone w={28} /> },
-              ]}
-            />
+            <div className="scroll-x">
+              <SkeletonTable
+                cols={[
+                  { label: tr('common.flow') },
+                  ...reportColumns(tr).map((c) => ({
+                    label: c.label,
+                    cell: () => <Bone w={28} />,
+                  })),
+                  { label: tr('reports.completed'), cell: () => <Bone w={28} /> },
+                ]}
+              />
+            </div>
           </>
         ) : (
           <p className="empty">{tr('reports.couldntLoadTheReport')}</p>

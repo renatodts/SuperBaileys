@@ -12,11 +12,13 @@ const isOwn = (e: SyntheticEvent) =>
 
 export interface SidePanelProps {
   open: boolean;
-  /** Called for the close button, Esc and, on a phone, a tap on the backdrop. */
+  /** Called for the close button, Esc and, when it is a sheet, a press on the backdrop. */
   onClose: () => void;
   title: ReactNode;
   /** Accessible name when the title is not plain text. */
   label?: string;
+  /** Always the modal sheet, over the content: what is under it keeps its layout. */
+  over?: boolean;
   /** What sits before the close button: a `Menu` with the seldom used actions. */
   actions?: ReactNode;
   /** Actions at the bottom (save, cancel). */
@@ -26,10 +28,11 @@ export interface SidePanelProps {
 
 /**
  * A panel beside the content (41-base-components, AD-057): docked and non-modal above 820 px,
- * so the page next to it stays usable, and a modal sheet from the right at 820 px or less. One
- * `<dialog>` switches between `show()` and `showModal()` without remounting its content, so what
- * was typed survives a rotation or a resize. Focus goes to the panel when it opens and back to
- * what had it when it closes. Place it as the last child of a `.side-panel-host`.
+ * so the page next to it stays usable, and a modal sheet from the right at 820 px or less, or at
+ * every size with `over`. One `<dialog>` switches between `show()` and `showModal()` without
+ * remounting its content, so what was typed survives a rotation or a resize. Focus goes to the
+ * panel when it opens and back to what had it when it closes. A panel that docks is the last child
+ * of a `.side-panel-host`.
  * Styles: `@superbaileys/ui/side-panel.css`.
  */
 export function SidePanel({
@@ -37,6 +40,7 @@ export function SidePanel({
   onClose,
   title,
   label,
+  over = false,
   actions,
   footer,
   children,
@@ -54,7 +58,7 @@ export function SidePanel({
     const query = window.matchMedia(SIDE_PANEL_SHEET_MEDIA);
     const place = () => {
       if (!open) return;
-      const sheet = query.matches;
+      const sheet = over || query.matches;
       const isModal = dialog.matches(':modal');
       if (dialog.open && isModal === sheet) return;
       const inside = dialog.contains(document.activeElement);
@@ -83,7 +87,7 @@ export function SidePanel({
       if (hadFocus && back?.isConnected) back.focus();
     }
     return undefined;
-  }, [open]);
+  }, [open, over]);
 
   return (
     <dialog

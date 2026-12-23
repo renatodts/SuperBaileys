@@ -35,7 +35,9 @@ describe('history sync texts', () => {
     expect(historyStateText(pt, { ...base, state: 'waiting', requestsUsed: 20, waitCap: 20 })).toBe(
       'Em espera: limite por hora atingido (20 de 20 pedidos)',
     );
-    expect(historyStateText(pt, { ...base, state: 'paused' })).toBe('Pausada: número desconectado');
+    expect(historyStateText(pt, { ...base, state: 'paused' })).toBe(
+      'Pausada: número do WhatsApp desconectado',
+    );
     expect(historyStateText(pt, { ...base, state: 'done' })).toBe('Concluída');
     expect(historyStateText(pt, { ...base, state: 'error' })).toBe('Concluída com falhas');
     expect(historyStateText(pt, base)).toBe('Nenhum histórico sincronizado ainda');

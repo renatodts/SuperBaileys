@@ -10,7 +10,7 @@ import {
   SHORTCUT_MAX,
 } from '../../lib/quick-replies';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ErrorLine, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -123,6 +123,22 @@ function ReplyDialog({
       label={title}
       title={title}
       onClose={onClose}
+      actions={
+        reply && (
+          <MoreMenu
+            name={reply.shortcut}
+            items={[
+              {
+                id: 'delete',
+                label: tr('common.delete'),
+                danger: true,
+                question: tr('queues.deleteTheReplyShortcut', { shortcut: reply.shortcut }),
+                onSelect: () => remove(reply.id),
+              },
+            ]}
+          />
+        )
+      }
       footer={
         <>
           <button className="primary" type="submit" form="quick-reply" disabled={busy}>
@@ -131,16 +147,6 @@ function ReplyDialog({
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
           </button>
-          {reply && (
-            <span className="apart">
-              <ConfirmButton
-                className="danger"
-                label={tr('common.delete')}
-                question={tr('queues.deleteTheReplyShortcut', { shortcut: reply.shortcut })}
-                onConfirm={() => remove(reply.id)}
-              />
-            </span>
-          )}
         </>
       }
     >

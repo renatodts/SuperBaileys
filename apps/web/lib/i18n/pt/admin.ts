@@ -46,7 +46,7 @@ export const admin: Record<keyof typeof en, string> = {
   endsInKeyhint: 'termina em {keyHint}',
   editA: 'Editar {a}',
   blockAThePeopleInThe:
-    'Bloquear {a}? As pessoas da agência perdem o acesso e os números de WhatsApp ficam pausados até o desbloqueio.',
+    'Bloquear {a}? As pessoas da agência perdem o acesso e os números do WhatsApp ficam pausados até o desbloqueio.',
   couldntLoadTheAiSettings: 'Não foi possível carregar as configurações de IA.',
   withoutAProviderTheWebSearch:
     'Sem provedor, a ferramenta "Busca na web" fica indisponível para todos. O Tavily tem plano grátis de 1.000 buscas por mês; o SearXNG é instalado por você e não custa nada.',

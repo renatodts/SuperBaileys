@@ -1582,7 +1582,7 @@ function Chat({
   }
 
   if (!detail || !messages) {
-    if (!error) return <ChatSkeleton onBack={onBack} />;
+    if (!error) return <ChatSkeleton onBack={onBack} phone={phone} />;
     return (
       <section className="chat placeholder">
         <button type="button" className="back" onClick={onBack}>

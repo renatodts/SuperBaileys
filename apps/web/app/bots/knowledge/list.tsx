@@ -21,7 +21,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../../ui';
+import { EmptyState, ErrorLine, Modal, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
@@ -303,10 +303,17 @@ export function KnowledgeList({ me }: { me: Me }) {
                           {tr('knowledge.refresh')}
                         </button>
                       )}
-                      <ConfirmButton
-                        label={tr('common.delete')}
-                        question={tr('knowledge.deleteTheDocumentDAgentsStop', { d: d.title })}
-                        onConfirm={() => remove(d.id)}
+                      <MoreMenu
+                        name={d.title}
+                        items={[
+                          {
+                            id: 'delete',
+                            label: tr('common.delete'),
+                            danger: true,
+                            question: tr('knowledge.deleteTheDocumentDAgentsStop', { d: d.title }),
+                            onSelect: () => remove(d.id),
+                          },
+                        ]}
                       />
                     </td>
                   </tr>

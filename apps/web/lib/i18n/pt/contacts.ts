@@ -47,7 +47,7 @@ export const contacts: Record<keyof typeof en, string> = {
     'Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.',
   theContactChangedInTheMeantime: 'O contato mudou enquanto isso. Confira e tente de novo.',
   thisNumberIsntConnectedConnectIt:
-    'Este número não está conectado. Conecte-o em Números ou escolha outro.',
+    'Este número não está conectado. Conecte-o em Números do WhatsApp ou escolha outro.',
   thisPhoneIsntOnWhatsappCheck: 'Este telefone não tem WhatsApp. Confira o número.',
   whatsappDidntAnswerRightNowTry: 'O WhatsApp não respondeu agora. Tente de novo em instantes.',
   thisNumberHasAlreadyLookedUp:
@@ -123,14 +123,14 @@ export const contacts: Record<keyof typeof en, string> = {
   contactList: 'Lista de contatos',
   searchContacts: 'Buscar contatos',
   noContactsFound: 'Nenhum contato encontrado.',
-  whoWritesShowsUpHere: 'Quem escreve para um dos números aparece aqui sozinho.',
+  whoWritesShowsUpHere: 'Quem escreve para um dos seus números do WhatsApp aparece aqui sozinho.',
   noContactsYet: 'Nenhum contato ainda.',
   conversationMessages: 'Mensagens da conversa',
   editPhone: 'Editar telefone',
   addPhone: 'Adicionar telefone',
   opening: 'Abrindo…',
   startConversation: 'Iniciar conversa',
-  startOnAnotherNumber: 'Iniciar por outro número',
+  startOnAnotherNumber: 'Iniciar por outro número do WhatsApp',
   openConversation: 'Abrir conversa',
   service: 'Atendimento',
   history: 'Histórico',
@@ -266,8 +266,8 @@ export const contacts: Record<keyof typeof en, string> = {
   mergeTheTwo: 'Mesclar os dois',
   openTheOtherContact: 'Abrir o outro contato',
   connectOneOfTheCompanysNumbers:
-    'Conecte um número da empresa em <a>Números</a> para iniciar a conversa.',
-  companyNumber: 'Número da empresa',
+    'Conecte um número da empresa em <a>Números do WhatsApp</a> para iniciar a conversa.',
+  companyNumber: 'Número do WhatsApp da empresa',
   conversationsAndDeals:
     '{conversations, plural, one {# conversa} other {# conversas}}, {deals, plural, one {# negócio} other {# negócios}}',
   contactCount: '{count} {n, plural, one {contato} other {contatos}}',

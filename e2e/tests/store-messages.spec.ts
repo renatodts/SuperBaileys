@@ -74,19 +74,19 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
     await page.goto(`/sales/store?companyId=${companyId}`);
     await expect(page).toHaveURL(`/settings/sales?tab=store&company=${companyId}`);
     const card = await openStorePart(page, companyId, 'Mensagens da loja');
-    const number = card.getByLabel('Número para conversas novas');
+    const number = card.getByLabel('Número do WhatsApp para conversas novas');
     await expect(number.getByRole('option')).not.toHaveCount(1);
     const connected = (
       await call<{ id: string; status: string; company: { id: string } }[]>('GET', '/numbers')
     ).find((n) => n.status === 'connected' && n.company.id === companyId);
     await number.selectOption(connected?.id as string);
-    await card.getByLabel('Números de teste').fill('12');
+    await card.getByLabel('Números do WhatsApp de teste').fill('12');
     await card.getByRole('button', { name: 'Salvar' }).click();
     await expect(card.getByRole('alert')).toContainText('Confira os números de teste');
-    await card.getByLabel('Números de teste').fill(`+${phone}`);
+    await card.getByLabel('Números do WhatsApp de teste').fill(`+${phone}`);
     await card.getByRole('button', { name: 'Salvar' }).click();
     await expect(card.getByText('Salvo')).toBeVisible();
-    await expect(card.getByLabel('Números de teste')).toHaveValue(phone);
+    await expect(card.getByLabel('Números do WhatsApp de teste')).toHaveValue(phone);
     await expect(card.getByRole('switch', { name: /Avisar a loja/ })).not.toBeChecked();
     const over = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

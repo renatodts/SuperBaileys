@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { privacyErrorText } from '../../../lib/privacy';
 import { useT } from '../../i18n';
-import { ErrorLine } from '../../ui';
 
 /** "Download data" (93-privacy criterion 14): the browser downloads it by itself, however large it is. */
-export function CopyContact({ contactId }: { contactId: string }) {
+export function useContactCopy(contactId: string) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,12 +28,5 @@ export function CopyContact({ contactId }: { contactId: string }) {
     }
   }
 
-  return (
-    <>
-      <button type="button" disabled={busy} onClick={() => void download()}>
-        {busy ? tr('privacy.downloading') : tr('privacy.downloadData')}
-      </button>
-      <ErrorLine error={error} />
-    </>
-  );
+  return { busy, error, download };
 }

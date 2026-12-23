@@ -11,16 +11,31 @@
   white-space: nowrap;
 }
 .ui-bone {
+  /* the box is a whole line of the text it stands for, also as a flex item; the bar is inside it */
   display: inline-block;
   max-width: 100%;
-  height: 0.72em;
-  border-radius: 6px;
-  vertical-align: baseline;
-  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  height: 1lh;
+  vertical-align: top;
   /* a fast answer never flashes: the room is there from the start, the bars come a moment later */
   animation:
     ui-bone-in 0.2s 0.12s ease-out backwards,
     ui-bone-pulse 1.5s 0.32s ease-in-out infinite;
+}
+.ui-bone::before {
+  content: "";
+  display: block;
+  height: 0.72em;
+  margin-top: calc((1lh - 0.72em) / 2);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+.ui-bone-button::before,
+.ui-bone-field::before,
+.ui-bone-block::before,
+.ui-bone-circle::before {
+  height: 100%;
+  margin: 0;
+  border-radius: inherit;
 }
 .ui-bone-button,
 .ui-bone-field,

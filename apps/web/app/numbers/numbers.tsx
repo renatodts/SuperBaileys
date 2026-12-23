@@ -398,7 +398,7 @@ function NumbersSkeleton() {
               title={<Bone w={170} />}
               actions={<Bone kind="button" w={90} />}
             >
-              <FactBones n={4} />
+              <FactBones n={5} />
               <div className="history-line">
                 <Bone w={210} />
               </div>

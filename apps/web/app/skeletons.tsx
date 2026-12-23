@@ -15,7 +15,7 @@ export function ConversationsSkeleton() {
         <Bones n={8}>
           {(i) => (
             <li>
-              <div className="thread-row">
+              <button type="button" className="thread-row">
                 <span className="avatar">
                   <Bone kind="circle" w={42} />
                 </span>
@@ -31,14 +31,10 @@ export function ConversationsSkeleton() {
                   <Bone w={boneWidth(i)} />
                 </span>
                 <span className="meta">
-                  <span className="tag">
-                    <Bone w={56} />
-                  </span>
-                  <span>
-                    <Bone w={70} />
-                  </span>
+                  <Bone w={56} />
+                  <Bone w={70} />
                 </span>
-              </div>
+              </button>
             </li>
           )}
         </Bones>
@@ -66,7 +62,7 @@ export function MessagesSkeleton({ n = 6 }: { n?: number }) {
 }
 
 /** A conversation being opened: its header, messages and message box. The way back works meanwhile. */
-export function ChatSkeleton({ onBack }: { onBack: () => void }) {
+export function ChatSkeleton({ onBack, phone }: { onBack: () => void; phone: boolean }) {
   const tr = useT();
   return (
     <section className="chat" aria-label={tr('common.conversation')}>
@@ -91,8 +87,10 @@ export function ChatSkeleton({ onBack }: { onBack: () => void }) {
             </div>
           </div>
           <div className="actions">
-            <Bone kind="button" w={92} />
-            <Bone kind="button" w={92} />
+            {(phone ? [92, 44] : [96, 92, 104, 104, 44]).map((w, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: shapes have no id and never move
+              <Bone key={i} kind="button" w={w} />
+            ))}
           </div>
         </Skeleton>
       </header>
@@ -149,10 +147,10 @@ export function FieldBones({ n }: { n: number }) {
   );
 }
 
-/** Names with their value under them, as in `dl.facts`. */
-export function FactBones({ n }: { n: number }) {
+/** Names with their value under them, as in `dl.facts` and `dl.field-list`. */
+export function FactBones({ n, list = 'facts' }: { n: number; list?: 'facts' | 'field-list' }) {
   return (
-    <dl className="facts">
+    <dl className={list}>
       <Bones n={n}>
         {(i) => (
           <div>
@@ -166,6 +164,28 @@ export function FactBones({ n }: { n: number }) {
         )}
       </Bones>
     </dl>
+  );
+}
+
+/** Switches with the line that explains each. */
+export function SwitchBones({ n }: { n: number }) {
+  return (
+    <Bones n={n}>
+      {(i) => (
+        <div className="bot-switch">
+          <span className="ui-switch">
+            <Bone kind="button" w={38} h={22} />
+            <span className="ui-switch-text">
+              <Bone w={150 + ((i * 47) % 60)} />
+              <span className="ui-switch-desc">
+                <Bone w="100%" />
+                <Bone w="60%" />
+              </span>
+            </span>
+          </span>
+        </div>
+      )}
+    </Bones>
   );
 }
 
