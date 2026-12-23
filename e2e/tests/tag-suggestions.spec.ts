@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded, toastSaying } from '../fixtures.js';
 
 // 64-tag-suggestions in the browser: who a suggested tag is about, applying, discarding and joining
 // similar tags. The rules are covered in `packages/db/test/tag-suggestions.test.ts`.
@@ -60,7 +60,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await expect(wholesale).toHaveCount(0);
 
   const passing = area.getByRole('listitem').filter({ hasText: `Assunto passageiro ${project}` });
-  await passing.getByRole('button', { name: 'Descartar' }).click();
+  await moreOption(passing, 'Descartar');
   await page
     .getByRole('dialog', { name: 'Descartar' })
     .getByRole('button', { name: 'Descartar' })

@@ -121,7 +121,7 @@ export function BotList({ me }: { me: Me }) {
             <tbody>
               {list.items.map((a) => (
                 <tr key={a.id}>
-                  <td data-label={tr('common.flow')}>
+                  <td className="free-text" data-label={tr('common.flow')}>
                     <a href={`/bots/${a.id}`}>{a.name}</a>
                   </td>
                   <td data-label={tr('bots.state')}>
@@ -130,7 +130,7 @@ export function BotList({ me }: { me: Me }) {
                     </span>
                   </td>
                   <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
-                  <td data-label={tr('flow.whereItIsInUse')}>
+                  <td className="free-text" data-label={tr('flow.whereItIsInUse')}>
                     {[...a.numbers.map((n) => n.label), ...a.queues.map((q) => q.name)].join(
                       ', ',
                     ) || '-'}

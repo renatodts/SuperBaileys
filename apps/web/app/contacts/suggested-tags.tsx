@@ -20,7 +20,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
-import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../ui';
+import { EmptyState, ErrorLine, Modal, MoreMenu } from '../ui';
 import { ColorSelect, useTags } from './tags';
 
 const textOf = (tr: Translate, err: unknown) =>
@@ -172,10 +172,17 @@ export function SuggestedTags({
                       >
                         {tr('contacts.seeContacts')}
                       </button>
-                      <ConfirmButton
-                        label={tr('contacts.discard')}
-                        question={tr('contacts.dismissTheSuggestionSNoContact', { s: s.name })}
-                        onConfirm={() => dismiss(`/tag-suggestions/${s.id}/dismiss`)}
+                      <MoreMenu
+                        name={s.name}
+                        items={[
+                          {
+                            id: 'dismiss',
+                            label: tr('contacts.discard'),
+                            danger: true,
+                            question: tr('contacts.dismissTheSuggestionSNoContact', { s: s.name }),
+                            onSelect: () => dismiss(`/tag-suggestions/${s.id}/dismiss`),
+                          },
+                        ]}
                       />
                     </div>
                   </li>

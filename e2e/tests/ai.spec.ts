@@ -78,7 +78,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
 
   await page.getByRole('button', { name: 'Nova conexão' }).click();
   const form = page.getByRole('form', { name: /^(Nova|Editar) conexão$/ });
-  await expect(form).toContainText('processadas pelo provedor escolhido');
+  await expect(form).toContainText('O provedor escolhido processa as conversas');
   await form.getByRole('combobox', { name: 'Provedor' }).selectOption('custom');
   await form.getByLabel('Nome').fill(`Fake ${tag}`);
   await form.getByLabel('Endereço base').fill(base);

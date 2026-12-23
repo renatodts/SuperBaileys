@@ -36,12 +36,17 @@ export function ConversationHistory({
       <ul className="history-list">
         {conversations.map((cv) => (
           <li key={cv.id} aria-current={cv.id === open}>
-            <button type="button" className="link history-pick" onClick={() => setOpen(cv.id)}>
-              <strong>{cv.number.label}</strong> · {statusLabel(tr, cv)}
-            </button>
-            <span className="muted"> · {timeLabel(tr, cv.lastMessageAt)}</span>
-            {cv.preview && <div className="muted preview">{cv.preview}</div>}
-            <a href={`/?c=${cv.id}`}>{tr('contacts.openInTheInbox')}</a>
+            <div className="history-head">
+              <button type="button" className="link history-pick" onClick={() => setOpen(cv.id)}>
+                {cv.number.label}
+              </button>
+              <span className="muted nowrap">{timeLabel(tr, cv.lastMessageAt)}</span>
+            </div>
+            <div className="muted">{statusLabel(tr, cv)}</div>
+            {cv.preview && <div className="history-preview">{cv.preview}</div>}
+            <a className="button" href={`/?c=${cv.id}`}>
+              {tr('contacts.openInTheInbox')}
+            </a>
           </li>
         ))}
       </ul>
