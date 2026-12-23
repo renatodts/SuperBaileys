@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { eq } from 'drizzle-orm';
@@ -288,7 +288,36 @@ describe('S1: first install to the first master', () => {
     expect(list[0]).toMatchObject({ id: defaultAgencyId, isDefault: true });
   });
 
+  it('lists the accounts and opens one, with no secret (90-account-list criteria 1, 4, 7)', async () => {
+    const get = (path: string) => as(superCookie).get(path);
+    const list = (await get(`/admin/accounts?q=${encodeURIComponent(email('root'))}`)).json();
+    expect(list).toMatchObject({ total: 1, page: 1, pageSize: 25 });
+    expect(Object.keys(list.items[0]).sort()).toEqual(['email', 'id', 'name', 'permission']);
+    expect(list.items[0]).toMatchObject({ email: email('root'), permission: 'super' });
+    const one = await get(`/admin/accounts/${list.items[0].id}`);
+    expect(one.json()).toMatchObject({
+      name: 'Renato',
+      isSuperAdmin: true,
+      agencies: expect.arrayContaining([
+        expect.objectContaining({ id: defaultAgencyId, masterOf: 1, companies: [] }),
+      ]),
+    });
+    expect(one.body).not.toMatch(/hash|token/i);
+    expect((await get(`/admin/accounts/${randomUUID()}`)).statusCode).toBe(404);
+    for (const page of ['0', 'x', '1.5', '99999999999999999999'])
+      expect((await get(`/admin/accounts?page=${page}`)).statusCode, page).toBe(400);
+    expect((await get('/admin/accounts?q=%00')).statusCode).toBe(400);
+    // the panel of the version before still asks by e-mail while a deploy runs
+    const old = await get(`/admin/users?email=${encodeURIComponent(email('root'))}`);
+    expect(old.json()).toMatchObject({ email: email('root'), isSuperAdmin: true });
+    expect(old.json().agencies.length).toBeGreaterThan(0);
+  });
+
   it('a non super-admin gets 403 on /admin (criterion 3)', async () => {
+    for (const path of ['/admin/accounts', `/admin/accounts/${randomUUID()}`]) {
+      expect((await as(masterCookie).get(path)).statusCode).toBe(403);
+      expect((await as().get(path)).statusCode).toBe(401);
+    }
     const r = await as(masterCookie).get('/admin/agencies');
     expect(r.statusCode).toBe(403);
     // turning the flag off takes effect on the next request

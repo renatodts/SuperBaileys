@@ -1,6 +1,6 @@
 // Wording and small rules of the account screens (05-accounts). Pure, so the tests reach them.
 
-import { dateTimeText, dayMonthText, timeText } from './dates';
+import { dateText, dateTimeText, dayMonthText, numberText, timeText } from './dates';
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
 import { MODES, modeText } from './mode';
@@ -15,6 +15,71 @@ export const roleLabels = (tr: Translate): Record<InviteRole, string> => ({
   admin: tr('accounts.companyAdmin'),
   agent: tr('accounts.attendant'),
 });
+
+// ------------------------------------------------ every account, for the super-admin (90-account-list)
+
+export type Permission = 'super' | InviteRole | null;
+export interface AccountPage {
+  items: { id: string; name: string; email: string; permission: Permission }[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+export interface AccountAgency {
+  id: string;
+  name: string;
+  status: 'active' | 'blocked';
+  /** How many active companies a master has; null for who is not one. */
+  masterOf: number | null;
+  companies: { id: string; name: string; status: 'active' | 'archived'; role: 'admin' | 'agent' }[];
+}
+export interface AccountDetails {
+  id: string;
+  name: string;
+  email: string;
+  isSuperAdmin: boolean;
+  createdAt: string;
+  agencies: AccountAgency[];
+  stats: {
+    lastSignInAt: string | null;
+    sessions: number;
+    openConversations: number;
+    messagesSent: number;
+  };
+}
+
+export const permissionText = (tr: Translate, p: Permission): string =>
+  p === 'super' ? tr('admin.superAdmin') : p ? roleLabels(tr)[p] : tr('settings.noAccess');
+
+/** The lines of one agency: a master's single one, or each company with the role in it. */
+export const agencyAccess = (tr: Translate, a: AccountAgency) =>
+  a.masterOf !== null
+    ? [
+        {
+          id: a.id,
+          name: roleLabels(tr).master,
+          detail: tr('settings.nCompanies', { n: a.masterOf }),
+          archived: false,
+        },
+      ]
+    : a.companies.map((c) => ({
+        id: c.id,
+        name: c.name,
+        detail: roleLabels(tr)[c.role],
+        archived: c.status === 'archived',
+      }));
+
+/** The numbers of an account, in the order they show. */
+export const accountStats = (tr: Translate, a: AccountDetails): [string, string][] => [
+  [tr('admin.accountCreated'), dateText(tr, a.createdAt)],
+  [
+    tr('admin.lastSignIn'),
+    a.stats.lastSignInAt ? dateTimeText(tr, a.stats.lastSignInAt) : tr('admin.never'),
+  ],
+  [tr('admin.activeSessions'), numberText(tr, a.stats.sessions)],
+  [tr('admin.openConversations'), numberText(tr, a.stats.openConversations)],
+  [tr('admin.messagesIn30Days'), numberText(tr, a.stats.messagesSent)],
+];
 
 /** Roles a manager may invite (PO Q6: a company admin invites only agents). */
 export const invitableRoles = (isMaster: boolean): InviteRole[] =>
@@ -162,10 +227,6 @@ const modeWord = (tr: Translate, m: unknown) => {
   return known ? modeText(tr, known).name : String(m ?? '');
 };
 const roleWord = (tr: Translate, r: unknown) => roleLabels(tr)[r as InviteRole] ?? String(r ?? '');
-
-/** "Agência Alfa (Atendente); Beta (Master da agência)" (29-accounts-security criterion 16). */
-export const rolesText = (tr: Translate, agencies: { name: string; roles: string[] }[]) =>
-  agencies.map((a) => `${a.name} (${a.roles.map((r) => roleWord(tr, r)).join(', ')})`).join('; ');
 
 const credentialParts = (tr: Translate): Record<string, string> => ({
   name: tr('accounts.name'),
