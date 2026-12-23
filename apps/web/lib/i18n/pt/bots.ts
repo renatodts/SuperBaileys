@@ -25,7 +25,7 @@ export const bots: Record<keyof typeof en, string> = {
   flowChanged: 'fluxo alterado',
   agentTurnedOff: 'fluxo desligado',
   invalidAnswers: 'respostas inválidas',
-  loopInTheFlow: 'laço no fluxo',
+  loopInTheFlow: 'o fluxo ficou se repetindo',
   endedTheService: 'encerrou o atendimento',
   customerDidntAnswer: 'cliente sem resposta',
   botTurnedOffInTheConversation: 'bot desligado na conversa',

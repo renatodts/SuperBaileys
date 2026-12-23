@@ -3,6 +3,7 @@
 **Approved**: 2026-12-23 - product-owner proxy sub-agent: "APPROVE with conditions" - all four carried by criteria 1 to 4 and 7 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** same sub-agent, 2026-12-23 - critical: 1, high: 1, medium: 4, low: 2 - the first design (wait whenever the flow came back to an AI step after a message) held AIs that still had a tool to run, and lost a message the customer wrote during a call; both redesigned
 
+**Visual review:** fresh sub-agent, 2026-12-23 - easy, organized; "clear" failed on the jargon of the test's last line: reworded. The long "Path" line of the test is left to the threads that are changing that panel
 **Review:** fresh sub-agent, 2026-12-23 - high: 2, low: 2 - fixed: a message during a planned reply of a call kept the loop (4); a repeated text after a call held the AI with news to tell (2); wrong criterion numbers. Left: the rolling deploy, in the known limits
 
 ## Problem
@@ -35,7 +36,7 @@ run is blocked.
 3. The AI's own tools run inside its turn and are not touched.
 4. A customer message that came during a call, a deal fill or a planned reply is never left waiting by a loop.
 5. Limits stay: 5 AI turns in a row, 10 steps, 20 calls, message limit. A run started before the change goes on.
-6. "Test" at 5 AI turns in a row ends with the reason "loop in the flow", without a model call.
+6. "Test" at 5 AI turns in a row ends as a loop ("the flow kept repeating"), without a model call.
 7. The editor marks the blocks of a loop that has no menu, question or AI chat, and still saves.
 
 ## Known limits

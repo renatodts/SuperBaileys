@@ -211,7 +211,7 @@ export const END_REASON_TEXT: Record<BotEndReason, string> = {
   flow_changed: 'fluxo alterado',
   agent_off: 'agente desligado',
   invalid_answer: 'respostas inválidas',
-  loop: 'laço no fluxo',
+  loop: 'o fluxo ficou se repetindo',
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
   conversation_off: 'bot desligado na conversa',
