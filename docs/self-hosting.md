@@ -177,7 +177,7 @@ There are two ways to set a domain:
 | Way                                       | For                    | Who does the work                                                   | Needs                                                |
 | ----------------------------------------- | ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
 | [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | an agency              | the operator, for each domain                                       | access to the proxy                                  |
+| [By hand](#domains-by-hand)               | a company or an agency | the operator, for each domain                                       | access to the proxy                                  |
 
 ### Domains from the panel
 
@@ -232,7 +232,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Platform → Agencies → (the agency) → Custom domain** field still sets a domain at once,
+The super-admin's **Settings → Platform → Agencies → (the agency) → Custom domain** field still sets an agency's domain at once,
 without the TXT proof.
 
 ### Domains by hand
@@ -240,10 +240,13 @@ without the TXT proof.
 <details>
 <summary>Configure a custom domain in DNS and Coolify</summary>
 
-For each agency domain, the operator:
+For each domain, the operator:
 
-1. **Settings → Platform → Agencies → (the agency) → Custom domain**: enter the host only (no `https://`, no path)
-   and save. You cannot use the host you are on now; the main host never belongs to an agency.
+1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
+   company, or the agency's default, enter the host only (no `https://`, no path) and save. This works
+   while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
+   **Settings → Platform → Agencies → (the agency) → Custom domain**, always.
+   You cannot use the host you are on now; the main host never belongs to an agency or a company.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
