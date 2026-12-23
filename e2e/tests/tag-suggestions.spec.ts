@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 64-tag-suggestions in the browser: who a suggested tag is about, applying, discarding and joining
 // similar tags. The rules are covered in `packages/db/test/tag-suggestions.test.ts`.
@@ -54,9 +54,9 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await apply.getByLabel('Cor').selectOption('green');
   await page.screenshot({ path: info.outputPath('apply.png') });
   await apply.getByRole('button', { name: 'Aplicar etiqueta' }).click();
-  await expect(area.getByRole('status')).toContainText(
-    `Etiqueta Atacado ${project} aplicada em 2 contatos.`,
-  );
+  await expect(
+    toastSaying(page, new RegExp(`^Etiqueta Atacado ${project} aplicada em 2 contatos\\.`)),
+  ).toBeVisible();
   await expect(wholesale).toHaveCount(0);
 
   const passing = area.getByRole('listitem').filter({ hasText: `Assunto passageiro ${project}` });
@@ -77,7 +77,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await noSideScroll(page);
   await page.screenshot({ path: info.outputPath('join.png') });
   await join.getByRole('button', { name: 'Juntar etiquetas' }).click();
-  await expect(area.getByRole('status')).toContainText('Etiquetas juntadas');
+  await expect(toastSaying(page, /^Etiquetas juntadas/)).toBeVisible();
   await expect(pair).toHaveCount(0);
 
   // the contact has both tags, and its history says who did it

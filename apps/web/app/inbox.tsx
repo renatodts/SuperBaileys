@@ -386,14 +386,18 @@ export function Inbox({ me }: { me: Me }) {
     [view, companyId, queue, tag],
   );
 
+  const latestList = useRef(0);
   const loadList = useCallback(async () => {
+    const mine = ++latestList.current;
     try {
       const page = await api<{ items: ConversationItem[]; nextCursor: string | null }>(query());
+      // an answer of the view or filters just left
+      if (mine !== latestList.current) return;
       setItems(page.items);
       setNextCursor(page.nextCursor);
       setListError(false);
     } catch {
-      setListError(true);
+      if (mine === latestList.current) setListError(true);
     }
   }, [query]);
 

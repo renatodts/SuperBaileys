@@ -27,14 +27,14 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 44-mention-preview: the chat list preview names a mention as the conversation does.
 
-const RENATO_LID = '15380277915842@lid';
-const RENATO_PN = '554393618446@s.whatsapp.net';
+const RENATO_LID = '10000000000001@lid';
+const RENATO_PN = '551190000001@s.whatsapp.net';
 const ANA_LID = '111111111111111@lid';
 const BIA_PN = '5511977776666@s.whatsapp.net';
 
 describe('mentionsAsNames (criteria 2, 3)', () => {
   const names: Record<string, string> = {
-    [RENATO_LID]: '+55 43 9361-8446',
+    [RENATO_LID]: '+55 11 9000-0001',
     [ANA_LID]: 'Ana Souza',
     [BIA_PN]: 'Bia',
   };
@@ -44,11 +44,11 @@ describe('mentionsAsNames (criteria 2, 3)', () => {
   it.each([
     ['oi @111 e @222', ['111@lid'], 'oi @Participante e @222'],
     ['sem nada', [], 'sem nada'],
-    ['@15380277915842 blz?', [RENATO_LID], '@+55 43 9361-8446 blz?'],
+    ['@10000000000001 blz?', [RENATO_LID], '@+55 11 9000-0001 blz?'],
     ['@111111111111111 e @5511977776666', [ANA_LID, BIA_PN], '@Ana Souza e @Bia'],
-    ['ligue 15380277915842', [RENATO_LID], 'ligue 15380277915842'],
-    ['@1538027791584299 não', [RENATO_LID], '@1538027791584299 não'],
-    ['a@15380277915842', [RENATO_LID], 'a@+55 43 9361-8446'],
+    ['ligue 10000000000001', [RENATO_LID], 'ligue 10000000000001'],
+    ['@1000000000000199 não', [RENATO_LID], '@1000000000000199 não'],
+    ['a@10000000000001', [RENATO_LID], 'a@+55 11 9000-0001'],
     ['@todos reunião', [ANA_LID, BIA_PN], '@todos reunião'],
   ])('%s', (text, mentions, expected) => {
     expect(mentionsAsNames(text, mentions, nameOf)).toBe(expected);
@@ -152,14 +152,14 @@ afterAll(async () => {
 
 describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
   it('shows a LID mention as the formatted phone, after the sender name (Renato report)', async () => {
-    await ingestInbound(app.db, groupMsg({ text: '@15380277915842 blz?', mentions: [RENATO_LID] }));
-    expect(await previewOf(cid)).toBe('Ana do grupo: @+55 43 9361-8446 blz?');
+    await ingestInbound(app.db, groupMsg({ text: '@10000000000001 blz?', mentions: [RENATO_LID] }));
+    expect(await previewOf(cid)).toBe('Ana do grupo: @+55 11 9000-0001 blz?');
     // the conversation keeps the raw text and its chip resolves to the same name (criterion 4)
     const page = await asAna((tx) => listMessages(tx, cid));
     const last = page.items.at(-1);
-    expect(last?.text).toBe('@15380277915842 blz?');
+    expect(last?.text).toBe('@10000000000001 blz?');
     expect(last?.mentions).toEqual([
-      { jid: RENATO_LID, user: '15380277915842', name: '+55 43 9361-8446' },
+      { jid: RENATO_LID, user: '10000000000001', name: '+55 11 9000-0001' },
     ]);
   });
 
@@ -184,26 +184,26 @@ describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
     expect(await previewOf(cid)).toBe('Ana do grupo: @todos reunião');
     await ingestInbound(
       app.db,
-      groupMsg({ text: `${'x'.repeat(90)} @15380277915842 fim`, mentions: [RENATO_LID] }),
+      groupMsg({ text: `${'x'.repeat(90)} @10000000000001 fim`, mentions: [RENATO_LID] }),
     );
     const p = await previewOf(cid);
     expect(p?.length).toBe(120);
-    expect(p).toMatch(/x @\+55 43 9361-8/);
+    expect(p).toMatch(/x @\+55 11 9000-0/);
   });
 
   it('a reply sent from the panel names its mentions', async () => {
     await asAna(async (tx) =>
       postMessage(tx, cid, await actor(), {
-        text: '@15380277915842 confere?',
+        text: '@10000000000001 confere?',
         clientMessageId: randomUUID(),
         mentions: [RENATO_LID],
       }),
     );
-    expect(await previewOf(cid)).toBe('@+55 43 9361-8446 confere?');
+    expect(await previewOf(cid)).toBe('@+55 11 9000-0001 confere?');
   });
 
   it('an edited group message keeps the sender and names its mentions', async () => {
-    const m = groupMsg({ text: '@15380277915842 oi', mentions: [RENATO_LID] });
+    const m = groupMsg({ text: '@10000000000001 oi', mentions: [RENATO_LID] });
     await ingestInbound(app.db, m);
     await applyMessageUpdate(app.db, {
       agencyId: id.agency,
@@ -211,22 +211,22 @@ describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
       numberId: id.nx,
       waMessageId: m.waMessageId,
       change: 'edited',
-      text: '@15380277915842 oi, corrigido',
+      text: '@10000000000001 oi, corrigido',
     });
-    expect(await previewOf(cid)).toBe('Ana do grupo: @+55 43 9361-8446 oi, corrigido');
+    expect(await previewOf(cid)).toBe('Ana do grupo: @+55 11 9000-0001 oi, corrigido');
     const [row] = await sys((tx) =>
       tx.select().from(messages).where(eq(messages.waMessageId, m.waMessageId)),
     );
-    expect(row?.text).toBe('@15380277915842 oi, corrigido');
+    expect(row?.text).toBe('@10000000000001 oi, corrigido');
   });
 
   it('leaves group lines without mentions and one-to-one chats as before (criterion 5)', async () => {
-    await ingestInbound(app.db, groupMsg({ text: 'ligue 15380277915842' }));
-    expect(await previewOf(cid)).toBe('Ana do grupo: ligue 15380277915842');
-    const one = groupMsg({ chatJid: BIA_PN, sender: undefined, text: '@15380277915842 oi' });
+    await ingestInbound(app.db, groupMsg({ text: 'ligue 10000000000001' }));
+    expect(await previewOf(cid)).toBe('Ana do grupo: ligue 10000000000001');
+    const one = groupMsg({ chatJid: BIA_PN, sender: undefined, text: '@10000000000001 oi' });
     const r = await ingestInbound(app.db, one);
     const oneCid = r?.conversationId ?? '';
-    expect(await previewOf(oneCid)).toBe('@15380277915842 oi');
+    expect(await previewOf(oneCid)).toBe('@10000000000001 oi');
     await applyMessageUpdate(app.db, {
       agencyId: id.agency,
       companyId: id.x,

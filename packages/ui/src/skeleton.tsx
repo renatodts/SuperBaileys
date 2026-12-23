@@ -1,10 +1,14 @@
-import { Fragment, type ReactNode } from 'react';
+'use client';
+
+import { Fragment, type ReactNode, useLayoutEffect } from 'react';
+import { skeletonAppeared } from './skeleton-time';
 import { useUiText } from './text';
 
 /**
  * The shape of what is loading, in the place it will take (102-loading-skeletons). Draw it with the
  * same elements and classes as the real thing and a `Bone` in place of each text, so nothing moves
  * when the data arrives. What works while it loads (a way back, a title) stays outside.
+ * Once it appears it stays for at least `SKELETON_MIN_MS`: the answer that replaces it waits for that.
  * Styles: `@superbaileys/ui/skeleton.css`.
  */
 export function Skeleton({
@@ -19,6 +23,7 @@ export function Skeleton({
   children: ReactNode;
 }) {
   const text = useUiText();
+  useLayoutEffect(() => skeletonAppeared(), []);
   return (
     <>
       {/* beside the inert box: inside it nobody would hear it */}

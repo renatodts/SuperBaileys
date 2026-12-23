@@ -23,8 +23,10 @@ export interface SettingsSection {
 type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
   Partial<Pick<Me, 'companies'>>;
 
-/** The one tab of an agency that the super-admin does not work in. */
+/** With `AGENCY_DOMAIN`, all there is of an agency that the super-admin does not work in. */
 export const AGENCY_DETAILS = 'details';
+/** The domain of an agency whose Brand and domain the super-admin cannot open. */
+export const AGENCY_DOMAIN = 'domain';
 
 /** The categories of a person, in order: the one list for the menu and for the page's guard. */
 export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection[] {

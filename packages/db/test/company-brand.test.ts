@@ -63,7 +63,7 @@ async function manager(userId: string): Promise<Manager> {
   if (!m) throw new Error('not a manager');
   return m;
 }
-const claim = (m: Manager, companyId: PanelCompany, domain: string, token = 't') =>
+const claim = (m: Manager, companyId: PanelCompany, domain: string, token = 't', now?: Date) =>
   as(m, (tx) =>
     claimDomain(tx, m, companyId, {
       domain,
@@ -71,6 +71,7 @@ const claim = (m: Manager, companyId: PanelCompany, domain: string, token = 't')
       zone: null,
       requestHost: 'app.example.com',
       targetHost: 'clients.example.com',
+      ...(now ? { now } : {}),
     }),
   );
 const prove = (m: Manager, companyId: PanelCompany, domain: string, token = 't') =>
@@ -331,16 +332,15 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(await err(sys((tx) => setAgencyDomain(tx, SUPER, id.b, D, 'app.example.com')))).toBe(
       '409 domain_taken',
     );
-    // both proved it before one went live: the second learns that it is taken, under RLS too
+    // all proved old registrations before one went live: the others learn that it is taken, under RLS too
     const R = 'race.x.com.br';
-    for (const [who2, c] of [
-      [bob, null],
-      [xavi, id.x],
-      [m, id.y],
-    ] as const) {
-      await claim(who2, c, R);
-      await prove(who2, c, R);
-    }
+    const old = new Date(Date.now() - 8 * 24 * 3600_000);
+    await claim(bob, null, R, 't', old);
+    await claim(xavi, id.x, R, 't', old);
+    await claim(m, id.y, R, 't', old);
+    await prove(bob, null, R);
+    await prove(xavi, id.x, R);
+    await prove(m, id.y, R);
     const live = (who2: Manager, c: PanelCompany) =>
       as(who2, (tx) => recordClaimHttps(tx, who2, c, { domain: R, token: 't' }, 'ok'));
     await Promise.all([live(bob, null), live(xavi, id.x), live(m, id.y)]);

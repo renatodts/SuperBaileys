@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 27-audio-transcription in the browser (criterion 27): a company admin turns transcription on in
 // Bots › Transcription, and the audio bubbles show the transcript, a failure and "Transcribe". No
@@ -63,7 +63,7 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   await box.getByLabel('Modelo').fill('whisper-large-v3-turbo');
   await box.getByLabel('Transcrever áudios').check();
   await box.getByRole('button', { name: 'Salvar' }).click();
-  await expect(box.getByRole('status')).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   // the connection's audio budget, shown once a connection is saved
   await expect(box).toContainText('Usados este mês: 0 de 300 min');
   await noSideScroll(page);
