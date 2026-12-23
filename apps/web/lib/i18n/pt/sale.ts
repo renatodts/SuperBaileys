@@ -45,6 +45,7 @@ export const sale: Record<keyof typeof en, string> = {
   receivedDiffers: 'A loja só aceita o valor exato: {due}. A diferença é de {difference}.',
   receivedLocked:
     'O dinheiro está marcado como recebido: só quem pode marcar muda os produtos e os valores.',
+  amountTooHigh: '{field}: valor muito alto. Confira os números.',
   invalidAmount: '{field}: informe um valor, por exemplo 1.234,56.',
   tooMuchDiscount: 'O desconto vai até {max}.',
   termsChanged: 'Alguém mudou estes valores. Confira e salve de novo.',

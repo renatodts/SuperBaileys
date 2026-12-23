@@ -103,6 +103,10 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [builder, setBuilder] = useState(false);
   const [tab, setTab] = useState<AgentTab>('instructions');
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'tools') setTab('tools');
+  }, []);
+
   const load = useCallback(() => {
     return Promise.all([
       api<AiAgentDetail>(`/ai-agents/${id}`),

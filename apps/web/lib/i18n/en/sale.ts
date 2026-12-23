@@ -48,6 +48,7 @@ export const sale = {
     'The store only accepts the exact amount: {due}. The difference is {difference}.',
   receivedLocked:
     'The money is marked as received: only who may mark it changes the products and the amounts.',
+  amountTooHigh: '{field}: the value is too high. Check the numbers.',
   invalidAmount: '{field}: enter an amount, for example 1,234.56.',
   tooMuchDiscount: 'The discount goes up to {max}.',
   termsChanged: 'Someone changed these amounts. Check them and save again.',

@@ -11,6 +11,7 @@ import { EmptyState } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 import { NameDialog } from '../name-dialog';
+import { AgentSettings } from './settings';
 
 /** "Bots › AI agents" (13-ai-agents criteria 16, 17): the company's AI agents. */
 export function AiAgentList({ me }: { me: Me }) {
@@ -21,6 +22,12 @@ export function AiAgentList({ me }: { me: Me }) {
   const [connections, setConnections] = useState<ConnectionChoice[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [settings, setSettings] = useState(false);
+
+  // the way here from an agent whose tools the company switched off
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('settings')) setSettings(true);
+  }, []);
 
   const load = useCallback(async () => {
     if (!companyId) return;
@@ -67,18 +74,31 @@ export function AiAgentList({ me }: { me: Me }) {
       page="agents"
       company={company}
       action={
-        (connections ? connections.length > 0 : !failed) && (
-          <button
-            className="primary"
-            type="button"
-            disabled={!connections}
-            onClick={() => setCreating(true)}
-          >
-            <Icon name="plus" /> {tr('ai.newAiAgent')}
+        <>
+          <button type="button" disabled={!companyId} onClick={() => setSettings(true)}>
+            <Icon name="settings" /> {tr('settings.settings')}
           </button>
-        )
+          {(connections ? connections.length > 0 : !failed) && (
+            <button
+              className="primary"
+              type="button"
+              disabled={!connections}
+              onClick={() => setCreating(true)}
+            >
+              <Icon name="plus" /> {tr('ai.newAiAgent')}
+            </button>
+          )}
+        </>
       }
     >
+      {settings && companyId && (
+        <AgentSettings
+          key={companyId}
+          companyId={companyId}
+          agents={list}
+          onClose={() => setSettings(false)}
+        />
+      )}
       {creating && (
         <NameDialog
           title={tr('ai.newAiAgent')}

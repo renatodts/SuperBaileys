@@ -104,6 +104,7 @@ beforeAll(async () => {
       const w = await createWebhook(tx, actor, cipher, agent.id, {
         name: 'Pedido pago',
         numberId: number.id,
+        phonePath: 'telefone',
         vars: [{ path: 'pedido', name: 'pedido' }],
         allowNew: true,
       });
@@ -139,6 +140,7 @@ async function call(known = false) {
   }
   const tenant = { agencyId: number.agencyId, companyId: number.companyId };
   const r = await receiveWebhook(app.db, cipher, tenant, webhookId, {
+    secret: '',
     body: Buffer.from(JSON.stringify({ telefone: phone, pedido: 'segredo-77' })),
     header: () => undefined,
   });
