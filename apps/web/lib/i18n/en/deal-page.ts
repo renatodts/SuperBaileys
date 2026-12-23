@@ -10,6 +10,13 @@ export const dealPage = {
   attention: 'This sale needs attention',
   paying: 'The customer is paying',
   canceled: 'Canceled in the store',
+  backToLink: 'Back to the previous link',
+  backToSale: 'Back to closed sale',
+  linkStopped: 'The link is stopped. Going back closes the sale and the same link works again.',
+  stoppingLink: 'Stopping the link in the store…',
+  orderGoesOn: 'The order goes on in the store.',
+  cancelingGoesOn: 'The cancellation is finished in the store.',
+  sellAgain: 'To sell again, create another deal.',
   linkReady: 'Link ready',
   // its way
   way: 'Progress of the sale',

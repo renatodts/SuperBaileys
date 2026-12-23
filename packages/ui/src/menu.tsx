@@ -26,6 +26,8 @@ export interface MenuProps {
   /** The button's content; three dots by default. */
   icon?: ReactNode;
   className?: string;
+  /** Does not open for now; the button keeps its focus. */
+  disabled?: boolean;
 }
 
 /** The items of an open menu, in order. */
@@ -83,7 +85,7 @@ function MenuLines({ items, close }: { items: MenuItem[]; close: (refocus: boole
  * the item and closes; Esc, Tab or a click outside closes and focus goes back to the button.
  * Styles: `@superbaileys/ui/menu.css`.
  */
-export function Menu({ label, items, icon, className }: MenuProps) {
+export function Menu({ label, items, icon, className, disabled = false }: MenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -132,7 +134,8 @@ export function Menu({ label, items, icon, className }: MenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => (open ? close(true) : setOpen(true))}
+        aria-disabled={disabled || undefined}
+        onClick={() => (open ? close(true) : !disabled && setOpen(true))}
       >
         {icon ?? (
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

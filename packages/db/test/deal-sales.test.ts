@@ -780,6 +780,21 @@ describe('the queue (S3)', () => {
     expect((await taken()).event).toEqual({ type: 'sale.lost', data: { id: dealId, version: 4 } });
   });
 
+  it('loses a won deal at once: one message, its own value, and the link it had (111-deal-actions 2, 7)', async () => {
+    await sold({ itemsCents: 2600 });
+    expect(await dealNow()).toMatchObject({ valueCents: 2600 });
+    expect(await view()).toMatchObject({ hadLink: true, returned: false, link: LINK });
+    await status('lost');
+    expect(await dealNow()).toMatchObject({ status: 'lost', valueCents: 2000 });
+    expect(await saleRow()).toMatchObject({ version: 2, won: false, itemsCents: null });
+    const t = await taken();
+    expect(t.event).toEqual({ type: 'sale.lost', data: { id: dealId, version: 2 } });
+    await answer(t, saleOf(2, { state: 'canceled', link: null }));
+    expect(await view()).toMatchObject({ hadLink: true, link: null, state: 'canceled' });
+    expect(await claim()).toBeNull();
+    await expect(status('won')).rejects.toMatchObject({ code: 'invalid_transition' });
+  });
+
   it('stops with a store turned off or edited in the middle of a sweep (2)', async () => {
     await win();
     const s = await sweepStore();

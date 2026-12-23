@@ -2,6 +2,7 @@ import { dateTimeText } from './dates';
 import { errorText } from './format';
 import type { MessageKey, Translate } from './i18n';
 import { isTooHigh, moneyInput, moneyLabel, parseMoney, storeMoneyLabel } from './money';
+import type { StoreOrder } from './orders';
 import type { DealStatus } from './sales';
 import {
   type DealProduct,
@@ -32,6 +33,10 @@ export interface DealSale {
   orderNumber: string | null;
   itemsCents: number | null;
   link: string | null;
+  /** The same address works again when the deal is won again (111-deal-actions). */
+  hadLink: boolean;
+  /** Its order was canceled after it was paid, with nothing left to give back (111-deal-actions). */
+  returned: boolean;
   answeredAt: string | null;
   can: { renew: boolean; retry: boolean; refresh: boolean };
   to: {
@@ -180,17 +185,40 @@ export function winWarnings(
 export const isOrdered = (sale: DealSale | null): boolean =>
   sale?.state === 'ordered' && sale.orderNumber !== null;
 
+/**
+ * Where the order of a sale is (111-deal-actions criterion 2); null while nobody paid. `ending`: somebody
+ * asked to cancel it, or the money was not all given back yet.
+ */
+export type SaleOrder = 'paid' | 'ending' | 'returned';
+
+export function saleOrder(
+  sale: DealSale | null,
+  order: Pick<StoreOrder, 'status' | 'canceling'> | null,
+): SaleOrder | null {
+  if (sale?.returned) return 'returned';
+  if (sale?.state !== 'ordered') return null;
+  return order && (order.canceling || order.status === 'canceled') ? 'ending' : 'paid';
+}
+
+/** The earlier link of an open deal is what closing it brings back (111-deal-actions criterion 2). */
+export const linkComesBack = (
+  { items, sending }: Pick<DealProducts, 'items' | 'sending'>,
+  sale: DealSale | null,
+): boolean =>
+  !!sale?.hadLink && !sale.returned && sale.state !== 'ordered' && sending && items.length > 0;
+
 /** What reopening, losing or deleting does to a sale the store has (criterion 30). */
 export function closingNotes(
   tr: Translate,
   deal: { status: DealStatus; products: Pick<DealProducts, 'hasSale' | 'terms'> },
   sale: DealSale | null,
+  order: SaleOrder | null = saleOrder(sale, null),
 ): string[] {
   if (!deal.products.hasSale) return [];
-  const ordered = isOrdered(sale);
   return [
-    ...(deal.status === 'won' && !ordered ? [tr('sale.closeLink')] : []),
-    ...(ordered ? [tr('sale.closeOrdered')] : []),
+    ...(deal.status === 'won' && !order ? [tr('sale.closeLink')] : []),
+    ...(order === 'paid' ? [tr('sale.closeOrdered')] : []),
+    ...(order === 'ending' ? [tr('sale.closeEnding')] : []),
     ...(deal.products.terms.receivedCents !== null ? [tr('sale.closeReceived')] : []),
   ];
 }
@@ -281,12 +309,54 @@ export interface SaleLine {
   tone?: 'strong' | 'alert' | 'muted';
 }
 
+/** What the box says of the earlier sale of a deal that is open again (111-deal-actions criteria 2, 4). */
+function earlierLines(
+  tr: Translate,
+  sale: DealSale,
+  products: Pick<DealProducts, 'items' | 'terms' | 'sending'>,
+  order: SaleOrder | null,
+): SaleLine[] {
+  const said: Record<SaleOrder, MessageKey> = {
+    paid: 'dealPage.orderGoesOn',
+    ending: 'dealPage.cancelingGoesOn',
+    returned: 'dealPage.sellAgain',
+  };
+  if (order) return [{ key: 'earlier', text: tr(said[order]) }];
+  const out: SaleLine[] = [];
+  // the store may say it is being paid still: then the link did not stop
+  const stopped = sale.status === 'settled' && sale.state === 'canceled';
+  if (stopped && linkComesBack(products, sale)) {
+    out.push({ key: 'earlier', text: tr('dealPage.linkStopped') });
+  } else if (!stopped && sale.state) {
+    out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
+  }
+  if (products.terms.receivedCents !== null) {
+    out.push({ key: 'received', text: tr('sale.closeReceived'), tone: 'alert' });
+  } else if (sale.problem === 'refund_due') {
+    // it was lost before, which took the mark of the money away
+    out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
+  }
+  return out;
+}
+
 /** Everything the box says about the sale under its title, from the most urgent on. */
-export function saleLines(tr: Translate, sale: DealSale, items: DealProduct[]): SaleLine[] {
+export function saleLines(
+  tr: Translate,
+  sale: DealSale,
+  deal: {
+    status: DealStatus;
+    products: Pick<DealProducts, 'items' | 'terms' | 'sending'>;
+  },
+  order: SaleOrder | null = saleOrder(sale, null),
+): SaleLine[] {
+  const { items } = deal.products;
+  const open = deal.status === 'open';
   const out: SaleLine[] = [];
   const reason = sendFailureText(tr, sale.code);
   if (sale.status === 'sending') {
-    if (!sale.won) out.push({ key: 'status', text: tr('sale.sendingLost') });
+    if (!sale.won) {
+      out.push({ key: 'status', text: tr(open ? 'dealPage.stoppingLink' : 'sale.sendingLost') });
+    }
   } else if (sale.status === 'waiting') {
     const time = sale.nextAt ? dateTimeText(tr, sale.nextAt) : '';
     out.push({ key: 'status', text: tr('sale.waiting', { reason, time }), tone: 'alert' });
@@ -306,9 +376,18 @@ export function saleLines(tr: Translate, sale: DealSale, items: DealProduct[]): 
   // the title of the box says the state of a sale the store has as it is now (85-deal-page)
   const said =
     sale.won && sale.status === 'settled' && !sale.problem && KNOWN_STATES.includes(sale.state);
-  if (!said) out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
+  if (open) out.push(...earlierLines(tr, sale, deal.products, order));
+  // the order's card says how one that was given back ended
+  else if (!said && order !== 'returned') {
+    out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
+  }
   if (sale.pending) out.push({ key: 'pending', text: tr('sale.pending') });
-  if (sale.problem) out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
+  if (sale.problem && !open) {
+    out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
+  }
+  if (order === 'returned' && deal.status === 'won') {
+    out.push({ key: 'earlier', text: tr('dealPage.sellAgain') });
+  }
   const here = itemsTotal(items);
   if (sale.won && sale.status === 'settled' && !sale.pending && sale.itemsCents !== null) {
     if (sale.itemsCents !== here) {

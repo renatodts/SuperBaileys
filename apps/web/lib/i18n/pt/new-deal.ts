@@ -2,6 +2,7 @@ import type { newDeal as en } from '../en/new-deal';
 
 export const newDeal: Record<keyof typeof en, string> = {
   save: 'Salvar no funil',
+  moreWays: 'Outras formas de salvar',
   close: 'Fechar venda',
   closeWithLink: 'Fechar venda e gerar link',
   terms: 'Desconto, frete ou dinheiro recebido',

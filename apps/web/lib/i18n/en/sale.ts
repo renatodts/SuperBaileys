@@ -74,7 +74,8 @@ export const sale = {
   closeLink: "The customer's purchase link stops working.",
   closeReceived:
     'Money was marked as received: if the sale does not go on, somebody must return it.',
-  closeOrdered: 'The order is paid and stays in the store: canceling it is done there.',
+  closeOrdered: 'The order is paid and goes on in the store. To cancel it, use the store.',
+  closeEnding: "The order's cancellation goes on in the store.",
   // the store section of the deal
   sendingLost: 'Telling the store that the sale was canceled…',
   waiting: 'The store does not know the latest change yet. {reason} Next try on {time}.',

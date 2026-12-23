@@ -286,6 +286,7 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
           });
     case 'deal.status': {
       if (d.to === 'open') return tr('sales.actornameReopenedTheDeal', { actorName: a.actorName });
+      if (d.to === 'won') return tr('sales.actornameClosedTheSale', { actorName: a.actorName });
       const reason = d.reason ? `: ${String(d.reason)}` : '';
       return tr('sales.actornameMarkedItAsStatuswordReason', {
         actorName: a.actorName,

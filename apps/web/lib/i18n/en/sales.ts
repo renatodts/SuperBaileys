@@ -1,10 +1,10 @@
 export const sales = {
   theValueIsTheSumOf: 'The value is the sum of the products. Change the products instead.',
-  open: 'Open',
+  open: 'In negotiation',
   lost: 'Lost',
   filters: 'Filters',
-  open2: 'Open',
-  won2: 'Won',
+  open2: 'In negotiation',
+  won2: 'Sale closed',
   lost2: 'Lost',
   lateExpectedOn: 'Late, expected on',
   expectedOn: 'Expected on',
@@ -66,7 +66,7 @@ export const sales = {
   searchDeals: 'Search deals',
   searchByTitleContactOrPhone: 'Search by title, contact or phone',
   pipelineStages: 'Pipeline stages',
-  wonOn: 'Won on',
+  wonOn: 'Closed on',
   lostOn: 'Lost on',
   stage: 'Stage',
   history: 'History',
@@ -78,6 +78,7 @@ export const sales = {
   actornameMovedItFromFromPipeline:
     '{actorName} moved it from {from} (pipeline {fromPipeline}) to {to} (pipeline {toPipeline})',
   actornameMovedItFromFromTo: '{actorName} moved it from {from} to {to}',
+  actornameClosedTheSale: '{actorName} closed the sale',
   actornameReopenedTheDeal: '{actorName} reopened the deal',
   actornameMarkedItAsStatuswordReason: '{actorName} marked it as {statusWord}{reason}',
   actornameChangedTheFieldFieldFrom:

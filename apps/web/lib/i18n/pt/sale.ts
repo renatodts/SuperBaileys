@@ -69,7 +69,8 @@ export const sale: Record<keyof typeof en, string> = {
   closeLink: 'O link de compra do cliente deixa de funcionar.',
   closeReceived:
     'Há dinheiro marcado como recebido: se a venda não continuar, alguém precisa devolver.',
-  closeOrdered: 'O pedido está pago e continua na loja: o cancelamento é feito lá.',
+  closeOrdered: 'O pedido está pago e continua na loja. Para cancelar, use a loja.',
+  closeEnding: 'O cancelamento do pedido continua na loja.',
   sendingLost: 'Avisando a loja de que a venda foi cancelada…',
   waiting: 'A loja ainda não sabe da última mudança. {reason} Próxima tentativa em {time}.',
   givenUp: 'A loja não sabe da última mudança, depois de 3 dias de tentativas. {reason}',

@@ -2,11 +2,11 @@ import type { sales as en } from '../en/sales';
 
 export const sales: Record<keyof typeof en, string> = {
   theValueIsTheSumOf: 'O valor é a soma dos produtos. Mude os produtos.',
-  open: 'Abertos',
+  open: 'Em negociação',
   lost: 'Perdidos',
   filters: 'Filtros',
-  open2: 'Aberto',
-  won2: 'Ganho',
+  open2: 'Em negociação',
+  won2: 'Venda fechada',
   lost2: 'Perdido',
   lateExpectedOn: 'Atrasado, previsto para',
   expectedOn: 'Previsão:',
@@ -68,7 +68,7 @@ export const sales: Record<keyof typeof en, string> = {
   searchDeals: 'Buscar negócios',
   searchByTitleContactOrPhone: 'Buscar por título, contato ou telefone',
   pipelineStages: 'Etapas do funil',
-  wonOn: 'Ganho em',
+  wonOn: 'Fechada em',
   lostOn: 'Perdido em',
   stage: 'Etapa',
   history: 'Histórico',
@@ -80,6 +80,7 @@ export const sales: Record<keyof typeof en, string> = {
   actornameMovedItFromFromPipeline:
     '{actorName} moveu de {from} (funil {fromPipeline}) para {to} (funil {toPipeline})',
   actornameMovedItFromFromTo: '{actorName} moveu de {from} para {to}',
+  actornameClosedTheSale: '{actorName} fechou a venda',
   actornameReopenedTheDeal: '{actorName} reabriu o negócio',
   actornameMarkedItAsStatuswordReason: '{actorName} marcou como {statusWord}{reason}',
   actornameChangedTheFieldFieldFrom: '{actorName} alterou o campo "{field}" de {show} para {show2}',

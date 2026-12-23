@@ -31,6 +31,7 @@ import {
 } from './schema.js';
 import { type ContactTicket, contactData, contactView, type StoreEyes } from './store-contacts.js';
 import { noteWaiting } from './store-events.js';
+import { saleReturned } from './store-orders.js';
 import { addressesOf, hashOfLink, type MessageTicket } from './store-messages.js';
 import {
   CONTACTS,
@@ -563,6 +564,10 @@ export interface DealSaleView {
   itemsCents: number | null;
   /** Only while a customer can use it (criterion 25). */
   link: string | null;
+  /** The store gave it a link once: the same address works again when the deal is won again (111). */
+  hadLink: boolean;
+  /** Its order was canceled after it was paid, with nothing left to give back (111). */
+  returned: boolean;
   answeredAt: string | null;
   can: { renew: boolean; retry: boolean; refresh: boolean };
   /** Who the link goes to; `conversationId` null when there is no conversation with them. */
@@ -734,6 +739,10 @@ export async function dealSale(
           and ${deals.status} = 'lost' and ${deals.closedAt} = ${storeRequests.createdAt}))`,
       ),
     );
+  const [end] = await tx.execute<{ returned: boolean }>(
+    sql`select ${saleReturned(sql`${dealId}::uuid`, sql`${d.companyId}::uuid`)} as returned`,
+  );
+  const returned = end?.returned === true;
   const askedTo = (kind: string) => asked.find((a) => a.kind === kind)?.by ?? null;
   // a sale the store was never asked about waits like the others while the store is held (19)
   const waits = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
@@ -762,11 +771,13 @@ export async function dealSale(
     product: await productAt(tx, r),
     nextAt: next?.toISOString() ?? null,
     state: r.state,
-    problem: r.problem,
+    problem: returned && r.problem === 'changed_after_order' ? null : r.problem,
     pending: r.pending,
     orderNumber: r.orderNumber,
     itemsCents: r.itemsCents,
     link: usable(r) && r.link ? openLink(cipher, dealId, r.link) : null,
+    hadLink: r.linkHash !== null && r.acceptedVersion > 0,
+    returned,
     answeredAt: r.answeredAt?.toISOString() ?? null,
     can: {
       renew: !!s?.on && expired(r),

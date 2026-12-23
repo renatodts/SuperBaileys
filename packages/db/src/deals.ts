@@ -118,7 +118,8 @@ export function isLate(
 
 /** The only status changes the state diagram allows (PO condition 1, criterion 21b). */
 export function canTransition(from: DealStatus, to: DealStatus): boolean {
-  return (from === 'open' && to !== 'open') || (from !== 'open' && to === 'open');
+  // won to lost at once, as when the store gives a sale up (111-deal-actions criterion 7)
+  return from === 'open' ? to !== 'open' : to === 'open' || (from === 'won' && to === 'lost');
 }
 
 function filterSql(f: DealFilters) {

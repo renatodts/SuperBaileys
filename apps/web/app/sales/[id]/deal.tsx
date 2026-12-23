@@ -204,8 +204,10 @@ export function DealBody({
   const [asking, setAsking] = useState<{ to: 'won' | 'open'; notes: string[] } | null>(null);
   const winning = asking?.to === 'won';
   const hasProducts = deal.products.store !== null || deal.products.items.length > 0;
-  const closing = closingNotes(tr, deal, read.sale);
+  const closing = closingNotes(tr, deal, read.sale, read.order);
   async function win() {
+    // back to a sale that is paid: what the store sells now changes nothing in it
+    if (read.order) return void (await patch({ status: 'won' }));
     setChecking(true);
     const notes = await checkBeforeWinning(tr, deal);
     setChecking(false);
@@ -217,6 +219,16 @@ export function DealBody({
   const more = [
     ...(deal.status === 'won'
       ? [{ id: 'reopen', label: tr('sales.reopen'), disabled: busy, onSelect: reopen }]
+      : []),
+    ...(deal.status === 'won' && !read.step.actions.includes('lose')
+      ? [
+          {
+            id: 'lose',
+            label: tr('sales.markAsLost'),
+            disabled: busy,
+            onSelect: () => setLosing(true),
+          },
+        ]
       : []),
     ...(deal.canDelete && !beside
       ? [

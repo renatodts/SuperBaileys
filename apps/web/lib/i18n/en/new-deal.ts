@@ -1,5 +1,6 @@
 export const newDeal = {
   save: 'Save in the pipeline',
+  moreWays: 'More ways to save',
   close: 'Close sale',
   closeWithLink: 'Close sale and get link',
   terms: 'Discount, shipping or money received',
