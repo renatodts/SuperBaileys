@@ -25,7 +25,7 @@ export function OrdersCard({
   store: StoreView;
   orders: OrdersStatus | null;
   check: CheckStatus | null;
-  reload: () => Promise<void>;
+  reload: () => Promise<unknown>;
 }) {
   const tr = useT();
   const state = receivingText(tr, store);

@@ -386,7 +386,7 @@ function Address({
 }) {
   const tr = useT();
   const [read, setRead] = useState<Kept>('loading');
-  const [rotateError, setRotateError] = useState<string | null>(null);
+  const setRotateError = useToast('error');
   useEffect(() => {
     if (made) return;
     let on = true;
@@ -437,7 +437,6 @@ function Address({
                 }}
               />
             </div>
-            <ErrorLine error={rotateError} />
           </>
         )}
         {url && (

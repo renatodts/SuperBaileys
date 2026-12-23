@@ -202,7 +202,7 @@ export function Settings({
     section?.company === 'agency' && !pinned
       ? me.agencies.filter((a) => a.isMaster && a.id !== me.activeAgencyId)
       : [];
-  const switching = useRunner();
+  const switching = useRunner('toast');
   const [leaving, setLeaving] = useState(false);
   const options =
     lone && !own ? [] : [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
@@ -333,7 +333,6 @@ export function Settings({
                 </div>
               )}
             </div>
-            <ErrorLine error={switching.error} />
             <div className="settings-tabs">
               <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
               <div className="settings-action" ref={setSlot} />

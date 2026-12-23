@@ -45,6 +45,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
   const [opened, setOpened] = useState<StorePart | null>(null);
 
   const latest = useRef(0);
+  /** False when it could not be read. */
   const load = useCallback(async () => {
     const ticket = ++latest.current;
     try {
@@ -56,7 +57,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
         orders: OrdersStatus | null;
         check: CheckStatus | null;
       }>(`/stores?companyId=${companyId}`);
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return true;
       setStore(r.store);
       setTest(r.mode === 'test');
       setQueue(r.queue);
@@ -64,8 +65,10 @@ export function StoreSettings({ companyId }: { companyId: string }) {
       setCheck(r.check);
       setContacts(r.contacts);
       setFailed(false);
+      return true;
     } catch {
       if (ticket === latest.current) setFailed(true);
+      return false;
     }
   }, [companyId]);
 
@@ -146,7 +149,7 @@ function StoreParts({
   opened: StorePart | null;
   onOpen: (p: StorePart | null) => void;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
 }) {
   const tr = useT();
   const { numbers } = useNumbers();
@@ -329,7 +332,7 @@ function Connection({
   companyId: string;
   store: StoreView;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
 }) {
   const tr = useT();
@@ -370,11 +373,11 @@ function Connection({
       // off also stops the sales, and drops those that never left
       await reload();
     } catch (err) {
-      // the line of the check says what the api kept of it
-      if (!(err instanceof ApiError && err.code === 'store_check_failed'))
-        setStateError(errorOf(tr, err));
       // the api kept the failed check, or somebody changed the connection
-      if (err instanceof ApiError && err.status === 409) await reload();
+      const read = err instanceof ApiError && err.status === 409 && (await reload());
+      // a failed check is then said by its own line, above
+      if (!read || !(err instanceof ApiError && err.code === 'store_check_failed'))
+        setStateError(errorOf(tr, err));
     } finally {
       setBusy(null);
     }

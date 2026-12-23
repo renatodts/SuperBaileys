@@ -68,7 +68,7 @@ callable from anywhere on the client) and `toast.css`. `apps/web` mounts it insi
    after a new password. Errors alone: skills, tags, fields, pipelines, deal fields, the sales board, the deal page, the menu and switches of a contact, the bot of a conversation, people and invitations.
    "The key was removed, enter it again" is a warning.
 9. What stays in the page: the error of a form (beside what it is about), a failed read with "Try again", a state that lasts (a number with a problem, unsaved changes, the result of an
-   import), a link shown once, and what a button says of itself in place ("Copied", same width).
+   import or of a connection's test, beside its row), a link shown once, and what a button says of itself in place ("Copied", same width).
 10. `.specs/ui-guidelines.md` has the rule, and `docs/patterns/web.md` says how to call it.
 
 ### S3 - Screens other threads are changing, each after its thread is on main

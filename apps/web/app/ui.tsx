@@ -81,6 +81,7 @@ export function CopyButton({
   label,
   className,
   name,
+  waiting,
   failed,
 }: {
   value: string;
@@ -88,6 +89,8 @@ export function CopyButton({
   /** Its accessible name, where several on screen have the same label. */
   name?: string;
   className?: string | undefined;
+  /** What it copies is changing: it keeps the focus, and does nothing. */
+  waiting?: boolean;
   /** What to say when it could not be copied, where the value can also be selected by hand. */
   failed?: string;
 }) {
@@ -105,7 +108,9 @@ export function CopyButton({
       className={`copy-button${className ? ` ${className}` : ''}`}
       aria-live="polite"
       aria-label={name && (copied ? tr('common.copied') : name)}
+      aria-disabled={waiting || undefined}
       onClick={async () => {
+        if (waiting) return;
         refuse(null);
         try {
           await navigator.clipboard.writeText(value);

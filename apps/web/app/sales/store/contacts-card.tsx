@@ -22,7 +22,7 @@ export function ContactsCard({
 }: {
   store: StoreView;
   contacts: StoreContacts | null;
-  reload: () => Promise<void>;
+  reload: () => Promise<unknown>;
 }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);

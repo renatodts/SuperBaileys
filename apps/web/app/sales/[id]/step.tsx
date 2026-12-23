@@ -282,6 +282,7 @@ export function NextStep({
         value={sale?.link ?? ''}
         label={tr('sale.copy')}
         className={step.primary === 'copy' ? 'primary' : undefined}
+        waiting={waiting}
         failed={tr('sale.copyFailed')}
       />
     ),

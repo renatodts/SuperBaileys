@@ -26,7 +26,7 @@ export function SalesCard({
   onStore: (s: StoreView) => void;
   /** Something typed is not saved yet. */
   onDirty: (dirty: boolean) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<unknown>;
 }) {
   const tr = useT();
   const { sales } = store;
