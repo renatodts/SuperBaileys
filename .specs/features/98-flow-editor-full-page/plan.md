@@ -5,7 +5,7 @@
 **Review:** sent at c0c1f96
 **Fix pass:** done - all eight findings: the builder's proposal has its height again; an arrow an undo took away is no longer selected; the tools fit beside a panel from 821 px; who only reads gets "Open block" on a right click and no empty bar; a paste at the far corner ends; a new block does not take the problems of a removed one; every undo clears the test's light
 **Side effects check:** done - inbox keys and dialog unchanged (unit tests), builder previews checked in the page and in a dialog, queue presence held by the reviewer's probe, both catalogs complete
-**Docs check:** done - user guide, `apps/web/AGENTS.md`, `packages/ui/AGENTS.md`, ui-guidelines, STATE and decisions (AD-121); README says nothing of the editor's controls
+**Docs check:** done - user guide, `apps/web/AGENTS.md`, `packages/ui/AGENTS.md`, ui-guidelines, STATE and decisions (AD-122); README says nothing of the editor's controls
 **Break the plan:** round 1 - critical: 1 - high: 8 - C1 no `TopBar` means no presence beat, so the person's queue stops giving them customers (criterion 1); H1 keys died after a click on a floating button (19); H2 the library's box over a selection blocks clicks on the blocks (12); H3 Space or Hand over a block moved it (7, 8); H4 `next/link` in the panel skips `beforeunload` (22); H5 keys acted on a canvas nobody sees (19); H6 Ctrl+S before a chips field committed its text (19); H7 a reused step id caught a pasted link (13); H8 Ctrl+S over the builder's apply (19)
 
 ## Problem
@@ -87,7 +87,7 @@ None - nothing consumed outside.
 
 None - no schema, contract or dependency. The rule "shortcuts never use Ctrl or ⌘" (AD-037) and "the
 board's only key is Delete on an arrow, blocks go only by Remove" (AD-063) are superseded for the flow
-editor by a new decision (AD-121).
+editor by a new decision (AD-122).
 
 ## Criteria
 
@@ -177,7 +177,7 @@ editor by a new decision (AD-121).
 | Screen or control                                                                                       | yes      | 1-23, both sizes, light and dark             |
 | Copy                                                                                                    | yes      | every new text in both catalogs              |
 | Access                                                                                                  | yes      | 20                                           |
-| Decisions                                                                                               | yes      | AD-121 supersedes parts of AD-037 and AD-063 |
+| Decisions                                                                                               | yes      | AD-122 supersedes parts of AD-037 and AD-063 |
 | Docs                                                                                                    | yes      | 24                                           |
 | Deploy                                                                                                  | yes      | dev after the merge; production by version   |
 | Queue presence                                                                                          | yes      | 1                                            |

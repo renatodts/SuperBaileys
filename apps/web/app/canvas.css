@@ -293,7 +293,7 @@
 }
 
 /* The page of a flow: the canvas is the window and the rest floats over it
-   (98-flow-editor-full-page, AD-121). */
+   (98-flow-editor-full-page, AD-122). */
 .page.fe {
   --fe-gap: 12px;
   --fe-panel: 380px;

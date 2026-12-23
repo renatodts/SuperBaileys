@@ -70,7 +70,7 @@ import {
 } from './blocks';
 import { BlockList, BlockPicker, DRAG_TYPE } from './palette';
 
-// The canvas of a flow's page (98-flow-editor-full-page, AD-121): it fills the window, and the
+// The canvas of a flow's page (98-flow-editor-full-page, AD-122): it fills the window, and the
 // tools, the list of blocks and the panels float over it. Every rule of what an edit does is in
 // `lib/canvas.ts`, and of which key does what in `lib/shortcuts.ts`; this file draws and listens.
 
