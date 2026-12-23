@@ -4,12 +4,12 @@ export const storeMessages: Record<keyof typeof en, string> = {
   title: 'Mensagens da loja',
   about:
     'A equipe da loja pode enviar uma mensagem de WhatsApp pelo painel dela. A mensagem sai pelo seu número e aparece na conversa, marcada como enviada pela loja.',
-  number: 'Número para conversas novas',
+  number: 'Número do WhatsApp para conversas novas',
   numberHint:
     'Quem já tem conversa recebe pelo número dela. Se o número estiver desconectado, nada é enviado e a loja fica sabendo.',
   noNumber: 'Nenhum: só recebe quem já tem conversa',
   numberGone: 'Um número que não está mais aqui',
-  testNumbers: 'Números de teste',
+  testNumbers: 'Números do WhatsApp de teste',
   testNumbersHint:
     'Um em cada linha. Este é um painel de testes: só estes números recebem o que a loja pede.',
   invalidNumbers: 'Confira os números de teste: um telefone válido em cada linha, até 50.',

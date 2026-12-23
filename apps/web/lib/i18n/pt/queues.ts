@@ -12,7 +12,7 @@ export const queues: Record<keyof typeof en, string> = {
   automatic: 'Automática',
   manual: 'Manual',
   noPeople: 'Sem pessoas',
-  noNumbers: 'Sem números',
+  noNumbers: 'Sem números do WhatsApp',
   newQueue: 'Nova fila',
   addPerson: 'Adicionar pessoa',
   distributeAutomatically: 'Distribuir automaticamente',

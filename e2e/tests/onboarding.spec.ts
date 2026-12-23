@@ -35,7 +35,7 @@ test('a new person is welcomed once, takes the tour and sees the first steps (13
     await tour.getByRole('button', { name: /^(Avançar|Concluir)$/ }).click();
   }
   expect(seen.at(-1)).toBe('E este é você');
-  expect(seen.includes('Seus números de WhatsApp')).toBe(!isPhone(page));
+  expect(seen.includes('Seus números do WhatsApp')).toBe(!isPhone(page));
   expect(seen.includes('O resto fica no menu')).toBe(isPhone(page));
   expect((await saved).ok()).toBe(true);
 

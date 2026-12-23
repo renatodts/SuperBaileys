@@ -11,7 +11,7 @@ export const queues = {
   automatic: 'Automatic',
   manual: 'Manual',
   noPeople: 'No people',
-  noNumbers: 'No numbers',
+  noNumbers: 'No WhatsApp numbers',
   newQueue: 'New queue',
   addPerson: 'Add person',
   distributeAutomatically: 'Distribute automatically',
