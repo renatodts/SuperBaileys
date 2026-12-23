@@ -54,8 +54,29 @@ export const ai = {
     'The test conversation is over the limit (30 messages of up to 4,000 characters).',
   notFound: 'Not found.',
   aiAutofill: 'AI autofill',
-  whenOffNoAiAgentSaves:
-    "When off, no AI agent saves fields or changes tags on this company's contacts.",
+  letsTheAgentsFillContacts:
+    "Lets the agents save fields and change tags on this company's contacts.",
+  agentSettings: 'AI agent settings',
+  whoFills: 'Which agents fill contacts',
+  eachAgentNeedsItsTools:
+    'The agent also needs Save field or a tag tool on, with its fields and tags picked.',
+  pickTheFields: 'The fields are still to be picked in the agent',
+  pickTheTags: 'The tags are still to be picked in the agent',
+  noFieldPicked: 'No field picked. The AI only reads and saves the fields you pick here.',
+  noTagPicked: 'No tag picked. The AI only uses the tags you pick here.',
+  fillsContacts: 'Fills contacts',
+  noToolOn: 'None of these tools is on',
+  doesntFill: "Doesn't fill",
+  noEffectNow: 'No effect now',
+  seeTools: 'See tools',
+  toolsOfName: 'See the tools of {name}',
+  fillPaused: 'Paused',
+  unavailable: 'Unavailable',
+  noAgentFillsUntil:
+    'Autofill is off in this company. No agent fills anything until you turn on the switch above.',
+  offByAutofill:
+    'AI autofill is off in this company. Save field and the tag tools have no effect until you turn it on.',
+  openSettings: 'Open settings',
   newAiAgent: 'New AI agent',
   agent: 'Agent',
   theTokenLimitRanOutBefore:
