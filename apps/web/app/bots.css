@@ -43,6 +43,12 @@
 .bots-tabs .bots-action {
   margin-left: auto;
 }
+@media (max-width: 640px) {
+  /* two buttons share the row of a phone */
+  .bots-action > button {
+    padding-inline: 12px;
+  }
+}
 .bots-head h1 {
   margin-right: auto;
 }
@@ -316,8 +322,7 @@ button.link {
 .tester-input input {
   flex: 1;
 }
-.bot-switch,
-.ai-autofill {
+.bot-switch {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -418,6 +423,14 @@ button.link {
   padding: 0;
   margin-bottom: 10px;
 }
+.agent-tools > fieldset.tool-group:first-of-type {
+  margin-top: 4px;
+}
+.admin-ai .tool-group ~ .row-actions {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
 .tool-head {
   display: flex;
   align-items: center;
@@ -425,6 +438,36 @@ button.link {
   gap: 12px;
 }
 /* rows parted by a light line: the text at the start, the state or the switch at the end */
+.tool-origin {
+  font-size: 12px;
+  color: var(--muted);
+}
+.page .tool-group p.tool-origin {
+  margin: 0;
+}
+:is(.tool-origin, .tool-reason).warn {
+  color: var(--amber);
+}
+.page .tool-notice {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--note);
+  font-size: 13px;
+}
+.agent-settings {
+  display: grid;
+  gap: 8px;
+}
+.agent-settings :is(h3, p) {
+  margin: 0;
+}
+.agent-settings p {
+  font-size: 13px;
+}
+.agent-settings .tool-group p {
+  margin-top: -4px;
+}
 .tool-list {
   container-type: inline-size;
   border-top: 1px solid var(--line);
@@ -461,9 +504,13 @@ button.link {
   color: var(--muted);
 }
 /* a tool of the agent: what it is, its state, the action (AD-120) */
+.tool-line > a {
+  justify-self: end;
+  font-size: 14px;
+}
 .tool-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 104px;
+  grid-template-columns: minmax(0, 1fr) 150px 122px;
   align-items: center;
   gap: 8px 16px;
 }
@@ -479,21 +526,14 @@ button.link {
 .tool-state .ui-switch-desc {
   color: var(--ink);
 }
-.tool-origin {
-  font-size: 12px;
-  color: var(--muted);
-}
 .tool-line > button,
 .tool-head > button {
   justify-self: end;
-  padding-inline: 12px;
-  /* the text of a quiet button ends where the lines end */
-  margin-inline-end: -12px;
   white-space: nowrap;
 }
 @container (max-width: 480px) {
   .tool-line {
-    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .tool-text {
     grid-column: 1 / -1;
@@ -811,6 +851,16 @@ textarea.skill-text {
   display: grid;
   gap: 8px;
 }
+.webhook-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.webhook-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .webhooks .row-actions {
   flex-wrap: wrap;
   white-space: normal;
@@ -838,6 +888,27 @@ textarea.skill-text {
 }
 .webhook-calls time {
   color: var(--muted);
+}
+.webhook-address {
+  margin-block: 0;
+}
+.webhook-address p {
+  margin: 0;
+}
+.webhook-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 14px;
+}
+.webhook-steps li {
+  min-width: 0;
+}
+.webhook-steps .webhook-example {
+  margin-block: 8px;
+}
+.webhook-steps p {
+  margin: 8px 0 0;
 }
 .webhook-example {
   margin: 0;

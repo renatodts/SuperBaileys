@@ -120,7 +120,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
-- AD-070 - Webhooks that start a flow: one secret address each (hash stored), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
+- AD-070 - Webhooks that start a flow: one secret address each (hash stored, and since 2026-12-23 also sealed), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
 - AD-086 - Automatic replies of WhatsApp Business: only WhatsApp's own stanza mark counts, `payload.automatic`, no rule reads them as a person
 - AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
 - AD-088 - Online stores: neutral contract, the store owns prices and limits, `STORE_MODE`, one connection per company, deal value is the sum of its products, amended by the next one
@@ -169,3 +169,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-118 - A flow gains no variable that nothing fills: one pure file says what each step can use, for the web and the api; checked only on save, and only for what is new
 - AD-119 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"
 - AD-122 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow
+- AD-123 - The address of a webhook is kept encrypted and shown again to who can change it; new webhooks start with the fields `phone` and `name`

@@ -64,12 +64,17 @@ export function AgencyTools() {
               description={
                 <>
                   {toolAbout(tr, t)}
-                  <span className="tool-reason">
-                    {tr('connections.globalDefaultState', {
-                      state: t.globalOn ? tr('ai.enabled') : tr('ai.disabled'),
-                    })}
-                  </span>
-                  {t.reason && <span className="tool-reason">{toolReason(tr, t)}</span>}
+                  {t.reason ? (
+                    <span className="tool-reason warn">
+                      {tr('ai.unavailable')}: {toolReason(tr, t)}
+                    </span>
+                  ) : (
+                    <span className="tool-reason">
+                      {tr('connections.globalDefaultState', {
+                        state: t.globalOn ? tr('ai.enabled') : tr('ai.disabled'),
+                      })}
+                    </span>
+                  )}
                 </>
               }
               checked={!t.hidden}

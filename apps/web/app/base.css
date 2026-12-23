@@ -206,6 +206,9 @@ textarea {
   padding-left: calc(22px + var(--mark));
   font-variant-numeric: tabular-nums;
 }
+.money > input[aria-invalid="true"] {
+  border-color: var(--alert);
+}
 input[type="checkbox"] {
   accent-color: var(--accent);
   width: 16px;

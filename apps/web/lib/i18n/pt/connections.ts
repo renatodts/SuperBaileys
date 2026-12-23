@@ -36,7 +36,7 @@ export const connections: Record<keyof typeof en, string> = {
   formattokensOfFormattokens2: '{formatTokens} de {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} de {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
-    'Escolha as ferramentas padrão que os agentes de IA das empresas da agência podem usar.',
+    'Desligue uma ferramenta para que nenhum agente das empresas da agência possa usá-la.',
   theAgencysAiProvidersWithThe:
     'Provedores de IA da agência, com a chave da agência. Os agentes de IA de todas as empresas escolhem uma destas conexões.',
   provider: 'Provedor',
