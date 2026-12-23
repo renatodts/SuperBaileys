@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
 
 // 80-company-brand: the brand of a company in Settings › Brand and domain, and the invitation that carries it.
 
@@ -15,7 +15,9 @@ async function openBrand(page: Page) {
 }
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const place = (page: Page) => page.getByRole('combobox', { name: /^(Empresa|Agência)$/ });
+// the top bar has an agency picker of its own
+const place = (page: Page) =>
+  page.getByRole('main').getByRole('combobox', { name: /^(Empresa|Agência)$/ });
 const agencies = (page: Page) => place(page).locator('optgroup[label="Agências"] option');
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
@@ -44,7 +46,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await expect(page.locator('.topbar .brand')).toContainText('SuperBaileys');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await place(page).selectOption('agency');
-  await expect(page.getByRole('combobox', { name: 'Agência' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('combobox', { name: 'Agência' })).toBeVisible();
   await expect(place(page).locator('option:checked')).toHaveText(agency);
   await expect(appName(page)).toHaveValue('');
 
@@ -89,6 +91,42 @@ test('a company admin picks among their companies, never the agency (criteria 2,
   await expect(place(page).getByRole('option')).toHaveCount(2);
   await expect(agencies(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Domínio', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Cadastrar domínio' })).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test('the master of two agencies opens the brand of the other one (criterion 13)', async ({
+  page,
+}, info) => {
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api${path}`, { headers: { 'x-sb-csrf': '1' }, data });
+    expect(res.ok(), path).toBe(true);
+    return res.json();
+  };
+  const slug = `duas-${info.project.name}-${Date.now()}`;
+  await login(page, E2E_SUPER_EMAIL);
+  const tokens: string[] = [];
+  for (const name of ['Duas Norte', 'Duas Sul']) {
+    const { invitation } = await post('/admin/agencies', {
+      name,
+      slug: `${slug}-${tokens.length}`,
+      limits: {},
+      masterEmail: `${slug}@e2e.test`,
+    });
+    tokens.push(invitation.token);
+  }
+  await page.context().clearCookies();
+  // the second invitation is accepted by the account the first one made, and is the active agency
+  await post(`/invitations/${tokens[0]}/accept`, { name: 'Duda', password: E2E_PASSWORD });
+  await post(`/invitations/${tokens[1]}/accept`, {});
+
+  await openBrand(page);
+  await expect(agencies(page)).toHaveText(['Duas Sul', 'Duas Norte']);
+  await page.getByRole('button', { name: 'Domínio', exact: true }).click();
+  await place(page).selectOption({ label: 'Duas Norte' });
+  await page.waitForURL(/tab=domain&company=agency/);
+  await expect(place(page).locator('option:checked')).toHaveText('Duas Norte');
+  await expect(agencies(page)).toHaveText(['Duas Norte', 'Duas Sul']);
   await expect(page.getByRole('button', { name: 'Cadastrar domínio' })).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
