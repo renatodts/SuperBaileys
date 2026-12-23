@@ -4,7 +4,6 @@ import {
   type CompanySales,
   mergeCompanySales,
   type SaleFilter,
-  saleAction,
   saleFilters,
   saleFrom,
   saleStateText,
@@ -37,7 +36,6 @@ const sale = (over: Partial<CompanySale> = {}): CompanySale => ({
   inConversation: false,
   askedBy: null,
   site: false,
-  linkSent: false,
   trouble: false,
   order: null,
   ...over,
@@ -82,15 +80,6 @@ describe('a row (criteria 3, 8, 9)', () => {
     expect(saleFrom(pt, sale())).toBe('Ana');
     expect(saleFrom(pt, sale({ owner: null }))).toBe('Sem responsável');
     expect(saleFrom(pt, sale({ askedBy: 'Rui' }))).toBe('Rui, no painel da loja');
-  });
-
-  it('names its button with what it needs', () => {
-    const says = (over: Partial<CompanySale>) => saleAction(pt, sale(over)).text;
-    expect(says({ state: 'link' })).toBe('Enviar link');
-    expect(says({ state: 'waiting', linkSent: true })).toBe('Reenviar link');
-    expect(says({ state: 'waiting' })).toBe('Ver venda');
-    expect(says({ kind: 'order', contact: null, state: 'waiting' })).toBe('Escolher contato');
-    expect(says({})).toBe('Ver venda');
   });
 });
 
