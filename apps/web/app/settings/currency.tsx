@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
@@ -8,7 +8,6 @@ import { type Currency, isCurrency } from '../../lib/i18n/currency';
 import { currencyOptions, currencySymbol } from '../../lib/money';
 import { useT } from '../i18n';
 import { ConfirmDialog, ErrorLine, Hint, useRunner } from '../ui';
-import { useNotice } from './parts';
 
 interface CurrencyState {
   currency: Currency;
@@ -23,7 +22,7 @@ export function PlatformCurrency() {
   const [state, setState] = useState<CurrencyState | null>(null);
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState<Currency | null>(null);
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, run } = useRunner();
   const load = useCallback(async () => {
     const r = await api<CurrencyState>('/admin/currency').catch(() => null);
@@ -87,7 +86,6 @@ export function PlatformCurrency() {
         </select>
         {locked && <Hint id="currency-help">{tr('currency.storeOn')}</Hint>}
       </label>
-      {notice}
       <ErrorLine error={error} />
       {asked && asked !== state.currency && (
         <ConfirmDialog

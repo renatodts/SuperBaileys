@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 import { fieldTypes, hasOptions } from '../../lib/crm';
@@ -24,7 +25,7 @@ export function DealFields({ companyId }: { companyId: string }) {
   const tr = useT();
   const words = fieldWords(tr).deal;
   const { fields, failed, reload } = useFields(companyId, 'deal');
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const field = fields?.find((f) => f.id === editing);
@@ -45,7 +46,6 @@ export function DealFields({ companyId }: { companyId: string }) {
   return (
     <>
       <AddButton label={tr('contacts.newField')} onClick={() => setCreating(true)} />
-      <ErrorLine error={error} />
       <Rows
         label={words.list}
         head={[tr('contacts.field')]}

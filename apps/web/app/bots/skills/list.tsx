@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, boneWidth, SkeletonTable, Switch } from '@superbaileys/ui';
+import { Bone, boneWidth, SkeletonTable, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { setHiddenItem } from '../../../lib/mcp';
@@ -28,7 +28,7 @@ export function SkillList({ me }: { me: Me }) {
   const companyId = company.id;
   const [lists, setLists] = useState<SkillLists | null>(null);
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [editing, setEditing] = useState<Editing>(null);
 
   const load = useCallback(async () => {
@@ -117,7 +117,6 @@ export function SkillList({ me }: { me: Me }) {
           onClose={() => setEditing(null)}
         />
       )}
-      <ErrorLine error={error} />
       {failed ? (
         <p className="empty">{tr('skills.couldntLoadTheSkills')}</p>
       ) : lists === null ? (
