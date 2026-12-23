@@ -249,7 +249,7 @@ test('a variable is picked from the list and an unknown one is refused on save @
   await expect(panel.locator('mark.bad')).toHaveCount(0);
 
   // Remove is in the menu beside Close
-  await panel.getByRole('button', { name: 'Mais opções do bloco' }).click();
+  await panel.getByRole('button', { name: /^Mais opções de/ }).click();
   const remove = page.getByRole('menuitem', { name: 'Remover' });
   await expect(remove).toBeVisible();
   await shot('menu');
@@ -261,7 +261,7 @@ test('a variable is picked from the list and an unknown one is refused on save @
   await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Mensagem · msg' }).click();
-  await panel.getByRole('button', { name: 'Mais opções do bloco' }).click();
+  await panel.getByRole('button', { name: /^Mais opções de/ }).click();
   await remove.click();
   await expect(node(page, 'msg')).toHaveCount(0);
 });

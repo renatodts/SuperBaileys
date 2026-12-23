@@ -261,5 +261,4 @@ export const flow = {
   variablesDontWorkHere: "Variables don't work in this field.",
   variableGone: '{name} (not available)',
   chooseVariable: 'Choose a variable',
-  blockOptions: 'More block options',
 } as const;
