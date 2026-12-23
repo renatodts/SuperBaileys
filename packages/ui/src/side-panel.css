@@ -69,6 +69,9 @@
   display: grid;
   gap: 12px;
   min-height: 0;
+  /* room for the focus ring, which the scroll would cut */
+  margin: -5px;
+  padding: 5px;
   overflow-y: auto;
 }
 .side-panel-foot {

@@ -170,3 +170,98 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
     await expect(node(page, 'pergunta')).toContainText('Fim do fluxo (atendente assume)');
   }
 });
+
+// 96-flow-variables (criteria 1 to 4, 7 to 9): a text marks its variables, the list gives the ones
+// the step can use, a name nothing fills is refused with its block open, and Remove is in the menu.
+test('a variable is picked from the list and an unknown one is refused on save @phone', async ({
+  page,
+}, info) => {
+  const { companyId } = seeded();
+  await login(page);
+  const created = await page.request.post('/api/bot-agents', {
+    headers: CSRF,
+    data: { companyId, name: `Variáveis ${info.project.name}` },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const saved = await page.request.patch(`/api/bot-agents/${id}`, {
+    headers: CSRF,
+    data: {
+      flow: {
+        version: 2,
+        start: 'pergunta',
+        steps: {
+          pergunta: {
+            type: 'question',
+            text: 'Qual é o número do pedido?',
+            save: { to: 'var', name: 'pedido' },
+            next: 'msg',
+          },
+          msg: { type: 'message', text: 'Oi, {{nome}}! Vou olhar o pedido ' },
+        },
+      },
+    },
+  });
+  expect(saved.ok()).toBe(true);
+  const shot = async (name: string) => {
+    if (!process.env.E2E_SHOTS) return;
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${info.project.name}.png` });
+  };
+
+  await page.goto(`/bots/${id}`);
+  await expect(node(page, 'msg').locator('mark')).toHaveText('{{nome}}');
+  await page.getByRole('button', { name: 'Mensagem · msg' }).click();
+  const panel = page.getByRole('dialog', { name: 'Mensagem · msg' });
+  const text = panel.getByLabel('Texto', { exact: true });
+  const list = page.getByRole('listbox', { name: 'Variáveis' });
+
+  // typing "{{" opens the list inside the window; Esc closes only the list
+  await text.press('ControlOrMeta+End');
+  await text.pressSequentially('{{');
+  await expect(list.getByRole('option', { name: /pedido/ })).toBeVisible();
+  const box = await list.boundingBox();
+  const size = page.viewportSize();
+  if (!box || !size) throw new Error('no box');
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+  await shot('list');
+  await text.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await text.pressSequentially('ped');
+  await list.getByRole('option', { name: /pedido/ }).click();
+  await expect(text).toHaveValue('Oi, {{nome}}! Vou olhar o pedido {{pedido}}');
+  await expect(list).toHaveCount(0);
+
+  // a name nothing fills: marked, and the save is refused with its block open
+  await text.pressSequentially(' {{cpf}}');
+  await expect(panel.locator('mark.bad')).toHaveText('{{cpf}}');
+  await shot('unknown');
+  await panel.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(panel).toBeVisible();
+  await expect(page.getByText(/cpf/).first()).toBeVisible();
+  await shot('refused');
+  await text.press('ControlOrMeta+End');
+  for (let i = 0; i < ' {{cpf}}'.length; i += 1) await text.press('Backspace');
+  await expect(panel.locator('mark.bad')).toHaveCount(0);
+
+  // Remove is in the menu beside Close
+  await panel.getByRole('button', { name: 'Mais opções do bloco' }).click();
+  const remove = page.getByRole('menuitem', { name: 'Remover' });
+  await expect(remove).toBeVisible();
+  await shot('menu');
+  await page.keyboard.press('Escape');
+  await expect(remove).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mensagem · msg' }).click();
+  await panel.getByRole('button', { name: 'Mais opções do bloco' }).click();
+  await remove.click();
+  await expect(node(page, 'msg')).toHaveCount(0);
+});
