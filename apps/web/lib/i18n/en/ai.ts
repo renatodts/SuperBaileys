@@ -96,7 +96,6 @@ export const ai = {
     'Talks to the agent as it is on screen, without saving. Each message uses tokens from the connection.',
   thinking: 'Thinking…',
   couldntLoadTheTools: "Couldn't load the tools.",
-  loadingTools: 'Loading tools…',
   theCompanyHasNoTagsYet: 'The company has no tags yet.',
   theAiDoesntReadDealValues:
     "The AI doesn't read the deal's value, doesn't delete data and doesn't mark deals as won or lost.",

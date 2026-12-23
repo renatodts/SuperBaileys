@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AgentTab,
@@ -19,6 +19,7 @@ import type { Translate } from '../../../../lib/i18n';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { rich, useT } from '../../../i18n';
+import { FieldBones } from '../../../skeletons';
 import { ErrorLine, Hint, MoreMenu, Tabs } from '../../../ui';
 import { Icon } from '../../../visual';
 import { BuilderButton, BuilderHost } from '../../builder';
@@ -161,8 +162,11 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     return (
       <div className="app">
         <TopBar me={me} current="bots" />
-        <main className="page">
-          <p className="empty">{tr('common.loading')}</p>
+        <main className="page bot-editor ai-editor">
+          <a className="back-link" href="/bots/ai">
+            <Icon name="back" size={16} /> {tr('common.aiAgents')}
+          </a>
+          <EditorSkeleton />
         </main>
       </div>
     );
@@ -464,5 +468,56 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
         </BuilderHost>
       </main>
     </div>
+  );
+}
+
+function EditorSkeleton() {
+  return (
+    <Skeleton>
+      <div className="sales-head">
+        <div>
+          <h1>
+            <Bone w={200} />
+          </h1>
+          <p className="muted">
+            <Bone w={170} />
+          </p>
+        </div>
+        <div className="row-actions">
+          <Bone kind="button" w={130} />
+          <Bone kind="button" w={86} />
+          <Bone kind="button" w={40} />
+        </div>
+      </div>
+      <div className="flow-layout">
+        <div className="agent-column">
+          <div className="tabs">
+            <Bone kind="button" w={110} />
+            <Bone kind="button" w={110} />
+            <Bone kind="button" w={90} />
+          </div>
+          <div className="ui-card agent-card">
+            <div className="bot-grid">
+              <FieldBones n={2} />
+              <div className="wide">
+                <FieldBones n={1} />
+              </div>
+              <div className="wide">
+                <Bone w="90%" />
+              </div>
+              <div className="wide">
+                <Bone kind="block" w="100%" h={230} />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="bot-box">
+          <h2>
+            <Bone w={80} />
+          </h2>
+          <Bone kind="block" w="100%" h={260} />
+        </div>
+      </div>
+    </Skeleton>
   );
 }

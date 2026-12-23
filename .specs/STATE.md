@@ -206,7 +206,7 @@ Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037).
 - 59-inbox-media-v2 (download again in any chat; video, stickers, several files, paste and drop; AD-077): delivered through two pull requests, the gateway first (2026-12-22); `plan.md` and `review.md` record its gates.
 - 52-agency-domains (own domain and HTTPS from Team > Branding: DNS records with copy buttons, verification, status, replacement without downtime; optional Caddy TLS edge; AD-067): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates. Open: turning it on in production needs Renato's OK (hosting guide, "Agency domain").
 - 57-flow-deal-step (the deal block of the flow canvas: title, value and stage written, from variables or filled by the AI; the builder proposes it; AD-073): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
-- 102-loading-skeletons (skeletons in place of "Loading"; AD-119), by stages: S1, S2, S5 and S7 delivered through a pull request (2026-12-23). Open: S3 (AI agents and integrations) is next; S4 (flow editor) for the full page board; S6 (new deal, products, setup, accounts, store) for the currency of the platform.
+- 102-loading-skeletons (skeletons in place of "Loading"; AD-119), by stages: S1, S2, S3, S5 and S7 delivered through pull requests (2026-12-23). Open: S4 (flow editor) for the full page board; S6 (new deal, products, setup, accounts, store) for the currency of the platform.
 
 ## Backlog
 

@@ -1,12 +1,13 @@
 'use client';
 
-import { Card, ChipsInput, Switch } from '@superbaileys/ui';
+import { Card, ChipsInput, Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { CRM_TOOL_IDS, forceTool, pickedChips, type ToolItem, toolState } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
 import type { McpPick } from '../../../../lib/mcp';
 import { rich, useT } from '../../../i18n';
+import { ToolBones } from '../../../skeletons';
 import { GlobalList } from './global-list';
 import { ToolRow } from './tool-row';
 
@@ -82,7 +83,19 @@ export function AgentTools({
   }, [companyId]);
 
   if (failed) return <p className="muted">{tr('ai.couldntLoadTheTools')}</p>;
-  if (!catalog) return <p className="muted">{tr('ai.loadingTools')}</p>;
+  if (!catalog) {
+    return (
+      <Card
+        title={tr('ai.tools')}
+        className="agent-card agent-tools"
+        description={tr('ai.turnOnWhatTheAgentCan')}
+      >
+        <Skeleton>
+          <ToolBones n={8} />
+        </Skeleton>
+      </Card>
+    );
+  }
 
   const groups: { id: 'crm' | 'default'; title: string }[] = [
     { id: 'crm', title: tr('ai.crmAndSales') },
