@@ -1,7 +1,7 @@
 'use client';
 
-import { SortableList } from '@superbaileys/ui';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { SortableList, useToast } from '@superbaileys/ui';
+import { createContext, type ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
@@ -31,7 +31,7 @@ export interface AgencyChoice {
   failed: boolean;
   /** While the active agency changes. */
   busy: boolean;
-  /** A success line, said of one agency, so it never shows under another. */
+  /** Always null since 106-toasts: `setNotice` says it in a toast. */
   notice: { id: string; text: string } | null;
   setNotice: (notice: { id: string; text: string } | null) => void;
   /** The agency on screen, known before the list is read. */
@@ -92,15 +92,12 @@ export function InCompany({ children }: { children: (companyId: string) => React
   return companyId ? children(companyId) : <NoCompany />;
 }
 
-/** A success line that goes away with the tab. */
+/**
+ * Says a success in a toast. The first value was the line it drew, and is always null: the screens that
+ * still draw it move to `useToast('success')` as their threads end (106-toasts criterion 12).
+ */
 export function useNotice() {
-  const [text, setText] = useState<string | null>(null);
-  const line = text && (
-    <p className="ok" role="status">
-      {text}
-    </p>
-  );
-  return [line, setText] as const;
+  return [null, useToast('success')] as const;
 }
 
 export interface RowItem {

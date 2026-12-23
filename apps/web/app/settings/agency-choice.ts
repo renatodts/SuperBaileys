@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/client';
 import { agenciesShown } from '../../lib/mode';
@@ -38,7 +39,8 @@ export function useAgencyChoice(
   const list = useMemo(() => all && agenciesShown(me, all), [me, all]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<AgencyChoice['notice']>(null);
+  const say = useToast('success');
+  const setNotice = useCallback<AgencyChoice['setNotice']>((n) => say(n?.text ?? null), [say]);
   // a link to an agency of theirs opens the active one: the top bar may have changed it since. On a
   // custom domain the active one never changes, so there the link says what was on screen
   const { pinned } = useBrand();
@@ -75,7 +77,7 @@ export function useAgencyChoice(
       list,
       failed,
       busy,
-      notice,
+      notice: null,
       setNotice,
       picked: list?.find((a) => a.id === id) ?? null,
       reload,
@@ -83,6 +85,6 @@ export function useAgencyChoice(
       id,
       foreign: id !== null && id !== me.activeAgencyId,
     }),
-    [list, failed, busy, notice, reload, pick, id, me.activeAgencyId],
+    [list, failed, busy, setNotice, reload, pick, id, me.activeAgencyId],
   );
 }

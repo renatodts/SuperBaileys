@@ -170,3 +170,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-119 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"
 - AD-122 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow
 - AD-123 - The address of a webhook is kept encrypted and shown again to who can change it; new webhooks start with the fields `phone` and `name`
+- AD-125 - What an action answers is a toast in the top layer (`useToast` of `@superbaileys/ui`), never a line that moves the page; errors of a form stay beside it

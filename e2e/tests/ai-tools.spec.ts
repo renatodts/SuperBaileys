@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Test",
 // Bots › Skills, and the super-admin's Platform › AI, at 1280x800 and 390x844. The fake provider
@@ -109,7 +109,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   await tools.getByRole('button', { name: 'Usar padrão: Calculadora' }).click();
   await expect(calculator).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   const saved = await page.request.get(`/api/ai-agents/${id}`);
   expect(await saved.json()).toMatchObject({ tools: ['internal_note'], toolsOff: [] });
 
