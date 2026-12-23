@@ -23,10 +23,15 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   expect(res.status()).toBe(200);
 
   await page.goto('/contacts');
-  const tab = page.getByRole('button', { name: 'Etiquetas sugeridas' });
-  await tab.click();
-  const area = page.getByRole('region', { name: 'Etiquetas sugeridas' });
-  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+  const tab = page.getByRole('button', { name: 'Etiquetas', exact: true });
+  const tags = page.getByRole('region', { name: 'Etiquetas do workspace' });
+  const area = page.getByRole('dialog', { name: 'Revisar etiquetas' });
+  const review = async () => {
+    await tab.click();
+    await tags.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+    await tags.getByRole('button', { name: 'Revisar' }).click();
+  };
+  await review();
   const wholesale = area.getByRole('listitem').filter({ hasText: `Quer atacado ${project}` });
   await expect(wholesale).toContainText('2 contatos');
   await noSideScroll(page);
@@ -42,8 +47,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await list.getByRole('button', { name: /Tirar o filtro/ }).click();
   await expect(list.getByText('Mostrando 1-2 de 2')).toBeHidden();
 
-  await tab.click();
-  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+  await review();
   await wholesale.getByRole('button', { name: 'Aplicar' }).click();
   const apply = page.getByRole('dialog', { name: 'Aplicar etiqueta' });
   // the name of an existing tag uses that tag, with its colour
@@ -79,17 +83,21 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await join.getByRole('button', { name: 'Juntar etiquetas' }).click();
   await expect(toastSaying(page, /^Etiquetas juntadas/)).toBeVisible();
   await expect(pair).toHaveCount(0);
+  // the list behind has the new tag and lost the one that was joined
+  await area.locator('.modal-foot button').click();
+  await expect(tags.getByRole('row', { name: `Atacado ${project}` })).toBeVisible();
+  await expect(tags.getByText(`Cliente fidelidade ${project}`)).toHaveCount(0);
 
   // the contact has both tags, and its history says who did it
   await page.goto(`/contacts/${s.suggestions[project]}`);
   await expect(page.getByText(`adicionou a etiqueta Atacado ${project}`)).toBeVisible();
   await expect(page.getByText(`Fidelidade ${project}`).first()).toBeVisible();
 
-  const tags = (await (await page.request.get(`/api/tags?companyId=${s.companyId}`)).json()) as {
+  const left = (await (await page.request.get(`/api/tags?companyId=${s.companyId}`)).json()) as {
     id: string;
     name: string;
   }[];
-  for (const t of tags.filter((x) => /^(Atacado|Fidelidade) /.test(x.name))) {
+  for (const t of left.filter((x) => /^(Atacado|Fidelidade) /.test(x.name))) {
     if (!t.name.endsWith(project)) continue;
     await page.request.delete(`/api/tags/${t.id}`, { headers: CSRF });
   }

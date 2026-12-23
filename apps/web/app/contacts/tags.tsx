@@ -1,9 +1,16 @@
 'use client';
 
 import { Bone, ChipsInput, SkeletonTable, useToast } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
-import { crmErrorText, type TagDef, type TagView, tagColors } from '../../lib/crm';
+import {
+  crmErrorText,
+  reviewText,
+  type SuggestionFilter,
+  type TagDef,
+  type TagView,
+  tagColors,
+} from '../../lib/crm';
 import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
@@ -11,23 +18,30 @@ import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { EmptyState, ErrorLine, Modal, MoreMenu } from '../ui';
 import { Icon } from '../visual';
+import { ReviewTags, useTagSuggestions } from './suggested-tags';
 
 type CompanyTag = TagDef & { companyId: string };
+const NO_TAGS: CompanyTag[] = [];
 
 /** Tags of one company, or of every company in view, refetched on `contact` events. */
 export function useTags(companyId: string | null) {
-  const [tags, setTags] = useState<CompanyTag[] | null>(null);
+  // what was read and for which company: the tags of another one never stand in for this one's
+  const [read, setRead] = useState<{ of: string | null; tags: CompanyTag[] | null } | null>(null);
+  const asked = useRef(0);
   const load = useCallback(async () => {
     // '' = the page's company is not chosen yet (48-screen-layout criterion 11); null = every company
     if (companyId === '') return;
+    asked.current += 1;
+    const mine = asked.current;
     try {
-      setTags(
-        await api<CompanyTag[]>(
-          companyId ? `/tags?companyId=${encodeURIComponent(companyId)}` : '/tags',
-        ),
+      const tags = await api<CompanyTag[]>(
+        companyId ? `/tags?companyId=${encodeURIComponent(companyId)}` : '/tags',
       );
+      if (mine === asked.current) setRead({ of: companyId, tags });
     } catch {
-      setTags([]);
+      // a refresh that failed keeps what is on screen
+      if (mine === asked.current)
+        setRead((r) => (r?.of === companyId && r.tags ? r : { of: companyId, tags: null }));
     }
   }, [companyId]);
   useEffect(() => {
@@ -39,7 +53,9 @@ export function useTags(companyId: string | null) {
     },
     () => void load(),
   );
-  return { tags, reload: load };
+  const mine = read?.of === companyId ? read : null;
+  const failed = mine !== null && mine.tags === null;
+  return { tags: failed ? NO_TAGS : (mine?.tags ?? null), failed, reload: load };
 }
 
 /** `deleting`: what was being deleted, named when there is nothing better to say than that it failed. */
@@ -107,11 +123,35 @@ export function TagEditor({
   );
 }
 
-/** The "Tags" tab (criteria 14-17): company admins and masters only. */
-export function TagsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+/**
+ * The "Tags" tab (criteria 14-17), with the suggestions that wait for a decision in one notice over the
+ * list (114-tags-one-tab): company admins and masters only.
+ */
+export function TagsAdmin({
+  companies,
+  userId,
+  onShowContacts,
+}: {
+  companies: Me['companies'];
+  userId: string;
+  onShowContacts: (filter: SuggestionFilter) => void;
+}) {
   const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
-  const { tags, reload } = useTags(companyId);
+  const { tags, failed, reload } = useTags(companyId);
+  const suggestions = useTagSuggestions(companyId);
+  const waiting = suggestions.data && reviewText(tr, suggestions.data);
+  // the notice sits over the list: both show at once, so the list never moves down
+  const ready = tags !== null && (suggestions.data !== null || suggestions.error !== null);
+  const [reviewing, setReviewing] = useState(false);
+  const newTag = useRef<HTMLButtonElement>(null);
+  const reviewed = useRef(false);
+  // the button that opened the dialog went away with the last suggestion
+  useEffect(() => {
+    if (reviewed.current && !reviewing && document.activeElement === document.body)
+      newTag.current?.focus();
+    reviewed.current = reviewing;
+  }, [reviewing]);
   const [error, setError] = useState<string | null>(null);
   const refuse = useToast('error');
   const [editing, setEditing] = useState<string | null>(null);
@@ -122,6 +162,14 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   function edit(id: string | null) {
     setEditing(id);
     setError(null);
+  }
+
+  /** The button pressed leaves when the read works, and the focus with it. */
+  async function retry(read: () => Promise<void>) {
+    await read();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) newTag.current?.focus();
+    });
   }
 
   function closeCreate() {
@@ -185,7 +233,10 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
           <select
             aria-label={tr('common.company')}
             value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
+            onChange={(e) => {
+              edit(null);
+              setCompanyId(e.target.value);
+            }}
           >
             {companies.map((c) => (
               <option key={c.id} value={c.id}>
@@ -194,7 +245,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
             ))}
           </select>
         )}
-        <button className="primary" type="button" onClick={() => setCreating(true)}>
+        <button ref={newTag} className="primary" type="button" onClick={() => setCreating(true)}>
           <Icon name="plus" />
 
           {tr('contacts.newTag')}
@@ -231,7 +282,42 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
           </form>
         </Modal>
       )}
-      {!tags && (
+      {reviewing && suggestions.data && (
+        <ReviewTags
+          companyId={companyId}
+          data={suggestions.data}
+          reload={suggestions.reload}
+          onTagsChanged={reload}
+          onShowContacts={onShowContacts}
+          onClose={() => setReviewing(false)}
+        />
+      )}
+      {ready && waiting && (
+        <div className="tags-review">
+          <Icon name="spark" size={20} />
+          <p>{waiting}</p>
+          <button type="button" onClick={() => setReviewing(true)}>
+            {tr('contacts.review')}
+          </button>
+        </div>
+      )}
+      {ready && suggestions.error && (
+        <p className="error" role="alert">
+          {suggestions.error}{' '}
+          <button type="button" onClick={() => void retry(suggestions.reload)}>
+            {tr('common.tryAgain')}
+          </button>
+        </p>
+      )}
+      {ready && failed && (
+        <p className="error" role="alert">
+          {tr('contacts.couldntLoadTheTags')}{' '}
+          <button type="button" onClick={() => void retry(reload)}>
+            {tr('common.tryAgain')}
+          </button>
+        </p>
+      )}
+      {!ready && (
         <SkeletonTable
           cols={[
             {},
@@ -247,8 +333,10 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
           ]}
         />
       )}
-      {tags && tags.length === 0 && <EmptyState icon="tag" title={tr('contacts.noTagsYet')} />}
-      {tags && tags.length > 0 && (
+      {ready && !failed && tags.length === 0 && (
+        <EmptyState icon="tag" title={tr('contacts.noTagsYet')} />
+      )}
+      {ready && tags.length > 0 && (
         <div className="table-scroll">
           <table>
             <thead>

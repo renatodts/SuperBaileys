@@ -323,7 +323,12 @@ export function Inbox({ me }: { me: Me }) {
   }, [queues, queuesLoaded, companyId]);
   // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another company, filters no more
   const [tagId, setTagId] = useState('');
-  const { tags } = useTags(companyId || null);
+  const { tags: tagsRead } = useTags(companyId || null);
+  // the filter stays in its place while the tags of another workspace are read
+  const [tags, setTags] = useState(tagsRead);
+  useEffect(() => {
+    if (tagsRead) setTags(tagsRead);
+  }, [tagsRead]);
   useEffect(() => {
     if (tags) setTagId((t) => (tags.some((x) => x.id === t) ? t : ''));
   }, [tags]);
