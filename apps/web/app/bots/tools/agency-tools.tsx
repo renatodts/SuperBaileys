@@ -1,11 +1,12 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { type AgencyToolItem, setHiddenItem } from '../../../lib/mcp';
 import { toolAbout, toolName, toolReason } from '../../../lib/server-text';
 import { useT } from '../../i18n';
+import { ToolBones } from '../../skeletons';
 import { ErrorLine } from '../../ui';
 
 /**
@@ -48,7 +49,11 @@ export function AgencyTools() {
       <h2>{tr('common.defaultTools')}</h2>
       <p className="muted">{tr('connections.chooseTheDefaultToolsThatThe')}</p>
       <ErrorLine error={failed ? tr('connections.couldntLoadTheTools') : null} />
-      {!failed && !items && <p className="muted">{tr('connections.loadingTools')}</p>}
+      {!failed && !items && (
+        <Skeleton>
+          <ToolBones n={5} />
+        </Skeleton>
+      )}
       {items?.map((t) => (
         <Switch
           key={t.id}

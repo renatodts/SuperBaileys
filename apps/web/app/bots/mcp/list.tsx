@@ -7,6 +7,7 @@ import { type McpLists, mcpErrorText, setHiddenItem } from '../../../lib/mcp';
 import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
+import { ItemsSkeleton } from '../../skeletons';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
@@ -73,7 +74,7 @@ export function McpPage({ me }: { me: Me }) {
       {failed ? (
         <p className="empty">{tr('mcp.couldntLoadTheMcpServers')}</p>
       ) : lists === null ? (
-        <p className="empty">{tr('common.loading')}</p>
+        <ItemsSkeleton />
       ) : (
         <>
           <McpServerPanel
