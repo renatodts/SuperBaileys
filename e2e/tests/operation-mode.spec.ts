@@ -94,9 +94,22 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
 
   await page.goto('/settings/platform?tab=mode');
   await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Empresas' })).toBeDisabled();
-  await expect(main.getByText(/Há \d+ agências ativas\./)).toHaveCount(2);
+  await expect(main.getByText(/Precisa de uma só agência ativa\. Hoje são \d+\./)).toHaveCount(2);
   await shot(page, 'blocked');
+  // a blocked mode says why, by the mouse and by the keyboard, and stays unpicked (criterion 14)
+  const help = main.getByRole('status').filter({ hasText: 'Ainda não dá para mudar' });
+  // `force`: it is `aria-disabled`, which Playwright would wait on
+  await page.getByRole('radio', { name: 'Empresas' }).click({ force: true });
+  await expect(help).toContainText('Ainda não dá para mudar para Empresas');
+  await expect(help).toBeInViewport();
+  await shot(page, 'blocked-help');
+  await page.keyboard.press('ArrowLeft');
+  await expect(help).toContainText('Ainda não dá para mudar para Individual');
+  await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
+  await expect(save).toBeDisabled();
+  await help.getByRole('link', { name: 'Ver agências' }).click();
+  await expect(page.getByRole('button', { name: 'Bloquear' })).toBeVisible();
+  await page.goto('/settings/platform?tab=mode');
 
   for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
   await page.reload();
@@ -144,4 +157,21 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await page.goto('/numbers');
   await page.getByRole('button', { name: 'Novo número' }).first().click();
   await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
+});
+
+test('on a phone every press on a blocked mode brings its reason into view @phone (criterion 14)', async ({
+  page,
+}) => {
+  await page.request.post('/api/auth/login', {
+    headers,
+    data: { email: E2E_SUPER_EMAIL, password: E2E_PASSWORD },
+  });
+  await page.goto('/settings/platform?tab=mode');
+  const individual = page.getByRole('radio', { name: 'Individual' });
+  const help = page.locator('.mode-help');
+  for (let press = 0; press < 2; press++) {
+    await page.locator('.settings-tabs').scrollIntoViewIfNeeded();
+    await individual.click({ force: true });
+    await expect(help).toBeInViewport({ ratio: 1 });
+  }
 });
