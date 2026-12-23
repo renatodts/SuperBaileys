@@ -124,8 +124,8 @@ describe('the store page', () => {
     const text = (field: string, reason?: string) =>
       storeErrorText(en, 'invalid_store', { field, ...(reason ? { reason } : {}) });
     expect(text('baseUrl')).toMatch(/https:/);
-    expect(text('sendSecret')).toMatch(/^Secret of what we send: .*whsec_/);
-    expect(text('feedKey')).toMatch(/^Our read key: .*16 to 500/);
+    expect(text('sendSecret')).toMatch(/^Outgoing webhook secret: .*whsec_/);
+    expect(text('feedKey')).toMatch(/^This platform's API key: .*16 to 500/);
     expect(text('feedKey', 'repeated')).toMatch(/already in another field/);
   });
 });
@@ -287,10 +287,10 @@ describe('the history (7, 19)', () => {
       'Ana connected the store https://store.example',
     );
     expect(text('store.update', { changed: ['baseUrl', 'feedKey'], turnedOff: true })).toBe(
-      'Ana changed the store (address, Our read key), which was turned off',
+      "Ana changed the store (API URL, This platform's API key), which was turned off",
     );
     expect(text('store.update', { changed: ['baseUrl'], cleared: ['feedKey'] })).toBe(
-      'Ana changed the store (address; Our read key cleared)',
+      "Ana changed the store (API URL; This platform's API key cleared)",
     );
   });
 });

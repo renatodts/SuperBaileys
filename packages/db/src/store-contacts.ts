@@ -227,7 +227,7 @@ export async function retellContacts(tx: Tx, storeId: string, companyId: string)
 
 /**
  * The store called us at this address, with a good signature: the conversations it is given open there
- * (77-store-conversation-link criterion 3). A call with our read key counts only while no message came.
+ * (77-store-conversation-link criterion 3). A call with this platform's API key counts only while no message came.
  */
 export async function hearPanel(
   tx: Tx,

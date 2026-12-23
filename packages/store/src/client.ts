@@ -40,7 +40,7 @@ export type StoreRead =
 export interface StoreAccess {
   /** The address up to `/info`, without a final slash. */
   baseUrl: string;
-  /** The store's read key. */
+  /** The store API key. */
   readKey: string;
 }
 
