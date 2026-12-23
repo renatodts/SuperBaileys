@@ -58,11 +58,13 @@ export const numbers = {
   createABot: 'Create a bot',
   turnOffTheGreetingAndAway:
     "Turn off the greeting and away messages of the WhatsApp Business app on this number so the bot isn't interrupted.",
+  unofficialConnection:
+    'This connection uses a third-party tool that is not affiliated with WhatsApp. WhatsApp has policies that restrict such tools and may ban numbers that break its Terms of Service. Read the terms before you connect.',
   whatsappLinkedDevicesLinkADevice: 'WhatsApp → Linked devices → Link a device.',
   statusNumberstatus: 'Status: {numberStatus}…',
   syncRecentHistoryNumber: 'Sync recent history: {number}',
   fetchesOlderMessagesOfRecentConversations:
-    "Fetches older messages of recent conversations. So the number doesn't look automated, WhatsApp is asked little by little, one conversation at a time.",
+    'Fetches older messages of recent conversations, one conversation at a time. It can take a while.',
   period: 'Period',
   last7Days: 'Last 7 days',
   last30Days: 'Last 30 days',
