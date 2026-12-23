@@ -779,3 +779,7 @@ textarea.skill-text {
   border-radius: 12px;
   overflow-x: auto;
 }
+/* a live region with nothing to say takes no room */
+.agent-card > p:empty {
+  position: absolute;
+}

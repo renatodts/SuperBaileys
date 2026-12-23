@@ -90,7 +90,8 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await form.getByLabel('Título').fill(title);
   await form.getByLabel('Conteúdo').fill('O prazo para troca é de 7 dias com a nota fiscal.');
   await form.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByRole('status')).toHaveText('Salvo.');
+  // the empty list is a status too, until the list is read again
+  await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
   const row = page.getByRole('row', { name: new RegExp(title) });
   await expect(row).toContainText('Texto');
   await noSideScroll(page);
