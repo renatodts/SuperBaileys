@@ -78,6 +78,8 @@ describe('runMigrations (criterion 8)', () => {
       'deal_items',
       'deal_sales',
       'deals',
+      'erasures',
+      'file_deletions',
       'http_credentials',
       'invitations',
       'kb_chunks',

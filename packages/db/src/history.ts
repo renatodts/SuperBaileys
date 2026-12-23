@@ -2,6 +2,7 @@ import type { WaHistoryAnchor, WaHistoryBatch, WaHistoryFetch } from '@superbail
 import { and, asc, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError, ingestInboundTx } from './inbox.js';
+import type { PersonKeys } from './person-keys.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
 import { withTenant } from './tenant.js';
 
@@ -224,7 +225,7 @@ export async function pickHistoryConversations(
 export async function ingestHistoryBatch(
   appDb: Db,
   batch: WaHistoryBatch,
-  options: { mediaMaxBytes?: number; now?: Date } = {},
+  options: { mediaMaxBytes?: number; now?: Date; personKeys?: PersonKeys | undefined } = {},
 ): Promise<Changed[]> {
   const now = options.now ?? new Date();
   const sorted = [...batch.messages].sort((a, b) => a.timestamp - b.timestamp);
@@ -242,6 +243,7 @@ export async function ingestHistoryBatch(
       for (const [i, m] of sorted.entries()) {
         const c = await ingestInboundTx(tx, m, {
           ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
+          personKeys: options.personKeys,
           history: { mayWake: i > lastMine, now },
         });
         if (c) {

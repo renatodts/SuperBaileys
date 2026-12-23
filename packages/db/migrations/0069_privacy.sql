@@ -1,0 +1,150 @@
+CREATE TABLE "erasures" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"agency_id" uuid NOT NULL,
+	"company_id" uuid NOT NULL,
+	"contact_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"person_keys" text[] DEFAULT '{}'::text[] NOT NULL,
+	"counts" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"erased_by" uuid,
+	"erased_by_name" text NOT NULL,
+	"erased_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "file_deletions" (
+	"key" text PRIMARY KEY NOT NULL,
+	"agency_id" uuid NOT NULL,
+	"company_id" uuid NOT NULL,
+	"due_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"passes" integer DEFAULT 0 NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "erasures" ADD CONSTRAINT "erasures_erased_by_users_id_fk" FOREIGN KEY ("erased_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "erasures_company_idx" ON "erasures" USING btree ("company_id","erased_at");--> statement-breakpoint
+CREATE INDEX "erasures_contact_idx" ON "erasures" USING btree ("contact_id");--> statement-breakpoint
+CREATE INDEX "erasures_keys_idx" ON "erasures" USING gin ("person_keys");--> statement-breakpoint
+CREATE INDEX "file_deletions_due_idx" ON "file_deletions" USING btree ("company_id","due_at");
+--> statement-breakpoint
+-- Hand-written from here (88-privacy, AD-108): tenant isolation (AD-003), ranges, and the only writer of rows
+-- that are already in the audit log. What the runtime role may do with `erasures` is in `roles.ts`.
+ALTER TABLE "erasures" ADD CONSTRAINT "erasures_kind_check" CHECK (
+  "kind" IN ('request', 'delete', 'retention') AND ("kind" = 'request' OR "person_keys" = '{}')
+);
+--> statement-breakpoint
+ALTER TABLE "erasures" ADD CONSTRAINT "erasures_company_agency_fk"
+  FOREIGN KEY ("company_id", "agency_id") REFERENCES "companies" ("id", "agency_id") ON DELETE CASCADE;
+--> statement-breakpoint
+ALTER TABLE "erasures" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "erasures" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "erasures_tenant" ON "erasures"
+  USING ("agency_id" = app_current_agency() AND app_company_visible("company_id"))
+  WITH CHECK ("agency_id" = app_current_agency() AND app_company_visible("company_id"));
+--> statement-breakpoint
+ALTER TABLE "file_deletions" ADD CONSTRAINT "file_deletions_company_agency_fk"
+  FOREIGN KEY ("company_id", "agency_id") REFERENCES "companies" ("id", "agency_id") ON DELETE CASCADE;
+--> statement-breakpoint
+ALTER TABLE "file_deletions" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "file_deletions" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "file_deletions_tenant" ON "file_deletions"
+  USING ("agency_id" = app_current_agency() AND app_company_visible("company_id"))
+  WITH CHECK ("agency_id" = app_current_agency() AND app_company_visible("company_id"));
+--> statement-breakpoint
+-- An order whose buyer was erased keeps no contact.
+ALTER TABLE "store_orders" DROP CONSTRAINT "store_orders_ranges";
+--> statement-breakpoint
+ALTER TABLE "store_orders" ADD CONSTRAINT "store_orders_ranges" CHECK (
+  "number" > 0 AND "version" > 0
+  AND "contact_via" IN ('contact', 'sale', 'phone', 'email', 'created', 'person', 'erased')
+  AND ("contact_id" IS NULL OR ("contact_via" IS NOT NULL AND "contact_via" <> 'erased'))
+);
+--> statement-breakpoint
+-- Companies with files to delete, for the worker's sweep: ids only.
+CREATE FUNCTION companies_with_files_due()
+  RETURNS TABLE (agency_id uuid, company_id uuid)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $fn$
+    SELECT DISTINCT f.agency_id, f.company_id FROM file_deletions f WHERE f.due_at <= clock_timestamp()
+  $fn$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION companies_with_files_due() FROM PUBLIC;
+--> statement-breakpoint
+-- Takes a person out of the audit log: action, date and actor stay, `detail` becomes {"erased": true}. It
+-- refuses while anything it names still exists and when no erasure of the contact was recorded, so it cannot
+-- hide what was done to somebody who is still there. `p_contacts[1]` is the contact erased; the others were
+-- merged into it. Older rows of records that are gone are found by the phones and names.
+CREATE FUNCTION anonymize_audit(
+  p_company uuid, p_contacts uuid[], p_deals uuid[], p_conversations uuid[], p_phones text[], p_names text[])
+  RETURNS integer
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $fn$
+  DECLARE
+    v_agency uuid := app_current_agency();
+    v_contacts uuid[];
+    v_deals uuid[];
+    v_conversations uuid[];
+    v_names text[] := ARRAY(SELECT lower(btrim(n)) FROM unnest(p_names) n WHERE length(btrim(n)) > 1);
+    v_rows integer;
+    v_pairs integer;
+  BEGIN
+    IF NOT app_company_visible(p_company)
+      OR NOT EXISTS (SELECT 1 FROM companies c WHERE c.id = p_company AND c.agency_id = v_agency) THEN
+      RAISE EXCEPTION 'anonymize_audit: company not visible' USING ERRCODE = '42501';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM erasures e WHERE e.company_id = p_company AND e.contact_id = p_contacts[1]) THEN
+      RAISE EXCEPTION 'anonymize_audit: no erasure recorded' USING ERRCODE = '42501';
+    END IF;
+    IF EXISTS (SELECT 1 FROM contacts c WHERE c.id = ANY (p_contacts))
+      OR EXISTS (SELECT 1 FROM deals d WHERE d.id = ANY (p_deals))
+      OR EXISTS (SELECT 1 FROM conversations v WHERE v.id = ANY (p_conversations)) THEN
+      RAISE EXCEPTION 'anonymize_audit: the record exists' USING ERRCODE = '42501';
+    END IF;
+
+    v_contacts := p_contacts || ARRAY(
+      SELECT DISTINCT a.target_id FROM audit_log a
+      WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.target_type = 'contact'
+        AND a.action <> 'contact.not_duplicate' AND a.detail ->> 'phone' = ANY (p_phones)
+        AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = a.target_id));
+    v_deals := p_deals || ARRAY(
+      SELECT DISTINCT a.target_id FROM audit_log a
+      WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.target_type = 'deal'
+        AND a.action IN ('deal.create', 'deal.delete')
+        AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.id = a.target_id)
+        AND (a.detail ->> 'contactId' = ANY (v_contacts::text[])
+          OR (NOT a.detail ? 'contactId' AND (
+            EXISTS (SELECT 1 FROM unnest(p_phones) p WHERE strpos(a.detail ->> 'title', p) > 0)
+            -- a first name alone is many people's: only a title that is just that
+            OR EXISTS (SELECT 1 FROM unnest(v_names) n WHERE lower(btrim(a.detail ->> 'title')) = n
+              OR (n ~ '\s' AND strpos(lower(a.detail ->> 'title'), n) > 0))))));
+    v_conversations := p_conversations || ARRAY(
+      SELECT DISTINCT a.target_id FROM audit_log a
+      WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.action = 'conversation.start'
+        AND (a.detail ->> 'contact' = ANY (p_phones) OR lower(btrim(a.detail ->> 'contact')) = ANY (v_names))
+        AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.id = a.target_id)
+        AND NOT EXISTS (SELECT 1 FROM merged_records m WHERE m.old_id = a.target_id));
+
+    UPDATE audit_log a SET detail = '{"erased": true}'
+      WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.action <> 'contact.not_duplicate'
+        AND ((a.target_type = 'contact' AND a.target_id = ANY (v_contacts))
+          OR (a.target_type = 'deal' AND a.target_id = ANY (v_deals))
+          OR (a.target_type = 'conversation' AND a.target_id = ANY (v_conversations)));
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    -- "not the same person": the other one is still a contact, and keeps what is theirs
+    UPDATE audit_log a SET detail =
+        CASE WHEN a.target_id = ANY (v_contacts) THEN (a.detail - 'name' - 'phone') || '{"erased": true}'
+          ELSE a.detail END
+        || CASE WHEN a.detail -> 'other' ->> 'id' = ANY (v_contacts::text[])
+          THEN '{"other": {"erased": true}}'::jsonb ELSE '{}'::jsonb END
+      WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.action = 'contact.not_duplicate'
+        AND (a.target_id = ANY (v_contacts) OR a.detail -> 'other' ->> 'id' = ANY (v_contacts::text[]));
+    GET DIAGNOSTICS v_pairs = ROW_COUNT;
+    RETURN v_rows + v_pairs;
+  END
+  $fn$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION anonymize_audit(uuid, uuid[], uuid[], uuid[], text[], text[]) FROM PUBLIC;
