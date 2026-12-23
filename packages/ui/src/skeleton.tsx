@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type ReactNode, useLayoutEffect } from 'react';
+import { Fragment, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { skeletonAppeared } from './skeleton-time';
 import { useUiText } from './text';
 
@@ -8,7 +8,7 @@ import { useUiText } from './text';
  * The shape of what is loading, in the place it will take (102-loading-skeletons). Draw it with the
  * same elements and classes as the real thing and a `Bone` in place of each text, so nothing moves
  * when the data arrives. What works while it loads (a way back, a title) stays outside.
- * Once it appears it stays for at least `SKELETON_MIN_MS`: the answer that replaces it waits for that.
+ * On a new page or tab it stays for at least `SKELETON_MIN_MS`; elsewhere it leaves when the answer comes.
  * Styles: `@superbaileys/ui/skeleton.css`.
  */
 export function Skeleton({
@@ -23,14 +23,19 @@ export function Skeleton({
   children: ReactNode;
 }) {
   const text = useUiText();
-  useLayoutEffect(() => skeletonAppeared(), []);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const { held, left } = skeletonAppeared();
+    box.current?.toggleAttribute('data-held', held);
+    return left;
+  }, []);
   return (
     <>
       {/* beside the inert box: inside it nobody would hear it */}
       <span className="ui-skeleton-text" role={status ? 'status' : undefined}>
         {label ?? text.loading}
       </span>
-      <div className="ui-skeleton" aria-hidden="true" inert>
+      <div ref={box} className="ui-skeleton" aria-hidden="true" inert>
         {children}
       </div>
     </>

@@ -175,8 +175,10 @@ All of them come from `@superbaileys/ui`.
 19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
     the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
-    is working keeps its own words. Once it appears it stays for one second, even when the data is already here (Renato, 2026-12-23):
-    `api()` holds the answer, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
+    is working keeps its own words. On a new page, or a tab of the
+    navigation, it stays for 500 ms even when the data is already here; anywhere else (another conversation, a
+    panel, a dialog, a filter) it leaves as soon as the answer comes (Renato, 2026-12-23). `api()` and `Tabs` do
+    this, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
 20. Items of a list with more than a name (a tool, a server, a setting) are parted by a light line
     (`--line`) with even room above and below; groups are parted by more room and a heading. The name
     stands out, its status sits beside it, the explanation is muted under it, and the action is always at
