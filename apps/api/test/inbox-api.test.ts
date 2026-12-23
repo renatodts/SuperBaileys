@@ -11,6 +11,7 @@ import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing'
 import {
   publishRealtime,
   type RealtimeEvent,
+  SUBSCRIBER_REDIS,
   WA_KEYS,
   waSendQueueName,
 } from '@superbaileys/shared';
@@ -26,7 +27,7 @@ const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@1
 const prefix = `test-${randomBytes(4).toString('hex')}`;
 const run = randomBytes(3).toString('hex');
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-const subscriber = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const subscriber = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
 const hub = new RealtimeHub(subscriber);
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -498,7 +499,7 @@ describe('numbers (criteria 32-34)', () => {
     const added = await carla.post('/numbers', { companyId: id.x, label: 'Novo' });
     expect(added.statusCode).toBe(201);
     const nudges: string[] = [];
-    const sub = new Redis(REDIS_URL);
+    const sub = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
     await sub.subscribe(WA_KEYS.control);
     sub.on('message', (_c, m) => nudges.push(m));
     const started = await carla.post(`/numbers/${added.json().id}/start`);

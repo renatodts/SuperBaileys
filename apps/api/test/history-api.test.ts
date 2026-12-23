@@ -10,6 +10,7 @@ import {
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   REALTIME_CHANNEL,
+  SUBSCRIBER_REDIS,
   WA_HISTORY_KEYS,
   type WaHistoryFetch,
   waHistoryQueueName,
@@ -321,7 +322,7 @@ describe('GET /numbers/history-progress', () => {
   });
 
   it('publishes a `history` event with ids only when a request is queued (criterion 7)', async () => {
-    const sub = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+    const sub = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
     const events: Record<string, unknown>[] = [];
     await sub.subscribe(REALTIME_CHANNEL);
     sub.on('message', (_c, raw) => events.push(JSON.parse(raw)));
