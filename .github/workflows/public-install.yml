@@ -1,0 +1,27 @@
+# Temporary: the public install guide, step by step, on a clean machine that never signs in to the registry.
+name: public-install
+on:
+  push:
+    branches: [claude/project-thread-3k3wje]
+permissions: {}
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Follow the guide
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG=$(mktemp -d)
+          mkdir "$RUNNER_TEMP/install" && cd "$RUNNER_TEMP/install"
+          docker run --rm --pull always ghcr.io/renatodts/superbaileys-api:stable tar -c -C /install . | tar -x
+          ls -A
+          ./superbaileys.sh init
+          grep '^SUPERBAILEYS_VERSION=' .env
+          ./superbaileys.sh start
+          docker compose ps --format '{{.Service}} {{.Image}} {{.Status}}'
+          docker compose logs api | grep -c first-install
+          curl -sS -o /dev/null -w 'setup %{http_code}\n' http://127.0.0.1:3000/setup
+          curl -sS -o /dev/null -w 'api %{http_code}\n' http://127.0.0.1:3000/api/me
+          docker compose exec -T web printenv APP_VERSION
+          docker images --digests | grep superbaileys
