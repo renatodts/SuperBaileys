@@ -44,7 +44,7 @@ const sale = (over: Partial<CompanySale> = {}): CompanySale => ({
 describe('a row (criteria 3, 8, 9)', () => {
   it('says its state in words, never "paid" of a sale nobody said was paid', () => {
     const said = (over: Partial<CompanySale>) => saleStateText(pt, sale(over));
-    expect(said({})).toEqual({ text: 'Venda fechada', tone: 'good' });
+    expect(said({})).toEqual({ text: 'Ganho', tone: 'good' });
     expect(said({ state: 'attention', trouble: true, order: order() }).text).toBe(
       'Precisa de atenção',
     );
@@ -94,7 +94,7 @@ describe('the list (criteria 4, 8)', () => {
   it('offers the filters that have something, and the one picked', () => {
     const labels = (picked: SaleFilter | null) =>
       saleFilters(pt, { ...none, link: 2, done: 7, other: 1 }, picked).map((f) => f.label);
-    expect(labels(null)).toEqual(['Todas · 9', 'Falta enviar o link · 2', 'Fora da loja · 7']);
+    expect(labels(null)).toEqual(['Todos · 9', 'Falta enviar o link · 2', 'Fora da loja · 7']);
     expect(labels('none')).toContain('Sem contato · 0');
   });
 

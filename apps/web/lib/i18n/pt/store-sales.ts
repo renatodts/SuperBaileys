@@ -6,7 +6,7 @@ export const storeSales: Record<keyof typeof en, string> = {
   linkSentBy: 'Link enviado pela loja, por {who}, em {time}.',
   asked: 'Venda pedida pela loja',
   lossAsked: 'Desistência de venda pedida pela loja',
-  createdWon: '{actorName} criou o negócio em {stage}{pipeline}, já ganho',
+  createdWon: '{actorName} criou o negócio em {stage}{pipeline}, já como ganho',
   gaveUp: '{actorName} desistiu da venda na loja; o negócio continuou aberto aqui',
   saleNotFound: 'A venda não é deste workspace.',
   saleNotWon: 'O negócio tinha sido reaberto ou perdido.',

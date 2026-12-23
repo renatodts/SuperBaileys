@@ -10,7 +10,7 @@ import {
   SHORTCUT_MAX,
 } from '../../lib/quick-replies';
 import { useT } from '../i18n';
-import { ErrorLine, Modal, MoreMenu } from '../ui';
+import { ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -172,9 +172,10 @@ function ReplyDialog({
             maxLength={QUICK_TEXT_MAX}
             defaultValue={reply?.text ?? ''}
             placeholder={tr('queues.eGHelloNomeWeAre')}
+            aria-describedby="quick-text-help"
           />
+          <Hint id="quick-text-help">{tr('queues.useNomeForTheCustomersName')}</Hint>
         </label>
-        <p className="muted">{tr('queues.useNomeForTheCustomersName')}</p>
         <ErrorLine error={error} />
       </form>
     </Modal>

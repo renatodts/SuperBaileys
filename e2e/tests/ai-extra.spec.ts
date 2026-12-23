@@ -30,10 +30,10 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await page.goto(`/?c=${s.secondConversationId}`);
   await chatAction(page, 'Contato');
   const panel = page.getByRole('complementary', { name: 'Contato' });
-  const contactSwitch = panel.getByRole('switch', { name: 'IA não altera este contato' });
-  await expect(contactSwitch).not.toBeChecked();
-  await contactSwitch.click();
+  const contactSwitch = panel.getByRole('switch', { name: 'IA pode alterar este contato' });
   await expect(contactSwitch).toBeChecked();
+  await contactSwitch.click();
+  await expect(contactSwitch).not.toBeChecked();
 
   // the company switch turns it off for everyone; the contact's own choice is kept
   await page.goto('/bots/ai');
@@ -51,7 +51,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await openContact(page);
   const again = page
     .getByRole('complementary', { name: 'Contato' })
-    .getByRole('switch', { name: 'IA não altera este contato' });
+    .getByRole('switch', { name: 'IA pode alterar este contato' });
   await expect(again).toBeDisabled();
   await expect(
     page.getByText('Desligado para todo o workspace em Bots › Agentes de IA › Configurações.'),
@@ -69,8 +69,8 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await openContact(page);
   const last = page
     .getByRole('complementary', { name: 'Contato' })
-    .getByRole('switch', { name: 'IA não altera este contato' });
-  await expect(last).toBeChecked();
-  await last.click();
+    .getByRole('switch', { name: 'IA pode alterar este contato' });
   await expect(last).not.toBeChecked();
+  await last.click();
+  await expect(last).toBeChecked();
 });

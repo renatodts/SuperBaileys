@@ -1,9 +1,19 @@
 /** Shared panel components (AD-054, AD-057). Styles: import `@superbaileys/ui/<name>.css` once in the app layout. */
 
-export { Card, type CardProps, CardSection, type CardSectionProps } from './card';
+export {
+  Card,
+  CardFoot,
+  type CardProps,
+  CardSection,
+  type CardSectionProps,
+  Fact,
+  type FactProps,
+  Facts,
+} from './card';
 export * from './chips';
 export { ChipsInput, type ChipsInputProps } from './chips-input';
 export { Drawer, type DrawerProps } from './drawer';
+export { FieldGroup, type FieldGroupProps, Fields, WithUnit } from './form';
 export { ContextMenu, Menu, type MenuItem, type MenuProps } from './menu';
 export { Modal, type ModalProps } from './modal';
 export { SectionNav, type SectionNavItem, type SectionNavProps } from './section-nav';

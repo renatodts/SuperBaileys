@@ -1,6 +1,8 @@
 export const dealPage = {
   nextStep: 'Next step',
-  since: 'since {date}',
+  createdOn: 'Created on',
+  wonAt: 'Won on {date}',
+  lostAt: 'Lost on {date}',
   // the title of the box
   open: 'In negotiation',
   lost: 'Deal lost',
@@ -10,10 +12,19 @@ export const dealPage = {
   attention: 'This sale needs attention',
   paying: 'The customer is paying',
   canceled: 'Canceled in the store',
+  backToLink: 'Mark as won with the same link',
+  backToSale: 'Mark as won again',
+  linkStopped:
+    'The purchase link is paused. Marking the deal as won makes the same link work again.',
+  stoppingLink: 'Pausing the link in the store…',
+  orderGoesOn: 'The deal was reopened, but the order is still paid in the store.',
+  cancelingGoesOn: 'The cancellation is not finished yet. Follow and complete it in the store.',
+  sellAgain: 'Mark this deal as lost. To sell again, create another one.',
+  sellAgainLost: 'The order was canceled. To sell again, create another deal.',
   linkReady: 'Link ready',
   // its way
   way: 'Progress of the sale',
-  wayClosed: 'Closed',
+  wayClosed: 'Won',
   wayLink: 'Link sent',
   wayPaid: 'Paid',
   wayDelivered: 'Delivered',
@@ -32,5 +43,5 @@ export const dealPage = {
   discard: 'What you changed is not saved yet.',
   // data
   editData: 'Edit data',
-  lostReason: 'Reason for loss',
+  lostBecause: 'Reason: {reason}',
 } as const;

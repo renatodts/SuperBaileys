@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch, useToast } from '@superbaileys/ui';
+import { Bone, Fields, Skeleton, Switch, useToast, WithUnit } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AgentTab,
@@ -328,7 +328,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                 aria-label={tr('ai.instructions')}
                 hidden={tab !== 'instructions'}
               >
-                <div className="bot-grid">
+                <Fields>
                   <label>
                     {tr('common.name')}
                     <input
@@ -340,6 +340,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                   <label>
                     {tr('common.connection')}
                     <select
+                      aria-describedby="connection-help"
                       value={draft.connectionId}
                       onChange={(e) => set({ connectionId: e.target.value })}
                     >
@@ -349,6 +350,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                         </option>
                       ))}
                     </select>
+                    <Hint id="connection-help">{lgpdNotice(tr)}</Hint>
                   </label>
                   <label className="wide">
                     {tr('common.model')}
@@ -368,12 +370,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     )}
                     {modelsFailed && <span className="muted">{modelsFailed}</span>}
                   </label>
-                  <div className="wide">
-                    <p className="muted" role="status">
-                      {blind && blindText}
-                    </p>
-                    <p className="muted">{lgpdNotice(tr)}</p>
-                  </div>
+                  <p className="wide muted model-note" role="status">
+                    {blind && blindText}
+                  </p>
                   <label className="wide">
                     {tr('ai.instructions')}
                     <textarea
@@ -383,13 +382,13 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       placeholder={tr('ai.eGYouAreTheStores')}
                       onChange={(e) => set({ instructions: e.target.value })}
                     />
-                    <span className="muted">
+                    <span className="muted counter">
                       {tr('ai.numberOf20000', {
                         number: numberText(tr, draft.instructions.length),
                       })}{' '}
                     </span>
                   </label>
-                </div>
+                </Fields>
               </section>
               <div className="agent-column" hidden={tab !== 'tools'}>
                 <section className="ui-card agent-card" aria-label={tr('ai.readImages')}>
@@ -421,7 +420,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                 aria-label={tr('ai.advanced')}
                 hidden={tab !== 'advanced'}
               >
-                <div className="bot-grid">
+                <Fields>
                   <label>
                     {tr('ai.temperature')}
                     <input
@@ -434,13 +433,15 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                   </label>
                   <label>
                     {tr('ai.maximumTokensInTheAnswer')}
-                    <input
-                      inputMode="numeric"
-                      value={draft.maxTokens}
-                      onChange={(e) => set({ maxTokens: e.target.value })}
-                    />
+                    <WithUnit unit={tr('ai.unitTokens')}>
+                      <input
+                        inputMode="numeric"
+                        value={draft.maxTokens}
+                        onChange={(e) => set({ maxTokens: e.target.value })}
+                      />
+                    </WithUnit>
                   </label>
-                </div>
+                </Fields>
               </section>
             </div>
             <AiTester
@@ -497,18 +498,15 @@ function EditorSkeleton() {
             <Bone kind="button" w={90} />
           </div>
           <div className="ui-card agent-card">
-            <div className="bot-grid">
+            <Fields>
               <FieldBones n={2} />
               <div className="wide">
                 <FieldBones n={1} />
               </div>
               <div className="wide">
-                <Bone w="90%" />
-              </div>
-              <div className="wide">
                 <Bone kind="block" w="100%" h={230} />
               </div>
-            </div>
+            </Fields>
           </div>
         </div>
         <div className="bot-box">

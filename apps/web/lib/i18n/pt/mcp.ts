@@ -61,7 +61,7 @@ export const mcp: Record<keyof typeof en, string> = {
   headers: 'Cabeçalhos',
   addHeader: 'Adicionar cabeçalho',
   valuesAreStoredEncryptedAndAre:
-    'Os valores ficam guardados criptografados e nunca aparecem de novo. Deixe em branco para manter o valor guardado.',
+    'Os valores ficam guardados com segurança e não aparecem de novo.',
   callsADayPerCompany: 'Chamadas por workspace por dia',
   from0To1000000: 'De 0 a 100.000; 0 bloqueia o servidor MCP.',
   noTools: 'Nenhuma ferramenta.',
@@ -83,4 +83,5 @@ export const mcp: Record<keyof typeof en, string> = {
   noServersYet: 'Nenhum servidor MCP ainda',
   whatAServerDoes:
     'Um servidor MCP dá ao agente de IA ferramentas de outros sistemas, como estoque ou agenda.',
+  leaveBlankToKeep: 'Deixe vazio para manter o valor atual.',
 };

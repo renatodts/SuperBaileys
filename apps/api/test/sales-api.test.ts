@@ -439,19 +439,27 @@ describe('S2: edit, win, lose, reopen and history', () => {
     expect(actions.filter((a) => a === 'deal.status')).toHaveLength(4);
   });
 
-  it('refuses won→lost, lost→won and a status equal to the current one (21b, PO condition 1)', async () => {
+  it('takes won→lost, and refuses lost→won and a status equal to the current one (21b, PO condition 1)', async () => {
     const ana = await as('ana');
     const dealId = await newDeal('ana', { contactId: c.ana, title: 'Transições' });
     expect((await ana.patch(`/deals/${dealId}`, { status: 'open' })).json()).toEqual({
       error: 'invalid_transition',
     });
     await ana.patch(`/deals/${dealId}`, { status: 'won' });
-    const wl = await ana.patch(`/deals/${dealId}`, { status: 'lost', lostReason: 'x' });
-    expect(wl.statusCode).toBe(422);
-    expect(wl.json()).toEqual({ error: 'invalid_transition' });
-    expect((await ana.get(`/deals/${dealId}`)).json().status).toBe('won');
-    await ana.patch(`/deals/${dealId}`, { status: 'open' });
-    await ana.patch(`/deals/${dealId}`, { status: 'lost' });
+    // a page that still showed it open does not undo the sale somebody closed
+    const stale = await ana.patch(`/deals/${dealId}`, { status: 'lost', from: 'open' });
+    expect(stale.json()).toEqual({ error: 'invalid_transition' });
+    const wl = await ana.patch(`/deals/${dealId}`, {
+      status: 'lost',
+      from: 'won',
+      lostReason: 'x',
+    });
+    // 111-deal-actions criterion 7
+    expect(wl.statusCode).toBe(200);
+    expect((await ana.get(`/deals/${dealId}`)).json()).toMatchObject({
+      status: 'lost',
+      lostReason: 'x',
+    });
     const lw = await ana.patch(`/deals/${dealId}`, { status: 'won' });
     expect(lw.json()).toEqual({ error: 'invalid_transition' });
     expect((await ana.get(`/deals/${dealId}`)).json().status).toBe('lost');

@@ -20,8 +20,8 @@ Install SuperBaileys, connect a test number and manage access for yourself or a 
 
 Install a **version**, `vX.Y.Z`: it went through every test and runs in the project's own production. The branch `main` is
 code in development: it can break, and it can change the database in a way that no version reads yet. Pick a
-version under [Releases](https://github.com/renatodts/SuperBaileys/releases); while that page is empty, the first one,
-`v0.1.0`, is not out yet. What each one changes is also in the [changelog](../CHANGELOG.md).
+version under [Releases](https://github.com/renatodts/SuperBaileys/releases); the first one is `v0.1.0`.
+What each one changes is also in the [changelog](../CHANGELOG.md).
 
 A number that starts with 0, `v0.Y.Z`, means beta: a new Y may have breaking changes, a new Z only fixes. Read the notes
 before each update, even a small one. `v1.0.0` will be the first stable version.
@@ -605,7 +605,7 @@ take the whole panel down on each deploy.
   Two GitHub rules keep the tokens away from an unmerged branch, whose workflow file anyone with write
   access can edit: the environment `development` must allow deployments from the branch `main` only, and
   `production` from tags `v*` only.
-  On the [self-hosted runner](self-hosted-runner.md#security) they need its guard to protect the tokens.
+  A private copy that deploys from a [self-hosted runner](self-hosted-runner.md#security) also needs its guard to protect the tokens.
 - The tokens (Coolify: Keys & Tokens, API Tokens), one per environment and never shared, so a leaked dev
   token cannot touch production: permissions `read`, `deploy` and `write` only, each limited
   to its own four resources, in production `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
@@ -673,7 +673,7 @@ has what the next version will contain.
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
    or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
-   it, compare with the commit production runs, `e2c958fad13cfca4ebf2d8616b57bd07633711c5`.
+   it, compare with the commit production runs, `e52ac4098da7880373ba42ab16afa8e90ffd405a`.
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.

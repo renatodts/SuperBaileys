@@ -41,7 +41,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   await form.getByLabel('Nome', { exact: true }).fill(name);
   await form.getByLabel('Endereço do sistema').fill('api.loja.example');
   await form.getByLabel('Nome do cabeçalho').fill('X-Api-Key');
-  await form.getByLabel('Chave', { exact: true }).fill(SECRET);
+  await form.getByLabel(/^Chave/).fill(SECRET);
   await noSideScroll(page);
   await form.getByRole('button', { name: 'Salvar' }).click();
   const item = page
@@ -52,7 +52,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   await expect(item).toContainText('Nenhum fluxo usa');
   await item.getByRole('button', { name: 'Editar' }).click();
   const edit = page.getByRole('form', { name: 'Editar credencial' });
-  await expect(edit.getByLabel('Chave', { exact: true })).toHaveValue('');
+  await expect(edit.getByLabel(/^Chave/)).toHaveValue('');
   await expect(edit).toContainText('Deixe em branco para manter o atual.');
   await edit.getByRole('button', { name: 'Salvar' }).click();
   await expect(edit).toHaveCount(0);

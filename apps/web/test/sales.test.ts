@@ -8,12 +8,12 @@ import {
   dealActivityText,
   dealChanges,
   dealCountsText,
+  dealListAddress,
   deleteFunnelText,
   keepPlace,
   placeCard,
   salesErrorText,
-  salesFilterCount,
-  salesFiltersLabel,
+  salesTabOf,
   stageLabel,
   stageNames,
 } from '../lib/sales';
@@ -174,13 +174,25 @@ describe('chat deals helpers', () => {
   });
 });
 
-describe('the phone filter button (48-screen-layout criterion 20)', () => {
-  it('counts only the filters that differ from open deals of everyone', () => {
-    expect(salesFilterCount({ status: 'open', mine: false })).toBe(0);
-    expect(salesFilterCount({ status: 'won', mine: false })).toBe(1);
-    expect(salesFilterCount({ status: 'lost', mine: true })).toBe(2);
-    expect(salesFiltersLabel(pt, 0)).toBe('Filtros');
-    expect(salesFiltersLabel(pt, 2)).toBe('Filtros · 2');
+describe('the tabs of Sales (111-deal-actions criterion 12)', () => {
+  it('opens the one of the address, and the board for anything else', () => {
+    expect(['closed', 'lost', 'open', 'x', undefined].map(salesTabOf)).toEqual([
+      'closed',
+      'lost',
+      'open',
+      'open',
+      'open',
+    ]);
+  });
+  it('goes back to where the deal is listed', () => {
+    for (const [status, tab] of [
+      ['open', 'open'],
+      ['won', 'closed'],
+      ['lost', 'lost'],
+    ] as const) {
+      const to = new URL(dealListAddress(status), 'http://x').searchParams.get('tab');
+      expect(salesTabOf(to ?? undefined)).toBe(tab);
+    }
   });
 });
 

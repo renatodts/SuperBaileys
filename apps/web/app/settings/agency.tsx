@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, FieldGroup, Fields, Skeleton, Switch } from '@superbaileys/ui';
 import { useRef, useState } from 'react';
 import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
@@ -257,9 +257,11 @@ function NewAgency({
             <input name="masterEmail" type="email" required />
           </label>
         )}
-        <div className="limits">
-          <LimitInputs />
-        </div>
+        <FieldGroup title={tr('settings.limits')}>
+          <Fields>
+            <LimitInputs />
+          </Fields>
+        </FieldGroup>
         <ErrorLine error={error} />
       </form>
     </Modal>
@@ -390,12 +392,12 @@ function EditAgency({ agency: a }: { agency: Agency }) {
           </p>
         </div>
         {named && (
-          <div className="settings-fields">
+          <Fields>
             <label>
               {tr('common.name')}
               <input name="name" defaultValue={a.name} required maxLength={80} />
             </label>
-          </div>
+          </Fields>
         )}
         {domain && (
           <div className="agency-domain">
@@ -413,12 +415,11 @@ function EditAgency({ agency: a }: { agency: Agency }) {
           </div>
         )}
         {limited && (
-          <fieldset className="agency-limits">
-            <legend>{tr('settings.limits')}</legend>
-            <div className="settings-fields">
+          <FieldGroup title={tr('settings.limits')}>
+            <Fields>
               <LimitInputs limits={a.limits} />
-            </div>
-          </fieldset>
+            </Fields>
+          </FieldGroup>
         )}
         <ErrorLine error={error} />
         <div className="row-actions">

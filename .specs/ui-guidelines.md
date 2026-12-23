@@ -102,7 +102,7 @@ All of them come from `@superbaileys/ui`.
    list and the panel in `.side-panel-host`), a sheet from the right at 820 px or less. Esc and
    the close button close it; with unsaved changes, ask before discarding. With `over` it is the
    sheet at every size, for the details of a row of a wide list, which must keep its layout
-   (Closed sales).
+   (the Won tab of Sales).
    What is about the contact of a conversation goes in a tab of its panel (`app/chat-panel`,
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
@@ -133,6 +133,9 @@ All of them come from `@superbaileys/ui`.
    (`danger`), with the `trash` icon or one that says it better. The menu sits beside the title of a page
    or card, before the close button of a `Modal` or `SidePanel` (`actions`), or at the end of a row, and
    may hold other actions too (Renato, 2026-12-23).
+   **One action with other ways to do it** is a split button: the common one, filled, joined to a `Menu`
+   with the others (`.split-button`, the form of a new deal). A button says what happens now, not what happened the
+   first time: read the state first, then name it (AD-132).
    Destructive is written in **red text, never on a red background**, in the menu and in the button that
    confirms in the dialog it opens (`button.danger`), the only place where that button is used.
    A line of a form being filled (a header, an option) keeps its small X, and so does a chip.
@@ -203,6 +206,31 @@ All of them come from `@superbaileys/ui`.
     no space. In a list it is cut by an ellipsis, elsewhere it breaks (`overflow-wrap: anywhere`), and a grid
     that holds it has `minmax(0, 1fr)` columns: it never makes its box wider than its place (Renato,
     2026-12-23).
+26. **A large card of information** (a WhatsApp number, a contact, a deal) has one structure (Renato,
+    2026-12-23): `Card` with an `icon`, the name with its state beside it, and one line that says which one it
+    is; then `Facts`, one `Fact` per line on a soft background, parted by light lines, with the icon beside
+    the name, the value in the middle and what can be done with it at the end; then `CardFoot` for what is only
+    good to know. Never a row of names and values of different widths, with links loose between them.
+27. A dialog has room for what it holds (Renato, 2026-12-23): `Modal` is 560 px, enough for a label and its help
+    in one line; `wide` (720 px) for a list or a form of two columns; `small` (430 px) only for a question, a
+    code to read or a welcome.
+28. One dialog saves in one way (Renato, 2026-12-23). Either everything waits for "Save", switches too, or every
+    control saves at once and the dialog has only "Close". A switch that saves by itself above a disabled "Save"
+    reads as not saved: put it in another card or dialog. What works well for everyone is on from the start,
+    not one more thing to turn on.
+29. **Every form has the same structure** (Renato, 2026-12-23): `Fields`, `FieldGroup` and `WithUnit` of
+    `packages/ui/src/form.tsx`, never a grid of its own. A field is its name, its control and at most one short
+    line of help under it. In a row the three line up, however long one of them is. A field that would be alone
+    in half a row takes the whole row. Fields filled together sit under a title, with a light line before the
+    next group. What a number counts goes inside the field, at its end ("12 hours"), never in the name or in
+    the help. An example of what to type is a placeholder; what the person needs to know while typing is help.
+30. **A switch says what happens when it is on** ("Bot answers this contact"), never a negative ("Don't use
+    bot"), even when what is stored is the opposite.
+31. **The filters over a list are one row that fits its width** (Renato, 2026-12-23): the search, then what
+    chooses, then a `Sep` and the switches. What does not fit goes to the next line whole. A filter that came
+    from a link ("Contact: ...") is a chip on a line of its own under the row, with its way to clear it: its
+    text is a person's, so it can be long. On a phone the search stays and the rest goes behind "Filters";
+    a lone switch sits under the search instead.
 
 ## Focus
 

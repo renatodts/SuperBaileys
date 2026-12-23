@@ -1,6 +1,11 @@
 # Self-hosted CI runner
 
-Run the GitHub Actions jobs on the owner's Linux PC instead of GitHub's paid machines (AD-091).
+Run the GitHub Actions jobs of a **private** copy on the owner's Linux PC instead of GitHub's paid machines (AD-091).
+
+> This repository is public and uses GitHub's machines, free for public repositories. Never connect one of
+> these runners to a public repository: a pull request brings its own workflow file, so a stranger's can
+> name the runner, whatever the variables and the workflows on `main` say. `setup.sh` refuses to run there.
+> Before a private copy becomes public, delete the two variables and remove its runners.
 
 | Section                                                   | What                                    |
 | --------------------------------------------------------- | --------------------------------------- |
@@ -32,7 +37,7 @@ Run the GitHub Actions jobs on the owner's Linux PC instead of GitHub's paid mac
 ## Set it up
 
 The PC needs a Linux with systemd, 16 processors, 16 GB of memory, Docker with Compose, and SSH. From a computer with a `gh` login that
-administers the repository:
+administers the repository, with the name of your private copy in `repo=` of `infra/runner/setup.sh`:
 
 ```sh
 infra/runner/setup.sh home-server
@@ -51,7 +56,8 @@ with an empty disk.
 - Pause on the PC: `sudo systemctl stop superbaileys-runners.target`, and `start` to go on. For one
   runner: `superbaileys-runner@ci-3`.
 - Move to another PC: remove it from the old one, then run `setup.sh` with the new one.
-- Remove it for good: delete the four runners in the repository settings (Actions, Runners), then on the PC:
+- Remove it for good: delete the four runners in the repository settings (Actions, Runners), then on the PC
+  (no `docker system prune`: it would also clean the other projects of that Docker):
 
 ```sh
 sudo systemctl disable superbaileys-runners.target superbaileys-runners-network
@@ -60,6 +66,7 @@ cd /opt/superbaileys-runners && sudo docker compose down --volumes --rmi all
 sudo umount /opt/superbaileys-runners/disk
 sudo nft delete table inet superbaileys_runners
 sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.target,s-network.service,@.service}
+sudo systemctl daemon-reload
 ```
 
 ## When the PC is off
@@ -80,7 +87,8 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
   `infra/runner/host.sh`, outside the containers, and the runners do not start without them. The public
   address of the home's router stays reachable, like for anyone on the internet.
 - Anyone who can push a branch can run code on the test runners, which keep their home between jobs. Keep the
-  repository private while the variables are set: a fork's pull request would run here too.
+  repository private while a runner is registered, even with the variables unset: a fork's pull request could
+  name the runner.
 - `sb-deploy` receives the tokens of dev and production, each limited to its own four apps, and keeps its
   home between jobs. `infra/runner/deploy-guard.sh` fails a job that is not of `main` or of a version tag
   before its first step; only steps marked `always()` or `failure()` still run. It stops mistakes, not

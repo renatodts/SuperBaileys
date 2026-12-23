@@ -11,6 +11,7 @@ import { ThemeProvider } from './theme';
 import '@superbaileys/ui/card.css';
 import '@superbaileys/ui/chips.css';
 import '@superbaileys/ui/drawer.css';
+import '@superbaileys/ui/form.css';
 import '@superbaileys/ui/menu.css';
 import '@superbaileys/ui/modal.css';
 import '@superbaileys/ui/section-nav.css';

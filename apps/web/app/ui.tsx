@@ -180,7 +180,7 @@ export function ConfirmDialog({
 }) {
   const tr = useT();
   return (
-    <Modal label={label} onClose={onClose}>
+    <Modal label={label} size="small" onClose={onClose}>
       <h2>{label}</h2>
       <p>{question}</p>
       <div className="row-actions">

@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Fact, Facts, Fields } from '@superbaileys/ui';
 import { type ReactNode, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -19,6 +19,7 @@ import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
 import { MoneyInput } from '../../money-input';
 import { ErrorLine, Hint, Modal } from '../../ui';
+import { Icon } from '../../visual';
 import { StageOptions } from '../funnels';
 
 /** The deal's own data: read here, changed in one dialog (85-deal-page criterion 9). */
@@ -50,11 +51,13 @@ export function DataCard({
       ),
     },
     { key: 'owner', label: tr('sales.owner2'), value: ownerLabel(tr, deal.owner) },
+    { key: 'created', label: tr('dealPage.createdOn'), value: dateTimeText(tr, deal.createdAt) },
     ...(deal.pipelines.length > 1
       ? [{ key: 'pipeline', label: tr('sales.pipeline'), value: deal.pipeline.name }]
       : []),
     ...(closed ? [{ key: 'stage', label: tr('sales.stage'), value: deal.stage.name }] : []),
-    ...(deal.closedAt
+    // without a sale in the store the next step says when
+    ...(deal.closedAt && deal.products.hasSale
       ? [
           {
             key: 'closed',
@@ -63,27 +66,25 @@ export function DataCard({
           },
         ]
       : []),
-    ...(deal.status === 'lost' && deal.lostReason
-      ? [{ key: 'reason', label: tr('dealPage.lostReason'), value: deal.lostReason }]
-      : []),
   ];
   return (
     <Card
+      icon={<Icon name="list" />}
       title={tr('sales.data')}
+      className="deal-facts"
       actions={
         <button type="button" onClick={() => setEditing(true)}>
           {tr('common.edit')}
         </button>
       }
     >
-      <dl className="field-list deal-data">
+      <Facts>
         {facts.map((f) => (
-          <div key={f.key}>
-            <dt>{f.label}</dt>
-            <dd>{f.value}</dd>
-          </div>
+          <Fact key={f.key} label={f.label}>
+            {f.value}
+          </Fact>
         ))}
-      </dl>
+      </Facts>
       {deal.canManage && deal.definitions.length === 0 && (
         <p>
           <a
@@ -216,7 +217,7 @@ function DataDialog({
           void save();
         }}
       >
-        <div className="new-deal-grid">
+        <Fields>
           <label>
             {tr('common.title')}
             <input
@@ -259,9 +260,9 @@ function DataDialog({
               </select>
             </label>
           )}
-        </div>
+        </Fields>
         {deal.definitions.length > 0 && (
-          <section aria-label={tr('sales.fields')} className="new-deal-grid field-form">
+          <Fields label={tr('sales.fields')}>
             {deal.definitions.map((d) => (
               <FieldInput
                 key={d.id}
@@ -271,7 +272,7 @@ function DataDialog({
                 onChange={(v) => setDraft((prev) => ({ ...prev, [d.key]: v }))}
               />
             ))}
-          </section>
+          </Fields>
         )}
         <ErrorLine error={error} />
       </form>

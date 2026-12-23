@@ -222,7 +222,8 @@ export async function termsOnStatus(
     }
     return null;
   }
-  if (to !== 'open') return null;
+  if (to === 'lost' && d.status !== 'won') return null;
+  // the store's sum was of the sale that ends here: the deal is worth its own products again
   await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, d.id));
   const terms: DealTerms = {
     ...termsOf(d),

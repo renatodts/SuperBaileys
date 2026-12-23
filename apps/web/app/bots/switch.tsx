@@ -5,7 +5,10 @@ import { useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
 
-/** "Don't use bot" (11-bot criterion 30): any member of the company switches it. */
+/**
+ * "The bot answers this contact" (11-bot criterion 30): any member of the company switches it. A switch says
+ * what happens when it is on, so the stored "off" values are shown turned around.
+ */
 export function BotSwitch({
   contactId,
   disabled,
@@ -25,7 +28,7 @@ export function BotSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { botDisabled: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSaveWhat', { what: tr('bots.dontUseBot') }));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.botAnswersThisContact') }));
     } finally {
       setBusy(false);
     }
@@ -33,18 +36,18 @@ export function BotSwitch({
   return (
     <div className="bot-switch">
       <Switch
-        label={tr('bots.dontUseBot')}
-        description={tr('bots.theBotNeverAnswersThisContact')}
-        checked={disabled}
+        label={tr('bots.botAnswersThisContact')}
+        description={tr('bots.offOnlyPeopleAnswer')}
+        checked={!disabled}
         busy={busy}
-        onChange={(next) => void toggle(next)}
+        onChange={(on) => void toggle(!on)}
       />
     </div>
   );
 }
 
 /**
- * "AI doesn't change this contact" (34-ai-extra-tools criteria 8, 8a): any member of the company.
+ * "AI can change this contact" (34-ai-extra-tools criteria 8, 8a): any member of the company.
  * Shown disabled while the company turned auto-fill off; the contact's own value is kept.
  */
 export function AiAutofillSwitch({
@@ -68,7 +71,7 @@ export function AiAutofillSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiAutofillOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSaveWhat', { what: tr('bots.aiDoesntChangeThisContact') }));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.aiCanChangeThisContact') }));
     } finally {
       setBusy(false);
     }
@@ -76,20 +79,20 @@ export function AiAutofillSwitch({
   return (
     <div className="bot-switch">
       <Switch
-        label={tr('bots.aiDoesntChangeThisContact')}
+        label={tr('bots.aiCanChangeThisContact')}
         description={
-          companyOn ? tr('bots.theBotKeepsAnsweringButThe') : tr('bots.turnedOffForTheWholeCompany')
+          companyOn ? tr('bots.savesFieldsAndTags') : tr('bots.turnedOffForTheWholeCompany')
         }
-        checked={off || !companyOn}
+        checked={companyOn && !off}
         busy={busy}
         disabled={!companyOn}
-        onChange={(next) => void toggle(next)}
+        onChange={(on) => void toggle(!on)}
       />
     </div>
   );
 }
 
-/** "Don't send to AI" (93-privacy criterion 30): any member of the company. */
+/** "Send to AI" (93-privacy criterion 30): any member of the company. */
 export function AiOffSwitch({
   contactId,
   off,
@@ -109,7 +112,7 @@ export function AiOffSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSaveWhat', { what: tr('privacy.aiOff') }));
+      setError(tr('common.couldntSaveWhat', { what: tr('privacy.sendToAi') }));
     } finally {
       setBusy(false);
     }
@@ -117,11 +120,11 @@ export function AiOffSwitch({
   return (
     <div className="bot-switch">
       <Switch
-        label={tr('privacy.aiOff')}
-        description={tr('privacy.aiOffAbout')}
-        checked={off}
+        label={tr('privacy.sendToAi')}
+        description={tr('privacy.sendToAiAbout')}
+        checked={!off}
         busy={busy}
-        onChange={(next) => void toggle(next)}
+        onChange={(on) => void toggle(!on)}
       />
     </div>
   );

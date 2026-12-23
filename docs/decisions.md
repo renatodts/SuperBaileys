@@ -165,7 +165,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-103 - Images of each version on ghcr.io, public since 2026-12-23, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
 - AD-129 - Installs use version tags, never `main`; notes of a version in `CHANGELOG.md` become its GitHub Release, after the images; fixed contract for who reads Releases
 - AD-126 - New versions are read from the public GitHub Releases, with nothing about the installation; told only to the super-admin, in Settings
-- AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; isolated Linux containers, private repository only
+- AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; this public repository uses GitHub's and registers no runner of its own
 - AD-114 - Fast CI and only essential tests: test databases copied from a template, test files in parallel, a browser stack for each screen size, a newer push to `main` cancels the older one's tests, packages kept on the self-hosted runner
 - AD-116 - Bots in four categories with tabs over the same addresses: Flows, AI agents, Integrations, Reports; on screen only the AI one is an agent
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
@@ -177,3 +177,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-125 - What an action answers is a toast in the top layer (`useToast` of `@superbaileys/ui`), never a line that moves the page; errors of a form stay beside it
 - AD-128 - The bot's first message of a run leaves at least 5 s after the customer's, as a planned `bot.say`, so the Business app's greeting comes first; not in groups, webhook runs or AI turns
 - AD-131 - A store that is on sends sales and contacts unless an admin chose not to; that choice survives turning it off and on
+- AD-132 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once

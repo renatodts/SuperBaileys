@@ -1,6 +1,6 @@
-import type { Translate } from './i18n';
+import type { MessageKey, Translate } from './i18n';
 import { orderState, type StoreOrder } from './orders';
-import { type DealSale, isOrdered, refusedPart } from './sale';
+import { type DealSale, isOrdered, linkComesBack, refusedPart, saleOrder } from './sale';
 import type { DealDetail } from './sales';
 
 // The one next step of a deal (85-deal-page, AD-105): what the box on its page says and which button
@@ -31,7 +31,6 @@ const ORDER: StepAction[] = [
   'products',
   'contact',
   'store',
-  'order',
   'copy',
   'lose',
   'reopen',
@@ -40,9 +39,11 @@ const ORDER: StepAction[] = [
 export interface Step {
   title: string;
   alert: boolean;
-  /** The one to highlight; always one of `actions`. */
+  /** The one to highlight: one of `actions`, or `order`, which is on the order's card (111-deal-actions). */
   primary: StepAction | null;
   actions: StepAction[];
+  /** What closing an open deal does, by the sale it had before (111-deal-actions criterion 2). */
+  close: MessageKey;
   /** The way of a sale in the store; null when it has none to show. */
   progress: { label: string; done: boolean }[] | null;
 }
@@ -69,8 +70,6 @@ export const orderOf = <T extends Pick<StoreOrder, 'number'>>(
 ): T | null =>
   (sale?.orderNumber && orders.find((o) => String(o.number) === sale.orderNumber)) || null;
 
-const canceled = (o: Order | null) => !!o && (o.canceling || o.status === 'canceled');
-
 /** Won, and the store has nothing against it and nothing left to be told. */
 const settled = (sale: DealSale) => sale.status === 'settled' && !sale.problem && !sale.pending;
 
@@ -79,10 +78,14 @@ const toSend = (sale: DealSale) =>
   settled(sale) && sale.state === 'waiting' && sale.link !== null && (!sale.sent || sale.sent.old);
 
 function primaryOf(deal: StepDeal, sale: DealSale | null, order: Order | null): StepAction | null {
-  if (deal.status === 'open') return 'close';
+  const openOrder = order?.panelUrl ? 'order' : null;
+  const paid = saleOrder(sale, order);
+  if (deal.status === 'open') {
+    if (paid === 'returned') return 'lose';
+    return paid === 'ending' ? (openOrder ?? 'lose') : 'close';
+  }
   if (!sale) return null;
   if (sale.can.retry) return 'retry';
-  const openOrder = order?.panelUrl ? 'order' : null;
   if (deal.status === 'lost') {
     return sale.status === 'settled' && sale.problem ? openOrder : null;
   }
@@ -95,6 +98,8 @@ function primaryOf(deal: StepDeal, sale: DealSale | null, order: Order | null): 
     return part !== 'other' && amounts ? 'products' : null;
   }
   if (sale.status !== 'settled' || sale.pending) return null;
+  if (paid === 'returned') return 'lose';
+  if (paid === 'ending') return openOrder ?? 'lose';
   if (sale.problem === 'sold_out' || sale.problem === 'not_for_sale') {
     return products ? 'products' : null;
   }
@@ -118,21 +123,27 @@ function wonTitle(tr: Translate, sale: DealSale, order: Order | null) {
   if (sale.status === 'sending') return say(tr('dealPage.sending'));
   if (sale.status === 'waiting') return say(tr('dealPage.storeWaits'));
   if (sale.status !== 'settled' || sale.problem) return say(tr('dealPage.attention'), true);
-  if (sale.state === 'ordered') {
-    const now = order && orderState(tr, order);
-    const text = now?.text ?? tr('orders.paid');
-    const n = sale.orderNumber;
-    const title = n === null ? text : `${tr('orders.number', { n })}: ${text}`;
-    return say(title, now?.tone === 'bad');
-  }
+  if (sale.returned || sale.state === 'ordered') return orderTitle(tr, sale, order);
   if (sale.state === 'paying') return say(tr('dealPage.paying'));
   if (sale.state === 'canceled') return say(tr('dealPage.canceled'), true);
   if (sale.state !== 'waiting') return say(tr('newDeal.done'));
   return say(toSend(sale) ? tr('dealPage.linkReady') : tr('orders.awaitingPayment'));
 }
 
+/** The order in the title: its number, when the store told it, and how it is. */
+function orderTitle(tr: Translate, sale: DealSale, order: Order | null) {
+  const now = order && orderState(tr, order);
+  const text = now?.text ?? tr(sale.returned ? 'orders.canceled' : 'orders.paid');
+  const n = sale.orderNumber;
+  const title = n === null ? text : `${tr('orders.number', { n })}: ${text}`;
+  return { title, alert: sale.returned || now?.tone === 'bad' };
+}
+
 function titleOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Order | null) {
-  if (deal.status === 'open') return { title: tr('dealPage.open'), alert: false };
+  if (deal.status === 'open') {
+    if (sale && saleOrder(sale, order)) return orderTitle(tr, sale, order);
+    return { title: tr('dealPage.open'), alert: false };
+  }
   if (deal.status === 'won') {
     return sale ? wonTitle(tr, sale, order) : { title: tr('newDeal.done'), alert: false };
   }
@@ -142,7 +153,14 @@ function titleOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Or
 
 /** Closed, link sent, paid, delivered: each counts when a later one happened (criterion 3). */
 function progressOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Order | null) {
-  if (deal.status !== 'won' || !sale?.won || sale.state === 'canceled' || canceled(order)) {
+  if (
+    deal.status !== 'won' ||
+    !sale?.won ||
+    sale.state === 'canceled' ||
+    sale.returned ||
+    order?.canceling ||
+    order?.status === 'canceled'
+  ) {
     return null;
   }
   const delivered = order?.stage === 'delivered';
@@ -156,6 +174,16 @@ function progressOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order:
   ];
 }
 
+function closeText(deal: StepDeal, sale: DealSale | null, paid: boolean): MessageKey {
+  const { sending, items, hasSale } = deal.products;
+  if (paid) return 'dealPage.backToSale';
+  if (linkComesBack(deal.products, sale)) return 'dealPage.backToLink';
+  // a sale that could not be read promises nothing
+  return sending && items.length > 0 && (sale || !hasSale)
+    ? 'newDeal.closeWithLink'
+    : 'newDeal.close';
+}
+
 export function nextStep(
   tr: Translate,
   deal: StepDeal,
@@ -163,9 +191,12 @@ export function nextStep(
   order: Order | null,
 ): Step {
   const primary = primaryOf(deal, sale, order);
+  const paid = saleOrder(sale, order);
+  const over = paid === 'ending' || paid === 'returned';
   const offered = new Set<StepAction | null>([
     primary,
-    ...(deal.status === 'open' ? (['lose'] as const) : []),
+    ...(deal.status === 'open' && !over ? (['close'] as const) : []),
+    ...(deal.status === 'open' || (deal.status === 'won' && over) ? (['lose'] as const) : []),
     ...(deal.status === 'lost' ? (['reopen'] as const) : []),
     ...(sale?.can.retry ? (['retry'] as const) : []),
     ...(sale?.can.renew ? (['renew'] as const) : []),
@@ -176,6 +207,7 @@ export function nextStep(
     ...titleOf(tr, deal, sale, order),
     primary,
     actions: ORDER.filter((a) => offered.has(a)),
+    close: closeText(deal, sale, paid === 'paid'),
     progress: progressOf(tr, deal, sale, order),
   };
 }

@@ -4,10 +4,15 @@ import { Bone, Card, Menu, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { personLabel } from '../../../lib/crm';
-import { dateText } from '../../../lib/dates';
 import { moneyLabel } from '../../../lib/money';
 import { closingNotes } from '../../../lib/sale';
-import { type DealDetail, dealStatusLabels, ownerLabel, salesErrorText } from '../../../lib/sales';
+import {
+  type DealDetail,
+  type DealStatus,
+  dealListAddress,
+  dealStatusLabels,
+  salesErrorText,
+} from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
@@ -73,7 +78,6 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
           <p className="deal-head-facts">
             <Bone w={110} />
             <Bone w={90} />
-            <Bone w={120} />
           </p>
         </div>
         <div className="deal-head-worth">
@@ -97,14 +101,14 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
         </div>
       </div>
       <div className="deal-grid">
-        <CardBones>
+        <CardBones icon={<Icon name="box" />}>
           <p className="muted">
             <Bone w={190} />
           </p>
           <Bone kind="button" w={140} />
         </CardBones>
-        <CardBones action={70}>
-          <FactBones n={2} list="field-list" />
+        <CardBones icon={<Icon name="list" />} action={70}>
+          <FactBones n={4} />
         </CardBones>
       </div>
     </Skeleton>
@@ -120,10 +124,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="sales" />
       <main className="page deal-page">
         <p>
-          <a
-            href={read.deal?.status === 'won' ? '/sales?tab=closed' : '/sales'}
-            className="back-link"
-          >
+          <a href={dealListAddress(read.deal?.status ?? 'open')} className="back-link">
             <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
@@ -193,30 +194,52 @@ export function DealBody({
   const apart = beside ? { target: '_blank', rel: 'noopener' } : {};
   const Title = beside ? 'h2' : 'h1';
   const { busy, run } = useAction(reload);
-  const [losing, setLosing] = useState(false);
+  const [losing, setLosing] = useState<DealStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
   const patch = (body: Record<string, unknown>) =>
     run(() => api(`/deals/${deal.id}`, { method: 'PATCH', body }));
+  // from what the person saw: a sale closed meanwhile by somebody else is not undone unasked
+  const turn = (status: DealStatus, more: object = {}, from = deal.status) =>
+    patch({ status, from, ...more });
   // 70-store-sale-link: the sale in the store, and what to say before the deal changes it
   const read = useSale(deal, version, reload, conversationId);
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState<{ to: 'won' | 'open'; notes: string[] } | null>(null);
   const winning = asking?.to === 'won';
   const hasProducts = deal.products.store !== null || deal.products.items.length > 0;
-  const closing = closingNotes(tr, deal, read.sale);
+  const closing = closingNotes(tr, deal, read.sale, read.order);
   async function win() {
+    // back to a sale that is paid: what the store sells now changes nothing in it
+    if (read.order) return void (await turn('won'));
     setChecking(true);
     const notes = await checkBeforeWinning(tr, deal);
     setChecking(false);
     if (notes.length > 0) setAsking({ to: 'won', notes });
-    else await patch({ status: 'won' });
+    else await turn('won');
   }
   const reopen = () =>
-    closing.length > 0 ? setAsking({ to: 'open', notes: closing }) : void patch({ status: 'open' });
+    closing.length > 0 ? setAsking({ to: 'open', notes: closing }) : void turn('open');
   const more = [
     ...(deal.status === 'won'
-      ? [{ id: 'reopen', label: tr('sales.reopen'), disabled: busy, onSelect: reopen }]
+      ? [
+          {
+            id: 'reopen',
+            label: tr('sales.reopen'),
+            disabled: busy || read.reading,
+            onSelect: reopen,
+          },
+        ]
+      : []),
+    ...(deal.status === 'won' && !read.step.actions.includes('lose')
+      ? [
+          {
+            id: 'lose',
+            label: tr('sales.markAsLost'),
+            disabled: busy || read.reading,
+            onSelect: () => setLosing(deal.status),
+          },
+        ]
       : []),
     ...(deal.canDelete && !beside
       ? [
@@ -242,18 +265,7 @@ export function DealBody({
                 {personLabel(tr, deal.contact)}
               </a>
             )}
-            <span>
-              {deal.owner
-                ? tr('proposal.dealOwner', { name: ownerLabel(tr, deal.owner) })
-                : ownerLabel(tr, null)}
-            </span>
-            <span>{tr('dealPage.since', { date: dateText(tr, deal.createdAt) })}</span>
             {severalCompanies && <span>{deal.company.name}</span>}
-            {deal.conversationId && !inChat && (
-              <a href={`/?c=${deal.conversationId}`} {...apart}>
-                {tr('sale.openConversation')}
-              </a>
-            )}
             {beside && (
               <a href={`/sales/${deal.id}`} target="_blank" rel="noopener">
                 {tr('chatPanel.openPage')}
@@ -270,6 +282,11 @@ export function DealBody({
             {deal.valueCents === null ? tr('newDeal.noValue') : moneyLabel(tr, deal.valueCents)}
           </strong>
         </div>
+        {deal.conversationId && !inChat && (
+          <a className="button" href={`/?c=${deal.conversationId}`} {...apart}>
+            <Icon name="chat" size={16} /> {tr('sale.openConversation')}
+          </a>
+        )}
         {more.length > 0 && <Menu label={tr('sales.moreOptions')} items={more} />}
       </header>
 
@@ -284,7 +301,7 @@ export function DealBody({
           checking,
           onStage: (stageId) => void patch({ stageId }),
           onClose: () => void win(),
-          onLose: () => setLosing(true),
+          onLose: () => setLosing(deal.status),
           onReopen: reopen,
           onProducts: () => setEditing(true),
         }}
@@ -299,12 +316,12 @@ export function DealBody({
           reload={reload}
         />
         <DataCard deal={deal} newTab={beside} reload={reload} />
+        {!beside && (
+          <Card icon={<Icon name="clock" />} title={tr('sales.history')} className="deal-history">
+            <History dealId={deal.id} version={version} />
+          </Card>
+        )}
       </div>
-      {!beside && (
-        <Card title={tr('sales.history')}>
-          <History dealId={deal.id} version={version} />
-        </Card>
-      )}
 
       {deleting && (
         <ConfirmDialog
@@ -316,7 +333,7 @@ export function DealBody({
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             const ok = await run(() => api(`/deals/${deal.id}`, { method: 'DELETE' }));
-            if (ok) window.location.href = deal.status === 'won' ? '/sales?tab=closed' : '/sales';
+            if (ok) window.location.href = dealListAddress(deal.status);
           }}
         />
       )}
@@ -330,7 +347,7 @@ export function DealBody({
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={async () => {
-            await patch({ status: asking.to });
+            await turn(asking.to);
             setAsking(null);
           }}
         />
@@ -338,10 +355,10 @@ export function DealBody({
       {losing && (
         <LostDialog
           notes={closing}
-          onClose={() => setLosing(false)}
+          onClose={() => setLosing(null)}
           onConfirm={async (reason) => {
-            const ok = await patch({ status: 'lost', ...(reason ? { lostReason: reason } : {}) });
-            if (ok) setLosing(false);
+            const ok = await turn('lost', reason ? { lostReason: reason } : {}, losing);
+            if (ok) setLosing(null);
           }}
         />
       )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Fields, Switch } from '@superbaileys/ui';
 import {
   blankStep,
   type Problem,
@@ -150,17 +150,6 @@ export function StepFields({
             {tr('flow.startHere')}
           </button>
         )}
-        <select
-          aria-label={tr('flow.stepType')}
-          value={step.type}
-          onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
-        >
-          {(Object.keys(stepLabels(tr)) as StepType[]).map((t) => (
-            <option key={t} value={t}>
-              {stepLabels(tr)[t]}
-            </option>
-          ))}
-        </select>
       </header>
       {unreachable && (
         <p className="step-warn" role="status">
@@ -172,7 +161,20 @@ export function StepFields({
           {problemTexts(tr)[p.code] ?? p.code}
         </p>
       ))}
-      <div className="bot-grid">
+      <Fields>
+        <label className="wide">
+          {tr('flow.stepType')}
+          <select
+            value={step.type}
+            onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
+          >
+            {(Object.keys(stepLabels(tr)) as StepType[]).map((t) => (
+              <option key={t} value={t}>
+                {stepLabels(tr)[t]}
+              </option>
+            ))}
+          </select>
+        </label>
         {step.type === 'message' && (
           <>
             {text(tr('common.text'), step.text, true, (v) => onChange({ ...step, text: v }))}
@@ -569,7 +571,7 @@ export function StepFields({
             />
           </>
         )}
-      </div>
+      </Fields>
     </fieldset>
   );
 }

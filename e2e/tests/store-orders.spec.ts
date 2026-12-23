@@ -136,7 +136,9 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(order.getByText('Aguardando pagamento')).toBeVisible();
     await expect(order.getByText('Teste')).toBeVisible();
     await expect(order.getByText('2 × Caneca de cerâmica (300 ml)')).toBeVisible();
-    await expect(order.getByText('Comprado por Bruna C. · Ligado pelo telefone')).toBeVisible();
+    await expect(
+      order.getByText('Comprado por Bruna C. · Contato encontrado pelo telefone'),
+    ).toBeVisible();
     await next(first, {
       status: 'paid',
       stage: 'sent',
@@ -182,7 +184,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     // the address there was before leads to the closed sales (92-sales-tabs)
     await page.goto(`/sales/orders?companyId=${companyId}`);
     await expect(page).toHaveURL(/\/sales\?tab=closed/);
-    const closed = page.getByRole('list', { name: 'Vendas fechadas' });
+    const closed = page.getByRole('list', { name: 'Ganhos' });
     const sale = (n: number) =>
       closed.getByRole('listitem').filter({ hasText: new RegExp(`Pedido ${n}(?!\\d)`) });
     await page.getByRole('button', { name: /^Sem contato · [1-9]\d*$/ }).click();
@@ -220,7 +222,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(sale(lost.number)).toHaveCount(0);
     await beside.getByRole('button', { name: 'Fechar' }).click();
     await expect(page.locator('.closed-sales > div')).toBeFocused();
-    await page.getByRole('button', { name: /^Todas · \d+$/ }).click();
+    await page.getByRole('button', { name: /^Todos · \d+$/ }).click();
     // the other size may have left an order of the same number
     const bought = sale(site.number).filter({ hasText: `Marina ${project}` });
     await expect(bought).toContainText('Direto no site');
@@ -251,7 +253,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await picker.getByRole('button', { name: `Adicionar ${mug?.name}` }).click();
     await picker.getByRole('button', { name: 'Salvar' }).click();
     await expect(picker).toHaveCount(0);
-    await page.getByRole('button', { name: 'Fechar venda e gerar link' }).click();
+    await page.getByRole('button', { name: 'Marcar como ganho e gerar link' }).click();
     const section = page.getByRole('region', { name: 'Próximo passo' });
     await expect(
       section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),
@@ -276,7 +278,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await fits(page);
     await shot('deal', true);
     await page.goto(`/sales?companyId=${companyId}&tab=closed`);
-    await page.getByRole('button', { name: /^Pagas · \d+$/ }).click();
+    await page.getByRole('button', { name: /^Pagos · \d+$/ }).click();
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();
     // the whole row opens it, not only its button

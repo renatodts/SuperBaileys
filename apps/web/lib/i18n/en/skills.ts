@@ -5,7 +5,7 @@ export const skills = {
   skillNotFound: 'Skill not found.',
   theSkillCouldntBeSaved: "The skill couldn't be saved.",
   eGDeliveryPolicy: 'E.g. Delivery policy',
-  eGWhenTheCustomerAsks: 'E.g. when the customer asks about delivery time or shipping',
+  eGWhenTheCustomerAsks: 'E.g. questions about shipping',
   couldntOpenTheSkill: "Couldn't open the skill.",
   theGlobalSkillCouldntBeChanged: "The global skill couldn't be changed.",
   couldntDeleteTheSkill: "Couldn't delete the skill.",

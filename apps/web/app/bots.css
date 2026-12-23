@@ -97,23 +97,6 @@
   padding: 20px 22px 22px;
   margin-block: 18px;
 }
-.bot-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px 18px;
-  align-items: end;
-}
-/* with a hint under a field, the row lines up by its labels */
-.bot-grid:has(> label > small) {
-  align-items: start;
-}
-.bot-grid .wide {
-  grid-column: 1 / -1;
-}
-.bot-grid textarea {
-  width: 100%;
-  resize: vertical;
-}
 .hours {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -159,6 +142,10 @@
   padding: 0;
   border: 0;
 }
+.step-fields > label {
+  display: grid;
+  gap: 6px;
+}
 .step-fields > header {
   display: flex;
   align-items: center;
@@ -166,13 +153,6 @@
 }
 .step-fields > header > :first-child {
   flex: none;
-}
-.step-fields > header select {
-  flex: 1;
-  min-width: 0;
-}
-.step-fields .bot-grid {
-  grid-template-columns: 1fr;
 }
 .step-fields .deal-field {
   display: grid;
@@ -186,8 +166,8 @@
 }
 .step-fields .option {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px 10px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px 6px;
   align-items: center;
 }
 /* where the option goes, on a line of its own under its text */
@@ -578,9 +558,15 @@ textarea.skill-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
 }
-.stack .counter {
+:is(.stack, .ui-fields) .counter {
   justify-self: end;
-  font-size: 12px;
+}
+/* on the line of the help */
+small + .counter {
+  margin-top: -25px;
+}
+.model-note:empty {
+  display: none;
 }
 .skills-page h2 {
   margin-top: 24px;
@@ -731,9 +717,21 @@ textarea.skill-text {
 .mcp-headers {
   display: grid;
   gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mcp-headers > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+.mcp-headers > button {
+  justify-self: start;
+}
+.mcp-headers > .muted {
+  font-size: 13px;
 }
 .mcp-header {
   display: grid;
@@ -820,17 +818,6 @@ textarea.skill-text {
 .kb-page label.button.disabled {
   opacity: 0.6;
   pointer-events: none;
-}
-/* "Simulate an attendant" (43-bot-typing criterion 15). */
-.bot-grid .simulate {
-  display: grid;
-  gap: 6px;
-}
-.bot-grid .simulate-range {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 220px));
-  gap: 12px 18px;
-  margin-top: 4px;
 }
 
 /* 51-http-integrations: "Webhooks" in the trigger block's panel */
@@ -944,6 +931,7 @@ textarea.skill-text {
 }
 .var-field {
   display: grid;
+  gap: 6px;
   align-content: start;
   min-width: 0;
 }

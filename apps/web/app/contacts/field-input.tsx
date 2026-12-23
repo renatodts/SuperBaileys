@@ -77,7 +77,7 @@ export function FieldInput({
 }) {
   const tr = useT();
   return (
-    <div className="field">
+    <div className={d.type === 'multiselect' ? 'field wide' : 'field'}>
       {d.type === 'multiselect' ? (
         <Choices def={d} value={value} onChange={set} />
       ) : (

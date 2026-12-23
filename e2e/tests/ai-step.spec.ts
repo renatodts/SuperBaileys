@@ -125,7 +125,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await page.goto(`/bots/${bot.id}`);
   await page.getByRole('button', { name: /^Chat com IA · ia/ }).click();
   const step = page.getByRole('dialog', { name: 'Chat com IA · ia' });
-  await expect(step.getByRole('combobox', { name: 'Tipo do passo' })).toHaveValue('ai');
+  await expect(step.getByRole('combobox', { name: 'Tipo do bloco' })).toHaveValue('ai');
   await expect(step.getByRole('combobox', { name: 'Agente de IA' })).toHaveValue(ai.id);
   await expect(step.getByLabel('Objetivo desta etapa')).toHaveValue('Descobrir a cor da camiseta');
   await expect(step).toContainText('Atendente: sempre disponível');
