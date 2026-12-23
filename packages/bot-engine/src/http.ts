@@ -1,6 +1,6 @@
 import { storedText } from './field-text.js';
 import type { ProblemCode, Step } from './flow.js';
-import { VAR_NAME } from './flow.js';
+import { VAR_NAME } from './variables.js';
 
 // The "HTTP request" step (51-http-integrations door 2): its rules, the request built from its
 // template and the run's variables, and what the answer leaves in variables. Pure: the call itself

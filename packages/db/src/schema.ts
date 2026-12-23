@@ -1633,7 +1633,7 @@ export const aiAgents = pgTable(
     maxTokens: integer('max_tokens').notNull().default(2000),
     /** Tool ids of `@superbaileys/bot-engine` TOOL_IDS the agent may use (18-ai-tools door 1). */
     tools: toolId('tools').array().notNull().default(sql`'{}'::text[]`),
-    /** Tools forced off; one in neither list follows the installation's default (AD-118). */
+    /** Tools forced off; one in neither list follows the installation's default (AD-120). */
     toolsOff: toolId('tools_off').array().notNull().default(sql`'{}'::text[]`),
     /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
     crm: jsonb('crm')
@@ -1914,7 +1914,7 @@ export const agencyAiHidden = pgTable(
 /** The instance's AI settings, one row `id = 1` (criteria 28-36); written by the super-admin only. */
 export const aiSettings = pgTable('ai_settings', {
   id: integer('id').primaryKey(),
-  /** Default tools that are off for an agent that does not say otherwise (AD-118). */
+  /** Default tools that are off for an agent that does not say otherwise (AD-120). */
   disabledTools: toolId('disabled_tools').array().notNull().default(sql`'{}'::text[]`),
   /** CRM tools that are on for an agent that does not say otherwise. */
   crmTools: toolId('crm_tools').array().notNull().default(sql`'{}'::text[]`),

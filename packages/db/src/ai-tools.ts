@@ -88,7 +88,7 @@ export async function readAiSettings(tx: Tx): Promise<AiSettingsRow> {
   };
 }
 
-/** The tools an agent that does not say otherwise has on (AD-118). */
+/** The tools an agent that does not say otherwise has on (AD-120). */
 export const globalTools = (s: Pick<AiSettingsRow, 'disabledTools' | 'crmTools'>): Set<ToolId> =>
   new Set(
     TOOL_IDS.filter((id) =>
@@ -96,7 +96,7 @@ export const globalTools = (s: Pick<AiSettingsRow, 'disabledTools' | 'crmTools'>
     ),
   );
 
-/** The tools an agent forces off: a version before AD-118 may have forced one on since, and that wins. */
+/** The tools an agent forces off: a version before AD-120 may have forced one on since, and that wins. */
 export const forcedOff = (row: { tools: string[]; toolsOff: string[] }): string[] =>
   row.toolsOff.filter((t) => !row.tools.includes(t));
 
@@ -158,7 +158,7 @@ export interface ToolItem {
   about: string;
   group: 'crm' | 'default';
   available: boolean;
-  /** The installation's default, which an agent follows until it says otherwise (AD-118). */
+  /** The installation's default, which an agent follows until it says otherwise (AD-120). */
   globalOn: boolean;
   reason?: string;
   reasonCode?: Unavailable;

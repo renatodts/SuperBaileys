@@ -70,7 +70,7 @@ export const isCrmTool = (v: string): v is CrmTool => (CRM_TOOLS as readonly str
 export const isDefaultTool = (v: string): v is DefaultTool =>
   (DEFAULT_TOOLS as readonly string[]).includes(v);
 
-/** What an agent says of its tools; a tool in neither list follows the installation (AD-118). */
+/** What an agent says of its tools; a tool in neither list follows the installation (AD-120). */
 export interface AgentToolChoice {
   /** Forced on. */
   tools: readonly string[];

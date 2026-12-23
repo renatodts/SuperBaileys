@@ -104,7 +104,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
 - AD-038 - AI agent tools (CRM, default tools) and skills; Platform › AI
 - AD-115 - English names of the agents' tools and their arguments; the database keeps the old ids until a later version, `tool-names.ts` maps both ways
-- AD-118 - Tools of an AI agent follow the installation's default until forced on or off; `resolveTools` is the only reading
+- AD-120 - Tools of an AI agent follow the installation's default until forced on or off; `resolveTools` is the only reading
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
 - AD-051 - AI extra tools: signed internal notes (`internal_note`), auto-fill switches per contact and company
 - AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items
@@ -158,9 +158,10 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
-- AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`
+- AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment (it shares only LiteLLM); `deploy.sh` strict for versions, `release-gate.sh`
 - AD-103 - Images of each version on ghcr.io, private, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; isolated Linux containers, private repository only
 - AD-114 - Fast CI and only essential tests: test databases copied from a template, test files in parallel, a browser stack for each screen size, a newer push to `main` cancels the older one's tests, packages kept on the self-hosted runner
 - AD-116 - Bots in four categories with tabs over the same addresses: Flows, AI agents, Integrations, Reports; on screen only the AI one is an agent
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
+- AD-118 - A flow gains no variable that nothing fills: one pure file says what each step can use, for the web and the api; checked only on save, and only for what is new

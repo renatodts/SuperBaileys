@@ -58,7 +58,9 @@ import {
 import { shortcut } from '../../../lib/shortcuts';
 import { useT } from '../../i18n';
 import { Tip } from '../../keys';
+import { MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
+import { VariableText } from './variable-field';
 
 // The flow canvas (49-flow-canvas): the bot's flow as blocks and arrows. Every rule of what a
 // block shows and what an edit does lives in `lib/canvas.ts`; this file only draws and listens.
@@ -72,6 +74,11 @@ interface BlockData extends Record<string, unknown> {
   title: string;
   stepId: string;
   preview: string;
+  /** The variables the step can use; absent: none is called missing. */
+  known?: ReadonlySet<string> | undefined;
+  loose?: boolean;
+  /** The line is not a text that takes variables. */
+  plain?: boolean;
   outputs: Output[];
   router: boolean;
   isStart: boolean;
@@ -127,7 +134,15 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
       <span id={descId} className="sr">
         {data.description}
       </span>
-      {data.preview && <p className="cv-preview">{data.preview}</p>}
+      {data.preview && (
+        <p className="cv-preview">
+          {data.plain ? (
+            data.preview
+          ) : (
+            <VariableText text={data.preview} known={data.known} loose={data.loose} />
+          )}
+        </p>
+      )}
       {data.unreachable && <p className="cv-warn">{tr('flow.noBlockLeadsToThisOne')}</p>}
       {data.problems.map((p) => (
         <p key={p} className="cv-problem">
@@ -171,6 +186,8 @@ export interface FlowCanvasProps {
   positions: Positions;
   onChange: (flow: Flow, positions: Positions) => void;
   problems: Problem[];
+  /** The variables each step can use, once known (96-flow-variables). */
+  known?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   names: BlockNames;
   entryText: string;
   canManage: boolean;
@@ -181,6 +198,8 @@ export interface FlowCanvasProps {
   panel: PanelKind | null;
   onPanel: (p: PanelKind | null) => void;
   renderStep: (id: string) => ReactNode;
+  /** Removes a block, from the menu of its panel; absent for who only reads. */
+  onRemoveStep?: ((id: string) => void) | undefined;
   trigger: ReactNode;
   tester: ReactNode;
 }
@@ -224,6 +243,7 @@ function Board({
   positions,
   onChange,
   problems,
+  known,
   names,
   entryText,
   canManage,
@@ -233,6 +253,7 @@ function Board({
   panel,
   onPanel,
   renderStep,
+  onRemoveStep,
   trigger,
   tester,
 }: FlowCanvasProps) {
@@ -368,6 +389,9 @@ function Board({
             step.type === 'ai'
               ? (stableNames.agents[step.agentId] ?? (step.agentId ? tr('flow.agentNotFound') : ''))
               : previewOf(tr, step, stableNames),
+          known: known?.get(id),
+          loose: step.type === 'http',
+          plain: ['condition', 'tag', 'bridge', 'ai'].includes(step.type),
           outputs: outputsOf(tr, step),
           router: step.type === 'ai',
           isStart: flow.start === id,
@@ -388,6 +412,7 @@ function Board({
     flow,
     positions,
     problems,
+    known,
     stableNames,
     entryText,
     canManage,
@@ -694,7 +719,28 @@ function Board({
           </div>
         </div>
       </div>
-      <SidePanel open={panel !== null} onClose={() => onPanel(null)} title={title}>
+      <SidePanel
+        open={panel !== null}
+        onClose={() => onPanel(null)}
+        title={title}
+        actions={
+          panel?.kind === 'step' &&
+          flow.steps[panel.id] &&
+          onRemoveStep && (
+            <MoreMenu
+              name={title}
+              items={[
+                {
+                  id: 'remove',
+                  label: tr('flow.remove'),
+                  danger: true,
+                  onSelect: () => onRemoveStep(panel.id),
+                },
+              ]}
+            />
+          )
+        }
+      >
         {panel?.kind === 'step' && flow.steps[panel.id] && renderStep(panel.id)}
         {panel?.kind === 'trigger' && trigger}
         <div hidden={panel?.kind !== 'test'} className="cv-tester">

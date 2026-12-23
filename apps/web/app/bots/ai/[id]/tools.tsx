@@ -14,7 +14,7 @@ import { ToolRow } from './tool-row';
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
 
 export interface ToolChoice {
-  /** Forced on and off; a tool in neither follows the global default (AD-118). */
+  /** Forced on and off; a tool in neither follows the global default (AD-120). */
   tools: string[];
   toolsOff: string[];
   crm: { fields: string[]; tags: string[]; dealFields: string[] };

@@ -28,7 +28,7 @@ import { Rows, useSettings } from './parts';
 type Provider = 'none' | 'tavily' | 'searxng';
 
 interface AdminAi {
-  /** Default tools off by default, and CRM tools on by default (AD-118). */
+  /** Default tools off by default, and CRM tools on by default (AD-120). */
   disabledTools: string[];
   crmTools: string[];
   search: {
