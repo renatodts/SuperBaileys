@@ -229,7 +229,7 @@ Traefik 3.8 and Coolify 4.7.13.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears; live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin who is a master still sets domains by hand); live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
@@ -249,7 +249,7 @@ For each domain, the operator:
    company, or the agency's default, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
    **Settings → Platform → Agencies → (the agency) → Custom domain**, always.
-   You cannot use the host you are on now; the main host never belongs to an agency or a company.
+   Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
