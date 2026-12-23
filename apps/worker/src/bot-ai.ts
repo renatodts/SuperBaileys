@@ -36,6 +36,7 @@ import {
   type Db,
   type DeferredCrm,
   type DeferredMcp,
+  dealTouched,
   dryRunCrmTool,
   fillLoop,
   prepareAiTurn,
@@ -295,6 +296,14 @@ export async function processBotAi(
         const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);
         if (r.contactChanged) contactChanged = true;
         if (r.noteAdded) noteAdded = true;
+        // the boards open refresh as with a deal of the flow (87-bot-deal-fields criterion 15)
+        const dealId = dealTouched(tool, r);
+        if (dealId && call.contactId && options.realtime) {
+          const { agencyId, companyId } = ref;
+          await options
+            .realtime({ agencyId, companyId, kind: 'deal', dealId, contactId: call.contactId })
+            .catch(() => undefined);
+        }
         return r;
       },
       readPage: async (url) => (io.readPage ? io.readPage(call, url) : UNAVAILABLE),

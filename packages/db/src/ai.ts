@@ -17,7 +17,15 @@ import {
   type McpPickView,
   setAgentMcp,
 } from './ai-mcp.js';
-import { agentSkillIds, checkAgentTools, livePicks, setAgentSkills } from './ai-tools.js';
+import {
+  type AgentCrm,
+  type AgentCrmIn,
+  agentCrmOf,
+  agentSkillIds,
+  checkAgentTools,
+  livePicks,
+  setAgentSkills,
+} from './ai-tools.js';
 import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
@@ -787,7 +795,7 @@ export interface AiAgentDetail {
   maxTokens: number;
   /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  crm: AgentCrm;
   skillIds: string[];
   /** 35-mcp-servers criterion 12: ticked MCP tools, each available or why not. */
   mcpTools: McpPickView[];
@@ -817,7 +825,7 @@ const detailOf = (
   temperature: r.temperature === null ? null : Number(r.temperature),
   maxTokens: r.maxTokens,
   tools: r.tools,
-  crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
+  crm: agentCrmOf(r.crm),
   skillIds,
   readImages: r.readImages,
   updatedAt: r.updatedAt.toISOString(),
@@ -966,7 +974,7 @@ export interface AiAgentPatch {
   temperature?: number | null;
   maxTokens?: number;
   tools?: string[];
-  crm?: { fields: string[]; tags: string[] };
+  crm?: AgentCrmIn;
   skillIds?: string[];
   mcpTools?: McpPick[];
   readImages?: boolean;
@@ -1004,8 +1012,11 @@ export async function updateAiAgent(
     crm: await livePicks(
       tx,
       row.companyId,
-      patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
-      { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+      // a panel from before the deal's data does not send them: they stay (87-bot-deal-fields 9)
+      patch.crm
+        ? agentCrmOf({ ...patch.crm, dealFields: patch.crm.dealFields ?? row.crm?.dealFields })
+        : agentCrmOf(row.crm),
+      agentCrmOf(row.crm),
     ),
     skillIds: patch.skillIds ?? (await agentSkillIds(tx, id)),
   };

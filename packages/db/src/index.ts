@@ -14,6 +14,7 @@ export * from './bot-agents.js';
 export * from './bot-ai.js';
 export * from './bot-deal.js';
 export * from './bot-deal-ai.js';
+export * from './bot-deal-data.js';
 export * from './bot-http.js';
 export * from './bot-pending.js';
 export * from './bot-reports.js';

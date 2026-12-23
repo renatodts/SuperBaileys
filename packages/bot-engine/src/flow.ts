@@ -127,6 +127,22 @@ const dealStep = z
       .optional(),
     /** The funnel; absent = the company's default one (63-sales-pipelines door 4). */
     pipelineId: z.string().uuid().optional(),
+    /** Who owns the deal, when it should close and its fields (87-bot-deal-fields door 1). */
+    owner: z
+      .discriminatedUnion('from', [
+        z.object({ from: z.literal('user'), id: z.string().uuid() }).strict(),
+        dealText,
+        dealAi,
+      ])
+      .optional(),
+    closeOn: z
+      .discriminatedUnion('from', [
+        z.object({ from: z.literal('days'), days: z.number() }).strict(),
+        dealText,
+        dealAi,
+      ])
+      .optional(),
+    fields: z.array(z.object({ key: z.string(), fill: dealFill }).strict()).optional(),
     agentId: z.string().uuid().optional(),
     next,
   })
@@ -189,6 +205,7 @@ export type ProblemCode =
   | 'invalid_deal_step'
   | 'missing_stage'
   | 'missing_pipeline'
+  | 'missing_owner'
   | 'missing_queue';
 
 export interface Problem {
