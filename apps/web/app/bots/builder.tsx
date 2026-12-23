@@ -76,10 +76,25 @@ function useSheet(): boolean {
 }
 
 /** "✦ Use the builder" (criterion 1): shown only to people who can manage the company's bots. */
-export function BuilderButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+export function BuilderButton({
+  open,
+  disabled,
+  onOpen,
+}: {
+  open: boolean;
+  /** While the page still reads what the builder works on. */
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
   const tr = useT();
   return (
-    <button type="button" className="builder-open" aria-expanded={open} onClick={onOpen}>
+    <button
+      type="button"
+      className="builder-open"
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={onOpen}
+    >
       <Icon name="spark" size={16} /> {tr('builder.useTheBuilder')}
     </button>
   );

@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
+import { RowsSkeleton } from '../skeletons';
 import { EmptyState, NoCompany } from '../ui';
 import { Icon } from '../visual';
 import type { Agency } from './agency';
@@ -170,7 +171,7 @@ export function Rows({
         )}
       </div>
     );
-  if (!items) return <p className="muted">{tr('common.loading')}</p>;
+  if (!items) return <RowsSkeleton state={head[1] !== undefined} sorted={!!order} />;
   if (items.length === 0) return empty ? <EmptyState title={empty} /> : null;
   return (
     <table className={order ? 'rows rows-sorted' : 'rows'} aria-label={label}>

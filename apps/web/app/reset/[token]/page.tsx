@@ -1,10 +1,12 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { use, useEffect, useState } from 'react';
 import { accountErrorText } from '../../../lib/accounts';
 import { ApiError, api } from '../../../lib/client';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
+import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
 /** Password reset link (05-accounts criterion 30). */
@@ -53,6 +55,15 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
               {tr('auth.goToSignIn')}
             </a>
           </>
+        )}
+        {!email && !gone && (
+          <Skeleton>
+            <p>
+              <Bone w="70%" />
+            </p>
+            <FieldBones n={1} />
+            <Bone kind="button" w="100%" />
+          </Skeleton>
         )}
         {email && (
           <>
