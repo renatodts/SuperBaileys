@@ -127,7 +127,7 @@ describe('unreachable steps (criterion 4)', () => {
   });
 });
 
-describe('117-flow-loops: a loop that never waits for the customer (6)', () => {
+describe('117-flow-loops: a loop that never waits for the customer (7)', () => {
   const loop = (back: Flow['steps'][string]): Flow => ({
     version: 2,
     start: 'a',

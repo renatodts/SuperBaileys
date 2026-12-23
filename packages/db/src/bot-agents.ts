@@ -925,7 +925,12 @@ async function finishSim(
       break;
     }
     bridges.push(row.name);
-    const next = startTurn(checked.flow, ctx, { ...result.state, flowId: row.id, bridges: n });
+    const next = startTurn(
+      checked.flow,
+      ctx,
+      { ...result.state, flowId: row.id, bridges: n },
+      result.texts.length > 0,
+    );
     result = {
       ...next,
       texts: [...result.texts, ...next.texts],
@@ -1031,7 +1036,7 @@ export async function simulateAiChoice(
   return finishSim(tx, input, prev, ctx, turn, route);
 }
 
-/** "Test" at the limit of AI turns in a row: it ends as the real run does (117-flow-loops criterion 4). */
+/** "Test" at the limit of AI turns in a row: it ends as the real run does (117-flow-loops criterion 6). */
 export async function simulateLoopEnd(
   tx: Tx,
   actor: Actor,

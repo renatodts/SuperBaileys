@@ -98,6 +98,26 @@ describe('a loop back to an AI step', () => {
     expect(out.r.awaitHttp).toBe(true);
   });
 
+  it('goes on after a call or a filled deal, whose news the customer has not heard (2)', () => {
+    const f = flowOf({ a: ai('h'), h: http('m'), m: say('Consultei', 'a') });
+    const once = called(f, go(f, startTurn(f, ctx())));
+    expect(once.texts).toEqual(['Consultei']);
+    const twice = called(f, go(f, once));
+    expect(twice.texts).toEqual([]);
+    expect(twice.awaitAi).toBe(true);
+    // and after words the AI sent with its route
+    const w = flowOf({ a: ai('m'), m: say('Certo', 'a') });
+    const spoke = aiTurn(
+      w,
+      go(w, startTurn(w, ctx())).state,
+      { ...route, text: 'Já vejo' },
+      ctx(),
+      'IA',
+    );
+    expect(spoke.texts).toEqual(['Já vejo']);
+    expect(spoke.awaitAi).toBe(true);
+  });
+
   it('a text that changed is said, and a loop of messages alone says each once (1, 5)', () => {
     const f = flowOf({ a: ai('m'), m: say('Total {{t}}', 'a') });
     const total = (r: TurnResult, t: string) =>

@@ -7,6 +7,7 @@ import { checkAgentMcp } from '../src/ai-mcp.js';
 import { botOnInbound } from '../src/bot.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import { type AiTurnRef, applyAiTurn, contextOf, prepareAiTurn } from '../src/bot-ai.js';
+import { applyHttpTurn } from '../src/bot-http.js';
 import { REEVALUATE_MAX } from '../src/bot-pending.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -306,51 +307,35 @@ async function sendAll(cid: string) {
   return outs;
 }
 
-describe('117-flow-loops: a message while the reply that closes a loop is going out (4)', () => {
-  it('the AI answers it after the commit instead of waiting', async () => {
+describe('117-flow-loops: a message while a reply is planned (4)', () => {
+  it('is not taken for a loop after the commit, from an AI step or from a call', async () => {
     const f = mainFlow();
     const flow = {
       ...f,
       steps: {
-        vendas: { ...f.steps.vendas, routes: [{ name: 'r', when: 'w', next: 'vendas2' }] },
-        vendas2: { ...f.steps.vendas2, routes: [{ name: 'r', when: 'w', next: 'msg' }] },
-        msg: { type: 'message', text: 'Você é legal.', next: 'vendas' },
+        vendas: { ...f.steps.vendas, routes: [{ name: 'r', when: 'w', next: 'busca' }] },
+        busca: { type: 'http', method: 'GET', url: 'https://api.loja.com/x', next: 'msg' },
+        msg: { type: 'message', text: 'Consultei.', next: 'vendas' },
       },
     } as Flow;
     await inX((tx) => updateAgent(tx, actor, mainId, { flow }));
-    const turn = async (ref: AiTurnRef, stepId: string, text = '') =>
-      applyAiTurn(
-        app.db,
-        ref,
-        { aiAgentName: 'V', stepId },
-        { choice: { kind: 'route', name: 'r', text, vars: {}, summary: null } },
-      );
-    const owed = (ai?: Parameters<typeof refOf>[0]) => {
-      if (!ai) throw new Error('no ai turn queued');
-      return refOf(ai);
-    };
-    const one = await turn(await aiTurnFor('oi'), 'vendas');
-    await turn(owed(one.schedule.ai), 'vendas2');
+    const routed = await applyAiTurn(
+      app.db,
+      await aiTurnFor('oi'),
+      { aiAgentName: 'V', stepId: 'vendas' },
+      { choice: { kind: 'route', name: 'r', text: '', vars: {}, summary: null } },
+    );
+    const http = routed.schedule.http;
+    if (!http) throw new Error('no call queued');
+    await applyHttpTurn(app.db, refOf(http), 'busca', { ok: true, status: 200, text: '{}' });
     const cid = (await conv()).id;
-    const sent = (await sendAll(cid)).at(-1);
-    const three = await turn(
-      owed(sent?.kind === 'send' ? sent.outcome?.schedule.ai : undefined),
-      'vendas',
-    );
-    await turn(owed(three.schedule.ai), 'vendas2', 'Certo!');
-    const waits = async () => (await stateOf(cid)).pending as Pending & { next: { loop?: object } };
-    expect((await waits()).next).toMatchObject({ stepId: 'vendas', loop: { waits: true } });
-    // the reply is on its way out, so it is not thought over again
-    const last = (await botOut(cid)).find((m) => m.text === 'Certo!');
-    await withSystem(owner.db, (tx) =>
-      tx
-        .update(messages)
-        .set({ status: 'sent' })
-        .where(eq(messages.id, last?.id as string)),
-    );
+    const next = async () => (await stateOf(cid)).pending?.next as { loop?: object } | undefined;
+    expect((await next())?.loop).toBeDefined();
     await customer('espera');
-    expect((await waits()).awaitAi).toBe(true);
-    expect((await waits()).next.loop).toBeUndefined();
+    expect(await next()).toMatchObject({ stepId: 'vendas' });
+    expect((await next())?.loop).toBeUndefined();
+    const sent = (await sendAll(cid)).at(-1);
+    expect(sent?.kind === 'send' && sent.outcome?.schedule.ai).toBeTruthy();
   });
 });
 

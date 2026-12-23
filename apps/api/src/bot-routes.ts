@@ -87,7 +87,6 @@ export const simState = z
         .object({
           seen: z.array(z.string().max(100)).max(200),
           said: z.array(z.string().max(100)).max(200),
-          waits: z.literal(true).optional(),
         })
         .strict()
         .optional(),

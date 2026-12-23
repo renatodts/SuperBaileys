@@ -616,7 +616,12 @@ export async function followBridges(
       return { ...base, end: { reason: 'flow_changed', resolve: false } };
     }
     await event(tx, c, { event: 'bot_bridge', agentName: from, to: row.name });
-    const next = startTurn(checked.flow, ctx, { ...out.state, flowId: row.id, bridges });
+    const next = startTurn(
+      checked.flow,
+      ctx,
+      { ...out.state, flowId: row.id, bridges },
+      out.texts.length > 0,
+    );
     out = {
       ...next,
       texts: [...out.texts, ...next.texts],
@@ -1108,9 +1113,9 @@ async function onPendingInbound(
   // otherwise the next step decides, as a message sent during the wait always did (AD-059 6a)
   const now = run.state as RunState;
   const stays = p.next.stepId === now.stepId && p.next.flowId === now.flowId && !p.end;
-  // nor does a turn that parked the run at an AI step because of a loop: they wrote (117 criterion 4)
-  const awaitAi = p.awaitAi || (p.aiStep && stays) || (p.next.loop?.waits === true && !p.end);
+  const awaitAi = p.awaitAi || (p.aiStep && stays);
   if (awaitAi || p.next.loop) {
+    // they wrote: what comes after the commit is not a loop (117-flow-loops criterion 4)
     const pending = { ...p, next: heard(p.next), ...(awaitAi ? { awaitAi } : {}) };
     await tx
       .update(botRuns)
@@ -2067,9 +2072,13 @@ export interface TimeoutRef extends InboxTenant {
  * criterion 4). On a webhook run it is also owed an answer (51-http-integrations criterion 32).
  */
 async function markHeard(tx: Tx, run: Run): Promise<void> {
-  const state = heard(run.state as RunState);
-  if (run.trigger === 'webhook') state.missed = true;
-  else if (!(run.state as RunState).loop) return;
+  const pending = pendingOf(run.state);
+  if (run.trigger !== 'webhook' && !(run.state as RunState).loop && !pending?.next.loop) return;
+  const state = {
+    ...heard(run.state as RunState),
+    ...(pending ? { pending: { ...pending, next: heard(pending.next) } } : {}),
+    ...(run.trigger === 'webhook' ? { missed: true } : {}),
+  } as RunState;
   await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
   run.state = state;
 }

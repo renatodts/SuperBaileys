@@ -125,7 +125,7 @@ export const flow: Record<keyof typeof en, string> = {
   noBlockLeadsToThisOne: 'Nenhum bloco leva a este.',
   loopMayNotWait: 'Repete sem esperar o cliente.',
   loopMayNotWaitHelp:
-    'Esta volta pode se repetir sem esperar o cliente. Inclua nela uma pergunta, um menu ou um Chat com IA.',
+    'Este trecho do fluxo pode se repetir sem esperar o cliente. Inclua nele uma pergunta, um menu ou um Chat com IA.',
   tidyUp: 'Organizar',
   aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA neste workspace. Crie um em',
   createAnAiAgentFirst: 'Crie um agente de IA primeiro.',

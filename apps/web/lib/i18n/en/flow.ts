@@ -123,7 +123,7 @@ export const flow = {
   noBlockLeadsToThisOne: 'No block leads to this one.',
   loopMayNotWait: 'Repeats without waiting for the customer.',
   loopMayNotWaitHelp:
-    'This loop may repeat without waiting for the customer. Add a question, a menu or an AI chat to it.',
+    'This part of the flow may repeat without waiting for the customer. Add a question, a menu or an AI chat to it.',
   tidyUp: 'Tidy up',
   aiAgentNoAiAgentIn: 'AI agent: No AI agent in this workspace. Create one in',
   createAnAiAgentFirst: 'Create an AI agent first.',

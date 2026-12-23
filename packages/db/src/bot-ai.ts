@@ -835,7 +835,7 @@ export async function prepareSimAi(
 ): Promise<
   | AiCall
   | { exhausted: true; aiAgentName: string }
-  /** The AI acted too many times in a row: the run ends as a loop (117-flow-loops criterion 4). */
+  /** The AI acted too many times in a row: the run ends as a loop (117-flow-loops criterion 6). */
   | { looped: true; aiAgentName: string }
   /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
   | { fill: FillCall }

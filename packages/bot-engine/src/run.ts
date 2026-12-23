@@ -42,10 +42,10 @@ export interface RunState {
   /** While on an `ai` step: AI replies in this visit, AI turns since the last customer message. */
   ai?: { turns: number; chain: number };
   /**
-   * Since the last customer message: the `ai` steps the run got to and what its message steps said;
-   * `waits`, the flow was going round, so the AI waits for the customer (117-flow-loops criterion 1).
+   * Since the last customer message: the `ai` steps the run got to and what its message steps said,
+   * to tell a flow going round (117-flow-loops criterion 1).
    */
-  loop?: { seen: string[]; said: string[]; waits?: true };
+  loop?: { seen: string[]; said: string[] };
   /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
   aiQueued?: number;
   /** Committed tool writes of the run, shown to later AI turns (18-ai-tools criterion 17a). */
@@ -267,10 +267,18 @@ function clean(raw: string): string {
  * Runs from `fromId` until a step waits for an answer, the flow ends, or `STEPS_PER_TURN` steps
  * ran (a loop). Mutates `ctx` with the run's own writes so later steps see them.
  */
-function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, out: TurnResult) {
+function runFrom(
+  flow: Flow,
+  fromId: string,
+  state: RunState,
+  ctx: RunContext,
+  out: TurnResult,
+  /** Something came that the AI has not seen: a call's answer, a filled deal, a text before a bridge. */
+  news = false,
+) {
   let id: string | undefined = fromId;
   let ran = 0;
-  /** The last message step had nothing new to say: the flow is going round. */
+  /** A message step had nothing new to say. */
   let repeated = false;
   while (id !== undefined) {
     const step: Step | undefined = flow.steps[id];
@@ -289,8 +297,8 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
     switch (step.type) {
       case 'message': {
         const text = render(step.text, ctx, state.vars);
-        repeated = !firstTime(state, 'said', `${id}:${textKey(text)}`);
-        if (!repeated) out.texts.push(text);
+        if (firstTime(state, 'said', `${id}:${textKey(text)}`)) out.texts.push(text);
+        else repeated = true;
         if (step.next) v.via = 'next';
         id = step.next;
         break;
@@ -343,8 +351,8 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         state.ai = { turns: 0, chain: state.ai?.chain ?? 0 };
         setQueue(state, step.queueId);
         if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
-        else if (again && repeated) state.loop = { ...loopOf(state), waits: true };
-        else out.awaitAi = true;
+        // going round with nothing new for the customer nor for the AI: it waits for them
+        else if (!(again && repeated && !news && out.texts.length === 0)) out.awaitAi = true;
         return;
       }
       case 'http':
@@ -437,10 +445,16 @@ const copy = (s: RunState): RunState => ({
  * The first turn of a run: from `start` (criterion 7). With `carry`, a bridge continues in
  * `flow` keeping the run's variables, answers and counters (16-ai-step criterion 28).
  */
-export function startTurn(flow: Flow, ctx: RunContext, carry?: RunState): TurnResult {
+export function startTurn(
+  flow: Flow,
+  ctx: RunContext,
+  carry?: RunState,
+  /** The turn already said something before the bridge. */
+  news = false,
+): TurnResult {
   const state = carry ? { ...copy(carry), stepId: null, retries: 0 } : emptyState();
   const out: TurnResult = { texts: [], effects: [], state };
-  runFrom(flow, flow.start, state, ctx, out);
+  runFrom(flow, flow.start, state, ctx, out, news);
   return out;
 }
 
@@ -678,7 +692,7 @@ export function httpTurn(
     state.stepId = null;
     return out;
   }
-  runFrom(flow, to, state, ctx, out);
+  runFrom(flow, to, state, ctx, out, true);
   // the AI chain survives a call, so AI and HTTP steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;
@@ -713,7 +727,7 @@ export function dealTurn(
     state.stepId = null;
     return out;
   }
-  runFrom(flow, step.next, state, ctx, out);
+  runFrom(flow, step.next, state, ctx, out, true);
   // the AI chain survives a fill, so AI and deal steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;

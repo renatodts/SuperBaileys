@@ -594,7 +594,7 @@ function targetsOf(step: Step): string[] {
 const waits = (s: Step): boolean => s.type === 'menu' || s.type === 'question' || s.type === 'ai';
 
 /**
- * Steps of a loop with no step that waits for the customer (117-flow-loops criterion 6): only the
+ * Steps of a loop with no step that waits for the customer (117-flow-loops criterion 7): only the
  * engine's limit stops it. A condition or a call may be its way out, so it is a warning.
  */
 export function loopsWithoutWait(flow: Flow): string[] {

@@ -3,6 +3,8 @@
 **Approved**: 2026-12-23 - product-owner proxy sub-agent: "APPROVE with conditions" - all four carried by criteria 1 to 4 and 7 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** same sub-agent, 2026-12-23 - critical: 1, high: 1, medium: 4, low: 2 - the first design (wait whenever the flow came back to an AI step after a message) held AIs that still had a tool to run, and lost a message the customer wrote during a call; both redesigned
 
+**Review:** fresh sub-agent, 2026-12-23 - high: 2, low: 2 - fixed: a message during a planned reply of a call kept the loop (4); a repeated text after a call held the AI with news to tell (2); wrong criterion numbers. Left: the rolling deploy, in the known limits
+
 ## Problem
 
 Renato, 2026-12-23 20:44 UTC, with a screenshot of "Test": two AI steps choose their routes at once, a
@@ -15,9 +17,9 @@ run is blocked.
 ## Shape
 
 - `RunState.loop` (optional, JSON, no migration), since the last customer message: `seen`, the `ai` steps
-  reached; `said`, a key of each text a message step said; `waits`, the run is parked because of a loop.
-- `runFrom`: a message step whose text was already said skips it. An `ai` step in `seen`, reached right
-  after a skipped text, waits as after an opening text (no job owed, idle timer on).
+  reached; `said`, a key of each text a message step said.
+- `runFrom`: a message step whose text was already said skips it. An `ai` step in `seen`, reached after a
+  skipped text with nothing new in between (text, call, filled deal), waits as after an opening text (no job owed, idle timer on).
 - `heard()` drops `loop` when a customer writes and no step answers at once: during a call or a deal
   fill (`markHeard`), a planned reply that is thought over again or going out (`onPendingInbound`).
 - "Test": `prepareSimAi` answers `looped` at `AI_CHAIN_MAX`, and `simulate-ai` ends the run as `loop`.
@@ -42,6 +44,8 @@ run is blocked.
 - With three or more AI steps in the loop, the 5 turns in a row end the run first: one message, then a person.
 - One customer message can still give one equal answer each time: that is the flow's drawing.
 - A text the model writes with a route is not a message block: an AI routing to itself may still say up to five.
+- While old and new workers run side by side, a message answered by the old one keeps `loop`, so the new
+  one may skip one text of that conversation. Seconds long, once, at the deploy.
 - The editor does not mark a loop with an AI chat (the engine makes it wait), nor one across flows.
 
 ## Side effects
@@ -51,7 +55,7 @@ run is blocked.
 | Screen or control | yes      | warning line and panel text (7), visual review                   |
 | Copy              | yes      | two keys in both catalogs (7)                                    |
 | WhatsApp          | yes      | fewer repeated messages; no step of the real-phone check changes |
-| Older version     | yes      | `loop` is optional; an older worker ignores it and acts as today |
+| Older version     | yes      | `loop` is optional; an older worker ignores it (known limits)    |
 | Contact data      | no       | step ids and text keys only                                      |
 | Docs, decisions   | yes      | user guide, bot-engine AGENTS.md, AD-136                         |
 
