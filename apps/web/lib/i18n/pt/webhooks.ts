@@ -29,7 +29,7 @@ export const webhooks: Record<keyof typeof en, string> = {
   repeated: 'Repetido',
   inProgress: 'Em andamento',
   enterANameOfUpTo: 'Informe um nome de até 60 caracteres.',
-  chooseOneOfTheCompanysNumbers: 'Escolha um número da empresa.',
+  chooseOneOfTheCompanysNumbers: 'Escolha um número do espaço.',
   enterThePhoneFieldLikeCustomer: 'Informe o campo do telefone, como customer.phone.',
   checkTheNameFieldLikeCustomer: 'Confira o campo do nome, como customer.name.',
   checkTheVariablesEachOneNeeds:

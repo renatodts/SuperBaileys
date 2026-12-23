@@ -238,7 +238,7 @@ describe('export (61-crm-tools criteria 8, 11)', () => {
     expect(exportFileName(pt, 'Padaria São João', day)).toBe(
       'contatos-padaria-sao-joao-2026-12-02.csv',
     );
-    expect(exportFileName(pt, '🍞', day)).toBe('contatos-empresa-2026-12-02.csv');
+    expect(exportFileName(pt, '🍞', day)).toBe('contatos-espaco-2026-12-02.csv');
   });
 
   it('says what the import cannot take back', () => {
@@ -274,7 +274,7 @@ describe('suggested and similar tags (64-tag-suggestions)', () => {
     expect(suggestionErrorText(pt, 'not_found')).toBe('Esta sugestão já foi resolvida.');
     expect(suggestionErrorText(pt, 'tags_changed')).toContain('Tente de novo');
     expect(suggestionErrorText(pt, 'limit_reached')).toBe(
-      'Limite de 100 etiquetas por empresa atingido.',
+      'Limite de 100 etiquetas por espaço atingido.',
     );
   });
 });

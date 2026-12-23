@@ -49,7 +49,7 @@ export const privacy: Record<keyof typeof en, string> = {
   law: 'Lei',
   lgpd: 'LGPD (Brasil), 15 dias para responder',
   gdpr: 'GDPR (Europa), um mês para responder',
-  controller: 'Razão social da empresa',
+  controller: 'Razão social ou nome completo',
   contactEmail: 'E-mail para pedidos de privacidade',
   invalidEmail: 'Confira o e-mail.',
   basis: 'Base legal',
@@ -99,7 +99,7 @@ export const privacy: Record<keyof typeof en, string> = {
   whoAiOn: '{who} voltou a permitir o envio de um contato para a IA',
   erasedAiOff: '{who} mudou o uso de IA de um contato que teve os dados apagados',
   whoRetention: '{who} escolheu guardar os dados por {time}{where}',
-  retentionErased: 'Um contato sem atividade foi apagado, pelo tempo de guarda da empresa',
+  retentionErased: 'Um contato sem atividade foi apagado, pelo tempo de guarda do espaço',
   recordTitle: 'Registro das operações de tratamento',
   recordOf:
     '{company}, {date}. Registro das operações de tratamento de dados (LGPD, art. 37; GDPR, art. 30).',
@@ -113,7 +113,7 @@ export const privacy: Record<keyof typeof en, string> = {
   recordWhyText: 'Atendimento e vendas pelo WhatsApp.',
   recordPeople: 'Pessoas e dados',
   recordPeopleContacts:
-    'Clientes e outros contatos: nome, telefone, identificadores do WhatsApp, foto, etiquetas e os campos que a empresa criou.',
+    'Clientes e outros contatos: nome, telefone, identificadores do WhatsApp, foto, etiquetas e os campos criados no espaço.',
   recordPeopleMessages:
     'Mensagens, áudios, imagens e arquivos trocados no WhatsApp, também em grupos, transcrições e notas internas.',
   recordPeopleSales: 'Negócios, produtos e pedidos da loja.',
@@ -125,11 +125,11 @@ export const privacy: Record<keyof typeof en, string> = {
   recordRecipients: 'Quem recebe dados',
   recordSafety: 'Segurança',
   recordSafetyAccess:
-    'Acesso por papel, e cada empresa vê só os próprios dados, também no banco de dados.',
+    'Acesso por papel, e cada espaço vê só os próprios dados, também no banco de dados.',
   recordSafetyKeys:
     'Chaves de outros sistemas e das sessões do WhatsApp são criptografadas; senhas são guardadas como hash.',
   recordSafetyLogs: 'Logs técnicos sem o texto das mensagens; auditoria do que a equipe faz.',
-  recordTodo: 'Para a empresa completar',
+  recordTodo: 'Para você completar',
   recordTodoCountries: 'O país de cada sistema acima e o que permite a transferência.',
   recordTodoOfficer: 'O encarregado pelos dados, quando houver.',
   recordTodoHosting:

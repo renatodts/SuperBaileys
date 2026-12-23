@@ -191,7 +191,7 @@ describe('the record of processing (29)', () => {
       'Main: AI answers · api.example.com',
       '- \\[x\\](http://y) \\# \\<b\\>: ',
       'Address varies: Bot integration',
-      '## For the company to complete',
+      '## For you to complete',
     ]) {
       expect(text).toContain(part);
     }
