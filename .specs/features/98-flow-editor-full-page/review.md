@@ -18,7 +18,7 @@ trackpad pinch, a real Mac, browsers other than Chromium.
 1. **High - the builder's proposal is invisible on this page (criteria 4, 21).** `.page.fe .cv-board`
    (`canvas.css`) makes every board absolute with `inset: 0`, also the read-only one, whose parent
    `.cv-embed` has no height. The board gets 0 px and hides its overflow.
-   - Probe: a stored builder session with a proposal for this flow, "Criar com IA", "Ver no canvas",
+   - Probe: a stored builder session with a proposal for this flow, "Create with AI", "See on the canvas",
      1280x800. Returned: `.fe-proposal .react-flow` is 1280 x 0; its 3 blocks exist and none is
      painted. Still so after 4.5 s.
    - Same at 390x844: board 390 x 0. Same for a proposal of another flow, which opens in a dialog:
@@ -27,7 +27,7 @@ trackpad pinch, a real Mac, browsers other than Chromium.
    (criteria 14, 15; must never: work lost by a key).** `arrow` in `board.tsx` is not cleared when its
    arrow leaves the flow, and `disconnect` always returns a new flow, so an empty edit is recorded.
    - Probe: draw `pedido -> fim`, click the arrow, Ctrl+Z (arrow gone, Redo enabled), Delete.
-     Returned: "Seta removida. Desfazer", Redo disabled: the drawn arrow cannot be brought back.
+     Returned: "Arrow removed. Undo", Redo disabled: the drawn arrow cannot be brought back.
 3. **Medium - from 821 px to about 1000 px the tools go past the left edge while a panel is open
    (criterion 9, "no bar ... past the edge", which names only 390x844).** The bar is centred in what the panel
    leaves, without a limit.
@@ -47,8 +47,8 @@ trackpad pinch, a real Mac, browsers other than Chromium.
      not answer in 8 s. The same at (99000, 99000) duplicates. Hard to reach by hand.
 7. **Low - a new block shows the errors of a removed one (criterion 5, "invalid" told apart).** Problems
    are kept by step id, and `newStepId` gives the id again. The old editor kept them the same way.
-   - Probe: add an empty Menu (`passo-1`), save (refused), Delete, add a Mensagem. Returned: the new
-     `passo-1` says "Passo incompleto." before any save.
+   - Probe: add an empty Menu (`passo-1`), save (refused), Delete, add a Message. Returned: the new
+     `passo-1` says "Incomplete step." before any save.
 8. **Low - an undo of a move keeps the test's light (criterion 15, "an undo SHALL also clear").**
    `showBoard` clears it only when the flow changed.
    - Probe: start a test (2 blocks lit), move a block, Ctrl+Z. Returned: still 2 lit. The light is
