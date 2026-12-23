@@ -12,6 +12,7 @@
     "./side-panel.css": "./src/side-panel.css",
     "./section-nav.css": "./src/section-nav.css",
     "./card.css": "./src/card.css",
+    "./chat-scroll.css": "./src/chat-scroll.css",
     "./switch.css": "./src/switch.css",
     "./chips.css": "./src/chips.css",
     "./skeleton.css": "./src/skeleton.css",

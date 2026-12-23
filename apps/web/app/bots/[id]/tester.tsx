@@ -1,5 +1,6 @@
 'use client';
 
+import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
 import { useRef, useState } from 'react';
 import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
@@ -27,6 +28,9 @@ interface Line {
   /** A call's answer, under its line (51-http-integrations criterion 20). */
   call?: SimHttpCall;
 }
+
+/** How many of the last steps the path shows; a press shows them all. */
+const TRAIL_SHOWN = 4;
 
 /** AI turns in a row without the customer stop at 5, as in the real run. */
 const AI_CHAIN_MAX = 5;
@@ -87,6 +91,10 @@ export function Tester({
   const flowNow = useRef(flow);
   flowNow.current = flow;
   const ended = state?.ended === true;
+  const chat = useRef<ChatScrollHandle>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const [wholeTrail, setWholeTrail] = useState(false);
+  const cut = !wholeTrail && shown.length > TRAIL_SHOWN;
 
   const endLine = (r: SimResult): Line[] =>
     r.ended
@@ -214,6 +222,7 @@ export function Tester({
   async function answerAsk(send: boolean) {
     if (!asking) return;
     const { sent, lines: all, at } = asking;
+    chat.current?.toEnd();
     setBusy(true);
     setError(null);
     try {
@@ -241,6 +250,7 @@ export function Tester({
 
   async function step(input?: string) {
     const sent = flow;
+    chat.current?.toEnd();
     setBusy(true);
     setError(null);
     setProblems([]);
@@ -279,7 +289,7 @@ export function Tester({
 
   function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !state || ended || asking) return;
+    if (!text.trim() || !state || ended || asking || busy) return;
     const t = text;
     setText('');
     void step(t);
@@ -293,7 +303,6 @@ export function Tester({
           {state ? tr('flow.startOver') : tr('flow.startTest')}
         </button>
       </header>
-      <p className="muted">{tr('flow.simulatesTheFlowAsItIs')}</p>
       {problems.length > 0 && (
         <div className="error" role="alert">
           {tr('flow.theFlowHasProblems')}
@@ -312,9 +321,16 @@ export function Tester({
           {error}
         </p>
       )}
-      {shown.length > 0 && (
+      {shown.length > 0 && problems.length === 0 && (
         <p className="tester-trail">
-          {tr('flow.pathShown', { shown: shown.join(' → ') })}
+          {tr('flow.pathShown', {
+            shown: `${cut ? '… → ' : ''}${(cut ? shown.slice(-TRAIL_SHOWN) : shown).join(' → ')}`,
+          })}
+          {shown.length > TRAIL_SHOWN && (
+            <button type="button" className="link" onClick={() => setWholeTrail(cut)}>
+              {tr(cut ? 'flow.wholePath' : 'flow.lastSteps')}
+            </button>
+          )}
           {onShowFlow && (
             <button type="button" className="link show-flow" onClick={onShowFlow}>
               {tr('flow.seeInTheFlow')}
@@ -322,7 +338,16 @@ export function Tester({
           )}
         </p>
       )}
-      <div className="tester-lines" aria-live="polite">
+      <ChatScroll
+        className="tester-lines"
+        aria-live="polite"
+        chat={chat}
+        newest={lines.length + (asking ? 1 : 0)}
+        onJump={() => box.current?.focus()}
+      >
+        {lines.length === 0 && (
+          <p className="muted tester-intro">{tr('flow.simulatesTheFlowAsItIs')}</p>
+        )}
         {lines.map((l, i) => (
           <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
             {l.text}
@@ -342,13 +367,14 @@ export function Tester({
             </div>
           </fieldset>
         )}
-      </div>
+      </ChatScroll>
       <form onSubmit={send} className="tester-input">
         <input
+          ref={box}
           aria-label={tr('flow.customersAnswer')}
           value={text}
           placeholder={ended ? tr('flow.botServiceEnded') : tr('flow.answerAsTheCustomer')}
-          disabled={!state || ended || busy || !!asking}
+          disabled={!state || ended || !!asking}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" disabled={!state || ended || busy || !!asking}>

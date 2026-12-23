@@ -8,6 +8,8 @@ export const ui = {
   listChanged: 'The list changed. Move canceled.',
   messages: 'Messages',
   closeMessage: 'Close message',
+  toLatest: 'Go to the latest message',
+  newMessages: 'New messages',
   tourCount: '{at} of {count}',
   tourBack: 'Back',
   tourNext: 'Next',

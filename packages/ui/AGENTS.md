@@ -9,7 +9,9 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   touch, keyboard), one move in flight, `onMove(id, after)`; rules in `src/sort.ts`
 - `SidePanel` (`src/side-panel.tsx`): a panel docked on the right of a `.side-panel-host` above
   820 px and a modal sheet at 820 px or less, the same `<dialog>` and state across the
-  switch; `over` makes it the modal sheet at every size
+  switch; `over` makes it the modal sheet at every size; with `fill` its content fills the height and says what scrolls
+- `ChatScroll` (`src/chat-scroll.tsx`): the messages of a chat (AD-133). It follows new ones until the person scrolls up,
+  then stays still under a button to the end; when it follows is a pure rule in `src/chat-end.ts`
 - `SectionNav` (`src/section-nav.tsx`): a side list of a page's sections above 820 px, one
   sideways-scrolling row at 820 px or less
 - `Card`, `CardSection` (`src/card.tsx`): a titled region with a description and actions
@@ -50,7 +52,7 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 ## How to test it
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
-  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`, `test/toast.test.ts`) and
+  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`, `test/toast.test.ts`, `test/chat-end.test.ts`) and
   one render test (`test/skeleton.test.tsx`)
 - In a browser: `pnpm e2e tests/drawer.spec.ts` (drawer, on the phone) and
   `pnpm e2e tests/board.spec.ts` (sorting); look at the side panel and the section nav by hand

@@ -29,6 +29,10 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
+The conversation follows new messages by itself. If you scroll up to read older ones it stays where you are, and a button shows
+**New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
+work the same way.
+
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
 read status unchanged. It shows in every conversation and keeps each agent's last choice.
@@ -481,7 +485,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
   "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
-  the blocks and arrows the test conversation passed.
+  the blocks and arrows the test conversation passed. In a long test the path shows its last steps, and one press shows all.
   - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
     minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
   - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or

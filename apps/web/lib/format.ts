@@ -352,3 +352,9 @@ export function mediaFetchText(
       }
     : { button: tr('chat.download'), hint: null };
 }
+
+/** The newest message for "New messages": not what happened to the conversation, nor what `me` sent. */
+export const newestOf = (items: TimelineItem[], me?: string): string | undefined =>
+  items.findLast(
+    (m) => m.kind !== 'event' && !(me && m.author.type === 'user' && m.author.id === me),
+  )?.id;
