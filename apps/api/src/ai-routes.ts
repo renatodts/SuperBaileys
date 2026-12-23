@@ -9,6 +9,8 @@ import {
 import {
   botFollowUp,
   crmMemoryOf,
+  currentCall,
+  currentToolIds,
   DISCRETION_NOTICE,
   extrasParts,
   isRouteCall,
@@ -157,7 +159,7 @@ const agentPatch = z
     instructions: z.string().max(100_000).optional(),
     temperature: z.number().nullable().optional(),
     maxTokens: z.number().optional(),
-    tools: z.array(z.string().max(100)).max(100).optional(),
+    tools: z.array(z.string().max(100)).max(100).transform(currentToolIds).optional(),
     crm: z
       .object({
         fields: z.array(z.string().max(200)).max(500),
@@ -182,7 +184,7 @@ const testBody = z
         instructions: z.string().max(100_000),
         temperature: z.number().nullable(),
         maxTokens: z.number(),
-        tools: z.array(z.string().max(100)).max(100).default([]),
+        tools: z.array(z.string().max(100)).max(100).transform(currentToolIds).default([]),
         dealFields: z.array(z.string().max(200)).max(500).default([]),
         skillIds: z.array(z.string().max(100)).max(100).default([]),
         mcpTools: z.array(mcpPick).max(200).default([]),
@@ -555,6 +557,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         .flatMap((m) => linksIn(m.content));
       const usage = { promptTokens: 0, completionTokens: 0 };
       const loop = await runToolLoop({
+        rename: currentCall,
         client,
         conn: prepared.used.conn,
         request: {
@@ -671,6 +674,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if ('fill' in call) {
         const fill = call.fill;
         const loop = await runToolLoop({
+          rename: currentCall,
           client,
           ...fillLoop(fill),
           retryDelayMs: 0,
@@ -706,6 +710,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ...(c.mcpOpen ? { open: c.mcpOpen } : {}),
       });
       const loop = await runToolLoop({
+        rename: currentCall,
         client,
         conn: call.conn,
         request: {

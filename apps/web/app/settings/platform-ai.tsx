@@ -44,11 +44,11 @@ type SearchTest =
 
 const defaultTools = (tr: Translate) =>
   [
-    ['data_hora', tr('admin.dateAndTime')],
-    ['calculadora', tr('admin.calculator')],
-    ['ler_pagina', tr('admin.readPage')],
-    ['buscar_na_web', tr('admin.webSearch')],
-    ['buscar_na_base', tr('admin.searchTheKnowledgeBase')],
+    ['date_time', tr('admin.dateAndTime')],
+    ['calculator', tr('admin.calculator')],
+    ['read_page', tr('admin.readPage')],
+    ['search_web', tr('admin.webSearch')],
+    ['search_knowledge', tr('admin.searchTheKnowledgeBase')],
   ] as const;
 
 const errorTexts = (tr: Translate): Record<string, string> => ({

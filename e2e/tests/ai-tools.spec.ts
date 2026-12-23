@@ -30,7 +30,7 @@ test.beforeAll(async () => {
               {
                 id: 'c1',
                 type: 'function',
-                function: { name: 'calculadora', arguments: '{"expressao":"3*34,90"}' },
+                function: { name: 'calculator', arguments: '{"expression":"3*34,90"}' },
               },
             ],
           };

@@ -1,3 +1,4 @@
+import { currentToolId, storedToolId } from '@superbaileys/bot-engine';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -23,6 +24,16 @@ import {
 // hand-written migration `0001_rls.sql`; the rls-coverage test fails if a new table lacks them.
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * The id of an AI tool: rows keep the ids of the version before, which its worker reads, and the code
+ * sees the ids of now whichever a row has (AD-115). Any other text goes through as it is.
+ */
+const toolId = customType<{ data: string; driverData: string }>({
+  dataType: () => 'text',
+  toDriver: storedToolId,
+  fromDriver: currentToolId,
+});
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -1616,7 +1627,7 @@ export const aiAgents = pgTable(
     temperature: numeric('temperature', { precision: 3, scale: 2, mode: 'number' }),
     maxTokens: integer('max_tokens').notNull().default(2000),
     /** Tool ids of `@superbaileys/bot-engine` TOOL_IDS the agent may use (18-ai-tools door 1). */
-    tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
+    tools: toolId('tools').array().notNull().default(sql`'{}'::text[]`),
     /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
     crm: jsonb('crm')
       /** `dealFields`: absent before 87-bot-deal-fields; `$owner`, `$closeOn` or a deal field's key. */
@@ -1886,7 +1897,8 @@ export const agencyAiHidden = pgTable(
       .notNull()
       .references(() => agencies.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
-    ref: text('ref').notNull(),
+    /** The id of a server or a skill, or of a tool. */
+    ref: toolId('ref').notNull(),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.agencyId, t.kind, t.ref] })],
@@ -1896,7 +1908,7 @@ export const agencyAiHidden = pgTable(
 export const aiSettings = pgTable('ai_settings', {
   id: integer('id').primaryKey(),
   /** Default tools the super-admin switched off for the instance. */
-  disabledTools: text('disabled_tools').array().notNull().default(sql`'{}'::text[]`),
+  disabledTools: toolId('disabled_tools').array().notNull().default(sql`'{}'::text[]`),
   /** `tavily` or `searxng`; null = no web search. */
   searchProvider: text('search_provider'),
   searchUrl: text('search_url'),

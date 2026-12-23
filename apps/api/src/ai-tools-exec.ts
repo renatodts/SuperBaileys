@@ -21,29 +21,29 @@ const SAMPLE_CONTACT = [
 
 /** What a CRM tool would do, without doing it (criterion 19). */
 export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolOutcome {
-  if (tool === 'ler_contato') {
+  if (tool === 'read_contact') {
     return { content: SAMPLE_CONTACT, ok: true, simulated: true, args: {} };
   }
   const data = [
-    ...(args.responsavel ? [`responsável ${args.responsavel}`] : []),
-    ...(args.previsao ? [`previsão ${args.previsao}`] : []),
+    ...(args.owner ? [`responsável ${args.owner}`] : []),
+    ...(args.close_on ? [`previsão ${args.close_on}`] : []),
     ...Object.entries(args).flatMap(([k, v]) =>
       k.startsWith(FIELD_ARG) ? [`${k.slice(FIELD_ARG.length)} ${v}`] : [],
     ),
   ].join(', ');
-  const deal = args.negocio ? ` ${args.negocio}` : '';
-  const moves = args.etapa
-    ? `moveria o negócio${deal} para a etapa ${args.etapa}${args.funil ? ` do funil ${args.funil}` : ''}`
+  const deal = args.deal ? ` ${args.deal}` : '';
+  const moves = args.stage
+    ? `moveria o negócio${deal} para a etapa ${args.stage}${args.pipeline ? ` do funil ${args.pipeline}` : ''}`
     : `atualizaria o negócio${deal}`;
   const filled = data ? `, com ${data}` : '';
-  const would: Record<Exclude<CrmTool, 'ler_contato'>, string> = {
-    salvar_campo: `salvaria o campo ${args.campo ?? ''} = ${args.valor ?? ''}`,
-    adicionar_etiqueta: `adicionaria a etiqueta ${args.etiqueta ?? ''}`,
-    remover_etiqueta: `removeria a etiqueta ${args.etiqueta ?? ''}`,
-    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}${args.funil ? ` no funil ${args.funil}` : ''}${filled}`,
-    mover_negocio: `${moves}${filled}`,
-    sugerir_etiqueta: `sugeriria à equipe a etiqueta ${args.etiqueta ?? ''}`,
-    nota_interna: `escreveria a nota interna "${args.texto ?? ''}"`,
+  const would: Record<Exclude<CrmTool, 'read_contact'>, string> = {
+    save_field: `salvaria o campo ${args.field ?? ''} = ${args.value ?? ''}`,
+    add_tag: `adicionaria a etiqueta ${args.tag ?? ''}`,
+    remove_tag: `removeria a etiqueta ${args.tag ?? ''}`,
+    create_deal: `criaria o negócio ${args.title ?? ''}${args.value ? ` (R$ ${args.value})` : ''}${args.pipeline ? ` no funil ${args.pipeline}` : ''}${filled}`,
+    move_deal: `${moves}${filled}`,
+    suggest_tag: `sugeriria à equipe a etiqueta ${args.tag ?? ''}`,
+    internal_note: `escreveria a nota interna "${args.text ?? ''}"`,
   };
   return {
     content: `teste: nada foi salvo (numa conversa real: ${would[tool]})`,

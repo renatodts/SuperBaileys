@@ -501,18 +501,18 @@ describe('a deal the AI fills (6)', () => {
       { enum?: string[]; description: string }
     >;
     expect(Object.keys(props)).toEqual([
-      'responsavel',
-      'previsao',
-      'campo_cep',
-      'campo_origem',
-      'campo_gostos',
-      'campo_urgente',
+      'owner',
+      'close_on',
+      'field_cep',
+      'field_origem',
+      'field_gostos',
+      'field_urgente',
     ]);
     // two people of one name can't be told apart
-    expect([...(props.responsavel?.enum ?? [])].sort()).toEqual(['Ana', 'Rui Sá']);
-    expect(props.responsavel?.description).toContain('quem atendeu');
-    expect(props.previsao?.description).toContain(today);
-    expect(props.campo_origem?.description).toContain('Site');
+    expect([...(props.owner?.enum ?? [])].sort()).toEqual(['Ana', 'Rui Sá']);
+    expect(props.owner?.description).toContain('quem atendeu');
+    expect(props.close_on?.description).toContain(today);
+    expect(props.field_origem?.description).toContain('Site');
     expect(JSON.stringify([p.call.tools, p.call.messages])).not.toMatch(/@x\.test|Zeca/);
     await applyDealFill(app.db, ref, p.call.stepId, {
       owner: 'Rui Sá',
@@ -531,7 +531,7 @@ describe('a deal the AI fills (6)', () => {
 
 describe("the AI's tools (8, 10-14)", () => {
   const ALL = ['$owner', '$closeOn', ...FIELDS.map((f) => f.key)];
-  type Tool = 'ler_contato' | 'criar_negocio' | 'mover_negocio';
+  type Tool = 'read_contact' | 'create_deal' | 'move_deal';
 
   const talk = async (picks: string[] = ALL) => {
     const ia = { type: 'ai', agentId: id.ai, goal: 'Vender', routes: [] };
@@ -545,7 +545,7 @@ describe("the AI's tools (8, 10-14)", () => {
       const call = {
         contactId: c.contactId,
         crm: { fields: [], tags: [], dealFields: picks },
-        offered: ['ler_contato', 'criar_negocio', 'mover_negocio'],
+        offered: ['read_contact', 'create_deal', 'move_deal'],
         aiAgentName: 'Vendas',
         flowName: 'Principal',
         dealsRead: {} as DealsRead,
@@ -587,20 +587,20 @@ describe("the AI's tools (8, 10-14)", () => {
 
   it('creates with the data; a call with one that does not fit writes nothing and says why', async () => {
     const { c, tool, only } = await talk();
-    const bad = await tool('criar_negocio', {
-      titulo: 'Velas',
-      previsao: '2020-01-01',
-      campo_cep: '01310',
+    const bad = await tool('create_deal', {
+      title: 'Velas',
+      close_on: '2020-01-01',
+      field_cep: '01310',
     });
     expect(bad).toMatch(/^erro: previsão inválida\. Use uma data AAAA-MM-DD, de \d{4}-/);
     expect(bad).toContain('repita sem esse dado');
     expect(await dealsOf(c.id)).toEqual([]);
     // one that is wrong does not let the others in, and each is named
-    const both = await tool('criar_negocio', {
-      titulo: 'Velas',
-      responsavel: 'Zeca',
-      campo_origem: 'Feira',
-      campo_cep: '01310',
+    const both = await tool('create_deal', {
+      title: 'Velas',
+      owner: 'Zeca',
+      field_origem: 'Feira',
+      field_cep: '01310',
     });
     expect(both).toContain('responsável não encontrado. Pessoas: ');
     expect(both).toContain('Rui Sá');
@@ -608,7 +608,7 @@ describe("the AI's tools (8, 10-14)", () => {
     expect(both).not.toMatch(/Zeca|@/);
     expect(await dealsOf(c.id)).toEqual([]);
     // the same call without it goes through
-    expect(await tool('criar_negocio', { titulo: 'Velas', campo_cep: '01310' })).toBe(
+    expect(await tool('create_deal', { title: 'Velas', field_cep: '01310' })).toBe(
       'feito: Negócio criado: Velas (etapa Novo). Dados: CEP',
     );
     expect(await only()).toMatchObject({ customFields: { cep: '01310' }, ownerUserId: null });
@@ -616,28 +616,28 @@ describe("the AI's tools (8, 10-14)", () => {
 
   it('refuses a datum the agent did not pick; with nothing picked it is ignored as ever', async () => {
     const some = await talk(['cep']);
-    expect(await some.tool('criar_negocio', { titulo: 'A', responsavel: 'Rui Sá' })).toMatch(
+    expect(await some.tool('create_deal', { title: 'A', owner: 'Rui Sá' })).toMatch(
       /^erro: dado não disponível: responsável/,
     );
     expect(await dealsOf(some.c.id)).toEqual([]);
     phone = `55118${String(20_000_000 + ++seq)}`;
     const none = await talk([]);
-    expect(
-      await none.tool('criar_negocio', { titulo: 'A', responsavel: 'Rui Sá', campo_cep: '1' }),
-    ).toBe('feito: Negócio criado: A (etapa Novo)');
+    expect(await none.tool('create_deal', { title: 'A', owner: 'Rui Sá', field_cep: '1' })).toBe(
+      'feito: Negócio criado: A (etapa Novo)',
+    );
     expect(await none.only()).toMatchObject({ ownerUserId: null, customFields: {} });
-    expect(await none.tool('mover_negocio', { campo_cep: '1' })).toMatch(/^erro: /);
-    expect(await none.tool('ler_contato')).not.toContain('Responsável');
+    expect(await none.tool('move_deal', { field_cep: '1' })).toMatch(/^erro: /);
+    expect(await none.tool('read_contact')).not.toContain('Responsável');
     expect(await inX((tx) => dealDataSpec(tx, id.x, picksOf([])))).toBeUndefined();
   });
 
   it('fills an open deal where it is or on its way, with its history', async () => {
     const { c, tool, add, only } = await talk();
     await add();
-    expect(await tool('mover_negocio', { responsavel: 'Rui Sá', previsao: later(5) })).toBe(
+    expect(await tool('move_deal', { owner: 'Rui Sá', close_on: later(5) })).toBe(
       `feito: Negócio Velas atualizado. Dados: responsável, previsão`,
     );
-    expect(await tool('mover_negocio', { etapa: 'Proposta', campo_gostos: 'Azul' })).toBe(
+    expect(await tool('move_deal', { stage: 'Proposta', field_gostos: 'Azul' })).toBe(
       'feito: Negócio Velas movido para Proposta. Dados: Gostos',
     );
     const d = await only();
@@ -657,19 +657,19 @@ describe("the AI's tools (8, 10-14)", () => {
     expect((await conv()).ownerUserId).toBeNull();
     expect((await runOf(c.id))?.endedAt).toBeNull();
     // a bad datum stops the move too
-    expect(await tool('mover_negocio', { etapa: 'Novo', campo_origem: 'Feira' })).toMatch(/^erro/);
+    expect(await tool('move_deal', { stage: 'Novo', field_origem: 'Feira' })).toMatch(/^erro/);
     expect(await auditOf(d.id, 'deal.move')).toHaveLength(1);
   });
 
   it('never takes a deal from a colleague', async () => {
     const { tool, add, only } = await talk();
     await add({ ownerUserId: id.user });
-    expect(await tool('mover_negocio', { responsavel: 'Rui Sá', campo_cep: '1' })).toMatch(
+    expect(await tool('move_deal', { owner: 'Rui Sá', field_cep: '1' })).toMatch(
       /^erro: o negócio já tem responsável, Ana\. Nada foi salvo; repita sem o responsável/,
     );
     expect(await only()).toMatchObject({ ownerUserId: id.user, customFields: {} });
     // the same person is no change
-    expect(await tool('mover_negocio', { responsavel: 'Ana', campo_cep: '1' })).toMatch(/^feito/);
+    expect(await tool('move_deal', { owner: 'Ana', field_cep: '1' })).toMatch(/^feito/);
   });
 
   it('changes what is filled only after reading it in this turn', async () => {
@@ -679,32 +679,32 @@ describe("the AI's tools (8, 10-14)", () => {
     const first = turn();
     // two filled data, one of them read: the call is refused whole and gives the other
     first.call.dealsRead = { [d.dealId]: { $closeOn: later(9) } };
-    const ask2 = { previsao: later(2), campo_cep: 'novo' };
-    const refused = await first.tool('mover_negocio', ask2);
+    const ask2 = { close_on: later(2), field_cep: 'novo' };
+    const refused = await first.tool('move_deal', ask2);
     expect(refused).toMatch(/^erro: já preenchido: CEP: antigo\. Nada foi salvo/);
     expect(await only()).toMatchObject({
       expectedCloseOn: later(9),
       customFields: { cep: 'antigo' },
     });
     // the answer counts as having read it
-    expect(await first.tool('mover_negocio', ask2)).toMatch(/^feito/);
+    expect(await first.tool('move_deal', ask2)).toMatch(/^feito/);
     expect(await only()).toMatchObject({
       expectedCloseOn: later(2),
       customFields: { cep: 'novo' },
     });
     // what one turn read does not serve the next one, unless it reads the contact
     const next = turn();
-    expect(await next.tool('mover_negocio', { campo_cep: 'outro' })).toMatch(/^erro: já/);
+    expect(await next.tool('move_deal', { field_cep: 'outro' })).toMatch(/^erro: já/);
     const read = turn();
-    expect(await read.tool('ler_contato')).toContain('CEP: novo');
-    expect(await read.tool('mover_negocio', { campo_cep: 'outro' })).toMatch(/^feito/);
+    expect(await read.tool('read_contact')).toContain('CEP: novo');
+    expect(await read.tool('move_deal', { field_cep: 'outro' })).toMatch(/^feito/);
     // a person changed it after the reading
     await inX((tx) => updateDeal(tx, actor, d.dealId, { fields: { cep: 'da Ana' } } as never));
-    expect(await read.tool('mover_negocio', { campo_cep: 'da IA' })).toContain('CEP: da Ana');
+    expect(await read.tool('move_deal', { field_cep: 'da IA' })).toContain('CEP: da Ana');
     expect(await only()).toMatchObject({ customFields: { cep: 'da Ana' } });
   });
 
-  it('ler_contato shows only the picked data, with a purchase link hidden, and a search refuses them', async () => {
+  it('read_contact shows only the picked data, with a purchase link hidden, and a search refuses them', async () => {
     const { c, tool, add } = await talk(['$owner', 'cep', 'gostos']);
     const link = `https://loja.test/pay/${'a1B2'.repeat(12)}`;
     const d = await add({ ownerUserId: id.rui, expectedCloseOn: later(9) });
@@ -728,7 +728,7 @@ describe("the AI's tools (8, 10-14)", () => {
         linkHash: hashOfLink(link),
       });
     });
-    const read = await tool('ler_contato');
+    const read = await tool('read_contact');
     expect(read).toContain('  Responsável: Rui Sá');
     expect(read).toContain('  Gostos: Azul');
     expect(read).toContain('  CEP: veja ');
@@ -736,7 +736,7 @@ describe("the AI's tools (8, 10-14)", () => {
     expect(read).not.toMatch(/Previsão|Origem|Entrega/);
     const secret = await inX((tx) => dealPrivacy(tx, c.contactId as string, ['cep', 'gostos']));
     expect(secret).toEqual(expect.arrayContaining(['Azul', `veja ${link}`]));
-    expect(await tool('mover_negocio', { campo_cep: '9' })).not.toContain('a1B2');
+    expect(await tool('move_deal', { field_cep: '9' })).not.toContain('a1B2');
     // the owner and the date too, where they are picked (review 3)
     const all = await inX((tx) => dealPrivacy(tx, c.contactId as string, ['$owner', '$closeOn']));
     expect(all).toEqual(['Rui Sá', later(9), later(9).split('-').reverse().join('/')]);
@@ -747,8 +747,8 @@ describe("the AI's tools (8, 10-14)", () => {
       const { defer, commit, add, only } = await talk();
       await add();
       const list: DeferredCrm[] = [];
-      const args = { responsavel: 'Rui Sá', campo_cep: 'novo' };
-      expect(await defer(list, { tool: 'mover_negocio', args })).toMatchObject({ ok: true });
+      const args = { owner: 'Rui Sá', field_cep: 'novo' };
+      expect(await defer(list, { tool: 'move_deal', args })).toMatchObject({ ok: true });
       expect(await only()).toMatchObject({ ownerUserId: null, customFields: {} });
       expect(list[0]?.deal?.ownerId).toBe(id.rui);
       const rename = (name: string) =>
@@ -763,9 +763,9 @@ describe("the AI's tools (8, 10-14)", () => {
       expect(d).toMatchObject({ ownerUserId: id.rui, customFields: { cep: 'novo' } });
       // a person changed the field between the answer and the commit
       const again: DeferredCrm[] = [];
-      const patch = { previsao: later(4), campo_cep: 'da IA' };
-      await defer(again, { tool: 'mover_negocio', args: patch }); // gives what is there
-      expect(await defer(again, { tool: 'mover_negocio', args: patch })).toMatchObject({
+      const patch = { close_on: later(4), field_cep: 'da IA' };
+      await defer(again, { tool: 'move_deal', args: patch }); // gives what is there
+      expect(await defer(again, { tool: 'move_deal', args: patch })).toMatchObject({
         ok: true,
       });
       await inX((tx) => updateDeal(tx, actor, d.id, { fields: { cep: 'da Ana' } } as never));
@@ -784,7 +784,7 @@ describe("the AI's tools (8, 10-14)", () => {
       );
       try {
         const list: DeferredCrm[] = [];
-        await defer(list, { tool: 'mover_negocio', args: { campo_cep: 'novo' } });
+        await defer(list, { tool: 'move_deal', args: { field_cep: 'novo' } });
         const there = (await inX((tx) => companyFunnels(tx, id.x))).find(
           (f) => f.name === 'Pós-venda',
         );
@@ -803,7 +803,7 @@ describe("the AI's tools (8, 10-14)", () => {
       await add();
       const list: DeferredCrm[] = [];
       for (const cep of ['um', 'dois']) {
-        const r = await defer(list, { tool: 'mover_negocio', args: { campo_cep: cep } });
+        const r = await defer(list, { tool: 'move_deal', args: { field_cep: cep } });
         expect(r).toMatchObject({ ok: true });
       }
       for (const d of list) expect(await commit(d)).toMatchObject({ ok: true });
@@ -821,8 +821,8 @@ describe("the AI's tools (8, 10-14)", () => {
         ),
       );
       const list: DeferredCrm[] = [];
-      const args = { titulo: 'Velas', responsavel: 'Rui Sá', campo_cep: '1', campo_fugaz: '2' };
-      expect(await defer(list, { tool: 'criar_negocio', args })).toMatchObject({ ok: true });
+      const args = { title: 'Velas', owner: 'Rui Sá', field_cep: '1', field_fugaz: '2' };
+      expect(await defer(list, { tool: 'create_deal', args })).toMatchObject({ ok: true });
       await inX((tx) => deleteField(tx, f.id, actor, 'deal'));
       const member = eq(companyMembers.userId, id.rui);
       await asOwner((tx) => tx.delete(companyMembers).where(member));
@@ -845,7 +845,7 @@ describe("the AI's tools (8, 10-14)", () => {
         );
       }
       expect(await notesOf(c.id)).toContain(
-        'Ação do bot não aplicada: criar_negocio (responsável, fugaz)',
+        'Ação do bot não aplicada: Criar negócio (responsável, fugaz)',
       );
     });
   });
@@ -862,9 +862,9 @@ describe("the AI's tools (8, 10-14)", () => {
       ),
     );
     const results = await Promise.all([
-      tool('mover_negocio', { campo_corrida: 'a' }),
+      tool('move_deal', { field_corrida: 'a' }),
       inX((tx) => deleteField(tx, field.id, actor, 'deal')),
-      tool('criar_negocio', { titulo: 'Outro', campo_corrida: 'b' }),
+      tool('create_deal', { title: 'Outro', field_corrida: 'b' }),
     ]);
     expect(results).toHaveLength(3);
     for (const d of await dealsOf(c.id)) expect(d.customFields).not.toHaveProperty('corrida');

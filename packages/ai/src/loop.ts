@@ -72,6 +72,8 @@ export interface LoopInput {
   /** True for a call that ends the turn (a route); such a call is never executed. */
   isFinal: (name: string) => boolean;
   execute: (call: ToolCall) => Promise<ToolRun>;
+  /** Each call of an answer before anything reads its name (95-english-terms criterion 8). */
+  rename?: (call: ToolCall) => ToolCall;
   /** Before each model call: a code ends the turn as that error (a budget spent on the way). */
   beforeCall?: (tokens: number) => Promise<string | null>;
   /**
@@ -218,6 +220,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       await sleep(input.retryDelayMs ?? 2_000);
       continue;
     }
+    if (input.rename) answer = { ...answer, toolCalls: answer.toolCalls.map(input.rename) };
     tokens += answer.promptTokens + answer.completionTokens;
     await input.onCall?.({
       promptTokens: answer.promptTokens,

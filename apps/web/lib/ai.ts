@@ -122,14 +122,14 @@ export const toolLineText = (tr: Translate, t: ToolLine) =>
   `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
 
 export const CRM_TOOL_IDS = [
-  'ler_contato',
-  'salvar_campo',
-  'adicionar_etiqueta',
-  'remover_etiqueta',
-  'criar_negocio',
-  'mover_negocio',
-  'nota_interna',
-  'sugerir_etiqueta',
+  'read_contact',
+  'save_field',
+  'add_tag',
+  'remove_tag',
+  'create_deal',
+  'move_deal',
+  'internal_note',
+  'suggest_tag',
 ];
 
 export interface AiFailure {

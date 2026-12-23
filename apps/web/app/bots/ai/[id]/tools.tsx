@@ -31,9 +31,9 @@ interface SkillList {
   global: SkillOption[];
 }
 
-const FIELD_TOOLS = ['ler_contato', 'salvar_campo'];
-const DEAL_TOOLS = ['criar_negocio', 'mover_negocio'];
-const TAG_TOOLS = ['ler_contato', 'adicionar_etiqueta', 'remover_etiqueta'];
+const FIELD_TOOLS = ['read_contact', 'save_field'];
+const DEAL_TOOLS = ['create_deal', 'move_deal'];
+const TAG_TOOLS = ['read_contact', 'add_tag', 'remove_tag'];
 export const SKILLS_MAX = 20;
 
 const toggle = (list: string[], id: string, on: boolean) =>

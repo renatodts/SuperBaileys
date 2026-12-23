@@ -274,9 +274,9 @@ describe('the request of a fill (7)', () => {
       ['Novo', 'Proposta'],
     );
     const props = tool.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(Object.keys(props)).toEqual(['valor', 'etapa']);
-    expect(props.etapa?.enum).toEqual(['Novo', 'Proposta']);
-    expect(JSON.stringify(props.valor)).toContain('o total');
+    expect(Object.keys(props)).toEqual(['value', 'stage']);
+    expect(props.stage?.enum).toEqual(['Novo', 'Proposta']);
+    expect(JSON.stringify(props.value)).toContain('o total');
   });
 
   it('quotes the conversation in one message and lists the open titles', () => {
@@ -300,15 +300,15 @@ describe('the request of a fill (7)', () => {
     toolCalls: [{ id: '1', type: 'function' as const, function: { name, arguments: args } }],
   });
   it('reads the tool call; anything unusable is nothing', () => {
-    expect(readDealAnswer(answer('{"titulo":" Fone ","valor":349.9}'))).toEqual({
+    expect(readDealAnswer(answer('{"title":" Fone ","value":349.9}'))).toEqual({
       title: 'Fone',
       value: '349.90',
     });
     for (const bad of [
-      answer('{"titulo":'),
+      answer('{"title":'),
       answer('null'),
-      answer('{"titulo":""}'),
-      answer('{"titulo":"a"}', 'outra'),
+      answer('{"title":""}'),
+      answer('{"title":"a"}', 'outra'),
       { toolCalls: [] },
     ]) {
       expect(readDealAnswer(bad)).toBeNull();

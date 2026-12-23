@@ -19,7 +19,7 @@ export const DEAL_TITLE_MAX = 120;
 export const DEAL_VALUE_MAX = 99_999_999_999;
 /** AI fills of one run; later visits create with the written fields only (criterion 7). */
 export const DEAL_FILLS_PER_RUN = 3;
-export const DEAL_TOOL = 'registrar_negocio';
+export const DEAL_TOOL = 'register_deal';
 /** How far "in N days" goes, and the deal fields of one step (87-bot-deal-fields criterion 3). */
 export const DEAL_DAYS_MAX = 3650;
 export const DEAL_FIELDS_MAX = 50;
@@ -259,18 +259,18 @@ export function dealTool(
   if (step.title.from === 'ai') {
     Object.assign(
       properties,
-      add('titulo', step.title, 'Título curto do negócio: o que o cliente quer comprar.'),
+      add('title', step.title, 'Título curto do negócio: o que o cliente quer comprar.'),
     );
   }
   if (step.value?.from === 'ai') {
     Object.assign(
       properties,
-      add('valor', step.value, 'Valor total em reais, só o número, como 349,90.'),
+      add('value', step.value, 'Valor total em reais, só o número, como 349,90.'),
     );
   }
   if (step.stage?.from === 'ai') {
-    Object.assign(properties, add('etapa', step.stage, 'Etapa do funil.'));
-    Object.assign(properties.etapa as object, { enum: [...stageNames] });
+    Object.assign(properties, add('stage', step.stage, 'Etapa do funil.'));
+    Object.assign(properties.stage as object, { enum: [...stageNames] });
   }
   if (data) Object.assign(properties, dealDataProps(data));
   return {
@@ -330,11 +330,11 @@ export function readDealAnswer(answer: { toolCalls: AiToolCall[] }): DealFilled 
       : typeof v === 'number' && Number.isFinite(v)
         ? v.toFixed(2)
         : undefined;
-  const title = text(args.titulo);
-  const value = text(args.valor);
-  const stage = text(args.etapa);
-  const owner = argText(args.responsavel);
-  const closeOn = argText(args.previsao);
+  const title = text(args.title);
+  const value = text(args.value);
+  const stage = text(args.stage);
+  const owner = argText(args.owner);
+  const closeOn = argText(args.close_on);
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(args)) {
     const value = k.startsWith(FIELD_ARG) ? argText(v) : undefined;

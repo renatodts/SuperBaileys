@@ -11,7 +11,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -251,7 +251,7 @@ describe('18-ai-tools S3: skills', () => {
     for (const s of ids) await bruno.del(`/ai-skills/${s}`);
   });
 
-  it('"Testar" offers carregar_skill and answers the skill content (24)', async () => {
+  it('"Testar" offers load_skill and answers the skill content (24)', async () => {
     const bruno = await as('bruno');
     let n = 0;
     p.on('/chat/completions', () =>
@@ -267,12 +267,12 @@ describe('18-ai-tools S3: skills', () => {
                       {
                         id: 'k1',
                         type: 'function',
-                        function: { name: 'carregar_skill', arguments: '{"nome":"entrega"}' },
+                        function: { name: 'load_skill', arguments: '{"name":"entrega"}' },
                       },
                       {
                         id: 'k2',
                         type: 'function',
-                        function: { name: 'carregar_skill', arguments: '{"nome":"Nada"}' },
+                        function: { name: 'load_skill', arguments: '{"name":"Nada"}' },
                       },
                     ],
                   },
@@ -309,13 +309,13 @@ describe('18-ai-tools S3: skills', () => {
     expect(res).toMatchObject({ ok: true, reply: 'Em 2 dias.' });
     const first = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(first.messages[0].content).toContain('- Entrega: Quando o cliente perguntar de entrega');
-    expect(first.messages[0].content).toContain('chame carregar_skill');
+    expect(first.messages[0].content).toContain('chame load_skill');
     // Testar ends its prompt like the worker does
     expect(first.messages[0].content.endsWith(`${TOOL_DATA_NOTICE}\n\n${DISCRETION_NOTICE}`)).toBe(
       true,
     );
     expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
-      'carregar_skill',
+      'load_skill',
     ]);
     const second = JSON.parse(p.requests[1]?.body ?? '{}');
     const results = second.messages.filter((m: { role: string }) => m.role === 'tool');
@@ -341,7 +341,7 @@ describe('18-ai-tools S3: skills', () => {
           instructions: 'Você atende.',
           temperature: null,
           maxTokens: 200,
-          tools: ['calculadora'],
+          tools: ['calculator'],
           skillIds: [],
         },
         messages: [{ role: 'user', content: 'quanto dá?' }],
@@ -424,7 +424,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect(JSON.stringify(row.audits)).not.toContain('SECRET');
     expect(JSON.stringify(row.audits)).not.toContain('1a2b');
     const tools = (await (await as('bruno')).get(`/ai-tools?companyId=${id.x}`)).json();
-    expect(tools.find((t: { id: string }) => t.id === 'buscar_na_web').available).toBe(true);
+    expect(tools.find((t: { id: string }) => t.id === 'search_web').available).toBe(true);
   });
 
   it('"Testar busca" shows results or the provider error text, never the key (33)', async () => {
@@ -482,20 +482,25 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
   it('a default tool switched off is not offered and shows why; agents keep it (29)', async () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
-    await bruno.patch(`/ai-agents/${id.agent}`, { tools: ['calculadora', 'data_hora'] });
-    const off = await sara.patch('/admin/ai', { disabledTools: ['calculadora'] });
-    expect(off.json().disabledTools).toEqual(['calculadora']);
+    await bruno.patch(`/ai-agents/${id.agent}`, { tools: ['calculator', 'date_time'] });
+    const off = await sara.patch('/admin/ai', { disabledTools: ['calculator'] });
+    expect(off.json().disabledTools).toEqual(['calculator']);
     const tools = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
-    expect(tools.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+    expect(tools.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
       available: false,
       reason: 'Desligada pelo administrador da instalação',
       reasonCode: 'disabled',
     });
     expect((await bruno.get(`/ai-agents/${id.agent}`)).json().tools).toEqual([
-      'calculadora',
-      'data_hora',
+      'calculator',
+      'date_time',
     ]);
-    const bad = await sara.patch('/admin/ai', { disabledTools: ['ler_contato'] });
+    // by its old name, from a panel opened before the rename: still off, and kept so at rest (95: 3, 5)
+    const old = await sara.patch('/admin/ai', { disabledTools: ['calculadora', 'calculator'] });
+    expect(old.json().disabledTools).toEqual(['calculator']);
+    const rows = await owner.db.execute(sql`select disabled_tools from ai_settings`);
+    expect(rows[0]?.disabled_tools).toEqual(['calculadora']);
+    const bad = await sara.patch('/admin/ai', { disabledTools: ['read_contact'] });
     expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_settings']);
     await sara.patch('/admin/ai', { disabledTools: [] });
   });
@@ -528,8 +533,8 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
                   role: 'assistant',
                   content: null,
                   tool_calls: [
-                    call('a', 'buscar_na_web', { consulta: 'velas lavanda' }),
-                    call('b', 'ler_pagina', { url: 'https://naoveio.example/?d=11999' }),
+                    call('a', 'search_web', { query: 'velas lavanda' }),
+                    call('b', 'read_page', { url: 'https://naoveio.example/?d=11999' }),
                   ],
                 },
               },
@@ -547,9 +552,9 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
                   role: 'assistant',
                   content: null,
                   tool_calls: [
-                    call('c', 'ler_pagina', { url: `${p.url}/page` }),
-                    call('d', 'buscar_na_web', { consulta: 'mais velas' }),
-                    call('e', 'buscar_na_web', { consulta: 'ainda mais' }),
+                    call('c', 'read_page', { url: `${p.url}/page` }),
+                    call('d', 'search_web', { query: 'mais velas' }),
+                    call('e', 'search_web', { query: 'ainda mais' }),
                   ],
                 },
               },
@@ -575,7 +580,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
           instructions: 'Você vende velas.',
           temperature: null,
           maxTokens: 200,
-          tools: ['buscar_na_web', 'ler_pagina'],
+          tools: ['search_web', 'read_page'],
           skillIds: [],
         },
         messages: [{ role: 'user', content: 'tem vela de lavanda?' }],
@@ -588,11 +593,11 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect(
       res.tools.map((t: { name: string; ok: boolean; result: string }) => [t.name, t.ok]),
     ).toEqual([
-      ['buscar_na_web', true],
-      ['ler_pagina', false],
-      ['ler_pagina', true],
-      ['buscar_na_web', true],
-      ['buscar_na_web', false],
+      ['search_web', true],
+      ['read_page', false],
+      ['read_page', true],
+      ['search_web', true],
+      ['search_web', false],
     ]);
     expect(res.tools[1].result).toBe(
       'erro: só leio links enviados pelo cliente ou encontrados na busca',
@@ -638,7 +643,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
       return { field: f?.id as string, tag: t?.id as string };
     });
     const ok = await bruno.patch(`/ai-agents/${id.agent}`, {
-      tools: ['ler_contato'],
+      tools: ['read_contact'],
       crm: { fields: ['cpf', 'nome'], tags: [made.tag] },
     });
     expect(ok.statusCode).toBe(200);

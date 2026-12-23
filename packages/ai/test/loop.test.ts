@@ -13,7 +13,7 @@ const request = () => ({
   maxTokens: 100,
   tools: [
     { name: 'route_fim', description: 'fim', parameters: { type: 'object', properties: {} } },
-    { name: 'calculadora', description: 'c', parameters: { type: 'object', properties: {} } },
+    { name: 'calculator', description: 'c', parameters: { type: 'object', properties: {} } },
   ],
 });
 const answer = (calls: { name: string; id?: string }[], content: string | null = null) => ({
@@ -45,7 +45,7 @@ beforeEach(() => {
 
 describe('runToolLoop', () => {
   it('a route in the same answer wins and the other tool never runs (8)', async () => {
-    provider.on('/chat/completions', answer([{ name: 'calculadora' }, { name: 'route_fim' }]));
+    provider.on('/chat/completions', answer([{ name: 'calculator' }, { name: 'route_fim' }]));
     const ran: string[] = [];
     const r = await runToolLoop({
       client: client(),
@@ -63,7 +63,7 @@ describe('runToolLoop', () => {
   });
 
   it('a stop from a tool ends the turn at once (14)', async () => {
-    provider.on('/chat/completions', answer([{ name: 'calculadora', id: 'k1' }]));
+    provider.on('/chat/completions', answer([{ name: 'calculator', id: 'k1' }]));
     const r = await runToolLoop({
       client: client(),
       conn: conn(),
@@ -79,7 +79,7 @@ describe('runToolLoop', () => {
     let n = 0;
     provider.on('/chat/completions', () =>
       ++n === 1
-        ? answer([{ name: 'calculadora' }, { name: 'calculadora', id: 'prov-2' }])
+        ? answer([{ name: 'calculator' }, { name: 'calculator', id: 'prov-2' }])
         : { json: { choices: [{ message: { role: 'assistant', content: 'ok' } }] } },
     );
     const r = await runToolLoop({
@@ -100,7 +100,7 @@ describe('runToolLoop', () => {
   });
 
   it('ends with ai_timeout past the deadline (8)', async () => {
-    provider.on('/chat/completions', answer([{ name: 'calculadora', id: 'a' }]));
+    provider.on('/chat/completions', answer([{ name: 'calculator', id: 'a' }]));
     let t = 0;
     const r = await runToolLoop({
       client: client(),
@@ -115,7 +115,7 @@ describe('runToolLoop', () => {
   });
 
   it('runs no tool once the 60 s are spent (review 4)', async () => {
-    provider.on('/chat/completions', answer([{ name: 'calculadora', id: 'a' }]));
+    provider.on('/chat/completions', answer([{ name: 'calculator', id: 'a' }]));
     let t = 0;
     let ran = 0;
     const r = await runToolLoop({
@@ -133,7 +133,7 @@ describe('runToolLoop', () => {
     expect(ran).toBe(0);
     expect(r.tools).toEqual([
       {
-        name: 'calculadora',
+        name: 'calculator',
         ok: false,
         simulated: false,
         content: 'erro: limite de tempo do turno',
@@ -170,7 +170,7 @@ describe('the follow-up (55-ai-follow-through criteria 1, 2)', () => {
   const sent = (i: number) => JSON.parse(provider.requests[i]?.body ?? '{}');
 
   it('calls once more with the held answer and the notice, then runs the tool (1)', async () => {
-    script(says('Vou ver'), answer([{ name: 'calculadora', id: 'k' }]), says('São 4'));
+    script(says('Vou ver'), answer([{ name: 'calculator', id: 'k' }]), says('São 4'));
     const { r, asked, outcomes } = await run();
     expect(r).toMatchObject({ kind: 'answer', calls: 3 });
     expect(r.kind === 'answer' && [r.answer.text, r.held?.text]).toEqual(['São 4', 'Vou ver']);
@@ -213,7 +213,7 @@ describe('the follow-up (55-ai-follow-through criteria 1, 2)', () => {
   });
 
   it('after a tool ran, a failure is an error, never the older answer (2)', async () => {
-    script(says('A'), answer([{ name: 'calculadora', id: 'k' }]), { status: 500, json: {} });
+    script(says('A'), answer([{ name: 'calculator', id: 'k' }]), { status: 500, json: {} });
     expect((await run()).r).toMatchObject({ kind: 'error', calls: 4, held: { text: 'A' } });
   });
 
@@ -231,7 +231,7 @@ describe('the follow-up (55-ai-follow-through criteria 1, 2)', () => {
   it('only the follow-up call itself has the shorter time limit (2)', async () => {
     const seen: (number | undefined)[] = [];
     const real = client();
-    script(says('A'), answer([{ name: 'calculadora', id: 'k' }]), says('B'));
+    script(says('A'), answer([{ name: 'calculator', id: 'k' }]), says('B'));
     await run({
       client: {
         ...real,
@@ -308,7 +308,7 @@ describe('images in a turn (76-ai-vision criteria 7, 8)', () => {
   });
 
   it('failing on the last call or past the deadline, it is still asked once without them (7)', async () => {
-    const tool = answer([{ name: 'calculadora', id: 'k' }]);
+    const tool = answer([{ name: 'calculator', id: 'k' }]);
     const refuses = () =>
       provider.on('/chat/completions', (q) => {
         const calls = provider.requests.length;
@@ -349,7 +349,7 @@ describe('images in a turn (76-ai-vision criteria 7, 8)', () => {
   it('checks before each call that they still fit the month (8)', async () => {
     script(
       {
-        json: { ...answer([{ name: 'calculadora', id: 'k' }]).json, usage: { prompt_tokens: 90 } },
+        json: { ...answer([{ name: 'calculator', id: 'k' }]).json, usage: { prompt_tokens: 90 } },
       },
       answer([], 'pronto'),
     );

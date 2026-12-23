@@ -616,7 +616,7 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
         return conv();
       };
       await save(bot.triage, flow, { simulate: { on, minSeconds: 1, maxSeconds: 1 } });
-      const attendant = { kind: 'atendente', text: 'Vou chamar', summary: null };
+      const attendant = { kind: 'attendant', text: 'Vou chamar', summary: null };
       expect(await turn(attendant)).toMatchObject({
         queueId: sales,
         botHold: true,
