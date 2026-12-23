@@ -3,7 +3,7 @@ import type { ai as en } from '../en/ai';
 export const ai: Record<keyof typeof en, string> = {
   simulated: ' (simulado)',
   conversationsSentToThisAgentAre:
-    'As conversas enviadas a este agente serão processadas pelo provedor escolhido, com a chave e a conta da sua agência.',
+    'O provedor escolhido processa as conversas, com a chave e a conta da sua agência.',
   theProviderRefusedTheKey: 'A chave foi recusada pelo provedor.',
   modelNotFoundInThisConnection: 'Modelo não encontrado nesta conexão.',
   theProviderRefusedBecauseOfA: 'O provedor recusou por limite de uso ou de crédito.',
