@@ -25,7 +25,6 @@ async function noSideScroll(page: Page) {
 }
 
 test('a credential, an HTTP block and its test', async ({ page }, info) => {
-  const phone = info.project.name === 'phone';
   const name = `Loja ${info.project.name}`;
   const { companyId } = seeded();
   await login(page);
@@ -87,11 +86,8 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   });
   expect(stored.status()).toBe(200);
   await page.goto(`/bots/${id}`);
-  let tiles = page.getByRole('navigation', { name: 'Blocos' });
-  if (phone) {
-    await page.getByRole('button', { name: 'Adicionar bloco' }).click();
-    tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
-  }
+  await page.getByRole('button', { name: 'Adicionar bloco', exact: true }).click();
+  const tiles = page.getByRole('navigation', { name: 'Blocos' });
   await tiles.getByRole('button', { name: 'Requisição HTTP' }).click();
   const panel = page.getByRole('dialog', { name: 'Requisição HTTP · passo-1' });
   await panel.getByLabel('Método').selectOption('POST');

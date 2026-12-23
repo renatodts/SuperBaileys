@@ -11,7 +11,6 @@ export const inbox: Record<keyof typeof en, string> = {
   nextConversation: 'Próxima conversa',
   previousConversation: 'Conversa anterior',
   keyboardShortcuts: 'Atalhos de teclado',
-  deleteTheSelectedArrow: 'Apagar a seta selecionada',
   message: 'Mensagem',
   recording: 'Gravação',
   saveNote: 'Salvar nota',

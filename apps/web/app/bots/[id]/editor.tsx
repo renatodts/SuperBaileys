@@ -1,7 +1,8 @@
 'use client';
 
-import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   type AgentDetail,
   botErrorText,
@@ -14,8 +15,6 @@ import {
   parseKeywords,
   parseRanges,
   problemTexts,
-  RANGES_MAX,
-  rangeError,
   type SimState,
   type Step,
   unreachableSteps,
@@ -23,12 +22,11 @@ import {
 } from '../../../lib/bots';
 import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
+  type Board,
   type FlowLayout,
   layoutOf,
-  type Positions,
   pathLight,
   positionsFor,
-  removeBlock,
   sameLayout,
   type Visit,
   waitingStep,
@@ -36,38 +34,32 @@ import {
 import { ApiError, api } from '../../../lib/client';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
+import {
+  type History,
+  NO_HISTORY,
+  record,
+  redo,
+  typedField,
+  undo,
+} from '../../../lib/flow-history';
 import type { Translate } from '../../../lib/i18n';
 import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { knownVariables, liveOutside, stepVariables } from '../../../lib/variables';
 import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
-import { TopBar } from '../../chrome';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine, Hint, Tabs } from '../../ui';
+import { Keycaps, Tip, useMac } from '../../keys';
+import { usePanelPresence } from '../../panel-presence';
+import { ConfirmDialog, MoreMenu, Sep, Tabs } from '../../ui';
 import { Icon } from '../../visual';
-import { BuilderButton, BuilderHost, ProposalBoard } from '../builder';
+import { BuilderHost, ProposalBoard } from '../builder';
 import type { Choice } from './ai-step';
-import { FlowCanvas, type PanelKind } from './canvas';
+import { orderedIds } from './blocks';
+import { FlowBoard, type PanelKind, useSheet } from './board';
+import { type Draft, FlowSettings } from './flow-settings';
 import { StepFields } from './step-fields';
 import { Tester } from './tester';
 import { Webhooks } from './webhooks';
-
-interface Draft {
-  name: string;
-  flow: Flow;
-  mode: EntryMode;
-  minutes: string;
-  timezone: string;
-  hours: Record<string, string[]>;
-  maxMessages: string;
-  reentryHours: string;
-  simulate: boolean;
-  delayMin: string;
-  delayMax: string;
-  keywords: string[];
-  /** Where the canvas draws each block (49-flow-canvas criterion 9). */
-  positions: Positions;
-}
 
 function draftOf(tr: Translate, a: AgentDetail): Draft {
   return {
@@ -87,15 +79,29 @@ function draftOf(tr: Translate, a: AgentDetail): Draft {
   };
 }
 
-/** Steps in the order the editor shows them: start first, then as they were added. */
-const orderedIds = (flow: Flow) => [
-  ...(flow.steps[flow.start] ? [flow.start] : []),
-  ...Object.keys(flow.steps).filter((k) => k !== flow.start),
-];
+/** What the board says happened, and for how long. */
+interface Said {
+  text: string;
+  undoable?: boolean;
+}
+const SAID_MS = 5000;
+const UNDO_MS = 10_000;
 
-/** The page of a flow (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Test". */
+/** The builder's preview floats at the left, and its panel at the right (criterion 4). */
+const PREVIEW_ROOM = 372;
+const PANEL_ROOM = 392;
+const TOP_ROOM = 112;
+
+/**
+ * The page of a flow (11-bot criteria 3-6, 23, 32-34; 98-flow-editor-full-page): its canvas fills
+ * the window and everything else floats over it. The page has no `TopBar`, so it tells the queues
+ * that the person is here by itself.
+ */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const tr = useT();
+  const mac = useMac();
+  const sheet = useSheet();
+  usePanelPresence();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -119,12 +125,24 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const [tab, setTab] = useState<'flow' | 'settings'>('flow');
   const [testPath, setTestPath] = useState<Visit[]>([]);
   const [testState, setTestState] = useState<SimState | null>(null);
+  const [history, setHistory] = useState<History>(NO_HISTORY);
+  /** Counts the reads of the flow: each one starts the board over. */
+  const [loads, setLoads] = useState(0);
+  /** The builder is storing something: the page saves and edits nothing meanwhile. */
+  const storing = useRef(false);
+  /** The page may be left without a question: it was answered, or there is nothing to keep. */
+  const leaving = useRef(false);
+  /** The link waiting for the answer about unsaved changes. */
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  // what a key pressed later reads: the values of the last draw, not of its own closure
+  const now = useRef({ draft, saved, history, busy });
+  now.current = { draft, saved, history, busy };
   /** The layout as loaded or last saved: "Save" sends `layout` only when it differs. */
   const savedLayout = useRef<FlowLayout | null>(null);
   /** The flow as loaded or last saved (JSON): a move-only save leaves `flow_version` alone. */
@@ -146,6 +164,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       const d = draftOf(tr, a);
       setDraft(d);
       setSaved(d);
+      setHistory(NO_HISTORY);
+      setLoads((n) => n + 1);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setFailed(false);
@@ -193,14 +213,6 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (manages) void loadWebhooks();
   }, [manages, loadWebhooks]);
 
-  const hoursProblem = useMemo(
-    () =>
-      draft
-        ? weekdays(tr).some((d) => parseRanges((draft.hours[d.key] ?? []).join(',')) === null)
-        : false,
-    [draft, tr],
-  );
-
   const flowNow = draft?.flow;
   const outside = useMemo(
     () => liveOutside(agent?.outside, Array.isArray(webhooks) ? webhooks : null),
@@ -219,61 +231,130 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     [flowNow, fieldsRead, agent, outside, fields],
   );
 
-  if (failed) {
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      if (!leaving.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!said) return;
+    const later = setTimeout(() => setSaid(null), said.undoable ? UNDO_MS : SAID_MS);
+    return () => clearTimeout(later);
+  }, [said]);
+
+  if (failed || !agent || !draft) {
     return (
-      <div className="app">
-        <TopBar me={me} current="bots" />
-        <main className="page">
-          <p className="empty">{tr('flow.couldntLoadTheAgent')}</p>
-        </main>
-      </div>
-    );
-  }
-  if (!agent || !draft) {
-    return (
-      <div className="app">
-        <TopBar me={me} current="bots" />
-        <main className="page">
-          <p className="empty">{tr('common.loading')}</p>
-        </main>
-      </div>
+      <main className="page bot-editor fe" aria-busy={!failed}>
+        <header className="fe-top">
+          <div className="fe-card fe-bar">
+            <BackToFlows />
+            {!failed && (
+              <Skeleton>
+                <Bone w={180} />
+              </Skeleton>
+            )}
+          </div>
+        </header>
+        {failed ? (
+          <div className="fe-state" role="alert">
+            <p>{tr('flow.couldntLoadTheAgent')}</p>
+            <button type="button" onClick={() => void load()}>
+              {tr('common.tryAgain')}
+            </button>
+          </div>
+        ) : (
+          <div className="fe-state">
+            <Skeleton>
+              <div className="fe-loading">
+                {[96, 150, 120].map((h) => (
+                  <Bone key={h} w={220} h={h} kind="block" />
+                ))}
+              </div>
+            </Skeleton>
+          </div>
+        )}
+      </main>
     );
   }
 
+  const canManage = agent.canManage;
   const set = (patch: Partial<Draft>) => {
-    setDraft({ ...draft, ...patch });
-    setNotice(null);
+    setDraft((d) => (d ? { ...d, ...patch } : d));
+    setSaid(null);
   };
-  /** A flow edit clears the test's light (49-flow-canvas criterion 11). */
-  const setFlow = (flow: Flow, positions: Positions = draft.positions) => {
-    if (flow !== draft.flow) {
+  const boardOf = (d: Draft): Board => ({ flow: d.flow, positions: d.positions });
+  /** Shows a board; a change of the flow clears the test's light (49-flow-canvas criterion 11). */
+  const showBoard = (next: Board) => {
+    if (next.flow !== now.current.draft?.flow) {
       setTestPath([]);
       setTestState(null);
+      // a new block may take the id of a removed one, not its problems
+      setProblems((ps) => ps.filter((p) => !p.stepId || next.flow.steps[p.stepId]));
     }
-    set({ flow, positions });
+    set(next);
   };
+  /**
+   * Every edit of the flow or of its blocks' places goes through here: it is refused for who only
+   * reads and while the builder stores, and it can be undone. `field` is the text being typed.
+   */
+  const edit = (next: Board, field?: string | null): boolean => {
+    const d = now.current.draft;
+    if (!d || !canManage || storing.current) return false;
+    const before = boardOf(d);
+    if (
+      next.flow === before.flow &&
+      JSON.stringify(next.positions) === JSON.stringify(before.positions)
+    )
+      return true;
+    setHistory((h) => record(h, before, Date.now(), field));
+    showBoard(next);
+    return true;
+  };
+  const goBack = (way: typeof undo) => {
+    const { draft: d, history: h } = now.current;
+    if (!d || !canManage || storing.current) return;
+    const to = way(h, boardOf(d));
+    if (!to) return;
+    setHistory(to.history);
+    showBoard(to.board);
+    setTestPath([]);
+    setTestState(null);
+  };
+  const setFlow = (flow: Flow) => edit({ flow, positions: draft.positions });
   const setStep = (stepId: string, step: Step) => {
     // an edit answers that block's problems until the next save or test (criterion 8)
     setProblems((ps) => ps.filter((p) => p.stepId !== stepId));
-    setFlow({ ...draft.flow, steps: { ...draft.flow.steps, [stepId]: step } });
+    const field = typedField(draft.flow.steps[stepId], step);
+    edit(
+      {
+        flow: { ...draft.flow, steps: { ...draft.flow.steps, [stepId]: step } },
+        positions: draft.positions,
+      },
+      field && `${stepId} ${field}`,
+    );
   };
 
   async function run(fn: () => Promise<void>, ok: string) {
     setError(null);
-    setNotice(null);
+    setSaid(null);
     setBusy(true);
     try {
       await fn();
-      setNotice(ok);
+      setSaid({ text: ok });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
         const found = (err.body.problems as Problem[] | undefined) ?? [];
         setProblems(found);
-        setTab('flow');
+        showTab('flow');
         // the variable may be far from the block that was changed: show where it is
         const lost = found.find((p) => p.code === 'unknown_variable')?.stepId;
         if (lost) showPanel({ kind: 'step', id: lost });
-      } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) setTab('settings');
+      } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) showTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
@@ -281,13 +362,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   }
 
   async function save() {
-    if (!draft) return;
+    const draft = now.current.draft;
+    if (!draft || now.current.busy || storing.current) return;
     const hours: Record<string, string[]> = {};
     for (const d of weekdays(tr)) {
       const r = parseRanges((draft.hours[d.key] ?? []).join(','));
       if (r === null) {
         setError(hoursFormatText(tr));
-        setTab('settings');
+        showTab('settings');
         return;
       }
       if (r.length > 0) hours[d.key] = r;
@@ -332,6 +414,18 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     }, tr('common.saved'));
   }
 
+  /** Ctrl/⌘ + S: keeps what is still being typed (a word in a list of words), then saves. */
+  function saveByKey() {
+    if (!canManage) return;
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && typing.matches('input, textarea, select')) {
+      flushSync(() => typing.blur());
+      typing.focus({ preventScroll: true });
+    }
+    const { draft: d, saved: s } = now.current;
+    if (JSON.stringify(d) !== JSON.stringify(s)) void save();
+  }
+
   async function setActive(active: boolean) {
     await run(
       async () => {
@@ -345,6 +439,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   async function remove() {
     await run(async () => {
       await api(`/bot-agents/${id}`, { method: 'DELETE' });
+      leaving.current = true;
       window.location.href = '/bots';
     }, tr('flow.deleted'));
   }
@@ -363,433 +458,410 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const light = testPath.length ? pathLight(tr, draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
-  const canManage = agent.canManage;
   const flowProblems = problems.filter((p) => !p.stepId);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   /** The step panel and the builder take the same side: one at a time. */
   const showPanel = (p: PanelKind | null) => {
     if (p) setBuilder(false);
     setPanel(p);
   };
+  /** The panels belong to the canvas: they go with it, and what they hold stays. */
+  const showTab = (t: 'flow' | 'settings') => {
+    if (t === 'settings') setPanel(null);
+    setTab(t);
+  };
+  const openBuilder = () => {
+    setPanel(null);
+    setBuilder(true);
+  };
+  const test = () => {
+    setProposed(null);
+    showTab('flow');
+    showPanel({ kind: 'test' });
+  };
+  /** Any link asks first while something is not saved, also the ones that do not reload the page. */
+  const guard = (e: MouseEvent) => {
+    const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+    if (!(link instanceof HTMLAnchorElement) || !dirty) return;
+    if (link.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setLeaveTo(link.href);
+  };
+  const settingsOpen = tab === 'settings';
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bot-editor">
-        <a className="back-link" href="/bots">
-          <Icon name="back" size={16} /> {tr('common.bots')}
-        </a>
-        <div className="sales-head">
-          <div className="bot-name">
-            <h1>{agent.name}</h1>
+    <main className="page bot-editor fe" onClickCapture={guard}>
+      <header className="fe-top">
+        <div className="fe-card fe-bar fe-where">
+          <BackToFlows />
+          <h1 title={agent.name}>{agent.name}</h1>
+          {!canManage && (
             <span className={agent.active ? 'badge' : 'badge neutral'}>
               {agent.active ? tr('common.active') : tr('common.inactive')}
             </span>
-          </div>
-          {canManage && (
-            <div className="row-actions">
-              <BuilderButton
-                open={builder}
-                onOpen={() => {
-                  setPanel(null);
-                  setBuilder(true);
-                }}
+          )}
+          {dirty && (
+            <span className="fe-unsaved" title={tr('flow.unsavedChanges')}>
+              <span className="fe-word">{tr('flow.unsaved')}</span>
+            </span>
+          )}
+          {!sheet && (
+            <>
+              <Sep />
+              <Tabs
+                tabs={[
+                  { id: 'flow', label: tr('common.flow') },
+                  { id: 'settings', label: tr('flow.settings') },
+                ]}
+                value={tab}
+                onChange={showTab}
               />
-              <Switch
-                label={tr('common.active')}
-                checked={agent.active}
-                busy={busy}
-                onChange={(next) => void setActive(next)}
-              />
-              <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-                {tr('common.save')}
-              </button>
-            </div>
+            </>
           )}
         </div>
-        <BuilderHost
-          me={me}
-          companyId={agent.companyId}
-          focus={{ kind: 'flow', id }}
-          dirty={dirty}
-          open={builder && canManage}
-          onOpenChange={setBuilder}
-          onStored={(items, undone) => {
-            setProposed(null);
-            if (undone && items.some((i) => i.id === id && i.created)) {
-              window.location.href = '/bots';
-            } else {
-              setProblems([]);
-              return load();
-            }
-            return undefined;
-          }}
-          onProposalChange={() => setProposed(null)}
-          onShowFlow={(item, names) => {
-            setPanel(null);
-            setProposed({ item, names });
-            setTab('flow');
-            // after the sheet closed on a phone, bring the board into view
-            setTimeout(() => {
-              document.getElementById('flow-board')?.scrollIntoView({ block: 'start' });
-            }, 50);
-          }}
-        >
-          <ErrorLine error={error} />
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
-
-          <Tabs
-            tabs={[
-              { id: 'flow', label: tr('common.flow') },
-              { id: 'settings', label: tr('flow.settings') },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
-
-          <section
-            className="flow"
-            aria-label={tr('common.flow')}
-            id="flow-board"
-            hidden={tab !== 'flow'}
-          >
-            {flowProblems.map((p) => (
-              <p key={p.code} className="error">
-                {problemTexts(tr)[p.code] ?? p.code}
-              </p>
-            ))}
-            {proposed && (
+        {(canManage || sheet) && (
+          <div className="fe-card fe-bar fe-actions">
+            {canManage && !sheet && (
               <>
-                <div className="builder-bar" role="status">
-                  <strong>{tr('flow.builderPreview')}</strong>
-                  <button type="button" onClick={() => setProposed(null)}>
-                    {tr('flow.backToMyFlow')}
+                <button
+                  type="button"
+                  className="builder-open"
+                  aria-expanded={builder}
+                  aria-label={tr('builder.useTheBuilder')}
+                  onClick={openBuilder}
+                >
+                  <Icon name="spark" size={16} />
+                  <span className="fe-word">{tr('builder.useTheBuilder')}</span>
+                </button>
+                <Tip label={tr('common.test')} shortcut="flow-test">
+                  <button type="button" aria-expanded={panel?.kind === 'test'} onClick={test}>
+                    <Icon name="play" size={15} /> {tr('common.test')}
                   </button>
-                </div>
-                <ProposalBoard
-                  key={JSON.stringify(proposed.item.flow)}
-                  item={proposed.item}
-                  names={proposed.names}
-                  layout={layoutOf(draft.flow, draft.positions)}
+                </Tip>
+                <Sep />
+                <Switch
+                  label={tr('common.active')}
+                  checked={agent.active}
+                  busy={busy}
+                  onChange={(next) => void setActive(next)}
                 />
+                <Sep />
               </>
             )}
-            <div hidden={!!proposed}>
-              <FlowCanvas
-                flow={draft.flow}
-                positions={draft.positions}
-                onChange={(f, p) => setFlow(f, p)}
-                problems={problems}
-                names={names}
-                entryText={tr('flow.whenItStepsInEntrylabel', {
-                  entrylabel: entryLabels(tr)[draft.mode],
-                })}
-                canManage={canManage}
-                highlight={light}
-                waiting={waiting}
-                panel={panel}
-                onPanel={showPanel}
-                known={known}
-                onRemoveStep={
-                  canManage
-                    ? (stepId) => {
-                        const r = removeBlock(draft.flow, draft.positions, stepId);
-                        setPanel(null);
-                        setFlow(r.flow, r.positions);
-                      }
-                    : undefined
-                }
-                renderStep={(stepId) => (
-                  <StepFields
-                    id={stepId}
-                    step={draft.flow.steps[stepId] as Step}
-                    isStart={draft.flow.start === stepId}
-                    unreachable={orphans.includes(stepId)}
-                    ids={ids}
-                    tags={tags}
-                    fields={fields}
-                    aiAgents={aiAgents}
-                    flows={flows}
-                    credentials={credentials}
-                    funnels={funnels}
-                    people={people}
-                    dealFields={dealFields}
-                    queues={queues}
-                    maxMessages={Number(draft.maxMessages) || 20}
-                    problems={problems.filter((p) => p.stepId === stepId)}
-                    variables={stepVariables(tr, draft.flow, stepId, outside, fields, known)}
-                    readOnly={!canManage}
-                    onChange={(s) => setStep(stepId, s)}
-                    onStart={() => setFlow({ ...draft.flow, start: stepId })}
-                  />
-                )}
-                trigger={
-                  <>
-                    <fieldset className="step-fields" disabled={!canManage}>
-                      <legend className="sr">{tr('flow.trigger')}</legend>
-                      <label>
-                        {tr('flow.whenItStepsIn')}
-                        <select
-                          value={draft.mode}
-                          onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                        >
-                          {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                            <option key={m} value={m}>
-                              {entryLabels(tr)[m]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {(draft.mode === 'off_hours' || draft.mode === 'after_minutes') && (
-                        <p className="muted">
-                          {tr(
-                            draft.mode === 'off_hours'
-                              ? 'flow.theHoursAreInSettings'
-                              : 'flow.theMinutesAreInSettings',
-                          )}{' '}
-                          <button type="button" className="link" onClick={() => setTab('settings')}>
-                            {tr('flow.openSettings')}
-                          </button>
-                        </p>
-                      )}
-                      <label>
-                        {tr('flow.startsAt')}
-                        <select
-                          value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
-                          onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
-                        >
-                          <option value="">{tr('flow.chooseAStep')}</option>
-                          {ids.map((i) => (
-                            <option key={i} value={i}>
-                              {i}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </fieldset>
-                    {canManage && (
-                      <Webhooks
-                        agentId={agent.id}
-                        companyId={agent.companyId}
-                        items={webhooks}
-                        onChanged={loadWebhooks}
-                      />
-                    )}
-                  </>
-                }
-                tester={
-                  <Tester
-                    companyId={agent.companyId}
-                    flow={draft.flow}
-                    maxMessages={Number(draft.maxMessages) || 20}
-                    keywords={parseKeywords(draft.keywords.join(','))}
-                    onTurn={(path, state, first) => {
-                      setTestPath((t) => (first ? path : [...t, ...path]));
-                      setTestState(state);
-                    }}
-                    onProblems={setProblems}
-                    onShowFlow={() => setPanel(null)}
-                  />
-                }
-              />
-            </div>
-          </section>
-
-          <div hidden={tab !== 'settings'}>
-            <section className="bot-box" aria-label={tr('flow.settings')}>
-              <div className="bot-grid">
-                <label>
-                  {tr('common.name')}
-                  <input
-                    value={draft.name}
-                    maxLength={60}
-                    onChange={(e) => set({ name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {tr('flow.whenItStepsIn')}
-                  <select
-                    value={draft.mode}
-                    onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                  >
-                    {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                      <option key={m} value={m}>
-                        {entryLabels(tr)[m]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {draft.mode === 'after_minutes' && (
-                  <label>
-                    {tr('flow.minutesWithoutAReply')}
-                    <input
-                      type="number"
-                      min={1}
-                      max={1440}
-                      value={draft.minutes}
-                      onChange={(e) => set({ minutes: e.target.value })}
-                    />
-                  </label>
-                )}
-                <label>
-                  {tr('flow.botMessageLimitPerService')}
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={draft.maxMessages}
-                    onChange={(e) => set({ maxMessages: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {tr('flow.answerAgainAfter')}
-                  <input
-                    type="number"
-                    min={1}
-                    max={168}
-                    step={1}
-                    value={draft.reentryHours}
-                    onChange={(e) => set({ reentryHours: e.target.value })}
-                    aria-describedby="reentry-help"
-                  />
-                  <Hint id="reentry-help">{tr('flow.inHoursAfterTheBotFinishes')}</Hint>
-                </label>
-                <div className="wide simulate">
-                  <Switch
-                    label={tr('flow.simulateAnAttendant')}
-                    checked={draft.simulate}
-                    onChange={(next) => set({ simulate: next })}
-                    describedBy="simulate-help"
-                  />
-                  <Hint id="simulate-help">{tr('flow.answersAfterAPauseAndShows')}</Hint>
-                  {draft.simulate && (
-                    <div className="simulate-range">
-                      <label>
-                        {tr('flow.waitAtLeast')}
-                        <input
-                          aria-describedby="delay-help"
-                          type="number"
-                          min={1}
-                          max={120}
-                          step={1}
-                          value={draft.delayMin}
-                          onChange={(e) => set({ delayMin: e.target.value })}
-                        />
-                      </label>
-                      <label>
-                        {tr('flow.waitAtMost')}
-                        <input
-                          aria-describedby="delay-help"
-                          type="number"
-                          min={1}
-                          max={120}
-                          step={1}
-                          value={draft.delayMax}
-                          onChange={(e) => set({ delayMax: e.target.value })}
-                        />
-                      </label>
-                      <Hint id="delay-help">{tr('flow.inSeconds')}</Hint>
-                    </div>
-                  )}
-                </div>
-                <div className="wide chips-field">
-                  <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
-                  <ChipsInput
-                    label={tr('flow.wordsThatCallAnAttendant')}
-                    items={chipsOf(draft.keywords)}
-                    onChange={(items) => set({ keywords: chipLabels(items) })}
-                    placeholder={tr('flow.attendantHumanPerson')}
-                  />
-                </div>
-              </div>
-              {draft.mode === 'off_hours' && (
-                <fieldset className="hours" aria-describedby="hours-help">
-                  <legend>{tr('flow.businessHours')}</legend>
-                  <label>
-                    {tr('flow.timeZone')}
-                    <input
-                      value={draft.timezone}
-                      onChange={(e) => set({ timezone: e.target.value })}
-                    />
-                  </label>
-                  {weekdays(tr).map((d) => {
-                    return (
-                      <div key={d.key} className="chips-field">
-                        <span className="field-label">{d.label}</span>
-                        <ChipsInput
-                          label={d.label}
-                          items={chipsOf(draft.hours[d.key] ?? [])}
-                          onChange={(items) =>
-                            set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
-                          }
-                          placeholder={tr('flow.closed')}
-                          validate={(label) => rangeError(tr, label)}
-                          max={RANGES_MAX}
-                        />
-                      </div>
-                    );
-                  })}
-                  <p id="hours-help" className="muted">
-                    {tr('flow.theBotAnswersOutsideTheseHours')}
-                  </p>
-                  {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
-                </fieldset>
-              )}
-            </section>
-
-            <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
-              <h2>{tr('flow.whereItIsInUse')}</h2>
-              {agent.numbers.length + agent.queues.length + agent.groups.length === 0 ? (
-                <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
-              ) : (
-                <ul className="bot-uses">
-                  {agent.numbers.map((n) => (
-                    <li key={n.id}>
-                      <Icon name="phone" size={16} /> {n.label}
-                    </li>
-                  ))}
-                  {agent.queues.map((q) => (
-                    <li key={q.id}>
-                      <Icon name="team" size={16} />{' '}
-                      <a href="/settings/service">{tr('flow.queueNamed', { queue: q.name })}</a>
-                    </li>
-                  ))}
-                  {agent.groups.map((g) => (
-                    <li key={g.conversationId}>
-                      <Icon name="team" size={16} />{' '}
-                      <a href={`/?c=${g.conversationId}`}>{g.name ?? tr('common.group')}</a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <a href="/numbers">{tr('flow.goToNumbers')}</a>
-            </section>
-
             {canManage && (
-              <section aria-label={tr('flow.deleteAgent')} className="danger-zone">
-                <h2>{tr('flow.deleteAgent')}</h2>
-                <p className="muted">{tr('flow.theNumbersAndGroupsAreLeft')}</p>
-                <ConfirmButton
-                  label={tr('flow.deleteAgent')}
-                  question={tr('flow.deleteTheAgentAgentThisCant', {
-                    agent: agent.name,
-                    deletedWithFlow: deletedWithFlow(
-                      tr,
-                      Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
-                    ),
-                  })}
-                  confirmLabel={tr('common.delete')}
-                  onConfirm={remove}
-                />
-              </section>
+              <Tip label={tr('common.save')} shortcut="flow-save">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void save()}
+                >
+                  {tr('common.save')}
+                </button>
+              </Tip>
             )}
+            <MoreMenu
+              name={agent.name}
+              items={[
+                ...(sheet
+                  ? [
+                      {
+                        id: 'tab',
+                        label: settingsOpen ? tr('flow.seeTheFlow') : tr('flow.settings'),
+                        icon: <Icon name={settingsOpen ? 'bot' : 'settings'} size={16} />,
+                        onSelect: () => showTab(settingsOpen ? 'flow' : 'settings'),
+                      },
+                    ]
+                  : []),
+                ...(sheet && canManage
+                  ? [
+                      {
+                        id: 'builder',
+                        label: tr('builder.useTheBuilder'),
+                        icon: <Icon name="spark" size={16} />,
+                        onSelect: openBuilder,
+                      },
+                      {
+                        id: 'test',
+                        label: tr('common.test'),
+                        icon: <Icon name="play" size={16} />,
+                        onSelect: test,
+                      },
+                      {
+                        id: 'active',
+                        label: tr('common.active'),
+                        checked: agent.active,
+                        disabled: busy,
+                        onSelect: () => void setActive(!agent.active),
+                      },
+                    ]
+                  : []),
+                ...(canManage
+                  ? [
+                      {
+                        id: 'delete',
+                        label: tr('flow.deleteAgent'),
+                        danger: true,
+                        question: [
+                          tr('flow.deleteTheAgentAgentThisCant', {
+                            agent: agent.name,
+                            deletedWithFlow: deletedWithFlow(
+                              tr,
+                              Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
+                            ),
+                          }),
+                          tr('flow.theNumbersAndGroupsAreLeft'),
+                        ].join(' '),
+                        confirmLabel: tr('common.delete'),
+                        onSelect: remove,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
-        </BuilderHost>
-      </main>
-    </div>
+        )}
+      </header>
+
+      <div className="fe-said">
+        {error && (
+          <p className="error" role="alert">
+            {error}
+            <button
+              type="button"
+              className="icon"
+              aria-label={tr('common.close')}
+              onClick={() => setError(null)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </p>
+        )}
+        {!settingsOpen &&
+          flowProblems.map((p) => (
+            <p key={p.code} className="error">
+              {problemTexts(tr)[p.code] ?? p.code}
+            </p>
+          ))}
+        {said && (
+          <p className="fe-card" role="status">
+            {said.text}
+            {said.undoable && history.past.length > 0 && (
+              <button type="button" onClick={() => goBack(undo)}>
+                {tr('flow.undo')} <Keycaps id="flow-undo" mac={mac} />
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+
+      <BuilderHost
+        me={me}
+        companyId={agent.companyId}
+        focus={{ kind: 'flow', id }}
+        dirty={dirty}
+        open={builder && canManage}
+        onOpenChange={setBuilder}
+        onStored={(items, undone) => {
+          setProposed(null);
+          if (undone && items.some((i) => i.id === id && i.created)) {
+            leaving.current = true;
+            window.location.href = '/bots';
+          } else {
+            setProblems([]);
+            return load();
+          }
+          return undefined;
+        }}
+        onProposalChange={() => setProposed(null)}
+        onStoring={(on) => {
+          storing.current = on;
+        }}
+        onShowFlow={(item, names) => {
+          setPanel(null);
+          setProposed({ item, names });
+          setTab('flow');
+        }}
+      >
+        <section
+          className="fe-stage"
+          aria-label={tr('common.flow')}
+          inert={settingsOpen}
+          hidden={!!proposed}
+        >
+          <FlowBoard
+            flow={draft.flow}
+            positions={draft.positions}
+            edit={edit}
+            visible={!settingsOpen && !proposed}
+            loads={loads}
+            beside={builder && canManage}
+            onCloseBeside={() => setBuilder(false)}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            onUndo={() => goBack(undo)}
+            onRedo={() => goBack(redo)}
+            onSave={saveByKey}
+            onSay={(text, undoable) => setSaid({ text, ...(undoable ? { undoable } : {}) })}
+            problems={problems}
+            names={names}
+            entryText={tr('flow.whenItStepsInEntrylabel', {
+              entrylabel: entryLabels(tr)[draft.mode],
+            })}
+            canManage={canManage}
+            highlight={light}
+            waiting={waiting}
+            panel={panel}
+            onPanel={showPanel}
+            known={known}
+            renderStep={(stepId) => (
+              <StepFields
+                id={stepId}
+                step={draft.flow.steps[stepId] as Step}
+                isStart={draft.flow.start === stepId}
+                unreachable={orphans.includes(stepId)}
+                ids={ids}
+                tags={tags}
+                fields={fields}
+                aiAgents={aiAgents}
+                flows={flows}
+                credentials={credentials}
+                funnels={funnels}
+                people={people}
+                dealFields={dealFields}
+                queues={queues}
+                maxMessages={Number(draft.maxMessages) || 20}
+                problems={problems.filter((p) => p.stepId === stepId)}
+                variables={stepVariables(tr, draft.flow, stepId, outside, fields, known)}
+                readOnly={!canManage}
+                onChange={(s) => setStep(stepId, s)}
+                onStart={() => void setFlow({ ...draft.flow, start: stepId })}
+              />
+            )}
+            trigger={
+              <>
+                <fieldset className="step-fields" disabled={!canManage}>
+                  <legend className="sr">{tr('flow.trigger')}</legend>
+                  <label>
+                    {tr('flow.whenItStepsIn')}
+                    <select
+                      value={draft.mode}
+                      onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                    >
+                      {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
+                        <option key={m} value={m}>
+                          {entryLabels(tr)[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {(draft.mode === 'off_hours' || draft.mode === 'after_minutes') && (
+                    <p className="muted">
+                      {tr(
+                        draft.mode === 'off_hours'
+                          ? 'flow.theHoursAreInSettings'
+                          : 'flow.theMinutesAreInSettings',
+                      )}{' '}
+                      <button type="button" className="link" onClick={() => showTab('settings')}>
+                        {tr('flow.openSettings')}
+                      </button>
+                    </p>
+                  )}
+                  <label>
+                    {tr('flow.startsAt')}
+                    <select
+                      value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
+                      onChange={(e) => void setFlow({ ...draft.flow, start: e.target.value })}
+                    >
+                      <option value="">{tr('flow.chooseAStep')}</option>
+                      {ids.map((i) => (
+                        <option key={i} value={i}>
+                          {i}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </fieldset>
+                {canManage && (
+                  <Webhooks
+                    agentId={agent.id}
+                    companyId={agent.companyId}
+                    items={webhooks}
+                    onChanged={loadWebhooks}
+                  />
+                )}
+              </>
+            }
+            tester={
+              <Tester
+                companyId={agent.companyId}
+                flow={draft.flow}
+                maxMessages={Number(draft.maxMessages) || 20}
+                keywords={parseKeywords(draft.keywords.join(','))}
+                onTurn={(path, state, first) => {
+                  setTestPath((t) => (first ? path : [...t, ...path]));
+                  setTestState(state);
+                }}
+                onProblems={setProblems}
+                onShowFlow={() => setPanel(null)}
+              />
+            }
+          />
+        </section>
+        {proposed && !settingsOpen && (
+          <section className="fe-stage fe-proposal" aria-label={tr('common.flow')}>
+            <div className="fe-card fe-bar builder-bar" role="status">
+              <strong>{tr('flow.builderPreview')}</strong>
+              <button type="button" onClick={() => setProposed(null)}>
+                {tr('flow.backToMyFlow')}
+              </button>
+            </div>
+            <ProposalBoard
+              key={JSON.stringify(proposed.item.flow)}
+              item={proposed.item}
+              names={proposed.names}
+              layout={layoutOf(draft.flow, draft.positions)}
+              room={
+                sheet || !builder
+                  ? { top: TOP_ROOM }
+                  : { top: TOP_ROOM, left: PREVIEW_ROOM, right: PANEL_ROOM }
+              }
+            />
+          </section>
+        )}
+        <section
+          className={`fe-settings${builder ? ' beside' : ''}`}
+          aria-label={tr('flow.settings')}
+          hidden={!settingsOpen}
+        >
+          <FlowSettings agent={agent} draft={draft} set={set} />
+        </section>
+      </BuilderHost>
+
+      {leaveTo && (
+        <ConfirmDialog
+          label={tr('flow.leaveWithoutSaving')}
+          question={tr('flow.leaveWithoutSavingText')}
+          confirmLabel={tr('flow.leave')}
+          onConfirm={() => {
+            leaving.current = true;
+            window.location.href = leaveTo;
+          }}
+          onClose={() => setLeaveTo(null)}
+        />
+      )}
+    </main>
+  );
+}
+
+/** The way out of the page: it has no menu at the side. */
+function BackToFlows() {
+  const tr = useT();
+  return (
+    <Tip label={tr('flow.backToFlows')}>
+      <a className="fe-back" href="/bots" aria-label={tr('flow.backToFlows')}>
+        <Icon name="back" size={18} />
+      </a>
+    </Tip>
   );
 }

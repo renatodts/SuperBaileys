@@ -61,6 +61,8 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
   });
   expect(saved.ok()).toBe(true);
 
+  // the canvas jumps instead of gliding, so a box read is where the block stays
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/bots/${id}`);
   // the trigger, one block per step, one arrow per connected output (criteria 1, 2)
   await expect(page.getByRole('button', { name: /^Gatilho/ })).toBeVisible();
@@ -75,11 +77,8 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
   // the palette: a click adds a block and opens its panel (criterion 6)
   const blocks = page.locator('.react-flow__node');
   await expect(blocks).toHaveCount(5);
-  let tiles = page.getByRole('navigation', { name: 'Blocos' });
-  if (phone) {
-    await page.getByRole('button', { name: 'Adicionar bloco' }).click();
-    tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
-  }
+  await page.getByRole('button', { name: 'Adicionar bloco', exact: true }).click();
+  const tiles = page.getByRole('navigation', { name: 'Blocos' });
   await tiles.getByRole('button', { name: 'Mensagem', exact: true }).click();
   await expect(blocks).toHaveCount(6);
   const panel = page.getByRole('dialog', { name: 'Mensagem · passo-1' });
@@ -138,10 +137,7 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
   }
 
   // "Test" lights the blocks and arrows the conversation passed (criterion 11)
-  await page
-    .getByRole('toolbar', { name: 'Quadro do fluxo' })
-    .getByRole('button', { name: 'Testar' })
-    .click();
+  await page.getByRole('button', { name: 'Testar', exact: true }).click();
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByRole('button', { name: 'Começar teste' }).click();
   await expect(tester.locator('.tline.bot').first()).toContainText('Como podemos ajudar?');
@@ -168,6 +164,45 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
     await page.keyboard.press('Delete');
     await expect(edge(page, 'pergunta:next')).toHaveCount(0);
     await expect(node(page, 'pergunta')).toContainText('Fim do fluxo (atendente assume)');
+
+    // the keys: undo brings it back, a copy is added and undone, and the guard keeps what is not
+    // saved (98-flow-editor-full-page)
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(edge(page, 'pergunta:next')).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect(page.getByText('6 selecionados')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(blocks).toHaveCount(11);
+    await page.getByRole('link', { name: 'Voltar' }).click();
+    const leave = page.getByRole('dialog', { name: 'Sair sem salvar?' });
+    await leave.getByRole('button', { name: 'Cancelar' }).click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(blocks).toHaveCount(6);
+    await expect(page.getByText('Não salvo')).toHaveCount(0);
+
+    // an arrow dropped on nothing asks which block goes there
+    const out = await node(page, 'passo-1').locator('.react-flow__handle.source').boundingBox();
+    if (!out) throw new Error('no box');
+    await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(out.x - 80, out.y + 110, { steps: 10 });
+    await page.mouse.up();
+    await expect(
+      page.getByRole('dialog', { name: 'Adicionar bloco' }).getByRole('searchbox'),
+    ).toBeFocused();
+    await page.keyboard.type('encerrar');
+    await page.keyboard.press('Enter');
+    await expect(edge(page, 'passo-1:next')).toHaveCount(1);
+    // Delete does nothing to an arrow an undo already took away, so the redo stays
+    await page.keyboard.press('Escape');
+    await edge(page, 'passo-1:next').dispatchEvent('click');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(edge(page, 'passo-1:next')).toHaveCount(0);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(edge(page, 'passo-1:next')).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
   }
 });
 

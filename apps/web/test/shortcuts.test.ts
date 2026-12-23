@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ariaKeys,
   canSwitchConversation,
+  type EditorPlace,
+  editorShortcut,
   escapeAction,
   focusOnOpen,
   formatKeys,
@@ -14,6 +16,7 @@ import {
   SHORTCUTS,
   shortcutAllowed,
   shortcutLabels,
+  shortcutsOf,
 } from '../lib/shortcuts';
 import { pt } from './tr';
 
@@ -33,28 +36,29 @@ function ev(over: Partial<KeyEventLike>): KeyEventLike {
 }
 
 describe('registry rules (criterion 16)', () => {
-  it('never uses Ctrl or ⌘, Alt with ←/→, or a Mac dead-key letter', () => {
-    for (const s of SHORTCUTS) {
-      const k = s.keys as Record<string, unknown>;
-      expect(k.ctrl, s.id).toBeUndefined();
-      expect(k.meta, s.id).toBeUndefined();
+  it('never uses Ctrl or ⌘ in the inbox, Alt with ←/→, or a Mac dead-key letter', () => {
+    for (const s of shortcutsOf('inbox')) {
+      expect(s.keys.mod, s.id).toBeUndefined();
       if (s.keys.alt) {
         expect(['ArrowLeft', 'ArrowRight'], s.id).not.toContain(s.keys.code);
         expect(MAC_DEAD_KEY_CODES, s.id).not.toContain(s.keys.code);
         expect(s.keys.code, s.id).toMatch(/^(Key[A-Z]|ArrowUp|ArrowDown)$/);
       } else {
-        // Delete: only the flow canvas's selected arrow (49-flow-canvas criterion 8)
-        expect(['Enter', 'Escape', '?', 'Delete'], s.id).toContain(s.keys.key);
+        expect(['Enter', 'Escape', '?'], s.id).toContain(s.keys.key);
       }
     }
   });
 
   it('no two shortcuts live in the same state share keys', () => {
     const overlaps = (a: string, b: string) => a === 'always' || b === 'always' || a === b;
-    for (const [i, a] of SHORTCUTS.entries()) {
-      for (const b of SHORTCUTS.slice(i + 1)) {
-        if (!overlaps(a.when, b.when)) continue;
-        expect(JSON.stringify(a.keys), `${a.id} vs ${b.id}`).not.toBe(JSON.stringify(b.keys));
+    for (const listed of [shortcutsOf('inbox'), shortcutsOf('editor')]) {
+      for (const [i, a] of listed.entries()) {
+        for (const b of listed.slice(i + 1)) {
+          if (!overlaps(a.when, b.when)) continue;
+          const theirs = [b.keys, ...(b.also ?? [])].map((k) => JSON.stringify(k));
+          for (const k of [a.keys, ...(a.also ?? [])])
+            expect(theirs, `${a.id} vs ${b.id}`).not.toContain(JSON.stringify(k));
+        }
       }
     }
   });
@@ -224,5 +228,92 @@ describe('labels (criteria 10, 11)', () => {
     expect(ariaKeys('send')).toBe('Enter');
     expect(ariaKeys('cancel-recording')).toBe('Escape');
     expect(ariaKeys('next-conversation')).toBe('Alt+ArrowDown');
+  });
+});
+
+describe('the flow editor (98-flow-editor-full-page criteria 18, 19)', () => {
+  const canvas: EditorPlace = {
+    boardVisible: true,
+    focus: 'canvas',
+    modal: false,
+    menu: false,
+    text: false,
+  };
+  const at = (over: Partial<EditorPlace>) => ({ ...canvas, ...over });
+  const v = ev({ key: 'v', code: 'KeyV' });
+  const save = ev({ key: 's', code: 'KeyS', ctrlKey: true });
+  const enter = ev({ key: 'Enter', code: 'Enter' });
+
+  it('reads the keys of the list', () => {
+    const cases: [Partial<KeyEventLike>, string | null][] = [
+      [{ key: 'v', code: 'KeyV' }, 'flow-select'],
+      [{ key: 'V', code: 'KeyV', shiftKey: true }, null],
+      [{ key: 'v', code: 'KeyV', metaKey: true }, 'flow-paste'],
+      [{ key: 'a', code: 'KeyA' }, 'flow-add'],
+      [{ key: 'a', code: 'KeyA', ctrlKey: true }, 'flow-select-all'],
+      [{ key: 'z', code: 'KeyZ', ctrlKey: true }, 'flow-undo'],
+      [{ key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true }, 'flow-redo'],
+      [{ key: 'y', code: 'KeyY', ctrlKey: true }, 'flow-redo'],
+      [{ key: '!', code: 'Digit1', shiftKey: true }, 'flow-fit'],
+      [{ key: '1', code: 'Digit1' }, null],
+      [{ key: '+', code: 'Equal', shiftKey: true }, 'flow-zoom-in'],
+      // the zoom of the browser stays its own
+      [{ key: '+', code: 'Equal', ctrlKey: true }, null],
+      [{ key: 'ArrowLeft', code: 'ArrowLeft' }, 'flow-move'],
+      [{ key: 'ArrowLeft', code: 'ArrowLeft', shiftKey: true }, 'flow-move-far'],
+      [{ key: 'Backspace', code: 'Backspace' }, 'flow-remove'],
+      [{ key: ' ', code: 'Space' }, 'flow-pan'],
+      [{ key: '?', code: 'IntlRo', shiftKey: true }, 'flow-help'],
+      // AltGr on Windows
+      [{ key: 'v', code: 'KeyV', ctrlKey: true, altKey: true }, null],
+    ];
+    for (const [e, id] of cases) expect(editorShortcut(ev(e), canvas), JSON.stringify(e)).toBe(id);
+  });
+
+  it('goes by the letter typed, and by its place on a keyboard with another alphabet', () => {
+    // AZERTY: the key that types "z" is where "w" is
+    expect(editorShortcut(ev({ key: 'z', code: 'KeyW', ctrlKey: true }), canvas)).toBe('flow-undo');
+    expect(editorShortcut(ev({ key: 'я', code: 'KeyZ', ctrlKey: true }), canvas)).toBe('flow-undo');
+  });
+
+  it('never acts while one types, on a control of a panel, over a dialog or a menu', () => {
+    for (const place of [
+      at({ focus: 'field' }),
+      at({ focus: 'control' }),
+      at({ modal: true }),
+      at({ menu: true }),
+      at({ boardVisible: false }),
+    ])
+      expect(editorShortcut(v, place), JSON.stringify(place)).toBeNull();
+    for (const focus of ['canvas', 'button', 'panel'] as const)
+      expect(editorShortcut(v, at({ focus })), focus).toBe('flow-select');
+  });
+
+  it('leaves Enter and Space to a focused button', () => {
+    expect(editorShortcut(enter, at({ focus: 'button' }))).toBeNull();
+    expect(editorShortcut(ev({ key: ' ', code: 'Space' }), at({ focus: 'button' }))).toBeNull();
+    expect(editorShortcut(enter, at({ focus: 'panel' }))).toBe('flow-open');
+  });
+
+  it('saves from a field and from the settings, never over a dialog', () => {
+    expect(editorShortcut(save, at({ focus: 'field', boardVisible: false }))).toBe('flow-save');
+    expect(editorShortcut(save, at({ modal: true }))).toBeNull();
+  });
+
+  it('copies the text that is selected, and repeats only what one holds', () => {
+    const copy = ev({ key: 'c', code: 'KeyC', ctrlKey: true });
+    expect(editorShortcut(copy, canvas)).toBe('flow-copy');
+    expect(editorShortcut(copy, at({ text: true }))).toBeNull();
+    expect(editorShortcut({ ...copy, repeat: true }, canvas)).toBeNull();
+    expect(editorShortcut(ev({ key: 'ArrowUp', code: 'ArrowUp', repeat: true }), canvas)).toBe(
+      'flow-move',
+    );
+  });
+
+  it('is unknown to the inbox', () => {
+    expect(matchShortcut(ev({ key: 'Delete', code: 'Delete' }), 'idle')).toBeNull();
+    expect(matchShortcut(v, 'idle')).toBeNull();
+    expect(formatKeys('flow-redo', true)).toEqual(['⌘', '⇧', 'Z']);
+    expect(ariaKeys('flow-undo')).toBe('Control+Z Meta+Z');
   });
 });

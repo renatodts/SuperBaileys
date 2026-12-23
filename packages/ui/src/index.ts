@@ -4,7 +4,7 @@ export { Card, type CardProps, CardSection, type CardSectionProps } from './card
 export * from './chips';
 export { ChipsInput, type ChipsInputProps } from './chips-input';
 export { Drawer, type DrawerProps } from './drawer';
-export { Menu, type MenuItem, type MenuProps } from './menu';
+export { ContextMenu, Menu, type MenuItem, type MenuProps } from './menu';
 export { Modal, type ModalProps } from './modal';
 export { SectionNav, type SectionNavItem, type SectionNavProps } from './section-nav';
 export { SIDE_PANEL_SHEET_MEDIA, SidePanel, type SidePanelProps } from './side-panel';
