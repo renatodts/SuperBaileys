@@ -13,3 +13,4 @@ export { SortableList, type SortableListProps, type SortableRow } from './sortab
 export * from './swipe';
 export { Switch, type SwitchProps } from './switch';
 export { type UiText, UiTextProvider, useUiText } from './text';
+export { Tour, type TourProps, type TourStep } from './tour';

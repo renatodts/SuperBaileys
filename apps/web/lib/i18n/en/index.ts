@@ -21,6 +21,7 @@ import { mcp } from './mcp';
 import { mode } from './mode';
 import { newDeal } from './new-deal';
 import { numbers } from './numbers';
+import { onboarding } from './onboarding';
 import { orders } from './orders';
 import { privacy } from './privacy';
 import { profile } from './profile';
@@ -68,6 +69,7 @@ export const en = {
   mode,
   newDeal,
   numbers,
+  onboarding,
   orders,
   privacy,
   profile,

@@ -13,7 +13,8 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  /** `keepalive`: it arrives even when the person leaves the page at once. */
+  init: { method?: string; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: init.method ?? 'GET',
@@ -23,6 +24,7 @@ export async function api<T>(
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: 'no-store',
+    keepalive: init.keepalive,
   });
   if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
     window.location.href = '/login';

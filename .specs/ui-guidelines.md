@@ -124,6 +124,10 @@ All of them come from `@superbaileys/ui`.
 16. The page of a thing with much to set (a flow, an AI agent) opens on what the person came to do;
     the rest is in tabs that stay mounted, and an error opens the tab that has it.
 
+17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
+    a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
+    of the menu gets one step, a new button does not.
+
 ## Focus
 
 The cursor is where the person's next keystroke belongs. Losing it costs a click per message.

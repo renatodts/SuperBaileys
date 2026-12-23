@@ -10,6 +10,10 @@
   box-shadow: var(--lift);
   overflow-wrap: anywhere;
 }
+/* it takes the focus on open only to hold it: the ring belongs to its controls */
+.modal:focus-visible {
+  outline: none;
+}
 .modal[open] {
   display: grid;
   gap: 16px;

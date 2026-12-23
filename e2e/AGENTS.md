@@ -9,7 +9,7 @@ and seeded test agency (AD-114). Inside a stack the specs run one by one.
 
 - `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`. No gateway and no worker, except its `store-send` and `store-check` queues alone, and its announcement of the flow keys it reads (AD-107)
 - `compose.e2e.yml` - Postgres, Redis, S3 of the e2e project
-- `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@`, `nina@e2e.test`)
+- `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@`, `nina@`, `duda@e2e.test`, the only one who did not see the tour yet)
 - `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters
 - `ci-summary.mjs` - CI only: flaky tests to a warning and the job summary
 - `tests/*.spec.ts` - one file for each area; `english` opens every screen for an English browser, the others run in Portuguese
