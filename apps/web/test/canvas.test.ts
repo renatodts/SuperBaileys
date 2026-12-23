@@ -4,6 +4,7 @@ import {
   addBlock,
   autoLayout,
   blockDescription,
+  blockProblems,
   blockSize,
   connect,
   disconnect,
@@ -113,6 +114,11 @@ describe('outputs (criterion 2)', () => {
   it('says that an AI chat has no agent, with room for the line (112-ai-starter-flow 4)', () => {
     const ia = { type: 'ai' as const, agentId: '', goal: 'x', routes: [] };
     expect([lacksAgent(ia), lacksAgent({ ...ia, agentId: 'a' })]).toEqual([true, false]);
+    // once, also after the api said it, and never asking to choose when there is none
+    const said = 'Escolha um agente de IA deste workspace.';
+    expect(blockProblems(pt, ia, [said, 'Outro'], false)).toEqual(['Outro', said]);
+    expect(blockProblems(pt, ia, [said], true)).toEqual(['Crie um agente de IA primeiro.']);
+    expect(blockProblems(pt, { ...ia, agentId: 'a' }, [said], false)).toEqual([said]);
     const h = (agentId: string) =>
       stepSize(pt, { version: 2, start: 'ia', steps: { ia: { ...ia, agentId } } }, 'ia', new Set())
         .h;

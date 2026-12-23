@@ -438,6 +438,21 @@ export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: st
   ).length;
 }
 
+/** Another flow of the company continues in this one. */
+async function hasBridgeTo(tx: Tx, companyId: string, flowId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: botAgents.id, flow: botAgents.flow })
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId));
+  return rows.some(
+    (r) =>
+      r.id !== flowId &&
+      Object.values((r.flow as Flow).steps ?? {}).some(
+        (s) => s.type === 'bridge' && s.flowId === flowId,
+      ),
+  );
+}
+
 function cleanKeywords(raw: string[]): string[] {
   if (raw.length > KEYWORDS_MAX) throw new InboxError(400, 'invalid_request');
   const out: string[] = [];
@@ -480,7 +495,9 @@ export async function updateAgent(
   }
   if (patch.flow !== undefined) {
     const checked = checkFlow(patch.flow);
-    const mayWait = agentsToChoose && !(patch.active ?? a.active);
+    // a bridge runs its target even while that is off
+    const mayWait =
+      agentsToChoose && !(patch.active ?? a.active) && !(await hasBridgeTo(tx, a.companyId, a.id));
     const waits = (problems: Problem[]) =>
       mayWait && onlyAgentsToChoose(patch.flow as Flow, problems);
     if (!checked.ok && !waits(checked.problems)) invalidFlow(checked.problems);

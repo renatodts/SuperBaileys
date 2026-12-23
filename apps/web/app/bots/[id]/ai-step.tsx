@@ -125,7 +125,7 @@ export function AiStepFields({
   return (
     <>
       {aiAgents?.length === 0 ? (
-        <p className="muted">
+        <p className={step.agentId ? 'muted' : 'error'}>
           {tr('flow.aiAgentNoAiAgentIn')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>.
         </p>
       ) : (

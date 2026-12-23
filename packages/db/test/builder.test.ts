@@ -640,13 +640,20 @@ describe('undo', () => {
       start: 'ia',
       steps: { ia: { agentId: '' } },
     });
-    // turned on by the same change of the row the undo looks at: the empty step may not go live
+    // turned on, or reached by a bridge, the step with no agent would answer customers
     const second = await change();
-    await owner.db.execute(sql`update bot_agents set active = true where id = ${made.id}`);
-    expect(await refused(inX((tx) => undoApply(tx, actor, second.applyId)))).toMatchObject({
-      code: 'undo_blocked',
-      detail: { items: ['Nova'] },
-    });
+    const blocked = { code: 'undo_blocked', detail: { items: ['Nova'] } };
+    const active = (on: boolean) =>
+      owner.db.execute(sql`update bot_agents set active = ${on} where id = ${made.id}`);
+    await active(true);
+    expect(await refused(inX((tx) => undoApply(tx, actor, second.applyId)))).toMatchObject(blocked);
+    await active(false);
+    const other = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Ponte' }));
+    const steps = { p: { type: 'bridge' as const, flowId: made.id } };
+    await inX((tx) =>
+      updateAgent(tx, actor, other.id, { flow: { version: 2, start: 'p', steps } }),
+    );
+    expect(await refused(inX((tx) => undoApply(tx, actor, second.applyId)))).toMatchObject(blocked);
   });
 
   it('is blocked when a flow made by hand uses a created agent', async () => {

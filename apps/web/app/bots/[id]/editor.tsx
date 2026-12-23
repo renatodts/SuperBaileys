@@ -22,8 +22,10 @@ import {
 } from '../../../lib/bots';
 import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
+  agentToChoose,
   type Board,
   type FlowLayout,
+  lacksAgent,
   layoutOf,
   pathLight,
   positionsFor,
@@ -367,9 +369,16 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         const found = (err.body.problems as Problem[] | undefined) ?? [];
         setProblems(found);
         showTab('flow');
-        // the variable may be far from the block that was changed: show where it is
-        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId;
+        const steps = now.current.draft?.flow.steps ?? {};
+        const waits = found.filter((p) => p.stepId && lacksAgent(steps[p.stepId] as Step));
+        // the variable may be far from the block that was changed, and a phone draws the board too
+        // small to read what a block asks: show where it is
+        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId ?? waits[0]?.stepId;
         if (lost) showPanel({ kind: 'step', id: lost });
+        if (waits.length > 0 && waits.length === found.length) {
+          setError(agentToChoose(tr, aiAgents?.length === 0));
+          return;
+        }
       } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) showTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {

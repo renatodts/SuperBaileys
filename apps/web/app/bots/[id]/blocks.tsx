@@ -25,13 +25,12 @@ import {
   type BlockKind,
   type BlockNames,
   blockDescription,
+  blockProblems,
   blockSize,
   edgeId,
   type Highlight,
   isBridgeArrow,
   kindOf,
-  lacksAgent,
-  missingOutputs,
   type Output,
   outputsOf,
   type Point,
@@ -403,10 +402,7 @@ export function useBlocks({
     ];
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
-      const choose = problemTexts(tr).missing_agent as string;
-      const own = [...(byStep.get(id) ?? [])].filter((t) => !lacksAgent(step) || t !== choose);
-      if (lacksAgent(step)) own.push(noAiAgents ? tr('flow.createAnAiAgentFirst') : choose);
-      if (missingOutputs(tr, step)) own.push(tr('flow.chooseWhereItGoes2'));
+      const own = blockProblems(tr, step, byStep.get(id) ?? [], noAiAgents);
       nodes.push({
         id,
         type: 'block',

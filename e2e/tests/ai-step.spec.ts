@@ -179,3 +179,40 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   const del = await page.request.delete(`/api/ai-agents/${ai.id}`, { headers: CSRF });
   expect(del.status()).toBe(409);
 });
+
+test('a new flow asks for its AI agent, and turns on once that is saved (112-ai-starter-flow)', async ({
+  page,
+}) => {
+  const companyId = seeded().otherCompanyId;
+  await login(page);
+  const conn = await post<{ id: string }>(page, '/ai-connections', {
+    name: 'Fake novo fluxo',
+    preset: 'custom',
+    baseUrl: base,
+    apiKey: KEY,
+  });
+  const bot = await post<{ id: string }>(page, '/bot-agents', { companyId, name: 'Primeiro' });
+  const ai = await post<{ id: string }>(page, '/ai-agents', { companyId, name: 'Sofia' });
+  await post(page, `/ai-agents/${ai.id}`, { connectionId: conn.id, model: 'modelo-a' }, 'PATCH');
+
+  await page.goto(`/bots/${bot.id}`);
+  const missing = page.getByText('Escolha um agente de IA deste workspace.');
+  await expect(missing).toHaveCount(1);
+  const active = page.getByRole('switch', { name: 'Ativo' });
+  await active.click();
+  // refused: the block opens, where the agent is chosen
+  const step = page.getByRole('dialog', { name: 'Chat com IA · ia' });
+  await step.getByRole('combobox', { name: 'Agente de IA' }).selectOption(ai.id);
+  await active.click();
+  await expect(page.getByText('Salve as alterações e depois ative o fluxo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
+  await active.click();
+  await expect(active).toBeChecked();
+  await expect(page.locator('.cv-problem')).toHaveCount(0);
+
+  for (const path of [`/bot-agents/${bot.id}`, `/ai-agents/${ai.id}`]) {
+    const gone = await page.request.delete(`/api${path}`, { headers: CSRF });
+    expect(gone.ok(), path).toBe(true);
+  }
+});

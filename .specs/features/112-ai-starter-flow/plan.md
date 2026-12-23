@@ -1,5 +1,10 @@
 # A new flow starts with an AI step
 
+**Approved**: 2026-12-23 - product-owner proxy sub-agent: "APPROVE with conditions" - carried by criteria 3 to 7 - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Break the plan:** same sub-agent, 2026-12-23 - high: 1, medium: 4, low: 4 - the builder's undo (7), the repeated warning (4), the stored flow's problems on the draft (5), the builder's model (7), tests that used the old flow
+**Review:** fresh sub-agent, 2026-12-23 - high: 0, medium: 3, low: 2 - fixed: an undo reached by a bridge, the builder's preview, tests, this file. Left: a list of AI agents that could not be read shows an empty choice, as the other lists do
+**Visual review:** fresh sub-agent, 2026-12-23 - round 1 failed "easy to use" (on a phone nothing readable said to create an agent; the panel's text looked like a hint); round 2 passed the three
+
 ## Problem
 
 Renato, 2026-12-23 19:50 UTC, with a screenshot of a new flow: it comes with steps that have no AI
@@ -34,13 +39,16 @@ AI agent may be left to choose.
    of another workspace is never used.
 3. A flow whose AI step has no agent cannot be saved, tested or turned on: 422 `invalid_flow` with
    `missing_agent` on that step. A flow with a real agent behaves as before.
-4. The block shows what is missing from the moment the flow opens, and stops when an agent is chosen.
+4. The block shows what is missing, once, from the moment the flow opens, and stops when an agent is
+   chosen. With no AI agent in the workspace it says to create one. A refused save or turn on opens it.
 5. Turning on a flow whose stored version is refused while there are unsaved changes says to save first.
 6. Existing flows do not change. No migration.
+7. The builder's undo brings back a flow that waited for its agent while it is off and no other flow
+   continues in it; otherwise it is blocked as before. Its model reads that the agent was not chosen.
 
 ## Out of scope
 
-The AI loop, the bot builder's own flows, creating an AI agent from the flow page, existing flows.
+The AI loop, the flows the bot builder writes, creating an AI agent from the flow page, existing flows.
 
 ## Side effects
 
@@ -52,3 +60,6 @@ The AI loop, the bot builder's own flows, creating an AI agent from the flow pag
 | WhatsApp check    | yes      | step 7 of the real-phone check uses the starter flow: reworded         |
 | Older version     | yes      | an older worker reads `''` as an invalid flow and never runs it either |
 | Docs              | yes      | user guide, self-hosting step 7, changelog if it has an open section   |
+
+**Side effects check:** tenant isolation, screen, copy, WhatsApp check, docs - the go-live step used the starter flow: reworded
+**Docs check:** user-guide.md, self-hosting.md step 7, bot-engine and db AGENTS.md, architecture.md - the first two changed

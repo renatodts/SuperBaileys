@@ -15,7 +15,7 @@ import {
   problemForModel,
   readQuestion,
 } from '../src/builder.js';
-import { checkFlow, type Flow } from '../src/flow.js';
+import { checkFlow, type Flow, starterFlow } from '../src/flow.js';
 
 // 50-bot-builder: reading a `propose` call, the prompt and the preview (criteria 6-11).
 
@@ -303,6 +303,33 @@ describe('the prompt (criterion 6)', () => {
     expect(text).toContain('"t140"');
     expect(text).not.toContain('"t120"');
     expect(text).toContain('etiquetas (150 no total)');
+  });
+
+  it('says that an AI step waits for its agent, not that the agent is gone (112-ai-starter-flow)', () => {
+    const cat = catalog();
+    cat.flows = cat.flows
+      .slice(0, 1)
+      .map((f) => ({ ...f, settings: flowOf('Vendas', starterFlow()) }));
+    const view = builderView(cat, null, emptyDraft());
+    expect(itemForModel(view, emptyDraft(), 'F1')).toContain('não escolhido');
+    const draft = ok(
+      merge(
+        {
+          summary: 's',
+          flows: [
+            {
+              target: 'F1',
+              steps: [{ id: 'ia', type: 'ai', agentId: 'A1', goal: 'Vender', routes: [] }],
+            },
+          ],
+        },
+        emptyDraft(),
+        cat,
+      ),
+    );
+    const step = builderPreview(cat, draft).items[0]?.steps.find((x) => x.id === 'ia');
+    expect(step?.before).not.toBeNull();
+    expect(JSON.stringify(step?.before)).not.toContain('gone');
   });
 
   it('shows an item with the draft applied', () => {

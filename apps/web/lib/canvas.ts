@@ -474,6 +474,26 @@ export function missingOutputs(tr: Translate, step: Step): boolean {
 /** An "AI chat" with no AI agent chosen, as a new flow may start: it is said before any save. */
 export const lacksAgent = (step: Step): boolean => step.type === 'ai' && !step.agentId;
 
+/** What to do about it; `noAiAgents`: the workspace has none to choose. */
+export const agentToChoose = (tr: Translate, noAiAgents: boolean): string =>
+  noAiAgents ? tr('flow.createAnAiAgentFirst') : tr('bots.chooseOneOfThisCompanysAi');
+
+/** The problems a block shows: the api's, in words, and what is still to choose on it, once each. */
+export function blockProblems(
+  tr: Translate,
+  step: Step,
+  fromApi: readonly string[],
+  noAiAgents: boolean,
+): string[] {
+  const choose = agentToChoose(tr, false);
+  return [
+    ...(lacksAgent(step)
+      ? [...fromApi.filter((t) => t !== choose), agentToChoose(tr, noAiAgents)]
+      : fromApi),
+    ...(missingOutputs(tr, step) ? [tr('flow.chooseWhereItGoes2')] : []),
+  ];
+}
+
 /** The arrow is a bridge to another agent or flow: drawn dashed (criterion 2). */
 export function isBridgeArrow(flow: Flow, source: string, target: string): boolean {
   const from = flow.steps[source];

@@ -1679,7 +1679,7 @@ export function stepText(step: Step, n: NameBook): PreviewText[] {
       return [line('text', { text: n.tag(step.tagId) }, step.next)];
     case 'ai':
       return [
-        line('agent', { agent: n.agent(step.agentId) }),
+        ...(step.agentId ? [line('agent', { agent: n.agent(step.agentId) })] : []),
         line('goal', { goal: step.goal }),
         ...(step.opening ? [line('opening', { text: step.opening })] : []),
         ...step.routes.map((r) =>
