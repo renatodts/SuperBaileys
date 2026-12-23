@@ -144,7 +144,7 @@ function placeNow(boardVisible: boolean): EditorPlace {
     boardVisible,
     focus: focus(),
     modal: !!document.querySelector('dialog:modal'),
-    menu: !!document.querySelector(':popover-open:not(.tip)'),
+    menu: !!document.querySelector(':popover-open:not(.tip, .toasts)'),
     text: !!window.getSelection()?.toString(),
   };
 }

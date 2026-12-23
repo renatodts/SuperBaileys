@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 50-bot-builder in the browser: a question with choices, the preview, "See on the canvas", "Apply",
 // a change to an existing agent and "Undo" (criteria 1, 5, 10-17, 21), against a fake
@@ -257,9 +257,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await board.getByRole('button', { name: 'Fechar' }).click();
 
   await preview.getByRole('button', { name: 'Aplicar' }).click();
-  await expect(panel).toContainText(
-    'Mudanças aplicadas. Escolha este bot na página Números do WhatsApp',
-  );
+  await expect(panel).toContainText('Mudanças aplicadas. Escolha este bot na página Dispositivos');
   await expect(preview).toHaveCount(0);
   await shot(page, `${tag}-4-applied`);
 
@@ -292,7 +290,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await preview.getByRole('button', { name: 'Ver no canvas' }).click();
   await expect(flow).toContainText('Prévia da IA');
   if (phone) await openBuilder(page);
-  await preview.getByRole('button', { name: 'Descartar' }).click();
+  await moreOption(preview, 'Descartar');
   await expect(preview).toHaveCount(0);
   await expect(flow).not.toContainText('Prévia da IA');
   await panel.getByRole('button', { name: 'Fechar' }).click();

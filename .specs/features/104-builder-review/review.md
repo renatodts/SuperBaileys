@@ -27,7 +27,7 @@ elapsed time, a provider that refuses parallel requests.
 | L6  | the builder's own calls reserved nothing; the monthly share is read before each of parallel calls | reserved; the monthly share may still be passed by the calls under way together, at most four |
 | L7  | a draft already refused made every writer refused                                                 | joined without that trial                                                                     |
 | L8  | equal requests gave equal keys                                                                    | index in the key                                                                              |
-| L9  | the AD-126 row had a cell missing                                                                 | written                                                                                       |
+| L9  | the AD-130 row had a cell missing                                                                 | written                                                                                       |
 
 ## Pictures
 

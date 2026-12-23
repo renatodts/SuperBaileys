@@ -46,7 +46,7 @@ export const contacts = {
     "These contacts use different WhatsApp accounts and can't be merged.",
   theContactChangedInTheMeantime: 'The contact changed in the meantime. Check it and try again.',
   thisNumberIsntConnectedConnectIt:
-    "This number isn't connected. Connect it in WhatsApp numbers or choose another.",
+    "This number isn't connected. Connect it in Devices or choose another.",
   thisPhoneIsntOnWhatsappCheck: "This phone isn't on WhatsApp. Check the number.",
   whatsappDidntAnswerRightNowTry: "WhatsApp didn't answer right now. Try again in a moment.",
   thisNumberHasAlreadyLookedUp:
@@ -229,7 +229,7 @@ export const contacts = {
   theyArentTheSamePerson: "They aren't the same person",
   thereAreMoreDuplicatesTheyShow:
     'There are more duplicates. They show up here as you resolve these.',
-  doneForAiAgentsToUse: '{done} For AI agents to use the tag, turn it on in',
+  doneForAiAgentsToUse: '{done} For AI agents to use the tag, turn it on in the agent.',
   thereAreTooManyOpenSuggestions:
     'There are too many open suggestions. Apply or dismiss some to get new ones.',
   noSuggestedTags: 'No suggested tags.',
@@ -263,7 +263,7 @@ export const contacts = {
   mergeTheTwo: 'Merge the two',
   openTheOtherContact: 'Open the other contact',
   connectOneOfTheCompanysNumbers:
-    "Connect one of the company's numbers in <a>WhatsApp numbers</a> to start the conversation.",
+    "Connect one of the company's numbers in <a>Devices</a> to start the conversation.",
   companyNumber: 'Company WhatsApp number',
   conversationsAndDeals:
     '{conversations, plural, one {# conversation} other {# conversations}}, {deals, plural, one {# deal} other {# deals}}',

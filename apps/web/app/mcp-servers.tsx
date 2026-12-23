@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../lib/client';
 import { dateTimeText } from '../lib/dates';
@@ -21,7 +22,7 @@ import {
 import { toolReason } from '../lib/server-text';
 import { FormDialog } from './form-dialog';
 import { useT } from './i18n';
-import { EmptyState, ErrorLine, MoreMenu } from './ui';
+import { EmptyState, MoreMenu } from './ui';
 import { Icon } from './visual';
 
 // The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
@@ -223,8 +224,8 @@ export function McpServerPanel({
   };
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setError = useToast('error');
+  const warn = useToast('warning');
 
   async function save(d: McpDraft) {
     const body = draftBody(d, global);
@@ -240,11 +241,15 @@ export function McpServerPanel({
     close();
     setOpen(saved.id);
     const dropped = saved.headersDropped ?? [];
-    setNotice(
-      dropped.length > 0
-        ? tr('mcp.theAddressChangedToAnotherSite', { dropped: dropped.join(', ') })
-        : null,
-    );
+    if (dropped.length > 0)
+      warn(
+        tr('mcp.theAddressChangedToAnotherSite', { name: saved.name, dropped: dropped.join(', ') }),
+        {
+          label: tr('common.edit'),
+          onPress: () => setChanging({ id: saved.id, draft: draftOf(saved) }),
+        },
+      );
+    else warn(null);
     await onChanged();
   }
 
@@ -283,12 +288,6 @@ export function McpServerPanel({
           onSave={save}
           onClose={close}
         />
-      )}
-      <ErrorLine error={error} />
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
       )}
       {items.length === 0 ? (
         <EmptyState
@@ -340,7 +339,7 @@ export function McpServerPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      setNotice(null);
+                      warn(null);
                       setChanging({ id: s.id, draft: draftOf(s) });
                     }}
                   >

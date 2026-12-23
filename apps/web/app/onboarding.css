@@ -175,14 +175,17 @@
   color: var(--muted);
   font-weight: 500;
 }
-.first-steps > .link {
+.first-steps > button {
   justify-self: start;
 }
 /* over the list on a phone it is one line until it is opened */
 .list > .first-steps {
   width: auto;
   margin: 10px 12px 2px;
-  padding: 12px 14px;
+  padding: 14px;
+}
+.list > .first-steps > button {
+  margin-top: 12px;
 }
 .list > .first-steps > summary {
   list-style: none;
@@ -199,7 +202,7 @@
 }
 .list > .first-steps[open] {
   flex: none;
-  max-height: 55%;
+  max-height: 78%;
   overflow-y: auto;
 }
 .list > .first-steps[open] > summary {

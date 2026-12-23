@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { CRM_TOOL_IDS } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
@@ -102,7 +102,7 @@ export function PlatformAi() {
       <div className="admin-ai">
         <button
           type="button"
-          className="quiet settings-back"
+          className="settings-back"
           ref={back}
           aria-label={tr('settings.backToAi')}
           onClick={() => {
@@ -184,17 +184,17 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
     ...DEFAULT_TOOL_IDS.filter((id) => !data.disabledTools.includes(id)),
   ]);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   async function save() {
     setError(null);
-    setSaved(false);
+    say(null);
     try {
       const body = {
         disabledTools: DEFAULT_TOOL_IDS.filter((id) => !on.includes(id)),
         crmTools: CRM_TOOL_IDS.filter((id) => on.includes(id)),
       };
       onSaved(await api<AdminAi>('/admin/ai', { method: 'PATCH', body }));
-      setSaved(true);
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
     }
@@ -228,11 +228,6 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
         <button type="button" className="primary" onClick={() => void save()}>
           {tr('common.save')}
         </button>
-        {saved && (
-          <span className="muted" role="status">
-            {tr('common.saved')}
-          </span>
-        )}
       </div>
     </section>
   );
@@ -247,7 +242,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
   const [daily, setDaily] = useState(String(s.dailyPerCompany));
   const [monthly, setMonthly] = useState(String(s.monthlyInstance));
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const [query, setQuery] = useState('');
   const [test, setTest] = useState<SearchTest | null>(null);
   const [testing, setTesting] = useState(false);
@@ -255,7 +250,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setSaved(false);
+    say(null);
     const d = Number(daily);
     const m = Number(monthly);
     if (!Number.isInteger(d) || !Number.isInteger(m) || d < 0 || m < 0) {
@@ -270,7 +265,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
       onSaved(next);
       setKey('');
       setUrl(next.search.url ?? '');
-      setSaved(true);
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
     }
@@ -356,11 +351,6 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
           <button type="submit" className="primary">
             {tr('common.save')}
           </button>
-          {saved && (
-            <span className="muted" role="status">
-              {tr('common.saved')}
-            </span>
-          )}
         </div>
       </form>
       <form className="inline" onSubmit={runTest} aria-label={tr('admin.testSearch')}>
@@ -402,7 +392,7 @@ const EMPTY: SkillDraft = { name: '', when: '', content: '' };
 function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => Promise<void> }) {
   const tr = useT();
   const [editing, setEditing] = useState<{ id: string | null; draft: SkillDraft } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
 
   async function open(id: string) {
     setError(null);
@@ -452,7 +442,6 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
           <Icon name="plus" /> {tr('admin.newSkill')}
         </button>
       </div>
-      <ErrorLine error={error} />
       {skills.length === 0 ? (
         <p className="muted">{tr('admin.noGlobalSkillsYet')}</p>
       ) : (

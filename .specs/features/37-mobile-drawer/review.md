@@ -14,7 +14,7 @@ Scope: `86e1e0b..3c19253` plus the uncommitted change (only the plan's `**Review
 - A throwaway spec `e2e/tests/zz-review-drawer.spec.ts`, now deleted, ran against the e2e compose project's database. That database is throwaway: `down -v` removes it at exit. To get the capture's seven items, I set `users.is_super_admin = true` for ana@e2e.test there with `psql`. I did not touch the dev stack. Screenshots are in `/tmp/review-37/`.
 - Capture size: the capture is 590 px wide at a 1.5x scale, so it is 393 CSS px wide, and Safari's visible page is about 695 px tall. I ran 393x695 in dark mode (the capture is dark) and 390x844, both on `/numbers`, the captured page.
 
-## Capture: `captures/bottom-bar-iphone.png` (393x695, dark, /numbers, seven items)
+## Capture: bottom bar on an iPhone, not kept in the repository (393x695, dark, /numbers, seven items)
 
 | Thing in the capture                                                           | Running app                                                                                                  | Mark                                                                  |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
