@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Card, Skeleton } from '@superbaileys/ui';
+import { Bone, Card, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
@@ -12,16 +12,16 @@ import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
 import { OrderList, useOrders } from '../../sales/orders';
-import { CardBones, DealBones, FactBones } from '../../skeletons';
-import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
+import { CardBones, DealBones, FactBones, SwitchBones } from '../../skeletons';
+import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { ContactAvatar } from '../avatar';
 import { FieldsEditor } from '../fields';
 import { MergeButton } from '../merge';
 import { photoSrc, usePhotoCheck } from '../photo';
 import { TagEditor } from '../tags';
-import { CopyContact } from './copy';
-import { EraseContact } from './erase';
+import { useContactCopy } from './copy';
+import { EraseDialog } from './erase';
 import { Activity, ConversationHistory } from './history';
 import { PhoneLine } from './phone';
 import { StartConversation } from './start';
@@ -82,7 +82,9 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
             </button>
           </p>
         )}
-        {!contact && !missing && !failed && <ContactSkeleton />}
+        {!contact && !missing && !failed && (
+          <ContactSkeleton manages={me.companies.some((c) => c.role === 'admin')} />
+        )}
         {contact && (
           <ContactBody
             contact={contact}
@@ -98,7 +100,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
   );
 }
 
-function ContactSkeleton() {
+function ContactSkeleton({ manages }: { manages: boolean }) {
   return (
     <Skeleton>
       <header className="contact-head">
@@ -118,12 +120,14 @@ function ContactSkeleton() {
         </div>
         <div className="contact-head-actions">
           <Bone kind="button" w={150} />
+          {manages && <Bone kind="button" w={200} />}
+          {manages && <Bone kind="button" w={40} />}
         </div>
       </header>
       <div className="contact-grid">
         <div className="contact-main">
           <CardBones action={110}>
-            <FactBones n={6} />
+            <FactBones n={6} list="field-list" />
           </CardBones>
           <CardBones action={120}>
             <ul className="deal-list">
@@ -133,7 +137,7 @@ function ContactSkeleton() {
         </div>
         <div className="contact-side">
           <CardBones>
-            <Bones n={3}>{() => <Bone kind="block" w="100%" h={28} />}</Bones>
+            <SwitchBones n={3} />
           </CardBones>
           <CardBones>
             <Bone kind="field" w="100%" />
@@ -220,47 +224,68 @@ function ContactBody({
       <Card title={tr('contacts.activity')}>
         <Activity contactId={contact.id} version={version} />
       </Card>
-      {contact.canManage && (
-        <section aria-label={tr('privacy.personData')} className="danger-zone row-actions">
-          <CopyContact contactId={contact.id} />
-          {contact.canErase ? (
-            <EraseContact contactId={contact.id} />
-          ) : (
-            contact.canDelete && <DeleteContact contact={contact} />
-          )}
-        </section>
-      )}
     </>
   );
 }
 
-/** "Delete contact" (criteria 50, 51): only offered for a contact that never wrote. */
-function DeleteContact({ contact }: { contact: ContactDetail }) {
+/** What is seldom done with a contact: its data to download, to erase or, of one that never wrote, to delete. */
+function ContactMenu({ contact }: { contact: ContactDetail }) {
   const tr = useT();
+  const copy = useContactCopy(contact.id);
+  const [erasing, setErasing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const name = contactName(tr, contact.name);
+  async function remove() {
+    setError(null);
+    try {
+      await api(`/contacts/${contact.id}`, { method: 'DELETE' });
+      window.location.href = '/contacts';
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? crmErrorText(tr, err.code, err.body)
+          : crmErrorText(tr, undefined),
+      );
+    }
+  }
   return (
     <>
-      <ConfirmButton
-        label={tr('contacts.deleteContact')}
-        question={tr('contacts.deleteTheContactContactnameThisCant', {
-          contactName: contactName(tr, contact.name),
-        })}
-        confirmLabel={tr('common.delete')}
-        onConfirm={async () => {
-          setError(null);
-          try {
-            await api(`/contacts/${contact.id}`, { method: 'DELETE' });
-            window.location.href = '/contacts';
-          } catch (err) {
-            setError(
-              err instanceof ApiError
-                ? crmErrorText(tr, err.code, err.body)
-                : crmErrorText(tr, undefined),
-            );
-          }
-        }}
+      <MoreMenu
+        name={name}
+        items={[
+          {
+            id: 'copy',
+            label: copy.busy ? tr('privacy.downloading') : tr('privacy.downloadData'),
+            disabled: copy.busy,
+            onSelect: copy.download,
+          },
+          ...(contact.canErase
+            ? [
+                {
+                  id: 'erase',
+                  label: tr('privacy.eraseData'),
+                  danger: true,
+                  onSelect: () => setErasing(true),
+                },
+              ]
+            : contact.canDelete
+              ? [
+                  {
+                    id: 'delete',
+                    label: tr('contacts.deleteContact'),
+                    danger: true,
+                    question: tr('contacts.deleteTheContactContactnameThisCant', {
+                      contactName: name,
+                    }),
+                    confirmLabel: tr('common.delete'),
+                    onSelect: remove,
+                  },
+                ]
+              : []),
+        ]}
       />
-      <ErrorLine error={error} />
+      {erasing && <EraseDialog contactId={contact.id} onClose={() => setErasing(false)} />}
+      <ErrorLine error={copy.error ?? error} />
     </>
   );
 }
@@ -358,6 +383,7 @@ function NameHeader({
       <div className="contact-head-actions">
         <StartConversation contact={contact} />
         {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
+        {contact.canManage && <ContactMenu contact={contact} />}
       </div>
     </header>
   );

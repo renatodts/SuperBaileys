@@ -1,6 +1,6 @@
 'use client';
 
-import { Modal } from '@superbaileys/ui';
+import { Menu, Modal } from '@superbaileys/ui';
 import { type ReactNode, useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { domainLinkLabel } from '../lib/brand';
@@ -160,6 +160,56 @@ export function ConfirmDialog({
         </button>
       </div>
     </Modal>
+  );
+}
+
+export interface MoreItem {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  /** Removes something: red, with the bin; the last of the list. */
+  danger?: boolean;
+  /** Runs at once, or after the answer when there is a `question`. */
+  onSelect: () => Promise<void> | void;
+  question?: string;
+  confirmLabel?: string;
+}
+
+/** "More options" of one item (ui-guidelines Components 8): what is seldom used, and removing it. */
+export function MoreMenu({
+  name,
+  items,
+}: {
+  /** The item, for a screen reader. */ name: string;
+  items: MoreItem[];
+}) {
+  const tr = useT();
+  const [asking, setAsking] = useState<string | null>(null);
+  const asked = items.find((i) => i.id === asking);
+  if (items.length === 0) return null;
+  return (
+    <>
+      <Menu
+        label={tr('common.moreOptionsOf', { name })}
+        items={items.map((i) => ({
+          id: i.id,
+          label: i.label,
+          disabled: i.disabled,
+          danger: i.danger,
+          icon: i.danger ? <Icon name="trash" size={16} /> : undefined,
+          onSelect: () => (i.question ? setAsking(i.id) : void i.onSelect()),
+        }))}
+      />
+      {asked?.question && (
+        <ConfirmDialog
+          label={asked.label}
+          question={asked.question}
+          confirmLabel={asked.confirmLabel}
+          onConfirm={asked.onSelect}
+          onClose={() => setAsking(null)}
+        />
+      )}
+    </>
   );
 }
 

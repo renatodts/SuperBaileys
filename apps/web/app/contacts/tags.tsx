@@ -9,7 +9,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ConfirmButton, EmptyState, ErrorLine, Modal } from '../ui';
+import { EmptyState, ErrorLine, Modal, MoreMenu } from '../ui';
 import { Icon } from '../visual';
 
 type CompanyTag = TagDef & { companyId: string };
@@ -227,7 +227,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
               cell: () => (
                 <span className="row-actions">
                   <Bone kind="button" w={70} />
-                  <Bone kind="button" w={76} />
+                  <Bone kind="button" w={40} />
                 </span>
               ),
             },
@@ -282,15 +282,21 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                         <button type="button" onClick={() => setEditing(t.id)}>
                           {tr('common.edit')}
                         </button>
-                        <ConfirmButton
-                          label={tr('common.delete')}
-                          question={tr('contacts.deleteTheTagTItWill', {
-                            t: t.name,
-                            contacts: t.contacts,
-                          })}
-                          onConfirm={() =>
-                            void run(() => api(`/tags/${t.id}`, { method: 'DELETE' }))
-                          }
+                        <MoreMenu
+                          name={t.name}
+                          items={[
+                            {
+                              id: 'delete',
+                              label: tr('common.delete'),
+                              danger: true,
+                              question: tr('contacts.deleteTheTagTItWill', {
+                                t: t.name,
+                                contacts: t.contacts,
+                              }),
+                              onSelect: () =>
+                                void run(() => api(`/tags/${t.id}`, { method: 'DELETE' })),
+                            },
+                          ]}
                         />
                       </span>
                     </td>

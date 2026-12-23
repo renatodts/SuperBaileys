@@ -99,7 +99,7 @@ export const inbox: Record<keyof typeof en, string> = {
   allTags: 'Todas as etiquetas',
   couldntLoadTheConversations: 'Não foi possível carregar as conversas.',
   openingConversation: 'Abrindo a conversa…',
-  seeWhatsappNumbers: 'Ver números de WhatsApp',
+  seeWhatsappNumbers: 'Ver números do WhatsApp',
   newConversationsWillShowUpHere: 'Novas conversas aparecerão aqui.',
   seeAllConversations: 'Ver todas as conversas',
   backToConversations: 'Voltar às conversas',

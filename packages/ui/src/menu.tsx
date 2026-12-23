@@ -133,7 +133,7 @@ export function Menu({ label, items, icon, className }: MenuProps) {
                 : { role: 'menuitemcheckbox', 'aria-checked': it.checked })}
               disabled={it.disabled}
               tabIndex={-1}
-              className={`ui-menu-item${it.danger ? ' danger' : ''}`}
+              className={`ui-menu-item${it.danger ? ' ui-menu-danger' : ''}`}
               onClick={() => {
                 close(true);
                 it.onSelect();

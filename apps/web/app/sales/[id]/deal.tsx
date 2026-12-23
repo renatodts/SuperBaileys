@@ -92,16 +92,17 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
         <h2>
           <Bone w={180} />
         </h2>
-        <p>
-          <Bone w="55%" />
-        </p>
+        <div className="step-stage">
+          <Bone w={48} />
+          <Bone kind="field" w={200} />
+        </div>
         <div className="row-actions">
           <Bone kind="button" w={150} />
           <Bone kind="button" w={120} />
         </div>
       </div>
       <CardBones action={90}>
-        <FactBones n={6} />
+        <FactBones n={6} list="field-list" />
       </CardBones>
     </Skeleton>
   );
@@ -178,7 +179,7 @@ export function DealBody({
   deal: DealDetail;
   version: number;
   severalCompanies?: boolean;
-  /** In a panel beside a conversation or a list (92-sales-tabs criterion 9). */
+  /** In a panel beside a conversation or over a list (92-sales-tabs criterion 9). */
   beside?: boolean;
   /** The conversation the deal is shown beside (88-chat-sales-panel criterion 12). */
   conversationId?: string;

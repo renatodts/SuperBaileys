@@ -64,10 +64,16 @@ export function BotList({ me }: { me: Me }) {
       page="flows"
       company={company}
       action={
-        list?.canManage && (
+        (!list || list.canManage) &&
+        company.list.length > 0 && (
           <>
             <BuilderButton open={builder} onOpen={() => setBuilder(true)} />
-            <button className="primary" type="button" onClick={() => setCreating(true)}>
+            <button
+              className="primary"
+              type="button"
+              disabled={!list}
+              onClick={() => setCreating(true)}
+            >
               <Icon name="plus" /> {tr('bots.newFlow')}
             </button>
           </>

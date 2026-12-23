@@ -62,7 +62,7 @@ export function Bones({ n, children }: { n: number; children: (i: number) => Rea
 export const boneWidth = (i: number): string => `${45 + ((i * 17) % 41)}%`;
 
 export interface SkeletonColumn {
-  /** The title of the column on a phone, where each cell carries it (`data-label`). */
+  /** The title of the column, known already; on a phone each cell carries it (`data-label`). */
   label?: string;
   className?: string;
   /** What a cell holds; a line of text by default. */
@@ -87,7 +87,7 @@ export function SkeletonTable({
             {cols.map((c, n) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: the columns never move
               <th key={n} className={c.className}>
-                <Bone w={64} />
+                {c.label ?? <Bone w={64} />}
               </th>
             ))}
           </tr>

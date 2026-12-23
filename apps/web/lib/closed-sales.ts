@@ -28,7 +28,6 @@ export interface CompanySale {
   inConversation: boolean;
   askedBy: string | null;
   site: boolean;
-  linkSent: boolean;
   trouble: boolean;
   order: StoreOrder | null;
 }
@@ -119,14 +118,4 @@ export function saleFrom(tr: Translate, s: CompanySale): string {
   if (s.askedBy) return tr('closedSales.inStorePanel', { name: s.askedBy });
   if (!s.owner) return tr('sales.noOwner');
   return s.inConversation ? tr('closedSales.inConversation', { name: s.owner }) : s.owner;
-}
-
-/** What the row's button is for; pressing it only opens the sale (criterion 9). */
-export function saleAction(tr: Translate, s: CompanySale): { text: string; needed: boolean } {
-  if (s.kind === 'order' && !s.contact) return { text: tr('orders.chooseContact'), needed: true };
-  if (s.state === 'link') return { text: tr('closedSales.sendLink'), needed: true };
-  if (s.state === 'waiting' && s.linkSent) {
-    return { text: tr('closedSales.resendLink'), needed: false };
-  }
-  return { text: tr('closedSales.seeSale'), needed: false };
 }
