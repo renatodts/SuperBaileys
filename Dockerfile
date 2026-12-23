@@ -35,7 +35,7 @@ COPY --from=build --chown=node /repo/apps/api/package.json ./
 ENV MIGRATIONS_DIR=/app/dist/migrations PORT=3001
 EXPOSE 3001
 CMD ["node", "dist/main.js"]
-# The version that a compiled install shows (AD-125). Last, so no cached layer depends on it.
+# The version that a compiled install shows (AD-127). Last, so no cached layer depends on it.
 ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
 

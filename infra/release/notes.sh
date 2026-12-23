@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the text of the GitHub Release of a version, from its section of CHANGELOG.md (AD-125):
+# Prints the text of the GitHub Release of a version, from its section of CHANGELOG.md (AD-127):
 #   infra/release/notes.sh v1.2.3 [file]
 # Fails when the version has no section of its own, or one that is empty or has an unknown heading. A section still
 # called "Unreleased: v1.2.3" does not count. Installs look for the line "## Breaking changes" in the text:

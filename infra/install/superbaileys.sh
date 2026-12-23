@@ -154,6 +154,7 @@ $notes
 
 Nothing was changed. When you have read them and are ready: ./superbaileys.sh update $version --yes"
   fi
+  [ -z "$notes" ] || printf 'Breaking changes from %s to %s:\n\n%s\n\n' "$current" "$version" "$notes"
   # Every image is here before anything stops.
   fetch_all "$files/docker-compose.yml" "$version"
   saved=$(backup | tail -n 1)

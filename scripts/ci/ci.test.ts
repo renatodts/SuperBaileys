@@ -465,7 +465,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(prod).toContain('environment: production');
     expect(prod).toMatch(/EXPECTED_REF: \$\{\{ github\.ref \}\}/);
     expect(prod.indexOf('release-gate.sh')).toBeLessThan(prod.indexOf('deploy.sh'));
-    // 107-release-notes criterion 4
+    // 108-release-notes criterion 4
     expect(prod.indexOf('notes.sh "$TAG"')).toBeGreaterThan(0);
     expect(prod.indexOf('notes.sh "$TAG"')).toBeLessThan(prod.indexOf('deploy.sh'));
     expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(2);

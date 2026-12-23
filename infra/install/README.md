@@ -63,7 +63,7 @@ it would take over the containers and the data of the first; `init` refuses that
 ```
 
 Without a version it takes `stable`. When a version after yours has **breaking changes**, it shows them and stops before it
-changes anything. Do what they ask, then run it again with `--yes` at the end. All the changes are in `CHANGELOG.md` and
+changes anything. Do what they ask, then run `./superbaileys.sh update v1.2.3 --yes`. All the changes are in `CHANGELOG.md` and
 under [Releases](https://github.com/renatodts/SuperBaileys/releases).
 
 It pulls all the images, stops the services, makes a backup and starts the new version; the api migrates

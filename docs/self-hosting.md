@@ -62,7 +62,8 @@ docker compose logs api
 `APP_VERSION` is what the panel shows as its version, from `v1.1.0` on. The API runs migrations and creates the
 restricted database role `superbaileys_app` on boot.
 
-**Move a compiled install to the images**: in a new folder take the files as the guide of the images says and put
+**Move a compiled install to the images**: this can be an update too, so first read the breaking changes and
+[make a backup](#back-up-a-compiled-install). Then, in a new folder take the files as the guide of the images says and put
 your `.env` there, with `SUPERBAILEYS_VERSION` (an exact version, never older than the code you run) and
 `COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
 deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
@@ -94,10 +95,11 @@ WhatsApp numbers reconnect without a new QR code.
 
 **Compiled**: run these one by one in the folder of the install, and stop when one fails. `v1.2.0` is the version you picked.
 
-1. Take the versions, and check that the new one contains the code you run. An install made from `main` can be ahead of
-   it: then it prints "wait", and you stay where you are until a later version.
+1. Note the version you run, which is where a backup goes back to. Then check that the new one contains your code. An
+   install made from `main` can be ahead of it: then it prints "wait", and you stay where you are until a later version.
 
    ```sh
+   git describe --tags
    git fetch --tags origin
    git merge-base --is-ancestor HEAD v1.2.0 && echo go || echo wait
    ```
@@ -110,36 +112,46 @@ WhatsApp numbers reconnect without a new QR code.
    docker compose build
    ```
 
-3. Stop the services and [make a backup](#back-up-a-compiled-install).
+3. [Make a backup](#back-up-a-compiled-install), which stops the services. Go on only after "Backup complete".
 4. Start the new version: `docker compose up -d --wait`.
 
 ### Back up a compiled install
 
 It saves the database, the files of the conversations and `.env`. Keep the folder private and copy it to another machine.
+Paste the block whole: it ends in "Backup complete" or it failed.
 
 ```sh
-dir=../superbaileys-backup-$(date +%Y%m%dT%H%M%S)
-mkdir -m 700 "$dir"
-docker compose stop web worker wa-gateway api
-docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dir/database.dump"
-docker compose stop s3
-docker compose run --rm --no-deps -T --entrypoint tar s3 -c -C /data . > "$dir/files.tar"
-cp .env "$dir/"
+dir=$(cd .. && pwd)/superbaileys-backup-$(date +%Y%m%dT%H%M%S)
+mkdir -m 700 "$dir" &&
+docker compose stop web worker wa-gateway api &&
+docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dir/database.dump" &&
+docker compose stop s3 &&
+docker compose run --rm --no-deps -T --entrypoint tar s3 -c -C /data . > "$dir/files.tar" &&
+cp .env "$dir/" &&
+echo "Backup complete: $dir"
 ```
 
-`docker compose up -d --wait` starts the services again. **To go back**, which loses everything after the backup,
-check out and compile the version it came from, put the folder of the backup in `dir`, and then:
+`docker compose start` brings the services back as they were, also after a backup or a restore that failed. During an update, `up` would start the
+new version instead.
+
+**To go back**, which loses everything after the backup, check out and compile the version it came from. Then put the
+folder of the backup in `dir` and paste the block. The live data is replaced only after the whole database was read:
 
 ```sh
-docker compose stop web worker wa-gateway api s3 redis
-docker compose exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$dir/database.dump"
-docker compose run --rm --no-deps -T --entrypoint sh s3 -c 'find /data -mindepth 1 -delete && tar -x -C /data' < "$dir/files.tar"
-docker compose run --rm --no-deps -T --entrypoint find redis /data -mindepth 1 -delete
-docker compose up -d --wait
+dir=/path/to/superbaileys-backup-20270101T120000
+test -s "$dir/database.dump" && tar -tf "$dir/files.tar" > /dev/null &&
+docker compose stop web worker wa-gateway api s3 redis &&
+docker compose exec -T postgres sh -c 'dropdb --if-exists -U "$POSTGRES_USER" restoring && createdb -U "$POSTGRES_USER" restoring' &&
+docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d restoring' < "$dir/database.dump" &&
+docker compose exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && psql -q -U "$POSTGRES_USER" -c "alter database restoring rename to \"$POSTGRES_DB\"" postgres' &&
+docker compose run --rm --no-deps -T --entrypoint sh s3 -c 'find /data -mindepth 1 -delete && tar -x -C /data' < "$dir/files.tar" &&
+docker compose run --rm --no-deps -T --entrypoint find redis /data -mindepth 1 -delete &&
+docker compose up -d --wait && echo "Restored"
 ```
 
-The last command but one drops the messages that waited to be sent, so none goes out twice.
+Messages that waited to be sent are dropped, so none goes out twice. On another server, first
+[install that version](#compile-a-version) with the `.env` of the backup and start it once. Stop the old server before: a number
+must not run in two places.
 
 ## First conversation
 
@@ -634,7 +646,7 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 Versions are `vX.Y.Z`: Z for fixes, Y for features, X for a large change. While the project is in beta a Y may
 have breaking changes; whatever the number, they are listed in the [changelog](../CHANGELOG.md).
 
-The changelog is where the notes of a version are written (AD-125), and its section becomes the text of the GitHub Release.
+The changelog is where the notes of a version are written (AD-127), and its section becomes the text of the GitHub Release.
 A section has any of `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, each a list. A breaking
 change is one that asks something from who runs or uses an install, or that changes what already works without anybody
 choosing it; say what to do. The next version is called `## Unreleased: vX.Y.Z`. Other pull requests do not

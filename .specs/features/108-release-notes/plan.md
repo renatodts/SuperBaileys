@@ -11,6 +11,11 @@ images and shown version start at v1.1.0, said in the guide; M2 `health.ts` take
 M5 build context; M6 the draft is checked as if released; M7 notes also in the run's summary; M8 notes of a version that
 never came out go to the next; M9 the guide sends to the changelog first. Cut: the heading "Security", any generator
 **Settled mid-build:** a Y version may have breaking changes while in beta (the change of default tools in v1.1.0 is one)
+**Review:** sent at a852ae1 - 5 medium, 4 low, see [review.md](review.md)
+**Fix pass:** done - all nine
+
+**Side effects check:** env var, deploy, docs, decisions - gap found: a changed rule of the store contract was not in the changelog
+**Docs check:** self-hosting, install guide, architecture, docs-maintenance, decisions, README, AGENTS, CONTRIBUTING - all updated
 
 ## Problem
 
