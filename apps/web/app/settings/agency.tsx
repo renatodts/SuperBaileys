@@ -395,7 +395,7 @@ function EditAgency({
           {!blocked ? (
             several && (
               <ConfirmButton
-                className="danger-quiet"
+                className="danger"
                 label={tr('admin.block')}
                 question={tr('admin.blockAThePeopleInThe', { a: a.name })}
                 onConfirm={() => setStatus('block')}

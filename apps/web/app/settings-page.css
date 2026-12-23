@@ -169,15 +169,11 @@
 }
 
 /* quiet actions beside the main one */
-button.quiet,
-button.danger-quiet {
+button.quiet {
   background: none;
   border-color: transparent;
   box-shadow: none;
   color: var(--muted);
-}
-button.danger-quiet {
-  color: var(--alert);
 }
 .modal-foot .apart {
   margin-right: auto;

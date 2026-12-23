@@ -134,7 +134,7 @@ function ReplyDialog({
           {reply && (
             <span className="apart">
               <ConfirmButton
-                className="danger-quiet"
+                className="danger"
                 label={tr('common.delete')}
                 question={tr('queues.deleteTheReplyShortcut', { shortcut: reply.shortcut })}
                 onConfirm={() => remove(reply.id)}
