@@ -17,7 +17,7 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 > **SuperBaileys is in beta. Do not use it in production yet.**
 >
 > This is a new project under active development. You may find bugs, and a new version can change
-> how something works. Version numbers such as 1.0 do not mean it is stable yet.
+> how something works. Until 1.0, updates may have [breaking changes](CHANGELOG.md).
 > Try it with test data first, and keep backups.
 >
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
@@ -63,7 +63,8 @@ Follow the [Docker Compose guide](docs/self-hosting.md) to set up your inbox and
 with a QR code. The setup page creates your first workspace and opens the inbox. You can start
 on your own and invite teammates later.
 
-- [Install and update from published images, without compiling](docs/self-hosting.md#install-from-published-images)
+- [Install a published version](docs/self-hosting.md#install-self-hosted), never the latest commit of `main`, and [update it](docs/self-hosting.md#update)
+- [See what changed in each version](CHANGELOG.md)
 - [Run the real-phone checklist](docs/self-hosting.md#go-live-check-with-a-real-phone)
 - [Manage team access](docs/self-hosting.md#accounts-and-access)
 - [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#organization-domain-white-label)

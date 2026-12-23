@@ -111,4 +111,4 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `e2e`                 | browser tests; `e2e/AGENTS.md`                                                       |
 | `docs/`               | user, hosting and development guides, architecture, decisions and patterns           |
 | `.specs/`             | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`   |
-| `infra/`              | Coolify stacks, LiteLLM config, health check, images of a version, their install     |
+| `infra/`              | Coolify stacks, LiteLLM config, health check, images, notes and install of a version |

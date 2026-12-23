@@ -70,6 +70,8 @@ export const server: Record<keyof typeof en, string> = {
   wouldMoveDeal: 'moveria o negócio {deal} para a etapa {stage}{pipeline}',
   wouldSuggestTag: 'sugeriria à equipe a etiqueta {tag}',
   wouldWriteNote: 'escreveria a nota interna "{text}"',
+  agentsOnly:
+    'Escrevi os agentes de IA, mas não consegui montar o fluxo que junta eles. Peça o fluxo de novo.',
   noProposal:
     'Não consegui montar uma proposta válida. Explique de outro jeito ou peça uma parte de cada vez.',
   proposalReady: 'A proposta está pronta.',

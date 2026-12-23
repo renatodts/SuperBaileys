@@ -27,7 +27,7 @@ export const onboarding = {
   menuText: 'Contacts, sales, numbers and more. You can also swipe from the left edge.',
   profileTitle: 'And this is you',
   profileText:
-    'Your name, language and signature. The tour is here too, whenever you want it again.',
+    'Your profile, light or dark theme, and sign out. The tour is in your profile too, to see it again.',
   firstSteps: 'First steps',
   doneOfTotal: '{done} of {total}',
   connectANumber: 'Connect a WhatsApp number',

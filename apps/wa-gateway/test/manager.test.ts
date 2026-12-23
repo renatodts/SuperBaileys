@@ -1,5 +1,5 @@
 import { createAuthCipher, schema, setDesiredState, withSystem } from '@superbaileys/db';
-import { WA_KEYS } from '@superbaileys/shared';
+import { SUBSCRIBER_REDIS, WA_KEYS } from '@superbaileys/shared';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -38,7 +38,7 @@ async function startManager(
   overrides: Partial<SessionDeps> = {},
   reconcileMs = 60_000,
 ) {
-  const subscriber = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+  const subscriber = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
   subscribers.push(subscriber);
   const m = new GatewayManager(h.deps({ gatewayId, ...overrides }), { reconcileMs, subscriber });
   managers.push(m);

@@ -18,7 +18,7 @@ export async function api<T>(
   /** `keepalive`: it arrives even when the person leaves the page at once. */
   init: { method?: string; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
-  // what is read takes the place of a skeleton, which stays for a second at least (AD-119); a failure too
+  // what is read takes the place of a skeleton, which on a new page or tab stays for a moment (AD-119); a failure too
   const settled = async () => {
     if ((init.method ?? 'GET') === 'GET') await skeletonsSettled();
   };

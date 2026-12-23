@@ -8,6 +8,7 @@ import {
   ensureBucket,
   LOOKUPS_PER_DAY,
   REALTIME_CHANNEL,
+  SUBSCRIBER_REDIS,
   s3MediaStore,
   takeQuestion,
   type WaAsk,
@@ -32,7 +33,7 @@ const prefix = `test-${run}`;
 // shared with the branding test: a bucket for each run fills the local S3 with volumes
 const bucket = 'superbaileys-test';
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const listener = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
 const s3 = createS3({
   endpoint: process.env.TEST_S3_ENDPOINT ?? 'http://127.0.0.1:8333',
   region: 'us-east-1',

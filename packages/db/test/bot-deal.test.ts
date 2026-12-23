@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { asc, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type CrmOutcome,
   commitCrmCall,
@@ -51,6 +51,12 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
+vi.mock('../src/bot-say.js', async (original) => ({
+  ...(await original<typeof import('../src/bot-say.js')>()),
+  OPENING_WAIT_MS: 0,
+}));
 
 // 57-flow-deal-step (AD-073): the "Deal" step creates a deal of its fields, after the turn's
 // message left, and goes on whatever happens to the AI that fills it.

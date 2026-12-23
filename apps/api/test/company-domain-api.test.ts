@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { publishRealtime } from '@superbaileys/shared';
+import { publishRealtime, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -18,7 +18,7 @@ const redis = new Redis(
   process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379',
   { maxRetriesPerRequest: null },
 );
-const subscriber = redis.duplicate();
+const subscriber = redis.duplicate(SUBSCRIBER_REDIS);
 const hub = new RealtimeHub(subscriber);
 const run = randomBytes(3).toString('hex');
 const PASSWORD = 'correct horse battery';

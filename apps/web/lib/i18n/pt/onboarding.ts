@@ -28,7 +28,8 @@ export const onboarding: Record<keyof typeof en, string> = {
   menuTitle: 'O resto fica no menu',
   menuText: 'Contatos, vendas, números e mais. Também dá para deslizar da borda esquerda.',
   profileTitle: 'E este é você',
-  profileText: 'Seu nome, idioma e assinatura. O tour também fica aqui, para quando quiser rever.',
+  profileText:
+    'Seu perfil, tema claro ou escuro, e sair. O tour também fica no perfil, para quando quiser rever.',
   firstSteps: 'Primeiros passos',
   doneOfTotal: '{done} de {total}',
   connectANumber: 'Conectar um número do WhatsApp',
