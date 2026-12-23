@@ -552,6 +552,36 @@ describe('S1: the AI step on a real conversation', () => {
     expect((await runOf((await conv()).id))?.endReason).toBe('loop');
   });
 
+  it('a loop says its message once and waits for the customer (117: 1, 5)', async () => {
+    const f = mainFlow();
+    const flow = {
+      ...f,
+      steps: {
+        vendas: { ...f.steps.vendas, routes: [{ name: 'legal', when: 'sempre', next: 'msg' }] },
+        msg: { type: 'message', text: 'Você é legal.', next: 'vendas' },
+      },
+    } as Flow;
+    await inX((tx) => updateAgent(tx, actor, mainId, { flow }));
+    const route = (ref: AiTurnRef) =>
+      applyAiTurn(
+        app.db,
+        ref,
+        { aiAgentName: 'V', stepId: 'vendas' },
+        { choice: { kind: 'route', name: 'legal', text: '', vars: {}, summary: null } },
+      );
+    const first = await route(await aiTurnFor('oi'));
+    expect(first.sends).toHaveLength(1);
+    if (!first.schedule.ai) throw new Error('the AI goes on after the first message');
+    const again = await route(refOf(first.schedule.ai));
+    expect(again.sends).toHaveLength(0);
+    expect(again.schedule.ai).toBeUndefined();
+    // it waits as at an opening text: active, with its idle timer
+    expect(again.schedule.idle).toBeDefined();
+    expect((await runOf((await conv()).id))?.endedAt).toBeNull();
+    const next = await aiTurnFor('e agora?');
+    expect((await prepareAiTurn(app.db, cipher, next)).kind).toBe('call');
+  });
+
   it('a contact marked "Don\'t use bot" never reaches the model (17)', async () => {
     const ref = await aiTurnFor('oi');
     const c = await conv();
