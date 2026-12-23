@@ -396,8 +396,9 @@ button.danger-quiet {
 }
 .mini-panel {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-rows: auto 1fr;
+  gap: 6px 10px;
   min-height: 230px;
   padding: 10px;
   overflow: hidden;
@@ -417,29 +418,33 @@ button.danger-quiet {
   align-content: start;
   min-width: 0;
 }
-.mini-rail .brand {
+.mini-panel .brand {
   gap: 8px;
-  padding: 4px 4px 10px;
+  padding: 4px;
   font-size: 14px;
 }
-.mini-rail .brand img,
-.mini-rail .emblem {
+.mini-panel .brand img,
+.mini-panel .emblem {
   width: 28px;
   height: 28px;
   border-radius: 9px;
 }
-.mini-rail > span:not(.brand) {
+.mini-rail > span {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 8px;
+  gap: 6px;
+  padding: 7px 6px;
   border-radius: 10px;
 }
 .mini-rail > .mini-current {
   background: var(--sheet);
   color: var(--accent);
 }
+.mini-panel .brand span:last-child {
+  white-space: normal;
+}
 .mini-chat {
+  grid-area: 1 / 2 / span 2;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -501,6 +506,15 @@ button.danger-quiet {
 @media (max-width: 820px) {
   .page.settings {
     display: block;
+  }
+  .mini-panel {
+    font-size: 12px;
+  }
+  .mini-panel .brand {
+    grid-column: 1 / -1;
+  }
+  .mini-chat {
+    grid-area: 2 / 2;
   }
   .settings-menu {
     display: none;
