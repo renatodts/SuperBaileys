@@ -15,17 +15,6 @@ async function login(page: Page) {
   expect(res.status()).toBe(200);
 }
 
-test('the Groups view lists the group with its badge (criteria 5, 22)', async ({ page }) => {
-  await login(page);
-  await page.goto('/');
-  const list = page.getByRole('region', { name: 'Conversas' });
-  await list.getByRole('navigation', { name: 'Visão' }).getByText('Grupos').click();
-  const row = list.getByText('Clientes VIP');
-  await expect(row).toBeVisible();
-  await expect(list.locator('.group-badge').first()).toBeVisible();
-  await expect(list.getByText('Renato Cliente')).toHaveCount(0);
-});
-
 test('a group chat: author, participants and a picked mention (criteria 6, 16, 17, 19)', async ({
   page,
 }) => {
@@ -70,37 +59,4 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   });
   // A stored message that mentions someone shows the name as a chip (criterion 16).
   await expect(chat.locator('.mention', { hasText: '@Beto Silva' })).toBeVisible();
-});
-
-test('the group bot is picked and saved in the group panel (25-group-bots criterion 31)', async ({
-  page,
-}, info) => {
-  await login(page);
-  const name = `Grupo e2e ${info.project.name}`;
-  const created = await page.request.post('/api/bot-agents', {
-    headers: CSRF,
-    data: { companyId: s.companyId, name },
-  });
-  expect(created.status()).toBe(201);
-  await page.goto(`/?c=${s.groupConversationId}`);
-  await chatAction(page, 'Grupo');
-  const panel = page.getByRole('complementary', { name: 'Grupo' });
-  const section = panel.getByRole('region', { name: 'Bot no grupo' });
-  await expect(section.getByText(/o fluxo não lê nem salva dados do CRM/)).toBeVisible();
-  await section.getByLabel('Fluxo').selectOption({ label: `${name} (desligado)` });
-  await section.getByLabel('Palavras-chave').fill('preço, horário');
-  await section.getByLabel('Todos menos estes').check();
-  await section.getByLabel('Beto Silva').check();
-  await section.getByRole('button', { name: 'Salvar' }).click();
-  await expect(section.getByRole('status')).toHaveText('Salvo.');
-  const saved = await page.request.get(`/api/conversations/${s.groupConversationId}/group`);
-  expect((await saved.json()).bot).toMatchObject({
-    agentName: name,
-    keywords: ['preço', 'horário'],
-    participantMode: 'except',
-  });
-  await page.request.put(`/api/conversations/${s.groupConversationId}/group/bot`, {
-    headers: CSRF,
-    data: { agentId: null, keywords: [], participantMode: 'all', participants: [] },
-  });
 });

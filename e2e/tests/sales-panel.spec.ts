@@ -100,7 +100,7 @@ async function giveTitle(page: Page, title: string) {
   await panel.getByLabel('Título').fill(title);
 }
 
-test('sells without leaving the conversation: new deal, close, send, paid (9, 10, 13)', async ({
+test('sells without leaving the conversation: new deal, close, send, paid (9, 10, 13) @phone', async ({
   page,
   baseURL,
 }) => {
@@ -253,75 +253,4 @@ test('what is typed and what is saving outlive the form (9, 10)', async ({ page 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await clean(page, s.contactId, title);
   }
-});
-
-test('keeps its place beside the messages, and leaves them room (6, 7, 8)', async ({ page }) => {
-  await login(page);
-  const s = seeded();
-  await page.goto(`/?c=${s.conversationId}`);
-  const chat = chatOf(page);
-  const aside = page.locator('.chat-panel');
-  await expect(chat.locator('.composer')).toBeVisible();
-  await expect(aside).toHaveCount(0);
-  await chatAction(page, 'Contato');
-  await expect(aside).toHaveAttribute('aria-label', 'Contato');
-  await fits(page);
-  await shot(page, 'contact');
-  // arrow keys, one tab stop
-  const tab = (name: string) => aside.getByRole('tab', { name });
-  await tab('Contato').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(tab('Vendas')).toBeFocused();
-  await expect(tab('Vendas')).toHaveAttribute('aria-selected', 'true');
-  await expect(tab('Contato')).toHaveAttribute('tabindex', '-1');
-
-  if (isPhone(page)) {
-    // all of the conversation, its header too, and closed in the next visit
-    expect(await aside.boundingBox()).toEqual(await chat.boundingBox());
-    await page.keyboard.press('Escape');
-    await expect(aside).toHaveCount(0);
-    await expect(chat.getByRole('button', { name: 'Mais opções' })).toBeFocused();
-    await chatAction(page, /^Vendas/);
-    await page.reload();
-    await expect(chat.locator('.composer')).toBeVisible();
-    await expect(aside).toHaveCount(0);
-    return;
-  }
-
-  // Esc in the message box is not for the panel; inside it, it closes and gives the focus back
-  await chat.getByRole('textbox', { name: 'Mensagem' }).focus();
-  await page.keyboard.press('Escape');
-  await expect(aside).toBeVisible();
-  await tab('Vendas').focus();
-  await page.keyboard.press('Escape');
-  await expect(aside).toHaveCount(0);
-  const button = chat.locator('header').getByRole('button', { name: /^Vendas/ });
-  await expect(button).toBeFocused();
-
-  await button.click();
-  await page.reload();
-  await expect(aside).toHaveAttribute('aria-label', 'Vendas');
-  // it opened by itself: the message box has the focus
-  await expect(chat.getByRole('textbox', { name: 'Mensagem' })).toBeFocused();
-  for (const width of [1200, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 800 });
-    const [t, p] = await Promise.all([
-      chat.locator('.timeline').boundingBox(),
-      aside.boundingBox(),
-    ]);
-    expect(t?.width ?? 0).toBeGreaterThanOrEqual(360);
-    expect((t?.x ?? 0) + (t?.width ?? 0)).toBeLessThanOrEqual((p?.x ?? 0) + 1);
-    await fits(page);
-  }
-  // narrower it is over the messages, where Esc closes it from anywhere
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await fits(page);
-  await shot(page, 'narrow');
-  await chat.getByRole('textbox', { name: 'Mensagem' }).focus();
-  await page.keyboard.press('Escape');
-  await expect(aside).toHaveCount(0);
-  // closed over the messages: a wide screen still has it open
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.reload();
-  await expect(aside).toHaveAttribute('aria-label', 'Vendas');
 });

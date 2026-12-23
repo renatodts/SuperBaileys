@@ -1,12 +1,11 @@
-// CI only (the `e2e` job of ci.yml, AD-040): reads the Playwright JSON report and reports the tests
+// CI only (the `e2e` job of ci.yml, AD-040): reads the Playwright JSON reports, one for each project, and names the tests
 // that passed only on their retry, as a warning annotation and in the job summary. It never fails
 // the job: a flaky test passed, and a red test already failed the step before this one.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const report =
-  process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '.results/report.json');
+const results = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '.results');
 
 /** Titles of the tests whose status is `flaky`, as "[project] file › title". */
 export function flakyTitles(json) {
@@ -26,11 +25,16 @@ export function flakyTitles(json) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (!existsSync(report)) {
-    console.log(`ci-summary: no report at ${report}`);
+  const reports = existsSync(results)
+    ? readdirSync(results).filter((f) => f.endsWith('.json'))
+    : [];
+  if (reports.length === 0) {
+    console.log(`ci-summary: no report in ${results}`);
     process.exit(0);
   }
-  const flaky = flakyTitles(JSON.parse(readFileSync(report, 'utf8')));
+  const flaky = reports.flatMap((f) =>
+    flakyTitles(JSON.parse(readFileSync(join(results, f), 'utf8'))),
+  );
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (flaky.length === 0) {
     console.log('ci-summary: no flaky browser tests');

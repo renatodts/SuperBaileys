@@ -1,6 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { runMigrations } from '../src/migrate.js';
+import { defaultMigrationsDir, runMigrations } from '../src/migrate.js';
 import { APP_ROLE, ensureAppRole } from '../src/roles.js';
 
 /** Owner connection to an existing database of the test server (dev compose by default). */
@@ -24,20 +27,96 @@ function withDatabase(url: string, database: string, user?: string, password?: s
   return u.toString();
 }
 
-/** Creates an empty database; `migrate` also applies migrations and creates the app role. */
+/** Arbitrary constant: one process at a time builds the template and touches the cluster-wide role. */
+const TEMPLATE_LOCK_KEY = 7_302_118_003;
+
+/** Names the template after everything that shapes it, so a changed migration makes a new one. */
+function templateName(): string {
+  const hash = createHash('sha256');
+  const add = (label: string, file: string) => hash.update(label).update(readFileSync(file));
+  for (const f of readdirSync(defaultMigrationsDir).sort()) {
+    if (f.endsWith('.sql')) add(f, join(defaultMigrationsDir, f));
+  }
+  add('journal', join(defaultMigrationsDir, 'meta', '_journal.json'));
+  add('roles', fileURLToPath(new URL('../src/roles.ts', import.meta.url)));
+  return `sb_template_${hash.digest('hex').slice(0, 16)}`;
+}
+
+async function appRoleSignsIn(database: string): Promise<boolean> {
+  const url = withDatabase(OWNER_URL, database, APP_ROLE, TEST_APP_PASSWORD);
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await sql`select 1`;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
+ * Runs `use` with the migrated database that every test database is copied from: applying all
+ * migrations again took most of a small file's time. The lock covers the copy too, so no other run
+ * can drop the template meanwhile. It is built under another name and renamed when complete, so a
+ * killed run leaves no half template.
+ */
+async function withTemplate(
+  admin: postgres.Sql,
+  use: (template: string) => Promise<unknown>,
+): Promise<void> {
+  const name = templateName();
+  await admin`select pg_advisory_lock(${TEMPLATE_LOCK_KEY})`;
+  try {
+    const old = await admin<{ datname: string }[]>`
+      select datname from pg_database where datname like 'sb\\_template\\_%'
+    `;
+    if (!old.some((d) => d.datname === name)) {
+      for (const d of old) await admin.unsafe(`DROP DATABASE IF EXISTS ${d.datname} WITH (FORCE)`);
+      const building = `${name}_building`;
+      await admin.unsafe(`CREATE DATABASE ${building}`);
+      await runMigrations(withDatabase(OWNER_URL, building));
+      await ensureAppRole(withDatabase(OWNER_URL, building), TEST_APP_PASSWORD);
+      await admin.unsafe(`ALTER DATABASE ${building} RENAME TO ${name}`);
+    }
+    // The role belongs to the whole server: a dev api on it may have given it another password.
+    if (!(await appRoleSignsIn(new URL(OWNER_URL).pathname.slice(1)))) {
+      await admin.unsafe(`ALTER ROLE ${APP_ROLE} PASSWORD '${TEST_APP_PASSWORD}'`);
+    }
+    await use(name);
+  } finally {
+    await admin`select pg_advisory_unlock(${TEMPLATE_LOCK_KEY})`;
+  }
+}
+
+/** Builds the template before the first file, so no file races a process that sets up the role. */
+export async function prepareTemplate(): Promise<void> {
+  const admin = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    await withTemplate(admin, async () => {});
+  } finally {
+    await admin.end();
+  }
+}
+
+/** Creates a database with every migration and the app role; `migrate: false` leaves it empty. */
 export async function createTestDatabase(
   options: { migrate?: boolean } = {},
 ): Promise<TestDatabase> {
   const name = `sb_test_${randomBytes(6).toString('hex')}`;
   const admin = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
-  await admin.unsafe(`CREATE DATABASE ${name}`);
-  await admin.end();
+  try {
+    if (options.migrate === false) await admin.unsafe(`CREATE DATABASE ${name}`);
+    else {
+      await withTemplate(admin, (template) =>
+        admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`),
+      );
+    }
+  } finally {
+    await admin.end();
+  }
   const ownerUrl = withDatabase(OWNER_URL, name);
   const appUrl = withDatabase(OWNER_URL, name, APP_ROLE, TEST_APP_PASSWORD);
-  if (options.migrate !== false) {
-    await runMigrations(ownerUrl);
-    await ensureAppRole(ownerUrl, TEST_APP_PASSWORD);
-  }
   return {
     name,
     ownerUrl,

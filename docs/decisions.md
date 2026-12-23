@@ -158,3 +158,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`
 - AD-103 - Images of each version on ghcr.io, private, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; isolated Linux containers, private repository only
+- AD-114 - Fast CI and only essential tests: test databases copied from a template, test files in parallel, a browser stack for each screen size, a newer push to `main` cancels the older one's tests, packages kept on the self-hosted runner

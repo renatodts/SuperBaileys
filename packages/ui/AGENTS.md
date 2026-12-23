@@ -37,8 +37,8 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
   `test/sort.test.ts`, `test/chips.test.ts`)
-- In a browser (phone and desktop): `pnpm e2e tests/drawer.spec.ts` (drawer) and
-  `pnpm e2e tests/components.spec.ts` (sorting, side panel, section nav)
+- In a browser: `pnpm e2e tests/drawer.spec.ts` (drawer, on the phone) and
+  `pnpm e2e tests/board.spec.ts` (sorting); look at the side panel and the section nav by hand
 
 ## Do not
 

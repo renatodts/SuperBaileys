@@ -42,7 +42,7 @@ flowchart LR
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
 `packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals and who bought, by the [store contract](store-contract.md), AD-088, AD-089, AD-092; checks and reads the orders it sends, AD-090, and once a day those it did not, AD-093). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
-Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
+Browser tests: `e2e` runs the built api and web against its own compose projects (AD-031, AD-114).
 
 ## Inbound message
 
@@ -319,8 +319,8 @@ flowchart LR
 
 1. `.github/workflows/ci.yml`. The two environments have separate apps, GitHub environments and Coolify
    tokens; Postgres, Redis and S3 of each are never deployed by CI.
-2. `verify`: Postgres, Redis and SeaweedFS as CI services; `e2e`, in parallel: the browser tests in
-   their own compose project. The deploy jobs need both green (AD-040).
+2. `verify`: Postgres, four Redis and SeaweedFS in Docker; `e2e`, in parallel: the browser tests, a
+   compose project for each screen size. A newer push to `main` cancels both for the older one (AD-114), never a tag's. The deploy jobs need both green (AD-040).
 3. `deploy.sh` deploys only the run's commit and pins each app's Git Commit SHA to it before queueing
    (AD-049), so a Redeploy in Coolify rebuilds the last deployed commit. On `main` it stops when `main`
    has moved on. A version is strict: it must be on `main` and the highest, and a moved tag, a

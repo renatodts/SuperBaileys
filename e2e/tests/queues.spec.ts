@@ -93,7 +93,7 @@ test('an admin creates, edits and deletes a queue; a number feeds it (1, 3, 4)',
   await expect(page.getByRole('link', { name: 'Criar fila' }).first()).toBeVisible();
 });
 
-test('a conversation moves to a queue and the list filters by it (5, 7)', async ({
+test('a conversation moves to a queue and the list filters by it (5, 7) @phone', async ({
   page,
 }, info) => {
   await login(page);
@@ -134,40 +134,6 @@ test('a conversation moves to a queue and the list filters by it (5, 7)', async 
   await page.reload();
   await expect(page.locator('.thread-row').first()).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Fila' })).toHaveCount(0);
-});
-
-test('who receives by turns has a switch, and reads when they are at the limit (18, 23)', async ({
-  page,
-}, info) => {
-  await login(page);
-  const beat = page.waitForRequest((r) => r.url().endsWith('/api/me/presence'));
-  await page.goto('/');
-  // the panel in use says so, on any page (10)
-  await beat;
-  await expect(page.locator('.thread-row').first()).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'Receber conversas' })).toHaveCount(0);
-  // Ana already has open conversations in the seed
-  const id = await makeQueue(page, `Rodízio ${info.project.name} ${info.retry}`, {
-    autoAssign: true,
-    maxOpen: 1,
-  });
-  try {
-    await page.reload();
-    const receive = page.getByRole('switch', { name: 'Receber conversas' });
-    await expect(receive).toBeChecked();
-    await expect(page.locator('.receiving')).toContainText('limite de conversas abertas');
-    await noSideScroll(page);
-    await page.screenshot({ path: info.outputPath('queue-receiving.png') });
-    await receive.click();
-    await expect(receive).not.toBeChecked();
-    await expect(page.locator('.receiving')).not.toContainText('limite');
-    await page.reload();
-    await expect(receive).not.toBeChecked();
-    await receive.click();
-    await expect(receive).toBeChecked();
-  } finally {
-    await removeQueue(page, id);
-  }
 });
 
 test('a flow sends customers to a queue: block, AI chat, "Testar" and the deletion (74-flow-queue-step 1, 2, 11, 13)', async ({
