@@ -27,7 +27,7 @@ import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
-import { useT } from '../i18n';
+import { rich, useT } from '../i18n';
 import { FactBones, FieldBones } from '../skeletons';
 import { EmptyState, ErrorLine, Modal, NoCompany, useRunner } from '../ui';
 import { Icon } from '../visual';
@@ -759,7 +759,24 @@ function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
         </strong>
         {!connected && (
           <>
-            <p className="step-warn">{tr('numbers.unofficialConnection')}</p>
+            <p className="step-warn">
+              {rich(
+                tr,
+                'numbers.unofficialConnection',
+                {},
+                {
+                  a: (c) => (
+                    <a
+                      href="https://www.whatsapp.com/legal/terms-of-service"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {c}
+                    </a>
+                  ),
+                },
+              )}
+            </p>
             <p className="label">{tr('numbers.whatsappLinkedDevicesLinkADevice')}</p>
           </>
         )}
