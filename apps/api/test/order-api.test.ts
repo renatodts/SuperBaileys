@@ -10,7 +10,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { REALTIME_CHANNEL } from '@superbaileys/shared';
+import { REALTIME_CHANNEL, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import {
   SIM_READ_KEY,
   SIM_RECEIVE_SECRET,
@@ -33,7 +33,7 @@ import { inOneMinute } from './one-minute.js';
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const run = randomBytes(3).toString('hex');
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const listener = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
 const PASSWORD = 'correct horse battery';
 const cipher = createSecretCipher('y'.repeat(40), STORE_CIPHER_INFO);
 const queuePrefix = `test-${run}`;

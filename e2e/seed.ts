@@ -32,7 +32,7 @@ try {
     const [main, other] = await tx
       .insert(schema.companies)
       .values([
-        { agencyId: agency.id, name: 'Romantize', isDefault: true },
+        { agencyId: agency.id, name: 'Riviera', isDefault: true },
         { agencyId: agency.id, name: 'Outra Empresa' },
       ])
       .returning();

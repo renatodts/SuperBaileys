@@ -39,7 +39,7 @@ is not a product bug, but it turns CI red.
    "Custom" only "Apply" reloads.
    - Probe: a scratch Playwright spec run with `pnpm e2e --config /tmp/probe33/pw/pw.config.ts`
      against the e2e stack and its seed, at 1280x800 and 390x844. Steps: open Reports, pick
-     Romantize, pick Period "Custom", then pick Group by "Final flow".
+     Riviera, pick Period "Custom", then pick Group by "Final flow".
    - Returned, on both sizes: no `/bot-reports` request after either pick (`reqs []`). The select
      reads `end`, but the table still shows the `by=start` numbers: `Triagem 7 3 2 1 1 0 0 43%`,
      `Vendas 1 0 0 1 0 0 0 0%`, `Total 8`. With `by=end` the e2e expects Triagem 6 and Sales 50%.
@@ -50,7 +50,7 @@ The plan says no capture binds, and `.specs/features/33-bot-fixes-reports/captur
 There are no capture inventories. I checked the screens against criteria 18-21 and 12 in the e2e
 stack at 1280x800 and 390x844 (screenshots in `/tmp/probe33/shots`):
 
-- Tabs, filters, period line ("Romantize: 15/12/2026 a 21/12/2026 (America/Sao_Paulo)"), columns
+- Tabs, filters, period line ("Riviera: 15/12/2026 a 21/12/2026 (America/Sao_Paulo)"), columns
   and "% completed" all appear as criterion 18 asks. "See reasons" sits under the flow name, as the
   plan settled mid-build.
 - At 390 px the table becomes one card per flow instead of the sideways scroll criterion 21 asks

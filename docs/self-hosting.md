@@ -4,10 +4,11 @@ Install SuperBaileys, connect a test number and manage access for yourself or a 
 
 | Section                                                                 | What                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------ |
-| [Install (self-hosted)](#install-self-hosted)                           | Docker Compose and first sign-in           |
-| [Install from published images](#install-from-published-images)         | Install and update without compiling       |
+| [Install (self-hosted)](#install-self-hosted)                           | A version, from images or compiled         |
+| [Update](#update)                                                       | Move to a newer version, back up, go back  |
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
+| [New versions](#new-versions)                                           | the notice of a new version                |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
 | [Online stores](#online-stores)                                         | Which stores workspaces may connect        |
 | [Organization domain (white-label)](#organization-domain-white-label)   | Branding and custom domains                |
@@ -17,9 +18,39 @@ Install SuperBaileys, connect a test number and manage access for yourself or a 
 
 ## Install (self-hosted)
 
-From the repository root, create a configuration file for a new Docker Compose installation.
+Install a **version**, `vX.Y.Z`: it went through every test and runs in the project's own production. The branch `main` is
+code in development: it can break, and it can change the database in a way that no version reads yet. Pick a
+version under [Releases](https://github.com/renatodts/SuperBaileys/releases); while that page is empty, the first one,
+`v0.1.0`, is not out yet. What each one changes is also in the [changelog](../CHANGELOG.md).
+
+A number that starts with 0, `v0.Y.Z`, means beta: a new Y may have breaking changes, a new Z only fixes. Read the notes
+before each update, even a small one. `v1.0.0` will be the first stable version.
+
+There are two ways:
+
+| Way                                                | Needs                                              |
+| -------------------------------------------------- | -------------------------------------------------- |
+| [Published images](#install-from-published-images) | 2 GB of free memory, x86-64                        |
+| [Compile a version](#compile-a-version)            | Git, several GB of memory and disk for each update |
+
+Both need Docker with Compose on Linux. Only the web service publishes a host port (`WEB_PORT`, default `3000`). It
+proxies `/api/*` to the API. For public access, terminate TLS at a reverse proxy and set
+`X-Forwarded-Proto: https` so the session cookie is `Secure`.
+
+### Install from published images
+
+Each version is published as four images, so a server installs and updates SuperBaileys without the source code and
+without compiling (AD-103). They are public: no account is needed. The guide for whoever installs is
+[`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
+restore. It travels inside the api image with the other files of the install. LiteLLM is not part of that install.
+
+### Compile a version
+
+Take the code of the version you picked, here `v0.1.0`:
 
 ```sh
+git clone --branch v0.1.0 https://github.com/renatodts/SuperBaileys.git
+cd SuperBaileys
 cp .env.example .env
 ```
 
@@ -29,40 +60,91 @@ Use a random `APP_SECRET` of at least 32 characters and keep a secure backup. Ch
 stored WhatsApp credentials and AI provider keys unreadable. Production rejects example secrets.
 
 ```sh
+export APP_VERSION=$(git describe --tags)
 docker compose up -d --build
 docker compose logs api
 ```
 
-The API runs migrations and creates the restricted database role `superbaileys_app` on boot.
-Only the web service publishes a host port (`WEB_PORT`, default `3000`). It proxies `/api/*`
-to the API. For public access, terminate TLS at a reverse proxy and set `X-Forwarded-Proto: https`
-so the session cookie is `Secure`.
+`APP_VERSION` is what the panel shows as its version. The API runs migrations and creates the
+restricted database role `superbaileys_app` on boot.
 
-## Install from published images
-
-Each version is published as four private images, so a server installs and updates SuperBaileys without the
-source code and without compiling (AD-103). The guide for whoever installs is
-[`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
-restore. It travels inside the api image with the other files of the install, so they need no access to this
-repository. LiteLLM is not part of that install.
-
-**Move an install that compiles here to the images**: in a new folder take the files as the guide says and put
+**Move a compiled install to the images**: this can be an update too, so first read the breaking changes and
+[make a backup](#back-up-a-compiled-install). Then, in a new folder take the files as the guide of the images says and put
 your `.env` there, with `SUPERBAILEYS_VERSION` (an exact version, never older than the code you run) and
 `COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
 deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
 
-### Give someone access to the images
+## Update
 
-Once for each of the four packages (`superbaileys-api`, `superbaileys-worker`, `superbaileys-wa-gateway`,
-`superbaileys-web`), the owner opens **Package settings** on GitHub:
+Pick the new version and read **Breaking changes** in the [changelog](../CHANGELOG.md), for every version after yours.
+An older version cannot read a newer database, so the only way back is the backup. The panel is away for some minutes;
+WhatsApp numbers reconnect without a new QR code.
 
-1. Under **Manage Actions access**, add this repository with the role **Write**, or the next version cannot publish.
-2. Under **Manage access**, turn off the access inherited from the repository.
+**Published images**: name the version. The script shows the breaking changes, makes the backup and updates.
 
-Then, for each person, in each package: **Manage access** → invite with the role **Read**. Never add them to the
-repository instead: that gives the source code, with write access, and code execution on the
-[runner](self-hosted-runner.md#security). Send them the first two steps of the guide. A package that is made public can never be
-private again.
+```sh
+./superbaileys.sh update v0.2.0
+```
+
+**Compiled**: run these one by one in the folder of the install, and stop when one fails. `v0.2.0` is the version you picked.
+
+1. Note the version you run, which is where a backup goes back to. Then check that the new one contains your code. An
+   install made from `main` can be ahead of it: then it prints "wait", and you stay where you are until a later version.
+
+   ```sh
+   git describe --tags
+   git fetch --tags origin
+   git merge-base --is-ancestor HEAD v0.2.0 && echo go || echo wait
+   ```
+
+2. Compile it while the old one still runs:
+
+   ```sh
+   git checkout v0.2.0
+   export APP_VERSION=$(git describe --tags)
+   docker compose build
+   ```
+
+3. [Make a backup](#back-up-a-compiled-install), which stops the services. Go on only after "Backup complete".
+4. Start the new version: `docker compose up -d --wait`.
+
+### Back up a compiled install
+
+It saves the database, the files of the conversations and `.env`. Keep the folder private and copy it to another machine.
+Paste the block whole: it ends in "Backup complete" or it failed.
+
+```sh
+dir=$(cd .. && pwd)/superbaileys-backup-$(date +%Y%m%dT%H%M%S)
+mkdir -m 700 "$dir" &&
+docker compose stop web worker wa-gateway api &&
+docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dir/database.dump" &&
+docker compose stop s3 &&
+docker compose run --rm --no-deps -T --entrypoint tar s3 -c -C /data . > "$dir/files.tar" &&
+cp .env "$dir/" &&
+echo "Backup complete: $dir"
+```
+
+`docker compose start` brings the services back as they were, also after a backup or a restore that failed. During an update, `up` would start the
+new version instead.
+
+**To go back**, which loses everything after the backup, check out and compile the version it came from. Then put the
+folder of the backup in `dir` and paste the block. The live data is replaced only after the whole database was read:
+
+```sh
+dir=/path/to/superbaileys-backup-20270101T120000
+test -s "$dir/database.dump" && tar -tf "$dir/files.tar" > /dev/null &&
+docker compose stop web worker wa-gateway api s3 redis &&
+docker compose exec -T postgres sh -c 'dropdb --if-exists -U "$POSTGRES_USER" restoring && createdb -U "$POSTGRES_USER" restoring' &&
+docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d restoring' < "$dir/database.dump" &&
+docker compose exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && psql -q -U "$POSTGRES_USER" -c "alter database restoring rename to \"$POSTGRES_DB\"" postgres' &&
+docker compose run --rm --no-deps -T --entrypoint sh s3 -c 'find /data -mindepth 1 -delete && tar -x -C /data' < "$dir/files.tar" &&
+docker compose run --rm --no-deps -T --entrypoint find redis /data -mindepth 1 -delete &&
+docker compose up -d --wait && echo "Restored"
+```
+
+Messages that waited to be sent are dropped, so none goes out twice. On another server, first
+[install that version](#compile-a-version) with the `.env` of the backup and start it once. Stop the old server before: a number
+must not run in two places.
 
 ## First conversation
 
@@ -159,6 +241,17 @@ api container has. If it stops halfway, run it again.
 e-mail. It refuses the super-admin, and the last admin of a workspace or last master of an organization: make somebody else one first.
 
 Both cannot be undone, and neither reaches your [backups](privacy.md#what-the-software-does-not-reach).
+
+## New versions
+
+**Settings → Platform** tells the super-admin when a newer version is published, with its changelog and how to update. It never updates by itself.
+
+- To know it, the api reads the public list of releases at `api.github.com`, at most once an hour and only while the super-admin has
+  **Settings** open. The request is the same for every installation: it carries no version, address or data of yours. GitHub sees the
+  address of your server, as with any request.
+- Without internet, or with that address blocked, the end of the page says that it could not check; nothing else changes.
+- It compares the version the image was built with (`APP_VERSION`). A build of `main` or one that does not know its version is told only
+  which version is the latest.
 
 ## Webhooks and access logs
 
@@ -381,7 +474,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
    Business test number, enable the greeting message under **Business tools** and write from a
-   third phone. The greeting shows labelled as an automatic reply and the flow goes on; then type
+   third phone. The greeting shows labelled as an automatic reply, the bot's first message comes
+   after it and the flow goes on; then type
    a message on the business phone and check that the flow ends as an agent takeover. If the
    greeting ends the flow, report it with the gateway's `phone message` log line of that moment
    (names only, no content). From a phone that has not
@@ -547,6 +641,7 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 - The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
   `web-coolify` match every host, so a second app with them would take production's webhooks. Its
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
+  One host on another domain goes in the app's build variable `DEV_EXTRA_HOST` instead of the Dockerfile.
 - `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its workspaces connect only to
   [test stores](store-contract.md#test-stores), and production only to real ones.
 - [Domains from the panel](#domains-from-the-panel) have their own TLS edge there, `superbaileys-dev-edge`
@@ -559,8 +654,14 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 
 ### Releasing a version
 
-Versions are `vX.Y.Z`: Z for fixes, Y for features, X for an update that needs manual steps from
-operators, written in the last section of [`infra/install/README.md`](../infra/install/README.md) before the tag.
+Versions are `vX.Y.Z`. In beta, X is 0: Y for features and for breaking changes, Z for fixes alone. `v1.0.0` is for when the
+project is stable; from then on breaking changes take a new X. They are always listed in the [changelog](../CHANGELOG.md).
+
+The changelog is where the notes of a version are written (AD-129), and its section becomes the text of the GitHub Release.
+A section has any of `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, each a list. A breaking
+change is one that asks something from who runs or uses an install, or that changes what already works without anybody
+choosing it; say what to do. The next version is called `## Unreleased: vX.Y.Z`. Other pull requests do not
+edit it, because many run at once: they say it in **Release notes** of their description, and step 3 collects them.
 
 A release candidate, `vX.Y.Z-rc.N`, is optional: its tag runs the tests and publishes
 [images](#install-from-published-images) for test installs (channel `next`), and deploys nothing. Dev already
@@ -569,19 +670,25 @@ has what the next version will contain.
 1. Try the change in dev and check that the `ci` run of the commit on `main` is green.
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
-   or renamed only when the version already in production no longer uses it.
-3. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
+   or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
+   it, compare with the commit production runs, `e2c958fad13cfca4ebf2d8616b57bd07633711c5`.
+3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
+   `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
+   version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
+4. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
    one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
    deploy; the run creates it.
-4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
-   on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
-   does not exist. The job `images` then builds the images, installs them in an empty folder and publishes them
-   as `vX.Y.Z`, `stable` and `next`; if only it fails, production is fine: rerun it. The version shows at the end of **Settings → Platform** and in each container's `/health`.
+5. The `ci` run of the tag tests the commit again, checks the notes and the version (`infra/coolify/release-gate.sh`:
+   on `main`, highest version) and deploys the four apps. The job `images` then builds the images, installs them in an
+   empty folder and publishes them as `vX.Y.Z`, `stable` and `next`. Last, the job `release` creates the GitHub Release when it does
+   not exist: installs read it, so it waits for the images. If only these two fail, production is fine: rerun the
+   failed jobs. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
-so an older tag is refused. Never delete the tag of a published version. In an emergency use Coolify's **Rollback** on the affected app, only when no
+so an older tag is refused. Never delete the tag of a published version. The first `v1.0.0` was the one exception: a clone
+that still has it needs `git tag -d v1.0.0`, and `git push --tags` from there would publish it again and start a deploy. In an emergency use Coolify's **Rollback** on the affected app, only when no
 migration of the bad version removed something the old code needs; the version shown then stays that of
 the bad one until the next release (or change `APP_VERSION` on the app).

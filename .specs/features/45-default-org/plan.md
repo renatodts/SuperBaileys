@@ -145,8 +145,8 @@ A fresh install's super-admin works in the inbox right after setup.
    with `is_default = true` in it, an `agency_members` master row and a `company_members` admin row
    for the super-admin, and audit rows `setup.completed`, `agency.created`, `company.created`,
    `master.added`, `member.role_changed`
-   - "Romantize Ltda" → agency slug `romantize-ltda`; "!!" → slug `principal`; slug taken →
-     `romantize-ltda-2`
+   - "Riviera Ltda" → agency slug `riviera-ltda`; "!!" → slug `principal`; slug taken →
+     `riviera-ltda-2`
    - only while no default agency exists; otherwise criterion 5 applies
 2. The system SHALL refuse a second default agency or a second default company in the same agency
    at the database (unique violation)

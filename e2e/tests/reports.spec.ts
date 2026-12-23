@@ -32,7 +32,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
     .getByRole('link', { name: 'Relatórios' })
     .click();
   await expect(page).toHaveURL(/\/bots\/reports$/);
-  await page.getByLabel('Espaço').selectOption({ label: 'Romantize' });
+  await page.getByLabel('Espaço').selectOption({ label: 'Riviera' });
 
   const table = page.getByRole('table', { name: 'Execuções por fluxo' });
   const triage = table.getByRole('row', { name: /Triagem/ });
@@ -40,7 +40,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   await expect(triage.getByRole('cell').nth(1)).toHaveText(/3/); // Completed
   await expect(triage).toContainText('43%');
   await expect(table.getByRole('row', { name: /Total/ })).toContainText('8');
-  await expect(page.getByText(/Romantize: \d\d\/\d\d\/\d{4} a \d\d\/\d\d\/\d{4}/)).toBeVisible();
+  await expect(page.getByText(/Riviera: \d\d\/\d\d\/\d{4} a \d\d\/\d\d\/\d{4}/)).toBeVisible();
   await noSideScroll(page);
   if (process.env.E2E_SHOTS) {
     await page.screenshot({

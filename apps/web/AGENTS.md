@@ -12,19 +12,21 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/settings/` - the settings page (AD-102): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
   `/team`, `/admin` and `/profile` only redirect to it
+- `app/settings/version.tsx` - the notice of a new version and the dot on Platform (AD-126); what is newer is decided in the api
 - `lib/mode.ts` - what each operation mode shows (AD-111): `severalAgencies(me)`, `severalCompanies(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
 - `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `useRunner`, `ErrorLine`, `CopyButton`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
+- `app/theme.tsx` - the theme of the device, picked in the account menu of `TopBar`; rules in `lib/theme.ts` (AD-127)
 - `app/skeletons.tsx` - the shapes of loading several screens share (AD-119)
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
 - `app/bots/[id]/editor.tsx` - the flow editor, a page without `TopBar` (it calls `usePanelPresence()` itself): the canvas and the bars that float over it (AD-122). `board.tsx` - its canvas (`@xyflow/react`, AD-063): gestures, keys, menus, copy and paste; `blocks.tsx` - the blocks and arrows; `palette.tsx` - the list of blocks; `canvas.tsx` - the read-only drawing of the builder's previews. Rules in `lib/canvas.ts`, undo in `lib/flow-history.ts`, keys in `lib/shortcuts.ts` (`editorShortcut`)
 - `app/bots/[id]/variable-field.tsx` - every text of a step that takes variables: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
-- `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
+- `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065), the steps of a turn and how its check ended (AD-130); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
 - `app/sales/sales.tsx` - Sales: the head and its two tabs, `board.tsx` (in negotiation) and `closed.tsx` (closed sales, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)

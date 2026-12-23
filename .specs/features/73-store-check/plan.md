@@ -49,7 +49,7 @@ and an admin sees the last 30 days of what went and came, why something failed, 
 
 ## External behavior
 
-The contract is the owner's (`/mnt/project-files/store-integration/prompt-romantize.md` over `contrato-original.md`),
+The contract is the owner's (`/mnt/project-files/store-integration/store-prompt.md` over `contrato-original.md`),
 accepted in writing by the store's team, who say that `GET /orders?after=` is written and tested on their side
 (`resposta-da-loja.md`). Nothing in it changes; `docs/store-contract.md` gains the route, which it did not have. All is
 verified against the simulated store, never against a real one.
