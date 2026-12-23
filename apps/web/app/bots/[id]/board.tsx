@@ -296,7 +296,7 @@ function Canvas({
     (id: string) => {
       const el = wrap.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
       const all = wrap.current?.getBoundingClientRect();
-      if (!el || !all) return;
+      if (!el || !all?.width) return;
       const r = el.getBoundingClientRect();
       const free = roomNow.current;
       const map = wrap.current?.querySelector('.react-flow__minimap')?.getBoundingClientRect();

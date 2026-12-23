@@ -67,6 +67,8 @@ export const server = {
   wouldMoveDeal: 'would move the deal {deal} to the stage {stage}{pipeline}',
   wouldSuggestTag: 'would suggest the tag {tag} to the team',
   wouldWriteNote: 'would write the internal note "{text}"',
+  agentsOnly:
+    'I wrote the AI agents, but could not build the flow that joins them. Ask for the flow again.',
   noProposal:
     "I couldn't build a valid proposal. Explain it another way or ask for one part at a time.",
   proposalReady: 'The proposal is ready.',
