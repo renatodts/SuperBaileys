@@ -18,3 +18,19 @@ Twelve findings, none high; all fixed except as noted.
 10. (low) A trigger that needs hours or minutes did not say where they are. Fixed: a link to the tab.
 11. (low) AD-116 without status and date; an old comment. Fixed.
 12. (low) Two names for the external tools on one screen. Fixed in the texts of the panel.
+
+## S3 - First steps and tour
+
+Eleven findings, all fixed.
+
+1. (high) "Take a conversation" was undone when it was resolved. Fixed: it reads what a person took or sent.
+2. (medium) "Invite your team" counted the admin's own invitation and never another master. Fixed.
+3. (medium) The tour opened with its card out of place. Fixed: the dialog opens before the first measure.
+4. (medium) Next had no focus on the first step, and the window had a ring. Fixed, with the browser test.
+5. (medium) A new step was not read aloud for sure. Fixed: one live region that stays.
+6. (medium) The open first steps did not fit a small phone. Fixed: they scroll and leave room for the list.
+7. (medium) "All set" was never seen on a computer. Fixed: the state lives above the open conversation.
+8. (medium) The checks had few tests. Fixed: `packages/db/test/onboarding.test.ts`.
+9. (low) A very short window cut both cards. Fixed: they scroll.
+10. (low) An attendant was told to connect a phone. Fixed: their own text.
+11. (low) A dismissed welcome could come back when the page was left at once. Fixed: `keepalive`.

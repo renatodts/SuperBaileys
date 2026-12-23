@@ -164,7 +164,7 @@
 }
 
 /* `.page h2` spaces the titles of a page, not the ones in a header row */
-.page :is(.modal-head, .side-panel-head) h2 {
+.page :is(.modal-head, .side-panel-head, .ui-card-head) h2 {
   margin: 0;
 }
 

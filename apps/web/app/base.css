@@ -19,6 +19,8 @@
   --amber: light-dark(#804905, #ffda98);
   --note: light-dark(#fff4d8, #473a27);
   --scrim: #101a2566;
+  /* around the light of the tour (95-ux-review) */
+  --dusk: #0b141cb8;
   --radius: 22px;
 }
 :root,

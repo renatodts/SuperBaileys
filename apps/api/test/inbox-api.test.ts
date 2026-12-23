@@ -441,6 +441,41 @@ describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
     expect(auto.json().preferences.locale).toBeNull();
   });
 
+  it('remembers what each person ended of the welcome, one at a time (95-ux-review 13)', async () => {
+    const ana = api(await login('ana'));
+    const carla = api(await login('carla'));
+    expect((await ana.get('/me')).json().preferences.onboarding).toEqual({});
+    expect((await ana.patch('/me/preferences', { onboarding: 'x' })).statusCode).toBe(400);
+    await Promise.all(
+      ['tour', 'steps'].map((k) => ana.patch('/me/preferences', { onboarding: k })),
+    );
+    const mine = (await ana.get('/me')).json().preferences.onboarding;
+    expect(Object.keys(mine).sort()).toEqual(['steps', 'tour']);
+    expect((await carla.get('/me')).json().preferences.onboarding).toEqual({});
+  });
+
+  it('says the first steps only to who manages, only of what they manage (95-ux-review 14)', async () => {
+    const ana = api(await login('ana'));
+    const carla = api(await login('carla'));
+    expect((await ana.get('/me/first-steps')).statusCode).toBe(403);
+    const before = (await carla.get('/me/first-steps')).json();
+    expect(before).toMatchObject({ team: true, flow: false });
+    // of another company of the same agency, which this admin does not manage
+    const flow = { agencyId: id.agency, name: 'Outro', flow: { version: 1, start: '', steps: {} } };
+    const [y] = await owner.db
+      .insert(schema.botAgents)
+      .values({ ...flow, companyId: id.y })
+      .returning();
+    expect((await carla.get('/me/first-steps')).json().flow).toBe(false);
+    const [x] = await owner.db
+      .insert(schema.botAgents)
+      .values({ ...flow, companyId: id.x })
+      .returning();
+    expect((await carla.get('/me/first-steps')).json().flow).toBe(true);
+    for (const b of [x, y])
+      await owner.db.delete(schema.botAgents).where(eq(schema.botAgents.id, b?.id as string));
+  });
+
   it('opening marks read', async () => {
     const conv = await newConversation();
     const ana = api(await login('ana'));

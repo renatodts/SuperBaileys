@@ -1,7 +1,8 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Card, Switch } from '@superbaileys/ui';
 import { useState } from 'react';
+import { canWork } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
@@ -39,38 +40,51 @@ export function Details() {
   }
 
   return (
-    <form className="ui-card" onSubmit={save} aria-label={tr('settings.details')}>
-      {notice}
-      <div className="settings-fields">
-        <label>
-          {tr('profile.displayName')}
-          <input name="name" defaultValue={me.user.name} required maxLength={80} />
-        </label>
-        <label>
-          {tr('profile.language')}
-          <select name="locale" defaultValue={saved} aria-describedby="language-help">
-            <option value="">{tr('profile.automatic')}</option>
-            <option value="en" lang="en">
-              {tr('profile.english')}
-            </option>
-            <option value="pt-BR" lang="pt-BR">
-              {tr('profile.portuguese')}
-            </option>
-          </select>
-          <Hint id="language-help">{tr('profile.automaticFollowsYourBrowser')}</Hint>
-        </label>
-        <div>
-          <span className="field-label">{tr('common.email')}</span>
-          <p className="muted">{me.user.email}</p>
+    <>
+      <form className="ui-card" onSubmit={save} aria-label={tr('settings.details')}>
+        {notice}
+        <div className="settings-fields">
+          <label>
+            {tr('profile.displayName')}
+            <input name="name" defaultValue={me.user.name} required maxLength={80} />
+          </label>
+          <label>
+            {tr('profile.language')}
+            <select name="locale" defaultValue={saved} aria-describedby="language-help">
+              <option value="">{tr('profile.automatic')}</option>
+              <option value="en" lang="en">
+                {tr('profile.english')}
+              </option>
+              <option value="pt-BR" lang="pt-BR">
+                {tr('profile.portuguese')}
+              </option>
+            </select>
+            <Hint id="language-help">{tr('profile.automaticFollowsYourBrowser')}</Hint>
+          </label>
+          <div>
+            <span className="field-label">{tr('common.email')}</span>
+            <p className="muted">{me.user.email}</p>
+          </div>
         </div>
-      </div>
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? tr('common.saving') : tr('common.save')}
-        </button>
-      </div>
-    </form>
+        <ErrorLine error={error} />
+        <div className="row-actions">
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? tr('common.saving') : tr('common.save')}
+          </button>
+        </div>
+      </form>
+      {canWork(me) && me.preferences?.onboarding && (
+        <Card
+          title={tr('onboarding.tourOfThePanel')}
+          description={tr('onboarding.seeWhereEverythingIs')}
+          actions={
+            <a className="button" href="/?tour=1">
+              {tr('onboarding.takeTheTourAgain')}
+            </a>
+          }
+        />
+      )}
+    </>
   );
 }
 

@@ -16,6 +16,13 @@ export interface UiText {
   position: (at: number, count: number) => string;
   moveCanceled: string;
   listChanged: string;
+  tour: {
+    count: (at: number, count: number) => string;
+    back: string;
+    next: string;
+    skip: string;
+    done: string;
+  };
 }
 
 const ENGLISH: UiText = {
@@ -28,6 +35,13 @@ const ENGLISH: UiText = {
   position: (at, count) => `Position ${at} of ${count}.`,
   moveCanceled: 'Move canceled.',
   listChanged: 'The list changed. Move canceled.',
+  tour: {
+    count: (at, count) => `${at} of ${count}`,
+    back: 'Back',
+    next: 'Next',
+    skip: 'Skip',
+    done: 'Done',
+  },
 };
 
 const UiTextContext = createContext<UiText>(ENGLISH);

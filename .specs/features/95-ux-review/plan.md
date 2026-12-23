@@ -95,11 +95,12 @@ What was found, worst first:
 
 ## Behavior that changes
 
-| Change                                                    | Why                                                                      |
-| --------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Mark as read and return to the queue go to "More options" | used seldom; the header fits one line and Resolve is always in one place |
-| "Start conversation" opens the one that exists            | the api already refused or reused; the button now says what happens      |
-| A flow opens on the board                                 | the board is what people open a flow for                                 |
+| Change                                                                                       | Why                                                                         |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Mark as read and return to the queue go to "More options"                                    | used seldom; the header fits one line and Resolve is always in one place    |
+| "Start conversation" opens the one that exists                                               | the api already refused or reused; the button now says what happens         |
+| A new person is welcomed once with a tour; who manages a company sees what is left to set up | the panel had no way in: an empty inbox said nothing about what to do first |
+| A flow opens on the board                                                                    | the board is what people open a flow for                                    |
 
 ## Side effects
 
@@ -117,7 +118,7 @@ What was found, worst first:
 | Contact data      | no       | reads only                                                                                                                                                       |
 | Decisions         | yes      | AD-116: Bots in four categories, a flow is never called an agent; AD-117: onboarding saved per user                                                              |
 
-**Side effects check:** to be confirmed at the end.
+**Side effects check:** walked for each slice. Tenant isolation: first steps read under RLS, tested against another company of the same agency. Browser tests: every spec of the list ran on both sizes; only a new user of the seed has not seen the tour. Access: 403 for who manages nothing. Realtime: the card rereads on `number`, `message` and `conversation`. Migration: one column with a default, additive, so the version before runs beside it. Copy: keys in both catalogs. No gap left open.
 
 **Docs check:** ui-guidelines (filters, empty state, day lines, area pages, tour), user guide, web map, AD-116 and AD-117.
 
