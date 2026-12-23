@@ -431,10 +431,12 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(reopen).toContainText('O link de compra do cliente deixa de funcionar.');
     await reopen.getByRole('button', { name: 'Reabrir' }).click();
     // it goes back to the link it had, and says so (111-deal-actions criterion 2)
-    await expect(section.getByText('O link está parado.', { exact: false })).toBeVisible();
+    await expect(
+      section.getByText('O link de compra está pausado.', { exact: false }),
+    ).toBeVisible();
     await expect(section.getByText('Cancelada na loja.')).toHaveCount(0);
     await shot(page, 'reopened');
-    await section.getByRole('button', { name: 'Voltar ao link anterior' }).click();
+    await section.getByRole('button', { name: 'Fechar venda com o mesmo link' }).click();
     await check.getByRole('button', { name: 'Fechar mesmo assim' }).click();
     await expect(link).toHaveValue(url);
 

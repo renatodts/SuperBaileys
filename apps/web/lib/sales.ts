@@ -110,7 +110,7 @@ export const salesFiltersLabel = (tr: Translate, n: number) =>
   n > 0 ? tr('sales.filtersN', { n }) : tr('sales.filters');
 
 export const dealStatusLabels = (tr: Translate): Record<DealStatus, string> => ({
-  open: tr('sales.open2'),
+  open: tr('sales.open'),
   won: tr('sales.won2'),
   lost: tr('sales.lost2'),
 });
@@ -152,15 +152,6 @@ export function keepPlace(
   const s = p?.stages.find((x) => x.id === want.stageId) ?? p?.stages[0];
   return { pipelineId: p?.id ?? '', stageId: s?.id ?? '' };
 }
-
-const statusWord = (tr: Translate, s: unknown) =>
-  s === 'won'
-    ? tr('sales.won3')
-    : s === 'lost'
-      ? tr('sales.lost3')
-      : s === 'open'
-        ? tr('sales.open3')
-        : String(s);
 
 const fieldLabels = (tr: Translate): Record<string, string> => ({
   title: tr('sales.title'),
@@ -290,7 +281,7 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
       const reason = d.reason ? `: ${String(d.reason)}` : '';
       return tr('sales.actornameMarkedItAsStatuswordReason', {
         actorName: a.actorName,
-        statusWord: statusWord(tr, d.to),
+        statusWord: tr('sales.lost3'),
         reason,
       });
     }

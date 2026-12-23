@@ -588,6 +588,8 @@ export interface DealPatch {
   ownerUserId?: string | null;
   stageId?: string;
   status?: DealStatus;
+  /** The status the person saw: one that changed since is not changed again (111-deal-actions). */
+  from?: DealStatus;
   lostReason?: string | null;
   conversationId?: string | null;
   /** The deal it lands right after in its (new) stage, null = first (48-screen-layout 26-31). */
@@ -719,7 +721,9 @@ export async function updateDeal(
 
   const status = patch.status ?? d.status;
   if (patch.status !== undefined) {
-    if (!canTransition(d.status, patch.status)) throw new InboxError(422, 'invalid_transition');
+    const moved = patch.from !== undefined && patch.from !== d.status;
+    if (moved || !canTransition(d.status, patch.status))
+      throw new InboxError(422, 'invalid_transition');
   }
   // A lost reason only on a deal that ends lost (PO condition 2).
   let reason: string | null | undefined;

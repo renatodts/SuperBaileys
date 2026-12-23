@@ -446,7 +446,14 @@ describe('S2: edit, win, lose, reopen and history', () => {
       error: 'invalid_transition',
     });
     await ana.patch(`/deals/${dealId}`, { status: 'won' });
-    const wl = await ana.patch(`/deals/${dealId}`, { status: 'lost', lostReason: 'x' });
+    // a page that still showed it open does not undo the sale somebody closed
+    const stale = await ana.patch(`/deals/${dealId}`, { status: 'lost', from: 'open' });
+    expect(stale.json()).toEqual({ error: 'invalid_transition' });
+    const wl = await ana.patch(`/deals/${dealId}`, {
+      status: 'lost',
+      from: 'won',
+      lostReason: 'x',
+    });
     // 111-deal-actions criterion 7
     expect(wl.statusCode).toBe(200);
     expect((await ana.get(`/deals/${dealId}`)).json()).toMatchObject({

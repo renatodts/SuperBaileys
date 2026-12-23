@@ -164,6 +164,9 @@ describe('contactSales', () => {
       true,
     );
     expect(await with7({ status: 'canceled', refund: { state: 'done', cents: 100 } })).toBe(false);
+    // money received outside the store is given back by hand: it says nothing of it
+    expect(await with7({ status: 'canceled' })).toBe(false);
+    expect(await with7({ status: 'canceled', payment: 'outside' })).toBe(true);
     // another problem is not about the order
     await sale(lost, { problem: 'refund_due' });
     expect((await read()).items).toMatchObject([{ trouble: true }]);

@@ -143,11 +143,11 @@ export function useSale(
 
   // an answer that came after it says more than the failure
   const still = unread !== null && unread.of === sale?.answeredAt;
-  // one read before the deal was opened again: an open deal has no won sale
-  const now = deal.status === 'open' && sale?.won ? null : sale;
+  // one read before the deal was opened again or lost: only a won deal has a won sale
+  const now = deal.status !== 'won' && sale?.won ? null : sale;
   const orders = useOrders(has ? { dealId: deal.id } : null);
   const order = orderOf(now, orders.page?.items ?? []);
-  const ordersLeft = deal.status === 'open' && now?.state === 'ordered' && !orders.page;
+  const ordersLeft = now?.state === 'ordered' && !orders.page;
   return {
     sale: now,
     failed,
@@ -401,7 +401,8 @@ export function NextStep({
       {sale?.asked.created && (
         <p className="sale-muted">{tr('storeSales.askedBy', { name: sale.asked.created })}</p>
       )}
-      {sale?.asked.lost && (
+      {/* the reason of the loss may say it already */}
+      {sale?.asked.lost && !deal.lostReason?.includes(sale.asked.lost) && (
         <p className="sale-muted">{tr('storeSales.lostBy', { name: sale.asked.lost })}</p>
       )}
       {(orders.failed || (orders.page && orders.page.items.length > 0)) && (

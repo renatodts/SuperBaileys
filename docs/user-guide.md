@@ -256,18 +256,18 @@ conversation to the next. What you typed in a new deal waits for you in its conv
 **New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
 with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
 shipping or money received, and fill in the company's own fields. The title, funnel, stage, owner and date
-come filled in, on one line that opens to change them. The form ends in one of two ways:
+come filled in, on one line that opens to change them.
 
-- **Save in the pipeline** keeps the deal open.
-- **Close sale** creates it already won. With products, and the store taking sales, the button also gets the
-  purchase link, which shows in the same place, ready to send. Nothing is sent by itself.
+- **Save in the pipeline**, the main button, keeps the deal open.
+- The arrow beside it has **Close sale**, for what is already sold. With products, and the store taking sales, it also
+  gets the purchase link, which shows in the same place, ready to send. Nothing is sent by itself.
 
 If the store does not answer, the form asks only for the value and says why.
 
 The **deal page** starts with what the deal is worth. Under it, a box says how the sale is and highlights the one
 next step: close the sale, send the link, renew it, or fix what is wrong. When it is with the customer or the store,
 nothing is highlighted. An open deal is also moved or marked as lost there; **More options** reopens a won
-deal or deletes one. **Data** holds the title, value, owner, expected date and the company's fields, all changed
+deal, marks it as lost or deletes one. **Data** holds the title, value, owner, expected date and the company's fields, all changed
 in one **Edit**.
 
 A company with more than one sales process can have up to 10 funnels, each with its own stages.
@@ -308,6 +308,9 @@ sent; reopen one and close it again to send it.
 - An expired link has **Renew link**: the address stays the same, and the prices are updated.
 - A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or
   deleting the deal makes the link stop working, so the page asks first.
+- A reopened deal says what the store still has. A link that was not paid is only paused: **Close sale with the same link**
+  makes the same address work again. An order that was paid goes on in the store, and **Back to closed sale** only closes
+  the deal again. After an order is canceled in the store, mark the deal as lost; to sell again, create another deal.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
   **Try again** on the deal, or in **Sales** under **Settings → Sales → Store**, sends it.
 

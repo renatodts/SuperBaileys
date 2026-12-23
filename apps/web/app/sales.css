@@ -279,7 +279,7 @@
   border-top: 3px solid var(--line);
 }
 .sale-way li.done {
-  border-top-color: var(--action);
+  border-top-color: var(--accent);
   color: inherit;
   font-weight: 600;
 }
@@ -667,6 +667,8 @@ fieldset.status-filter {
   background: var(--solid);
   border-top: 1px solid var(--line);
   border-radius: 0 0 24px 24px;
+  /* nothing of what scrolls shows between it and the edge */
+  box-shadow: 0 8px 0 var(--solid);
 }
 .new-deal-foot {
   flex: 1;
@@ -682,7 +684,6 @@ fieldset.status-filter {
 .new-deal-total {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
 }
 .new-deal-total strong {

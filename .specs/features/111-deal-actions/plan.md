@@ -8,6 +8,16 @@ The buttons that change a deal say what happens now, not what happens the first 
 
 It follows AD-089, AD-090, AD-104, AD-105, AD-112. No migration. Dev only.
 
+**Approved by proxy** (fresh product-owner agent) under Renato's standing authorization of 2026-12-20, with its conditions taken in below: no way back to a closed sale for an order being canceled or canceled (2), the
+same link only when there was one, sending is on and there are products (2), a sale being paid when reopened counts as not paid (2), the next step is not repeated in the menu (6), a failed read still
+offers closing and losing (3), and only `changed_after_order` is silenced (9). It approved won to lost at once and one name for each status.
+
+**Break the plan:** round 1 - high: 4, medium: 5, low: 5 - all taken: the link is called paused only when the store said so (2), the money still to give back keeps its line (4, 9), a won sale read before the
+reopening is not used (3), one SQL rule for page and lists (9), the value after won to lost (7), a menu that does not open while it saves (1), no promise about prices in the text (2).
+
+**Side effects check:** every row below done. **Docs check:** user guide, ui-guidelines, decisions index and STATE.
+**Review:** a fresh code reviewer and a fresh visual reviewer (`review.md`). **Fix pass:** done, one.
+
 ## What was found
 
 His screenshots: order 1005 was paid, is being canceled in the store, and the deal was reopened here.
@@ -43,25 +53,25 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 2. The box, by what the store has now:
 
-   | Earlier sale                    | Title                   | Says                                                                                           | Buttons (first highlighted)                                                |
-   | ------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-   | none, or never got a link       | In negotiation          | nothing                                                                                        | Close sale [and generate link]; Mark as lost                               |
-   | link not paid, valid or expired | In negotiation          | the link is stopped; closing brings the same address back, with the products and prices of now | Close sale with the same link; Mark as lost                                |
-   | order paid                      | Order N: its state      | the order goes on in the store, nothing changed in it                                          | Back to closed sale; Mark as lost                                          |
-   | order paid, being canceled      | Order N: Being canceled | the cancellation ends in the store                                                             | Open in the store (on the order's card); Mark as lost; Back to closed sale |
-   | order canceled after paid       | Order N: Canceled       | mark as lost; to sell again, create another deal                                               | Mark as lost; Back to closed sale                                          |
+   | Earlier sale | Title | Says | Buttons (first highlighted) |
+   | --- | --- | --- | --- |
+   | none, or never got a link | In negotiation | nothing | Close sale [and generate link]; Mark as lost |
+   | link not paid, valid or expired | In negotiation | the link is paused; closing makes the same link work again | Close sale with the same link; Mark as lost |
+   | order paid | Order N: its state | the deal was reopened, the order is still paid in the store | Back to closed sale; Mark as lost |
+   | order paid, being canceled | Order N: Being canceled | the cancellation is not finished; it is completed in the store | Open in the store (on the order's card); Mark as lost |
+   | order canceled after paid | Order N: Canceled | mark as lost; to sell again, create another deal | Mark as lost |
 
    The stage stays editable in all of them. With the sending off, a sale without an order says only "Close sale".
-3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read shows "Close sale".
+3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read of the sale shows "Close sale"; of the orders, what the sale itself says.
 4. An open deal never says "changed after it was paid", "canceled in the store" or "canceled with the money received" because it was reopened. With money marked as received it says that somebody must give it
-   back if the sale does not go on. While the store is told, "Stopping the link in the store…".
+   back if the sale does not go on. While the store is told, "Pausing the link in the store…".
 5. "Back to closed sale" does not compare prices and stock.
 
 ### A won deal
 
 6. "More options" of a won deal has "Reopen" and "Mark as lost". The box offers "Mark as lost" when its order is being canceled or canceled, highlighted when canceled; being canceled highlights "Open in the store".
-7. The api takes won to lost, writes the history as won to lost, and tells the store `sale.lost` once. Lost to won stays refused.
-8. The notes before reopening or losing follow the order: paid, being canceled ("the cancellation goes on in the store"), canceled (nothing to say).
+7. The api takes won to lost, writes the history as won to lost, and tells the store `sale.lost` once. Lost to won stays refused. The page sends the status it showed (`from`): one that changed meanwhile is not changed again.
+8. The notes before reopening or losing follow the order: paid, being canceled ("the cancellation goes on in the store"), canceled (nothing to say of the order). Money marked as received has its own note in all of them. Both actions wait for the read.
 
 ### A lost deal
 
@@ -70,7 +80,7 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 ### Everywhere
 
 10. "Open in the store" shows once in the box: on the order's card, highlighted there when it is the next step.
-11. The status has one name everywhere: "In negotiation", "Sale closed", "Lost".
+11. The status has one name in chips, tabs, titles, buttons and history: "In negotiation", "Sale closed", "Lost".
 
 ## Must never
 
@@ -78,7 +88,7 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 | ---------------------------------------------------- | ------------------------------------------------------------------------- | --------- |
 | A second link or a second charge is promised or made | the label comes from what the store answered; the address is one for life | 2         |
 | The link reaches who could not see it                | only a boolean is new                                                     | 2         |
-| An order still to be resolved leaves "attention"     | only `changed_after_order` with the sale's own order canceled is silenced | 9         |
+| An order still to be resolved leaves "attention"     | only `changed_after_order` with the sale's own order canceled and no money left to give back is silenced | 9         |
 | A button changes its meaning under a click           | nothing is offered before the read                                        | 3         |
 
 ## Tests

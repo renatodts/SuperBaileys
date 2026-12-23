@@ -321,13 +321,12 @@ function earlierLines(
     ending: 'dealPage.cancelingGoesOn',
     returned: 'dealPage.sellAgain',
   };
-  if (order) return [{ key: 'earlier', text: tr(said[order]) }];
-  const out: SaleLine[] = [];
+  const out: SaleLine[] = order ? [{ key: 'earlier', text: tr(said[order]) }] : [];
   // the store may say it is being paid still: then the link did not stop
   const stopped = sale.status === 'settled' && sale.state === 'canceled';
   if (stopped && linkComesBack(products, sale)) {
     out.push({ key: 'earlier', text: tr('dealPage.linkStopped') });
-  } else if (!stopped && sale.state) {
+  } else if (!order && !stopped && sale.state) {
     out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
   }
   if (products.terms.receivedCents !== null) {
@@ -385,8 +384,9 @@ export function saleLines(
   if (sale.problem && !open) {
     out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
   }
-  if (deal.status === 'won' && order === 'returned') {
-    out.push({ key: 'earlier', text: tr('dealPage.sellAgain') });
+  if (!open && order === 'returned') {
+    const text = tr(deal.status === 'won' ? 'dealPage.sellAgain' : 'dealPage.sellAgainLost');
+    out.push({ key: 'earlier', text });
   }
   if (deal.status === 'won' && order === 'ending') {
     out.push({ key: 'earlier', text: tr('dealPage.cancelingGoesOn') });

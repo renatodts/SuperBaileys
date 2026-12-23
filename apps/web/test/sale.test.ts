@@ -241,7 +241,7 @@ describe('the sale in words (19)', () => {
     expect(again({})).toEqual({});
     expect(again({ hadLink: true })).toEqual(stopped);
     expect(again({ hadLink: true, status: 'sending', state: 'waiting' }).status).toBe(
-      'Parando o link na loja…',
+      'Pausando o link na loja…',
     );
     // the store was not told, or the customer is paying: the link did not stop
     expect(again({ hadLink: true, status: 'given_up', state: 'waiting' })).not.toHaveProperty(
@@ -249,7 +249,16 @@ describe('the sale in words (19)', () => {
     );
     expect(again({ hadLink: true, state: 'paying' })).toEqual({ state: 'O cliente está pagando.' });
     const paid = { state: 'ordered', orderNumber: '7', problem: 'changed_after_order' };
-    expect(again(paid)).toEqual({ earlier: 'O pedido continua na loja.' });
+    expect(again(paid)).toEqual({ earlier: pt('dealPage.orderGoesOn') });
+    // money received outside is told with the order too
+    expect(again(paid, received)).toEqual({
+      earlier: pt('dealPage.orderGoesOn'),
+      received: pt('sale.closeReceived'),
+    });
+    expect(again({ ...paid, problem: null, returned: true }, received)).toEqual({
+      earlier: pt('dealPage.sellAgain'),
+      received: pt('sale.closeReceived'),
+    });
     expect(again({ hadLink: true, problem: 'refund_due' }, received)).toEqual({
       ...stopped,
       received: pt('sale.closeReceived'),
