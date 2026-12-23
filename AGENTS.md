@@ -1,7 +1,7 @@
 # SuperBaileys - instructions for coding agents
 
-SuperBaileys is a self-hosted inbox for WhatsApp, made for individuals, businesses and agencies.
-It includes CRM, sales pipelines, bots and AI agents. An agency is a workspace with one or more
+SuperBaileys is a self-hosted inbox for your WhatsApp conversations.
+It includes CRM, sales pipelines, bots and AI agents. An agency groups one or more
 companies ([setup](docs/self-hosting.md#first-conversation)). TypeScript monorepo (pnpm + turbo):
 Next.js panel, Fastify api, BullMQ worker, Baileys gateway, Postgres with row level security,
 Redis, S3. This file routes you to what to read; it does not repeat the rules it links.
