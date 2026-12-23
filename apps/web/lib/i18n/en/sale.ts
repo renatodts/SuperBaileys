@@ -122,7 +122,6 @@ export const sale = {
     'The saved keys can no longer be read. An admin should enter them again in Settings, Sales, Store.',
   // the link
   copy: 'Copy link',
-  copied: 'Link copied.',
   copyFailed: "Couldn't copy. Select the link and copy it.",
   link: 'Purchase link',
   sendLink: 'Send on WhatsApp',

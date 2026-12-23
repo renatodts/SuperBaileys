@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
@@ -9,7 +9,7 @@ import { useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
 import { ModeBones } from '../skeletons';
 import { ErrorLine, useRunner } from '../ui';
-import { useNotice, useSettings } from './parts';
+import { useSettings } from './parts';
 
 /** Platform › General: the operation mode (91-operation-mode criterion 8). */
 export function OperationMode() {
@@ -22,7 +22,7 @@ export function OperationMode() {
   // an object: a second press on the same card shows the answer again
   const [tried, setTried] = useState<{ mode: Mode } | null>(null);
   const help = useRef<HTMLDivElement>(null);
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
   const load = useCallback(async () => {
     const r = await api<ModeState>('/admin/mode').catch(() => null);
@@ -105,7 +105,6 @@ export function OperationMode() {
         </div>
       </div>
       <ErrorLine error={error} />
-      {notice}
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy || mode === state.mode}>
           {busy ? tr('common.saving') : tr('common.save')}
