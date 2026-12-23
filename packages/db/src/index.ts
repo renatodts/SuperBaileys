@@ -45,6 +45,7 @@ export * from './locale.js';
 export * from './media.js';
 export * from './merged.js';
 export * from './migrate.js';
+export * from './mode.js';
 export * from './order.js';
 export * from './password.js';
 export * from './phone.js';

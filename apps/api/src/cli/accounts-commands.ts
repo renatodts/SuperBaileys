@@ -115,6 +115,8 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
           {
             invalid_request: 'slug must be 2-60 of a-z, 0-9, -',
             slug_taken: `slug already used: ${slug}`,
+            mode_single_agency:
+              'the operation mode takes one agency; change it in Settings > Platform',
           },
         );
         ctx.out(row.id);
@@ -129,6 +131,8 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
           {
             not_found: `unknown agency: ${agencyId}`,
             invalid_request: 'name must be 1-80 characters',
+            mode_single_company:
+              'the operation mode takes one company; change it in Settings > Platform',
           },
         );
         ctx.out(row.id);
