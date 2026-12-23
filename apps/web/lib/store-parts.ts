@@ -2,7 +2,7 @@ import { dateTimeText } from './dates';
 import type { Translate } from './i18n';
 import { type OrdersStatus, receivingText, refusedText } from './orders';
 import { queueLines, type StoreQueue } from './sale';
-import { checkText, type StoreView } from './store';
+import { checkText, lacksSecret, type StoreView } from './store';
 import {
   contactLines,
   readingText,
@@ -47,6 +47,7 @@ export function storeParts(
   ];
   const sending = store.sales.sending;
   const sales: Said[] = [
+    ...(store.active && lacksSecret(store) ? [{ text: tr('sale.noSecret'), alert: true }] : []),
     { text: tr(sending ? 'sale.on' : 'sale.notOn'), alert: false },
     ...(s.queue && sending
       ? queueLines(tr, s.queue).map((l) => ({ text: l.text, alert: l.tone === 'alert' }))

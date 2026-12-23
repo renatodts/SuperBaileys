@@ -1,6 +1,7 @@
 export const store = {
   store: 'Store',
-  intro: 'Connect an online store to sell its products in your deals.',
+  intro:
+    "Connect an online store to sell its products in your deals. Once it is on, won deals go to the store with the customer's name, phone and e-mail address.",
   openPart: 'Open {part}',
   on: 'On',
   off: 'Off',
@@ -20,14 +21,19 @@ export const store = {
   feedKey: "This platform's API key",
   feedKeyHint:
     'Lets the store read contacts and sales. Create one and enter the same one in the store.',
-  filled: 'Filled in. Leave it blank to keep it.',
-  notFilled: 'Not filled in yet.',
-  fillAgain: 'Fill it in again: the saved value belongs to the previous URL.',
+  filled: 'Already set: leave blank to keep',
+  notFilled: 'Not set yet',
+  fillAgain: 'Fill it in again: the URL changed',
   storeOn: 'Store on',
-  storeOnHint: 'Shows the products section in deals.',
+  storeOnHint:
+    "Shows the store's products in deals, and sends won deals to it with the customer's name, phone and e-mail address. To not send, change it in Sales.",
+  storeOnPausedHint:
+    "Shows the store's products in deals. Sending sales and contacts is off in Sales.",
+  editData: 'Edit data',
+  isFilled: 'Filled in',
+  isMissing: 'Missing',
   test: 'Test connection',
   testing: 'Testing…',
-  saveBeforeTesting: 'Save the changes to test them.',
   notTested: 'Not tested yet.',
   answered: '{name} answered.',
   answeredProducts: '{name} answered with {n} products.',

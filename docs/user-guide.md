@@ -305,8 +305,8 @@ as received, unless the workspace lets agents do it.
 
 ### Purchase link of a won deal
 
-An admin turns on **Send sales and contacts to the store** in **Settings → Sales → Store**. From then on a deal won with products
-goes to the store, and the box at the top of the deal page shows the purchase link and the way of the
+While the store is on, a deal won with products
+goes to the store, unless an admin turned off **Send sales and contacts to the store** in **Settings → Sales → Store → Sales**, and the box at the top of the deal page shows the purchase link and the way of the
 sale: closed, link sent, paid with the order's number, and delivered. Deals closed before are never
 sent; reopen one and close it again to send it.
 
@@ -410,13 +410,14 @@ URL** (in **Contacts**), where it reads the changes.
 
 1. In **Settings → Sales → Store**, fill in the fields and press **Save**, then **Test connection**.
 2. **Store on**: products in deals, orders arriving and the daily check. The orders the store already has come now, and
-   buyers nobody knew become contacts. Nothing is sent to the store yet.
-3. **Send sales and contacts to the store**: deals won from now on, and those who bought. Nothing is ever sent to a
-   customer by itself.
+   buyers nobody knew become contacts. With the outgoing webhook secret filled in, deals won from now on and those who
+   bought go to the store, with the customer's name, phone and e-mail. Nothing is ever sent to a customer by itself.
+3. To connect without sending, open **Sales** in the same list before turning the store on, turn off **Send sales and
+   contacts to the store** and press **Save**.
 4. Look at **Events**: there should be a check that ended well and, after the first won deal, a sale.
 
 To stop, turn off **Send sales and contacts to the store**, and only what is sent stops; or turn off **Store on**, and everything
-stops: products, sending, orders and the check. What was saved stays. When it is on again, the orders missed meanwhile come
+stops: products, sending, orders and the check. What was saved stays, and so does your choice of sending or not. When it is on again, the orders missed meanwhile come
 with the check. A changed address turns the store off until you turn it on again.
 
 ## Privacy

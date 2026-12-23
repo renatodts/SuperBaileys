@@ -170,6 +170,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     const lost = sim.order({ customer: { name: 'Sem Fone', whatsapp: '12', email: null } });
     // it arrives while an admin types in the store's part, whose read then fails: nothing typed is lost
     await openStorePart(page, companyId, 'Conexão');
+    await page.getByRole('button', { name: 'Editar dados' }).click();
     const typing = page.getByLabel('Segredo do webhook de entrada');
     await typing.fill('whsec_pela_metade');
     await page.route('**/api/stores?*', (route) => route.abort());
