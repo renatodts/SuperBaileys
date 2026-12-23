@@ -4,6 +4,10 @@ description: Installs pnpm, Node and the dependencies
 runs:
   using: composite
   steps:
+    - name: End what an earlier job left running
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: infra/runner/clean-processes.sh
     - uses: pnpm/action-setup@v4
     # A self-hosted runner keeps its home between jobs, so its packages stay on its disk: fetching 300 MB
     # from GitHub's cache took 40 seconds of each job (AD-114). Not in pnpm's own folder, which

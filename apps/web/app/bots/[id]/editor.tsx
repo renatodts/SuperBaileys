@@ -259,6 +259,13 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               </Skeleton>
             )}
           </div>
+          {!failed && (
+            <Skeleton label="">
+              <div className="fe-card fe-bar">
+                <Bone kind="button" w="min(400px, 38vw)" />
+              </div>
+            </Skeleton>
+          )}
         </header>
         {failed ? (
           <div className="fe-state" role="alert">
@@ -272,8 +279,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             <Skeleton>
               <div className="fe-loading">
                 {[96, 150, 120].map((h) => (
-                  <Bone key={h} w={220} h={h} kind="block" />
+                  <Bone key={h} w="min(220px, 26vw)" h={h} kind="block" />
                 ))}
+              </div>
+              <div className="fe-card fe-bar fe-tools">
+                <Bone kind="button" w="min(560px, 80vw)" />
               </div>
             </Skeleton>
           </div>
