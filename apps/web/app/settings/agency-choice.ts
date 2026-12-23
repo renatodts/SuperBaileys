@@ -37,6 +37,7 @@ export function useAgencyChoice(
   const list = useMemo(() => all && agenciesShown(me, all), [me, all]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<AgencyChoice['notice']>(null);
   // a link to an agency of theirs opens the active one: the top bar may have changed it since
   const [chosen, setChosen] = useState(() =>
     me.agencies.some((a) => a.id === wanted) ? null : wanted,
@@ -71,12 +72,14 @@ export function useAgencyChoice(
       list,
       failed,
       busy,
+      notice,
+      setNotice,
       picked: list?.find((a) => a.id === id) ?? null,
       reload,
       pick,
       id,
       foreign: id !== null && id !== me.activeAgencyId,
     }),
-    [list, failed, busy, reload, pick, id, me.activeAgencyId],
+    [list, failed, busy, notice, reload, pick, id, me.activeAgencyId],
   );
 }

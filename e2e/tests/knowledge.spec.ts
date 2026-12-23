@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 36-knowledge-base in the browser (criterion 22): the warning, adding a text in Bots › Knowledge
 // base, ticking "Search the knowledge base" on an agent, the "Test" line from a real search, and
@@ -128,7 +128,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await page.goto('/bots/knowledge');
   if (await pick.count()) await pick.selectOption(companyId);
   const again = page.getByRole('row', { name: new RegExp(title) });
-  await again.getByRole('button', { name: 'Excluir' }).click();
+  await moreOption(again, 'Excluir');
   const dialog = page.getByRole('dialog', { name: 'Excluir' });
   await expect(dialog).toContainText(`Excluir o documento ${title}?`);
   await dialog.getByRole('button', { name: 'Excluir' }).click();

@@ -55,7 +55,8 @@ export const chat: Record<keyof typeof en, string> = {
   thereAreNoOlderMessagesOn: 'Não há mensagens mais antigas no WhatsApp.',
   earlierMessagesOfThisConversationCant:
     'Não dá para buscar mensagens anteriores desta conversa agora.',
-  theNumberIsDisconnectedConnectIt: 'O número está desconectado. Conecte-o e tente de novo.',
+  theNumberIsDisconnectedConnectIt:
+    'O número do WhatsApp está desconectado. Conecte-o e tente de novo.',
   theMessageNeedsBetween1And: 'A mensagem precisa ter entre 1 e 4096 caracteres.',
   thisPersonDoesntServeThisCompany: 'Essa pessoa não atende esta empresa.',
   thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',

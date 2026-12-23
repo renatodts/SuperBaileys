@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 63-sales-pipelines: several funnels, the new deal form, close dates and deal fields, at 1280x800
 // and 390x844. Each test removes its funnels, deals and fields: other specs expect one funnel.
@@ -141,8 +141,8 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     // a funnel with a deal is not deleted, and the screen says why (criterion 4)
     await configure(page, 'Funis');
     await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
-    const remove = dialog.locator('footer').getByRole('button', { name: 'Excluir', exact: true });
-    await remove.click();
+    const remove = () => moreOption(dialog.locator('header'), 'Excluir funil');
+    await remove();
     await expect(dialog.getByText('Este funil tem 1 negócio aberto.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Fechar' }).last().click();
     await page.goto(`/sales?companyId=${otherCompanyId}`);
@@ -171,7 +171,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await page.goto(`/sales?companyId=${otherCompanyId}`);
     await configure(page, 'Funis');
     await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
-    await remove.click();
+    await remove();
     const sure = page.getByRole('dialog', { name: 'Excluir funil' });
     await expect(sure.getByText('Excluir o funil "Pós-venda" e as etapas dele?')).toBeVisible();
     await sure.getByRole('button', { name: 'Excluir' }).click();
@@ -266,7 +266,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await expect(page).toHaveURL(`/settings/sales?tab=fields&company=${otherCompanyId}`);
     await edit.click();
     const field = page.getByRole('dialog', { name: 'Editar Mensalidade' });
-    await field.getByRole('button', { name: 'Excluir', exact: true }).click();
+    await moreOption(field, 'Excluir');
     const ask = page.getByRole('dialog', { name: 'Excluir' });
     await expect(ask.getByText('será apagado de 1 negócio.')).toBeVisible();
     await ask.getByRole('button', { name: 'Excluir' }).click();

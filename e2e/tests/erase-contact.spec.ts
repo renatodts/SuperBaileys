@@ -29,13 +29,15 @@ test('an admin erases a person who has a deal', async ({ page }, info) => {
 
   // nothing but the contact: it is deleted as before, and there is one button only
   await page.goto(`/contacts/${id}`);
-  await expect(page.getByRole('button', { name: 'Excluir contato' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Apagar dados' })).toHaveCount(0);
+  const more = page.getByRole('button', { name: `Mais opções de ${name}` });
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Baixar dados', 'Excluir contato']);
 
   await post(page, '/deals', { contactId: id, title: 'Pedido que sai' });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Excluir contato' })).toHaveCount(0);
-  const open = page.getByRole('button', { name: 'Apagar dados' });
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Baixar dados', 'Apagar dados']);
+  const open = page.getByRole('menuitem', { name: 'Apagar dados' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: `Apagar dados de ${name}` });
   await expect(dialog.getByRole('listitem')).toHaveText(['O contato e seus campos', '1 negócio']);
@@ -44,8 +46,9 @@ test('an admin erases a person who has a deal', async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath('erase.png') });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(open).toBeFocused();
+  await expect(more).toBeFocused();
 
+  await more.click();
   await open.click();
   await dialog.getByRole('textbox').fill('apagar');
   await erase.click();
