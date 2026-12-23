@@ -1,0 +1,29 @@
+# Bridge from the dev environment (AD-085) to the LiteLLM that production runs (litellm.yml). It only
+# passes TCP on port 4000 along, so dev uses that LiteLLM as http://litellm:4000/v1 with its master
+# key, and production's containers do not change or restart. Remove this app to cut dev off.
+# The service must not be called `litellm`: Compose gives the service name to every network it joins,
+# and production would then reach this bridge by the name of its LiteLLM. The alias exists only in
+# dev, and `litellm.superbaileys` names the one of the network `superbaileys`, never the bridge.
+# Keep "Connect To Predefined Network" of Coolify off: it drops the alias. Deploy by hand only.
+# docs/self-hosting.md, "Dev environment".
+services:
+  litellm-dev-bridge:
+    image: alpine/socat:1.8.0.3
+    restart: unless-stopped
+    mem_limit: 64m
+    cpu_shares: 256
+    command: ["TCP-LISTEN:4000,fork,reuseaddr,max-children=50", "TCP:litellm.superbaileys:4000,connect-timeout=10"]
+    networks:
+      superbaileys: {}
+      superbaileys-dev:
+        aliases: [litellm]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/health/liveliness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  superbaileys:
+    external: true
+  superbaileys-dev:
+    external: true
