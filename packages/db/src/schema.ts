@@ -124,6 +124,8 @@ export const companies = pgTable(
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     domain: text('domain'),
     domainSetup: jsonb('domain_setup'),
+    /** Who answers for the data, and by which law (93-privacy door 6): `privacy-requests.ts`. */
+    privacy: jsonb('privacy').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -768,6 +770,34 @@ export const erasures = pgTable(
     index('erasures_company_idx').on(t.companyId, t.erasedAt),
     index('erasures_contact_idx').on(t.contactId),
     index('erasures_keys_idx').using('gin', t.personKeys),
+  ],
+);
+
+/**
+ * What a person asked about their data (93-privacy door 5). No free text: it would hold the data again. The
+ * contact goes away with an erasure; the request stays.
+ */
+export const privacyRequests = pgTable(
+  'privacy_requests',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    contactId: uuid('contact_id'),
+    /** `access`, `copy`, `correction`, `erasure`, `objection` or `other`. */
+    kind: text('kind').notNull(),
+    receivedOn: date('received_on', { mode: 'string' }).notNull(),
+    dueOn: date('due_on', { mode: 'string' }).notNull(),
+    /** Null while it is open: `done`, or why it was refused (`legal_duty`, `identity`, `repeated`). */
+    outcome: text('outcome'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedBy: uuid('closed_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('privacy_requests_company_idx').on(t.companyId, t.dueOn),
+    index('privacy_requests_contact_idx').on(t.contactId),
   ],
 );
 
