@@ -22,7 +22,7 @@ import { pt } from './tr';
 describe('account wording (05-accounts)', () => {
   it('limit messages (criteria 13, 14)', () => {
     expect(limitText(pt, 'companies', 2)).toBe(
-      'Limite de espaços atingido (2). Fale com o administrador da plataforma.',
+      'Limite de workspaces atingido (2). Fale com o administrador da plataforma.',
     );
     expect(accountErrorText(pt, 'limit_reached', { limit: 'numbers', max: 1 })).toBe(
       'Limite de números atingido (1). Fale com o administrador da plataforma.',
@@ -92,7 +92,7 @@ describe('account wording (05-accounts)', () => {
         action: 'company.renamed',
         detail: { from: 'A', to: 'B' },
       }),
-    ).toBe('Ana renomeou o espaço A para B');
+    ).toBe('Ana renomeou o workspace A para B');
     expect(auditTime(pt, '2026-12-20T17:05:00Z')).toBe('20/12/2026, 14:05');
   });
 });
@@ -128,10 +128,10 @@ describe('29-accounts-security wording', () => {
       'Este convite não pode ser aceito agora porque a organização está bloqueada. Fale com quem convidou você.',
     );
     expect(accountErrorText(pt, 'company_archived')).toBe(
-      'Este convite não pode ser aceito agora porque o espaço foi arquivado. Fale com quem convidou você.',
+      'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',
     );
     expect(accountErrorText(pt, 'last_admin')).toBe(
-      'Este espaço precisa de pelo menos um admin. Peça ao master da organização para tornar outra pessoa admin primeiro.',
+      'Este workspace precisa de pelo menos um admin. Peça ao master da organização para tornar outra pessoa admin primeiro.',
     );
     expect(accountErrorText(pt, 'too_many_attempts')).toBe(
       'Muitas tentativas. Tente de novo em alguns minutos.',
@@ -165,7 +165,7 @@ describe('90-account-list', () => {
     ).toEqual([
       'Super-admin',
       'Master da organização',
-      'Admin do espaço',
+      'Admin do workspace',
       'Atendente',
       'Sem acesso',
     ]);
@@ -175,7 +175,7 @@ describe('90-account-list', () => {
     const agency = { id: 'a', name: 'Alfa', status: 'active' as const };
     expect(
       agencyAccess(pt, { ...agency, masterOf: 3, companies: [] }).map((l) => [l.name, l.detail]),
-    ).toEqual([['Master da organização', '3 espaços']]);
+    ).toEqual([['Master da organização', '3 workspaces']]);
     expect(
       agencyAccess(pt, {
         ...agency,
@@ -186,7 +186,7 @@ describe('90-account-list', () => {
         ],
       }),
     ).toEqual([
-      { id: 'x', name: 'X', detail: 'Admin do espaço', archived: false },
+      { id: 'x', name: 'X', detail: 'Admin do workspace', archived: false },
       { id: 'y', name: 'Y', detail: 'Atendente', archived: true },
     ]);
   });

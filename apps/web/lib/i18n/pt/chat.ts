@@ -58,7 +58,7 @@ export const chat: Record<keyof typeof en, string> = {
   theNumberIsDisconnectedConnectIt:
     'O número do WhatsApp está desconectado. Conecte-o e tente de novo.',
   theMessageNeedsBetween1And: 'A mensagem precisa ter entre 1 e 4096 caracteres.',
-  thisPersonDoesntServeThisCompany: 'Essa pessoa não atende este espaço.',
+  thisPersonDoesntServeThisCompany: 'Essa pessoa não atende este workspace.',
   thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
   theConversationIsntInService: 'A conversa não está em atendimento.',
   theConversationIsAlreadyResolved: 'A conversa já foi resolvida.',

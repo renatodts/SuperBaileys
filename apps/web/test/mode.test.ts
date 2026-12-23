@@ -7,6 +7,7 @@ import {
   modeBlocked,
   modeHelp,
   modeOf,
+  modesOffered,
   setupNameLabel,
   severalAgencies,
   severalCompanies,
@@ -36,7 +37,7 @@ describe('the Agency category', () => {
       expect(agency({ ...both, mode })).toEqual([
         'Organização',
         'Dados',
-        'Espaços',
+        'Workspaces',
         'Masters',
         'Auditoria',
       ]);
@@ -45,33 +46,33 @@ describe('the Agency category', () => {
   });
   it('is about companies in business (criterion 9)', () => {
     expect(agency({ ...both, mode: 'business' })).toEqual([
-      'Espaços',
-      'Espaços',
+      'Workspaces',
+      'Workspaces',
       'Masters',
       'Auditoria',
       'Dados',
     ]);
     expect(agency({ ...master, mode: 'business' })).toEqual([
-      'Espaços',
-      'Espaços',
+      'Workspaces',
+      'Workspaces',
       'Masters',
       'Auditoria',
     ]);
-    expect(agency({ ...admin, mode: 'business' })).toEqual(['Espaços', 'Dados']);
+    expect(agency({ ...admin, mode: 'business' })).toEqual(['Workspaces', 'Dados']);
   });
   it('is about the one company in individual (criterion 10)', () => {
     for (const me of [both, master])
       expect(agency({ ...me, mode: 'individual' })).toEqual([
-        'Espaço',
+        'Workspace',
         'Dados',
         'Masters',
         'Auditoria',
       ]);
-    expect(agency({ ...admin, mode: 'individual' })).toEqual(['Espaço', 'Dados']);
+    expect(agency({ ...admin, mode: 'individual' })).toEqual(['Workspace', 'Dados']);
     // the one company archived: the list is where it comes back
     expect(agency({ ...master, companies: [], mode: 'individual' })).toEqual([
-      'Espaço',
-      'Espaços',
+      'Workspace',
+      'Workspaces',
       'Masters',
       'Auditoria',
     ]);
@@ -91,12 +92,16 @@ describe('the modes', () => {
     ]);
     expect(modeOf({})).toBe('agencies');
   });
+  it('are two, and a third only where it is in use', () => {
+    expect(modesOffered(false)).toEqual(['individual', 'business']);
+    expect(modesOffered(true)).toEqual(MODES);
+  });
   it('that do not fit say how many there are (criteria 4, 5, 8)', () => {
     const now = (mode: ModeState['mode'], agencies: number, companies: number) =>
       MODES.map((m) => modeBlocked(pt, m, { mode, agencies, companies }));
     expect(now('agencies', 1, 1)).toEqual([null, null, null]);
     expect(now('agencies', 1, 3)).toEqual([
-      'Precisa de um só espaço ativo. Hoje são 3.',
+      'Precisa de um só workspace ativo. Hoje são 3.',
       null,
       null,
     ]);
@@ -117,7 +122,7 @@ describe('the modes', () => {
       modeHelp(pt, { isMaster }, mode, { mode: 'agencies', agencies, companies });
     expect(help('business', 1, 3)).toBeNull();
     expect(help('business', 2, 3)).toEqual({
-      title: 'Ainda não dá para mudar para Equipe',
+      title: 'Ainda não dá para mudar para Workspaces',
       why: 'Este modo funciona com só uma organização. Há 2 organizações ativas.',
       how: 'Bloqueie as organizações que você não usa, até sobrar só uma. As pessoas das organizações bloqueadas perdem o acesso, mas nada é apagado.',
       link: { href: '/settings/agency?tab=details', label: 'Ver organizações' },
@@ -125,15 +130,15 @@ describe('the modes', () => {
     expect(help('individual', 1, 3)?.link?.href).toBe('/settings/agency?tab=companies');
     // only a master has the list of companies
     expect(help('individual', 1, 3, false)).toMatchObject({
-      how: 'Peça a um master da organização para deixar só um espaço ativo. Nada é apagado.',
+      how: 'Peça a um master da organização para deixar só um workspace ativo. Nada é apagado.',
       link: null,
     });
   });
   it('ask for the name of what the person has (criterion 7)', () => {
     expect([null, ...MODES].map((m) => setupNameLabel(pt, m))).toEqual([
-      'Nome do seu espaço',
-      'Nome do seu espaço',
-      'Nome do seu espaço',
+      'Nome do seu workspace',
+      'Nome do seu workspace',
+      'Nome do seu workspace',
       'Nome da organização',
     ]);
   });

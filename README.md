@@ -1,4 +1,4 @@
-# ![SuperBaileys — Self-hosted inbox for your WhatsApp conversations. Personal, team or multiple workspaces](docs/assets/superbaileys.svg)
+# ![SuperBaileys — Self-hosted inbox for your WhatsApp conversations. On your own or in shared workspaces](docs/assets/superbaileys.svg)
 
 <p align="center">
   <a href="#project-status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-b45309"></a>
@@ -31,8 +31,8 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 ## Ways to use it
 
 - **Personal**: manage your own chats and groups, keep private notes and find past conversations.
-- **Team**: share a WhatsApp number, see who owns each chat and follow deals together.
-- **Multiple workspaces**: keep groups of conversations and contacts apart in one inbox, and choose who has access to each.
+- **Workspaces**: share a WhatsApp number with your team, see who owns each chat and follow deals together. Add more workspaces to
+  keep groups of conversations and contacts apart, and choose who has access to each.
 
 ## What it does
 
