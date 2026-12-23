@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Card, Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../../lib/client';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../../../lib/mcp';
 import { toolReason } from '../../../../lib/server-text';
 import { rich, useT } from '../../../i18n';
+import { ToolBones } from '../../../skeletons';
 import { GlobalList, type GlobalListItem } from './global-list';
 
 // "MCP tools" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
@@ -142,6 +143,11 @@ export function AgentMcpTools({
       })}
     >
       {failed && <p className="muted">{tr('mcp.couldntLoadTheMcpServers')}</p>}
+      {!lists && !failed && (
+        <Skeleton>
+          <ToolBones n={2} />
+        </Skeleton>
+      )}
       {lists && servers.length === 0 && (
         <p className="muted">
           {rich(tr, 'mcp.noMcpServersRegisterOneIn', {}, { a: (c) => <a href="/bots/mcp">{c}</a> })}
