@@ -8,6 +8,8 @@ export const sale: Record<keyof typeof en, string> = {
   sendHint:
     'O negócio ganho com produtos vai para a loja, que devolve o link de compra. Também vão, sempre atualizados, o nome, o telefone e o e-mail de quem compra dela.',
   notSending: 'A loja está ligada, mas as vendas e os contatos não estão sendo enviados.',
+  noSecret: 'Nada está sendo enviado ainda: preencha o segredo do webhook de saída em Conexão.',
+  whenOn: 'As vendas e os contatos serão enviados quando a loja for ligada.',
   sendOffTitle: 'Parar de enviar vendas e contatos',
   sendOffQuestion:
     'Os negócios ganhos a partir de agora não vão para a loja, nem as mudanças nos contatos. Os links já criados continuam valendo lá.',
@@ -23,7 +25,8 @@ export const sale: Record<keyof typeof en, string> = {
   emailField: 'Campo do contato enviado como e-mail',
   noEmail: 'Nenhum: não enviar o e-mail',
   emailFieldGone: '{field} (não é mais um campo de e-mail)',
-  noEmailFields: 'Os contatos não têm nenhum campo do tipo e-mail.',
+  noEmailFields:
+    'O e-mail ainda não vai: os contatos não têm nenhum campo do tipo e-mail. Crie um em Configurações, Contatos.',
   waitingOne: '1 venda esperando para ser enviada.',
   waitingMany: '{n} vendas esperando para ser enviadas.',
   givenUpOne: '1 venda parada depois de 3 dias de falhas.',

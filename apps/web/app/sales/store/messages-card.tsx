@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type StoreView, storeErrorText } from '../../../lib/store';
@@ -32,44 +32,44 @@ export function MessagesCard({
   // null until changed: the page then shows what is saved now
   const [number, setNumber] = useState<string | null>(null);
   const [list, setList] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'tell' | null>(null);
+  const [tell, setTell] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const shownNumber = number ?? rules.defaultNumberId ?? '';
   const shownList = list ?? rules.testNumbers.join('\n');
+  const shownTell = tell ?? rules.tellMessages;
   const dirty =
-    shownNumber !== (rules.defaultNumberId ?? '') || shownList !== rules.testNumbers.join('\n');
+    shownTell !== rules.tellMessages ||
+    shownNumber !== (rules.defaultNumberId ?? '') ||
+    shownList !== rules.testNumbers.join('\n');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
-  async function change(what: 'save' | 'tell', body: object) {
-    setBusy(what);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(null);
-    setSaved(false);
     try {
+      const body = {
+        ...(number === null ? {} : { defaultNumberId: number || null }),
+        ...(test && list !== null ? { testNumbers: linesOf(list) } : {}),
+        ...(tell === null ? {} : { tellMessages: tell }),
+      };
       onStore(await api<StoreView>(`/stores/${store.id}/messages`, { method: 'PATCH', body }));
-      return true;
+      setNumber(null);
+      setList(null);
+      setTell(null);
+      say(tr('common.saved'));
     } catch (err) {
       setError(
         err instanceof ApiError
           ? storeErrorText(tr, err.code, err.body)
           : storeErrorText(tr, undefined),
       );
-      return false;
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const body = {
-      defaultNumberId: shownNumber || null,
-      ...(test ? { testNumbers: linesOf(shownList) } : {}),
-    };
-    if (busy || !(await change('save', body))) return;
-    setNumber(null);
-    setList(null);
-    setSaved(true);
   }
 
   return (
@@ -105,26 +105,20 @@ export function MessagesCard({
             <Hint id="store-test-numbers-help">{tr('storeMessages.testNumbersHint')}</Hint>
           </label>
         )}
+        <Switch
+          label={tr('storeMessages.tell')}
+          description={tr('storeMessages.tellHint')}
+          checked={shownTell}
+          disabled={busy}
+          onChange={setTell}
+        />
+        <ErrorLine error={error} />
         <div className="row-actions">
-          <button type="submit" className="primary" disabled={busy !== null || !dirty}>
-            {busy === 'save' ? tr('common.saving') : tr('common.save')}
+          <button type="submit" className="primary" disabled={busy || !dirty}>
+            {busy ? tr('common.saving') : tr('common.save')}
           </button>
-          {saved && !dirty && (
-            <span className="muted" role="status">
-              {tr('common.saved')}
-            </span>
-          )}
         </div>
       </form>
-      <Switch
-        label={tr('storeMessages.tell')}
-        description={tr('storeMessages.tellHint')}
-        checked={rules.tellMessages}
-        busy={busy === 'tell'}
-        disabled={busy === 'save'}
-        onChange={(on) => void change('tell', { tellMessages: on })}
-      />
-      <ErrorLine error={error} />
     </>
   );
 }

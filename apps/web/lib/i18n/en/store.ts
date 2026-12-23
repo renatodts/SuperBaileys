@@ -1,6 +1,7 @@
 export const store = {
   store: 'Store',
-  intro: "Connect the company's online store to sell its products in your deals.",
+  intro:
+    "Connect the company's online store to sell its products in your deals. Once it is on, won deals go to the store with the customer's name, phone and e-mail.",
   openPart: 'Open {part}',
   on: 'On',
   off: 'Off',
@@ -24,10 +25,15 @@ export const store = {
   notFilled: 'Not filled in yet.',
   fillAgain: 'Fill it in again: the saved value belongs to the previous URL.',
   storeOn: 'Store on',
-  storeOnHint: 'Shows the products section in deals.',
+  storeOnHint:
+    "Shows the store's products in deals, and sends won deals to it with the customer's name, phone and e-mail. To not send, change it in Sales.",
+  storeOnPausedHint:
+    "Shows the store's products in deals. Sending sales and contacts is off in Sales.",
+  editData: 'Edit data',
+  isFilled: 'Filled in',
+  isMissing: 'Missing',
   test: 'Test connection',
   testing: 'Testing…',
-  saveBeforeTesting: 'Save the changes to test them.',
   notTested: 'Not tested yet.',
   answered: '{name} answered.',
   answeredProducts: '{name} answered with {n} products.',

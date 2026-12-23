@@ -46,6 +46,7 @@ import {
 import { claimContact } from '../src/store-contacts.js';
 import { saleBackoffMs } from '../src/store-outbox.js';
 import {
+  allowSending,
   createStore,
   endSending,
   STORE_CIPHER_INFO,
@@ -308,12 +309,32 @@ describe('turning sending on (S1)', () => {
     expect([await versionOf(), await versionOf(told)]).toEqual([1, undefined]);
     const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
     const on = await inX((tx) => turnStoreOn(tx, admin, read, 'Example', limits));
-    expect(on.sales).toMatchObject({ sending: false, maxDiscountPercent: 50 });
-    await startUp();
+    // what an admin chose survives the store going off and on (AD-128)
+    expect(on.sales).toMatchObject({ sending: true, paused: false, maxDiscountPercent: 50 });
     const moved = await inX((tx) =>
       updateStore(tx, admin, o, storeId, { baseUrl: 'https://store.example/v2' }),
     );
     expect([moved.active, moved.sales.sending]).toEqual([false, false]);
+  });
+
+  it('starts with the store, unless an admin chose not to or the secret is missing (AD-128)', async () => {
+    const turn = async () => {
+      await inX((tx) => turnStoreOff(tx, admin, storeId));
+      const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
+      return (await inX((tx) => turnStoreOn(tx, admin, read, 'Example', limits))).sales;
+    };
+    await inX((tx) => endSending(tx, admin, storeId));
+    expect(await turn()).toMatchObject({ sending: false, paused: true });
+    // chosen again while the store is off: it waits for the store
+    expect(await inX((tx) => allowSending(tx, admin, storeId))).toBeNull();
+    await inX((tx) => turnStoreOff(tx, admin, storeId));
+    const kept = await inX((tx) => allowSending(tx, admin, storeId));
+    expect(kept?.sales).toMatchObject({ sending: false, paused: false });
+    await asOwner((tx) => tx.update(stores).set({ sendSecret: null }));
+    expect(await turn()).toMatchObject({ sending: false, paused: false });
+    const secrets = { sendSecret: `whsec_${Buffer.alloc(32, 9).toString('base64')}` };
+    const signed = await inX((tx) => updateStore(tx, admin, o, storeId, { secrets }));
+    expect(signed.sales).toMatchObject({ sending: true, paused: false });
   });
 
   it('starts a new moment, and a sale the store has catches up (2, 9)', async () => {
@@ -650,6 +671,7 @@ describe('what makes a version (S3)', () => {
     );
     const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
     await inX((tx) => turnStoreOn(tx, admin, read, 'Other', limits));
+    await inX((tx) => endSending(tx, admin, storeId));
     // the products of before are only a problem when they would be sent
     await status('won', open);
     await status('open', open);

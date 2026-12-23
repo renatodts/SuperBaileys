@@ -65,6 +65,8 @@ describe('storeParts', () => {
       text: 'Not sent to the store',
       alert: false,
     });
+    const unsigned = { ...store().secrets, sendSecret: false };
+    expect(parts({ store: store({ secrets: unsigned }) }).sales.alert).toBe(true);
     const off = { ...store().secrets, receiveSecret: false };
     expect(parts({ store: store({ secrets: off }) }).orders.alert).toBe(true);
   });

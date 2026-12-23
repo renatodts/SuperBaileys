@@ -521,6 +521,25 @@ fieldset.status-filter {
   display: grid;
   gap: 4px;
 }
+.store-data {
+  display: grid;
+  margin: 0;
+}
+.store-data > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.store-data dt {
+  color: var(--muted);
+}
+.store-data dd {
+  margin: 0;
+  min-width: 0;
+}
 .store-check-failed {
   color: var(--alert);
 }

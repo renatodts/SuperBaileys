@@ -1,17 +1,17 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { FieldDef } from '../../../lib/crm';
 import { emailChoices, queueLines, type StoreQueue, stopQuestion } from '../../../lib/sale';
-import { type StoreView, storeErrorText } from '../../../lib/store';
+import { lacksSecret, type StoreView, storeErrorText } from '../../../lib/store';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint, Modal } from '../../ui';
 
-type Busy = 'sending' | 'rules' | 'receive' | 'retry' | null;
+type Busy = 'save' | 'retry' | null;
 
-/** Won deals in the store: the switch, its rules and what waits (70-store-sale-link S1, 28). */
+/** Won deals in the store: what waits, and one form with one save (70-store-sale-link S1, 28; AD-128). */
 export function SalesCard({
   companyId,
   store,
@@ -31,12 +31,14 @@ export function SalesCard({
   const tr = useT();
   const { sales } = store;
   const [fields, setFields] = useState<FieldDef[]>([]);
-  // null until typed: the page then shows what is saved now
+  // null until changed: the page then shows what is saved now
+  const [send, setSend] = useState<boolean | null>(null);
+  const [receive, setReceive] = useState<boolean | null>(null);
   const [percent, setPercent] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const [stopping, setStopping] = useState(false);
 
   // a sale of the store may make the e-mail field and choose it
@@ -48,20 +50,28 @@ export function SalesCard({
       .catch(() => undefined);
   }, [companyId, chosen]);
 
+  const shownSend = send ?? !sales.paused;
+  const shownReceive = receive ?? sales.agentsMarkReceived;
   const shownPercent = percent ?? String(sales.agentDiscountPercent);
   const shownEmail = email ?? sales.emailField ?? '';
   const dirty =
+    shownSend === sales.paused ||
+    shownReceive !== sales.agentsMarkReceived ||
     shownPercent.trim() !== String(sales.agentDiscountPercent) ||
     shownEmail !== (sales.emailField ?? '');
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const choices = emailChoices(tr, fields, sales.emailField);
   const lines = queue ? queueLines(tr, queue) : [];
+  const note = lacksSecret(store)
+    ? { text: tr('sale.noSecret'), alert: true }
+    : sales.paused
+      ? store.active && { text: tr('sale.notSending'), alert: false }
+      : !store.active && { text: tr('sale.whenOn'), alert: false };
 
   async function act(what: Busy, run: () => Promise<unknown>): Promise<boolean> {
     if (busy) return false;
     setBusy(what);
     setError(null);
-    setSaved(false);
     let done = false;
     try {
       await run();
@@ -78,44 +88,46 @@ export function SalesCard({
     return done;
   }
 
-  const rules = (body: object) => async () =>
-    onStore(await api<StoreView>(`/stores/${store.id}/sales`, { method: 'PATCH', body }));
-  const turn = (sending: boolean) =>
-    act('sending', async () =>
-      onStore(
-        await api<StoreView>(`/stores/${store.id}/sending`, { method: 'POST', body: { sending } }),
-      ),
-    );
-
-  async function save(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     if (!/^\d{1,3}$/.test(shownPercent.trim()) || Number(shownPercent) > 100) {
       setError(tr('sale.invalidPercent'));
       return;
     }
+    if (!shownSend && !sales.paused) setStopping(true);
+    else void save();
+  }
+
+  async function save() {
     // only what was edited here: a sale of the store may have chosen the e-mail field meanwhile
-    const body = {
+    const rules = {
       ...(percent === null ? {} : { agentDiscountPercent: Number(shownPercent) }),
+      ...(receive === null ? {} : { agentsMarkReceived: receive }),
       ...(email === null ? {} : { emailField: email || null }),
     };
-    if (await act('rules', rules(body))) {
-      setPercent(null);
-      setEmail(null);
-      setSaved(true);
-    }
+    const done = await act('save', async () => {
+      if (Object.keys(rules).length > 0) {
+        onStore(
+          await api<StoreView>(`/stores/${store.id}/sales`, { method: 'PATCH', body: rules }),
+        );
+        setPercent(null);
+        setReceive(null);
+        setEmail(null);
+      }
+      // last: it reads the store, which may not answer, and what is above is then already saved
+      if (shownSend === sales.paused) {
+        const body = { sending: shownSend };
+        onStore(await api<StoreView>(`/stores/${store.id}/sending`, { method: 'POST', body }));
+      }
+      setSend(null);
+    });
+    if (done) say(tr('common.saved'));
   }
 
   return (
     <>
-      <Switch
-        label={tr('sale.send')}
-        description={tr('sale.sendHint')}
-        checked={sales.sending}
-        busy={busy === 'sending'}
-        disabled={busy !== null && busy !== 'sending'}
-        onChange={(on) => (on ? void turn(true) : setStopping(true))}
-      />
-      {store.active && !sales.sending && <p className="sale-muted">{tr('sale.notSending')}</p>}
+      {note && <p className={note.alert ? 'sale-alert' : 'sale-muted'}>{note.text}</p>}
       {lines.length > 0 && (
         <div role="status">
           {lines.map((l) => (
@@ -140,14 +152,20 @@ export function SalesCard({
           </button>
         </div>
       )}
-      <form className="store-form" onSubmit={save} aria-label={tr('sale.rules')}>
+      <form className="store-form" onSubmit={submit} aria-label={tr('sale.rules')}>
+        <Switch
+          label={tr('sale.send')}
+          description={tr('sale.sendHint')}
+          checked={shownSend}
+          disabled={busy !== null}
+          onChange={setSend}
+        />
         <Switch
           label={tr('sale.agentsReceive')}
           description={tr('sale.agentsReceiveHint')}
-          checked={sales.agentsMarkReceived}
-          busy={busy === 'receive'}
-          disabled={busy !== null && busy !== 'receive'}
-          onChange={(on) => void act('receive', rules({ agentsMarkReceived: on }))}
+          checked={shownReceive}
+          disabled={busy !== null}
+          onChange={setReceive}
         />
         <label>
           {tr('sale.agentDiscount')}
@@ -165,33 +183,27 @@ export function SalesCard({
               : tr('sale.agentDiscountHintMax', { max: sales.maxDiscountPercent })}
           </Hint>
         </label>
-        <label>
-          {tr('sale.emailField')}
-          <select
-            aria-describedby={choices.length === 1 ? 'sale-email-help' : undefined}
-            value={shownEmail}
-            onChange={(e) => setEmail(e.target.value)}
-          >
-            {choices.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          {choices.length === 1 && <Hint id="sale-email-help">{tr('sale.noEmailFields')}</Hint>}
-        </label>
+        {choices.length === 1 ? (
+          <Hint id="sale-email-help">{tr('sale.noEmailFields')}</Hint>
+        ) : (
+          <label>
+            {tr('sale.emailField')}
+            <select value={shownEmail} onChange={(e) => setEmail(e.target.value)}>
+              {choices.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy !== null || !dirty}>
-            {busy === 'rules' ? tr('common.saving') : tr('common.save')}
+            {busy === 'save' ? tr('common.saving') : tr('common.save')}
           </button>
-          {saved && !dirty && (
-            <span className="muted" role="status">
-              {tr('common.saved')}
-            </span>
-          )}
         </div>
       </form>
-      <ErrorLine error={error} />
       {stopping && (
         <Modal
           label={tr('sale.sendOffTitle')}
@@ -204,7 +216,7 @@ export function SalesCard({
                 className="danger"
                 onClick={() => {
                   setStopping(false);
-                  void turn(false);
+                  void save();
                 }}
               >
                 {tr('sale.sendOffConfirm')}

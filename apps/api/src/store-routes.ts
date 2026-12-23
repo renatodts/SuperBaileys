@@ -1,5 +1,6 @@
 import {
   type AuthCipher,
+  allowSending,
   checkStatus,
   contactsOfStore,
   createStore,
@@ -209,6 +210,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
         await storeChanged(a.agencyId, store.companyId);
+        c.hint();
         c.hintCheck();
         return view;
       }
@@ -265,6 +267,8 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         await storeChanged(a.agencyId, companyId);
         return view;
       }
+      const kept = await scoped(auth, (tx) => allowSending(tx, a, id));
+      if (kept) return kept;
       const store = await scoped(auth, (tx) => storeToStart(tx, a, cipher, id));
       const r = await read(store, 'test', STORE_TESTS_PER_MINUTE);
       if (!r.ok) {

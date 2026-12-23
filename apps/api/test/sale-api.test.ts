@@ -221,11 +221,15 @@ describe('won deals in the store', () => {
     storeId = made.body.id;
     const set = (sending: boolean, who = bruno) =>
       who('POST', `/stores/${storeId}/sending`, { sending });
-    expect((await set(true)).body).toEqual({ error: 'store_off' });
+    // it goes by itself with the store, so off here is a choice (AD-128)
+    expect((await set(true)).body.sales).toMatchObject({ sending: false, paused: false });
     await bruno('POST', `/stores/${storeId}/active`, { active: true });
     const secretless = await set(true);
     expect([secretless.status, secretless.body]).toEqual([409, { error: 'store_secret_required' }]);
-    await bruno('PATCH', `/stores/${storeId}`, { secrets: { sendSecret: SIM_SEND_SECRET } });
+    const secrets = { sendSecret: SIM_SEND_SECRET };
+    const signed = await bruno('PATCH', `/stores/${storeId}`, { secrets });
+    expect(signed.body.sales.sending).toBe(true);
+    expect((await set(false)).body.sales).toMatchObject({ sending: false, paused: true });
     for (const [who, status] of [
       [ana, 403],
       [yuri, 404],
@@ -242,6 +246,7 @@ describe('won deals in the store', () => {
     const on = await set(true);
     expect(on.body.sales).toEqual({
       sending: true,
+      paused: false,
       agentDiscountPercent: 10,
       agentsMarkReceived: false,
       emailField: null,

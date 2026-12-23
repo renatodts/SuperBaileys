@@ -7,6 +7,8 @@ export const sale = {
   sendHint:
     'A won deal with products goes to the store, which gives back the purchase link. So do the name, phone and e-mail of whoever buys from it, kept up to date.',
   notSending: 'The store is on, but sales and contacts are not being sent to it.',
+  noSecret: 'Nothing is being sent yet: fill in the outgoing webhook secret in Connection.',
+  whenOn: 'Sales and contacts will be sent when the store is turned on.',
   sendOffTitle: 'Stop sending sales and contacts',
   sendOffQuestion:
     'Deals won from now on do not go to the store, nor do changes to contacts. Links already created keep working there.',
@@ -23,7 +25,8 @@ export const sale = {
   emailField: 'Contact field sent as the e-mail',
   noEmail: 'None: do not send the e-mail',
   emailFieldGone: '{field} (no longer an e-mail field)',
-  noEmailFields: 'Contacts have no field of the type e-mail.',
+  noEmailFields:
+    'The e-mail does not go yet: contacts have no field of the type e-mail. Create one in Settings, Contacts.',
   waitingOne: '1 sale waiting to be sent.',
   waitingMany: '{n} sales waiting to be sent.',
   givenUpOne: '1 sale stopped after 3 days of failures.',

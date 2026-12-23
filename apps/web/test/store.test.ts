@@ -37,6 +37,7 @@ const saved: StoreView = {
   check: null,
   sales: {
     sending: false,
+    paused: false,
     agentDiscountPercent: 10,
     agentsMarkReceived: false,
     emailField: null,

@@ -18,6 +18,8 @@ export interface StoreView {
   /** Won deals in the store (70-store-sale-link S1). */
   sales: {
     sending: boolean;
+    /** An admin chose not to send; otherwise it goes whenever the store is on. */
+    paused: boolean;
     agentDiscountPercent: number;
     agentsMarkReceived: boolean;
     emailField: string | null;
@@ -110,6 +112,9 @@ export const movesStore = (saved: StoreView | null, address: string): boolean =>
   !!saved && originOf(address) !== originOf(saved.baseUrl);
 
 /** What a secret is for, and whether it is filled in (criterion 3). */
+/** It is to send, and nothing can be signed. */
+export const lacksSecret = (s: StoreView) => !s.sales.paused && !s.secrets.sendSecret;
+
 export function secretHint(
   tr: Translate,
   key: StoreSecret,

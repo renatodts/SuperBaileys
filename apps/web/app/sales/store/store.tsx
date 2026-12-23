@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Card, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -183,7 +183,7 @@ function StoreParts({
         <Modal
           label={title}
           title={title}
-          size={opened === 'events' ? 'wide' : 'normal'}
+          size="wide"
           onClose={() => (dirty ? setAsking(true) : close())}
         >
           <div className="store-part">
@@ -237,11 +237,13 @@ function ConnectionForm({
   store,
   onSaved,
   onDirty,
+  onCancel,
 }: {
   companyId: string;
   store: StoreView | null;
   onSaved: (s: StoreView) => void;
   onDirty?: (dirty: boolean) => void;
+  onCancel?: () => void;
 }) {
   const tr = useT();
   // null until typed: the page then shows, and never sends, the address there is now
@@ -250,7 +252,7 @@ function ConnectionForm({
   const [secrets, setSecrets] = useState(NO_SECRETS);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const dirty =
     address.trim() !== (store?.baseUrl ?? '') || STORE_SECRETS.some((k) => secrets[k] !== '');
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
@@ -260,7 +262,6 @@ function ConnectionForm({
     if (busy) return;
     setBusy(true);
     setSaveError(null);
-    setSaved(false);
     try {
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
@@ -268,7 +269,7 @@ function ConnectionForm({
         : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
       setTyped(null);
       setSecrets(NO_SECRETS);
-      setSaved(true);
+      say(tr('common.saved'));
       onSaved(view);
     } catch (err) {
       setSaveError(errorOf(tr, err));
@@ -314,10 +315,10 @@ function ConnectionForm({
         <button type="submit" className="primary" disabled={busy || !dirty}>
           {busy ? tr('common.saving') : tr('common.save')}
         </button>
-        {saved && !dirty && (
-          <span className="muted" role="status">
-            {tr('common.saved')}
-          </span>
+        {onCancel && (
+          <button type="button" disabled={busy} onClick={onCancel}>
+            {tr('common.cancel')}
+          </button>
         )}
       </div>
     </form>
@@ -339,16 +340,13 @@ function Connection({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [stateError, setStateError] = useState<string | null>(null);
   const [tested, setTested] = useState<StoreTest | null>(null);
-  const changed = useCallback(
-    (d: boolean) => {
-      setDirty(d);
-      onDirty(d);
-    },
-    [onDirty],
-  );
+  const stopEditing = () => {
+    setEditing(false);
+    onDirty(false);
+  };
 
   async function test() {
     setBusy('test');
@@ -383,6 +381,24 @@ function Connection({
     }
   }
 
+  if (editing) {
+    return (
+      <ConnectionForm
+        companyId={companyId}
+        store={store}
+        onDirty={onDirty}
+        onCancel={stopEditing}
+        onSaved={(s) => {
+          stopEditing();
+          onStore(s);
+          setTested(null);
+          setStateError(null);
+          // a new address or key may stop or free what waits to be sent
+          void reload();
+        }}
+      />
+    );
+  }
   return (
     <>
       <p
@@ -393,34 +409,39 @@ function Connection({
             : 'store-check'
         }
       >
-        {dirty ? tr('store.saveBeforeTesting') : checkText(tr, store.check, tested)}
+        {checkText(tr, store.check, tested)}
       </p>
       <Switch
         label={tr('store.storeOn')}
-        description={tr('store.storeOnHint')}
+        description={tr(store.sales.paused ? 'store.storeOnPausedHint' : 'store.storeOnHint')}
         checked={store.active}
         busy={busy === 'active'}
-        disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
+        disabled={busy !== null && busy !== 'active'}
         onChange={(active) => void turn(active)}
       />
       <ErrorLine error={stateError} />
+      <dl className="store-data">
+        <div>
+          <dt>{tr('store.address')}</dt>
+          <dd>{store.baseUrl}</dd>
+        </div>
+        {STORE_SECRETS.map((key) => (
+          <div key={key}>
+            <dt>{secretLabels(tr)[key]}</dt>
+            <dd className={store.secrets[key] ? undefined : 'sale-alert'}>
+              {tr(store.secrets[key] ? 'store.isFilled' : 'store.isMissing')}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <div className="row-actions">
-        <button type="button" disabled={busy !== null || dirty} onClick={() => void test()}>
+        <button type="button" disabled={busy !== null} onClick={() => void test()}>
           {busy === 'test' ? tr('store.testing') : tr('store.test')}
         </button>
+        <button type="button" disabled={busy !== null} onClick={() => setEditing(true)}>
+          {tr('store.editData')}
+        </button>
       </div>
-      <ConnectionForm
-        companyId={companyId}
-        store={store}
-        onDirty={changed}
-        onSaved={(s) => {
-          onStore(s);
-          setTested(null);
-          setStateError(null);
-          // a new address or key may stop or free what waits to be sent
-          void reload();
-        }}
-      />
     </>
   );
 }
