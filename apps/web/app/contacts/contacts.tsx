@@ -281,7 +281,7 @@ function ContactList({
               </tbody>
             </table>
           </div>
-          <Pager data={data} onPage={setPage} />
+          <Pager data={data} current={page} onPage={setPage} />
         </>
       )}
     </section>

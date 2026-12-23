@@ -88,7 +88,14 @@ export function Accounts() {
         {data && !failed && data.total > 0 && <Pager data={data} onPage={setPage} />}
       </div>
       <SidePanel open={open !== null} onClose={() => setOpen(null)} title={open?.name ?? ''}>
-        {open && <Account key={open.id} id={open.id} onClose={() => setOpen(null)} />}
+        {open && (
+          <Account
+            key={open.id}
+            id={open.id}
+            // another account may have been opened while the link was made
+            onClose={() => setOpen((now) => (now?.id === open.id ? null : now))}
+          />
+        )}
       </SidePanel>
     </div>
   );
@@ -119,7 +126,12 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
     if (!r) return;
     // on a phone the panel covers the page, where the link shows
     onClose();
-    showLink({ url: resetLink(window.location.origin, r.token), note: resetNote(tr), alt: null });
+    // the name: the link of one person must never be sent to another
+    showLink({
+      url: resetLink(window.location.origin, r.token),
+      note: `${account?.name ?? ''}: ${resetNote(tr)}`,
+      alt: null,
+    });
   }
 
   if (failed)

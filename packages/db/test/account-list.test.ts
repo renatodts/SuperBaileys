@@ -65,7 +65,7 @@ beforeAll(async () => {
         })
         .returning(),
     );
-    await add(['root', 'mara', 'ana', 'gone', 'shut', 'nobody'], (n) =>
+    await add(['root', 'mara', 'ana', 'caio', 'gone', 'shut', 'nobody'], (n) =>
       tx
         .insert(users)
         .values({
@@ -91,6 +91,7 @@ beforeAll(async () => {
     await seat('x', 'ana', 'agent');
     await seat('y', 'ana', 'admin');
     await seat('old', 'ana', 'agent');
+    await seat('x', 'caio', 'agent');
     await seat('old', 'gone', 'admin');
     await master('closed', 'shut');
     await seat('c', 'shut', 'admin');
@@ -105,17 +106,37 @@ afterAll(async () => {
 describe('the list', () => {
   it('shows the highest permission that works now (criterion 1)', async () => {
     const got: Record<string, unknown> = {};
-    for (const n of ['root', 'mara', 'ana', 'gone', 'shut', 'nobody'])
+    for (const n of ['root', 'mara', 'ana', 'caio', 'gone', 'shut', 'nobody'])
       got[n] = await permissionOf(n);
     // an archived company and a blocked agency give nothing
     expect(got).toEqual({
       root: 'super',
       mara: 'master',
       ana: 'admin',
+      caio: 'agent',
       gone: null,
       shut: null,
       nobody: null,
     });
+  });
+
+  it('is in the order of the names, without regard to case or accents (criterion 1)', async () => {
+    await sys((tx) =>
+      tx.insert(users).values(
+        ['Zoe', 'élio', 'Eva', 'Édson', 'bruno'].map((name, i) => ({
+          name,
+          email: `o${i}@order.com`,
+          passwordHash: 'x',
+        })),
+      ),
+    );
+    expect((await list('@order.com')).items.map((i) => i.name)).toEqual([
+      'bruno',
+      'Édson',
+      'élio',
+      'Eva',
+      'Zoe',
+    ]);
   });
 
   it('searches name and e-mail, with wildcards taken literally (criterion 2)', async () => {

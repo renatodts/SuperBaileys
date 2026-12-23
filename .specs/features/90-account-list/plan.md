@@ -12,6 +12,8 @@ panel closes before the link shows; count, clamp, then select; the search folds 
 **Side effects check:** Access, Migration, Screen (used at both sizes in the browser tests), Copy, Docs - none open. Contact data: nothing new is
 stored. Deploy is checked after the merge.
 
+**Review:** approved with fixes - medium 2, low 3; all fixed; `review.md`.
+
 **Docs check:** user guide (Settings), `packages/db/AGENTS.md`, `.specs/STATE.md` updated; self-hosting guide, architecture, the `AGENTS.md`
 of api, web and e2e, and README stay true.
 

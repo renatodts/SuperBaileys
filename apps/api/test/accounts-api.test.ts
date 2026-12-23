@@ -266,6 +266,7 @@ describe('S1: first install to the first master', () => {
     expect((await get(`/admin/accounts/${randomUUID()}`)).statusCode).toBe(404);
     for (const page of ['0', 'x', '1.5', '99999999999999999999'])
       expect((await get(`/admin/accounts?page=${page}`)).statusCode, page).toBe(400);
+    expect((await get('/admin/accounts?q=%00')).statusCode).toBe(400);
     // the panel of the version before still asks by e-mail while a deploy runs
     const old = await get(`/admin/users?email=${encodeURIComponent(email('root'))}`);
     expect(old.json()).toMatchObject({ email: email('root'), isSuperAdmin: true });
