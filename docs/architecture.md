@@ -318,8 +318,8 @@ flowchart LR
   D -- version tag --> G[release-gate.sh] --> S[deploy.sh]
   S --> A[4. superbaileys-api]
   A --> R[5. superbaileys-web, superbaileys-worker, superbaileys-wa-gateway]
-  R --> N[6. GitHub Release]
-  R --> I[7. images on ghcr.io]
+  R --> I[6. images on ghcr.io]
+  I -- version tag --> N[7. GitHub Release]
   D -- release candidate --> I
 ```
 
@@ -334,11 +334,13 @@ flowchart LR
 4. The api deploys first because it migrates; migrations stay backward compatible with the version in
    production. The other three are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
-6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Settings › Platform and `/health`.
-7. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
+   `deploy.sh` also sets `APP_VERSION`, shown in Settings › Platform and `/health`.
+6. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
    `smoke.sh` installs, backs up and restores in an empty folder, `publish.sh` pushes `vX.Y.Z` and moves the
    channels `stable` and `next` (`channels.sh`). They serve [installs that do not
 compile](self-hosting.md#install-from-published-images), whose files are in `infra/install`; Coolify builds its own.
+7. `release` (AD-125): only after the images, with the section of the version in `CHANGELOG.md` as its text
+   (`infra/release/notes.sh`, which also runs before the deploy: without notes nothing is deployed).
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).

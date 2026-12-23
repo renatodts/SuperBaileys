@@ -1,14 +1,14 @@
 # Install SuperBaileys from published images
 
 Install, update, back up and restore on a server of your own, without the source code and without compiling.
-These four files are all it needs: `docker-compose.yml`, `.env.example`, `superbaileys.sh` and this guide.
+These files are all it needs: `docker-compose.yml`, `.env.example`, `superbaileys.sh`, `CHANGELOG.md` and this guide.
 
 **You need** Linux on x86-64 with 2 GB of free memory, Docker with Compose 2.23.1 or newer, `openssl`, and access
 to the images.
 
 ## Install
 
-1. **Sign in** to the registry. The images are private: tell your GitHub user to whoever gives you access, then
+1. **Sign in** to the registry. Skip this if the images are public by now. While they are private, tell your GitHub user to whoever gives you access, then
    create a classic token at https://github.com/settings/tokens with only `read:packages`. It is the password here:
 
    ```sh
@@ -59,15 +59,18 @@ it would take over the containers and the data of the first; `init` refuses that
 ## Update
 
 ```sh
-./superbaileys.sh update
+./superbaileys.sh update v1.2.3
 ```
 
-or `./superbaileys.sh update v1.2.3`. Read [Versions that need something from you](#versions-that-need-something-from-you)
-first. It pulls all the images, stops the services, makes a backup and starts the new version; the api migrates
-the database before the other services start. The panel is away for about a minute, longer with many files.
-WhatsApp numbers reconnect without a new QR code. The version that runs is at the end of **Admin**.
+Without a version it takes `stable`. When a version after yours has **breaking changes**, it shows them and stops before it
+changes anything. Do what they ask, then run it again with `--yes` at the end. All the changes are in `CHANGELOG.md` and
+under [Releases](https://github.com/renatodts/SuperBaileys/releases).
 
-It replaces the four files of this folder and never your `.env`. Put your own changes to the services in
+It pulls all the images, stops the services, makes a backup and starts the new version; the api migrates
+the database before the other services start. The panel is away for about a minute, longer with many files.
+WhatsApp numbers reconnect without a new QR code. The version that runs is at the end of **Settings › Platform**.
+
+It replaces these files in this folder and never your `.env`. Put your own changes to the services in
 `docker-compose.override.yml`, which Compose reads by itself, and look in the new `.env.example` for new settings.
 
 ## Back up and go back
@@ -90,7 +93,3 @@ again after it. A backup that cannot be read whole changes nothing. Restoring ne
 the data. It also works in a new folder on another server: take the files there, copy the backup and restore,
 without `init`. Stop the old server first: a number must not
 run in two places. Messages that waited to be sent are dropped, and a number may ask to be linked again.
-
-## Versions that need something from you
-
-None so far.

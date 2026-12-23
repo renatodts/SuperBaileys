@@ -35,6 +35,9 @@ COPY --from=build --chown=node /repo/apps/api/package.json ./
 ENV MIGRATIONS_DIR=/app/dist/migrations PORT=3001
 EXPOSE 3001
 CMD ["node", "dist/main.js"]
+# The version that a compiled install shows (AD-125). Last, so no cached layer depends on it.
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS worker
 # ffmpeg converts audio to MP3 for providers that refuse Ogg/Opus transcriptions (AD-056)
@@ -48,6 +51,8 @@ COPY --from=build --chown=node /repo/apps/worker/dist ./dist
 COPY --from=build --chown=node /repo/apps/worker/package.json ./
 ENV PORT=3002
 CMD ["node", "dist/main.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS wa-gateway
 COPY --from=build --chown=node /out/wa-gateway/node_modules ./node_modules
@@ -55,6 +60,8 @@ COPY --from=build --chown=node /repo/apps/wa-gateway/dist ./dist
 COPY --from=build --chown=node /repo/apps/wa-gateway/package.json ./
 ENV PORT=3003
 CMD ["node", "dist/main.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS web
 COPY --from=build --chown=node /repo/apps/web/.next/standalone ./
@@ -62,6 +69,8 @@ COPY --from=build --chown=node /repo/apps/web/.next/static ./apps/web/.next/stat
 ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTH_PATH=/status
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 # web on Coolify (AD-070): the address of a flow's webhook carries its secret in the path, so these
 # Traefik routes keep `/api/hooks/` out of the proxy's access log, on every host. Coolify's own
