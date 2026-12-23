@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, saveText } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
@@ -34,20 +35,20 @@ import { useT } from '../i18n';
 import { ContactPicker } from '../sales/contact-picker';
 import { PairsSkeleton } from '../skeletons';
 import { EmptyState, ErrorLine, Modal } from '../ui';
-import { AddButton, Rows, useNotice } from './parts';
+import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
   privacyErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
 type Item = 'requests' | 'retention' | 'recipients' | 'details';
 
-/** Service › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
+/** Settings › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
 export function PrivacyAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
   const [data, setData] = useState<CompanyPrivacy | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Item | null>(null);
-  const [notice, say] = useNotice();
+  const say = useToast('success');
 
   const load = useCallback(async () => {
     try {
@@ -71,7 +72,6 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
   const close = () => setOpen(null);
   return (
     <>
-      {notice}
       {data && (
         <AddButton
           label={tr('privacy.downloadRecord')}

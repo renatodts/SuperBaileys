@@ -16,7 +16,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `lib/mode.ts` - what each operation mode shows (AD-111): `severalAgencies(me)`, `severalCompanies(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
 - `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
-- `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
+- `app/ui.tsx` - `useRunner`, `ErrorLine`, `CopyButton`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/skeletons.tsx` - the shapes of loading several screens share (AD-119)
@@ -37,7 +37,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/[id]/step.tsx` - the one next step of a deal, with its sale in the store and the link; also in the dialog after a new deal. What it highlights is decided only in `lib/next-step.ts` (AD-105); texts of the sale in `lib/sale.ts` (AD-089). `data.tsx` - the deal's data and fields
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and the closed sales; texts in `lib/orders.ts` (AD-090)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
-- `app/contacts/[id]/copy.tsx`, `app/settings/privacy.tsx` - the ZIP of a person's data, and Settings › Service › Privacy, whose record of processing is made in the browser by `processingRecord` (AD-113)
+- `app/contacts/[id]/copy.tsx`, `app/settings/privacy.tsx` - the ZIP of a person's data, and Settings › Privacy, whose record of processing is made in the browser by `processingRecord` (AD-113)
 - `app/contacts/[id]/erase.tsx` - erasing a person; its texts and the sentences of erased audit rows in `lib/privacy.ts` (AD-113)
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its texts, which take `tr` first;
@@ -67,7 +67,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 - Do not write a user-facing text in the code, or translate one a customer or the model reads
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
-- Do not show "Saved" or a done state before the api answered OK
+- Do not show "Saved" or a done state before the api answered OK, nor in a line of the page: it is a toast (AD-125)
 - Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
   from `@superbaileys/ui`; reorder with `SortableList`, never with arrow buttons
 - Do not register a key outside `lib/shortcuts.ts` (the arrows of `Tour` are its own: it is a native modal dialog)

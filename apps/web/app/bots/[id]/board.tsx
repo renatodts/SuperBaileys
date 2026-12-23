@@ -144,7 +144,7 @@ function placeNow(boardVisible: boolean): EditorPlace {
     boardVisible,
     focus: focus(),
     modal: !!document.querySelector('dialog:modal'),
-    menu: !!document.querySelector(':popover-open:not(.tip)'),
+    menu: !!document.querySelector(':popover-open:not(.tip, .toasts)'),
     text: !!window.getSelection()?.toString(),
   };
 }
@@ -255,7 +255,7 @@ function Canvas({
   roomNow.current = room;
 
   const fit = useCallback(
-    (ids?: string[]) => {
+    (ids?: string[], duration = soft(200)) => {
       const r = roomNow.current;
       void rf.fitView({
         padding: {
@@ -265,7 +265,7 @@ function Canvas({
           right: `${r.right + ROOM.edge}px`,
         },
         maxZoom: 1,
-        duration: soft(200),
+        duration,
         ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}),
       });
     },
@@ -279,7 +279,9 @@ function Canvas({
       clearTimeout(later);
       // after xyflow read the new size
       later = setTimeout(() => {
-        if (untouched.current && el.clientWidth > 0) fit();
+        // at once: an animation begins later, and on a canvas hidden meanwhile (a proposal, another
+        // tab) it divides by a width of zero, which breaks the page
+        if (untouched.current && el.clientWidth > 0) fit(undefined, 0);
       }, 60);
     });
     seen.observe(el);

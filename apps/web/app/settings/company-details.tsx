@@ -1,18 +1,19 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { api } from '../../lib/client';
 import { severalCompanies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ErrorLine, useRunner } from '../ui';
-import { useNotice, useSettings } from './parts';
+import { useSettings } from './parts';
 
 /** Company › Details: the name of the one company (91-operation-mode criterion 10). */
 export function CompanyDetails() {
   const tr = useT();
   const router = useRouter();
   const { me, agencies } = useSettings();
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
   const company = me.companies[0];
   if (severalCompanies(me) || !me.isMaster || !company) return null;
@@ -39,7 +40,6 @@ export function CompanyDetails() {
         </label>
       </div>
       <ErrorLine error={error} />
-      {notice}
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy}>
           {busy ? tr('common.saving') : tr('common.save')}

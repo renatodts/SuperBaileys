@@ -1,6 +1,6 @@
 # SuperBaileys - instructions for coding agents
 
-SuperBaileys is a self-hosted WhatsApp inbox for individuals, businesses and agencies.
+SuperBaileys is a self-hosted inbox for WhatsApp, made for individuals, businesses and agencies.
 It includes CRM, sales pipelines, bots and AI agents. An agency is a workspace with one or more
 companies ([setup](docs/self-hosting.md#first-conversation)). TypeScript monorepo (pnpm + turbo):
 Next.js panel, Fastify api, BullMQ worker, Baileys gateway, Postgres with row level security,
@@ -33,6 +33,9 @@ Read the rows that match your change, in order, and nothing else until you need 
 2. **Autonomous factory.** Product decisions and plan approval come from a product-owner proxy
    sub-agent for Renato (AD-001); gates and delivery are AD-002; one feature per thread (AD-007).
    Escalate to Renato only what contradicts the vision, adds a paid service or cannot be undone.
+   **Every screen change also passes the visual review** before it merges: a fresh sub-agent looks at real
+   screenshots and judges whether it is clear, easy to use and organized
+   (`.specs/ui-guidelines.md#visual-review`).
 3. **Docs change with the code.** A commit that makes a doc false fixes that doc in the same
    commit. Before the review, run the docs check of `docs/docs-maintenance.md` (re-read only the
    docs its map names for your paths) and write the plan's `**Docs check:**` line.

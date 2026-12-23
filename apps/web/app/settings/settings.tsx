@@ -6,6 +6,7 @@ import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
 import {
   AGENCY_DETAILS,
+  AGENCY_DOMAIN,
   offersAll,
   type SectionId,
   settingsSections,
@@ -23,7 +24,7 @@ import { RowsSkeleton } from '../skeletons';
 import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
-import { Brand, Domain } from './brand';
+import { AgencyDomain, Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
 import { PlatformCurrency } from './currency';
@@ -54,7 +55,6 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   service: {
     queues: () => <InCompany>{(id) => <QueuesAdmin companyId={id} />}</InCompany>,
     'quick-replies': () => <InCompany>{(id) => <QuickRepliesAdmin companyId={id} />}</InCompany>,
-    privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
   },
   sales: {
     pipelines: () => <InCompany>{(id) => <Pipelines companyId={id} />}</InCompany>,
@@ -62,6 +62,9 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     store: () => <InCompany>{(id) => <StoreSettings companyId={id} />}</InCompany>,
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
+  privacy: {
+    privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
+  },
   agency: {
     [AGENCY_DETAILS]: () => (
       <>
@@ -69,6 +72,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
         <SuperAdminDetails />
       </>
     ),
+    [AGENCY_DOMAIN]: () => <AgencyDomain />,
     companies: () => <Companies />,
     masters: () => <Masters />,
     audit: () => <AuditList path="/account/audit" showAgency={false} />,
@@ -133,9 +137,16 @@ export function Settings({
   // the page's guard already checked it
   const found = sections.find((s) => s.id === sectionId) ?? sections[0];
   const agencies = useAgencyChoice(me, sectionId === 'agency' && me.isSuperAdmin, wantedAgency);
+  // of an agency they are no master of, a super-admin has its details and its domain
   const section =
-    found && agencies.foreign
-      ? { ...found, tabs: found.tabs.filter((t) => t.id === AGENCY_DETAILS) }
+    found && agencies.id && (agencies.foreign || !me.isMaster)
+      ? {
+          ...found,
+          tabs: [
+            ...found.tabs.filter((t) => t.id === AGENCY_DETAILS),
+            { id: AGENCY_DOMAIN, label: tr('settings.domain') },
+          ],
+        }
       : found;
   const [wantedTab, setTab] = useState(firstTab);
   const tab = section ? tabOf(section, wantedTab) : '';
@@ -245,6 +256,7 @@ export function Settings({
       reloadCompanies,
       agencyDomain,
       agencies,
+      openTab: setTab,
       showLink,
       slot,
     }),
@@ -265,6 +277,8 @@ export function Settings({
   // until the page is in the browser no company is known, and nothing is asked for the wrong one
   const ready = !asking && (!section.company || place !== '' || managed.length === 0);
   const alone = sections.length === 1;
+  // one tab with the category's own name would only repeat the title: its action goes beside it
+  const noTabs = section.tabs.length === 1 && section.tabs[0]?.id === section.id;
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">
@@ -341,13 +355,16 @@ export function Settings({
                   {severalAgencies(me) && <NewAgencyButton />}
                 </div>
               )}
+              {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             <ErrorLine error={switching.error} />
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
-            <div className="settings-tabs">
-              <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
-              <div className="settings-action" ref={setSlot} />
-            </div>
+            {!noTabs && (
+              <div className="settings-tabs">
+                <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
+                <div className="settings-action" ref={setSlot} />
+              </div>
+            )}
             {link && (
               <OnceLink
                 url={link.url}
