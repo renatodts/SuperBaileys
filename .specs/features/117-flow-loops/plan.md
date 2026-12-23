@@ -3,7 +3,7 @@
 **Approved**: 2026-12-23 - product-owner proxy sub-agent: "APPROVE with conditions" - all four carried by criteria 1 to 4 and 7 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** same sub-agent, 2026-12-23 - critical: 1, high: 1, medium: 4, low: 2 - the first design (wait whenever the flow came back to an AI step after a message) held AIs that still had a tool to run, and lost a message the customer wrote during a call; both redesigned
 
-**Visual review:** fresh sub-agent, 2026-12-23 - easy, organized; "clear" failed on the jargon of the test's last line: reworded. The long "Path" line of the test is left to the threads that are changing that panel
+**Visual review:** fresh sub-agent, 2026-12-23 - easy, organized; "clear" failed on the jargon of the test's last line: reworded; round 2 failed on the phone, where the closed field cut its text: shortened. The long "Path" line of the test is left to the threads that are changing that panel
 **Review:** fresh sub-agent, 2026-12-23 - high: 2, low: 2 - fixed: a message during a planned reply of a call kept the loop (4); a repeated text after a call held the AI with news to tell (2); wrong criterion numbers. Left: the rolling deploy, in the known limits
 
 ## Problem
