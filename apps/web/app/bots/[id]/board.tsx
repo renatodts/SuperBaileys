@@ -70,7 +70,7 @@ import {
 } from './blocks';
 import { BlockList, BlockPicker, DRAG_TYPE } from './palette';
 
-// The canvas of a flow's page (98-flow-editor-full-page, AD-119): it fills the window, and the
+// The canvas of a flow's page (98-flow-editor-full-page, AD-121): it fills the window, and the
 // tools, the list of blocks and the panels float over it. Every rule of what an edit does is in
 // `lib/canvas.ts`, and of which key does what in `lib/shortcuts.ts`; this file draws and listens.
 
@@ -651,6 +651,11 @@ function Canvas({
     [canManage, rf],
   );
   const edges = useArrows(shown, arrow, actions);
+  // an undo or an edit in the panel may take the selected arrow away
+  const arrowGone = !!arrow && !edges.some((e) => e.id === arrow);
+  useEffect(() => {
+    if (arrowGone) setArrow(null);
+  }, [arrowGone]);
 
   function onConnect(c: Connection) {
     if (!c.source || !c.target) return;
@@ -688,7 +693,6 @@ function Canvas({
     on: Asked['on'],
   ) {
     e.preventDefault();
-    if (on === 'blocks' && !canManage) return;
     const at = { x: e.clientX, y: e.clientY };
     setAsked({ at, point: toFlow(at), on });
   }
@@ -896,6 +900,8 @@ function Canvas({
             if (e.detail > 0) wrap.current?.focus({ preventScroll: true });
           }}
           onNodeContextMenu={(e, n) => {
+            // who only reads has nothing to do with several blocks
+            if (!canManage && n.selected && picked.length > 1) return e.preventDefault();
             if (!n.selected) pick([n.id]);
             ask(e, 'blocks');
           }}
@@ -1031,10 +1037,12 @@ function Canvas({
             })}
             {button('flow-hand', 'hand', () => setTool('hand'), { pressed: tool === 'hand' })}
             <Sep />
-            {button('flow-zoom-out', 'minus', () => zoomBy(1 / 1.2))}
-            <Menu label={tr('flow.zoom')} className="fe-zoom" icon={<ZoomNow />} items={zooms} />
-            {button('flow-zoom-in', 'plus', () => zoomBy(1.2))}
-            <Sep />
+            <span className="fe-group fe-less">
+              {button('flow-zoom-out', 'minus', () => zoomBy(1 / 1.2))}
+              <Menu label={tr('flow.zoom')} className="fe-zoom" icon={<ZoomNow />} items={zooms} />
+              {button('flow-zoom-in', 'plus', () => zoomBy(1.2))}
+              <Sep />
+            </span>
           </>
         )}
         {canManage && (
@@ -1066,12 +1074,12 @@ function Canvas({
             />
           </>
         ) : (
-          <>
+          <span className="fe-group">
             {button('flow-minimap', 'map', () => setMap(map === 'on' ? 'off' : 'on'), {
               pressed: map === 'on',
             })}
             {button('flow-help', 'keyboard', () => setKeys(true))}
-          </>
+          </span>
         )}
       </div>
 

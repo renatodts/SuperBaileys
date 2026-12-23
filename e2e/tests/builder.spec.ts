@@ -259,6 +259,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await expect(flow).toContainText('Prévia da IA');
   await expect(flow.locator('.cv-block.proposed:visible')).toHaveCount(1);
   await expect(flow.locator('.cv-block.proposed:visible')).toContainText('Bem-vindo!');
+  expect((await flow.locator('.cv-board:visible').boundingBox())?.height).toBeGreaterThan(400);
   await page.waitForTimeout(400);
   await shot(page, `${tag}-5-own-board`);
   await noSideScroll(page);

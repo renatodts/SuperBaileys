@@ -278,6 +278,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (next.flow !== now.current.draft?.flow) {
       setTestPath([]);
       setTestState(null);
+      // a new block may take the id of a removed one, not its problems
+      setProblems((ps) => ps.filter((p) => !p.stepId || next.flow.steps[p.stepId]));
     }
     set(next);
   };
@@ -305,6 +307,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (!to) return;
     setHistory(to.history);
     showBoard(to.board);
+    setTestPath([]);
+    setTestState(null);
   };
   const setFlow = (flow: Flow) => edit({ flow, positions: draft.positions });
   const setStep = (stepId: string, step: Step) => {
@@ -500,101 +504,108 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             </>
           )}
         </div>
-        <div className="fe-card fe-bar fe-actions">
-          {canManage && !sheet && (
-            <>
-              <button
-                type="button"
-                className="builder-open"
-                aria-expanded={builder}
-                aria-label={tr('builder.useTheBuilder')}
-                onClick={openBuilder}
-              >
-                <Icon name="spark" size={16} />
-                <span className="fe-word">{tr('builder.useTheBuilder')}</span>
-              </button>
-              <Tip label={tr('common.test')} shortcut="flow-test">
-                <button type="button" aria-expanded={panel?.kind === 'test'} onClick={test}>
-                  <Icon name="play" size={15} /> {tr('common.test')}
+        {(canManage || sheet) && (
+          <div className="fe-card fe-bar fe-actions">
+            {canManage && !sheet && (
+              <>
+                <button
+                  type="button"
+                  className="builder-open"
+                  aria-expanded={builder}
+                  aria-label={tr('builder.useTheBuilder')}
+                  onClick={openBuilder}
+                >
+                  <Icon name="spark" size={16} />
+                  <span className="fe-word">{tr('builder.useTheBuilder')}</span>
+                </button>
+                <Tip label={tr('common.test')} shortcut="flow-test">
+                  <button type="button" aria-expanded={panel?.kind === 'test'} onClick={test}>
+                    <Icon name="play" size={15} /> {tr('common.test')}
+                  </button>
+                </Tip>
+                <Sep />
+                <Switch
+                  label={tr('common.active')}
+                  checked={agent.active}
+                  busy={busy}
+                  onChange={(next) => void setActive(next)}
+                />
+                <Sep />
+              </>
+            )}
+            {canManage && (
+              <Tip label={tr('common.save')} shortcut="flow-save">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void save()}
+                >
+                  {tr('common.save')}
                 </button>
               </Tip>
-              <Sep />
-              <Switch
-                label={tr('common.active')}
-                checked={agent.active}
-                busy={busy}
-                onChange={(next) => void setActive(next)}
-              />
-              <Sep />
-            </>
-          )}
-          {canManage && (
-            <Tip label={tr('common.save')} shortcut="flow-save">
-              <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-                {tr('common.save')}
-              </button>
-            </Tip>
-          )}
-          <MoreMenu
-            name={agent.name}
-            items={[
-              ...(sheet
-                ? [
-                    {
-                      id: 'tab',
-                      label: settingsOpen ? tr('flow.seeTheFlow') : tr('flow.settings'),
-                      icon: <Icon name={settingsOpen ? 'bot' : 'settings'} size={16} />,
-                      onSelect: () => showTab(settingsOpen ? 'flow' : 'settings'),
-                    },
-                  ]
-                : []),
-              ...(sheet && canManage
-                ? [
-                    {
-                      id: 'builder',
-                      label: tr('builder.useTheBuilder'),
-                      icon: <Icon name="spark" size={16} />,
-                      onSelect: openBuilder,
-                    },
-                    {
-                      id: 'test',
-                      label: tr('common.test'),
-                      icon: <Icon name="play" size={16} />,
-                      onSelect: test,
-                    },
-                    {
-                      id: 'active',
-                      label: tr('common.active'),
-                      checked: agent.active,
-                      disabled: busy,
-                      onSelect: () => void setActive(!agent.active),
-                    },
-                  ]
-                : []),
-              ...(canManage
-                ? [
-                    {
-                      id: 'delete',
-                      label: tr('flow.deleteAgent'),
-                      danger: true,
-                      question: [
-                        tr('flow.deleteTheAgentAgentThisCant', {
-                          agent: agent.name,
-                          deletedWithFlow: deletedWithFlow(
-                            tr,
-                            Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
-                          ),
-                        }),
-                        tr('flow.theNumbersAndGroupsAreLeft'),
-                      ].join(' '),
-                      confirmLabel: tr('common.delete'),
-                      onSelect: remove,
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </div>
+            )}
+            <MoreMenu
+              name={agent.name}
+              items={[
+                ...(sheet
+                  ? [
+                      {
+                        id: 'tab',
+                        label: settingsOpen ? tr('flow.seeTheFlow') : tr('flow.settings'),
+                        icon: <Icon name={settingsOpen ? 'bot' : 'settings'} size={16} />,
+                        onSelect: () => showTab(settingsOpen ? 'flow' : 'settings'),
+                      },
+                    ]
+                  : []),
+                ...(sheet && canManage
+                  ? [
+                      {
+                        id: 'builder',
+                        label: tr('builder.useTheBuilder'),
+                        icon: <Icon name="spark" size={16} />,
+                        onSelect: openBuilder,
+                      },
+                      {
+                        id: 'test',
+                        label: tr('common.test'),
+                        icon: <Icon name="play" size={16} />,
+                        onSelect: test,
+                      },
+                      {
+                        id: 'active',
+                        label: tr('common.active'),
+                        checked: agent.active,
+                        disabled: busy,
+                        onSelect: () => void setActive(!agent.active),
+                      },
+                    ]
+                  : []),
+                ...(canManage
+                  ? [
+                      {
+                        id: 'delete',
+                        label: tr('flow.deleteAgent'),
+                        danger: true,
+                        question: [
+                          tr('flow.deleteTheAgentAgentThisCant', {
+                            agent: agent.name,
+                            deletedWithFlow: deletedWithFlow(
+                              tr,
+                              Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
+                            ),
+                          }),
+                          tr('flow.theNumbersAndGroupsAreLeft'),
+                        ].join(' '),
+                        confirmLabel: tr('common.delete'),
+                        onSelect: remove,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        )}
       </header>
 
       <div className="fe-said">

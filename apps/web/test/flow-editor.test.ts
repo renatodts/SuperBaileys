@@ -5,6 +5,7 @@ import {
   addConnected,
   type Board,
   type Clip,
+  COORD_MAX,
   copyBlocks,
   forgetSteps,
   goesOn,
@@ -85,6 +86,10 @@ describe('copy and paste (criterion 13)', () => {
       x: 330,
       y: 30,
     });
+    // at the far end of the canvas there is no free place, and it still answers
+    const end = { x: COORD_MAX, y: COORD_MAX };
+    const far = { ...b, positions: { ...b.positions, b: end } };
+    expect(pasteBlocks(pt, far, copied(far, ['b']), end)?.positions['passo-1']).toEqual(end);
     expect(STEP_LIMIT).toBe(ENGINE_LIMIT);
     const full: Flow = {
       ...b.flow,

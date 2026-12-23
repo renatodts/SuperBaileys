@@ -293,7 +293,7 @@
 }
 
 /* The page of a flow: the canvas is the window and the rest floats over it
-   (98-flow-editor-full-page, AD-119). */
+   (98-flow-editor-full-page, AD-121). */
 .page.fe {
   --fe-gap: 12px;
   --fe-panel: 380px;
@@ -318,7 +318,11 @@
 .fe-stage[inert] {
   opacity: 0.45;
 }
-.page.fe .cv-board {
+.fe-proposal .cv-embed {
+  position: absolute;
+  inset: 0;
+}
+.page.fe .fe-stage .cv-board {
   position: absolute;
   inset: 0;
   height: auto;
@@ -423,6 +427,9 @@
 .fe-actions .ui-switch {
   padding-inline: 4px;
   white-space: nowrap;
+}
+.fe-group {
+  display: contents;
 }
 .fe-tools {
   position: absolute;
@@ -668,6 +675,12 @@
   padding-left: 16px;
   transform: translateX(-50%);
   background: var(--solid);
+}
+/* beside a panel on a small window, zoom stays with the wheel, the fingers, and the keys */
+@media (min-width: 821px) and (max-width: 1040px) {
+  .fe-flow.with-panel .fe-less {
+    display: none;
+  }
 }
 @media (min-width: 821px) {
   .fe-flow.with-panel .fe-tools,

@@ -697,7 +697,9 @@ export function pasteBlocks(
     return { x: clamp(p.x - left + move.x), y: clamp(p.y - top + move.y) };
   };
   // pasted twice at one place, the second copy would hide the first
-  while (from.some((id) => taken.has(`${spot(id).x} ${spot(id).y}`))) {
+  const hides = () => from.some((id) => taken.has(`${spot(id).x} ${spot(id).y}`));
+  // at the end of the canvas there is nowhere else to go
+  while (hides() && Math.max(move.x, move.y) < COORD_MAX) {
     move.x += 3 * GRID;
     move.y += 3 * GRID;
   }

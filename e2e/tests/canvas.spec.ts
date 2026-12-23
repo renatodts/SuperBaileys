@@ -193,6 +193,14 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
     await page.keyboard.type('encerrar');
     await page.keyboard.press('Enter');
     await expect(edge(page, 'passo-1:next')).toHaveCount(1);
+    // Delete does nothing to an arrow an undo already took away, so the redo stays
+    await page.keyboard.press('Escape');
+    await edge(page, 'passo-1:next').dispatchEvent('click');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(edge(page, 'passo-1:next')).toHaveCount(0);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(edge(page, 'passo-1:next')).toHaveCount(1);
     await page.keyboard.press('ControlOrMeta+s');
     await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
   }
