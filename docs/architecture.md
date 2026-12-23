@@ -266,6 +266,8 @@ erDiagram
   companies ||--o{ store_events : "sent to and came from its store"
   companies ||--o{ erasures : "erased people, by keyed hash"
   companies ||--o{ file_deletions : "files to delete from S3"
+  companies ||--o{ privacy_requests : "asked by people, with a deadline"
+  contacts |o--o{ privacy_requests : about
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"
@@ -295,7 +297,7 @@ erDiagram
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state lives in Redis under `builder:turn:<id>`.
-- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113).
+- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113). `privacy_requests` has no free text and stays after an erasure, without the contact; the law and who answers for the data are in `companies.privacy`.
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
 

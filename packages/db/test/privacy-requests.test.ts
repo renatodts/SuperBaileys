@@ -103,6 +103,16 @@ describe('requests (17 to 21)', () => {
         ...over,
       }),
     );
+
+  it('take the day of who registers, wherever they are, and not a later one', async () => {
+    const id = await f.contact({ name: 'Early' });
+    const day = (hours: number) =>
+      new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 10);
+    await register(id, { kind: 'other', receivedOn: day(14) });
+    await expect(register(id, { kind: 'other', receivedOn: day(14 + 24) })).rejects.toMatchObject({
+      code: 'date_in_future',
+    });
+  });
   const list = () => f.inX((tx) => listRequests(tx, f.admin, f.id.x));
 
   it('has the deadline of the law of the company, and lists open ones first', async () => {

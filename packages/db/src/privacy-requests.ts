@@ -194,7 +194,8 @@ export async function registerRequest(
     // an erasure or a merge at this moment ends first
     .for('share');
   if (!c) throw new InboxError(404, 'not_found');
-  if (input.receivedOn > (await companyToday(tx, companyId)))
+  // The day is of who types it: in Europe or Asia it is already tomorrow for a company in Brazil.
+  if (input.receivedOn > new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10))
     throw new InboxError(422, 'date_in_future');
   return insert(tx, actor, c, { ...input, outcome: null });
 }

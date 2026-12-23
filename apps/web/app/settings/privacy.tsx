@@ -75,13 +75,15 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
               'requests',
               tr('privacy.requests'),
               tr('privacy.requestsAbout'),
-              tr('privacy.nOpen', { n: data.open }),
+              data.open ? tr('privacy.nOpen', { n: data.open }) : tr('privacy.noneOpen'),
             ),
             row(
               'recipients',
               tr('privacy.whoReceives'),
               tr('privacy.whoReceivesAbout'),
-              tr('privacy.nSystems', { n: data.recipients.length }),
+              data.recipients.length
+                ? tr('privacy.nSystems', { n: data.recipients.length })
+                : tr('privacy.noSystems'),
             ),
             row(
               'details',
