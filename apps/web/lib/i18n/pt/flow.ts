@@ -86,7 +86,7 @@ export const flow: Record<keyof typeof en, string> = {
   startOver: 'Recomeçar',
   startTest: 'Começar teste',
   customersAnswer: 'Resposta do cliente',
-  botServiceEnded: 'Atendimento do bot encerrado',
+  botServiceEnded: 'O bot encerrou',
   answerAsTheCustomer: 'Responda como o cliente',
   agentTurnedOn: 'Fluxo ativado.',
   agentTurnedOff: 'Fluxo desativado.',

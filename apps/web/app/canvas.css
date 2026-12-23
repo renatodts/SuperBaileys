@@ -121,6 +121,17 @@
     0 0 0 3px color-mix(in srgb, var(--success) 35%, transparent),
     var(--shadow);
 }
+.cv-block.failed {
+  border-color: var(--alert);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--alert) 35%, transparent),
+    var(--shadow);
+}
+.cv-block.selected:is(.lit, .failed) {
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--accent) 55%, transparent),
+    var(--shadow);
+}
 .cv-block.proposed {
   border-style: dashed;
   border-color: var(--amber);
@@ -801,6 +812,10 @@
   line-height: 20px;
   text-align: center;
 }
+:is(.cv-trace, .trace-item).bad .trace-n {
+  background: var(--tone);
+  color: var(--solid);
+}
 :is(.cv-trace, .trace-item).run .trace-n {
   animation: trace-pulse 0.9s ease-in-out infinite alternate;
 }
@@ -967,9 +982,10 @@
   justify-self: start;
 }
 
-.tester > .tester-tabs {
+.page .tester-tabs {
   flex: none;
-  margin-top: 12px;
+  width: fit-content;
+  margin: 0;
 }
 .tester-tabs button {
   min-height: 34px;
@@ -978,8 +994,10 @@
   flex: 1;
   min-height: 0;
   margin-inline: -6px;
-  padding: 6px;
+  padding: 6px 6px 18px;
   overflow-y: auto;
+  /* more below fades, instead of ending against the box to type */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
 }
 .tester > .tester-ask {
   flex: none;

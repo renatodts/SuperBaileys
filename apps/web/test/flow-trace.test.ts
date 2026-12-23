@@ -55,7 +55,7 @@ describe('the trace of a test', () => {
     ]);
     const failed = onWaiting(first, { failed: 'Wrong key' });
     expect(traceBoxes(tr, failed, names, flow).ia).toMatchObject({
-      text: 'Wrong key',
+      text: 'The AI did not answer',
       tone: 'bad',
     });
     expect(onWaiting(done, { failed: 'x' })).toEqual(done);
@@ -78,8 +78,8 @@ describe('the trace of a test', () => {
 
   it('says what the condition asked and found', () => {
     expect(traceWhy(tr, first.find(isItem) as never, names)).toEqual([
-      'The condition was: plan is filled in.',
-      'Found “Pro”.',
+      'The condition asks if plan is filled in.',
+      '“plan” was “Pro”, so it left by Yes.',
     ]);
   });
 });

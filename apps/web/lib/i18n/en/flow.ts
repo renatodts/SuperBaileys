@@ -85,7 +85,7 @@ export const flow = {
   startOver: 'Start over',
   startTest: 'Start test',
   customersAnswer: "Customer's answer",
-  botServiceEnded: 'Bot service ended',
+  botServiceEnded: 'The bot has ended',
   answerAsTheCustomer: 'Answer as the customer',
   agentTurnedOn: 'Flow turned on.',
   agentTurnedOff: 'Flow turned off.',

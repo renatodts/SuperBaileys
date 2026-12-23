@@ -196,6 +196,9 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
       .getByRole('dialog', { name: 'Testar' })
       .getByRole('button', { name: 'Fechar' })
       .click();
+    // the whole flow again: the trace had brought one block near
+    await page.keyboard.press('Shift+1');
+    await page.waitForTimeout(300);
     const out = await node(page, 'passo-1').locator('.react-flow__handle.source').boundingBox();
     if (!out) throw new Error('no box');
     await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);

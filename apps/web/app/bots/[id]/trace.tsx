@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef } from 'react';
 import { toolLineText } from '../../../lib/ai';
-import { type Flow, httpCallText, type StepType } from '../../../lib/bots';
+import type { Flow, StepType } from '../../../lib/bots';
 import type { BlockNames } from '../../../lib/canvas';
 import { numberText } from '../../../lib/dates';
 import {
@@ -174,9 +174,8 @@ function Details({
           </ul>
         </More>
       )}
-      {call && (
+      {call && (call.preview || Object.keys(call.saved).length > 0) && (
         <More title={tr('trace.callDetails')}>
-          <p>{httpCallText(tr, call)}</p>
           <Pairs
             rows={Object.entries(call.saved).map(([name, value]) => ({
               name,

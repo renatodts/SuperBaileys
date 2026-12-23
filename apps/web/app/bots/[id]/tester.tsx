@@ -351,6 +351,14 @@ export function Tester({
     <aside className="tester" aria-label={tr('common.test')}>
       <header>
         <h2>{tr('common.test')}</h2>
+        {/* a filter that looks like tabs: nothing is loaded by it, so nothing is held (AD-119) */}
+        <div className="tabs tester-tabs">
+          {(['chat', 'trace'] as const).map((t) => (
+            <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+              {tr(t === 'chat' ? 'trace.conversation' : 'trace.trace')}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           className={state ? undefined : 'primary'}
@@ -378,14 +386,6 @@ export function Tester({
           {error}
         </p>
       )}
-      {/* a filter that looks like tabs: nothing is loaded by it, so nothing is held (AD-119) */}
-      <div className="tabs tester-tabs">
-        {(['chat', 'trace'] as const).map((t) => (
-          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {tr(t === 'chat' ? 'trace.conversation' : 'trace.trace')}
-          </button>
-        ))}
-      </div>
       <ChatScroll
         className="tester-lines"
         hidden={tab !== 'chat'}
@@ -439,7 +439,13 @@ export function Tester({
           ref={box}
           aria-label={tr('flow.customersAnswer')}
           value={text}
-          placeholder={ended ? tr('flow.botServiceEnded') : tr('flow.answerAsTheCustomer')}
+          placeholder={tr(
+            ended
+              ? 'flow.botServiceEnded'
+              : asking
+                ? 'trace.chooseAbove'
+                : 'flow.answerAsTheCustomer',
+          )}
           disabled={!state || ended || !!asking}
           onChange={(e) => setText(e.target.value)}
         />

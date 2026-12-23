@@ -131,7 +131,7 @@ export function traceLine(
   flow: Flow | null = null,
 ): string {
   const { why, type } = i.step;
-  if (i.failed) return i.failed;
+  if (i.failed) return tr(type === 'http' ? 'trace.whyHttpFailed' : 'trace.lineAiFailed');
   if (i.held === 'choice') return tr('trace.lineYourChoice');
   if (i.held === 'chain') return tr('trace.lineHalted', { max: AI_CHAIN_MAX });
   if (i.step.unsent) return tr('trace.lineUnsent');
@@ -179,9 +179,10 @@ export function traceLine(
     case 'ai_limit':
       return tr('trace.lineAiLimit', { max: why.max });
     case 'http':
-      return i.call
-        ? httpCallText(tr, i.call)
-        : tr(why.ok ? 'trace.whyHttpWorked' : 'trace.whyHttpFailed');
+      if (!i.call?.ok) return tr(why.ok ? 'trace.whyHttpWorked' : 'trace.whyHttpFailed');
+      return i.call.sent
+        ? tr('trace.lineHttpOk', { status: i.call.status ?? 'ok' })
+        : tr('trace.lineHttpSimulated');
     case 'http_limit':
       return tr('trace.lineHttpLimit');
     case 'deal':
@@ -204,7 +205,12 @@ export function traceLine(
 /** Why the step went its way: facts of the run only, one sentence each. */
 export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string[] {
   const { why, outs, via } = i.step;
-  if (i.failed) return [i.step.type === 'http' ? tr('trace.whyHttpFailed') : tr('trace.whyFailed')];
+  if (i.failed)
+    return [
+      i.failed,
+      tr('trace.whyFailed'),
+      ...(i.step.type === 'ai' ? [tr('trace.whyRetry')] : []),
+    ];
   switch (why.code) {
     case 'asked':
       return [tr('trace.whyWaits')];
@@ -230,12 +236,14 @@ export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string
         ...(expected ? { value: expected } : {}),
       };
       const condition = conditionText(tr, when as Parameters<typeof conditionText>[1], names.tags);
+      const way = tr(why.holds ? 'common.yes' : 'common.no');
+      const what = whatOf(tr, source, key);
       const found =
         source === 'tag'
-          ? tr(why.holds ? 'trace.whyConditionTag' : 'trace.whyConditionNoTag')
+          ? tr(why.holds ? 'trace.whyConditionTag' : 'trace.whyConditionNoTag', { way })
           : why.found
-            ? tr('trace.whyConditionFound', { found: why.found })
-            : tr('trace.whyConditionEmpty');
+            ? tr('trace.whyConditionFound', { what, found: why.found, way })
+            : tr('trace.whyConditionEmpty', { what, way });
       return [
         tr('trace.whyCondition', { condition }),
         found,
@@ -259,7 +267,11 @@ export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string
     case 'ai_limit':
       return [tr('trace.whyAiLimit', { max: why.max })];
     case 'http':
-      return [tr(why.ok ? 'trace.whyHttpWorked' : 'trace.whyHttpFailed')];
+      return [
+        i.call
+          ? httpCallText(tr, i.call)
+          : tr(why.ok ? 'trace.whyHttpWorked' : 'trace.whyHttpFailed'),
+      ];
     case 'deal':
       return i.deal ? [simDealText(tr, i.deal)] : [];
     case 'keyword':

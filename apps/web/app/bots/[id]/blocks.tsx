@@ -114,6 +114,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
     data.problems.length ? 'bad' : '',
     data.lit ? 'lit' : '',
     data.proposed ? 'proposed' : '',
+    data.trace?.tone === 'bad' ? 'failed' : '',
     data.waiting ? 'waiting' : '',
     selected || data.opened ? 'selected' : '',
   ]
@@ -155,7 +156,9 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         <span className="cv-type">{data.title}</span>
         {data.type && <span className="cv-id">{data.stepId}</span>}
         {data.isStart && <span className="badge">{tr('flow.start2')}</span>}
-        {data.waiting && <span className="badge neutral">{tr('common.waiting')}</span>}
+        {data.waiting && data.trace?.tone !== 'bad' && (
+          <span className="badge neutral">{tr('common.waiting')}</span>
+        )}
       </button>
       <span id={descId} className="sr">
         {data.description}

@@ -324,13 +324,6 @@ function Canvas({
     },
     [rf],
   );
-  useEffect(() => {
-    if (!show) return;
-    untouched.current = false;
-    // after a phone's sheet closed, so the canvas has its room back
-    const later = setTimeout(() => reveal(show.id), 80);
-    return () => clearTimeout(later);
-  }, [show, reveal]);
   /**
    * Tab to a block outside the view: the browser scrolls xyflow's clipped pane, which xyflow does
    * not track, so undo that scroll and move the canvas instead.
@@ -382,6 +375,18 @@ function Canvas({
       ns.map((n) => (!!n.selected === want.has(n.id) ? n : { ...n, selected: want.has(n.id) })),
     );
   }, []);
+
+  useEffect(() => {
+    if (!show) return;
+    untouched.current = false;
+    // after a phone's sheet closed, so the canvas has its room back
+    const later = setTimeout(() => {
+      // readable and picked out, even when the whole flow was on screen
+      pick([show.id]);
+      fit([show.id]);
+    }, 80);
+    return () => clearTimeout(later);
+  }, [show, pick, fit]);
 
   // a panel shows one block, so it goes when others are picked (criterion 12)
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the selection closes it
