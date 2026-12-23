@@ -7,7 +7,7 @@ import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
 import { severalAgencies } from '../../lib/mode';
-import { searchFailure, toolName } from '../../lib/server-text';
+import { searchFailure, toolAbout, toolName } from '../../lib/server-text';
 import {
   deleteQuestion,
   type SkillDetail,
@@ -209,15 +209,18 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
       ].map((g) => (
         <fieldset key={g.title} className="tool-group">
           <legend>{g.title}</legend>
-          {g.ids.map((id) => (
-            <Switch
-              key={id}
-              className="tool-row"
-              label={toolName(tr, { id })}
-              checked={on.includes(id)}
-              onChange={(next) => setOn((o) => (next ? [...o, id] : o.filter((x) => x !== id)))}
-            />
-          ))}
+          <div className="tool-list">
+            {g.ids.map((id) => (
+              <Switch
+                key={id}
+                className="tool-row"
+                label={<b>{toolName(tr, { id })}</b>}
+                description={toolAbout(tr, { id, about: '' })}
+                checked={on.includes(id)}
+                onChange={(next) => setOn((o) => (next ? [...o, id] : o.filter((x) => x !== id)))}
+              />
+            ))}
+          </div>
         </fieldset>
       ))}
       <ErrorLine error={error} />

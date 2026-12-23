@@ -126,6 +126,7 @@ export const ai = {
   advanced: 'Advanced',
   showInDefaultTools: 'Show in Default tools',
   usingTheGlobalDefault: 'Using the global default',
+  setInThisAgent: 'Set in this agent',
   useDefault: 'Use default',
   useDefaultName: 'Use default: {name}',
   editName: 'Edit {name}',

@@ -76,48 +76,50 @@ export function AgentMcpTools({
         <legend>{s.name}</legend>
         {status && s.status !== 'ok' && <p className="tool-reason">{status}</p>}
         {s.tools.length === 0 && <p className="muted">{tr('mcp.noToolsDiscovered')}</p>}
-        {s.tools.map((t) => {
-          const p = { serverId: s.id, global: s.global, tool: t.name };
-          const on = ticked.has(pickKey(p));
-          const usable = t.usable;
-          const mode = modeOf.get(pickKey(p)) ?? 'after_send';
-          return (
-            <div key={t.name} className="tool-pick">
-              <Switch
-                className={`tool-row${usable ? '' : ' unavailable'}`}
-                label={
-                  <>
-                    <b>{toolLabel(t)}</b>
-                    {t.readOnly && <span className="chip">{tr('mcp.readOnly')}</span>}
-                  </>
-                }
-                description={
-                  t.description || !t.usable ? (
+        <div className="tool-list">
+          {s.tools.map((t) => {
+            const p = { serverId: s.id, global: s.global, tool: t.name };
+            const on = ticked.has(pickKey(p));
+            const usable = t.usable;
+            const mode = modeOf.get(pickKey(p)) ?? 'after_send';
+            return (
+              <div key={t.name} className="tool-pick">
+                <Switch
+                  className={`tool-row${usable ? '' : ' unavailable'}`}
+                  label={
                     <>
-                      {t.description}
-                      {!t.usable && <span className="tool-reason">{toolReason(tr, t)}</span>}
+                      <b>{toolLabel(t)}</b>
+                      {t.readOnly && <span className="chip">{tr('mcp.readOnly')}</span>}
                     </>
-                  ) : undefined
-                }
-                checked={on}
-                disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
-                onChange={(next) => onChange(togglePick(value, p, next))}
-              />
-              {on && !t.readOnly && (
-                <label className="run-mode">
-                  {tr('mcp.run')}
-                  <select
-                    value={mode}
-                    onChange={(e) => onChange(setRunMode(value, p, e.target.value as McpRunMode))}
-                  >
-                    <option value="now">{tr('mcp.rightAway')}</option>
-                    <option value="after_send">{tr('mcp.afterSending')}</option>
-                  </select>
-                </label>
-              )}
-            </div>
-          );
-        })}
+                  }
+                  description={
+                    t.description || !t.usable ? (
+                      <>
+                        {t.description}
+                        {!t.usable && <span className="tool-reason">{toolReason(tr, t)}</span>}
+                      </>
+                    ) : undefined
+                  }
+                  checked={on}
+                  disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
+                  onChange={(next) => onChange(togglePick(value, p, next))}
+                />
+                {on && !t.readOnly && (
+                  <label className="run-mode">
+                    {tr('mcp.run')}
+                    <select
+                      value={mode}
+                      onChange={(e) => onChange(setRunMode(value, p, e.target.value as McpRunMode))}
+                    >
+                      <option value="now">{tr('mcp.rightAway')}</option>
+                      <option value="after_send">{tr('mcp.afterSending')}</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </fieldset>
     );
   };
@@ -164,16 +166,18 @@ export function AgentMcpTools({
       {orphans.length > 0 && (
         <fieldset className="tool-group">
           <legend>{tr('mcp.unavailable')}</legend>
-          {orphans.map((p) => (
-            <Switch
-              key={pickKey(p)}
-              className="tool-row unavailable"
-              label={<b>{p.label}</b>}
-              description={<span className="tool-reason">{toolReason(tr, p)}</span>}
-              checked
-              onChange={(next) => onChange(togglePick(value, p, next))}
-            />
-          ))}
+          <div className="tool-list">
+            {orphans.map((p) => (
+              <Switch
+                key={pickKey(p)}
+                className="tool-row unavailable"
+                label={<b>{p.label}</b>}
+                description={<span className="tool-reason">{toolReason(tr, p)}</span>}
+                checked
+                onChange={(next) => onChange(togglePick(value, p, next))}
+              />
+            ))}
+          </div>
         </fieldset>
       )}
     </Card>

@@ -27,7 +27,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--solid);
+  /* light in both themes: a dark knob is lost on the dark track */
+  background: light-dark(var(--solid), #e9f0f2);
   box-shadow: 0 1px 3px #0d233133;
   transition: left 0.15s;
 }

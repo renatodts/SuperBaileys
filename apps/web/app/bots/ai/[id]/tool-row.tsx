@@ -1,14 +1,15 @@
 'use client';
 
 import { Switch } from '@superbaileys/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ToolItem } from '../../../../lib/ai';
 import { toolAbout, toolName, toolReason } from '../../../../lib/server-text';
 import { useT } from '../../../i18n';
 
 /**
- * A tool of the agent (AD-120). While it follows the global default it only says what that is, with
- * "Edit"; forced on or off, it is a switch with "Use default".
+ * A tool of the agent (AD-120), in three columns: what it is, its state and where that comes from, and
+ * the action. While it follows the global default the state is only read, with "Edit"; forced on or
+ * off, it is a switch with "Use default".
  */
 export function ToolRow({
   tool,
@@ -24,6 +25,7 @@ export function ToolRow({
   onForce: (on: boolean | null) => void;
 }) {
   const tr = useT();
+  const aboutId = useId();
   const row = useRef<HTMLDivElement>(null);
   // the pressed button is gone: the focus goes to what took its place
   const pressed = useRef(false);
@@ -56,17 +58,45 @@ export function ToolRow({
     </>
   );
 
-  if (!state.follows)
-    return (
-      <div className="tool-line" ref={row}>
-        <Switch
-          className={`tool-row${tool.available ? '' : ' unavailable'}`}
-          label={<b>{name}</b>}
-          description={about}
-          checked={state.on}
-          disabled={!tool.available && !state.on}
-          onChange={onForce}
-        />
+  const on = state.on && tool.available;
+  const stateText = on ? tr('ai.enabled') : tr('ai.disabled');
+  return (
+    <div className="tool-line" ref={row} tabIndex={-1}>
+      <div className="tool-text">
+        <b>{name}</b>
+        <span className="ui-switch-desc" id={aboutId}>
+          {about}
+        </span>
+      </div>
+      <div className="tool-state">
+        {state.follows ? (
+          <span className={on ? 'badge' : 'badge neutral'}>{stateText}</span>
+        ) : (
+          <Switch
+            label={<span className="sr">{name}</span>}
+            description={stateText}
+            describedBy={aboutId}
+            checked={state.on}
+            disabled={!tool.available && !state.on}
+            onChange={onForce}
+          />
+        )}
+        <span className="tool-origin">
+          {state.follows ? tr('ai.usingTheGlobalDefault') : tr('ai.setInThisAgent')}
+        </span>
+      </div>
+      {state.follows ? (
+        tool.available && (
+          <button
+            type="button"
+            className="quiet"
+            aria-label={tr('ai.editName', { name })}
+            onClick={() => force(state.on)}
+          >
+            {tr('common.edit')}
+          </button>
+        )
+      ) : (
         <button
           type="button"
           className="quiet"
@@ -74,31 +104,6 @@ export function ToolRow({
           onClick={() => force(null)}
         >
           {tr('ai.useDefault')}
-        </button>
-      </div>
-    );
-
-  const on = state.on && tool.available;
-  return (
-    <div className="tool-line" ref={row} tabIndex={-1}>
-      <div className="tool-default">
-        <span className="tool-default-head">
-          <b>{name}</b>
-          <span className={on ? 'badge' : 'badge neutral'}>
-            {on ? tr('ai.enabled') : tr('ai.disabled')}
-          </span>
-        </span>
-        <span className="ui-switch-desc">{about}</span>
-        <span className="tool-reason">{tr('ai.usingTheGlobalDefault')}</span>
-      </div>
-      {tool.available && (
-        <button
-          type="button"
-          className="quiet"
-          aria-label={tr('ai.editName', { name })}
-          onClick={() => force(state.on)}
-        >
-          {tr('common.edit')}
         </button>
       )}
     </div>
