@@ -1,0 +1,1 @@
+ALTER TABLE "bot_webhooks" ADD COLUMN "secret" "bytea";
