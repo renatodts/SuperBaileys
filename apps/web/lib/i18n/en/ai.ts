@@ -8,7 +8,8 @@ export const ai = {
   theProvidersFreeQuotaIsUsed: "The provider's free quota is used up for today.",
   theProviderDidntAnswerWithin60: "The provider didn't answer within 60 seconds.",
   couldntConnectToTheProvider: "Couldn't connect to the provider.",
-  thisAddressPointsToAnInternal: "This address points to an internal network and isn't allowed.",
+  thisAddressPointsToAnInternal:
+    "This address isn't allowed. If it is an internal address, add its name to the server's AI_PRIVATE_HOSTS list.",
   thisConnectionsKeyCantBeRead: "This connection's key can't be read. Enter the key again.",
   thisProviderDoesntListModelsEnter:
     "This provider doesn't list models. Enter the default model and test again.",
@@ -19,7 +20,8 @@ export const ai = {
   byTheAgents: 'by the agents',
   thisConnectionIsStillInUse: 'This connection is still in use. Refresh the page.',
   enterANameOf1To: 'Enter a name of 1 to 60 characters.',
-  useAValidHttpsAddress: 'Use a valid https:// address.',
+  useAValidHttpsAddress:
+    "Use a valid https:// address. If it is an internal address, add its name to the server's AI_PRIVATE_HOSTS list.",
   useHttpsApiCloudflareComClient:
     'Use https://api.cloudflare.com/client/v4/accounts/<ACCOUNT ID>/ai/v1 with the ID of your Cloudflare account.',
   theKeyHasSpacesOrIs: 'The key has spaces or is too long.',
