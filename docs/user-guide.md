@@ -520,8 +520,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Webhooks** (in the panel of the flow's trigger block) start the flow when another system sends a
   `POST` with JSON, such as an order paid in a shop. Choose the WhatsApp number, which field holds
   the phone, and the fields to use as variables. Phones outside Brazil must come with `+` and the
-  country code; without it a number is read as Brazilian. The full address appears once: copy it to the
-  other system. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
+  country code; without it a number is read as Brazilian. "Address and instructions" shows
+  the full address and what to send at any time: copy it to the other system. For a webhook made
+  before this version, the address appears after its next call. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
   at once. For systems that sign what they send (HMAC SHA-256), add the signature header and its
   secret. The last 20 calls show what happened and why a flow did not start: for example, the
   conversation is in progress, or someone of the team wrote in the last 2 hours.

@@ -168,6 +168,7 @@ const make = async (over: Record<string, unknown> = {}) => {
   const r = await (await as('Bruno')).post(`/bot-agents/${flowId}/webhooks`, {
     name: 'Pedido pago',
     numberId,
+    phonePath: 'telefone',
     ...over,
   });
   expect(r.statusCode).toBe(201);
@@ -192,6 +193,9 @@ describe('who manages webhooks (21, 22)', () => {
     const w = await make();
     const url = `/bot-agents/${flowId}/webhooks`;
     expect((await (await as('Mara')).get(url)).statusCode).toBe(200);
+    expect((await (await as('Mara')).get(`/bot-webhooks/${w.id}/address`)).json()).toEqual({
+      secret: w.secret,
+    });
     expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
     for (const [who, status] of [
       ['Ana', 403],
@@ -203,15 +207,16 @@ describe('who manages webhooks (21, 22)', () => {
         await s.get(url),
         await s.post(url, { name: 'N', numberId }),
         await s.patch(`/bot-webhooks/${w.id}`, { name: 'N' }),
+        await s.get(`/bot-webhooks/${w.id}/address`),
         await s.post(`/bot-webhooks/${w.id}/rotate`),
         await s.del(`/bot-webhooks/${w.id}`),
       ];
-      expect(answers.map((r) => r.statusCode)).toEqual(Array(5).fill(status));
+      expect(answers.map((r) => r.statusCode)).toEqual(Array(6).fill(status));
     }
     expect((await call(w)).statusCode).toBe(202);
   });
 
-  it('the address is told once, the signature secret never', async () => {
+  it('only its own route tells the address again (105), and nothing the signature secret', async () => {
     const w = await make({ signing: { header: 'X-S', secret: SIGN } });
     expect(w.secret).toMatch(/^[\w-]{43}$/);
     expect(JSON.stringify(w)).not.toContain(SIGN);
@@ -221,6 +226,9 @@ describe('who manages webhooks (21, 22)', () => {
       expect(body).not.toContain(w.secret);
       expect(body).not.toContain(SIGN);
     }
+    const told = await (await as('Bruno')).get(`/bot-webhooks/${w.id}/address`);
+    expect(told.json()).toEqual({ secret: w.secret });
+    expect(told.headers['cache-control']).toBe('no-store');
     const again = await (await as('Bruno')).post(`/bot-webhooks/${w.id}/rotate`);
     expect(again.headers['cache-control']).toBe('no-store');
     expect((await call(w)).statusCode).toBe(404);
