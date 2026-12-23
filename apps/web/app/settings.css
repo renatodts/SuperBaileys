@@ -223,8 +223,11 @@
 .page tr.editing td {
   vertical-align: top;
 }
-.page tr.editing td:last-child {
-  width: 33%;
+.page tr.editing form.inline select {
+  min-height: 41px;
+}
+.page tr.editing form.inline .error {
+  margin: 0;
 }
 .page .archived {
   color: var(--muted);
@@ -406,8 +409,7 @@
     background: var(--glass);
     border: 1px solid var(--rim);
   }
-  .page thead + tbody tr td,
-  .page :where(tr.editing) td:last-child {
+  .page thead + tbody tr td {
     display: block;
     padding: 0;
     border: 0;
@@ -437,6 +439,10 @@
   .page form.inline {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* the error comes before the buttons, so that it shows where the press was */
+  .page tr.editing form.inline > button {
+    order: 1;
   }
   .page .tabs {
     width: 100%;

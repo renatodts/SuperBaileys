@@ -1,6 +1,6 @@
 'use client';
 
-import { SortableList } from '@superbaileys/ui';
+import { SortableList, useToast } from '@superbaileys/ui';
 import { useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
@@ -18,7 +18,7 @@ const errorOf = (tr: Translate, err: unknown) =>
 export function Pipelines({ companyId }: { companyId: string }) {
   const tr = useT();
   const { funnels, failed, reload } = useFunnels(companyId);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const funnel = funnels?.find((p) => p.id === editing);
@@ -40,7 +40,6 @@ export function Pipelines({ companyId }: { companyId: string }) {
   return (
     <>
       <AddButton label={tr('sales.newPipeline')} onClick={() => setCreating(true)} />
-      <ErrorLine error={error} />
       <Rows
         label={tr('sales.pipelines')}
         head={[tr('sales.pipeline')]}

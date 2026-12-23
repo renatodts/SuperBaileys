@@ -88,7 +88,7 @@ function usePeople(shown: (list: Member[]) => Member[]) {
   const tr = useT();
   const router = useRouter();
   const { me, companyId } = useSettings();
-  const removal = useRunner();
+  const removal = useRunner('toast');
   const { list: all, failed, load } = useList<Member>('/account/members');
   // who leaves the list also closes their panel
   const list = all && shown(all);
@@ -144,7 +144,6 @@ function usePeople(shown: (list: Member[]) => Member[]) {
         )
       }
     >
-      <ErrorLine error={removal.error} />
       {current && (
         <PersonPanel
           key={current.id}
@@ -221,7 +220,6 @@ export function Masters() {
     <div className="side-panel-host">
       <div>
         <AddButton label={tr('settings.addMaster')} onClick={() => setInviting(true)} />
-        <ErrorLine error={invitations.error} />
         <Rows
           label={tr('settings.masters')}
           head={[tr('team.person'), tr('common.status')]}
@@ -513,7 +511,7 @@ function useInvitations(of: { companyId: string | null; home: string | null } | 
   const tr = useT();
   const links = useOneTimeLink();
   const { list, failed, load } = useList<Invitation>('/account/invitations');
-  const { error, run } = useRunner();
+  const { run } = useRunner('toast');
 
   async function revoke(id: string) {
     await run(() => api(`/account/invitations/${id}`, { method: 'DELETE' }));
@@ -571,14 +569,14 @@ function useInvitations(of: { companyId: string | null; home: string | null } | 
           />
         ),
     }));
-  return { items, error, failed: failed && tr('settings.couldntLoadTheList'), load };
+  return { items, failed: failed && tr('settings.couldntLoadTheList'), load };
 }
 
 /** People › Invitations (criterion 10). */
 export function Invitations() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { items, error, failed, load } = useInvitations({
+  const { items, failed, load } = useInvitations({
     companyId: listedCompany(me, companyId),
     home: companyId,
   });
@@ -588,7 +586,6 @@ export function Invitations() {
       {managedCompanies(me).length > 0 && (
         <AddButton label={tr('team.invitePerson')} onClick={() => setInviting(true)} />
       )}
-      <ErrorLine error={error} />
       <Rows
         label={tr('settings.invitations')}
         head={[tr('common.email'), tr('common.status')]}
