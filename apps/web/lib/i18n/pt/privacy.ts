@@ -121,7 +121,8 @@ export const privacy: Record<keyof typeof en, string> = {
   recordPeopleTeam: 'Equipe: nome, e-mail, papel e o registro do que cada um fez.',
   recordKeep: 'Por quanto tempo é guardado',
   recordKeepText: 'Mensagens, arquivos e contatos sem atividade: {time}.',
-  recordKeepNote: 'Negócios e pedidos: até o contato ser apagado. A auditoria fica, sem o contato.',
+  recordKeepNote:
+    'Negócios: até o contato ser apagado. Pedidos da loja e auditoria ficam, sem o contato.',
   recordRecipients: 'Quem recebe dados',
   recordSafety: 'Segurança',
   recordSafetyAccess:

@@ -1,9 +1,12 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
+import { phoneVariants } from './phone.js';
 import { contacts, contactWaIds, conversations } from './schema.js';
 
 // "Don't send to AI" (93-privacy criterion 30): who objects is read by no agent, no transcription and no filling
 // of fields. Asked before each of them, so that a switch turned on now counts for what is already queued.
+
+const PHONE_JID = '@s.whatsapp.net';
 
 /** Whether the person of a chat, or who wrote in a group (by any of their ids), is out of the AI. */
 export async function aiIsOff(
@@ -12,6 +15,7 @@ export async function aiIsOff(
   who: { contactId: string | null } | { waIds: string[] },
 ): Promise<boolean> {
   if ('contactId' in who ? !who.contactId : who.waIds.length === 0) return false;
+  const waIds = 'contactId' in who ? [] : await everyId(tx, companyId, who.waIds);
   const [row] = await tx
     .select({ id: contacts.id })
     .from(contacts)
@@ -22,19 +26,16 @@ export async function aiIsOff(
         'contactId' in who
           ? eq(contacts.id, who.contactId as string)
           : or(
-              inArray(contacts.jid, who.waIds),
-              inArray(contacts.lid, who.waIds),
-              sql`${contacts.phone} || '@s.whatsapp.net' = any(${sql.param(who.waIds)}::text[])`,
+              inArray(contacts.jid, waIds),
+              inArray(contacts.lid, waIds),
+              sql`${contacts.phone} || '@s.whatsapp.net' = any(${sql.param(waIds)}::text[])`,
               inArray(
                 contacts.id,
                 tx
                   .select({ id: contactWaIds.contactId })
                   .from(contactWaIds)
                   .where(
-                    and(
-                      eq(contactWaIds.companyId, companyId),
-                      inArray(contactWaIds.waId, who.waIds),
-                    ),
+                    and(eq(contactWaIds.companyId, companyId), inArray(contactWaIds.waId, waIds)),
                   ),
               ),
             ),
@@ -42,6 +43,28 @@ export async function aiIsOff(
     )
     .limit(1);
   return !!row;
+}
+
+/** With the other id WhatsApp has for the same person, and both forms of a Brazilian mobile. */
+async function everyId(tx: Tx, companyId: string, ids: string[]): Promise<string[]> {
+  const list = sql`${sql.param(ids)}::text[]`;
+  const pairs = await tx.execute<{ a: string; b: string }>(sql`
+    select jid as a, alt_jid as b from wa_group_participants
+      where company_id = ${companyId}::uuid and alt_jid is not null
+        and (jid = any(${list}) or alt_jid = any(${list}))
+    union
+    select wa_id, alt_id from wa_contact_names
+      where company_id = ${companyId}::uuid and alt_id is not null
+        and (wa_id = any(${list}) or alt_id = any(${list}))`);
+  const all = [...ids, ...pairs.flatMap((p) => [p.a, p.b])];
+  return [
+    ...new Set([
+      ...all,
+      ...all
+        .filter((v) => v.endsWith(PHONE_JID))
+        .flatMap((v) => phoneVariants(v.slice(0, -PHONE_JID.length)).map((d) => d + PHONE_JID)),
+    ]),
+  ];
 }
 
 /** The same, of a stored message. */

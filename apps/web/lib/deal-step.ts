@@ -30,6 +30,7 @@ const noteTexts = (tr: Translate): Record<string, string> => ({
   owner: tr('flow.dealOwnerLeftOut'),
   closeOn: tr('flow.dealDateLeftOut'),
   no_model: tr('flow.theAiAgentHasNoModel'),
+  ai_off: tr('transcription.contactOutOfAi'),
 });
 /** `field:<label>` of a deal field; the others by their code. */
 const noteText = (tr: Translate, n: string) =>

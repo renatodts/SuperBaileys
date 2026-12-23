@@ -119,7 +119,7 @@ export const privacy = {
   recordKeep: 'How long it is kept',
   recordKeepText: 'Messages, files and contacts without activity: {time}.',
   recordKeepNote:
-    'Deals and orders: until the contact is erased. The audit log stays, without the contact.',
+    'Deals: until the contact is erased. Store orders and the audit log stay, without the contact.',
   recordRecipients: 'Who receives data',
   recordSafety: 'Security',
   recordSafetyAccess:

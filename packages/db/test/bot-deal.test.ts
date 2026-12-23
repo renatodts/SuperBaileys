@@ -453,6 +453,21 @@ describe('a deal the AI fills (7, 7a, 7b)', () => {
     expect(await dealsOf(c.id)).toHaveLength(1);
   });
 
+  it('a contact out of the AI still gets the deal, with no call (93-privacy 30)', async () => {
+    await setFlow(flowOf({ neg: aiDeal({ next: 'q' }), q: ask }));
+    const { ref } = await start();
+    const c = await conv();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(contacts)
+        .set({ aiOff: true })
+        .where(eq(contacts.id, c.contactId as string)),
+    );
+    const p = await prepareAiTurn(app.db, cipher, ref);
+    expect(p.kind === 'done' && p.outcome.sends.map((s) => s.text)).toEqual(['Mais algo?']);
+    expect(await dealsOf(c.id)).toHaveLength(1);
+  });
+
   it.each([
     ['no model', { model: '' }, 'no_model'],
     ['a gone agent', null, 'missing_agent'],

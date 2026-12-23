@@ -2,7 +2,14 @@ import { and, eq, inArray, lt, ne, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
-import { type Eraser, erase, filesOf, keepFilesToDelete, wroteInGroup } from './erasure.js';
+import {
+  type Eraser,
+  erase,
+  filesOf,
+  keepFilesToDelete,
+  ordersOf,
+  wroteInGroup,
+} from './erasure.js';
 import { type Actor, groupPreview, InboxError, type InboxTenant } from './inbox.js';
 import { lockErasures } from './person-keys.js';
 import {
@@ -12,6 +19,7 @@ import {
   contacts,
   conversations,
   messages,
+  storeOrders,
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
@@ -107,6 +115,15 @@ export async function saveRetention(
     .where(eq(companies.id, companyId))
     .returning();
   if (!saved) throw new InboxError(404, 'not_found');
+  if (was && (months === null || months > was)) {
+    // what was too old may be asked of the phone again
+    await tx
+      .update(conversations)
+      .set({ historyState: 'idle' })
+      .where(
+        and(eq(conversations.companyId, companyId), eq(conversations.historyState, 'exhausted')),
+      );
+  }
   await audit(tx, actor, {
     agencyId: c.agencyId,
     companyId,
@@ -128,14 +145,17 @@ const old = (companyId: string, before: Date) =>
 
 /**
  * Contacts with nothing newer than `before` (criterion 26): no message, also in groups, and no change to them or
- * act on them. A deal, an order or an open request keeps them whatever its age. Written as one query, so the number
- * the screen shows is the number that goes.
+ * act on them. A deal, an order or an open request keeps them whatever its age, and so does a switch that must
+ * still count when they write again. Written as one query, so the number the screen shows is the number that goes;
+ * `writers` and `acted` are read once and looked up with `not in`, which hashes them: asked of each contact they take
+ * minutes in a big company. Neither has nulls.
  */
 const idle = (companyId: string, before: Date): SQL => sql`
   from ${contacts}
   where ${contacts.companyId} = ${companyId}::uuid
     and ${contacts.updatedAt} < ${before.toISOString()}::timestamptz
     and ${contacts.createdAt} < ${before.toISOString()}::timestamptz
+    and not ${contacts.aiOff} and not ${contacts.botDisabled}
     and not exists (select 1 from conversations v where v.contact_id = ${contacts.id}
       and (v.status = 'open' or v.last_message_at >= ${before.toISOString()}::timestamptz
         or exists (select 1 from messages m where m.conversation_id = v.id
@@ -143,12 +163,20 @@ const idle = (companyId: string, before: Date): SQL => sql`
     and not exists (select 1 from deals d where d.contact_id = ${contacts.id})
     and not exists (select 1 from store_orders o where o.contact_id = ${contacts.id})
     and not exists (select 1 from privacy_requests r where r.contact_id = ${contacts.id} and r.outcome is null)
-    and ${contacts.id} not in (select a.target_id from audit_log a where a.agency_id = ${contacts.agencyId}
+    and ${contacts.id} not in (select a.id from acted a)
+    and coalesce(${contacts.jid}, '') not in (select w.id from writers w)
+    and coalesce(${contacts.lid}, '') not in (select w.id from writers w)
+    and coalesce(${contacts.phone} || '@s.whatsapp.net', '') not in (select w.id from writers w)
+    and not exists (select 1 from contact_wa_ids i join writers w on w.id = i.wa_id
+      where i.contact_id = ${contacts.id})`;
+
+/** Contacts of the log since then. */
+const acted = (companyId: string, before: Date): SQL => sql`
+  acted as materialized (
+    select distinct a.target_id as id from audit_log a
+    where a.agency_id = (select c.agency_id from companies c where c.id = ${companyId}::uuid)
       and a.target_type = 'contact' and a.target_id is not null
-      and a.created_at >= ${before.toISOString()}::timestamptz)
-    and not exists (select 1 from writers w where w.id in (${contacts.jid}, ${contacts.lid},
-      ${contacts.phone} || '@s.whatsapp.net')
-      or w.id in (select i.wa_id from contact_wa_ids i where i.contact_id = ${contacts.id}))`;
+      and a.created_at >= ${before.toISOString()}::timestamptz)`;
 
 /** Who wrote in the groups since then, by every id: read once for all contacts. */
 const writers = (companyId: string, before: Date): SQL => sql`
@@ -177,7 +205,7 @@ export async function previewRetention(
     .from(messages)
     .where(old(companyId, before));
   const [c] = await tx.execute<{ n: number }>(
-    sql`with ${writers(companyId, before)} select count(*)::int as n ${idle(companyId, before)}`,
+    sql`with ${writers(companyId, before)}, ${acted(companyId, before)} select count(*)::int as n ${idle(companyId, before)}`,
   );
   return { messages: m?.messages ?? 0, files: m?.files ?? 0, contacts: c?.n ?? 0 };
 }
@@ -273,7 +301,7 @@ export async function applyRetention(
     if (late()) return done;
     const people = await inTenant((tx, before) =>
       tx.execute<{ id: string }>(
-        sql`with ${writers(companyId, before)} select ${contacts.id} as id ${idle(companyId, before)}
+        sql`with ${writers(companyId, before)}, ${acted(companyId, before)} select ${contacts.id} as id ${idle(companyId, before)}
           and ${contacts.id} <> all(${sql.param(skipped)}::uuid[])
           order by ${contacts.updatedAt} limit ${CONTACTS_AT_ONCE}`,
       ),
@@ -353,10 +381,18 @@ async function eraseIdle(tx: Tx, id: string, before: Date): Promise<boolean> {
       const { companyId } = p.contact;
       const [still] = await tx.execute<{ id: string }>(
         // the groups are read below, only where they may be
-        sql`with writers as (select null::text as id where false)
+        sql`with writers as (select null::text as id where false), ${acted(companyId, before)}
           select ${contacts.id} as id ${idle(companyId, before)} and ${contacts.id} = ${id}::uuid`,
       );
-      if (!still || p.waIds.length === 0 || shown.length === 0) return !!still;
+      if (!still) return false;
+      // an order that carries their phone would lose its buyer
+      const [order] = await tx
+        .select({ id: storeOrders.id })
+        .from(storeOrders)
+        .where(ordersOf(p))
+        .limit(1);
+      if (order) return false;
+      if (p.waIds.length === 0 || shown.length === 0) return true;
       // by every id that is theirs, also one that only a group knows
       const [wrote] = await tx
         .select({ id: messages.id })

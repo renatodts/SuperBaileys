@@ -176,6 +176,7 @@ describe('the record of processing (29)', () => {
         retention: { months: 24, from: '2026-01-01T00:00:00Z' },
         recipients: [
           { kind: 'ai', name: 'Main', host: 'api.example.com' },
+          { kind: 'mcp', name: '[x](http://y)\n# <b>', host: null },
           { kind: 'http', name: '', host: null },
         ],
       },
@@ -188,6 +189,7 @@ describe('the record of processing (29)', () => {
       'Law: GDPR',
       '24 months',
       'Main: AI answers · api.example.com',
+      '- \\[x\\](http://y) \\# \\<b\\>: ',
       'Address varies: Bot integration',
       '## For the company to complete',
     ]) {

@@ -18,8 +18,8 @@ import {
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 
-// What each company no longer keeps (93-privacy S6), then files whose rows were erased (criterion 13, AD-113). The database says which are due; each is
-// deleted twice, an hour apart. Logs company ids and counts: a key names a contact or a message.
+// Files whose rows were erased (93-privacy criterion 13, AD-113), then what each company no longer keeps (S6), whose files go in the next
+// sweep. The database says which are due; each file is deleted twice, an hour apart. Logs company ids and counts: a key names a contact or a message.
 
 export interface PrivacyOptions {
   redis: Redis;
@@ -46,26 +46,14 @@ export async function processPrivacy(
     throw new UnrecoverableError('invalid privacy.sweep payload');
   }
   const total: PrivacyResult = { deleted: 0, failed: 0 };
-  for (const of of await companiesWithRetentionDue(db)) {
-    const failed = (err: unknown) => {
-      total.failed += 1;
-      o.onError?.(of.companyId, err);
-    };
-    try {
-      const done = await applyRetention(db, of, { onError: failed });
-      if (done.messages || done.contacts || done.failed) o.onRetention?.(of.companyId, done);
-    } catch (err) {
-      failed(err);
-    }
-  }
+  // files of who was erased first: nobody else's long day delays them
   const { store } = o;
-  if (!store) return total;
-  for (const { agencyId, companyId } of await companiesWithFilesDue(db)) {
+  for (const { agencyId, companyId } of store ? await companiesWithFilesDue(db) : []) {
     const ctx = { agencyId, companyIds: [companyId] };
     try {
       for (;;) {
         const keys = await withTenant(db, ctx, (tx) => claimFiles(tx, companyId));
-        const results = await Promise.allSettled(keys.map((key) => store.delete(key)));
+        const results = await Promise.allSettled(keys.map((key) => store?.delete(key)));
         const done = keys.filter((_, i) => results[i]?.status === 'fulfilled');
         await withTenant(db, ctx, (tx) => filesDeleted(tx, done));
         total.deleted += done.length;
@@ -77,6 +65,18 @@ export async function processPrivacy(
     } catch (err) {
       total.failed += 1;
       o.onError?.(companyId, err);
+    }
+  }
+  for (const of of await companiesWithRetentionDue(db)) {
+    const failed = (err: unknown) => {
+      total.failed += 1;
+      o.onError?.(of.companyId, err);
+    };
+    try {
+      const done = await applyRetention(db, of, { onError: failed });
+      if (done.messages || done.contacts || done.failed) o.onRetention?.(of.companyId, done);
+    } catch (err) {
+      failed(err);
     }
   }
   return total;

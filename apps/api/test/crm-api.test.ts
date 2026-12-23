@@ -1057,7 +1057,8 @@ describe('S5: CSV import, new and deleted contacts', () => {
     const ok = await bruno.del(`/contacts/${created}`);
     expect(ok.statusCode).toBe(204);
     const [del] = (await auditOf('contact.delete')).filter((a) => a.targetId === created);
-    expect(del?.detail).toEqual({ name: 'Apagar', phone: '5511922220003' });
+    // without who it was (93-privacy criterion 9)
+    expect(del?.detail).toEqual({ erased: true });
     expect((await bruno.del(`/contacts/${c.ana}`)).statusCode).toBe(409);
     expect((await bruno.del(`/contacts/${c.lidOnly}`)).json()).toMatchObject({
       error: 'contact_has_history',
