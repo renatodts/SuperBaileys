@@ -110,7 +110,6 @@ export const bots = {
   whatSimulatedResponse: '{what}: simulated response',
   whatStatusInDurationmsMs: '{what}: {status} in {durationMs} ms',
   afterMinutesMinWithoutAHuman: 'After {minutes} min without a human reply',
-  whenResolving: 'When resolving',
   couldntLoadTheBots: "Couldn't load the bots.",
   queueBotLimit:
     '{reason}. Queue bots already answered 3 times in 24 hours, so a person must answer',

@@ -465,10 +465,10 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
    and the voice note plays there as a voice note (waveform icon, not a file).
 6. Read receipts: the phone of the test number must have "Read receipts" on
-   (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
-   conversation, check "Mark as read on WhatsApp" in More options and keep it open: within a minute the other phone shows
+   (WhatsApp > Settings > Privacy). In the panel turn on "Mark messages as read on WhatsApp" in My profile > Conversations.
+   From the other phone send a text, take the conversation and keep it open: within a minute the other phone shows
    the message with blue ticks. Close and open the conversation again: nothing changes there.
-   Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
+   Turn it off, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
 7. In **Bots**, create a flow, replace its **AI chat** with a message that leads to a menu whose one
    option goes to the handoff, and enable it. In **Numbers**, choose it on the test number's card and save.

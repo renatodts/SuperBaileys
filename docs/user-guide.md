@@ -29,9 +29,12 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
-**Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
-agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
-read status unchanged. It shows in every conversation and keeps each agent's last choice.
+**Read receipts are opt-in for each agent.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
+the customer's ticks turn blue when the agent opens a conversation assigned to them. With it off, neither opening nor
+replying turns them blue. A bot always marks what it answers.
+
+**Bot after I resolve a conversation**, in the same place, is what happens to the bot when the agent resolves: ask each time,
+always turn it on or always turn it off.
 
 **Quick replies** are the workspace's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
@@ -39,7 +42,7 @@ send it. The lightning button opens the same list, also in the middle of a messa
 write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
 the agent's.
 
-**Signature.** In **My profile → Signature** each agent can sign their messages: the customer reads the name in
+**Signature.** In **My profile → Conversations** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.
 
 **Language.** The panel is in English and Portuguese. In **My profile → Details** each person picks
