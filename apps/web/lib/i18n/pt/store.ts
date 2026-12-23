@@ -3,6 +3,9 @@ import type { store as en } from '../en/store';
 export const store: Record<keyof typeof en, string> = {
   store: 'Loja',
   intro: 'Conecte a loja virtual da empresa para vender os produtos dela nos seus negócios.',
+  openPart: 'Abrir {part}',
+  on: 'Ligada',
+  off: 'Desligada',
   connection: 'Conexão',
   connectionData: 'Dados da conexão',
   couldntLoad: 'Não foi possível carregar a loja.',
@@ -55,7 +58,7 @@ export const store: Record<keyof typeof en, string> = {
   storeExists: 'Esta empresa já tem uma loja. Recarregue a página.',
   storeChanged: 'A conexão mudou enquanto isso. Tente de novo.',
   rateLimited: 'Muitas leituras da loja em pouco tempo. Aguarde um minuto.',
-  storeOff: 'A loja está desligada. Um admin pode ligar em Vendas, Loja.',
+  storeOff: 'A loja está desligada. Um admin pode ligar em Configurações, Vendas, Loja.',
   products: 'Produtos',
   chooseProducts: 'Escolher produtos',
   noProducts: 'Nenhum produto neste negócio.',

@@ -1,7 +1,6 @@
 export const sales = {
   theValueIsTheSumOf: 'The value is the sum of the products. Change the products instead.',
   open: 'Open',
-  won: 'Won',
   lost: 'Lost',
   filters: 'Filters',
   open2: 'Open',
@@ -63,8 +62,6 @@ export const sales = {
   contactUnavailable: 'contact unavailable',
   couldntLoadMoreDeals: "Couldn't load more deals.",
   myDeals: 'My deals',
-  editStages: 'Edit stages',
-  dealFields: 'Deal fields',
   moreOptions: 'More options',
   pipeline: 'Pipeline',
   searchDeals: 'Search deals',
@@ -96,7 +93,6 @@ export const sales = {
   invalidValueInBody: 'Invalid value in {body}.',
   moveTheNDealsOfThis: 'Move the {n} deals of this stage before deleting it.',
   movingTitleStageStagePositionIndex: 'Moving {title}. Stage {stage}, position {index} of {count}.',
-  nameOfThePipelineP: 'Name of the pipeline {p}',
   makePTheDefaultPipelineDeals:
     'Make "{p}" the default pipeline? Deals stay where they are. Bots without a chosen pipeline start using this one.',
   deleteP: 'Delete {p}',
@@ -107,6 +103,7 @@ export const sales = {
   ownerNoAccess: '{owner} (no access)',
   default: 'Default',
   newPipeline: 'New pipeline',
+  editPipeline: 'Edit {p}',
   add: 'Add',
   couldntLoadTheDeals: "Couldn't load the deals.",
   noDeals: 'No deals',
@@ -117,7 +114,6 @@ export const sales = {
   noContactsFound: 'No contacts found.',
   seeAllInThePipeline: 'See all in the pipeline',
   sales: 'Sales',
-  theCompanysDealsStageByStage: "The company's deals, stage by stage.",
   contactContact: 'Contact: {contact}',
   clear: 'Clear',
   couldntLoadThePipeline: "Couldn't load the pipeline.",
@@ -133,5 +129,4 @@ export const sales = {
   reason: 'Reason',
   couldntLoadTheHistory: "Couldn't load the history.",
   nothingYet: 'Nothing yet.',
-  theInformationYourCompanyKeepsIn: 'The information your company keeps in each deal.',
 } as const;

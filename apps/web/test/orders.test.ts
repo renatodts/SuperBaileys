@@ -16,7 +16,6 @@ import {
   type StoreOrder,
   storeName,
 } from '../lib/orders';
-import { salesFilterCount } from '../lib/sales';
 import { en, pt } from './tr';
 
 // 71-store-orders: what the panel says of the store's orders.
@@ -209,8 +208,4 @@ it('tells who linked an order, in the company history and on the contact', () =>
   expect(activityText(pt, { ...row, createdAt: '2026-12-22T12:00:00.000Z' })).toBe(
     'Rui ligou o pedido 1001 da loja a este contato',
   );
-});
-
-it('counts the filter by payment', () => {
-  expect(salesFilterCount({ status: 'won', mine: false, payment: 'unpaid' })).toBe(2);
 });

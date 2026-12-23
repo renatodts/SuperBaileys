@@ -45,6 +45,7 @@ test('the menu opens each category, and says where the person is (1, 2, 3, 5)', 
     'Meu perfil',
     'Pessoas',
     'Atendimento',
+    'Vendas',
     'Marca e domínio',
     'Agência',
   ]);

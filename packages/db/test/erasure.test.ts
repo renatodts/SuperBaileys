@@ -5,6 +5,7 @@ import type { StoreOrder } from '@superbaileys/store/contract';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { audit } from '../src/accounts.js';
+import { companySales } from '../src/closed-sales.js';
 import { dismissDuplicate } from '../src/contact-merge.js';
 import { applyContactNames } from '../src/contact-names.js';
 import { createContact, deleteContact, getContact, updateContact } from '../src/contacts.js';
@@ -874,6 +875,8 @@ describe('it stays erased', () => {
       listOrders(tx, f.admin, { companyId: f.id.x, unlinked: true }),
     );
     expect(list).toMatchObject({ total: 0, unlinked: 0 });
+    const sales = await f.inX((tx) => companySales(tx, f.admin, f.id.x));
+    expect(sales.counts).toMatchObject({ all: 1, none: 0 });
     const id = await f.contact();
     await expect(
       f.inX(async (tx) => linkOrder(tx, f.admin, (await orderRow())?.id as string, id)),

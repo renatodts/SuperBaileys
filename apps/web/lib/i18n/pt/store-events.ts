@@ -2,10 +2,6 @@ import type { storeEvents as en } from '../en/store-events';
 
 export const storeEvents: Record<keyof typeof en, string> = {
   title: 'Eventos',
-  latest: 'Últimos eventos',
-  about:
-    'O que foi enviado à loja e o que chegou dela nos últimos 30 dias. Não mostra dados de clientes.',
-  seeAll: 'Ver todos os eventos',
   none: 'Nada foi enviado nem recebido nos últimos 30 dias.',
   noneFailed: 'Nenhuma falha nos últimos 30 dias.',
   couldntLoad: 'Não foi possível carregar os eventos.',
@@ -42,8 +38,7 @@ export const storeEvents: Record<keyof typeof en, string> = {
   checkReplaced: 'Houve outra conferência depois.',
   sendingOff: 'O envio à loja está desligado.',
   correctIt: 'Corrija e será enviado de novo sozinho.',
-  storeRepeats:
-    'A loja envia de novo sozinha, e "Conferir agora", na página da loja, traz o pedido.',
+  storeRepeats: 'A loja envia de novo sozinha, e "Conferir agora", em Pedidos, traz o pedido.',
   storeCorrects:
     'Precisa ser corrigido na loja. Depois disso, a loja ou a conferência traz o pedido.',
   readerRepeats: 'A loja lê de novo sozinha.',
@@ -54,7 +49,7 @@ export const storeEvents: Record<keyof typeof en, string> = {
   notSaved: 'Não foi possível salvar um pedido. Se continuar, avise quem cuida do painel.',
   endless: 'A loja continuou respondendo sem nunca chegar ao fim. Avise quem cuida da loja.',
   changedMeanwhile: 'A conexão foi alterada naquele momento.',
-  noFeedKey: 'A nossa chave de leitura não está preenchida na página da loja.',
+  noFeedKey: 'A nossa chave de leitura não está preenchida, em Conexão.',
   badFeedKey:
     'A chave estava errada. Confira se a nossa chave de leitura é a mesma dos dois lados.',
   cannotRetry: 'Isto não está mais aguardando. A lista foi atualizada.',

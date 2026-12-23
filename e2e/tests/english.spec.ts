@@ -87,8 +87,10 @@ async function check(page: Page, where: string) {
 const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/contacts', /^Contacts$/],
   [E2E_EMAIL, '/sales', /^Sales$/],
-  [E2E_EMAIL, '/sales/store', /^Store$/],
-  [E2E_EMAIL, '/sales/store/events', /^Events$/],
+  [E2E_EMAIL, '/sales?tab=closed', /^Closed sales$/],
+  [E2E_EMAIL, '/settings/sales', /^New pipeline$/],
+  [E2E_EMAIL, '/settings/sales?tab=fields', /^New field$/],
+  [E2E_EMAIL, '/settings/sales?tab=store', /^Store$/],
   [E2E_EMAIL, '/numbers', /^WhatsApp numbers$/],
   [E2E_EMAIL, '/settings/profile', /^My profile$/],
   [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],
@@ -109,12 +111,14 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MASTER_EMAIL, '/settings/agency?tab=masters', /^Add master$/],
   [E2E_MASTER_EMAIL, '/settings/agency?tab=audit', /^What happened$/],
   [E2E_SUPER_EMAIL, '/settings/agency', /^New agency$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Search$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Permission$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every agency$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {
+  // some thirty screens, each until its network rests
+  test.slow();
   await page.goto('/login');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await check(page, '/login');

@@ -23,7 +23,7 @@ export const dealPage: Record<keyof typeof en, string> = {
   heldBy: '{name} está atendendo esta conversa. Copie o link, ou peça para essa pessoa enviar.',
   someone: 'Outra pessoa',
   openContact: 'Abrir o contato',
-  openStorePage: 'Abrir a página da loja',
+  openStorePage: 'Abrir as configurações da loja',
   products: 'Produtos e valores',
   editProducts: 'Mudar produtos e valores',
   amountsGo: 'Sem produtos, o desconto, o frete e o dinheiro recebido também saem.',

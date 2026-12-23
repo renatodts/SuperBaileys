@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { FieldDef } from '../../../lib/crm';
@@ -17,12 +17,15 @@ export function SalesCard({
   store,
   queue,
   onStore,
+  onDirty,
   reload,
 }: {
   companyId: string;
   store: StoreView;
   queue: StoreQueue | null;
   onStore: (s: StoreView) => void;
+  /** Something typed is not saved yet. */
+  onDirty: (dirty: boolean) => void;
   reload: () => Promise<void>;
 }) {
   const tr = useT();
@@ -47,6 +50,7 @@ export function SalesCard({
   const dirty =
     shownPercent.trim() !== String(sales.agentDiscountPercent) ||
     shownEmail !== (sales.emailField ?? '');
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const choices = emailChoices(tr, fields, sales.emailField);
   const lines = queue ? queueLines(tr, queue) : [];
 
@@ -95,7 +99,7 @@ export function SalesCard({
   }
 
   return (
-    <Card title={tr('sale.title')}>
+    <>
       <Switch
         label={tr('sale.send')}
         description={tr('sale.sendHint')}
@@ -207,6 +211,6 @@ export function SalesCard({
           <p>{stopQuestion(tr, queue)}</p>
         </Modal>
       )}
-    </Card>
+    </>
   );
 }

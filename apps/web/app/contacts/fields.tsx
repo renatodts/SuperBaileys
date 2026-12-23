@@ -30,11 +30,11 @@ import { Icon } from '../visual';
 import { FieldInput, inputValue } from './field-input';
 import { errorOf } from './tags';
 
-type CompanyField = FieldDef & { companyId: string; uses: number };
+export type CompanyField = FieldDef & { companyId: string; uses: number };
 
 /** What the fields are of: contacts, or deals (63-sales-pipelines criteria 12-14). */
 export type FieldOwner = 'contact' | 'deal';
-const owners = (tr: Translate) =>
+export const fieldWords = (tr: Translate) =>
   ({
     contact: {
       path: '/custom-fields',
@@ -54,19 +54,24 @@ const owners = (tr: Translate) =>
     },
   }) as const;
 
-function useFields(companyId: string, owner: FieldOwner) {
+export function useFields(companyId: string, owner: FieldOwner) {
   const tr = useT();
-  const { path } = owners(tr)[owner];
+  const { path } = fieldWords(tr)[owner];
   const [fields, setFields] = useState<CompanyField[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     try {
       if (!companyId) return;
       setFields(await api<CompanyField[]>(`${path}?companyId=${companyId}`));
+      setFailed(false);
     } catch {
-      setFields([]);
+      setFields((now) => now ?? []);
+      setFailed(true);
     }
   }, [companyId, path]);
   useEffect(() => {
+    // never the fields of the company before, also when this read fails
+    setFields(null);
     void load();
   }, [load]);
   useRealtime(
@@ -75,7 +80,7 @@ function useFields(companyId: string, owner: FieldOwner) {
     },
     () => void load(),
   );
-  return { fields, reload: load };
+  return { fields, failed: failed && !fields?.length, reload: load };
 }
 
 /** A value as read: a link opens in a new tab, with no access to the panel. */
@@ -219,7 +224,7 @@ export function FieldsEditor({
 const OPTION_SEPARATORS = ['\n'];
 
 /** A field of an api that does not say it shows, as every one did before (84-new-deal-form). */
-const shows = (f: FieldDef) => f.showOnCreate !== false;
+export const showsOnCreate = (f: FieldDef) => f.showOnCreate !== false;
 
 function ShowOnCreate({
   checked,
@@ -239,51 +244,228 @@ function ShowOnCreate({
   );
 }
 
-/** The company's fields (criteria 22-25): company admins and masters only. */
-export function FieldsAdmin({
-  companies,
-  userId,
-  owner = 'contact',
-  wanted,
+/** "New field" in a dialog (48-screen-layout criterion 18). */
+export function NewFieldDialog({
+  companyId,
+  owner,
+  onClose,
+  onCreated,
 }: {
-  companies: Me['companies'];
-  userId: string;
-  owner?: FieldOwner;
-  /** The company the link comes from. */
-  wanted?: string | undefined;
+  companyId: string;
+  owner: FieldOwner;
+  onClose: () => void;
+  onCreated: () => Promise<unknown>;
 }) {
   const tr = useT();
-  const words = owners(tr)[owner];
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
-  const { fields, reload } = useFields(companyId, owner);
+  const words = fieldWords(tr)[owner];
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [label, setLabel] = useState('');
   const [key, setKey] = useState('');
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
   const [options, setOptions] = useState<string[]>([]);
   const [show, setShow] = useState(true);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(words.path, {
+        method: 'POST',
+        body: {
+          companyId,
+          key,
+          label,
+          type,
+          ...(hasOptions(type) ? { options } : {}),
+          ...(owner === 'deal' ? { showOnCreate: show } : {}),
+        },
+      });
+      await onCreated();
+    } catch (err) {
+      setError(errorOf(tr, err));
+      setBusy(false);
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <Modal
+      label={tr('contacts.newField')}
+      title={tr('contacts.newField')}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="field-create" disabled={busy}>
+            {tr('contacts.createField')}
+          </button>
+          <button type="button" onClick={onClose}>
+            {tr('common.cancel')}
+          </button>
+        </>
+      }
+    >
+      <form
+        id="field-create"
+        className="stack"
+        onSubmit={create}
+        aria-label={tr('contacts.newField')}
+      >
+        <label>
+          {tr('contacts.fieldName')}
+          <input
+            required
+            maxLength={40}
+            value={label}
+            placeholder={tr('contacts.eGTaxId')}
+            onChange={(e) => {
+              setLabel(e.target.value);
+              if (!keyTouched) setKey(keyFromLabel(e.target.value));
+            }}
+          />
+        </label>
+        <label>
+          {tr('contacts.key')}
+          <input
+            aria-describedby={words.keyHint ? 'field-key-help' : undefined}
+            required
+            maxLength={40}
+            pattern="[a-z][a-z0-9_]{0,39}"
+            title={tr('contacts.lowercaseLettersWithoutAccentsNumbersAnd')}
+            value={key}
+            onChange={(e) => {
+              setKey(e.target.value);
+              setKeyTouched(true);
+            }}
+          />
+          {words.keyHint && <Hint id="field-key-help">{words.keyHint}</Hint>}
+        </label>
+        <label>
+          {tr('common.type')}
+          <select value={type} onChange={(e) => setType(e.target.value as FieldDef['type'])}>
+            {fieldTypes(tr).map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasOptions(type) && (
+          <div className="chips-field">
+            <span className="field-label">{tr('contacts.options')}</span>
+            <ChipsInput
+              label={tr('contacts.options')}
+              items={chipsOf(options)}
+              separators={OPTION_SEPARATORS}
+              placeholder={tr('contacts.typeAnOptionAndPressEnter')}
+              onChange={(items) => setOptions(chipLabels(items))}
+            />
+          </div>
+        )}
+        {owner === 'deal' && <ShowOnCreate checked={show} onChange={setShow} />}
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+export interface FieldDraft {
+  label: string;
+  options: string[];
+  show: boolean;
+}
+export const draftOf = (f: CompanyField): FieldDraft => ({
+  label: f.label,
+  options: f.options,
+  show: showsOnCreate(f),
+});
+export const isDirty = (f: CompanyField, draft: FieldDraft) =>
+  draft.label !== f.label ||
+  draft.show !== showsOnCreate(f) ||
+  (hasOptions(f.type) && draft.options.join('\n') !== f.options.join('\n'));
+/** What `PATCH` of a field gets. */
+export const fieldBody = (f: CompanyField, owner: FieldOwner, draft: FieldDraft) => ({
+  label: draft.label,
+  ...(hasOptions(f.type) ? { options: draft.options } : {}),
+  ...(owner === 'deal' ? { showOnCreate: draft.show } : {}),
+});
+
+/** The form of a field that exists; its key and type never change. */
+export function FieldEditForm({
+  field,
+  owner,
+  draft,
+  onDraft,
+  onSubmit,
+}: {
+  field: CompanyField;
+  owner: FieldOwner;
+  draft: FieldDraft;
+  onDraft: (d: FieldDraft) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+}) {
+  const tr = useT();
+  return (
+    <form
+      id="field-edit-form"
+      className="field-edit"
+      onSubmit={onSubmit}
+      aria-label={tr('contacts.editEditingfield', { editingField: field.label })}
+    >
+      <label>
+        {tr('contacts.fieldName')}
+        <input
+          required
+          maxLength={40}
+          value={draft.label}
+          onChange={(e) => onDraft({ ...draft, label: e.target.value })}
+        />
+      </label>
+      <p className="muted">
+        {rich(tr, 'contacts.keyKey', { key: field.key }, { code: (c) => <code>{c}</code> })}{' '}
+        {fieldTypes(tr).find((t) => t.value === field.type)?.label}
+      </p>
+      {hasOptions(field.type) && (
+        <div className="chips-field">
+          <span className="field-label">{tr('contacts.options')}</span>
+          <ChipsInput
+            label={tr('contacts.options')}
+            items={chipsOf(draft.options)}
+            separators={OPTION_SEPARATORS}
+            placeholder={tr('contacts.typeAnOptionAndPressEnter')}
+            onChange={(items) => onDraft({ ...draft, options: chipLabels(items) })}
+          />
+        </div>
+      )}
+      {owner === 'deal' && (
+        <ShowOnCreate checked={draft.show} onChange={(on) => onDraft({ ...draft, show: on })} />
+      )}
+    </form>
+  );
+}
+
+/** The company's contact fields (criteria 22-25), and in Settings those of its deals (settings/deal-fields.tsx): company admins and masters only. */
+export function FieldsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const tr = useT();
+  const words = fieldWords(tr).contact;
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
+  const { fields, reload } = useFields(companyId, 'contact');
+  const [error, setError] = useState<string | null>(null);
   // "Novo campo" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ label: string; options: string[]; show: boolean }>({
-    label: '',
-    options: [],
-    show: true,
-  });
+  const [draft, setDraft] = useState<FieldDraft>({ label: '', options: [], show: true });
   const [askDiscard, setAskDiscard] = useState<string | null>(null);
   const editingField = fields?.find((f) => f.id === editing) ?? null;
-  const dirty =
-    !!editingField &&
-    (draft.label !== editingField.label ||
-      draft.show !== shows(editingField) ||
-      (hasOptions(editingField.type) &&
-        draft.options.join('\n') !== editingField.options.join('\n')));
+  const dirty = !!editingField && isDirty(editingField, draft);
 
   function openEditor(f: CompanyField) {
-    setDraft({ label: f.label, options: f.options, show: shows(f) });
+    setDraft(draftOf(f));
     setEditing(f.id);
   }
 
@@ -306,38 +488,6 @@ export function FieldsAdmin({
     }
   }
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const ok = await run(() =>
-      api(words.path, {
-        method: 'POST',
-        body: {
-          companyId,
-          key,
-          label,
-          type,
-          ...(hasOptions(type) ? { options } : {}),
-          ...(owner === 'deal' ? { showOnCreate: show } : {}),
-        },
-      }),
-    );
-    setBusy(false);
-    if (ok) closeCreate();
-  }
-
-  function closeCreate() {
-    setCreating(false);
-    setError(null);
-    setLabel('');
-    setKey('');
-    setKeyTouched(false);
-    setOptions([]);
-    setType('text');
-    setShow(true);
-  }
-
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = editingField;
@@ -345,11 +495,7 @@ export function FieldsAdmin({
     const ok = await run(() =>
       api(`${words.path}/${f.id}`, {
         method: 'PATCH',
-        body: {
-          label: draft.label,
-          ...(hasOptions(f.type) ? { options: draft.options } : {}),
-          ...(owner === 'deal' ? { showOnCreate: draft.show } : {}),
-        },
+        body: fieldBody(f, 'contact', draft),
       }),
     );
     if (ok) setEditing(null);
@@ -378,82 +524,12 @@ export function FieldsAdmin({
         </button>
       </div>
       {creating && (
-        <Modal
-          label={tr('contacts.newField')}
-          title={tr('contacts.newField')}
-          onClose={closeCreate}
-          footer={
-            <>
-              <button className="primary" type="submit" form="field-create" disabled={busy}>
-                {tr('contacts.createField')}
-              </button>
-              <button type="button" onClick={closeCreate}>
-                {tr('common.cancel')}
-              </button>
-            </>
-          }
-        >
-          <form
-            id="field-create"
-            className="stack"
-            onSubmit={create}
-            aria-label={tr('contacts.newField')}
-          >
-            <label>
-              {tr('contacts.fieldName')}
-              <input
-                required
-                maxLength={40}
-                value={label}
-                placeholder={tr('contacts.eGTaxId')}
-                onChange={(e) => {
-                  setLabel(e.target.value);
-                  if (!keyTouched) setKey(keyFromLabel(e.target.value));
-                }}
-              />
-            </label>
-            <label>
-              {tr('contacts.key')}
-              <input
-                aria-describedby={words.keyHint ? 'field-key-help' : undefined}
-                required
-                maxLength={40}
-                pattern="[a-z][a-z0-9_]{0,39}"
-                title={tr('contacts.lowercaseLettersWithoutAccentsNumbersAnd')}
-                value={key}
-                onChange={(e) => {
-                  setKey(e.target.value);
-                  setKeyTouched(true);
-                }}
-              />
-              {words.keyHint && <Hint id="field-key-help">{words.keyHint}</Hint>}
-            </label>
-            <label>
-              {tr('common.type')}
-              <select value={type} onChange={(e) => setType(e.target.value as FieldDef['type'])}>
-                {fieldTypes(tr).map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {hasOptions(type) && (
-              <div className="chips-field">
-                <span className="field-label">{tr('contacts.options')}</span>
-                <ChipsInput
-                  label={tr('contacts.options')}
-                  items={chipsOf(options)}
-                  separators={OPTION_SEPARATORS}
-                  placeholder={tr('contacts.typeAnOptionAndPressEnter')}
-                  onChange={(items) => setOptions(chipLabels(items))}
-                />
-              </div>
-            )}
-            {owner === 'deal' && <ShowOnCreate checked={show} onChange={setShow} />}
-            <ErrorLine error={error} />
-          </form>
-        </Modal>
+        <NewFieldDialog
+          companyId={companyId}
+          owner="contact"
+          onClose={() => setCreating(false)}
+          onCreated={reload}
+        />
       )}
       {!creating && <ErrorLine error={error} />}
       {!fields && <p className="muted">{tr('contacts.loadingFields')}</p>}
@@ -543,49 +619,13 @@ export function FieldsAdmin({
             }
           >
             {editingField && (
-              <form
-                id="field-edit-form"
-                className="field-edit"
+              <FieldEditForm
+                field={editingField}
+                owner="contact"
+                draft={draft}
+                onDraft={setDraft}
                 onSubmit={(e) => void save(e)}
-                aria-label={tr('contacts.editEditingfield', { editingField: editingField.label })}
-              >
-                <label>
-                  {tr('contacts.fieldName')}
-                  <input
-                    required
-                    maxLength={40}
-                    value={draft.label}
-                    onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-                  />
-                </label>
-                <p className="muted">
-                  {rich(
-                    tr,
-                    'contacts.keyKey',
-                    { key: editingField.key },
-                    { code: (c) => <code>{c}</code> },
-                  )}{' '}
-                  {fieldTypes(tr).find((t) => t.value === editingField.type)?.label}
-                </p>
-                {hasOptions(editingField.type) && (
-                  <div className="chips-field">
-                    <span className="field-label">{tr('contacts.options')}</span>
-                    <ChipsInput
-                      label={tr('contacts.options')}
-                      items={chipsOf(draft.options)}
-                      separators={OPTION_SEPARATORS}
-                      placeholder={tr('contacts.typeAnOptionAndPressEnter')}
-                      onChange={(items) => setDraft((d) => ({ ...d, options: chipLabels(items) }))}
-                    />
-                  </div>
-                )}
-                {owner === 'deal' && (
-                  <ShowOnCreate
-                    checked={draft.show}
-                    onChange={(on) => setDraft((d) => ({ ...d, show: on }))}
-                  />
-                )}
-              </form>
+              />
             )}
           </SidePanel>
         </div>

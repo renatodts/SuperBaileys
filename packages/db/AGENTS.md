@@ -10,6 +10,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/tenant.ts` - `withTenant(db, ctx, fn)` (request path) and `withSystem(ownerDb, fn)` (instance work)
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
 - `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
+- `src/account-list.ts` - every account of the installation and one's access and numbers, for the super-admin (owner connection)
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
 - `src/branding.ts` - brand and host pin of an agency or a company (AD-026, AD-100: `companyId` null means the agency's); `src/agency-domains.ts` - their domains: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
@@ -25,8 +26,8 @@ all call these functions, so a rule is written once and tested here.
 - `src/store-messages.ts` - messages the store's panel asks for: one for each `requestId`, by which number, and what became of it, which only the trigger `messages_store_status` writes; `src/store-people.ts` - the contact of an order or of a request (AD-098)
 - `src/store-contacts.ts` - who bought, as the store must know them: the trigger function `track_store_contact` is the only writer of a version; `hearPanel` and `applyPanel` keep the domain of the conversation address (AD-097); `src/store-feed.ts` - what the store reads again and the only giver of positions; `src/store-outbox.ts` - waits and failures of both outboxes (AD-092)
 - `src/store-check.ts` - the daily check of a store's orders: who is due, its point, how it ends; `src/store-events.ts` - the only writer of `store_events` (ids and codes only, no key to `stores`), its page and "Try again" (AD-093)
-- `src/closed-sales.ts` - what a contact bought: closed deals and orders in one paged list, and how many are going on (AD-108)
-- `src/store-orders.ts` - orders the store tells: receiving a version, finding or making the contact, linking by hand, the lists and the board's payment filter (AD-090). Lock order: store (shared), contacts of the company, order
+- `src/closed-sales.ts` - what a contact bought, and what a company sold: closed deals and orders in one paged list (AD-108); `SALE_STATES` and the one SQL expression of the state, read by the rows, filters, counts and month (AD-112)
+- `src/store-orders.ts` - orders the store tells: receiving a version, finding or making the contact, linking by hand, the lists (AD-090). Lock order: store (shared), contacts of the company, order
 - `src/contact-names.ts` - names WhatsApp sends apart from messages, completing a contact from them, and `customerName`: use it, not `contacts.name`, for anything a customer, the AI or another system reads (AD-087)
 - `src/contact-merge.ts` - likely duplicates and joining two contacts; `src/merged.ts` - the ids a merge left, read by ingest, groups and webhooks (AD-079). A new table that points at a contact or conversation is repointed there
 - `src/person-data.ts` - everything of a person for the copy, read in pages; `src/privacy-requests.ts` - requests with their deadline, the company's details and who receives data (AD-113). A new system that contact data goes to is added to `recipientsOf`

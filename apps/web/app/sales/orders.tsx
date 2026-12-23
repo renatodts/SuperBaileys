@@ -158,7 +158,9 @@ export function OrderCard({
       {whose && (
         <p>
           {o.contact ? (
-            <a href={`/contacts/${o.contact.id}`}>{orderContactText(tr, o.contact)}</a>
+            <a href={`/contacts/${o.contact.id}`} target="_blank" rel="noopener">
+              {orderContactText(tr, o.contact)}
+            </a>
           ) : (
             <span className={o.via === 'erased' ? 'sale-muted' : 'sale-alert'}>
               {tr(o.via === 'erased' ? 'privacy.erasedBuyer' : 'orders.noContact')}
@@ -181,7 +183,7 @@ export function OrderCard({
           </a>
         )}
         {o.dealId && whose && (
-          <a className="button" href={`/sales/${o.dealId}`}>
+          <a className="button" href={`/sales/${o.dealId}`} target="_blank" rel="noopener">
             {tr('orders.deal')}
           </a>
         )}

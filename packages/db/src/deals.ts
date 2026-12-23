@@ -37,7 +37,8 @@ import {
   users,
 } from './schema.js';
 
-import { companyStore, type DealPayment, paymentSql } from './store-orders.js';
+import { companyStore } from './store-orders.js';
+import { escapeLike } from './text.js';
 
 // Sales funnel (09-sales, AD-029): every rule that decides what a user sees or may change lives
 // here, so the db and api tests reach it. Routes call these inside `withTenant` (RLS, AD-003).
@@ -74,11 +75,7 @@ export interface DealFilters {
   q?: string;
   /** Only deals of this contact (10-chat-voice-deals criterion 13a): by id, never by text. */
   contact?: string;
-  /** Won deals of the store not paid yet, or paid and canceled later (71-store-orders 23-25). */
-  payment?: DealPayment;
 }
-
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // ------------------------------------------------------------------ validation
 
@@ -128,7 +125,6 @@ function filterSql(f: DealFilters) {
   if (f.status) conds.push(sql`d.status = ${f.status}`);
   if (f.ownerId) conds.push(sql`d.owner_user_id = ${f.ownerId}::uuid`);
   if (f.contact) conds.push(sql`d.contact_id = ${f.contact}::uuid`);
-  if (f.payment) conds.push(paymentSql(f.payment));
   const q = (f.q ?? '').trim();
   if (q) {
     const like = `%${escapeLike(fold(q))}%`;
