@@ -82,6 +82,11 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 10. "Open in the store" shows once in the box: on the order's card, highlighted there when it is the next step.
 11. The status has one name in chips, tabs, titles, buttons and history (Renato chose it on 2026-12-23 19:37 UTC, because "close" also reads as cancel): "In negotiation", "Won", "Lost".
 
+### One switch in Sales (second pull request)
+
+12. Sales has one switch: "In negotiation", "Won", "Lost" (Renato was offered it on 2026-12-23 19:55 UTC; it amends 92-sales-tabs criterion 7). Lost is the same board; `?tab=lost` opens it, and a lost deal goes
+    back to it. The search, the company, "My deals" and the contact of a link hold in the three. On a phone "My deals" is in sight, as in Won: no button opens a panel for one switch.
+
 ## Must never
 
 | Never                                                | Mechanism                                                                                                | Criterion |

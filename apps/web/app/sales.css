@@ -52,18 +52,6 @@
     flex: 1 0 100%;
   }
 }
-.sales-filter-panel {
-  display: grid;
-  gap: 16px;
-  justify-items: start;
-}
-/* the filters are stacked here, so the line between them lies down */
-.sales-filter-panel > .action-sep {
-  display: block;
-  width: 100%;
-  height: 1px;
-  margin: 0;
-}
 .check {
   display: inline-flex;
   align-items: center;

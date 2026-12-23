@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
-import type { DealStatus } from '../../lib/sales';
+import type { DealStatus, SalesTab } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
@@ -16,7 +16,6 @@ import { useFunnelChoice } from './funnels';
 import { NewDealDialog } from './new-deal';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Tab = 'open' | 'closed';
 
 /** Changes the address without loading the page: what it opens is what a reload shows. */
 function setAddress(change: Record<string, string | null>) {
@@ -29,8 +28,8 @@ function setAddress(change: Record<string, string | null>) {
 }
 
 /**
- * "Sales" (92-sales-tabs, AD-112): what is being negotiated and what was sold. The company, the search,
- * the person's own and the contact of a link hold in both tabs.
+ * "Sales" (92-sales-tabs, AD-112): what is being negotiated, what was won and what was lost, in one
+ * switch (Renato, 2026-12-23). The company, the search, the person's own and the contact of a link hold in all.
  */
 export function Sales({
   me,
@@ -44,7 +43,7 @@ export function Sales({
   contact?: string | undefined;
   /** The funnel a link opens (63-sales-pipelines criterion 5). */
   pipeline?: string | undefined;
-  tab: Tab;
+  tab: SalesTab;
 }) {
   const tr = useT();
   const companies = [...me.companies].sort(
@@ -53,7 +52,7 @@ export function Sales({
   // 48-screen-layout criterion 11: the link's company, else the remembered one, the default, the first
   const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
   const funnel = useFunnelChoice(me.user.id, companyId, wantedPipeline);
-  const [tab, setTab] = useState<Tab>(wantedTab);
+  const [tab, setTab] = useState<SalesTab>(wantedTab);
   // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Clear"
   const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
     wantedContact && UUID.test(wantedContact) ? { id: wantedContact, label: null } : null,
@@ -70,7 +69,6 @@ export function Sales({
         ),
       );
   }, [contact, tr]);
-  const [status, setStatus] = useState<DealStatus>('open');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -85,9 +83,9 @@ export function Sales({
     return () => clearTimeout(t);
   }, [q]);
 
-  function show(next: Tab) {
+  function show(next: SalesTab) {
     setTab(next);
-    setAddress({ tab: next === 'closed' ? next : null });
+    setAddress({ tab: next === 'open' ? null : next });
   }
 
   function openFunnel(id: string) {
@@ -110,7 +108,6 @@ export function Sales({
       clearContact();
       show('closed');
     } else {
-      setStatus('open');
       if (pipelineId && pipelineId !== (shown.current ?? funnel.id)) openFunnel(pipelineId);
       show('open');
     }
@@ -186,19 +183,19 @@ export function Sales({
           tabs={[
             { id: 'open' as const, label: tr('closedSales.negotiation') },
             { id: 'closed' as const, label: tr('closedSales.closed') },
+            { id: 'lost' as const, label: tr('sales.lost') },
           ]}
           value={tab}
           onChange={show}
         />
-        {companyId && tab === 'open' && (
+        {companyId && tab !== 'closed' && (
           <SalesBoard
-            key={companyId}
+            key={`${companyId} ${tab}`}
             {...shared}
             funnel={funnel}
             onFunnel={openFunnel}
             shown={shown}
-            status={status}
-            onStatus={setStatus}
+            status={tab}
             onMine={setMine}
             made={made}
           />

@@ -9,6 +9,7 @@ import { closingNotes } from '../../../lib/sale';
 import {
   type DealDetail,
   type DealStatus,
+  dealListAddress,
   dealStatusLabels,
   salesErrorText,
 } from '../../../lib/sales';
@@ -123,10 +124,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="sales" />
       <main className="page deal-page">
         <p>
-          <a
-            href={read.deal?.status === 'won' ? '/sales?tab=closed' : '/sales'}
-            className="back-link"
-          >
+          <a href={dealListAddress(read.deal?.status ?? 'open')} className="back-link">
             <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
@@ -335,7 +333,7 @@ export function DealBody({
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             const ok = await run(() => api(`/deals/${deal.id}`, { method: 'DELETE' }));
-            if (ok) window.location.href = deal.status === 'won' ? '/sales?tab=closed' : '/sales';
+            if (ok) window.location.href = dealListAddress(deal.status);
           }}
         />
       )}
