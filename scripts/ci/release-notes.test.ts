@@ -1,4 +1,4 @@
-// 108-release-notes (AD-127): the text of a GitHub Release comes from CHANGELOG.md. `curl` is a fake on the PATH.
+// 108-release-notes (AD-129): the text of a GitHub Release comes from CHANGELOG.md. `curl` is a fake on the PATH.
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,

@@ -17,3 +17,10 @@ and moved it to images, with the real services. All nine are fixed.
 
 Not proven here: that the token of `release` may create the Release (403 in v1.0.0). The next version tag shows it; the notes are also in
 the summary of the run, to make the Release by hand.
+
+## Second review: v0.1.0 (2026-12-23)
+
+A fresh reviewer read the change to `v0.1.0`. No blocking finding: gate, channels, notes and installer work once the tag
+`v1.0.0` is gone, and refuse or move nothing while it exists. Four low findings, all fixed: the commit to compare the first
+migrations with, a word in the install guide that no image exists before `v0.1.0`, old clones that keep `v1.0.0`, and the
+link of `SECURITY.md`. The decision became AD-129, because other pull requests took AD-127 and AD-128.
