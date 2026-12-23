@@ -164,3 +164,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-116 - Bots in four categories with tabs over the same addresses: Flows, AI agents, Integrations, Reports; on screen only the AI one is an agent
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
 - AD-118 - A flow gains no variable that nothing fills: one pure file says what each step can use, for the web and the api; checked only on save, and only for what is new
+- AD-121 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow

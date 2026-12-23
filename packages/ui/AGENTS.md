@@ -18,7 +18,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `ChipsInput` (`src/chips-input.tsx`): a list of short values as chips, separators per field,
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
-  rules shared with chips (`listMove` in `src/chips.ts`)
+  rules shared with chips (`listMove` in `src/chips.ts`); an item may show its keys (`hint`).
+  `ContextMenu` is the same menu at a point, for a right click
 - `Tour` (`src/tour.tsx`): a light over the real screen and a card for each step (AD-117); where the
   card goes and which step is shown are pure rules in `src/tour-place.ts`
 - `UiTextProvider` (`src/text.tsx`): the few words the components say, English unless the app gives
