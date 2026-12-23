@@ -6,7 +6,7 @@ export const profile: Record<keyof typeof en, string> = {
   markMessagesAsRead: 'Marcar mensagens como lidas no WhatsApp',
   theTicksTurnBlue:
     'O cliente vê os tiques azuis quando você abre uma conversa que está com você. Desligado, os tiques não ficam azuis, mesmo que você responda por aqui.',
-  whetherTheBotAnswers: 'Se o bot atende o cliente quando ele voltar a escrever.',
+  whetherTheBotAnswers: 'Define se o bot atende quando o cliente voltar a escrever.',
   botAfterIResolve: 'Bot depois que eu resolver uma conversa',
   signMyMessages: 'Assinar minhas mensagens',
   theCustomerSeesWhoIsAnswering: 'O cliente vê quem está atendendo.',
