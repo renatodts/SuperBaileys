@@ -90,7 +90,7 @@ test('read receipts and the bot after resolving are chosen in the profile @phone
     await expect(chat.getByRole('button', { name: 'Assumir' })).toBeVisible();
     if (info.project.name === 'desktop') {
       await expect(chat.getByRole('button', { name: 'Mais opções' })).toHaveCount(0);
-      await expect.poll(() => inbox.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+      await expect(chat.getByRole('button', { name: 'Assumir' })).toBeFocused();
     }
     await shot(inbox, 'no-menu');
   } finally {

@@ -82,7 +82,7 @@ export const bots = {
   noActiveBotOnThisNumber: 'No active bot on this number.',
   theContactIsMarkedAsDont: 'The bot is turned off for this contact.',
   anAttendantHasThisConversation: 'The bot waits while an attendant has the conversation.',
-  ask: 'Ask',
+  ask: 'Ask every time',
   alwaysTurnTheBotOn: 'Always turn the bot on',
   alwaysTurnTheBotOff: 'Always turn the bot off',
   theFlowHasProblemsSeeThe: 'The flow has problems: see the marked steps.',

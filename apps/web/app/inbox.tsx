@@ -280,12 +280,20 @@ export function Inbox({ me }: { me: Me }) {
     if (back instanceof HTMLElement && back.isConnected) requestAnimationFrame(() => back.focus());
   }, []);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
+  const botPrefSaves = useRef(0);
+  const rememberBotPref = useCallback((v: BotOnResolve) => {
+    botPrefSaves.current += 1;
+    setBotPref(v);
+  }, []);
   // It is chosen in My profile, maybe in another tab, and Back can show this page as it was then.
   useEffect(() => {
     const read = async () => {
       if (document.visibilityState !== 'visible') return;
+      const asked = botPrefSaves.current;
       const now = await api<Me>('/me').catch(() => null);
-      if (now?.preferences?.botOnResolve) setBotPref(now.preferences.botOnResolve);
+      // an answer older than "Remember my choice" says what it was before
+      if (now?.preferences?.botOnResolve && asked === botPrefSaves.current)
+        setBotPref(now.preferences.botOnResolve);
     };
     void read();
     document.addEventListener('visibilitychange', read);
@@ -632,7 +640,7 @@ export function Inbox({ me }: { me: Me }) {
             me={me}
             queues={queues}
             botPref={botPref}
-            onBotPrefChange={setBotPref}
+            onBotPrefChange={rememberBotPref}
             handle={chatRef}
             carried={draft.current?.id === selected ? draft.current : null}
             onMoved={moveTo}
@@ -965,7 +973,8 @@ function Chat({
     if (!(await act('release'))) return;
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      header.current?.querySelector<HTMLElement>('button.primary, button')?.focus();
+      const at = (which: string) => header.current?.querySelector<HTMLElement>(which);
+      (at('button.primary') ?? at('button'))?.focus();
     });
   }
 

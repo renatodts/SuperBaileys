@@ -164,7 +164,7 @@ or PNG, as a photo) on the next press.
 
 | Category         | What is in it                                                    | Who sees it                   |
 | ---------------- | ---------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, signature, password                              | everybody, also by their name |
+| My profile       | name, language, read receipts, bot after resolving, signature, password                              | everybody, also by their name |
 | People           | the team and the invitations                                     | masters and workspace admins  |
 | Service          | queues and quick replies                                         | masters and workspace admins  |
 | Sales            | pipelines, deal fields and the online store                      | masters and workspace admins  |

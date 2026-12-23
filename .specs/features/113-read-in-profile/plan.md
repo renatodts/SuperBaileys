@@ -9,6 +9,10 @@ description was then reworded to say who sees the ticks, as Renato asked.
 menu; the text was not true for the bot. Low, fixed: the skeleton's menu shape, docs, unused helpers; both new controls share
 one `busy`. Low, not taken: a line saying the bot choice needs a bot, because its name already says bot.
 
+**Fix pass:** done - review: 4 low, all fixed (the focus goes to the main button, an older `/me` answer never replaces a remembered
+choice, choices made during a save wait their turn, the settings table of the guide). Visual review: the bot choice did not say
+what is asked, fixed with its help and "Ask every time"; the switch text got a clear subject; left out, because they are
+of shared parts and predate this: toast place on a phone, the green of a switch in dark, the header's line break.
 **Side effects check:** Screen, Copy, WhatsApp behaviour (no change in what is sent; step 6 names the new place), Docs, Decisions (AD-027, AD-033) - none missing
 **Docs check:** user guide, self-hosting, `apps/web/AGENTS.md`, `docs/patterns/web.md`, `e2e/AGENTS.md`, ui-guidelines - the first two and the guideline changed; the others stay true
 
@@ -30,8 +34,8 @@ screen in a visible tab. Replying by itself never marks. The bot marks before it
 
 1. The tab "Signature" of My profile becomes "Conversations" (id stays `signature`, so links keep working). It has
    the signature card as today and a card with the switch "Mark messages as read on WhatsApp", described as
-   "The customer sees blue ticks when you open a conversation assigned to you. When off, opening or replying here
-   doesn't turn them blue." (never "they stay grey": the bot marks what it answers, AD-074)
+   "The customer sees blue ticks when you open a conversation assigned to you. When off, the ticks don't turn
+   blue, even if you reply here." (never "they stay grey": the bot marks what it answers, AD-074)
 2. The item leaves the menu of the conversation. A menu with no item draws no button, on desktop and phone.
 3. "When resolving" moves to the same tab, as a card with its select, named "Bot after I resolve a conversation". "Bot in this conversation" stays in the
    conversation. The question on resolving says where a remembered choice is changed.

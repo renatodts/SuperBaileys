@@ -1,7 +1,7 @@
 'use client';
 
 import { Card, Fields, Switch, useToast } from '@superbaileys/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { botOnResolveLabels } from '../../lib/bots';
 import { canWork } from '../../lib/brand';
 import { api } from '../../lib/client';
@@ -97,7 +97,7 @@ export function Conversations() {
   );
 }
 
-type Choice = { markReadOnWhatsApp: boolean } | { botOnResolve: BotOnResolve };
+type Choice = { markReadOnWhatsApp?: boolean; botOnResolve?: BotOnResolve };
 
 /** Read receipts (AD-027) and the bot after resolving (AD-033): each control saves at once. */
 function Preferences() {
@@ -109,12 +109,18 @@ function Preferences() {
   const [saving, setSaving] = useState<Choice | null>(null);
   const now = { markReadOnWhatsApp: false, botOnResolve: 'ask', ...me.preferences, ...saving };
 
-  async function save(choice: Choice) {
-    if (busy) return;
+  // one save at a time, in order: a list moved fast with the arrows ends on the last choice
+  const queue = useRef({ last: Promise.resolve(), waiting: 0 });
+  function save(choice: Choice) {
+    setSaving((s) => ({ ...s, ...choice }));
+    queue.current.waiting += 1;
+    queue.current.last = queue.current.last.then(() => send(choice));
+  }
+  async function send(choice: Choice) {
     setNotice(null);
-    setSaving(choice);
     const r = await run(() => api<Me>('/me/preferences', { method: 'PATCH', body: choice }));
-    setSaving(null);
+    queue.current.waiting -= 1;
+    if (queue.current.waiting === 0) setSaving(null);
     if (!r) return;
     setMe(r);
     setNotice(tr('common.saved'));
@@ -128,7 +134,7 @@ function Preferences() {
           description={tr('profile.theTicksTurnBlue')}
           checked={now.markReadOnWhatsApp}
           busy={busy}
-          onChange={(on) => void save({ markReadOnWhatsApp: on })}
+          onChange={(on) => save({ markReadOnWhatsApp: on })}
         />
       </div>
       <div className="ui-card">
@@ -137,7 +143,8 @@ function Preferences() {
             {tr('profile.botAfterIResolve')}
             <select
               value={now.botOnResolve}
-              onChange={(e) => void save({ botOnResolve: e.target.value as BotOnResolve })}
+              aria-describedby="bot-after-help"
+              onChange={(e) => save({ botOnResolve: e.target.value as BotOnResolve })}
             >
               {Object.entries(botOnResolveLabels(tr)).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -145,6 +152,7 @@ function Preferences() {
                 </option>
               ))}
             </select>
+            <Hint id="bot-after-help">{tr('profile.whetherTheBotAnswers')}</Hint>
           </label>
         </Fields>
       </div>

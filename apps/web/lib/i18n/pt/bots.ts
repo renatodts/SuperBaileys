@@ -84,7 +84,7 @@ export const bots: Record<keyof typeof en, string> = {
   noActiveBotOnThisNumber: 'Nenhum bot ativo neste número.',
   theContactIsMarkedAsDont: 'O bot está desligado para este contato.',
   anAttendantHasThisConversation: 'O bot espera enquanto um atendente está com a conversa.',
-  ask: 'Perguntar',
+  ask: 'Perguntar toda vez',
   alwaysTurnTheBotOn: 'Sempre ligar o bot',
   alwaysTurnTheBotOff: 'Sempre desligar o bot',
   theFlowHasProblemsSeeThe: 'O fluxo tem problemas: veja os passos marcados.',
