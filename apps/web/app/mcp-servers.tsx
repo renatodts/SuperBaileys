@@ -21,7 +21,7 @@ import {
 import { toolReason } from '../lib/server-text';
 import { FormDialog } from './form-dialog';
 import { useT } from './i18n';
-import { ConfirmButton, EmptyState, ErrorLine } from './ui';
+import { EmptyState, ErrorLine, MoreMenu } from './ui';
 import { Icon } from './visual';
 
 // The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
@@ -346,10 +346,17 @@ export function McpServerPanel({
                   >
                     {tr('common.edit')}
                   </button>
-                  <ConfirmButton
-                    label={tr('common.delete')}
-                    question={deleteServerQuestion(tr, s.name, s.agents ?? 0)}
-                    onConfirm={() => remove(s.id)}
+                  <MoreMenu
+                    name={s.name}
+                    items={[
+                      {
+                        id: 'delete',
+                        label: tr('common.delete'),
+                        danger: true,
+                        question: deleteServerQuestion(tr, s.name, s.agents ?? 0),
+                        onSelect: () => remove(s.id),
+                      },
+                    ]}
                   />
                 </div>
               </div>
