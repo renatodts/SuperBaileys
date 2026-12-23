@@ -119,6 +119,10 @@
 .settings-tabs {
   min-height: 46px;
 }
+/* a category of one screen has no tabs: its action is after the company */
+.settings-head:has(> .settings-action) > label {
+  margin-left: auto;
+}
 .page.settings .tabs {
   flex-wrap: nowrap;
   width: auto;
@@ -620,7 +624,7 @@ button.quiet {
   }
 }
 
-/* Service › Privacy (93-privacy): the requests and who receives data, inside their dialogs */
+/* Settings › Privacy (93-privacy): the requests and who receives data, inside their dialogs */
 .modal .privacy-list {
   display: grid;
   gap: 0;

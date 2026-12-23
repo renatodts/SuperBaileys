@@ -138,3 +138,19 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
     headers: CSRF,
   });
 });
+
+test('Privacy is in the menu of Settings, with its list (93-privacy criterion 17) @phone', async ({
+  page,
+}) => {
+  await login(page, E2E_MASTER_EMAIL);
+  await page.goto('/settings/people');
+  const nav = await menu(page);
+  const link = nav.getByRole('link', { name: 'Privacidade' });
+  await link.click({ trial: true }); // the drawer stopped moving
+  if (isPhone(page)) await check(page, 'privacy-menu');
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Privacidade', level: 1 })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Por quanto tempo guardar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Baixar registro' })).toBeVisible();
+  await check(page, 'privacy');
+});

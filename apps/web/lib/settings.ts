@@ -6,12 +6,12 @@ import { modeOf, severalCompanies } from './mode';
 import type { Me } from './types';
 
 export type SectionId =
-  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'agency' | 'platform';
+  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'privacy' | 'agency' | 'platform';
 
 export interface SettingsSection {
   id: SectionId;
   label: string;
-  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'company' | 'admin';
+  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'company' | 'admin';
   tabs: { id: string; label: string }[];
   /**
    * It works in the company picked at its top. `all` and `agency` add a master's extra option:
@@ -60,7 +60,6 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         tabs: [
           { id: 'queues', label: tr('settings.queues') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
-          { id: 'privacy', label: tr('privacy.privacy') },
         ],
       },
       {
@@ -83,6 +82,13 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
           { id: 'brand', label: tr('settings.brand') },
           { id: 'domain', label: tr('settings.domain') },
         ],
+      },
+      {
+        id: 'privacy',
+        label: tr('privacy.privacy'),
+        icon: 'lock',
+        company: true,
+        tabs: [{ id: 'privacy', label: tr('privacy.privacy') }],
       },
     );
   if (me.isMaster || me.isSuperAdmin) list.push(agencySection(tr, me));
@@ -154,6 +160,7 @@ const SECTION_IDS: readonly string[] = [
   'service',
   'sales',
   'brand',
+  'privacy',
   'agency',
   'platform',
 ];
