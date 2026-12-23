@@ -262,7 +262,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
 
 const TABS: [who: string, section: string, tabs: string[]][] = [
   [E2E_MASTER_EMAIL, 'profile', ['details', 'signature', 'password']],
-  [E2E_MASTER_EMAIL, 'service', ['queues', 'quick-replies']],
+  [E2E_MASTER_EMAIL, 'service', ['queues', 'quick-replies', 'privacy']],
   [E2E_MASTER_EMAIL, 'brand', ['brand', 'domain']],
   [E2E_MASTER_EMAIL, 'agency', ['companies', 'masters', 'audit']],
   [E2E_SUPER_EMAIL, 'agency', ['details']],

@@ -13,12 +13,12 @@ export function EraseContact({ contactId }: { contactId: string }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label={tr('privacy.eraseData')} className="danger-zone">
+    <>
       <button type="button" className="danger" onClick={() => setOpen(true)}>
         {tr('privacy.eraseData')}
       </button>
       {open && <EraseDialog contactId={contactId} onClose={() => setOpen(false)} />}
-    </section>
+    </>
   );
 }
 

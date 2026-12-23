@@ -128,7 +128,7 @@ describe('requests (17 to 21)', () => {
     ]);
     expect(items[0]).toMatchObject({ dueOn: '2026-02-28', contact: { id, name: 'A' } });
     expect(items[2]).toMatchObject({ dueOn: '2026-02-15', closedByName: 'Ana' });
-    expect(await f.inX((tx) => companyPrivacy(tx, f.admin, f.id.x))).toEqual({
+    expect(await f.inX((tx) => companyPrivacy(tx, f.admin, f.id.x))).toMatchObject({
       details: {
         law: 'gdpr',
         controller: 'Shop Ltd',

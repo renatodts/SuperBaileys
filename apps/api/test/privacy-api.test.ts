@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import {
   createDb,
   createPersonKeys,
@@ -10,10 +11,14 @@ import {
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { PRIVACY_QUEUE, REALTIME_CHANNEL, WA_QUEUES, waSendQueueName } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { strFromU8, unzipSync } from 'fflate';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { personEntries } from '../src/person-zip.js';
+import { zipOf } from '../src/zip.js';
 
 // 93-privacy S1 through the api: who may erase, what the request must say, and what leaves Redis.
 
@@ -29,6 +34,8 @@ let app: FastifyInstance;
 const id = { agency: '', x: '', number: '', contact: '', conversation: '' };
 const events: { kind: string; contactId?: string; conversationId?: string }[] = [];
 const PHONE = '5548999990000';
+/** Filled by the test that needs files. */
+const media = {};
 const waiting = randomUUID();
 const SEEN = { name: 'Zé', phone: PHONE };
 
@@ -118,6 +125,7 @@ beforeAll(async () => {
       db: appDb.db,
       redis,
       queuePrefix: prefix,
+      media: media as never,
       personKeys: createPersonKeys('x'.repeat(40)),
     },
   });
@@ -136,7 +144,7 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-async function call(who: string, method: 'GET' | 'POST', url: string, payload?: object) {
+async function call(who: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
   const res = await app.inject({
     method: 'POST',
     url: '/auth/login',
@@ -152,6 +160,116 @@ async function call(who: string, method: 'GET' | 'POST', url: string, payload?: 
     ...(payload ? { payload } : {}),
   });
 }
+
+describe('the copy and the requests', () => {
+  const S3 = {
+    // only what the copy uses: one file is there, the other was lost
+    send: async (cmd: { input: { Key: string } }) => {
+      if (cmd.input.Key !== 'k/there')
+        throw Object.assign(new Error('gone'), { name: 'NoSuchKey' });
+      return { ContentLength: 5, Body: Readable.from([Buffer.from('bytes')]) };
+    },
+  };
+  it('streams a ZIP once per address, and registers what was asked as done', async () => {
+    Object.assign(media, { s3: S3, bucket: 'b' });
+    await system((tx) =>
+      tx.insert(schema.messages).values(
+        ['k/there', 'k/lost'].map((key, i) => ({
+          agencyId: id.agency,
+          companyId: id.x,
+          conversationId: id.conversation,
+          waNumberId: id.number,
+          direction: 'in' as const,
+          authorType: 'contact' as const,
+          kind: 'document',
+          payload: { media: { key, mimetype: 'text/plain', fileName: `f${i}.txt` } },
+          createdAt: new Date(Date.now() + i * 1000),
+        })),
+      ),
+    );
+    const url = `/contacts/${id.contact}/copy`;
+    expect((await call('ana', 'POST', url)).statusCode).toBe(403);
+    expect((await call('carla', 'POST', url)).statusCode).toBe(404);
+    const { ticket } = (await call('bruno', 'POST', url)).json();
+    expect((await call('carla', 'GET', `${url}?ticket=${ticket}`)).statusCode).toBe(404);
+    const again = (await call('bruno', 'POST', url)).json().ticket;
+    const res = await call('bruno', 'GET', `${url}?ticket=${again}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    const files = unzipSync(new Uint8Array(res.rawPayload));
+    const there = Object.keys(files).find((f) => f.endsWith('f0.txt')) as string;
+    expect(Object.keys(files).sort()).toEqual(['data.json', there].sort());
+    expect(strFromU8(files[there] as Uint8Array)).toBe('bytes');
+    const data = JSON.parse(strFromU8(files['data.json'] as Uint8Array));
+    expect(data).toMatchObject({ contact: SEEN, filesLeftOut: [{ why: 'missing' }] });
+    expect(data.messages).toHaveLength(3);
+    expect((await call('bruno', 'GET', `${url}?ticket=${again}`)).statusCode).toBe(404);
+
+    const list = await call('bruno', 'GET', `/companies/${id.x}/privacy/requests`);
+    expect(list.json().items).toMatchObject([{ kind: 'copy', outcome: 'done' }]);
+    await call('bruno', 'POST', url);
+    await call('bruno', 'POST', url);
+    await call('bruno', 'POST', url);
+    expect((await call('bruno', 'POST', url)).statusCode).toBe(429);
+    await system((tx) => tx.delete(schema.messages).where(eq(schema.messages.direction, 'in')));
+  });
+
+  it('leaves out files above the limit, and says so', async () => {
+    const file = async (key: string) => ({
+      size: key === 'big' ? 100 : 10,
+      body: (async function* () {
+        yield new Uint8Array(1);
+      })(),
+      drop: () => undefined,
+    });
+    const plan = {
+      agencyId: '',
+      companyId: '',
+      contactId: '',
+      waIds: [],
+      head: { format: 'x' },
+      messageIds: ['1'],
+      photoKey: null,
+    };
+    const page = async () => ({
+      items: [{ text: 'é' }],
+      files: ['a', 'big', 'b'].map((key) => ({ key, path: `files/${key}` })),
+    });
+    const parts: Buffer[] = [];
+    for await (const c of zipOf(personEntries(plan, page, file, 50))) parts.push(c);
+    const files = unzipSync(new Uint8Array(Buffer.concat(parts)));
+    expect(Object.keys(files)).toEqual(['files/a', 'files/b', 'data.json']);
+    expect(JSON.parse(strFromU8(files['data.json'] as Uint8Array))).toEqual({
+      format: 'x',
+      filesLeftOut: [{ file: 'files/big', why: 'too_large' }],
+      messages: [{ text: 'é' }],
+    });
+  });
+
+  it('keeps the details and the requests of a company for who manages it', async () => {
+    const base = `/companies/${id.x}/privacy`;
+    const details = { law: 'gdpr', controller: 'X Ltd', contactEmail: 'dpo@x.test', basis: null };
+    expect((await call('ana', 'GET', base)).statusCode).toBe(403);
+    expect((await call('bruno', 'PUT', base, { ...details, contactEmail: 'x' })).statusCode).toBe(
+      422,
+    );
+    expect((await call('bruno', 'PUT', base, details)).json()).toEqual(details);
+    expect((await call('bruno', 'GET', base)).json()).toEqual({
+      details,
+      open: 0,
+      recipients: [],
+    });
+    const ask = { contactId: id.contact, kind: 'access', receivedOn: '2026-02-30' };
+    const url = `${base}/requests`;
+    expect((await call('bruno', 'POST', url, ask)).statusCode).toBe(400);
+    const made = await call('bruno', 'POST', url, { ...ask, receivedOn: '2026-01-10' });
+    expect(made.statusCode).toBe(201);
+    const close = `/privacy-requests/${made.json().id}/close`;
+    expect((await call('carla', 'POST', close, { outcome: 'done' })).statusCode).toBe(404);
+    expect((await call('bruno', 'POST', close, { outcome: 'identity' })).statusCode).toBe(200);
+    expect((await call('bruno', 'POST', close, { outcome: 'done' })).statusCode).toBe(409);
+  });
+});
 
 describe('erasing a person', () => {
   const url = () => `/contacts/${id.contact}/erasure`;

@@ -1,0 +1,474 @@
+'use client';
+
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { ApiError, api } from '../../lib/client';
+import { personLabel } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
+import type { PickedContact } from '../../lib/new-deal';
+import {
+  BASES,
+  BASIS_KEYS,
+  type CompanyPrivacy,
+  KIND_KEYS,
+  KINDS,
+  LAW_KEYS,
+  LAWS,
+  OUTCOME_KEYS,
+  OUTCOMES,
+  type PrivacyDetails,
+  type PrivacyRequest,
+  privacyErrorText,
+  RECIPIENT_KEYS,
+  type RequestPage,
+  requestState,
+} from '../../lib/privacy';
+import { useT } from '../i18n';
+import { ContactPicker } from '../sales/contact-picker';
+import { ErrorLine, Modal } from '../ui';
+import { Rows, useNotice } from './parts';
+
+const errorOf = (tr: Translate, err: unknown) =>
+  privacyErrorText(tr, err instanceof ApiError ? err.code : undefined);
+
+type Item = 'requests' | 'recipients' | 'details';
+
+/** Service › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
+export function PrivacyAdmin({ companyId }: { companyId: string }) {
+  const tr = useT();
+  const [data, setData] = useState<CompanyPrivacy | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState<Item | null>(null);
+  const [notice, say] = useNotice();
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api<CompanyPrivacy>(`/companies/${companyId}/privacy`));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [companyId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const row = (id: Item, name: string, sub: string, state: string) => ({
+    id,
+    name,
+    sub,
+    state,
+    open: { label: tr('privacy.openItem', { name }), onOpen: () => setOpen(id) },
+  });
+  const close = () => setOpen(null);
+  return (
+    <>
+      {notice}
+      <Rows
+        label={tr('privacy.privacy')}
+        head={[tr('privacy.item'), '']}
+        empty=""
+        failed={failed && tr('privacy.couldntLoad')}
+        onRetry={() => void load()}
+        items={
+          data && [
+            row(
+              'requests',
+              tr('privacy.requests'),
+              tr('privacy.requestsAbout'),
+              tr('privacy.nOpen', { n: data.open }),
+            ),
+            row(
+              'recipients',
+              tr('privacy.whoReceives'),
+              tr('privacy.whoReceivesAbout'),
+              tr('privacy.nSystems', { n: data.recipients.length }),
+            ),
+            row(
+              'details',
+              tr('privacy.companyDetails'),
+              tr('privacy.companyDetailsAbout'),
+              data.details.law.toUpperCase(),
+            ),
+          ]
+        }
+      />
+      {open === 'requests' && (
+        <Requests companyId={companyId} onClose={close} onChanged={() => void load()} />
+      )}
+      {data && open === 'recipients' && <Recipients list={data.recipients} onClose={close} />}
+      {data && open === 'details' && (
+        <DetailsDialog
+          companyId={companyId}
+          details={data.details}
+          onClose={close}
+          onSaved={() => {
+            close();
+            say(tr('privacy.detailsSaved'));
+            void load();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Recipients({
+  list,
+  onClose,
+}: {
+  list: CompanyPrivacy['recipients'];
+  onClose: () => void;
+}) {
+  const tr = useT();
+  const title = tr('privacy.whoReceives');
+  return (
+    <Modal label={title} title={title} onClose={onClose}>
+      <ul className="privacy-list">
+        <li>
+          <strong>{tr('privacy.whatsapp')}</strong>
+          <span className="muted">{tr('privacy.receivesWhatsapp')}</span>
+        </li>
+        {list.map((r) => (
+          <li key={`${r.kind} ${r.name} ${r.host}`}>
+            <strong>{r.name || r.host || tr('privacy.addressVaries')}</strong>
+            <span className="muted">
+              {[tr(RECIPIENT_KEYS[r.kind]), r.name && r.host].filter(Boolean).join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
+
+const whose = (tr: Translate, r: PrivacyRequest) =>
+  r.contact ? personLabel(tr, r.contact) : tr('privacy.erasedContact');
+
+/** The requests, a new one, or the answer to one, in the same dialog. */
+function Requests({
+  companyId,
+  onClose,
+  onChanged,
+}: {
+  companyId: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const tr = useT();
+  const [list, setList] = useState<RequestPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'new' | PrivacyRequest>('list');
+  const load = useCallback(
+    async (page = 1) => {
+      try {
+        const next = await api<RequestPage>(
+          `/companies/${companyId}/privacy/requests?page=${page}`,
+        );
+        setList((was) =>
+          page > 1 && was ? { ...next, items: [...was.items, ...next.items] } : next,
+        );
+      } catch (err) {
+        setError(errorOf(tr, err));
+      }
+    },
+    [companyId, tr],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const saved = () => {
+    setView('list');
+    void load();
+    onChanged();
+  };
+  if (view === 'new')
+    return (
+      <NewRequest
+        companyId={companyId}
+        onClose={onClose}
+        onBack={() => setView('list')}
+        onSaved={saved}
+      />
+    );
+  if (view !== 'list')
+    return (
+      <Answer request={view} onClose={onClose} onBack={() => setView('list')} onSaved={saved} />
+    );
+  const title = tr('privacy.requests');
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <button type="button" className="primary" onClick={() => setView('new')}>
+          {tr('privacy.registerRequest')}
+        </button>
+      }
+    >
+      <ErrorLine error={error} />
+      {!list && !error && <p className="muted">{tr('common.loading')}</p>}
+      {list?.items.length === 0 && <p className="empty">{tr('privacy.noRequests')}</p>}
+      {list && list.items.length > 0 && (
+        <ul className="privacy-list">
+          {list.items.map((r) => (
+            <li key={r.id}>
+              <span>
+                <strong>{tr(KIND_KEYS[r.kind])}</strong>
+                {' · '}
+                {r.contact ? (
+                  <a href={`/contacts/${r.contact.id}`}>{whose(tr, r)}</a>
+                ) : (
+                  whose(tr, r)
+                )}
+              </span>
+              <span className={r.late ? 'error' : 'muted'}>{requestState(tr, r)}</span>
+              {!r.outcome && (
+                <button
+                  type="button"
+                  aria-label={tr('privacy.answerTo', { name: whose(tr, r) })}
+                  onClick={() => setView(r)}
+                >
+                  {tr('privacy.answer')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {list && list.items.length < list.total && (
+        <button type="button" onClick={() => void load(list.page + 1)}>
+          {tr('privacy.moreRequests')}
+        </button>
+      )}
+    </Modal>
+  );
+}
+
+/** A form of the dialog that saves and goes back to the list. */
+function useSave(run: (f: FormData) => Promise<unknown>, onSaved: () => void) {
+  const tr = useT();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      await run(f);
+    } catch (err) {
+      setError(errorOf(tr, err));
+      setBusy(false);
+      return;
+    }
+    onSaved();
+  };
+  return { save, busy, error };
+}
+
+const today = () => {
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+
+function NewRequest({
+  companyId,
+  onClose,
+  onBack,
+  onSaved,
+}: {
+  companyId: string;
+  onClose: () => void;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const tr = useT();
+  const [picked, setPicked] = useState<PickedContact | null>(null);
+  const { save, busy, error } = useSave(
+    (f) =>
+      api(`/companies/${companyId}/privacy/requests`, {
+        method: 'POST',
+        body: { contactId: picked?.id, kind: f.get('kind'), receivedOn: f.get('receivedOn') },
+      }),
+    onSaved,
+  );
+  const title = tr('privacy.registerRequest');
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="new-request" disabled={busy || !picked}>
+            {tr('common.save')}
+          </button>
+          <button type="button" onClick={onBack}>
+            {tr('privacy.back')}
+          </button>
+        </>
+      }
+    >
+      <form id="new-request" className="stack" onSubmit={save} aria-label={title}>
+        <ContactPicker companyId={companyId} picked={picked} onPick={setPicked} />
+        <label>
+          {tr('privacy.whatWasAsked')}
+          <select name="kind" defaultValue="access">
+            {KINDS.map((k) => (
+              <option key={k} value={k}>
+                {tr(KIND_KEYS[k])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tr('privacy.receivedOn')}
+          <input name="receivedOn" type="date" required defaultValue={today()} />
+        </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+function Answer({
+  request,
+  onClose,
+  onBack,
+  onSaved,
+}: {
+  request: PrivacyRequest;
+  onClose: () => void;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const tr = useT();
+  const { save, busy, error } = useSave(
+    (f) =>
+      api(`/privacy-requests/${request.id}/close`, {
+        method: 'POST',
+        body: { outcome: f.get('outcome') },
+      }),
+    onSaved,
+  );
+  const title = tr('privacy.answerTo', { name: whose(tr, request) });
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="answer-request" disabled={busy}>
+            {tr('common.save')}
+          </button>
+          <button type="button" onClick={onBack}>
+            {tr('privacy.back')}
+          </button>
+        </>
+      }
+    >
+      <form id="answer-request" className="stack" onSubmit={save} aria-label={title}>
+        <p>{tr(KIND_KEYS[request.kind])}</p>
+        <label>
+          {tr('privacy.outcome')}
+          <select name="outcome" defaultValue="done">
+            {OUTCOMES.map((o) => (
+              <option key={o} value={o}>
+                {tr(OUTCOME_KEYS[o])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+function DetailsDialog({
+  companyId,
+  details,
+  onClose,
+  onSaved,
+}: {
+  companyId: string;
+  details: PrivacyDetails;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const tr = useT();
+  const { save, busy, error } = useSave(
+    (f) =>
+      api(`/companies/${companyId}/privacy`, {
+        method: 'PUT',
+        body: {
+          law: f.get('law'),
+          controller: f.get('controller'),
+          contactEmail: f.get('contactEmail'),
+          basis: f.get('basis') || null,
+        },
+      }),
+    onSaved,
+  );
+  const title = tr('privacy.companyDetails');
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="privacy-details" disabled={busy}>
+            {tr('common.save')}
+          </button>
+          <button type="button" onClick={onClose}>
+            {tr('common.cancel')}
+          </button>
+        </>
+      }
+    >
+      <form id="privacy-details" className="stack" onSubmit={save} aria-label={title}>
+        <label>
+          {tr('privacy.law')}
+          <select name="law" defaultValue={details.law}>
+            {LAWS.map((l) => (
+              <option key={l} value={l}>
+                {tr(LAW_KEYS[l])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tr('privacy.controller')}
+          <input name="controller" maxLength={200} defaultValue={details.controller} />
+        </label>
+        <label>
+          {tr('privacy.contactEmail')}
+          <input
+            name="contactEmail"
+            type="email"
+            maxLength={200}
+            defaultValue={details.contactEmail}
+          />
+        </label>
+        <label>
+          {tr('privacy.basis')}
+          <select name="basis" defaultValue={details.basis ?? ''}>
+            <option value="">{tr('privacy.notChosen')}</option>
+            {BASES.map((b) => (
+              <option key={b} value={b}>
+                {tr(BASIS_KEYS[b])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}

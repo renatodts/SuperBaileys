@@ -18,6 +18,7 @@ import { FieldsEditor } from '../fields';
 import { MergeButton } from '../merge';
 import { photoSrc, usePhotoCheck } from '../photo';
 import { TagEditor } from '../tags';
+import { CopyContact } from './copy';
 import { EraseContact } from './erase';
 import { Activity, ConversationHistory } from './history';
 import { PhoneLine } from './phone';
@@ -166,10 +167,15 @@ function ContactBody({
       <Card title={tr('contacts.activity')}>
         <Activity contactId={contact.id} version={version} />
       </Card>
-      {contact.canErase ? (
-        <EraseContact contactId={contact.id} />
-      ) : (
-        contact.canDelete && <DeleteContact contact={contact} />
+      {contact.canManage && (
+        <section aria-label={tr('privacy.personData')} className="danger-zone row-actions">
+          <CopyContact contactId={contact.id} />
+          {contact.canErase ? (
+            <EraseContact contactId={contact.id} />
+          ) : (
+            contact.canDelete && <DeleteContact contact={contact} />
+          )}
+        </section>
       )}
     </>
   );
@@ -180,7 +186,7 @@ function DeleteContact({ contact }: { contact: ContactDetail }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
   return (
-    <section aria-label={tr('contacts.deleteContact')} className="danger-zone">
+    <>
       <ConfirmButton
         label={tr('contacts.deleteContact')}
         question={tr('contacts.deleteTheContactContactnameThisCant', {
@@ -202,7 +208,7 @@ function DeleteContact({ contact }: { contact: ContactDetail }) {
         }}
       />
       <ErrorLine error={error} />
-    </section>
+    </>
   );
 }
 

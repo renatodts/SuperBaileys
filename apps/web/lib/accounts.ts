@@ -3,7 +3,7 @@
 import { dateTimeText, dayMonthText, timeText } from './dates';
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
-import { erasedSentence } from './privacy';
+import { erasedSentence, privacySentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
 
@@ -174,6 +174,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
   const where = d.companyName
     ? tr('accounts.inCompanyname', { companyName: s('companyName') })
     : '';
+  const privacy = privacySentence(tr, item, who, where);
+  if (privacy) return privacy;
   const names = (k: string) => {
     const list = d[k];
     if (!Array.isArray(list)) return '';

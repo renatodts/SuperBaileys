@@ -59,19 +59,19 @@ async function detailsOf(tx: Tx, companyId: string): Promise<PrivacyDetails> {
   return { ...NOTHING, ...(c.privacy as Partial<PrivacyDetails>) };
 }
 
-/** `GET /companies/:id/privacy`: the company's details and how many requests are open. */
+/** `GET /companies/:id/privacy`: the company's details, how many requests are open and who receives data. */
 export async function companyPrivacy(
   tx: Tx,
   actor: Actor,
   companyId: string,
-): Promise<{ details: PrivacyDetails; open: number }> {
+): Promise<{ details: PrivacyDetails; open: number; recipients: Recipient[] }> {
   assertCanManage(actor, companyId);
   const details = await detailsOf(tx, companyId);
   const [n] = await tx
     .select({ open: count() })
     .from(privacyRequests)
     .where(and(eq(privacyRequests.companyId, companyId), isNull(privacyRequests.outcome)));
-  return { details, open: n?.open ?? 0 };
+  return { details, open: n?.open ?? 0, recipients: await recipientsOf(tx, companyId) };
 }
 
 /** `PUT /companies/:id/privacy` (criterion 28). Deadlines already given do not change with the law. */
