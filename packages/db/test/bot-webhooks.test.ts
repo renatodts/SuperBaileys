@@ -25,6 +25,7 @@ import {
   WEBHOOK_STARTS_PER_DAY,
   WEBHOOKS_PER_FLOW,
   type WebhookPatch,
+  webhookSecret,
 } from '../src/bot-webhooks.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
@@ -174,11 +175,15 @@ const hook = (over: Partial<WebhookPatch> = {}, agentId = id.flow) =>
     createWebhook(tx, actor, cipher, agentId, {
       name: 'Pedido pago',
       numberId: id.number,
+      // the default of the version before: what is stored keeps working (105)
+      phonePath: 'telefone',
       vars: [{ path: 'pedido.numero', name: 'pedido' }],
       allowNew: true,
       ...over,
     }),
   );
+/** What a call carries in its address. */
+const secrets = new Map<string, string>();
 const tenant = () => ({ agencyId: id.agency, companyId: id.x });
 const send = (
   webhookId: string,
@@ -192,6 +197,7 @@ const send = (
     tenant(),
     webhookId,
     {
+      secret: secrets.get(webhookId) ?? '',
       body: Buffer.isBuffer(body)
         ? body
         : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)),
@@ -306,11 +312,12 @@ describe("the admin's side (21, 22, 31)", () => {
     const listed = JSON.stringify(await inX((tx) => listWebhooks(tx, actor, id.flow)));
     expect(listed).not.toContain(w.secret);
     expect(listed).not.toMatch(/chave-do-remetente|secret/i);
-    // only the hash and the sealed signature are stored
+    // the secrets are stored sealed
     const [row] = await system((tx) =>
       tx.select().from(botWebhooks).where(eq(botWebhooks.id, w.id)),
     );
     expect(Buffer.from(row?.secretHash as Buffer).toString('utf8')).not.toContain(w.secret);
+    expect(Buffer.from(row?.secret as Buffer).toString('latin1')).not.toContain(w.secret);
     expect(Buffer.from(row?.signSecret as Buffer).toString('utf8')).not.toContain('chave');
 
     // a new header alone keeps the stored signature secret
@@ -334,7 +341,7 @@ describe("the admin's side (21, 22, 31)", () => {
     expect(await send(w.id, { telefone: phone, n: 2 })).toMatchObject({ ok: true });
 
     expect(await findWebhook(app.db, w.id, w.secret)).toEqual(tenant());
-    const r = await inX((tx) => rotateWebhook(tx, actor, w.id));
+    const r = await inX((tx) => rotateWebhook(tx, actor, cipher, w.id));
     expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
     expect(await findWebhook(app.db, w.id, r.secret)).toEqual(tenant());
 
@@ -355,6 +362,38 @@ describe("the admin's side (21, 22, 31)", () => {
       'bot_webhook.delete',
     ]);
     expect(JSON.stringify(log)).not.toMatch(new RegExp(`${w.secret}|${r.secret}|chave-do`));
+  });
+
+  it('tells the address again, and keeps the one of an old webhook when a call brings it (105)', async () => {
+    const w = await hook();
+    const told = (c = cipher) => inX((tx) => webhookSecret(tx, actor, c, w.id));
+    const set = (v: { secret: Buffer | null }) =>
+      system((tx) => tx.update(botWebhooks).set(v).where(eq(botWebhooks.id, w.id)));
+    expect(await told()).toEqual({ secret: w.secret });
+    // under another APP_SECRET it can't be read
+    expect(await told(createSecretCipher('y'.repeat(32), WEBHOOK_CIPHER_INFO))).toEqual({
+      secret: null,
+    });
+
+    // made before: nothing to tell until a call, even a refused one, brings it
+    await set({ secret: null });
+    expect(await told()).toEqual({ secret: null });
+    // an address changed meanwhile is not brought back
+    secrets.set(w.id, 'x'.repeat(43));
+    expect(await send(w.id, { telefone: phone })).toMatchObject({ ok: true });
+    expect(await told()).toEqual({ secret: null });
+    secrets.set(w.id, w.secret);
+    expect(await send(w.id, 'no json')).toMatchObject({ ok: false });
+    expect(await told()).toEqual({ secret: w.secret });
+
+    // the version before changed only the hash: the kept copy no longer works
+    const [old] = await system((tx) =>
+      tx.select().from(botWebhooks).where(eq(botWebhooks.id, w.id)),
+    );
+    const r = await inX((tx) => rotateWebhook(tx, actor, cipher, w.id));
+    expect(await told()).toEqual({ secret: r.secret });
+    await set({ secret: old?.secret as Buffer });
+    expect(await told()).toEqual({ secret: null });
   });
 
   it('refuses wrong fields, a repeated name, an eleventh webhook and another company', async () => {
@@ -387,11 +426,11 @@ describe("the admin's side (21, 22, 31)", () => {
     await expect(inY((tx) => listWebhooks(tx, yActor, id.flow))).rejects.toMatchObject({
       status: 404,
     });
-    await expect(inY((tx) => rotateWebhook(tx, yActor, w.id))).rejects.toMatchObject({
+    await expect(inY((tx) => rotateWebhook(tx, yActor, cipher, w.id))).rejects.toMatchObject({
       status: 404,
     });
     const agentActor = { ...actor, roleIn: () => 'agent' as const };
-    await expect(inX((tx) => rotateWebhook(tx, agentActor, w.id))).rejects.toMatchObject({
+    await expect(inX((tx) => rotateWebhook(tx, agentActor, cipher, w.id))).rejects.toMatchObject({
       status: 403,
     });
   });
