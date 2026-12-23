@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
+import { ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { AddButton, type Company, Rows, useNotice, useSettings } from './parts';
 
 /** Agency › Companies (82-settings-page criterion 11). */
@@ -109,6 +109,21 @@ function CompanyDialog({
       label={title}
       title={title}
       onClose={onClose}
+      actions={
+        company?.status === 'active' && (
+          <MoreMenu
+            name={company.name}
+            items={[
+              {
+                id: 'archive',
+                label: tr('team.archive'),
+                question: tr('team.archiveCTheAttendantsLoseAccess', { c: company.name }),
+                onSelect: () => change('archive'),
+              },
+            ]}
+          />
+        )
+      }
       footer={
         <>
           <button className="primary" type="submit" form="company-form" disabled={busy}>
@@ -117,15 +132,6 @@ function CompanyDialog({
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
           </button>
-          {company?.status === 'active' && (
-            <span className="apart">
-              <ConfirmButton
-                label={tr('team.archive')}
-                question={tr('team.archiveCTheAttendantsLoseAccess', { c: company.name })}
-                onConfirm={() => change('archive')}
-              />
-            </span>
-          )}
           {company?.status === 'archived' && (
             <span className="apart">
               <button type="button" disabled={busy} onClick={() => void change('unarchive')}>

@@ -150,7 +150,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
             <div className="row-actions">
               {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
               <ConfirmButton
-                className="quiet"
+                className="danger"
                 label={tr('domains.removeDomain')}
                 question={tr('domains.removeDomainItStopsOpeningYour', { domain: live.domain })}
                 onConfirm={async () => {

@@ -8,7 +8,6 @@ import {
   type CompanySales,
   mergeCompanySales,
   type SaleFilter,
-  saleAction,
   saleFilters,
   saleFrom,
   saleStateText,
@@ -67,6 +66,16 @@ export function ClosedSales({
   if (read && read !== head) setHead(read);
   const rows = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(rows, list?.items.length ?? 0);
+  const wasOpen = useRef(false);
+  const listBox = useRef<HTMLDivElement | null>(null);
+  // the row that opened the sale may have left the filter: focus stays on the list
+  useEffect(() => {
+    const at = document.activeElement;
+    // right after closing, the browser may still name what had focus inside the panel
+    const lost = !at || at === document.body || !!at.closest('dialog:not([open])');
+    if (!opened && wasOpen.current && lost) listBox.current?.focus();
+    wasOpen.current = !!opened;
+  }, [opened]);
   const filtered = !!(state || mine || query.trim() || contactId);
 
   return (
@@ -92,8 +101,8 @@ export function ClosedSales({
           ))}
         </fieldset>
       )}
-      <div className="side-panel-host closed-sales">
-        <div>
+      <div className="closed-sales">
+        <div ref={listBox} tabIndex={-1}>
           {failed && (
             <p className="error" role="alert">
               {tr('closedSales.couldntLoad')}{' '}
@@ -128,6 +137,7 @@ export function ClosedSales({
           {list?.more && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
         </div>
         <SidePanel
+          over
           open={opened !== null}
           onClose={() => setOpened(null)}
           title={tr('closedSales.sale')}
@@ -184,7 +194,6 @@ function SaleRow({
 }) {
   const tr = useT();
   const state = saleStateText(tr, s);
-  const action = saleAction(tr, s);
   const [who, what] = [saleWho(tr, s), saleWhat(tr, s)];
   return (
     <li className={current ? 'closed-sale current' : 'closed-sale'}>
@@ -205,12 +214,12 @@ function SaleRow({
       {/* the button covers the row: the whole of it opens the sale */}
       <button
         type="button"
-        className={action.needed ? 'closed-open primary' : 'closed-open'}
-        aria-label={tr('closedSales.actionOf', { action: action.text, who, what })}
-        aria-pressed={current}
+        className="closed-open"
+        aria-label={tr('closedSales.detailsOf', { who, what })}
+        aria-haspopup="dialog"
         onClick={onOpen}
       >
-        {action.text}
+        {tr('closedSales.details')}
       </button>
     </li>
   );

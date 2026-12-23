@@ -8,10 +8,12 @@ import { blankFill, dealFunnel, dealUsesAi, withFunnel, withStage } from '../../
 import type { Translate } from '../../../lib/i18n';
 import type { Funnel } from '../../../lib/sales';
 import { STORED } from '../../../lib/server-text';
+import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { StageOptions } from '../../sales/funnels';
 import { Hint } from '../../ui';
 import type { Choice } from './ai-step';
+import { VariableField } from './variable-field';
 
 const writtenText = (tr: Translate) => tr('flow.textOrVariable');
 const byAi = (tr: Translate) => tr('flow.aiFillsInFromTheConversation');
@@ -22,25 +24,26 @@ function FillInput({
   name,
   fill,
   placeholder,
+  variables,
   onChange,
 }: {
   id: string;
   name: string;
   fill: DealFill;
   placeholder: string;
+  variables: StepVariables;
   onChange: (f: DealFill) => void;
 }) {
   const tr = useT();
   return fill.from === 'text' ? (
-    <label>
-      {name}
-      <input
-        value={fill.text}
-        maxLength={500}
-        placeholder={placeholder}
-        onChange={(e) => onChange({ from: 'text', text: e.target.value })}
-      />
-    </label>
+    <VariableField
+      label={name}
+      value={fill.text}
+      maxLength={500}
+      placeholder={placeholder}
+      variables={variables}
+      onChange={(text) => onChange({ from: 'text', text })}
+    />
   ) : (
     <label>
       {tr('flow.nameInstructionForTheAi', { name })}
@@ -61,6 +64,7 @@ function DealFieldFill({
   fieldKey,
   loaded,
   fill,
+  variables,
   onChange,
   onRemove,
 }: {
@@ -68,6 +72,7 @@ function DealFieldFill({
   fieldKey: string;
   loaded: boolean;
   fill: DealFill;
+  variables: StepVariables;
   onChange: (f: DealFill) => void;
   onRemove: () => void;
 }) {
@@ -115,6 +120,7 @@ function DealFieldFill({
           name={tr('flow.dealFieldValue', { field })}
           fill={fill}
           placeholder=""
+          variables={variables}
           onChange={onChange}
         />
       )}
@@ -129,6 +135,7 @@ export function DealStepFields({
   people,
   dealFields,
   aiAgents,
+  variables,
   onChange,
 }: {
   step: DealStep;
@@ -137,6 +144,7 @@ export function DealStepFields({
   people: Choice[] | null;
   dealFields: FieldDef[] | null;
   aiAgents: Choice[];
+  variables: StepVariables;
   onChange: (s: Step) => void;
 }) {
   const tr = useT();
@@ -191,6 +199,7 @@ export function DealStepFields({
         name={tr('flow.dealTitle')}
         fill={step.title}
         placeholder={tr('flow.orderFromNome')}
+        variables={variables}
         onChange={(title) => onChange({ ...step, title })}
       />
       <label>
@@ -207,6 +216,7 @@ export function DealStepFields({
           name={tr('flow.dealValue')}
           fill={value}
           placeholder={tr('flow.n34990OrTotal')}
+          variables={variables}
           onChange={(v) => onChange({ ...step, value: v })}
         />
       )}
@@ -252,6 +262,7 @@ export function DealStepFields({
           name={tr('flow.dealStageName')}
           fill={stage}
           placeholder={tr('flow.stage2')}
+          variables={variables}
           onChange={(s) => onChange({ ...step, stage: s })}
         />
       )}
@@ -282,6 +293,7 @@ export function DealStepFields({
           name={tr('flow.dealOwnerName')}
           fill={owner}
           placeholder={tr('flow.dealOwnerExample')}
+          variables={variables}
           onChange={(o) => onChange({ ...step, owner: o })}
         />
       )}
@@ -314,6 +326,7 @@ export function DealStepFields({
           name={tr('flow.dealDate')}
           fill={closeOn}
           placeholder={tr('flow.dealDateExample')}
+          variables={variables}
           onChange={(d) => onChange({ ...step, closeOn: d })}
         />
       )}
@@ -325,6 +338,7 @@ export function DealStepFields({
           def={dealFields?.find((d) => d.key === f.key)}
           loaded={dealFields !== null}
           fill={f.fill}
+          variables={variables}
           onChange={(fill) => setFields(fields.map((x, k) => (k === i ? { ...x, fill } : x)))}
           onRemove={() => setFields(fields.filter((_, k) => k !== i))}
         />

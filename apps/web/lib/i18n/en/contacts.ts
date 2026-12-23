@@ -46,7 +46,7 @@ export const contacts = {
     "These contacts use different WhatsApp accounts and can't be merged.",
   theContactChangedInTheMeantime: 'The contact changed in the meantime. Check it and try again.',
   thisNumberIsntConnectedConnectIt:
-    "This number isn't connected. Connect it in Numbers or choose another.",
+    "This number isn't connected. Connect it in WhatsApp numbers or choose another.",
   thisPhoneIsntOnWhatsappCheck: "This phone isn't on WhatsApp. Check the number.",
   whatsappDidntAnswerRightNowTry: "WhatsApp didn't answer right now. Try again in a moment.",
   thisNumberHasAlreadyLookedUp:
@@ -120,14 +120,14 @@ export const contacts = {
   contactList: 'Contact list',
   searchContacts: 'Search contacts',
   noContactsFound: 'No contacts found.',
-  whoWritesShowsUpHere: 'Who writes to one of the numbers shows up here by itself.',
+  whoWritesShowsUpHere: 'Who writes to one of your WhatsApp numbers shows up here by itself.',
   noContactsYet: 'No contacts yet.',
   conversationMessages: 'Conversation messages',
   editPhone: 'Edit phone',
   addPhone: 'Add phone',
   opening: 'Opening…',
   startConversation: 'Start conversation',
-  startOnAnotherNumber: 'Start on another number',
+  startOnAnotherNumber: 'Start on another WhatsApp number',
   openConversation: 'Open conversation',
   service: 'Service',
   history: 'History',
@@ -269,8 +269,8 @@ export const contacts = {
   mergeTheTwo: 'Merge the two',
   openTheOtherContact: 'Open the other contact',
   connectOneOfTheCompanysNumbers:
-    "Connect one of the company's numbers in <a>Numbers</a> to start the conversation.",
-  companyNumber: 'Company number',
+    "Connect one of the company's numbers in <a>WhatsApp numbers</a> to start the conversation.",
+  companyNumber: 'Company WhatsApp number',
   loadingContact: 'Loading contact…',
   conversationsAndDeals:
     '{conversations, plural, one {# conversation} other {# conversations}}, {deals, plural, one {# deal} other {# deals}}',

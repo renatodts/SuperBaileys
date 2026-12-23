@@ -150,7 +150,7 @@ import { PollDialog } from './poll-dialog';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { newDealDrafts } from './sales/new-deal';
 import { SpecialCard } from './special-card';
-import { Modal, NoCompany } from './ui';
+import { Modal, NoCompany, Sep } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
@@ -1720,6 +1720,7 @@ function Chat({
                 {tr('common.group')}
               </button>
             )}
+            <Sep />
             {actions
               .filter((a) => !a.seldom)
               .map((a) => (

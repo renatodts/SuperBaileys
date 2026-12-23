@@ -28,7 +28,7 @@ import {
   standing,
 } from '../../lib/settings';
 import { useT } from '../i18n';
-import { ConfirmButton, ConfirmDialog, ErrorLine, Modal, useRunner } from '../ui';
+import { ConfirmButton, ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { AddButton, Rows, useSettings } from './parts';
 
 // People (its team and its invitations) and Agency › Masters (82-settings-page criteria 8-10, 12).
@@ -87,7 +87,8 @@ function useOneTimeLink() {
 function usePeople(shown: (list: Member[]) => Member[]) {
   const tr = useT();
   const router = useRouter();
-  const { me } = useSettings();
+  const { me, companyId } = useSettings();
+  const removal = useRunner();
   const { list: all, failed, load } = useList<Member>('/account/members');
   // who leaves the list also closes their panel
   const list = all && shown(all);
@@ -96,24 +97,59 @@ function usePeople(shown: (list: Member[]) => Member[]) {
   const openerOf = (m: Member) => ({
     label: tr('admin.editA', { a: m.name }),
     expanded: editing === m.id,
-    onOpen: () => setEditing(editing === m.id ? null : m.id),
+    onOpen: () => {
+      removal.setError(null);
+      setEditing(editing === m.id ? null : m.id);
+    },
   });
+  const here = current?.companies.find((c) => c.id === companyId);
+  const leaving = current?.id === me.user.id && !me.isMaster;
+  function changed(id: string) {
+    // the menu and the pickers follow the person's own access
+    if (id === me.user.id) router.refresh();
+    void load();
+  }
+  async function takeOut(company: string, id: string) {
+    const ok = await removal.run(async () => {
+      await api(`/account/companies/${company}/members/${id}`, { method: 'DELETE' });
+      return true;
+    });
+    if (ok) changed(id);
+  }
   const panel = (
     <SidePanel
       open={current !== null}
       onClose={() => setEditing(null)}
       title={current?.name ?? ''}
       label={current ? tr('admin.editA', { a: current.name }) : undefined}
+      actions={
+        current &&
+        here && (
+          <MoreMenu
+            key={current.id}
+            name={current.name}
+            items={[
+              {
+                id: 'delete',
+                label: leaving ? tr('team.leaveTheCompany') : tr('team.removeFromTheCompany'),
+                danger: true,
+                question: leaving
+                  ? tr('team.leaveCYouLoseAccessTo', { c: here.name })
+                  : tr('team.removeMFromCTheConversations', { m: current.name, c: here.name }),
+                confirmLabel: leaving ? tr('team.leave') : tr('team.remove'),
+                onSelect: () => takeOut(here.id, current.id),
+              },
+            ]}
+          />
+        )
+      }
     >
+      <ErrorLine error={removal.error} />
       {current && (
         <PersonPanel
           key={current.id}
           member={current}
-          onChanged={() => {
-            // the menu and the pickers follow the person's own access
-            if (current.id === me.user.id) router.refresh();
-            void load();
-          }}
+          onChanged={() => changed(current.id)}
           onClose={() => setEditing(null)}
         />
       )}
@@ -258,22 +294,6 @@ function PersonPanel({
     links.reset(r.token, m);
   }
 
-  const removeHere = here && (
-    <div className="danger-zone">
-      <ConfirmButton
-        className="danger-quiet"
-        label={self && !me.isMaster ? tr('team.leaveTheCompany') : tr('team.removeFromTheCompany')}
-        question={
-          self && !me.isMaster
-            ? tr('team.leaveCYouLoseAccessTo', { c: here.name })
-            : tr('team.removeMFromCTheConversations', { m: m.name, c: here.name })
-        }
-        confirmLabel={self && !me.isMaster ? tr('team.leave') : tr('team.remove')}
-        onConfirm={() => call('DELETE', seat(here.id))}
-      />
-    </div>
-  );
-
   if (!me.isMaster)
     return (
       <div className="stack">
@@ -292,7 +312,6 @@ function PersonPanel({
             onConfirm={() => call('PUT', seat(here.id), { role: 'agent' })}
           />
         )}
-        {removeHere}
       </div>
     );
 
@@ -371,7 +390,6 @@ function PersonPanel({
       <button type="button" disabled={busy} onClick={() => void reset()}>
         {tr('team.generateNewPasswordLink')}
       </button>
-      {removeHere}
       {asking && (
         <ConfirmDialog
           label={demoting ? tr('team.removeAsMaster') : tr('team.removeFromTheCompany')}

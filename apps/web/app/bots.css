@@ -51,18 +51,18 @@
 .bot-editor .bot-box {
   margin-block: 0 14px;
 }
-.page.bots .bot-box,
-.bot-editor .bot-box {
-  padding-top: 20px;
-}
-.page.bots .bot-box > h2,
-.bot-editor .bot-box > h2,
+/* a box has its own room at the top: no title or row adds to it */
+.page .bot-box > :first-child,
 .bot-editor .ui-card h2,
-.bot-editor .tester h2 {
+.page .tester h2 {
   margin-top: 0;
 }
-.page.bots .ai-row {
-  padding-top: 0;
+.page .bot-box > :last-child {
+  margin-bottom: 0;
+}
+.page .bot-box > p + form,
+.page .bot-box > .row-actions {
+  margin-top: 16px;
 }
 .bot-editor .sales-head {
   margin-bottom: 16px;
@@ -101,7 +101,7 @@
   border: 1px solid var(--rim);
   box-shadow: var(--shine);
   border-radius: 18px;
-  padding: 4px 22px 22px;
+  padding: 20px 22px 22px;
   margin-block: 18px;
 }
 .bot-grid {
@@ -169,12 +169,14 @@
 .step-fields > header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 14px;
+}
+.step-fields > header > :first-child {
+  flex: none;
 }
 .step-fields > header select {
-  width: auto;
-  margin-left: auto;
+  flex: 1;
+  min-width: 0;
 }
 .step-fields .bot-grid {
   grid-template-columns: 1fr;
@@ -227,7 +229,7 @@ button.link {
   border: 1px solid var(--rim);
   box-shadow: var(--shine);
   border-radius: 18px;
-  padding: 4px 18px 18px;
+  padding: 16px 18px 18px;
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 40px);
@@ -294,7 +296,7 @@ button.link {
 .step-fields .mcp-header {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.step-fields .mcp-header input:nth-child(2) {
+.step-fields .mcp-header > :nth-child(2) {
   grid-column: 1 / -1;
   grid-row: 2;
 }
@@ -383,7 +385,6 @@ button.link {
   justify-content: space-between;
   align-items: center;
   gap: 10px 18px;
-  padding-top: 16px;
 }
 .ai-row strong {
   font-size: 1.05em;
@@ -782,4 +783,138 @@ textarea.skill-text {
 /* a live region with nothing to say takes no room */
 .agent-card > p:empty {
   position: absolute;
+}
+
+/* 96-flow-variables: the variables of a text as marks, and the list that writes one */
+.var-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.var-mark.bad {
+  background: color-mix(in srgb, var(--alert) 22%, transparent);
+  box-shadow: 0 0 0 1px var(--alert);
+}
+/* whole or not at all: the ellipsis would leave an empty mark behind */
+.cv-preview .var-mark {
+  display: inline-block;
+  line-height: 1.2;
+  vertical-align: baseline;
+}
+.var-field {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+.var-box {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--sheet);
+}
+.var-box > :is(textarea, input) {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  padding-right: 42px;
+  overflow-wrap: break-word;
+}
+/* only the marks show: the letters are the box's own */
+.var-back {
+  position: absolute;
+  z-index: 0;
+  top: 1px;
+  left: 1px;
+  overflow: hidden;
+  border-radius: 11px;
+  color: transparent;
+  pointer-events: none;
+}
+.var-back > div {
+  padding: 9px 42px 9px 13px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.var-box.line .var-back > div {
+  width: max-content;
+  white-space: pre;
+}
+.var-add {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 5px;
+  display: inline-grid;
+  place-items: center;
+  width: 33px;
+  min-width: 0;
+  height: 33px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.var-add:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+fieldset:disabled :is(.var-add, .var-swap) {
+  display: none;
+}
+.var-missing {
+  margin: 4px 0 0;
+  color: var(--alert);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.var-list {
+  position: fixed;
+  inset: auto;
+  width: min(320px, calc(100vw - 16px));
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.var-list p {
+  margin: 0;
+  padding: 6px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.var-list [role="option"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.var-list [role="option"] > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.var-list [aria-selected="true"] {
+  background: var(--hover);
+}
+.var-list code {
+  color: var(--accent);
+  font-size: 13px;
 }
