@@ -110,7 +110,7 @@ export function Welcome({ onStart, onClose }: { onStart: () => void; onClose: ()
         <button type="button" className="primary" onClick={onStart}>
           {tr('onboarding.startTheTour')}
         </button>
-        <button type="button" className="link" onClick={onClose}>
+        <button type="button" onClick={onClose}>
           {tr('onboarding.notNow')}
         </button>
         <small className="muted">{tr('onboarding.youCanSeeItAgain')}</small>
@@ -173,7 +173,7 @@ export function FirstStepsCard({ steps, onClose }: { steps: FirstStep[]; onClose
           })}
         </ol>
       )}
-      <button type="button" className="link" onClick={onClose}>
+      <button type="button" onClick={onClose}>
         {tr(complete ? 'common.close' : 'onboarding.hide')}
       </button>
     </>

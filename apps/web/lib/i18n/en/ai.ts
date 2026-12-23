@@ -1,7 +1,7 @@
 export const ai = {
   simulated: ' (simulated)',
   conversationsSentToThisAgentAre:
-    "Conversations sent to this agent are processed by the chosen provider, with your agency's key and account.",
+    'The chosen provider processes the conversations, with the key and account of your agency.',
   theProviderRefusedTheKey: 'The provider refused the key.',
   modelNotFoundInThisConnection: 'Model not found in this connection.',
   theProviderRefusedBecauseOfA: 'The provider refused because of a usage or credit limit.',

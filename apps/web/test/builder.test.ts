@@ -133,7 +133,7 @@ describe('the conversation', () => {
     const applied = withApplied(pt, s, [flow, agent]);
     expect(applied).toMatchObject({ draft: null, preview: null });
     expect(applied.lines.at(-1)?.links?.map((l) => l.href)).toEqual(['/bots/f', '/bots/ai/g']);
-    expect(applied.lines.at(-1)?.text).toContain('Escolha este bot na página Números do WhatsApp');
+    expect(applied.lines.at(-1)?.text).toContain('Escolha este bot na página Dispositivos');
     expect(withApplied(pt, s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
     const undone = withUndone(pt, applied, [{ name: 'Lia', kinds: ['tags', 'mcpTools'] }]);
     expect(undone.lines.at(-2)?.links).toEqual([]);

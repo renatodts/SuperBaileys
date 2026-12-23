@@ -47,7 +47,7 @@ export const contacts: Record<keyof typeof en, string> = {
     'Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.',
   theContactChangedInTheMeantime: 'O contato mudou enquanto isso. Confira e tente de novo.',
   thisNumberIsntConnectedConnectIt:
-    'Este número não está conectado. Conecte-o em Números do WhatsApp ou escolha outro.',
+    'Este número não está conectado. Conecte-o em Dispositivos ou escolha outro.',
   thisPhoneIsntOnWhatsappCheck: 'Este telefone não tem WhatsApp. Confira o número.',
   whatsappDidntAnswerRightNowTry: 'O WhatsApp não respondeu agora. Tente de novo em instantes.',
   thisNumberHasAlreadyLookedUp:
@@ -265,7 +265,7 @@ export const contacts: Record<keyof typeof en, string> = {
   mergeTheTwo: 'Mesclar os dois',
   openTheOtherContact: 'Abrir o outro contato',
   connectOneOfTheCompanysNumbers:
-    'Conecte um número da empresa em <a>Números do WhatsApp</a> para iniciar a conversa.',
+    'Conecte um número da empresa em <a>Dispositivos</a> para iniciar a conversa.',
   companyNumber: 'Número do WhatsApp da empresa',
   conversationsAndDeals:
     '{conversations, plural, one {# conversa} other {# conversas}}, {deals, plural, one {# negócio} other {# negócios}}',
