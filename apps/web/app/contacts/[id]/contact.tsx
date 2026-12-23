@@ -10,6 +10,7 @@ import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, AiOffSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
+import { Tip } from '../../keys';
 import { ContactDeals } from '../../sales/deals';
 import { OrderList, useOrders } from '../../sales/orders';
 import { CardBones, DealBones, FactBones, SwitchBones } from '../../skeletons';
@@ -17,7 +18,7 @@ import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { ContactAvatar } from '../avatar';
 import { FieldsEditor } from '../fields';
-import { MergeButton } from '../merge';
+import { MergeDialog } from '../merge';
 import { photoSrc, usePhotoCheck } from '../photo';
 import { TagEditor } from '../tags';
 import { useContactCopy } from './copy';
@@ -233,6 +234,7 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
   const tr = useT();
   const copy = useContactCopy(contact.id);
   const [erasing, setErasing] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = contactName(tr, contact.name);
   async function remove() {
@@ -253,6 +255,11 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
       <MoreMenu
         name={name}
         items={[
+          {
+            id: 'merge',
+            label: tr('contacts.mergeWithAnotherContact'),
+            onSelect: () => setMerging(true),
+          },
           {
             id: 'copy',
             label: copy.busy ? tr('privacy.downloading') : tr('privacy.downloadData'),
@@ -284,6 +291,16 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
               : []),
         ]}
       />
+      {merging && (
+        <MergeDialog
+          contactId={contact.id}
+          companyId={contact.company.id}
+          onClose={() => setMerging(false)}
+          onMerged={(kept) => {
+            window.location.href = `/contacts/${kept}`;
+          }}
+        />
+      )}
       {erasing && <EraseDialog contactId={contact.id} onClose={() => setErasing(false)} />}
       <ErrorLine error={copy.error ?? error} />
     </>
@@ -354,16 +371,19 @@ function NameHeader({
         ) : (
           <h1>
             {contactName(tr, contact.name)}{' '}
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setName(contact.name ?? '');
-                setEditing(true);
-              }}
-            >
-              {tr('contacts.editName')}
-            </button>
+            <Tip label={tr('contacts.editName')}>
+              <button
+                type="button"
+                className="edit-mark"
+                aria-label={tr('contacts.editName')}
+                onClick={() => {
+                  setName(contact.name ?? '');
+                  setEditing(true);
+                }}
+              >
+                <Icon name="edit" size={16} />
+              </button>
+            </Tip>
           </h1>
         )}
         <ErrorLine error={error} />
@@ -382,7 +402,6 @@ function NameHeader({
       </div>
       <div className="contact-head-actions">
         <StartConversation contact={contact} />
-        {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
         {contact.canManage && <ContactMenu contact={contact} />}
       </div>
     </header>

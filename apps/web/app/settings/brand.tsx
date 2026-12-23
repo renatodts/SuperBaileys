@@ -8,7 +8,7 @@ import { severalAgencies } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
 import { FieldBones } from '../skeletons';
-import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
+import { ErrorLine, Hint, MoreMenu, useRunner } from '../ui';
 import { Icon } from '../visual';
 import { DomainCard } from './domain-card';
 import { useSettings } from './parts';
@@ -56,6 +56,9 @@ export function Brand() {
     ) : (
       <Skeleton>
         <div className="ui-card">
+          <header className="ui-card-head">
+            <h2>{tr('settings.brand')}</h2>
+          </header>
           <div className="brand-columns">
             <div className="settings-form">
               <FieldBones n={2} />
@@ -147,6 +150,51 @@ function BrandForm({
 
   return (
     <form className="ui-card" onSubmit={save} aria-label={tr('settings.brand')}>
+      <header className="ui-card-head">
+        <h2>{tr('settings.brand')}</h2>
+        <div className="ui-card-actions">
+          <MoreMenu
+            name={tr('settings.brand')}
+            items={[
+              ...(settings.logoUrl
+                ? [
+                    {
+                      id: 'remove-logo',
+                      label: tr('team.removeLogo'),
+                      danger: true,
+                      disabled: busy,
+                      question: companyId
+                        ? tr('team.removeTheCompanyLogo')
+                        : tr('team.removeTheLogoTheAppName'),
+                      onSelect: removeLogo,
+                    },
+                  ]
+                : []),
+              ...(own
+                ? [
+                    {
+                      id: 'default',
+                      label: !companyId
+                        ? tr('team.backToDefault')
+                        : several
+                          ? tr('settings.useTheAgencysBrand')
+                          : tr('mode.useTheDefaultBrand'),
+                      danger: true,
+                      disabled: busy,
+                      icon: <Icon name="undo" size={16} />,
+                      question: !companyId
+                        ? tr('settings.backToDefaultAsk')
+                        : several
+                          ? tr('settings.useTheAgencysBrandAsk')
+                          : tr('mode.useTheDefaultBrandAsk'),
+                      onSelect: clear,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
+      </header>
       <div className="brand-columns">
         <div className="settings-form">
           <label>
@@ -197,16 +245,6 @@ function BrandForm({
                   }}
                 />
               </label>
-              {settings.logoUrl && (
-                <ConfirmButton
-                  className="danger"
-                  label={tr('team.removeLogo')}
-                  question={
-                    companyId ? tr('team.removeTheCompanyLogo') : tr('team.removeTheLogoTheAppName')
-                  }
-                  onConfirm={removeLogo}
-                />
-              )}
             </div>
             <Hint id="logo-help">{tr('team.pngJpegOrWebpOfUp')}</Hint>
           </div>
@@ -219,21 +257,6 @@ function BrandForm({
         <button type="submit" className="primary" disabled={busy}>
           {tr('common.save')}
         </button>
-        {own &&
-          (companyId ? (
-            <ConfirmButton
-              className="quiet"
-              label={several ? tr('settings.useTheAgencysBrand') : tr('mode.useTheDefaultBrand')}
-              question={
-                several ? tr('settings.useTheAgencysBrandAsk') : tr('mode.useTheDefaultBrandAsk')
-              }
-              onConfirm={clear}
-            />
-          ) : (
-            <button type="button" className="quiet" disabled={busy} onClick={() => void clear()}>
-              {tr('team.backToDefault')}
-            </button>
-          ))}
       </div>
     </form>
   );
