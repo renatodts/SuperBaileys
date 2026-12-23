@@ -11,6 +11,10 @@ export interface MenuItem {
   /** A switch item (`menuitemcheckbox`): shows its state and stays a toggle. */
   checked?: boolean;
   disabled?: boolean;
+  /** Drawn before the label. */
+  icon?: ReactNode;
+  /** What removes something: in red, always the last of the list. */
+  danger?: boolean;
 }
 
 export interface MenuProps {
@@ -129,13 +133,14 @@ export function Menu({ label, items, icon, className }: MenuProps) {
                 : { role: 'menuitemcheckbox', 'aria-checked': it.checked })}
               disabled={it.disabled}
               tabIndex={-1}
-              className="ui-menu-item"
+              className={`ui-menu-item${it.danger ? ' ui-menu-danger' : ''}`}
               onClick={() => {
                 close(true);
                 it.onSelect();
               }}
             >
-              <span>{it.label}</span>
+              {it.icon}
+              <span className="ui-menu-label">{it.label}</span>
               {it.checked !== undefined && (
                 <span className={`ui-menu-switch${it.checked ? ' on' : ''}`} aria-hidden="true" />
               )}

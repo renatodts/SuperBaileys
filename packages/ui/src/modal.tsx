@@ -9,6 +9,8 @@ export interface ModalProps {
   onClose: () => void;
   /** A title bar with this title and a close button that closes like Esc (41-base-components). */
   title?: ReactNode;
+  /** With a title, what sits before the close button: a `Menu` with the seldom used actions. */
+  actions?: ReactNode;
   /** Actions at the bottom of the dialog. */
   footer?: ReactNode;
   /** `wide` for a dialog with a list or a form of several columns. */
@@ -22,7 +24,15 @@ export interface ModalProps {
  * (41-base-components, AD-057); without `title` and `footer` it looks and behaves as before.
  * Styles: `@superbaileys/ui/modal.css`.
  */
-export function Modal({ label, onClose, title, footer, size = 'normal', children }: ModalProps) {
+export function Modal({
+  label,
+  onClose,
+  title,
+  actions,
+  footer,
+  size = 'normal',
+  children,
+}: ModalProps) {
   const words = useUiText();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -72,6 +82,7 @@ export function Modal({ label, onClose, title, footer, size = 'normal', children
       {title !== undefined && (
         <header className="modal-head">
           <h2 id={titleId}>{title}</h2>
+          {actions}
           <button
             type="button"
             className="modal-close"

@@ -9,6 +9,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
 - `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.queueId` is the queue the conversation waits in if the run ends now, `withStepQueue` reads it again from the flow (AD-094); `state.queueBot` marks that the `queue` step chose it, so that queue's bot may start (AD-095)
 - `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)
+- `src/variables.ts` - the variables in a flow's texts, what each step can use and which are missing (AD-118). The web imports it: keep it free of runtime imports
 - `src/http.ts` - the HTTP step: its rules, the request filled with variables, reading the answer (AD-066)
 - `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073); `pickPlace`, the funnel and stage a bot's deal lands in (AD-082); `src/deal-data.ts` - owner, close date and deal fields as arguments of the fill and of the AI's deal tools (AD-107)
 - `src/hours.ts` - business hours in the agent's time zone

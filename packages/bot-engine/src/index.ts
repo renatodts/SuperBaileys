@@ -14,4 +14,5 @@ export * from './run.js';
 export * from './text.js';
 export * from './tool-names.js';
 export * from './tools.js';
+export * from './variables.js';
 export * from './web-tools.js';

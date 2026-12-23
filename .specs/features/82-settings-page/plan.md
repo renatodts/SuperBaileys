@@ -140,7 +140,7 @@ Data: none - screens only. States: none - nothing moves through states.
 
 14. Service: Queues lists the name, its people and its bot, and Automatic or Manual; Quick replies the shortcut and
     the text. A bot that is off keeps its "Inactive" mark. "New queue" and "New reply" add one. The chevron opens today's dialogs, which gain "Delete" (asks, naming the flows that use the queue); the queue's dialog names its numbers and links to its bot.
-15. Brand SHALL show name, colour and logo beside a live preview of the sign-in card, one Save, and, when the company set something of its own, a quiet
+15. Brand SHALL show name, colour and logo beside a live preview of a small panel (logo, name, menu and a conversation; no form), one Save, and, when the company set something of its own, a quiet
     "Use the agency's brand", which asks and clears the logo, then name and colour; if one fails, the page shows what is saved and the error. A logo is saved when chosen and has its own
     "Remove logo" (asks), as today. The preview shows the logo a visitor would see, the agency's included. The picker has
     two groups, Companies and, for masters only, Agencies (Renato 2026-12-23: he did not find the agency under "Agency default"), each agency by its name; picking another agency makes it the active one. There the quiet button is "Back to default" and keeps the logo. Domain, in its own tab, has the address as the title with its state, one line of what to do, the records, then the actions; copy buttons, problems, alternatives, register, change and remove stay.
@@ -162,7 +162,7 @@ change of the active agency, a link to an own agency). An agency's own domain
 (3), where the switch is refused, stays without a browser test.
 
 19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
-    usage, limits, domain, state with block or unblock, and "New agency" beside the tabs. Platform keeps Accounts, AI and
+    usage, limits, domain, state with block or unblock, and "New agency" beside the picker, in every tab (Renato, 2026-12-23; it was beside the tabs). Platform keeps Accounts, AI and
     the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
 20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
     address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,

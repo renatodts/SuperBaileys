@@ -216,13 +216,13 @@ export const flow: Record<keyof typeof en, string> = {
     'O bot atende fora destes horários. Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.',
   checkTheMarkedHours: 'Confira os horários marcados.',
   noNumberOrGroupUsesThis:
-    'Nenhum número, fila ou grupo usa este bot. Escolha-o em um número ou uma fila para ele começar a atender.',
-  goToNumbers: 'Ir para Números',
+    'Nenhum número do WhatsApp, fila ou grupo usa este bot. Escolha-o em um número ou uma fila para ele começar a atender.',
+  goToNumbers: 'Ir para Números do WhatsApp',
   builderPreview: 'Prévia da IA',
   backToMyFlow: 'Voltar ao meu fluxo',
   startsAt: 'Começa em',
   theNumbersAndGroupsAreLeft:
-    'Os números e grupos ficam sem bot e as conversas em andamento vão para "Aguardando".',
+    'Os números do WhatsApp e grupos ficam sem bot e as conversas em andamento vão para "Aguardando".',
   dealTitle: 'Título',
   dealValue: 'Valor em reais',
   dealStageName: 'Nome da etapa',
@@ -251,4 +251,17 @@ export const flow: Record<keyof typeof en, string> = {
   theHoursAreInSettings: 'O horário de atendimento fica em Configurações.',
   theMinutesAreInSettings: 'Os minutos ficam em Configurações.',
   openSettings: 'Abrir Configurações',
+  insertVariable: 'Inserir variável',
+  variables: 'Variáveis',
+  variablesContact: 'Contato',
+  variablesService: 'Deste atendimento',
+  variableWebhook: 'Webhook',
+  noVariableFound: 'Nenhuma variável encontrada.',
+  variablesNotAvailable:
+    '{names} {n, plural, one {não está disponível aqui.} other {não estão disponíveis aqui.}}',
+  clickToSwap:
+    '{n, plural, one {Clique nela para trocar.} other {Clique em cada uma para trocar.}}',
+  variablesDontWorkHere: 'Variáveis não funcionam neste campo.',
+  variableGone: '{name} (não disponível)',
+  chooseVariable: 'Escolha uma variável',
 };

@@ -19,7 +19,7 @@ import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
 import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
-import { AgencyDetails } from './agency';
+import { AgencyDetails, NewAgencyButton } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
@@ -294,21 +294,26 @@ export function Settings({
                 </label>
               )}
               {/* in a smaller mode, only while none is active: any of them can be unblocked */}
-              {agencies.list && agencies.list.length > 1 && (
-                <label>
-                  {tr('common.agency')}
-                  <select
-                    value={agencies.id ?? ''}
-                    disabled={agencies.busy}
-                    onChange={(e) => void agencies.pick(e.target.value)}
-                  >
-                    {agencies.list.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.status === 'blocked' ? `${a.name} · ${tr('admin.blocked')}` : a.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {section.id === 'agency' && me.isSuperAdmin && (
+                <div className="settings-pick">
+                  {agencies.list && agencies.list.length > 1 && (
+                    <label>
+                      {tr('common.agency')}
+                      <select
+                        value={agencies.id ?? ''}
+                        disabled={agencies.busy}
+                        onChange={(e) => void agencies.pick(e.target.value)}
+                      >
+                        {agencies.list.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.status === 'blocked' ? `${a.name} · ${tr('admin.blocked')}` : a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {severalAgencies(me) && <NewAgencyButton />}
+                </div>
               )}
             </div>
             <ErrorLine error={switching.error} />
