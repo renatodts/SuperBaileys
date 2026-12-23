@@ -132,7 +132,7 @@ test('the test of a flow and of an AI agent: only the messages scroll @phone', a
   const tester = page.getByRole('complementary', { name: 'Testar' });
   const messages = tester.locator('.tester-lines');
 
-  let replies = 8;
+  let replies = 12;
   const release: (() => void)[] = [];
   let wait = false;
   let refused = false;
@@ -166,13 +166,12 @@ test('the test of a flow and of an AI agent: only the messages scroll @phone', a
     } else await page.getByRole('button', { name: 'Testar', exact: true }).click();
   };
   await eachSize(page, phone, async () => {
-    replies = 8;
+    replies = 12;
     await page.goto(`/bots/${flowId}`);
     await open();
     await shot(page, 'flow-start');
     await tester.getByRole('button', { name: 'Começar teste' }).click();
-    await expect(messages.locator('.tline')).toHaveCount(8);
-    await expect(tester).toContainText('Caminho: … → tres → quatro → cinco → seis');
+    await expect(messages.locator('.tline')).toHaveCount(12);
     replies = 1;
     const box = tester.getByLabel('Resposta do cliente');
     const say = async () => {

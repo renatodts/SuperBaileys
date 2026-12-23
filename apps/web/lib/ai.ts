@@ -144,6 +144,8 @@ export interface ToolLine {
   /** What a simulated tool was asked. */
   args?: Record<string, string>;
   result: string;
+  /** More of what it returned, for the trace of a flow's test. */
+  detail?: string;
 }
 
 /** The tester's line for a tool call: "Calculator: 104.7", marked when simulated (12, 19). */

@@ -29,3 +29,6 @@ First round: easy to use and organized passed, clear did not. Changed after it:
 
 Second round, by another fresh reviewer (32 screenshots): one medium finding, the link to the first answer was loose text and small to tap. It is a button now. Also taken in: the reason comes last in each line, the
 switch says that the AI corrects, and the first answer has its label on a line of its own.
+
+Third round, by another fresh reviewer (12 screenshots): passed on the three questions. After it, the Trace tab of a flow's test (AD-135) landed on main and shows the check inside the AI's entry, with secrets hidden as in
+the rest of the trace; a fresh reviewer looked at it too.

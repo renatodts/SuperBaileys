@@ -18,6 +18,7 @@ import {
   extrasParts,
   isRouteCall,
   linksIn,
+  maskSecrets,
   readAiAnswer,
 } from '@superbaileys/bot-engine';
 import {
@@ -57,6 +58,7 @@ import {
   recordUsage,
   saveKnownImageModels,
   searchKnowledge,
+  simSecrets,
   simulateAiChoice,
   simulateDealFill,
   simulateLoopEnd,
@@ -76,7 +78,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { createTestMcp, type McpOpen } from './ai-mcp-test.js';
-import { type TestToolIo, testExecutor, toolLines } from './ai-tools-exec.js';
+import { type TestToolIo, testExecutor, toolLines, withDetails } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
 
@@ -721,7 +723,8 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           simulateDealFill(tx, auth.actor, body, got.filled, got.note),
         );
         const durationMs = Date.now() - started;
-        return { ok: true, ...sim, ai: { agentName: fill.aiAgentName, ...usage, durationMs } };
+        const ai = { agentName: fill.aiAgentName, ...usage, durationMs, asked: call.asked };
+        return { ok: true, ...sim, ai };
       }
       const urls: string[] = [];
       const io = withLinks(toolIo(body.companyId, call.links, call.settings), call.links, urls);
@@ -778,30 +781,37 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         await release();
       });
       const durationMs = Date.now() - started;
-      const tools = toolLines(loop.tools, testMcp.labels);
+      // a tool may have been given, or have returned, a secret the flow keeps (116 criterion 8)
+      // before the texts are cut, so no piece of one is left
+      const used = maskSecrets(loop.tools, simSecrets(body.state));
+      const tools = withDetails(toolLines(used, testMcp.labels), used);
+      // what the reader found, and the first answer, may quote a secret too
+      const check =
+        loop.kind === 'answer' && loop.check
+          ? { check: maskSecrets(loop.check, simSecrets(body.state)) }
+          : {};
+      const ai = {
+        agentName: call.aiAgentName,
+        ...usage,
+        durationMs,
+        tools,
+        asked: call.asked,
+        ...check,
+      };
       if (loop.kind !== 'answer') {
         const code = loop.kind === 'error' ? loop.code : 'empty_answer';
         return {
           ...(loop.kind === 'error' && loop.error ? loop.error.toJSON() : { ok: false, code }),
           tools,
+          ai,
         };
       }
       const choice = readAiAnswer(call.step, loop.answer);
-      if (!choice) return { ok: false, code: 'empty_answer', tools };
+      if (!choice) return { ok: false, code: 'empty_answer', tools, ai };
       const sim = await scoped(auth, (tx) =>
         simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName, urls),
       );
-      return {
-        ok: true,
-        ...sim,
-        ai: {
-          agentName: call.aiAgentName,
-          ...usage,
-          durationMs,
-          tools,
-          ...(loop.check ? { check: loop.check } : {}),
-        },
-      };
+      return { ok: true, ...sim, ai };
     }),
   );
 

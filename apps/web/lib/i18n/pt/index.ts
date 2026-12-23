@@ -41,6 +41,7 @@ import { storeEvents } from './store-events';
 import { storeMessages } from './store-messages';
 import { storeSales } from './store-sales';
 import { team } from './team';
+import { trace } from './trace';
 import { transcription } from './transcription';
 import { ui } from './ui';
 import { version } from './version';
@@ -65,6 +66,7 @@ export const pt = {
   dealPage,
   domains,
   flow,
+  trace,
   groups,
   inbox,
   knowledge,

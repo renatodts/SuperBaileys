@@ -489,8 +489,12 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
-  "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
-  the blocks and arrows the test conversation passed. In a long test the path shows its last steps, and one press shows all.
+  "Tidy up" lays the board out again. Block positions are saved with the flow.
+  - **Test** talks to the flow as a customer would, and nothing reaches WhatsApp. It lights the blocks and arrows
+    the conversation passed, and puts a small box over each block with what happened there. Select a box, or open
+    the **Trace** tab, to see each step in order: why the flow took that way, the other ways it had, what
+    the step knew at that moment, and what the AI or the HTTP call received and answered. Passwords, keys and
+    tokens show as dots.
   - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
     minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
   - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or
@@ -682,7 +686,7 @@ before the customer gets it. Plain talk goes straight out.
   of the team will continue, and the conversation goes to a person with a note of what could not be confirmed.
 - A checked answer takes a few seconds more, up to 40 in the worst case, and uses more of the monthly token limit.
   Once 90% of the month's limit is spent answers are no longer checked, so that the agent can keep answering.
-- The agent's and the flow's **Test** chats run the same check and show, before the answer, what it found.
+- The agent's and the flow's **Test** chats run the same check and show, before the answer, what it found; the flow's **Trace** tab shows it too.
 - It lowers the risk and does not remove it: write prices and rules in the instructions or in the knowledge base.
 
 **Photos in AI answers.** Turn on **Read images** in an AI agent and it sees the photos customers send,

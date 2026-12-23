@@ -101,6 +101,8 @@ export const simState = z
       queueId: uuid.optional(),
       // criterion 14: which variables the summary leaves out
       httpVars: z.array(z.string().max(40)).max(500).optional(),
+      // 116-flow-test-trace criterion 8
+      secretVars: z.array(z.string().max(40)).max(500).optional(),
     }),
     name: z.string().max(120).nullable(),
     fields: z.record(
