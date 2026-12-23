@@ -397,6 +397,9 @@ button.link {
 }
 
 /* 18-ai-tools: the agent's tools and skills under its configuration */
+.ai-editor .sales-head {
+  margin-bottom: 16px;
+}
 .agent-column {
   display: grid;
   gap: 22px;
@@ -405,58 +408,101 @@ button.link {
 .tool-group {
   border: 0;
   padding: 0;
-  margin: 12px 0 0;
+  margin: 24px 0 0;
+  min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: 10px;
 }
 .tool-group legend {
   font-weight: 600;
-  margin-bottom: 4px;
+  padding: 0;
+  margin-bottom: 10px;
+}
+.tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* rows parted by a light line: the text at the start, the state or the switch at the end */
+.tool-list {
+  container-type: inline-size;
+  border-top: 1px solid var(--line);
+}
+.tool-list > * {
+  padding-block: 16px;
+}
+.tool-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.tool-list > :last-child {
+  padding-bottom: 4px;
 }
 .tool-row {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  font-weight: 400;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
 }
-.tool-row input {
-  margin-top: 3px;
-  flex: none;
+.tool-row .ui-switch-text,
+.tool-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
 }
 .tool-row.unavailable > span {
   opacity: 0.7;
 }
 .tool-reason {
   display: block;
-  font-size: 0.85em;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--muted);
 }
-.tool-group:has(.tool-line) {
-  gap: 14px;
-}
+/* a tool of the agent: what it is, its state, the action (AD-120) */
 .tool-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: start;
-}
-/* a tool that follows the global default, and a global item: something to read (AD-120) */
-.tool-default {
-  display: grid;
-  gap: 2px;
-}
-.tool-default-head {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: minmax(0, 1fr) 150px 104px;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
+}
+.tool-state {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.tool-state .ui-switch {
+  align-items: center;
+}
+.tool-state .ui-switch-desc {
+  color: var(--ink);
+}
+.tool-origin {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tool-line > button,
+.tool-head > button {
+  justify-self: end;
+  padding-inline: 12px;
+  /* the text of a quiet button ends where the lines end */
+  margin-inline-end: -12px;
+  white-space: nowrap;
+}
+@container (max-width: 480px) {
+  .tool-line {
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+  .tool-text {
+    grid-column: 1 / -1;
+  }
 }
 .global-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 6px;
 }
 .global-list li {
   display: flex;
@@ -464,6 +510,7 @@ button.link {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-block: 12px;
 }
 .tool-row .chip {
   margin-inline-start: 6px;
@@ -478,7 +525,6 @@ button.link {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-inline-start: 46px;
   font-size: 0.9em;
   color: var(--muted);
 }

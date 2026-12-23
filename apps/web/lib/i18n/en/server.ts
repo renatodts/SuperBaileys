@@ -1,13 +1,12 @@
 export const server = {
   readContact: 'Read contact',
-  readContactAbout:
-    "Reads the name, the phone and the fields and tags picked below from the conversation's contact.",
+  readContactAbout: "Reads the contact's name, phone, fields and tags.",
   saveField: 'Save field',
-  saveFieldAbout: "Saves a field picked below on the conversation's contact (never clears it).",
+  saveFieldAbout: 'Saves a field of the contact (never clears it).',
   addTag: 'Add tag',
-  addTagAbout: 'Adds one of the tags picked below to the contact.',
+  addTagAbout: 'Adds a tag to the contact.',
   removeTag: 'Remove tag',
-  removeTagAbout: 'Removes one of the tags picked below from the contact.',
+  removeTagAbout: 'Removes a tag from the contact.',
   createDeal: 'Create deal',
   createDealAbout:
     'Opens a deal in the first stage of the pipeline (up to 3 per bot conversation).',

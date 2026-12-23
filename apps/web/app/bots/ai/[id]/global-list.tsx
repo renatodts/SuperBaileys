@@ -30,7 +30,7 @@ export function GlobalList({
   const [editing, setEditing] = useState(false);
   return (
     <fieldset className="tool-group" aria-label={title}>
-      <div className="tool-line">
+      <div className="tool-head">
         <span className="tool-group-title">{title}</span>
         <button
           type="button"
@@ -44,7 +44,7 @@ export function GlobalList({
       {editing ? (
         children
       ) : (
-        <ul className="global-list">
+        <ul className="tool-list global-list">
           {items.map((i) => (
             <li key={i.id}>
               <span>{i.name}</span>

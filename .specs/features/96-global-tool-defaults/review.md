@@ -14,3 +14,10 @@ A fresh reviewer read the diff (2026-12-23): 0 critical, 0 high, 4 medium, 4 low
 | Two reasons still said only "server"                                                   | low      | fixed                                                                                                                                      |
 
 The migration's data change was run by hand on sample rows: only the ticks of tools that were off went away.
+
+## Renato's review of the look (2026-12-23)
+
+"Everything is glued together, you can't tell which is which; use light dividers" (translated). The rows of
+tools, skills and MCP tools are now parted by a light line (`.tool-list`), with the text at the start and the
+state, or the switch, always at the end. A tool of an agent has three columns: what it is, its state with
+where it comes from, and the action. The knob of a switch is light in the dark theme too.
