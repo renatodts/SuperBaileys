@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agencyOf,
   canEdit,
   hasSettings,
   invitationsOf,
@@ -26,7 +27,7 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
     expect(ids(attendant)).toEqual(['profile']);
     expect(ids(admin)).toEqual(['profile', 'people', 'service', 'brand']);
     expect(ids(master)).toEqual(['profile', 'people', 'service', 'brand', 'agency']);
-    expect(ids({ ...attendant, isSuperAdmin: true })).toEqual(['profile', 'platform']);
+    expect(ids({ ...attendant, isSuperAdmin: true })).toEqual(['profile', 'agency', 'platform']);
     expect(ids({ ...master, isSuperAdmin: true })).toHaveLength(6);
   });
   it('are in the main navigation only for who manages something', () => {
@@ -39,7 +40,7 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('open on the first one the person manages (criterion 3)', () => {
     expect(settingsHome(attendant)).toBe('/settings/profile');
     expect(settingsHome(master)).toBe('/settings/people');
-    expect(settingsHome({ ...attendant, isSuperAdmin: true })).toBe('/settings/platform');
+    expect(settingsHome({ ...attendant, isSuperAdmin: true })).toBe('/settings/agency');
   });
   it('know their own addresses and tabs', () => {
     expect(isSection('people')).toBe(true);
@@ -49,6 +50,33 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
     expect(tabOf(people, 'invitations')).toBe('invitations');
     expect(tabOf(people, 'nope')).toBe('team');
     expect(tabOf(people, undefined)).toBe('team');
+  });
+});
+
+describe('the Agency category (criteria 19 to 21)', () => {
+  const tabs = (me: typeof attendant) =>
+    settingsSections(pt, me)
+      .find((s) => s.id === 'agency')
+      ?.tabs.map((t) => t.id);
+  it('has the details for the super-admin and the rest for a master', () => {
+    expect(tabs(master)).toEqual(['companies', 'masters', 'audit']);
+    expect(tabs({ ...attendant, isSuperAdmin: true })).toEqual(['details']);
+    expect(tabs({ ...master, isSuperAdmin: true })).toEqual([
+      'details',
+      'companies',
+      'masters',
+      'audit',
+    ]);
+  });
+  it('shows the chosen agency while it exists, else the active, else the first', () => {
+    const list = [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }];
+    expect(agencyOf('a2', list, null)).toBe('a2');
+    expect(agencyOf('a2', list, 'a3')).toBe('a3');
+    expect(agencyOf('a2', null, 'a3')).toBe('a3');
+    expect(agencyOf('a2', list, 'gone')).toBe('a2');
+    expect(agencyOf(null, list, null)).toBe('a1');
+    expect(agencyOf(null, null, null)).toBeNull();
+    expect(agencyOf(null, [], null)).toBeNull();
   });
 });
 
