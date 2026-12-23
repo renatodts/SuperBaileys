@@ -15,7 +15,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/http.ts` - the HTTP step: its rules, the request filled with variables, reading the answer (AD-066)
 - `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073); `pickPlace`, the funnel and stage a bot's deal lands in (AD-082); `src/deal-data.ts` - owner, close date and deal fields as arguments of the fill and of the AI's deal tools (AD-107)
 - `src/hours.ts` - business hours in the agent's time zone
-- `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
+- `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer; `earlierBlock`, what was said before the current service as quotes (AD-134)
 - `src/photos.ts` - which photos of a conversation the model sees (AD-096)
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
 - `src/builder-checks.ts` - faults of a proposal found without a model: blocks nothing reaches, loops with no way out (AD-130)

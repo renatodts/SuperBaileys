@@ -232,7 +232,7 @@ export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string
       const when = {
         source,
         op,
-        ...(key ? { key } : {}),
+        ...(key ? { key: source === 'tag' ? key : `“${key}”` } : {}),
         ...(expected ? { value: expected } : {}),
       };
       const condition = conditionText(tr, when as Parameters<typeof conditionText>[1], names.tags);

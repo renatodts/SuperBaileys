@@ -995,6 +995,7 @@
   min-height: 0;
   margin-inline: -6px;
   padding: 6px 6px 18px;
+  scroll-padding-bottom: 20px;
   overflow-y: auto;
   /* more below fades, instead of ending against the box to type */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);

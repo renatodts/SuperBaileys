@@ -102,3 +102,4 @@ boxes (1 to 7, 10). 4. Docs, e2e path extended, visual review.
 **Side effects check:** access (the name of a bridged flow is read only after its workspace is checked), screen, copy (both catalogs), logs (none new), docs, decisions (AD-135) - no gap left
 **Docs check:** user-guide.md, bot-engine and web AGENTS.md, STATE.md and decisions.md (AD-135) changed; architecture.md, ui-guidelines.md and db and api AGENTS.md re-read, still true
 **Review:** fresh reviewer, 2026-12-23 - 2 high (secrets written with escapes, cut or inside an object kept by a call), 5 medium, 7 low; one fix pass closed all
+**Visual review:** two fresh sub-agents, 2026-12-23, 34 real screenshots each - round 1 failed the three (a tiny flow on the phone after "See in the flow", three colours on a failed block, the words of a condition, height lost in the panel); round 2 passed the three

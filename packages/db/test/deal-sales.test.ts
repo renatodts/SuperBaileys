@@ -1165,7 +1165,7 @@ describe('the link to the customer (S4)', () => {
         },
       ]),
     );
-    const read = JSON.stringify(await inX((tx) => contextOf(tx, c)));
+    const read = JSON.stringify(await inX((tx) => contextOf(tx, c, { startedAt: new Date() })));
     expect(read).not.toContain('key-of-the-link');
     expect(read).toContain(`(${HIDDEN_LINK}). E https://store.example/venda/1 ?`);
     const vars = { a: `*${LINK}*`, n: 3, list: [LINK], none: null };

@@ -180,3 +180,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-131 - A store that is on sends sales and contacts unless an admin chose not to; that choice survives turning it off and on
 - AD-132 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once
 - AD-133 - A chat scrolls only its messages (`ChatScroll` of `@superbaileys/ui`): the box stays in place, new messages are followed, who scrolled up stays and gets "New messages"
+- AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn

@@ -84,7 +84,10 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
    dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person.
 4. The tab and the company stay in the address.
-5. What exists only for several agencies or companies shows only in an operation mode that has them (AD-111):
+5. **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
+   conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
+   says what others will see.
+6. What exists only for several agencies or companies shows only in an operation mode that has them (AD-111):
    ask `severalAgencies(me)` or `severalCompanies(me)`.
 
 ## Components

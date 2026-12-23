@@ -78,7 +78,7 @@ describe('the trace of a test', () => {
 
   it('says what the condition asked and found', () => {
     expect(traceWhy(tr, first.find(isItem) as never, names)).toEqual([
-      'The condition asks if plan is filled in.',
+      'The condition asks if “plan” is filled in.',
       '“plan” was “Pro”, so it left by Yes.',
     ]);
   });

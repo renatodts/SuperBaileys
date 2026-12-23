@@ -97,14 +97,7 @@ import {
   quickQuery,
   slashSend,
 } from '../lib/quick-replies';
-import {
-  markReadApplies,
-  markReadLabel,
-  markReadLabelElsewhere,
-  markReadSaveError,
-  READ_RETRY_PAUSE_MS,
-  shouldCallRead,
-} from '../lib/read-receipts';
+import { READ_RETRY_PAUSE_MS, shouldCallRead } from '../lib/read-receipts';
 import { previewLine } from '../lib/server-text';
 import {
   ariaKeys,
@@ -287,9 +280,26 @@ export function Inbox({ me }: { me: Me }) {
     helpReturn.current = null;
     if (back instanceof HTMLElement && back.isConnected) requestAnimationFrame(() => back.focus());
   }, []);
-  // "Mark as read" lives on the person (criterion 2): kept here so every conversation shares it.
-  const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
+  const botPrefSaves = useRef(0);
+  const rememberBotPref = useCallback((v: BotOnResolve) => {
+    botPrefSaves.current += 1;
+    setBotPref(v);
+  }, []);
+  // It is chosen in My profile, maybe in another tab, and Back can show this page as it was then.
+  useEffect(() => {
+    const read = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const asked = botPrefSaves.current;
+      const now = await api<Me>('/me').catch(() => null);
+      // an answer older than "Remember my choice" says what it was before
+      if (now?.preferences?.botOnResolve && asked === botPrefSaves.current)
+        setBotPref(now.preferences.botOnResolve);
+    };
+    void read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, []);
 
   // Queues (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
   const [queues, setQueues] = useState<Queue[]>([]);
@@ -630,10 +640,8 @@ export function Inbox({ me }: { me: Me }) {
             id={selected}
             me={me}
             queues={queues}
-            markRead={markRead}
-            onMarkReadChange={setMarkRead}
             botPref={botPref}
-            onBotPrefChange={setBotPref}
+            onBotPrefChange={rememberBotPref}
             handle={chatRef}
             carried={draft.current?.id === selected ? draft.current : null}
             onMoved={moveTo}
@@ -677,8 +685,6 @@ function Chat({
   id,
   me,
   queues,
-  markRead,
-  onMarkReadChange,
   botPref,
   onBotPrefChange,
   handle,
@@ -693,8 +699,6 @@ function Chat({
   id: string;
   me: Me;
   queues: Queue[];
-  markRead: boolean;
-  onMarkReadChange: (on: boolean) => void;
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
@@ -714,7 +718,6 @@ function Chat({
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savingMarkRead, setSavingMarkRead] = useState(false);
   const phone = usePhone();
   const [text, setText] = useState(carried?.text ?? '');
   const [noteMode, setNoteMode] = useState(carried?.note ?? false);
@@ -867,25 +870,6 @@ function Chat({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refresh]);
 
-  async function toggleMarkRead(on: boolean) {
-    // One save at a time: the switch is busy until the api answers (48-screen-layout criterion 3).
-    if (savingMarkRead) return;
-    setSavingMarkRead(true);
-    onMarkReadChange(on);
-    setError(null);
-    try {
-      await api('/me/preferences', { method: 'PATCH', body: { markReadOnWhatsApp: on } });
-    } catch {
-      onMarkReadChange(!on);
-      setError(markReadSaveError(tr));
-      return;
-    } finally {
-      setSavingMarkRead(false);
-    }
-    // Checking it marks what is on screen at once (criterion 14).
-    if (on) await refresh(true);
-  }
-
   // what Alt+↑ / Alt+↓ in the inbox may do with this conversation (criterion 13a)
   const workRef = useRef<() => boolean>(() => true);
   useEffect(() => {
@@ -982,6 +966,16 @@ function Chat({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** "Return to the queue" can be the only item of its menu, which then goes away with the focus. */
+  async function release() {
+    if (!(await act('release'))) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const at = (which: string) => header.current?.querySelector<HTMLElement>(which);
+      (at('button.primary') ?? at('button'))?.focus();
+    });
   }
 
   /** "Resolve" (12-bot-resolve criteria 1, 5, 5a): ask, apply the remembered choice, or plain. */
@@ -1546,7 +1540,7 @@ function Chat({
     if (can.release) {
       list.push({
         label: tr('inbox.returnToQueue'),
-        run: () => void act('release'),
+        run: () => void release(),
         seldom: true,
       });
     }
@@ -1575,19 +1569,6 @@ function Chat({
     if (a !== phonePrimary) phoneMenu.push(item);
     if (a.seldom) deskMenu.push(item);
   }
-  const markReadHere = !!detail && markReadApplies(detail, me.user.id);
-  if (detail) {
-    const markReadItem: MenuItem = {
-      id: 'mark-read',
-      label: markReadHere ? markReadLabel(tr) : markReadLabelElsewhere(tr),
-      checked: markRead,
-      disabled: savingMarkRead,
-      onSelect: () => void toggleMarkRead(!markRead),
-    };
-    phoneMenu.push(markReadItem);
-    deskMenu.push(markReadItem);
-  }
-
   if (!detail || !messages) {
     if (!error) return <ChatSkeleton onBack={onBack} phone={phone} />;
     return (
@@ -1682,7 +1663,7 @@ function Chat({
                 {phonePrimary.label}
               </button>
             )}
-            <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />
+            {phoneMenu.length > 0 && <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />}
           </div>
         ) : (
           <div className="actions" ref={header}>
@@ -1742,7 +1723,7 @@ function Chat({
                   {a.label}
                 </button>
               ))}
-            <Menu label={tr('inbox.moreOptions')} items={deskMenu} />
+            {deskMenu.length > 0 && <Menu label={tr('inbox.moreOptions')} items={deskMenu} />}
           </div>
         )}
       </header>
@@ -2160,8 +2141,6 @@ function Chat({
                       conversationBot: {
                         bot: detail.bot,
                         ownerType: detail.owner.type,
-                        pref: botPref,
-                        onPrefChange: onBotPrefChange,
                         onChanged: () => void refresh(),
                       },
                     }
@@ -2600,7 +2579,12 @@ function ResolveBotDialog({
     >
       <p>{tr('inbox.letTheBotAnswerWhenThe')}</p>
       {off && <p className="muted">{tr('inbox.theBotIsOffInThis')}</p>}
-      <Switch label={tr('inbox.rememberMyChoice')} checked={remember} onChange={setRemember} />
+      <Switch
+        label={tr('inbox.rememberMyChoice')}
+        description={tr('inbox.changeItLaterInMyProfile')}
+        checked={remember}
+        onChange={setRemember}
+      />
     </Modal>
   );
 }
