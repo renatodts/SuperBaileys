@@ -132,3 +132,15 @@ and organized. Understanding and beauty passed everywhere. Five screens still mo
 
 Findings 1 to 3 fixed: the list of conversations has a ticket, a refresh that fails with no sale on screen shows the failure, and a read that fails on the network waits too. The three
 probes were run again.
+
+## S9 - 500 ms, only on a new page or tab (2026-12-23)
+
+A fresh reviewer read the change, and another one looked at the screens at both sizes. One fix pass, all fixed:
+
+- A page left and opened again through one with no skeleton was not held: `PageOpened` says it for each address.
+- A part that takes the place of a held skeleton goes on with its time; a tab with nothing to load holds for 200 ms at most, not a second.
+- `Tabs` notices its own change, so a tab changed by the screen counts as well.
+- With reduced motion, a skeleton that is not held also waits 150 ms. Empty bubbles of a chat came before their bars and flashed: they come together.
+
+Measured in a browser with a fast api: every page and tab about 500 ms; another chat about 50 ms, a view of the inbox 16 ms.
+The whole browser suite passed (70 and 13 tests).

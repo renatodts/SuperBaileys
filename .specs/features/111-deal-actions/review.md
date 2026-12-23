@@ -26,8 +26,10 @@ First round: did not pass on clarity. Changed after it:
 - An order being canceled says that the cancellation is not finished and where it is completed.
 - A canceled order says to mark the deal as lost first; the lost deal says why it cannot be sold again.
 - A reopened deal with a paid order says that the order is still paid.
-- The total of a new deal is on the left, so the menu does not cover it; nothing shows below the fixed foot.
+- The total of a new deal is on the left, so the menu covers less of it.
 - The steps already done stand out in the dark theme.
 - "Reopen deal", not "Reopen".
+
+Second round, by another fresh reviewer: passed on the three questions. Its cut line under the fixed foot of the form is half a pixel of the screenshots' 1.5 scale, not of the page.
 
 Left as they are: no button to create another deal from a canceled one, and the stage stays editable there.

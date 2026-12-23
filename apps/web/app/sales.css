@@ -667,8 +667,6 @@ fieldset.status-filter {
   background: var(--solid);
   border-top: 1px solid var(--line);
   border-radius: 0 0 24px 24px;
-  /* nothing of what scrolls shows between it and the edge */
-  box-shadow: 0 8px 0 var(--solid);
 }
 .new-deal-foot {
   flex: 1;

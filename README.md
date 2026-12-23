@@ -1,4 +1,4 @@
-# ![SuperBaileys — Self-hosted inbox for your WhatsApp conversations. Personal, team or multiple workspaces](docs/assets/superbaileys.svg)
+# ![SuperBaileys — Self-hosted inbox for your WhatsApp conversations. On your own or in shared workspaces](docs/assets/superbaileys.svg)
 
 <p align="center">
   <a href="#project-status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-b45309"></a>
@@ -17,7 +17,7 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 > **SuperBaileys is in beta. Do not use it in production yet.**
 >
 > This is a new project under active development. You may find bugs, and a new version can change
-> how something works. Version numbers such as 1.0 do not mean it is stable yet.
+> how something works. Until 1.0, updates may have [breaking changes](CHANGELOG.md).
 > Try it with test data first, and keep backups.
 >
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
@@ -28,8 +28,8 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 ## Ways to use it
 
 - **Personal**: manage your own chats and groups, keep private notes and find past conversations.
-- **Team**: share a WhatsApp number, see who owns each chat and follow deals together.
-- **Multiple workspaces**: keep groups of conversations and contacts apart in one inbox, and choose who has access to each.
+- **Workspaces**: share a WhatsApp number with your team, see who owns each chat and follow deals together. Add more workspaces to
+  keep groups of conversations and contacts apart, and choose who has access to each.
 
 ## What it does
 
@@ -63,10 +63,11 @@ Follow the [Docker Compose guide](docs/self-hosting.md) to set up your inbox and
 with a QR code. The setup page creates your first workspace and opens the inbox. You can start
 on your own and invite teammates later.
 
-- [Install and update from published images, without compiling](docs/self-hosting.md#install-from-published-images)
+- [Install a published version](docs/self-hosting.md#install-self-hosted), never the latest commit of `main`, and [update it](docs/self-hosting.md#update)
+- [See what changed in each version](CHANGELOG.md)
 - [Run the real-phone checklist](docs/self-hosting.md#go-live-check-with-a-real-phone)
 - [Manage team access](docs/self-hosting.md#accounts-and-access)
-- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#agency-domain-white-label)
+- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#organization-domain-white-label)
 - [Configure bots](docs/user-guide.md#bots-and-ai-agents) and [AI providers](docs/user-guide.md#ai-providers-connections-and-ai-agents)
 
 ## GDPR and LGPD compliance
@@ -78,7 +79,7 @@ SuperBaileys has the features to comply with the GDPR (European Union) and the L
 - [Choose how long data is kept](docs/user-guide.md#privacy); what is older is deleted every day.
 - [Register each request](docs/user-guide.md#privacy) with the deadline of the law.
 - [Keep a person out of AI](docs/user-guide.md#privacy), see which systems receive data and download a record of processing.
-- [Delete a client's company](docs/self-hosting.md#erase-a-company-or-an-account) with everything in it when the contract ends.
+- [Delete a workspace](docs/self-hosting.md#erase-a-workspace-or-an-account) with everything in it when it is no longer needed.
 
 [Privacy](docs/privacy.md) lists each article with its feature and its limits, with models of a
 [processing agreement](docs/privacy/processing-agreement.md) and an [incident runbook](docs/privacy/incident-runbook.md) for your lawyer to check.

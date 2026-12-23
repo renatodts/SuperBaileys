@@ -3,7 +3,7 @@ import type { ai as en } from '../en/ai';
 export const ai: Record<keyof typeof en, string> = {
   simulated: ' (simulado)',
   conversationsSentToThisAgentAre:
-    'O provedor escolhido processa as conversas, com a chave e a conta da sua agência.',
+    'O provedor escolhido processa as conversas, com a chave e a conta da sua organização.',
   theProviderRefusedTheKey: 'A chave foi recusada pelo provedor.',
   modelNotFoundInThisConnection: 'Modelo não encontrado nesta conexão.',
   theProviderRefusedBecauseOfA: 'O provedor recusou por limite de uso ou de crédito.',
@@ -17,7 +17,7 @@ export const ai: Record<keyof typeof en, string> = {
     'Este provedor não lista modelos. Informe o modelo padrão e teste de novo.',
   theProviderAnsweredInAnUnexpected: 'O provedor respondeu num formato inesperado.',
   stillInUseInAnArchived:
-    'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.',
+    'Ainda em uso num workspace arquivado. Desarquive o workspace, troque a conexão dele e tente de novo.',
   byTheAgent: 'pelo agente',
   byTheAgents: 'pelos agentes',
   thisConnectionIsStillInUse: 'Esta conexão ainda está em uso. Recarregue a página.',
@@ -34,7 +34,7 @@ export const ai: Record<keyof typeof en, string> = {
   theTemperatureGoesFrom0To:
     'A temperatura vai de 0 a 2, com até duas casas decimais, ou fica vazia.',
   theMaximumNumberOfTokensGoes: 'O máximo de tokens vai de 1 a 8.000.',
-  chooseOneOfTheAgencysConnections: 'Escolha uma conexão da agência.',
+  chooseOneOfTheAgencysConnections: 'Escolha uma conexão da organização.',
   oneOfTheToolsDoesntExist: 'Uma das ferramentas não existe. Recarregue a página.',
   aChosenFieldOrTagNo: 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.',
   chooseUpTo20SkillsThat: 'Escolha até 20 skills que existam.',
@@ -45,20 +45,20 @@ export const ai: Record<keyof typeof en, string> = {
   aConnectionWithThisNameAlready: 'Já existe uma conexão com esse nome.',
   anAgentWithThisNameAlready: 'Já existe um agente com esse nome.',
   theModelDidntAnswerWithText: '(o modelo não respondeu com texto)',
-  askTheAgencyMasterToAdd: 'Peça ao master da agência para adicionar uma conexão de IA.',
-  limitOf20ConnectionsPerAgency: 'Limite de 20 conexões por agência.',
-  limitOf50AiAgentsPer: 'Limite de 50 agentes de IA por empresa.',
+  askTheAgencyMasterToAdd: 'Peça ao master da organização para adicionar uma conexão de IA.',
+  limitOf20ConnectionsPerAgency: 'Limite de 20 conexões por organização.',
+  limitOf50AiAgentsPer: 'Limite de 50 agentes de IA por workspace.',
   tooManyTestsInARow: 'Muitos testes seguidos. Aguarde um minuto.',
   tooManyModelRequestsWaitA: 'Muitas consultas de modelos. Aguarde um minuto.',
   waitForThePreviousTestTo: 'Aguarde o teste anterior terminar.',
   thisCompanyHasReachedTheMonthly:
-    'Esta empresa atingiu o limite mensal de tokens desta conexão. Peça ao master da agência para aumentar.',
+    'Este workspace atingiu o limite mensal de tokens desta conexão. Peça ao master da organização para aumentar.',
   theTestConversationIsOverThe:
     'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).',
   notFound: 'Não encontrado.',
   aiAutofill: 'Preenchimento automático pela IA',
   letsTheAgentsFillContacts:
-    'Permite que os agentes salvem campos e mexam nas etiquetas dos contatos desta empresa.',
+    'Permite que os agentes salvem campos e mexam nas etiquetas dos contatos deste workspace.',
   agentSettings: 'Configurações dos agentes de IA',
   whoFills: 'Quais agentes preenchem',
   eachAgentNeedsItsTools:
@@ -76,9 +76,9 @@ export const ai: Record<keyof typeof en, string> = {
   fillPaused: 'Pausado',
   unavailable: 'Indisponível',
   noAgentFillsUntil:
-    'O preenchimento está desligado nesta empresa. Nenhum agente preenche até você ligar a chave acima.',
+    'O preenchimento está desligado neste workspace. Nenhum agente preenche até você ligar a chave acima.',
   offByAutofill:
-    'O preenchimento automático está desligado nesta empresa. Salvar campo e as ferramentas de etiqueta ficam sem efeito até você ligar.',
+    'O preenchimento automático está desligado neste workspace. Salvar campo e as ferramentas de etiqueta ficam sem efeito até você ligar.',
   openSettings: 'Abrir configurações',
   newAiAgent: 'Novo agente de IA',
   agent: 'Agente',
@@ -103,7 +103,7 @@ export const ai: Record<keyof typeof en, string> = {
   byAgentsAgent: 'por {agents} {agents, plural, one {agente} other {agentes}}',
   byTheAudioTranscriptionOfListed: 'pela transcrição de áudio de {listed}',
   byTheAudioTranscriptionOfTranscriptions:
-    'pela transcrição de áudio de {transcriptions} {transcriptions, plural, one {empresa} other {empresas}}',
+    'pela transcrição de áudio de {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
   inUsePartsChangeTheConnection: 'Em uso {parts}. Troque a conexão antes de excluir.',
   usedInFlowsFlowSRemove:
     'Usado em {flows, plural, one {# fluxo} other {# fluxos}}. Tire o agente das etapas antes de excluir.',
@@ -120,7 +120,7 @@ export const ai: Record<keyof typeof en, string> = {
     'Conversa com o agente como está na tela, sem salvar. Cada mensagem usa tokens da conexão.',
   thinking: 'Pensando…',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
-  theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
+  theCompanyHasNoTagsYet: 'O workspace ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
     'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',
@@ -141,7 +141,7 @@ export const ai: Record<keyof typeof en, string> = {
   thisModelIsntMarkedMaster:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. <a>Marcar em Conexões de IA</a>',
   thisModelIsntMarkedAdmin:
-    'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Quem marca os modelos é a agência, na conexão de IA.',
+    'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Quem marca os modelos é a organização, na conexão de IA.',
   dealData: 'Dados do negócio',
   searchDealData: 'Buscar',
   dealOwner: 'Responsável',

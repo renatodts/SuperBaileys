@@ -7,7 +7,7 @@ export const newDeal = {
   typeValue: 'Type only the value',
   noProducts: 'Without products while the store does not answer. {reason}',
   picksWait: 'The products you picked are not saved now. They come back when the store answers.',
-  couldntLoad: "Couldn't load the store and the fields of the company.",
+  couldntLoad: "Couldn't load the store and the fields of the workspace.",
   checking: 'Reading the store…',
   noDate: 'no expected date',
   noValue: 'No value',

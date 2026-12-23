@@ -45,7 +45,8 @@ Added by 65-i18n-web at Renato's request.
 
 - The "Glass" design in `apps/web/app/base.css`: tokens `--ink`, `--muted`, `--glass`, `--sheet`,
   `--solid`, `--line`, `--rim`, `--shadow`, `--accent`, `--action`, `--radius`. Use them; never a
-  raw colour outside `base.css`. Light and dark come from `light-dark()`.
+  raw colour outside `base.css`. Light and dark come from `light-dark()`, never from `prefers-color-scheme`:
+  the person may have picked the other one (AD-127).
 - Icons only from `Icon` in `apps/web/app/visual.tsx` (one stroke path each, 24 px grid).
 - Dialogs use `Modal` from `@superbaileys/ui` (native `<dialog>`, Esc closes, focus inside); the
   phone navigation uses `Drawer` (native modal `<dialog>` from the left, AD-054). See Components.
@@ -123,7 +124,8 @@ All of them come from `@superbaileys/ui`.
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
    Chips are low, with clear room between them, and the X draws no border of its own.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
-   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`. A right click
+   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`, one of several choices
+   a `chosen` item inside a `group` with its heading (the theme, in the menu under the person's name). A right click
    opens `ContextMenu`, whose actions must also have a button or a key.
    **A destructive action exists only inside this menu**, never as a button or link in sight, even when
    it is the menu's only item: delete, remove, discard, block, cancel an invitation. It is the last item
@@ -132,7 +134,7 @@ All of them come from `@superbaileys/ui`.
    may hold other actions too (Renato, 2026-12-23).
    **One action with other ways to do it** is a split button: the common one, filled, joined to a `Menu`
    with the others (`.split-button`, the form of a new deal). A button says what happens now, not what happened the
-   first time: read the state first, then name it (AD-129).
+   first time: read the state first, then name it (AD-131).
    Destructive is written in **red text, never on a red background**, in the menu and in the button that
    confirms in the dialog it opens (`button.danger`), the only place where that button is used.
    A line of a form being filled (a header, an option) keeps its small X, and so does a chip.
@@ -176,8 +178,10 @@ All of them come from `@superbaileys/ui`.
 19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
     the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
-    is working keeps its own words. Once it appears it stays for one second, even when the data is already here (Renato, 2026-12-23):
-    `api()` holds the answer, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
+    is working keeps its own words. On a new page, or a tab of the
+    navigation, it stays for 500 ms even when the data is already here; anywhere else (another conversation, a
+    panel, a dialog, a filter) it leaves as soon as the answer comes (Renato, 2026-12-23). `api()` and `Tabs` do
+    this, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
 20. Items of a list with more than a name (a tool, a server, a setting) are parted by a light line
     (`--line`) with even room above and below; groups are parted by more room and a heading. The name
     stands out, its status sits beside it, the explanation is muted under it, and the action is always at
@@ -314,7 +318,8 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   it is for (Renato, 2026-12-23).
 - A button says what happens when it is pressed: one that opens details is "See details", not the action
   that is inside.
-- The operation modes are called Personal, Team and Multiple workspaces. The panel is described by what it organizes
-  (conversations, contacts, people), never by the kind of customer it is for. Agency and Company become Organization and
-  Workspace on screen in a later change of their own; until then keep the current words, and never mix both.
-  Only screen texts change: ids, addresses and the database keep their names (Renato, 2026-12-23).
+- The operation modes are called Personal and Workspaces, plus Multiple organizations, which shows only where it is
+  already in use. A company is "Workspace" in both languages. The panel is described by what it organizes
+  (conversations, contacts, people), never by the kind of customer it is for. An agency is called Organization on screen
+  and in the guides, and a company Workspace. Only texts change: code, commands, addresses and the database keep
+  `agency` and `company` (Renato, 2026-12-23).

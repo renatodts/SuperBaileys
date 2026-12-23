@@ -26,7 +26,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   const tab = page.getByRole('button', { name: 'Etiquetas sugeridas' });
   await tab.click();
   const area = page.getByRole('region', { name: 'Etiquetas sugeridas' });
-  await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
+  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
   const wholesale = area.getByRole('listitem').filter({ hasText: `Quer atacado ${project}` });
   await expect(wholesale).toContainText('2 contatos');
   await noSideScroll(page);
@@ -43,7 +43,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await expect(list.getByText('Mostrando 1-2 de 2')).toBeHidden();
 
   await tab.click();
-  await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
+  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
   await wholesale.getByRole('button', { name: 'Aplicar' }).click();
   const apply = page.getByRole('dialog', { name: 'Aplicar etiqueta' });
   // the name of an existing tag uses that tag, with its colour

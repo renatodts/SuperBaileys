@@ -17,7 +17,14 @@ import {
   STORE_CIPHER_INFO,
   WEBHOOK_CIPHER_INFO,
 } from '@superbaileys/db';
-import { createS3, ensureBucket, pingS3, QUEUES, type SystemPing } from '@superbaileys/shared';
+import {
+  createS3,
+  ensureBucket,
+  pingS3,
+  QUEUES,
+  SUBSCRIBER_REDIS,
+  type SystemPing,
+} from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
@@ -77,7 +84,7 @@ runMain(logger, async () => {
   };
   await systemQueue.add('system.ping', ping, { removeOnComplete: 100, removeOnFail: 100 });
 
-  const subscriber = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const subscriber = new Redis(config.REDIS_URL, SUBSCRIBER_REDIS);
   const hub = new RealtimeHub(subscriber);
   await hub.start();
 

@@ -9,7 +9,7 @@ export const knowledge: Record<keyof typeof en, string> = {
     'Preencha o título (até 120 caracteres) e o conteúdo (até 200.000 caracteres).',
   aDocumentWithThisTitleAlready: 'Já existe um documento com esse título.',
   knowledgeBaseLimitReached200Documents:
-    'Limite da base atingido: 200 documentos ou 2.000.000 de caracteres por empresa.',
+    'Limite da base atingido: 200 documentos ou 2.000.000 de caracteres por workspace.',
   onlyTextDocumentsCanHaveTheir: 'Só documentos de texto podem ter o conteúdo editado.',
   onlyPagesCanBeRefreshed: 'Só páginas podem ser atualizadas.',
   uploadAPdfFile: 'Envie um arquivo PDF.',

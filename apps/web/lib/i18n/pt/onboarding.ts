@@ -10,7 +10,7 @@ export const onboarding: Record<keyof typeof en, string> = {
   viewsTitle: 'Toda conversa chega aqui',
   viewsText: 'Alterne entre as suas, as que esperam alguém e as resolvidas.',
   filtersTitle: 'Encontre rápido',
-  filtersText: 'Mostre só uma empresa, fila ou etiqueta.',
+  filtersText: 'Mostre só um workspace, fila ou etiqueta.',
   chatTitle: 'Responda por aqui',
   chatText:
     'Abra uma conversa para responder com texto, áudio, foto ou arquivo. Aperte ? para ver os atalhos.',
@@ -28,7 +28,8 @@ export const onboarding: Record<keyof typeof en, string> = {
   menuTitle: 'O resto fica no menu',
   menuText: 'Contatos, vendas, números e mais. Também dá para deslizar da borda esquerda.',
   profileTitle: 'E este é você',
-  profileText: 'Seu nome, idioma e assinatura. O tour também fica aqui, para quando quiser rever.',
+  profileText:
+    'Seu perfil, tema claro ou escuro, e sair. O tour também fica no perfil, para quando quiser rever.',
   firstSteps: 'Primeiros passos',
   doneOfTotal: '{done} de {total}',
   connectANumber: 'Conectar um número do WhatsApp',

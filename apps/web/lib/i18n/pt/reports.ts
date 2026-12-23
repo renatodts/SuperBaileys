@@ -3,7 +3,7 @@ import type { reports as en } from '../en/reports';
 export const reports: Record<keyof typeof en, string> = {
   invalidPeriodUseStartAndEnd:
     'Período inválido: use datas de início e fim, com no máximo 366 dias.',
-  onlyCompanyAdminsSeeTheReports: 'Só administradores da empresa veem os relatórios.',
+  onlyCompanyAdminsSeeTheReports: 'Só administradores do workspace veem os relatórios.',
   couldntLoadTheReportTryAgain: 'Não foi possível carregar o relatório. Tente de novo.',
   total: 'Total',
   hideReasons: 'Ocultar motivos',

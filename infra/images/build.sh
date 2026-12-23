@@ -20,8 +20,10 @@ for app in api worker wa-gateway; do
   mkdir -p "$stage/repo/apps/$app"
   cp -a "apps/$app/dist" "apps/$app/package.json" "$stage/repo/apps/$app/"
 done
-mkdir -p "$stage/repo/apps/web/.next"
+mkdir -p "$stage/repo/apps/web/.next" "$stage/install"
 cp -a apps/web/.next/standalone apps/web/.next/static "$stage/repo/apps/web/.next/"
+
+cp -a infra/install/. CHANGELOG.md "$stage/install/"
 
 for app in api worker wa-gateway web; do
   docker buildx build --load --provenance=false --build-context "build=$stage" --target "$app" -t "superbaileys-build:$app" .
@@ -31,11 +33,11 @@ for app in api worker wa-gateway web; do
   top="FROM superbaileys-build:$app
 ENV APP_VERSION=$VERSION"
   [ "$app" != api ] || top="$top
-COPY docker-compose.yml .env.example README.md superbaileys.sh /install/"
+COPY docker-compose.yml .env.example README.md CHANGELOG.md superbaileys.sh /install/"
   docker buildx build --load --provenance=false -t "$PREFIX$app:$VERSION" \
     --label "org.opencontainers.image.source=$SOURCE" \
     --label "org.opencontainers.image.revision=$SHA" \
     --label "org.opencontainers.image.version=$VERSION" \
     --label "org.opencontainers.image.licenses=Apache-2.0" \
-    -f - infra/install <<< "$top"
+    -f - "$stage/install" <<< "$top"
 done

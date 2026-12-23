@@ -52,10 +52,10 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
 describe('activeAgencyName (criterion 21)', () => {
   it('names the active agency', () => {
     const agencies = [
-      { id: 'a1', name: 'Agência Sul', isMaster: true },
-      { id: 'a2', name: 'Agência Norte', isMaster: true },
+      { id: 'a1', name: 'Organização Sul', isMaster: true },
+      { id: 'a2', name: 'Organização Norte', isMaster: true },
     ];
-    expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Agência Norte');
+    expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Organização Norte');
     expect(activeAgencyName({ agencies, activeAgencyId: null })).toBeNull();
   });
 });
@@ -63,12 +63,12 @@ describe('activeAgencyName (criterion 21)', () => {
 describe('placeName (80-company-brand criterion 14)', () => {
   it('names the company only on a domain with its brand', () => {
     const me = {
-      agencies: [{ id: 'a', name: 'Agência', isMaster: false }],
+      agencies: [{ id: 'a', name: 'Organização', isMaster: false }],
       activeAgencyId: 'a',
       companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }],
     };
     expect(placeName(me, { pinned: true, companyId: 'c' })).toBe('Loja');
-    expect(placeName(me, { pinned: true, companyId: null })).toBe('Agência');
-    expect(placeName(me, { pinned: false, companyId: 'c' })).toBe('Agência');
+    expect(placeName(me, { pinned: true, companyId: null })).toBe('Organização');
+    expect(placeName(me, { pinned: false, companyId: 'c' })).toBe('Organização');
   });
 });

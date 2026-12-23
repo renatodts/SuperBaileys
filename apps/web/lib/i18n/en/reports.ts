@@ -1,6 +1,6 @@
 export const reports = {
   invalidPeriodUseStartAndEnd: 'Invalid period: use start and end dates, with at most 366 days.',
-  onlyCompanyAdminsSeeTheReports: 'Only company admins see the reports.',
+  onlyCompanyAdminsSeeTheReports: 'Only workspace admins see the reports.',
   couldntLoadTheReportTryAgain: "Couldn't load the report. Try again.",
   total: 'Total',
   hideReasons: 'Hide reasons',

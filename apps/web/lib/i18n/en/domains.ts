@@ -5,7 +5,7 @@ export const domains = {
   error: 'Error',
   weCouldntLookUpTheDns: "We couldn't look up the DNS right now. We will try again in a moment.",
   thisDomainIsAlreadyInUse:
-    'This domain is already in use or being registered by an agency or a company. Remove it there first, or talk to the instance administrator.',
+    'This domain is already in use or being registered by an organization or a workspace. Remove it there first, or talk to the instance administrator.',
   weHaventFoundTheTxtRecord: "We haven't found the TXT record yet.",
   theTxtRecordExistsButWith: 'The TXT record exists, but with another value. Copy the value again.',
   theDomainDoesntPointAnywhereYet:
@@ -38,7 +38,7 @@ export const domains = {
   checkNow: 'Check now',
   found: 'Found',
   continue: 'Continue',
-  panelYourcompanyCom: 'panel.yourcompany.com',
+  panelYourcompanyCom: 'panel.yourdomain.com',
   theDomainPointsToAnotherAddress:
     'The domain points to another address{found}. Change it to the value shown and delete the old records of this name.',
   removeDomainItStopsOpeningYour:
@@ -49,7 +49,7 @@ export const domains = {
   toChangeOrRemoveItAsk: 'To change or remove it, ask the instance administrator.',
   createTheseRecordsWhereYourDomains: "Create these records where your domain's DNS is managed:",
   thisIsYourDomainsMainAddress:
-    "This is your domain's main address. If you already have a site on it, the site stops opening when the A record changes. Prefer a subdomain, like panel.yourcompany.com.",
+    "This is your domain's main address. If you already have a site on it, the site stops opening when the A record changes. Prefer a subdomain, like panel.yourdomain.com.",
   yourProviderDoesntAcceptCnameUse:
     "Your provider doesn't accept CNAME? Use the {type} record instead",
   someProvidersCompleteTheNameWith:
@@ -57,7 +57,7 @@ export const domains = {
   state: 'State',
   domain: 'Domain',
   useASubdomainLikePanelYourcompany:
-    'Use a subdomain, like panel.yourcompany.com. Your site stays where it is.',
+    'Use a subdomain, like panel.yourdomain.com. Your site stays where it is.',
   thisLooksLikeYourSitesAddress:
     "This looks like your site's address. If you continue, the site on it stops opening when you change the DNS.",
   currentKeepsWorkingUntilTheNew:

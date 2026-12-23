@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getT, requireMe } from '../../../lib/server';
+import { getT, loadVersion, requireMe } from '../../../lib/server';
 import { isSection, one, type Query, settingsSections } from '../../../lib/settings';
 import { Settings } from '../settings';
 
@@ -33,7 +33,7 @@ export default async function SettingsPage({
       tab={one(query.tab) ?? ''}
       company={one(query.company) ?? null}
       agency={one(query.agency) ?? null}
-      version={(section === 'platform' && process.env.APP_VERSION) || null}
+      version={section === 'platform' ? await loadVersion() : null}
     />
   );
 }

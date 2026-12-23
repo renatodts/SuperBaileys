@@ -7,7 +7,7 @@ export const knowledge = {
     'Fill in the title (up to 120 characters) and the content (up to 200,000 characters).',
   aDocumentWithThisTitleAlready: 'A document with this title already exists.',
   knowledgeBaseLimitReached200Documents:
-    'Knowledge base limit reached: 200 documents or 2,000,000 characters per company.',
+    'Knowledge base limit reached: 200 documents or 2,000,000 characters per workspace.',
   onlyTextDocumentsCanHaveTheir: 'Only text documents can have their content edited.',
   onlyPagesCanBeRefreshed: 'Only pages can be refreshed.',
   uploadAPdfFile: 'Upload a PDF file.',

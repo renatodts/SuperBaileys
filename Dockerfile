@@ -35,6 +35,9 @@ COPY --from=build --chown=node /repo/apps/api/package.json ./
 ENV MIGRATIONS_DIR=/app/dist/migrations PORT=3001
 EXPOSE 3001
 CMD ["node", "dist/main.js"]
+# The version that a compiled install shows (AD-129). Last, so no cached layer depends on it.
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS worker
 # ffmpeg converts audio to MP3 for providers that refuse Ogg/Opus transcriptions (AD-056)
@@ -48,6 +51,8 @@ COPY --from=build --chown=node /repo/apps/worker/dist ./dist
 COPY --from=build --chown=node /repo/apps/worker/package.json ./
 ENV PORT=3002
 CMD ["node", "dist/main.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS wa-gateway
 COPY --from=build --chown=node /out/wa-gateway/node_modules ./node_modules
@@ -55,6 +60,8 @@ COPY --from=build --chown=node /repo/apps/wa-gateway/dist ./dist
 COPY --from=build --chown=node /repo/apps/wa-gateway/package.json ./
 ENV PORT=3003
 CMD ["node", "dist/main.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 FROM node-app AS web
 COPY --from=build --chown=node /repo/apps/web/.next/standalone ./
@@ -62,6 +69,8 @@ COPY --from=build --chown=node /repo/apps/web/.next/static ./apps/web/.next/stat
 ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTH_PATH=/status
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 # web on Coolify (AD-070): the address of a flow's webhook carries its secret in the path, so these
 # Traefik routes keep `/api/hooks/` out of the proxy's access log, on every host. Coolify's own
@@ -87,15 +96,17 @@ LABEL traefik.http.services.superbaileys-hooks.loadbalancer.server.port="3000" \
 # the same name from different containers, and the routes above match every host, so dev has its own
 # names, only its own hosts and a higher priority. Never build dev from `web-coolify`.
 FROM web AS web-coolify-dev
+# One more dev host, on another domain: a build variable of the dev web app in Coolify.
+ARG DEV_EXTRA_HOST=panel-dev.invalid
 LABEL traefik.http.services.superbaileys-dev-hooks.loadbalancer.server.port="3000" \
-  traefik.http.routers.superbaileys-dev-hooks.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.riviera.example.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`${DEV_EXTRA_HOST}`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks.entrypoints="https" \
   traefik.http.routers.superbaileys-dev-hooks.tls="true" \
   traefik.http.routers.superbaileys-dev-hooks.service="superbaileys-dev-hooks" \
   traefik.http.routers.superbaileys-dev-hooks.observability.accesslogs="false" \
   traefik.http.middlewares.superbaileys-dev-hooks-https.redirectscheme.scheme="https" \
-  traefik.http.routers.superbaileys-dev-hooks-http.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.riviera.example.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks-http.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`${DEV_EXTRA_HOST}`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks-http.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks-http.entrypoints="http" \
   traefik.http.routers.superbaileys-dev-hooks-http.middlewares="superbaileys-dev-hooks-https" \

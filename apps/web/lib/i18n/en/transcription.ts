@@ -16,7 +16,7 @@ export const transcription = {
   theProviderRefusedTheAudio: 'The provider refused the audio.',
   thisAudioIsAlreadyBeingTranscribed: 'This audio is already being transcribed.',
   thisAudioHasAlreadyBeenTranscribed: 'This audio has already been transcribed.',
-  audioTranscriptionIsOffForThis: 'Audio transcription is off for this company.',
+  audioTranscriptionIsOffForThis: 'Audio transcription is off for this workspace.',
   onlyAudioCanBeTranscribed: 'Only audio can be transcribed.',
   downloadTheAudioBeforeTranscribingIt: 'Download the audio before transcribing it.',
   audioTooLongToTranscribeOver: 'Audio too long to transcribe (over 10 minutes or 25 MB).',
@@ -36,6 +36,6 @@ export const transcription = {
   thisProviderDoesntOfferAudioTranscription:
     "This provider doesn't offer audio transcription. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or a compatible server.",
   theCompanysAudioIsSentTo:
-    "The company's audio is sent to the provider of the chosen connection to become text.",
+    "The workspace's audio is sent to the provider of the chosen connection to become text.",
   usedThisMonthMinutesusedOfLimitminutes: 'Used this month: {minutesUsed} of {limitMinutes} min',
 } as const;

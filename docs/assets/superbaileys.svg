@@ -33,7 +33,7 @@
   <g font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" fill="#f2f6f8">
     <text id="title" x="48" y="146" font-size="112" font-weight="700" letter-spacing="-5">Super<tspan fill="#94e7c0">Baileys</tspan></text>
     <text id="line1" textLength="752" lengthAdjust="spacingAndGlyphs" x="54" y="214" font-size="35" letter-spacing="-.7">Self-hosted inbox for your WhatsApp conversations</text>
-    <text id="line2" x="54" y="266" font-size="34" letter-spacing="-.5" fill="#b4c3ce">Personal, team or multiple workspaces</text>
+    <text id="line2" x="54" y="266" font-size="34" letter-spacing="-.5" fill="#b4c3ce">On your own or in shared workspaces</text>
   </g>
 
   <g fill="none" stroke-width="3.5">

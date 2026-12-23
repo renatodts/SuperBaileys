@@ -82,7 +82,7 @@ test('new field types are filled in and exported (8, 11, 17)', async ({ page }, 
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Exportar CSV' }).click();
   const dialog = page.getByRole('dialog', { name: 'Exportar CSV' });
-  await dialog.getByLabel('Empresa').selectOption(companyId);
+  await dialog.getByLabel('Workspace').selectOption(companyId);
   await expect(dialog).toContainText(`1 contato de Outra Empresa, com a busca “${name}”.`);
   await page.screenshot({ path: info.outputPath('export.png') });
   const [file] = await Promise.all([

@@ -118,6 +118,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-059 - "Simulate an attendant": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>` (number online only around it)
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
+- AD-130 - The bot builder checks itself: a reader with a clean context, bounded rounds of correction, up to four writers for a big request, all inside the turn's one token budget; it never applies by itself
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
 - AD-070 - Webhooks that start a flow: one secret address each (hash stored, and since 2026-12-23 also sealed), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
@@ -161,14 +162,18 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment (it shares only LiteLLM); `deploy.sh` strict for versions, `release-gate.sh`
-- AD-103 - Images of each version on ghcr.io, private, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
+- AD-103 - Images of each version on ghcr.io, public since 2026-12-23, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
+- AD-129 - Installs use version tags, never `main`; notes of a version in `CHANGELOG.md` become its GitHub Release, after the images; fixed contract for who reads Releases
+- AD-126 - New versions are read from the public GitHub Releases, with nothing about the installation; told only to the super-admin, in Settings
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; isolated Linux containers, private repository only
 - AD-114 - Fast CI and only essential tests: test databases copied from a template, test files in parallel, a browser stack for each screen size, a newer push to `main` cancels the older one's tests, packages kept on the self-hosted runner
 - AD-116 - Bots in four categories with tabs over the same addresses: Flows, AI agents, Integrations, Reports; on screen only the AI one is an agent
 - AD-117 - Onboarding (welcome, tour, first steps) ends per person in `users.onboarding`; progress is read from the data, tour targets are `data-tour`
 - AD-118 - A flow gains no variable that nothing fills: one pure file says what each step can use, for the web and the api; checked only on save, and only for what is new
+- AD-127 - The theme (System, Light, Dark) is a cookie of the device, written by the server as `data-theme` on `<html>`; colours only through `light-dark()`
 - AD-119 - A loading state is a skeleton with the shape of its content (`Skeleton` of `@superbaileys/ui`), never the word "Loading"
 - AD-122 - The flow editor is the whole page, with bars floating over the canvas; its own keys (Ctrl and ⌘ only here), undo instead of a question, copies only inside the flow
 - AD-123 - The address of a webhook is kept encrypted and shown again to who can change it; new webhooks start with the fields `phone` and `name`
 - AD-125 - What an action answers is a toast in the top layer (`useToast` of `@superbaileys/ui`), never a line that moves the page; errors of a form stay beside it
-- AD-129 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once
+- AD-128 - The bot's first message of a run leaves at least 5 s after the customer's, as a planned `bot.say`, so the Business app's greeting comes first; not in groups, webhook runs or AI turns
+- AD-131 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once

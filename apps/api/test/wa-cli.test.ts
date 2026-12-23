@@ -8,7 +8,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { WA_KEYS, waSendQueueName } from '@superbaileys/shared';
+import { SUBSCRIBER_REDIS, WA_KEYS, waSendQueueName } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
@@ -106,7 +106,7 @@ describe('wa CLI', () => {
 
   it('connect sets running, nudges, prints the QR, then "connected <phone>" (criteria 2, 3)', async () => {
     const id = await addNumber();
-    const sub = new Redis(REDIS_URL);
+    const sub = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
     const nudges: string[] = [];
     await sub.subscribe(WA_KEYS.control);
     sub.on('message', (_c, m) => nudges.push(m));

@@ -28,7 +28,7 @@ export const auth = {
   createTheSuperAdminAccountOf:
     'Create the super admin account of this installation. The installation code appears in the api log (line <code>first-install</code>).',
   installationCode: 'Installation code',
-  yourCompanysName: "Your company's name",
+  yourCompanysName: 'Workspace name',
   serviceStatus: 'Service status',
   youAlreadyHaveAnAccountPassword: 'You already have an account. Enter its password to accept.',
 } as const;

@@ -43,6 +43,7 @@ import { storeSales } from './store-sales';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
+import { version } from './version';
 import { webhooks } from './webhooks';
 
 /** The Brazilian Portuguese texts of the panel. */
@@ -92,5 +93,6 @@ export const pt = {
   team,
   transcription,
   ui,
+  version,
   webhooks,
 };
