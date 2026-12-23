@@ -72,6 +72,8 @@ function withoutMark(tr: Translate, raw: string): string {
   return mark ? s.slice(mark.length).trim() : s;
 }
 
+const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/;
+
 /**
  * Parses an amount typed by a person into cents (09-sales criterion 8): "1.234,56", "1234,56", "1234"
  * and "R$ 1.234,56" are 123456; '' is null (no value); anything else (three decimals, a negative,
@@ -83,12 +85,20 @@ export function parseMoney(
 ): { ok: true; cents: number | null } | { ok: false } {
   const s = withoutMark(tr, raw);
   if (s === '') return { ok: true, cents: null };
-  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(plainNumber(s, tr.locale) ?? '');
+  const m = AMOUNT.exec(plainNumber(s, tr.locale) ?? '');
   if (!m) return { ok: false };
   const cents = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
   if (!Number.isSafeInteger(cents) || cents > VALUE_MAX_CENTS) return { ok: false };
   return { ok: true, cents };
 }
+
+/** A well written amount that is over the limit: the numbers are wrong, not the way of writing. */
+export const isTooHigh = (tr: Translate, raw: string): boolean =>
+  !parseMoney(tr, raw).ok && AMOUNT.test(plainNumber(withoutMark(tr, raw), tr.locale) ?? '');
+
+/** What to tell about an amount that `parseMoney` refuses. */
+export const amountMistake = (tr: Translate, raw: string): string =>
+  tr(isTooHigh(tr, raw) ? 'currency.tooHigh' : 'sales.invalidValueUseForExample1');
 
 /** An amount as the model wrote it, the Portuguese way first; as it is when it cannot be read. */
 export function toldAmount(tr: Translate, raw: string): string {
@@ -134,11 +144,18 @@ export function moneyValue(tr: Translate, text: string): string {
   const p = partsOf(tr, s, isPending(tr, s));
   if (!p) return text.trim() === '' ? '' : text;
   if (!p.int && !p.dec) return '';
-  const whole = parseMoney(tr, `${p.int || '0'}${p.dec ? decimalMark(tr.locale) + p.dec : ''}`);
-  return whole.ok ? moneyInput(tr, whole.cents) : text;
+  const dec = p.dec ? decimalMark(tr.locale) + p.dec : '';
+  const whole = parseMoney(tr, `${p.int || '0'}${dec}`);
+  if (whole.ok) return moneyInput(tr, whole.cents);
+  // too high still shows its thousands, so the person sees how large it is
+  return isTooHigh(tr, `${p.int}${dec}`) ? `${grouped(tr, p.int.replace(/\D/g, ''))}${dec}` : text;
 }
 
-const isAmount = (tr: Translate, text: string) => parseMoney(tr, moneyValue(tr, text)).ok;
+/** A text the mask can go on from: an amount, or one that is only too high. */
+const isAmount = (tr: Translate, text: string) => {
+  const value = moneyValue(tr, text);
+  return parseMoney(tr, value).ok || isTooHigh(tr, value);
+};
 
 /** How the text of the field changed: a key, a deletion, or a text put in whole (paste, drop, autofill). */
 export type Change = 'key' | 'delete' | 'whole';
@@ -182,7 +199,7 @@ export function typeMoney(
   if (!p) return key ? undo : asIs;
   const digits = p.int.replace(/\D/g, '');
   const int = digits.replace(/^0+(?=\d)/, '');
-  if (int.length > String(VALUE_MAX_CENTS).length - 2) return key ? undo : asIs;
+  if (key && int.length > String(VALUE_MAX_CENTS).length - 2) return undo;
   const text = `${grouped(tr, int)}${p.dec === null ? '' : p.mark + p.dec}`;
   // after the same digit as before, and after the mark when it was
   const passed = after.slice(0, caret).replace(/\D/g, '').length;

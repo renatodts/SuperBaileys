@@ -15,6 +15,7 @@ export const currency: Record<keyof typeof en, string> = {
   UYU: 'Peso uruguaio',
   currency: 'Moeda',
   zero: '0,00',
+  tooHigh: 'Valor muito alto. Confira os números.',
   saved: 'Moeda salva.',
   couldntLoad: 'Não foi possível carregar a moeda.',
   change: 'Trocar moeda',
