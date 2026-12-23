@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function DefaultToolsPage() {
   const me = await requireMe();
-  // like the AI agents: company admins and agency masters
   if (!canWork(me) || !me.canManageTeam) redirect('/');
+  // the agency's choice; a company's own setting is in the AI agents' "Settings"
+  if (!me.isMaster) redirect('/bots/ai');
   return <DefaultTools me={me} />;
 }

@@ -16,10 +16,10 @@
   max-width: 100%;
   height: 1lh;
   vertical-align: top;
-  /* a fast answer never flashes: the room is there from the start, the bars come a moment later */
+  /* it stays for a second at least (skeleton-time.ts), so it shows at once and the pulse is seen */
   animation:
-    ui-bone-in 0.2s 0.12s ease-out backwards,
-    ui-bone-pulse 1.5s 0.32s ease-in-out infinite;
+    ui-bone-in 0.12s ease-out backwards,
+    ui-bone-pulse 1.2s 0.12s ease-in-out infinite;
 }
 .ui-bone::before {
   content: "";

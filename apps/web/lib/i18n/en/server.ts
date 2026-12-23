@@ -27,7 +27,7 @@ export const server = {
   searchWeb: 'Web search',
   searchWebAbout: 'Searches the internet to answer the customer.',
   hidden: 'Hidden by the agency',
-  noSearchProvider: 'Web search needs a provider set up by the administrator',
+  noSearchProvider: 'The administrator must set up the search provider',
   mcpSchema: "The MCP server didn't describe this tool in a way the AI accepts",
   mcpName: 'Name too long for the AI',
   mcpGone: 'No longer on the MCP server; discover the tools again',

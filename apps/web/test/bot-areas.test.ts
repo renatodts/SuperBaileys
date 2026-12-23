@@ -11,6 +11,10 @@ test('a category of Bots leads to the first tab the person may open', () => {
     integrations: '/bots/connections',
     reports: '/bots/reports',
   });
-  // the AI connections belong to the agency
+  // the AI connections and the default tools belong to the agency
   expect(places(false).integrations).toBe('/bots/mcp');
+  const tabs = (isMaster: boolean) =>
+    botAreas(pt, { isMaster }).flatMap((a) => a.tabs.map((t) => t.id));
+  expect(tabs(true)).toContain('tools');
+  expect(tabs(false)).not.toContain('tools');
 });

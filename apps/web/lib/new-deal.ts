@@ -1,7 +1,7 @@
 import { type FieldDef, personLabel } from './crm';
 import { fieldsToSend } from './field-input';
 import type { Translate } from './i18n';
-import { parseMoney } from './money';
+import { amountMistake, parseMoney } from './money';
 import { discountLimit, readTerms, saleTotal, type TypedTerms } from './sale';
 import type { Funnel } from './sales';
 import {
@@ -68,7 +68,7 @@ export function readSold(tr: Translate, rows: PickRow[], f: Filled): Sold {
   if (picks.length === 0) {
     const value = parseMoney(tr, f.value);
     if (!value.ok) {
-      return { ok: false, products: false, error: tr('sales.invalidValueUseForExample1') };
+      return { ok: false, products: false, error: amountMistake(tr, f.value) };
     }
     const { cents } = value;
     return { ok: true, cents, products: false, body: { valueCents: cents } };

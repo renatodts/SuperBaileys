@@ -91,14 +91,22 @@ export function DealNotice({ read }: { read: ReturnType<typeof useDeal> }) {
           <Bone w={48} />
           <Bone kind="field" w={200} />
         </div>
-        <div className="row-actions">
+        <div className="row-actions step-actions">
+          <Bone kind="button" w={130} />
           <Bone kind="button" w={150} />
-          <Bone kind="button" w={120} />
         </div>
       </div>
-      <CardBones action={90}>
-        <FactBones n={6} list="field-list" />
-      </CardBones>
+      <div className="deal-grid">
+        <CardBones>
+          <p className="muted">
+            <Bone w={190} />
+          </p>
+          <Bone kind="button" w={140} />
+        </CardBones>
+        <CardBones action={70}>
+          <FactBones n={2} list="field-list" />
+        </CardBones>
+      </div>
     </Skeleton>
   );
 }
