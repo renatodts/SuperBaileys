@@ -601,7 +601,7 @@ export interface McpDiscoveryTarget {
   version: string;
 }
 
-/** What "Descobrir ferramentas" calls (criterion 5); null headers when the key is unreadable. */
+/** What "Discover tools" calls (criterion 5); null headers when the key is unreadable. */
 export async function companyDiscoveryTarget(
   tx: Tx,
   a: AiActor,

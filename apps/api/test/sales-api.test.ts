@@ -257,9 +257,9 @@ describe('S1: the board and creating and moving deals', () => {
   it('defaults to the first company by name and switches with companyId (6)', async () => {
     const ana = await board('ana');
     expect(ana.company.name).toBe('Oficina');
-    const padaria = await board('ana', `?companyId=${id.x}`);
-    expect(padaria.company.name).toBe('Padaria');
-    expect(padaria.canManage).toBe(false);
+    const bakery = await board('ana', `?companyId=${id.x}`);
+    expect(bakery.company.name).toBe('Padaria');
+    expect(bakery.canManage).toBe(false);
     expect((await board('bruno', `?companyId=${id.x}`)).canManage).toBe(true);
   });
 

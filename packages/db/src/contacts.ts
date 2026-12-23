@@ -280,7 +280,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     photo: photoVersion(c),
     /** The phone is the number WhatsApp shows, so only its form can change (60 criterion 19). */
     phoneOfWhatsApp: jidDigits(c.jid) !== null && !loose,
-    /** "Não usar bot" (11-bot criterion 30). */
+    /** "Don't use bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
     /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
     aiAutofillOff: c.aiAutofillOff,
@@ -377,7 +377,7 @@ export async function updateContact(
   patch: ContactPatch,
 ): Promise<ContactChanged | null> {
   if (patch.phone !== undefined) {
-    // the lock of the import, "Novo contato" and the merge, always before the row's
+    // the lock of the import, "New contact" and the merge, always before the row's
     const { c: before } = await loadContact(tx, id);
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`,
@@ -1275,7 +1275,7 @@ export async function importContacts(
     throw new InboxError(400, 'invalid_csv', { reason: 'no_phone_column' });
   }
   const index = await phoneIndex(tx, co.id);
-  // Same lock as "Nova etiqueta", so the 100-tag limit holds against both (criterion 38).
+  // Same lock as "New tag", so the 100-tag limit holds against both (criterion 38).
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${co.id}`}))`);
   const existingTags = await tx
     .select({ id: tags.id, name: tags.name })
@@ -1472,7 +1472,7 @@ export async function importContacts(
   return report;
 }
 
-/** "Novo contato" (criteria 43, 43a, 44): any member; dedupes in the chosen company only. */
+/** "New contact" (criteria 43, 43a, 44): any member; dedupes in the chosen company only. */
 export async function createContact(
   tx: Tx,
   actor: Actor,
@@ -1502,7 +1502,7 @@ export async function createContact(
   return { agencyId: co.agencyId, companyId: co.id, contactId: c.id };
 }
 
-/** Whether "Excluir contato" applies: never on WhatsApp and no conversation (criteria 50, 51). */
+/** Whether "Delete contact" applies: never on WhatsApp and no conversation (criteria 50, 51). */
 async function hasHistory(tx: Tx, c: typeof contacts.$inferSelect): Promise<boolean> {
   if (c.jid || c.lid) return true;
   const [conv] = await tx

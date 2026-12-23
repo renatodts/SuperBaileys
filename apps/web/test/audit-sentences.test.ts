@@ -5,7 +5,7 @@ import { type AuditItem, auditSentence } from '../lib/accounts';
 import { en, pt } from './tr';
 
 // 19-agent-docs criteria 22-23: every audit action the code writes has a sentence in
-// Auditoria. The actions are read from the source, so no list is kept by hand.
+// the audit log. The actions are read from the source, so no list is kept by hand.
 
 const root = join(import.meta.dirname, '..', '..', '..');
 
@@ -62,7 +62,7 @@ describe('auditActions', () => {
   });
 });
 
-describe('Auditoria sentences', () => {
+describe('audit log sentences', () => {
   const files = ['apps', 'packages'].flatMap((top) =>
     readdirSync(join(root, top))
       .map((d) => join(root, top, d, 'src'))

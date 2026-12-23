@@ -273,7 +273,7 @@ export function Inbox({ me }: { me: Me }) {
     helpReturn.current = null;
     if (back instanceof HTMLElement && back.isConnected) requestAnimationFrame(() => back.focus());
   }, []);
-  // "Marcar como lida" lives on the person (criterion 2): kept here so every conversation shares it.
+  // "Mark as read" lives on the person (criterion 2): kept here so every conversation shares it.
   const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
 
@@ -958,7 +958,7 @@ function Chat({
     }
   }
 
-  /** "Resolver" (12-bot-resolve criteria 1, 5, 5a): ask, apply the remembered choice, or plain. */
+  /** "Resolve" (12-bot-resolve criteria 1, 5, 5a): ask, apply the remembered choice, or plain. */
   function resolve() {
     const choice = resolveChoice(botPref, detail?.bot);
     if (choice === 'ask') setAskBot(true);
@@ -1204,7 +1204,7 @@ function Chat({
     void refresh();
     focusBox('if-allowed');
   }, [running, refresh, focusBox]);
-  // recording: the primary button ("Enviar") takes focus so Enter sends; afterwards the box
+  // recording: the primary button ("Send") takes focus so Enter sends; afterwards the box
   const wasRecording = useRef(false);
   useEffect(() => {
     if (recorder === 'recording') {
@@ -1222,7 +1222,7 @@ function Chat({
     else void send();
   }
 
-  /** "Transcrever" of an audio (27-audio-transcription criterion 23): error text or null. */
+  /** "Transcribe" of an audio (27-audio-transcription criterion 23): error text or null. */
   async function transcribe(messageId: string): Promise<string | null> {
     try {
       await api(`/messages/${messageId}/transcription`, { method: 'POST' });
@@ -1233,7 +1233,7 @@ function Chat({
     }
   }
 
-  /** "Baixar" / "Tentar de novo" (24-wa-groups 29, 59 criterion 4): the timeline shows the file once stored. */
+  /** "Download" / "Try again" (24-wa-groups 29, 59 criterion 4): the timeline shows the file once stored. */
   async function fetchMedia(messageId: string) {
     setError(null);
     try {
@@ -1365,7 +1365,7 @@ function Chat({
   }
 
   const can = detail?.canAct;
-  // 58-inbox-queues criterion 5: the other queues of the company; the same one is "Devolver"
+  // 58-inbox-queues criterion 5: the other queues of the company; the same one is "Return"
   const moveTo = can?.queue
     ? queues.filter(
         (q) =>
@@ -2225,7 +2225,7 @@ export function Bubble({
   /** 24-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
   showSender?: boolean;
   onDownload?: (() => void) | undefined;
-  /** 27-audio-transcription criterion 23: "Transcrever" / "Tentar de novo"; resolves to an error text or null. */
+  /** 27-audio-transcription criterion 23: "Transcribe" / "Try again"; resolves to an error text or null. */
   onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
   const tr = useT();
@@ -2343,7 +2343,7 @@ export function Bubble({
 }
 
 /**
- * "Bot aguardando · responde em m:ss" / "Bot digitando…" under a planned bot message
+ * "Bot waiting · answers in m:ss" / "Bot typing…" under a planned bot message
  * (43-bot-typing criterion 14), ticking each second; once due, the usual pending label.
  */
 function BotSayLine({ say }: { say: { typingAt: string; dueAt: string } }) {
@@ -2357,7 +2357,7 @@ function BotSayLine({ say }: { say: { typingAt: string; dueAt: string } }) {
   return <span className="bot-say">{label ?? deliveryLabels(tr).pending}</span>;
 }
 
-/** Lines of a transcript shown before "Ver mais" (criterion 5). */
+/** Lines of a transcript shown before "See more" (criterion 5). */
 const TRANSCRIPT_LINES = 6;
 
 /** The transcript under an audio (27-audio-transcription criteria 5, 16, 23, 24). */
@@ -2372,7 +2372,7 @@ function Transcript({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // "Ver mais" whenever the clamp hides text, at any width (review finding 1)
+  // "See more" whenever the clamp hides text, at any width (review finding 1)
   const [cut, setCut] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
   const t = m.transcript;
@@ -2399,7 +2399,7 @@ function Transcript({
         onClick={async () => {
           setBusy(true);
           setError(null);
-          // "Transcrevendo…" comes from the timeline after the 202, never before (criterion 24)
+          // "Transcribing…" comes from the timeline after the 202, never before (criterion 24)
           const err = await onTranscribe();
           setBusy(false);
           setError(err);
@@ -2532,7 +2532,7 @@ function MediaContent({
   }
 }
 
-/** "Deixar o bot atender quando o cliente voltar?" (12-bot-resolve criteria 1, 5, 5a, 9). */
+/** "Let the bot answer when the customer comes back?" (12-bot-resolve criteria 1, 5, 5a, 9). */
 function ResolveBotDialog({
   off,
   onAnswer,

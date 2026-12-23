@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
 
-/** "Não usar bot" (11-bot criterion 30): any member of the company switches it. */
+/** "Don't use bot" (11-bot criterion 30): any member of the company switches it. */
 export function BotSwitch({
   contactId,
   disabled,
@@ -49,7 +49,7 @@ export function BotSwitch({
 }
 
 /**
- * "IA não altera este contato" (34-ai-extra-tools criteria 8, 8a): any member of the company.
+ * "AI doesn't change this contact" (34-ai-extra-tools criteria 8, 8a): any member of the company.
  * Shown disabled while the company turned auto-fill off; the contact's own value is kept.
  */
 export function AiAutofillSwitch({

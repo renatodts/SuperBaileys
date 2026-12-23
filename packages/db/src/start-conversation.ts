@@ -148,7 +148,7 @@ export async function startConversation(
     .where(eq(contacts.id, contactId));
   if (!before) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', contactId));
   if (!actor.roleIn(before.companyId)) throw new InboxError(404, 'not_found');
-  // the lock of the import, "Novo contato", the merge and a phone edit
+  // the lock of the import, "New contact", the merge and a phone edit
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`);
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', contactId));

@@ -14,7 +14,7 @@ import {
   type WebOptions,
 } from '../src/web.js';
 
-// 18-ai-tools S4: "Ler página" and "Busca na web" against a local server (criteria 26-27, 31, 33).
+// 18-ai-tools S4: "Read page" and "Web search" against a local server (criteria 26-27, 31, 33).
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: string) => void;
 let server: Server;

@@ -38,7 +38,7 @@ const none = (err: unknown) => {
 };
 
 /**
- * `agencia.com`, `agencia.com.br`: probably a zone of its own, not a name inside one. Names are
+ * `agency.com`, `agency.com.br`: probably a zone of its own, not a name inside one. Names are
  * registered under a category in `.br`, whichever it is. A hint only: `ownZone` finds the others.
  */
 const ROOT =

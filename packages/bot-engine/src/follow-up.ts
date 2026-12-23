@@ -43,7 +43,7 @@ const ANNOUNCES = new RegExp(
   `^${LEAD}(?:${[
     `(?:vou|irei) ${SOON}(?:precisar )?${INFINITIVE}\\b`,
     `(?:vou|irei) ${SOON}passar .*\\bem (?:breve|instantes|seguida)\\b`,
-    // "vamos agendar sua visita!" invites; only looking something up is a promise
+    // `vamos agendar sua visita!` (let's book) invites; only looking something up is a promise
     `vamos ${SOON}(?:verificar|checar|conferir|consultar|analisar|calcular|ver)\\b`,
     `pode deixar que (?:eu )?(?:ja )?${NOW}\\b`,
     `(?:vou estar|estou|to) ${SOON}${GERUND}\\b`,
@@ -63,14 +63,14 @@ const REQUEST =
 const TAG =
   /^(?:tudo bem|tudo bom|tudo certo|tudo joia|como vai|como vai voce|ok|certo|ta|ta bom|ta bem|beleza|combinado|blz)$/;
 
-/** "Posso ajudar em algo mais?" after a promise is a closing, not a wait. */
+/** `Posso ajudar em algo mais?` (anything else?) after a promise is a closing, not a wait. */
 const CLOSING =
   /\b(?:ajudar|ajudo) (?:em|com) (?:algo|alguma coisa|mais)\b|\bmais alguma (?:coisa|duvida)\b/;
 const DELIVERS = /\b(?:enviar|mandar|passar)\b/;
 
 interface Clause {
   text: string;
-  /** The clause introduces what follows it ("vou te enviar os valores: ..."). */
+  /** The clause introduces what follows it (`vou te enviar os valores: ...`). */
   opens: boolean;
 }
 
@@ -91,8 +91,8 @@ function clausesOf(sentence: string): Clause[] {
 }
 
 /**
- * True for a Portuguese reply that announces an action instead of doing it ("vou verificar, um
- * momento"). False when it waits for the customer: a condition, a request, or a real question
+ * True for a Portuguese reply that announces an action instead of doing it (`vou verificar, um momento`,
+ * let me check). False when it waits for the customer: a condition, a request, or a real question
  * anywhere in the reply.
  */
 export function announcesAction(reply: string): boolean {
@@ -108,12 +108,12 @@ export function announcesAction(reply: string): boolean {
       clauses.some(
         (c, i) =>
           ANNOUNCES.test(c.text) &&
-          // "vou te enviar os valores: P 10, M 12" already delivers
+          // `vou te enviar os valores: P 10, M 12` (the prices are there) already delivers
           !(c.opens && (i < clauses.length - 1 || s < sentences.length - 1)),
       ),
   );
   if (at < 0) return false;
-  // "vou te enviar os valores. P: R$ 10" already delivers
+  // `vou te enviar os valores. P: R$ 10` already delivers
   const said = sentences[at]?.clauses.find((c) => ANNOUNCES.test(c.text))?.text ?? '';
   const rest = sentences.slice(at + 1).flatMap((s) => s.clauses);
   if (DELIVERS.test(said) && rest.some((c) => /\d/.test(c.text))) return false;

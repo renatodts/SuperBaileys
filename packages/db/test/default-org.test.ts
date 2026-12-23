@@ -125,7 +125,7 @@ describe('setup creates the default agency and company (criteria 1-4)', () => {
     expect(access.companies.map((c) => c.name)).toEqual(['Romantize Ltda']);
   });
 
-  it('derives the slug: too short gives principal, a taken slug gets a suffix', async () => {
+  it('derives the slug: too short gives the default one, a taken slug gets a suffix', async () => {
     expect(slugOf('!!')).toBe('principal');
     expect(slugOf('Ação & Cia')).toBe('acao-cia');
     await owner.db.insert(agencies).values([

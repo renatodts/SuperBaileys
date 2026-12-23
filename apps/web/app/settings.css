@@ -590,7 +590,7 @@
   margin-bottom: 16px;
 }
 @media (max-width: 820px) {
-  /* a phone shows Atendimento and Etiquetas first, then Campos, then Negócios (prototype) */
+  /* a phone shows Service and Tags first, then Fields, then Deals (prototype) */
   .contact-grid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -61,6 +61,7 @@ Put commands, implementation details and decision references in the relevant gui
 - Prefer a table or a short list; one fact per line; no history unless it explains a rule.
 - English (AD-041), with no Portuguese: name a screen, control or message by its English
   meaning, also when it comes from the panel or from a vendor; code paths hold the real text.
+  A text of the panel is cited by its English catalog text (`apps/web/lib/i18n/en`).
 - Biome formats markdown in `.specs` and renumbers ordered lists: a criterion numbered out of order
   needs a paragraph line before it.
 
@@ -71,5 +72,8 @@ relative link and `#anchor` in `AGENTS.md` files and `docs/` resolves; every fol
 `packages/` and `e2e` has an `AGENTS.md`; root `AGENTS.md` starts with `## Read this first`, stays
 within 150 lines and names only paths that exist; every `docs/` file has its purpose line and
 section table; `docs/decisions.md` lists each AD of `.specs/STATE.md` exactly once;
-`docs/architecture.md` names every queue of `packages/shared` and every app and package. It cannot
+`docs/architecture.md` names every queue of `packages/shared` and every app and package; and no
+comment, test name or markdown file has Portuguese (`scripts/docs/english.ts`: accented words and a
+list of common ones; strings are not read, a product token goes between backticks, a name of a place
+or person goes on its list, and `.specs/` waits for its translation). It cannot
 tell whether a sentence is still true: that is the [docs check](#docs-check-before-the-review).

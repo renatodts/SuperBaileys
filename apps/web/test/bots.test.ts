@@ -107,7 +107,7 @@ describe('history lines (criteria 30, 31)', () => {
     );
   });
 
-  it('shows "Não usar bot" in the contact history', () => {
+  it('shows "Don\'t use bot" in the contact history', () => {
     const base = { id: '1', actorName: 'Ana', createdAt: '' };
     expect(
       activityText(pt, { ...base, action: 'contact.bot', detail: { from: false, to: true } }),
@@ -195,7 +195,7 @@ describe('16-ai-step in the editor (criteria 1, 3, 24, 28)', () => {
     expect(blankStep('bridge')).toEqual({ type: 'bridge', flowId: '' });
   });
 
-  it('removing a step clears the routes and "Sem decisão" that pointed at it', () => {
+  it('removing a step clears the routes and "No decision" that pointed at it', () => {
     const r = removeStep(ai, 'fim');
     expect(r.steps.v).toMatchObject({ routes: [{ next: '' }] });
     expect((r.steps.v as { noDecision?: string }).noDecision).toBeUndefined();

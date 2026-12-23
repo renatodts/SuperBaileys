@@ -16,7 +16,7 @@ import type { Choice } from './ai-step';
 const writtenText = (tr: Translate) => tr('flow.textOrVariable');
 const byAi = (tr: Translate) => tr('flow.aiFillsInFromTheConversation');
 
-/** What a filled field shows under its "Como preencher": the text, or a hint for the AI. */
+/** What a filled field shows under its "How to fill in ...": the text, or a hint for the AI. */
 function FillInput({
   id,
   name,
@@ -122,7 +122,7 @@ function DealFieldFill({
   );
 }
 
-/** "Negócio" (57-flow-deal-step criterion 2), without its "Vai para" field. */
+/** "Deal" (57-flow-deal-step criterion 2), without its "Goes to" field. */
 export function DealStepFields({
   step,
   funnels,

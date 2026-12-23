@@ -66,7 +66,7 @@ export interface Board {
 export interface DealPage {
   items: DealItem[];
   total: number;
-  /** Open deals over every page; the chat's "Negócios" number (32-chat-deals-ids 1). */
+  /** Open deals over every page; the chat's "Deals" number (32-chat-deals-ids 1). */
   openTotal: number;
   page: number;
   pageSize: number;
@@ -101,7 +101,7 @@ export const statusFilters = (tr: Translate): { id: DealStatus; label: string }[
   { id: 'lost', label: tr('sales.lost') },
 ];
 
-/** Filters that differ from the board's default (open deals of everyone), for "Filtros · n" (48-screen-layout 20). */
+/** Filters that differ from the board's default (open deals of everyone), for "Filters · n" (48-screen-layout 20). */
 export function salesFilterCount(f: { status: DealStatus; mine: boolean }): number {
   return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0);
 }
@@ -165,7 +165,7 @@ export const closeDateLabel = (
     ? `${d.late ? tr('sales.lateExpectedOn') : tr('sales.expectedOn')} ${dayLabel(tr, d.expectedCloseOn)}`
     : '';
 
-/** "Pós-venda · Novo", or the stage alone in a company with one funnel (criterion 7). */
+/** "After-sales · New", or the stage alone in a company with one funnel (criterion 7). */
 export const stageLabel = (d: Pick<DealItem, 'stage' | 'pipeline'>, several: boolean): string =>
   several ? `${d.pipeline.name} · ${d.stage.name}` : d.stage.name;
 
@@ -373,7 +373,7 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
   }
 }
 
-/** "2 negócios abertos, 1 ganho e 3 perdidos", without the zeros. */
+/** "2 open deals, 1 won and 3 lost", without the zeros. */
 export function dealCountsText(
   tr: Translate,
   n: { open?: unknown; won?: unknown; lost?: unknown },
@@ -572,13 +572,13 @@ export function mergeDealPages(pages: Pick<DealPage, 'items' | 'total' | 'openTo
   return { items: [...byId.values()], total: last?.total ?? 0, openTotal: last?.openTotal ?? 0 };
 }
 
-/** Whether "Carregar mais" shows under a contact's deals (32-chat-deals-ids criterion 2). */
+/** Whether "Load more" shows under a contact's deals (32-chat-deals-ids criterion 2). */
 export function hasMoreDeals(list: { items: unknown[]; total: number }): boolean {
   return list.items.length < list.total;
 }
 
 /**
- * "Ver todos no funil": Vendas on the conversation's company, filtered by the contact's id (13), in
+ * "See all in the pipeline": Sales on the conversation's company, filtered by the contact's id (13), in
  * the funnel of the contact's first listed deal (63-sales-pipelines criterion 5a).
  */
 export function funnelHref(companyId: string, contactId: string, pipelineId?: string): string {
@@ -593,7 +593,7 @@ export function funnelHref(companyId: string, contactId: string, pipelineId?: st
 export const pipelineKey = (userId: string, companyId: string) =>
   `sb:pipeline:${userId}:${companyId}`;
 
-/** The Vendas page's starting company: the address's, when it is one of the user's (13). */
+/** The Sales page's starting company: the address's, when it is one of the user's (13). */
 export function initialCompany(companies: { id: string }[], wanted: string | undefined): string {
   return companies.find((c) => c.id === wanted)?.id ?? companies[0]?.id ?? '';
 }

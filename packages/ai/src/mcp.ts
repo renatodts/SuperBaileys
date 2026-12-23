@@ -360,7 +360,7 @@ export function readTool(raw: unknown): McpTool | null {
   return { name, title, description, inputSchema, readOnly, ...(unusable ? { unusable } : {}) };
 }
 
-/** "Descobrir ferramentas" (criterion 5): `tools/list` pages, at most 100 tools kept. */
+/** "Discover tools" (criterion 5): `tools/list` pages, at most 100 tools kept. */
 export async function discoverTools(target: McpTarget, o: McpOptions = {}): Promise<McpTool[]> {
   const session = await openSession(target, o);
   try {

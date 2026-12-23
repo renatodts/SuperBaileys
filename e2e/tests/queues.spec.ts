@@ -138,7 +138,7 @@ test('a conversation moves to a queue and the list filters by it (5, 7) @phone',
   await expect(page.getByRole('combobox', { name: 'Fila' })).toHaveCount(0);
 });
 
-test('a flow sends customers to a queue: block, AI chat, "Testar" and the deletion (74-flow-queue-step 1, 2, 11, 13)', async ({
+test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion (74-flow-queue-step 1, 2, 11, 13)', async ({
   page,
 }, info) => {
   await login(page);

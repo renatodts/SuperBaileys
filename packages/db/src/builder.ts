@@ -65,7 +65,7 @@ import {
 } from './schema.js';
 
 // The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
-// of a proposal (always rolled back), "Aplicar" and its undo. Everything goes through the editors'
+// of a proposal (always rolled back), "Apply" and its undo. Everything goes through the editors'
 // own functions, so a proposal can never store what a person could not save.
 
 /** The builder's share of a connection's monthly budget per company: the rest is the live bots'. */
@@ -621,7 +621,7 @@ const isUnique = (err: unknown) => {
   return e.code === '23505' || e.cause?.code === '23505';
 };
 
-/** What "Aplicar" would answer, with nothing stored (criterion 9); null when it would work. */
+/** What "Apply" would answer, with nothing stored (criterion 9); null when it would work. */
 export async function tryDraft(
   tx: Tx,
   a: AiActor,
@@ -928,7 +928,7 @@ export interface LastApply {
   items: AppliedItem[];
 }
 
-/** The apply "Desfazer" would undo now; null when there is none or it would be refused. */
+/** The apply "Undo" would undo now; null when there is none or it would be refused. */
 export async function lastApply(tx: Tx, a: AiActor, companyId: string): Promise<LastApply | null> {
   requireBuilder(a, companyId);
   const row = await newestApply(tx, companyId);

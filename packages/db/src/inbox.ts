@@ -369,7 +369,7 @@ async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessag
 export const FORWARDED_MANY_SCORE = 5;
 
 /**
- * A contact made in the CRM (CSV import or "Novo contato") has a phone but no WhatsApp id yet.
+ * A contact made in the CRM (CSV import or "New contact") has a phone but no WhatsApp id yet.
  * The first message from that phone, or its Brazilian ninth-digit variant, lands on it; with
  * several such contacts the oldest wins (08-crm criteria 45, 46). Never throws on a match.
  */
@@ -505,7 +505,7 @@ const customerWakes = (queueId: string | null) => ({
  * Stores one `wa.message.inbound` (criteria 9-11, 22). Idempotent on `(number, waMessageId)`.
  * Returns what changed, or null when the number no longer exists or the chat is not 1:1.
  * With `history`, the message comes from WhatsApp's history (26-history-sync): marked
- * `payload.history`, its media waits for "Baixar", and it changes the conversation's status,
+ * `payload.history`, its media waits for "Download", and it changes the conversation's status,
  * owner and unread count only when it is a recent customer message newer than what is stored.
  */
 export async function ingestInbound(
@@ -654,13 +654,13 @@ export async function ingestInboundTx(
   if (e.media) {
     // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
     // group, images and stickers download as in a one-to-one chat; other files wait for an
-    // attendant's "Baixar" (24-wa-groups criterion 29, Renato 2026-12-21; AD-043).
+    // attendant's "Download" (24-wa-groups criterion 29, Renato 2026-12-21; AD-043).
     const status = initialMediaStatus(
       e.kind,
       e.media as InboundMedia,
       options.mediaMaxBytes ?? 64 * 1024 * 1024,
     );
-    // A synced file waits for "Baixar" in every chat (26-history-sync criterion 10).
+    // A synced file waits for "Download" in every chat (26-history-sync criterion 10).
     const groupStatus =
       status === 'pending' && (history || (group && !groupAutoFetch(e.kind)))
         ? 'on_demand'
@@ -1084,7 +1084,7 @@ export async function setOwner(
     .where(eq(conversations.id, id));
 }
 
-/** "Assumir" / "Reabrir" (criterion 25). Taking one's own open conversation is a no-op. */
+/** "Take" / "Reopen" (criterion 25). Taking one's own open conversation is a no-op. */
 export async function takeConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
   const c = await lockConversation(tx, id);
   const can = canAct(c, actor.id, roleOf(actor, c.companyId));
@@ -1174,9 +1174,9 @@ export async function releaseConversation(tx: Tx, id: string, actor: Actor): Pro
 }
 
 /**
- * Resolves (criteria 25-27). `bot` is the attendant's answer to "Deixar o bot atender quando o
- * cliente voltar?" (12-bot-resolve criteria 2-4, 11): `true` opens the bot's re-entry windows from
- * now, `false` switches the bot off here; absent changes nothing about the bot.
+ * Resolves (criteria 25-27). `bot` is the attendant's answer to "Let the bot answer when the
+ * customer comes back?" (12-bot-resolve criteria 2-4, 11): `true` opens the bot's re-entry windows
+ * from now, `false` switches the bot off here; absent changes nothing about the bot.
  */
 export async function resolveConversation(
   tx: Tx,
@@ -1200,7 +1200,7 @@ export async function resolveConversation(
 }
 
 /**
- * "Bot nesta conversa" (12-bot-resolve criteria 7, 12): any member who sees the conversation.
+ * "Bot in this conversation" (12-bot-resolve criteria 7, 12): any member who sees the conversation.
  * On clears `bot_off` and `bot_hold` and opens the re-entry windows from now; off ends the
  * active run. Switching off what is already off changes nothing; switching on again reopens
  * the windows from now.
@@ -1340,7 +1340,7 @@ export interface ReadReceipts {
 }
 
 /**
- * True only when `userId` owns the open conversation and has "Marcar como lida" on (criteria
+ * True only when `userId` owns the open conversation and has "Mark as read" on (criteria
  * 3-5): nobody else's viewing, no waiting or bot conversation, no reply ever marks.
  */
 async function mayMarkOnWhatsapp(tx: Tx, conversationId: string, userId: string) {
@@ -1388,7 +1388,7 @@ export async function collectReadReceipts(
 
 /**
  * The bot reads before it answers (AD-074, Renato 2026-12-21): every unmarked customer message
- * of a conversation the bot owns, right before its "typing…" or, without "Simular atendente",
+ * of a conversation the bot owns, right before its "typing…" or, without "Simulate an attendant",
  * its message. Never for a person's conversation: their own switch decides there (AD-027).
  */
 export async function collectBotReadReceipts(
@@ -1487,7 +1487,7 @@ export async function whatsappUnreadFor(
   return r?.n ?? 0;
 }
 
-/** "Marcar como lida" of one person (criterion 2). */
+/** "Mark as read" of one person (criterion 2). */
 export async function setMarkReadPreference(db: Db | Tx, userId: string, on: boolean) {
   await db
     .update(users)
@@ -1495,7 +1495,7 @@ export async function setMarkReadPreference(db: Db | Tx, userId: string, on: boo
     .where(eq(users.id, userId));
 }
 
-/** "Ao resolver" of one person (12-bot-resolve criterion 5). */
+/** "When resolving" of one person (12-bot-resolve criterion 5). */
 export type BotOnResolve = 'ask' | 'on' | 'off';
 
 export async function setBotOnResolvePreference(db: Db | Tx, userId: string, v: BotOnResolve) {
@@ -1536,7 +1536,7 @@ export interface PostInput {
   poll?: unknown;
   /** Group only: participant JIDs the text mentions (24-wa-groups criterion 17). */
   mentions?: string[] | undefined;
-  /** Group only: the attendant picked "Todos" (criterion 17). */
+  /** Group only: the attendant picked "All" (criterion 17). */
   mentionAll?: boolean | undefined;
 }
 
@@ -1867,7 +1867,7 @@ function assertGroupSendable(g: Group): void {
 
 /**
  * The mentions a group reply sends (criteria 17, 18): the picked participants, or every
- * participant when "Todos" was picked. A JID that is not a participant is refused.
+ * participant when "All" was picked. A JID that is not a participant is refused.
  */
 async function groupMentions(tx: Tx, g: Group, input: PostInput): Promise<string[]> {
   const all = await participantJids(tx, g.id);
@@ -2144,13 +2144,13 @@ export interface TimelineItem {
   clientMessageId: string | null;
   /** 27-audio-transcription criterion 5: the transcript of an audio, null when none or deleted. */
   transcript: TranscriptView | null;
-  /** Criterion 23: "Transcrever" or "Tentar de novo" may be offered. */
+  /** Criterion 23: "Transcribe" or "Try again" may be offered. */
   canTranscribe: boolean;
   location: { latitude: number; longitude: number } | null;
   /** 62-special-messages: a menu, poll (with its votes), event, contact card or phone-only notice. */
   special: SpecialView | null;
   quoted: { id: string; text: string | null } | null;
-  /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("com frequência"). */
+  /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("many times"). */
   forwarded: { many: boolean } | null;
   status: MessageStatus | null;
   failureReason: string | null;

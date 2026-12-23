@@ -35,7 +35,7 @@ type Mode =
 const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? kbErrorText(tr, err.code, err.status) : kbErrorText(tr, undefined);
 
-/** "Bots › Base de conhecimento" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
+/** "Bots › Knowledge base" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
 export function KnowledgeList({ me }: { me: Me }) {
   const tr = useT();
   const companies = me.companies
@@ -320,7 +320,7 @@ export function KnowledgeList({ me }: { me: Me }) {
   );
 }
 
-/** "Adicionar texto", "Editar" and "Renomear" (criteria 2, 6). */
+/** "Add text", "Edit" and "Rename" (criteria 2, 6). */
 function TextForm({
   doc,
   companyId,
@@ -410,7 +410,7 @@ function TextForm({
   );
 }
 
-/** "Importar página" (criterion 19). */
+/** "Import page" (criterion 19). */
 function PageForm({
   companyId,
   onSaved,

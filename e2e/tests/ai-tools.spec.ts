@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Testar",
+// 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Test",
 // Bots › Skills, and the super-admin's Platform › AI, at 1280x800 and 390x844. The fake provider
 // answers a calculator call first, then text once it has the tool's result.
 
@@ -66,7 +66,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('an admin ticks "Calculadora" and "Testar" shows the tool line (2, 12, 35)', async ({
+test('an admin ticks "Calculator" and "Test" shows the tool line (2, 12, 35)', async ({
   page,
 }, info) => {
   const tag = info.project.name;

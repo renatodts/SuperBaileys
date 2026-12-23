@@ -434,7 +434,7 @@ function useHistoryProgress() {
   return { byNumber, failed, soon };
 }
 
-/** One number's "Sincronização do histórico" block (criteria 12-14, 16, 18). */
+/** One number's "History sync" block (criteria 12-14, 16, 18). */
 function HistoryBlock({
   progress,
   failed,
@@ -486,7 +486,7 @@ function HistoryBlock({
   );
 }
 
-/** "Novo número" (criterion 17): stays open with the error when the api refuses. */
+/** "New number" (criterion 17): stays open with the error when the api refuses. */
 function NewNumberDialog({
   companies,
   company,
@@ -736,7 +736,7 @@ function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
 }
 
 /**
- * "Sincronizar histórico recente" (26-history-sync criterion 23): the period and how many
+ * "Sync recent history" (26-history-sync criterion 23): the period and how many
  * conversations; WhatsApp is then asked one conversation at a time, paced (AD-045).
  */
 function HistorySyncDialog({

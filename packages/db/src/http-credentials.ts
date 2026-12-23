@@ -8,7 +8,7 @@ import { InboxError } from './inbox.js';
 import { botAgents, companies, httpCredentials } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The credential vault of a company (51-http-integrations S1, door 1): what the "Requisição HTTP"
+// The credential vault of a company (51-http-integrations S1, door 1): what the "HTTP request"
 // step signs in with. The secret goes in and never comes out: no view, audit row or error carries
 // it, not even a hint. Only `openCredential`, called right before a request, reads it.
 
@@ -62,7 +62,7 @@ function cleanName(raw: string): string {
   return name;
 }
 
-/** `api.loja.com.br`, or a whole address pasted by mistake, as the site it names. */
+/** `api.store.com.br`, or a whole address pasted by mistake, as the site it names. */
 export function cleanHost(raw: string): string {
   const text = raw.trim().replace(/^https?:\/\//i, '');
   const site =

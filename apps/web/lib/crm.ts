@@ -59,7 +59,7 @@ export interface ContactConversation {
 }
 
 export interface ContactDetail extends ContactItem {
-  /** "Não usar bot" (11-bot criterion 30). */
+  /** "Don't use bot" (11-bot criterion 30). */
   botDisabled: boolean;
   /** 34-ai-extra-tools criteria 8, 8a. */
   aiAutofillOff: boolean;
@@ -119,7 +119,7 @@ export const hasOptions = (type: FieldType) => type === 'select' || type === 'mu
 export const webLink = (value: unknown): string | null =>
   typeof value === 'string' && /^https?:\/\//i.test(value) ? value : null;
 
-/** "+55 11 98765-4321" for Brazilian numbers, "+351912345678" otherwise, "Sem telefone" when none. */
+/** "+55 11 98765-4321" for Brazilian numbers, "+351912345678" otherwise, "No phone" when none. */
 export function phoneLabel(tr: Translate, phone: string | null): string {
   if (!phone) return tr('contacts.noPhone');
   const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
@@ -179,7 +179,7 @@ export function fieldValueLabel(tr: Translate, def: FieldDef, value: unknown): s
   return String(value);
 }
 
-/** `contacts-loja-da-ana-2026-12-22.csv` */
+/** `contacts-ana-s-store-2026-12-22.csv` */
 export function exportFileName(tr: Translate, company: string, now: Date): string {
   const name = keyFromLabel(company).replace(/_/g, '-') || tr('contacts.exportFileCompany');
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]

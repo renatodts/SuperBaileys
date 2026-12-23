@@ -80,9 +80,9 @@ const patchBody = z
         ]),
       )
       .optional(),
-    /** "Não usar bot" (11-bot criterion 30). */
+    /** "Don't use bot" (11-bot criterion 30). */
     botDisabled: z.boolean().optional(),
-    /** "IA não altera este contato" (34-ai-extra-tools criterion 8). */
+    /** "AI doesn't change this contact" (34-ai-extra-tools criterion 8). */
     aiAutofillOff: z.boolean().optional(),
     /** "Don't send to AI" (93-privacy criterion 30). */
     aiOff: z.boolean().optional(),

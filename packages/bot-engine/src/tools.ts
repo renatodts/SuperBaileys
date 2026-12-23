@@ -5,7 +5,7 @@ import { clip } from './text.js';
 
 // Tools of an AI agent (18-ai-tools door 2, AD-038): the catalog the model sees, the pure tools
 // (date and time, calculator) and the executor every caller builds with its own IO, so the
-// worker's real turn and the api's "Testar" run the same rules. Pure: IO arrives as functions.
+// worker's real turn and the api's "Test" run the same rules. Pure: IO arrives as functions.
 
 export const CRM_TOOLS = [
   'read_contact',
@@ -433,7 +433,7 @@ export interface ToolCallIn {
 export interface ToolOutcome {
   content: string;
   ok: boolean;
-  /** A CRM tool simulated in "Testar" (criterion 19). */
+  /** A CRM tool simulated in "Test" (criterion 19). */
   simulated?: boolean;
   /** What it was asked, so the panel can say what a real one would do (65-i18n-web criterion 10). */
   args?: Record<string, string>;
@@ -565,7 +565,7 @@ export function resultPreview(content: string): string {
 // ------------------------------------------------------------------ URLs (criterion 26a)
 
 const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
-/** A bare domain the customer typed ("romantize.com", "www.loja.com.br/x"), not an e-mail. */
+/** A bare domain the customer typed ("romantize.com", "www.store.com.br/x"), not an e-mail. */
 const BARE_RE =
   /(?<![@\w./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?::\d{1,5})?(?:\/[^\s<>"'`)\]}]*)?/gi;
 

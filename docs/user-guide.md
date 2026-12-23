@@ -441,7 +441,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
   Each flow opens as a board of blocks and arrows (AD-063): drag a block from the palette (or click
   it), drag an output's handle to the next block, select a block to edit it in the side panel, and
-  "Organizar" lays the board out again. Block positions are saved with the flow. "Testar" lights
+  "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
   the blocks and arrows the test conversation passed.
   A company admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and choose the one bot of each number on the Numbers page. A handoff leaves a private summary for the team.
@@ -455,7 +455,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   stored in variables for the next blocks (`order.items.0.name`), up to 500 characters each. The
   block has one output for success and one for errors; with nothing connected to the error output a
   person takes over. A call waits up to 15 seconds and is never repeated when it may change data.
-  "Testar" makes a GET at once and asks before any other method: send it for real or simulate the
+  "Test" makes a GET at once and asks before any other method: send it for real or simulate the
   answer. Admins see each call in the conversation's history (site and result only).
 - **Deal** (a block of the flow) creates a deal for the customer in the sales funnel, linked to the
   conversation. The title, the value and the stage are written in the block, may use the flow's
@@ -467,7 +467,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   (in a number of days, or written) and values for the company's deal fields, each written, from
   variables or found by the AI. The deal's owner does not take over the conversation. The bot builder
   knows every funnel, person and deal field too. An open deal with the
-  same title is not repeated, and groups skip the block. "Testar" shows the deal it would create and
+  same title is not repeated, and groups skip the block. "Test" shows the deal it would create and
   creates none.
 - **Transfer to queue** (a block of the flow) ends the bot and leaves the customer waiting in the
   queue you choose, for example sales or support. The queue's automatic distribution, when on, gives
@@ -478,7 +478,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   **Queue for the attendant**, used whenever that chat hands over to a person (the queue's bot does not answer then), and any of its
   routes can lead to a **Transfer to queue** block. If the queue was deleted, the customer still
   waits for a person and the conversation's history says so. In a group the block works too, but
-  groups are not distributed automatically. "Testar" says which queue it would be.
+  groups are not distributed automatically. "Test" says which queue it would be.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
   bearer token, or a user name and password. A company admin or a master saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
@@ -518,9 +518,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   What a reply does (next step, route, handoff, tags, fields, deals, internal notes and the end
   summary) happens only once its last message is sent; a reply that is not sent does none of it.
   When the customer writes before an AI chat reply is sent, the reply shows struck through as
-  "Reavaliado" and the AI answers again with the new message (up to 3 times in a row).
-  Each MCP tool that changes data runs either **Na hora** (while the AI thinks, even if the reply
-  is re-evaluated) or **Depois do envio** (only once the reply is sent; the default for new tools).
+  "Reconsidered" and the AI answers again with the new message (up to 3 times in a row).
+  Each MCP tool that changes data runs either **Right away** (while the AI thinks, even if the reply
+  is re-evaluated) or **After sending** (only once the reply is sent; the default for new tools).
 - **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
   custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by

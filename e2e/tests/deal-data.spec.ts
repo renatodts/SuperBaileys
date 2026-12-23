@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 87-bot-deal-fields: the owner, the expected close date and the deal fields in the "Negócio" block,
-// in "Testar" and among an agent's deal data, at 1280x800 and 390x844.
+// 87-bot-deal-fields: the owner, the expected close date and the deal fields in the "Deal" block,
+// in "Test" and among an agent's deal data, at 1280x800 and 390x844.
 
 const CSRF = { 'x-sb-csrf': '1' };
 const shot = async (page: Page, name: string) => {
@@ -49,7 +49,7 @@ test.afterEach(async ({ page }) => {
   for (const url of made.reverse()) await del(page, url);
 });
 
-test('the block fills owner, date and fields, and "Testar" says them (1, 7)', async ({ page }) => {
+test('the block fills owner, date and fields, and "Test" says them (1, 7)', async ({ page }) => {
   const { companyId } = seeded();
   const bot = await post(page, '/bot-agents', {
     companyId,

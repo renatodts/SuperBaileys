@@ -72,9 +72,9 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
 - AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
 - AD-100 - Brand and domain of each company, the agency's as the default; a company's domain opens that company alone
-- AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simular atendente" typing; chat states go to the contact's LID
+- AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simulate an attendant" typing; chat states go to the contact's LID
 - AD-071 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
-- AD-072 - "Reavaliado": a planned turn's actions wait for its last message; a customer message re-evaluates a planned AI reply; MCP writes run now or after the send
+- AD-072 - "Reconsidered": a planned turn's actions wait for its last message; a customer message re-evaluates a planned AI reply; MCP writes run now or after the send
 - AD-073 - Deal step of flows: one insert shared with the AI tool, created when the turn's messages are sent, the AI fills open fields in the `bot-ai` job, a failed fill still creates the deal
 - AD-077 - Inbox media, second round: one rule for files that can be asked for again, video and sticker sends, the thumbnail stored beside a sent video, contracts that reach the gateway first
 - AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
@@ -84,7 +84,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
 - AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a company reuse it
-- AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simular atendente"
+- AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simulate an attendant"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
@@ -113,7 +113,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
 - AD-057 - Base components in `packages/ui` (`SortableList`, `SidePanel`, `SectionNav`, `Modal`, `Card`); reorder contract `PATCH {after}` with 409 `order_changed`
 - AD-058 - Cloudflare Workers AI preset: account base URL check, `/ai/run/<model>` base64 transcription, account model search, `ai_quota_exhausted`
-- AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>` (number online only around it)
+- AD-059 - "Simulate an attendant": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>` (number online only around it)
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice

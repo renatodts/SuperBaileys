@@ -40,7 +40,7 @@ describe('brand helpers (06-white-label)', () => {
     expect(domainLink('painel.sol.com.br', 'https://painel.sol.com.br/invite/abc')).toBeNull();
   });
 
-  it('shows Conversas and Números only to someone who can work (criterion 26)', () => {
+  it('shows Conversations and Numbers only to someone who can work (criterion 26)', () => {
     expect(canWork({ activeAgencyId: null, companies: [], isMaster: false })).toBe(false);
     expect(canWork({ activeAgencyId: 'a', companies: [], isMaster: false })).toBe(false);
     expect(canWork({ activeAgencyId: 'a', companies: [], isMaster: true })).toBe(true);

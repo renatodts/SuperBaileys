@@ -12,7 +12,7 @@ import type { Connection } from './presets.js';
 
 // The tool loop of one AI turn (18-ai-tools door 4, AD-038): call the model, run the tools it
 // asks for, give it the results, call again, until it answers with text or a final (route) call
-// or a limit is reached. The worker's real turn and the api's "Testar" both run it.
+// or a limit is reached. The worker's real turn and the api's "Test" both run it.
 
 export interface LoopLimits {
   /** Tool executions per turn (criterion 8). */
@@ -86,7 +86,7 @@ export interface LoopInput {
   limits?: LoopLimits;
   retryDelayMs?: number;
   now?: () => number;
-  /** "Testar" of an agent (13-ai-agents): one try per call, an empty text is an answer. */
+  /** "Test" of an agent (13-ai-agents): one try per call, an empty text is an answer. */
   testing?: boolean;
   /**
    * Asked once per turn, for an answer with text and no tool call (AD-071): a string holds that

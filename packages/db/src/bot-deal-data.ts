@@ -21,7 +21,7 @@ import { listCompanyAssignees } from './inbox.js';
 import { companies, dealFields, deals, users } from './schema.js';
 
 // The owner, the expected close date and the deal fields a bot fills (87-bot-deal-fields): the one
-// reading of them against the company, for the "Negócio" step, "Testar" and the AI's deal tools.
+// reading of them against the company, for the "Deal" step, "Test" and the AI's deal tools.
 
 /** What an AI agent may fill besides the keys of `deal_fields`, which never begin with `$` (door 2). */
 export const OWNER_PICK = '$owner';

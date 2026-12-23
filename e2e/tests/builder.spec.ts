@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 50-bot-builder in the browser: a question with choices, the preview, "Ver no canvas", "Aplicar",
-// a change to an existing agent and "Desfazer" (criteria 1, 5, 10-17, 21), against a fake
+// 50-bot-builder in the browser: a question with choices, the preview, "See on the canvas", "Apply",
+// a change to an existing agent and "Undo" (criteria 1, 5, 10-17, 21), against a fake
 // OpenAI-compatible provider on 127.0.0.1. Runs at 1280x800 and 390x844.
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -226,7 +226,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   panel = await openBuilder(page);
   await expect(panel).toContainText('Quero um bot que venda velas');
 
-  // "Ver no canvas" of a new flow: a read-only board with the new blocks lit (criterion 13)
+  // "See on the canvas" of a new flow: a read-only board with the new blocks lit (criterion 13)
   await preview.getByRole('button', { name: 'Ver no canvas' }).click();
   const board = page.getByRole('dialog', { name: `Prévia de Loja ${tag}` });
   await expect(board.locator('.react-flow__node')).toHaveCount(4);
@@ -312,7 +312,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await page.getByRole('button', { name: 'Desfazer' }).last().click();
   await expect(panel).toContainText('Aplicação desfeita.');
   await expect(text).toHaveValue('Venda velas. Seja amigável.');
-  // "Nova conversa" clears it, also after a reload (criterion 14)
+  // "New conversation" clears it, also after a reload (criterion 14)
   await panel.getByRole('button', { name: 'Nova conversa' }).click();
   await expect(panel).not.toContainText('Aplicação desfeita.');
   await page.reload();

@@ -1,6 +1,6 @@
 import type { Translate } from './i18n';
 /**
- * "Marcar como lida" in the panel (07-read-receipts). The api decides who may mark on WhatsApp;
+ * "Mark as read" in the panel (07-read-receipts). The api decides who may mark on WhatsApp;
  * the panel only decides when the conversation counts as read: open on screen, tab visible.
  */
 

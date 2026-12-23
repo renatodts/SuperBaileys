@@ -19,7 +19,7 @@ import { actorOf } from './ai-routes.js';
 import { PDF_MAX_BYTES, type PdfOptions, pdfText } from './pdf-text.js';
 import type { Auth } from './session.js';
 
-// Knowledge base (36-knowledge-base): Bots › Base de conhecimento. Reading a PDF or a page happens
+// Knowledge base (36-knowledge-base): Bots › Knowledge base. Reading a PDF or a page happens
 // outside any transaction (seconds), then the text is stored in one transaction with its chunks.
 
 export interface KbRouteContext {

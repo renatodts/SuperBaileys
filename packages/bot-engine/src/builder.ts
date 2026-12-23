@@ -15,7 +15,7 @@ import { currentAlias, currentToolIds } from './tool-names.js';
 import { isToolId } from './tools.js';
 
 // The bot builder's rules (50-bot-builder): what the model is told, how a `propose` call becomes a
-// draft, and what the person reads before "Aplicar". Pure: the catalog, the trial and the apply
+// draft, and what the person reads before "Apply". Pure: the catalog, the trial and the apply
 // live in packages/db/src/builder.ts; the model call in apps/api/src/builder-routes.ts.
 
 export const BUILDER_LIST_MAX = 100;
@@ -376,7 +376,7 @@ const newAgent = (): AgentSettings => ({
 const definedOnly = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
-/** The flow as it would be after "Aplicar": the stored one (or an empty new one) plus the patch. */
+/** The flow as it would be after "Apply": the stored one (or an empty new one) plus the patch. */
 export function flowAfter(cat: BuilderCatalog, item: FlowItem): FlowSettings {
   const stored = item.isNew ? undefined : cat.flows.find((f) => f.id === item.id)?.settings;
   return { ...(stored ?? newFlow(cat.timezone)), ...definedOnly(item.patch) } as FlowSettings;
@@ -1575,7 +1575,7 @@ export interface PreviewItem {
   settings: PreviewSetting[];
   lists: PreviewList[];
   steps: PreviewStep[];
-  /** The proposed flow, for "Ver no canvas"; only when the flow itself changes. */
+  /** The proposed flow, for "See on the canvas"; only when the flow itself changes. */
   flow?: Flow;
   layout?: unknown;
   instructions?: { before: string | null; after: string };

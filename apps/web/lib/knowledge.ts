@@ -74,7 +74,7 @@ export function kbErrorText(tr: Translate, code: string | undefined, status?: nu
 export const charsText = (tr: Translate, n: number) =>
   `${numberText(tr, n)} ${n === 1 ? 'caractere' : 'caracteres'}`;
 
-/** "12 de 200 documentos · 48.000 de 2.000.000 caracteres" (criterion 1). */
+/** "12 of 200 documents · 48,000 of 2,000,000 characters" (criterion 1). */
 export function usageText(tr: Translate, u: KbList['usage']): string {
   return tr('knowledge.documentsOfMaxdocumentsDocumentsNumberOf', {
     documents: u.documents,

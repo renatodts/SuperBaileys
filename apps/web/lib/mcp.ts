@@ -148,7 +148,7 @@ export interface McpPick {
   serverId: string;
   global: boolean;
   tool: string;
-  /** When a write runs with "Simular atendente" (56-bot-reevaluate); new picks: after the send. */
+  /** When a write runs with "Simulate an attendant" (56-bot-reevaluate); new picks: after the send. */
   runMode?: McpRunMode;
 }
 

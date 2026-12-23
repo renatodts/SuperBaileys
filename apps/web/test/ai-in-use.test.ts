@@ -36,7 +36,7 @@ describe('connection_in_use text', () => {
     );
     expect(inUseText(en, { ...body, agents: 3 })).toContain('; and by the audio transcription');
   });
-  it('both, with "e mais N"', () => {
+  it('both, with "and N more"', () => {
     const names = Array.from({ length: 10 }, (_, i) => a(`A${i}`, 'X'));
     expect(
       inUseText(pt, { agents: 12, agentNames: names, transcriptions: 1, companies: ['Loja Y'] }),

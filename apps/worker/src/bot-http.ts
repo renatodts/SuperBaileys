@@ -5,13 +5,13 @@ import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { type BotDeliveryOptions, deliverBot, wasRetried } from './wa.js';
 
-// The "Requisição HTTP" turn (51-http-integrations criteria 10, 12, 16, 17): the only place of the
+// The "HTTP request" turn (51-http-integrations criteria 10, 12, 16, 17): the only place of the
 // worker that calls a system a company typed. The result is applied by `applyHttpTurn`, which
 // re-checks the run under lock.
 
 /** Calls in flight per company, so one slow system never holds every company's calls. */
 export const HTTP_IN_FLIGHT_PER_COMPANY = 5;
-/** Calls per minute per company; above it the flow takes "Deu erro" (criterion 17). */
+/** Calls per minute per company; above it the flow takes "Failed" (criterion 17). */
 export const HTTP_PER_MINUTE = 60;
 export const HTTP_BUSY_RETRY_MS = 1_000;
 const HTTP_SLOT_LIFETIME_MS = 60_000;

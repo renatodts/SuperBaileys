@@ -3,7 +3,7 @@ import { foldName } from '@superbaileys/bot-engine';
 // Which tag names are the same and which look alike (64-tag-suggestions criteria 3, 11): pure
 // rules over Portuguese names. A person decides every pair, so they only need to be useful.
 
-/** Dropped when comparing words. Never a negation or a prefix: "ex", "nao" and "sem" change it all. */
+/** Dropped when comparing words. Never a negation or a prefix: `ex`, `nao` and `sem` change it all. */
 const FILLERS = new Set(
   'a o as os e de da do das dos em no na nos nas para cliente contato'.split(' '),
 );

@@ -29,7 +29,7 @@ describe('composerAction (criterion 1)', () => {
     expect(composerAction({ ...base, recorder: 'starting' })).toBe('send-voice');
   });
 
-  it('never records or sends audio while "Nota interna" is on (Must never b)', () => {
+  it('never records or sends audio while "Internal note" is on (Must never b)', () => {
     for (const recorder of ['idle', 'starting', 'recording'] as RecorderState[]) {
       for (const text of ['', 'nota']) {
         const a = composerAction({ ...base, noteMode: true, recorder, text });
@@ -126,7 +126,7 @@ describe('VoiceSession (criteria 3a, 4, 5, 7, 9, 9b)', () => {
     expect(t.s.state).toBe('idle');
   });
 
-  it('sends nothing on Cancelar and stops the microphone', async () => {
+  it('sends nothing on "Cancel" and stops the microphone', async () => {
     const t = setup();
     await t.s.start('conv-1');
     t.s.finish(false);
@@ -177,7 +177,7 @@ describe('VoiceSession (criteria 3a, 4, 5, 7, 9, 9b)', () => {
     expect(t.sent).toEqual([]);
   });
 
-  it('shows "Microfone indisponível" when the microphone is refused', async () => {
+  it('shows "Microphone unavailable" when the microphone is refused', async () => {
     const t = setup(() => Promise.reject(new Error('denied')));
     await t.s.start('conv-1');
     expect(t.errors.at(-1)).toBe(true);

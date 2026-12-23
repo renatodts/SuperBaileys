@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 17-chat-focus-keys in the browser: focus after Responder / Enviar (S1), shortcuts and tooltips
+// 17-chat-focus-keys in the browser: focus after Reply / Send (S1), shortcuts and tooltips
 // (S1, S2). Desktop runs everything; the phone checks that opening does not pop the keyboard.
 
 const CSRF = { 'x-sb-csrf': '1' };

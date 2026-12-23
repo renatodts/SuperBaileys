@@ -9,7 +9,7 @@ import type { McpPick } from '../../../../lib/mcp';
 import { toolAbout, toolName, toolReason } from '../../../../lib/server-text';
 import { rich, useT } from '../../../i18n';
 
-// The agent's "Ferramentas", "Campos que a IA pode ler e salvar", "Etiquetas que a IA pode usar"
+// The agent's "Tools", "Fields the AI can read and save", "Tags the AI can use"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
 
 export interface ToolChoice {

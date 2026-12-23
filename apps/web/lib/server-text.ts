@@ -226,7 +226,7 @@ const KINDS: MessageKey[] = [
   'server.seeOnPhone',
 ];
 
-/** The last message in the list: a photo or an audio is stored as "[Imagem]" and what follows. */
+/** The last message in the list: a photo or an audio is stored as `[Imagem]` and what follows. */
 export function previewLine(tr: Translate, text: string): string {
   if (!text.startsWith('[')) return text;
   for (const key of KINDS) {

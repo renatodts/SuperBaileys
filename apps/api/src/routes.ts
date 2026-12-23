@@ -165,18 +165,18 @@ export interface InboxDeps {
     timeoutMs?: number;
     /** Platform › AI's search key (18-ai-tools door 3, HKDF info `ai_settings/v1`). */
     settingsCipher: AuthCipher;
-    /** "Ler página" and "Busca na web"; tests point them at local servers. */
+    /** "Read page" and "Web search"; tests point them at local servers. */
     web?: WebOptions;
     /** MCP server headers (35-mcp-servers door 2, HKDF info `mcp_servers/v1`). */
     mcpCipher?: AuthCipher;
-    /** Tests only: discovery and "Testar" calls against a local server. */
+    /** Tests only: discovery and "Test" calls against a local server. */
     mcpDiscover?: McpDiscover;
     mcpOpen?: McpOpen;
     /** The credential vault (51-http-integrations door 1, HKDF info `http_credentials/v1`). */
     httpCipher?: AuthCipher;
     /** Signature secrets of webhooks (51 door 3, HKDF info `bot_webhooks/v1`). */
     webhookCipher?: AuthCipher;
-    /** Tests only: "Testar" calls against a local server. */
+    /** Tests only: "Test" calls against a local server. */
     sendHttp?: typeof sendHttp;
   };
 }
@@ -358,11 +358,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     authed(async (_req, _reply, auth) => me(auth)),
   );
 
-  // "Marcar como lida" (07-read-receipts criterion 2): each person sets their own.
+  // "Mark as read" (07-read-receipts criterion 2): each person sets their own.
   app.patch(
     '/me/preferences',
     authed(async (req, reply, auth) => {
-      // "Ao resolver" (12-bot-resolve criterion 5) sits beside "Marcar como lida"
+      // "When resolving" (12-bot-resolve criterion 5) sits beside "Mark as read"
       const body = z
         .object({
           markReadOnWhatsApp: z.boolean().optional(),
@@ -514,7 +514,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }
   };
 
-  // "Buscar mensagens anteriores" / scroll to the top (26-history-sync criteria 14, 19).
+  // "Fetch earlier messages" / scroll to the top (26-history-sync criteria 14, 19).
   app.post(
     '/conversations/:id/history',
     authed(async (req, reply, auth) => {
@@ -628,7 +628,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // "Bot nesta conversa" (12-bot-resolve criteria 7, 8, 12, 15)
+  // "Bot in this conversation" (12-bot-resolve criteria 7, 8, 12, 15)
   app.put(
     '/conversations/:id/bot',
     ownership((tx, id, auth, req) => {
@@ -866,7 +866,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // "Sincronizar histórico recente" (26-history-sync criteria 23-25).
+  // "Sync recent history" (26-history-sync criteria 23-25).
   app.post(
     '/numbers/:id/history-sync',
     authed(async (req, reply, auth) => {
@@ -1038,7 +1038,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     queuePrefix: deps.queuePrefix,
     publish,
   });
-  // 36-knowledge-base: pages through the same guard as "Ler página" (AI_PRIVATE_HOSTS refused)
+  // 36-knowledge-base: pages through the same guard as "Read page" (AI_PRIVATE_HOSTS refused)
   registerKbRoutes(app, {
     authed,
     scoped,

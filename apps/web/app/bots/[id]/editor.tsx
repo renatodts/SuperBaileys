@@ -92,7 +92,7 @@ const orderedIds = (flow: Flow) => [
   ...Object.keys(flow.steps).filter((k) => k !== flow.start),
 ];
 
-/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Testar". */
+/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Test". */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const tr = useT();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
@@ -110,7 +110,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
-  // of the "Negócio" step (87-bot-deal-fields criterion 1); null until read
+  // of the "Deal" step (87-bot-deal-fields criterion 1); null until read
   const [people, setPeople] = useState<Choice[] | null>(null);
   const [dealFields, setDealFields] = useState<FieldDef[] | null>(null);
   const [queues, setQueues] = useState<Choice[]>([]);
@@ -123,7 +123,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const [testPath, setTestPath] = useState<Visit[]>([]);
   const [testState, setTestState] = useState<SimState | null>(null);
-  /** The layout as loaded or last saved: "Salvar" sends `layout` only when it differs. */
+  /** The layout as loaded or last saved: "Save" sends `layout` only when it differs. */
   const savedLayout = useRef<FlowLayout | null>(null);
   /** The flow as loaded or last saved (JSON): a move-only save leaves `flow_version` alone. */
   const savedFlow = useRef<string | null>(null);
@@ -152,7 +152,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       ]);
       setTags(t);
       setFields(f);
-      // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
+      // "AI chat" and "Go to another bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({

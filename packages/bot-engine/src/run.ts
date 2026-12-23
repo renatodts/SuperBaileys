@@ -12,7 +12,7 @@ import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
 import type { HttpStep } from './http.js';
 
 // Pure execution of a flow (11-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
-// `packages/db/src/bot.ts`, or the editor's "Testar") owns persistence, ownership and sending.
+// `packages/db/src/bot.ts`, or the editor's "Test") owns persistence, ownership and sending.
 
 /** Steps run for one customer message before the run hands off as a loop (criterion 20). */
 export const STEPS_PER_TURN = 10;
@@ -102,7 +102,7 @@ export type EndReason =
 /**
  * A step a turn ran (49-flow-canvas door 3): `via` is the output it left by (`next`, `opt:<i>`,
  * `yes`, `no`, `route:<i>`, `nodecision`, `error`); absent when the turn stopped there. Output only: the
- * editor's "Testar" lights the path, the worker ignores it.
+ * editor's "Test" lights the path, the worker ignores it.
  */
 export interface Visit {
   id: string;
@@ -163,7 +163,7 @@ export function wantsHuman(text: string, keywords: string[]): boolean {
 
 /** `{{nome}}` -> the contact's name, `{{key}}` -> the run variable or the field (criterion 29). */
 export function render(text: string, ctx: RunContext, vars: Record<string, string>): string {
-  // An empty variable also takes the comma or space before it: "Olá, {{nome}}!" becomes "Olá!".
+  // An empty variable also takes the comma or space before it: "Hello, {{nome}}!" becomes "Hello!".
   return text.replace(
     /(,?[ \t]*)\{\{\s*([a-z][a-z0-9_]{0,39})\s*\}\}/gi,
     (_, before: string, raw: string) => {
@@ -520,7 +520,7 @@ export type AiChoice =
 /**
  * Applies one AI turn to the run waiting on an `ai` step (criteria 7-9, 25): a reply waits for
  * the customer; a route stores its fields as variables and its summary as an answer, then runs
- * the flow from the route's step; "Atendente" hands off; "Sem decisão" follows `noDecision`.
+ * the flow from the route's step; "Attendant" hands off; "No decision" follows `noDecision`.
  */
 export function aiTurn(
   flow: Flow,
@@ -603,7 +603,7 @@ export function httpStepOf(flow: Flow, state: RunState): HttpStep | null {
 
 /**
  * Goes on after a call (51-http-integrations criteria 10, 14): its values become variables, never
- * answers of the summary; a failure follows "Deu erro", or hands off when the step has none.
+ * answers of the summary; a failure follows "Failed", or hands off when the step has none.
  */
 export function httpTurn(
   flow: Flow,

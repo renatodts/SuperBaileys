@@ -7,7 +7,7 @@ export type RecorderState = 'idle' | 'starting' | 'recording';
 export type ComposerAction = 'note' | 'send' | 'record' | 'send-voice';
 
 /**
- * What the primary button does (criterion 1): a note while "Nota interna" is on (never audio),
+ * What the primary button does (criterion 1): a note while "Internal note" is on (never audio),
  * the voice note while recording, a send when there is text or a file, otherwise record.
  */
 export function composerAction(s: {

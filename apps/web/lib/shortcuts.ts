@@ -1,5 +1,5 @@
 // The keyboard shortcut registry (17-chat-focus-keys, `.specs/ui-guidelines.md`). Every shortcut
-// the app answers is listed here once: the dispatchers, the tooltips and the "Atalhos de teclado"
+// the app answers is listed here once: the dispatchers, the tooltips and the "Keyboard shortcuts"
 // dialog all read this file, so a key is never bound twice or shown wrong. Pure, so it is tested.
 
 import type { Translate } from './i18n';

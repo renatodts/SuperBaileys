@@ -130,7 +130,7 @@ export async function enqueueMediaFetch(
   options: {
     prefix?: string;
     now?: Date;
-    /** A new attempt asked by an attendant ("Baixar", "Tentar de novo"): its own job ids (24-wa-groups 29, 38). */
+    /** A new attempt asked by an attendant ("Download", "Try again"): its own job ids (24-wa-groups 29, 38). */
     attempt?: string;
   } = {},
 ): Promise<void> {

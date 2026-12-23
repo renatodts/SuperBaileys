@@ -11,7 +11,7 @@ export interface Me {
   isSuperAdmin: boolean;
   /** Master, or admin of at least one company (05-accounts criterion 7). */
   canManageTeam: boolean;
-  /** "Marcar como lida" (07-read-receipts criterion 2). */
+  /** "Mark as read" (07-read-receipts criterion 2). */
   preferences?: {
     markReadOnWhatsApp: boolean;
     botOnResolve?: BotOnResolve;
@@ -27,7 +27,7 @@ export interface Me {
   mode?: Mode;
 }
 
-/** "Ao resolver" (12-bot-resolve criterion 5). */
+/** "When resolving" (12-bot-resolve criterion 5). */
 export type BotOnResolve = 'ask' | 'on' | 'off';
 
 /** The bot in one conversation (12-bot-resolve criteria 1, 12a). */
@@ -102,7 +102,7 @@ export interface TimelineItem {
     seconds?: number;
     size?: number;
     url?: string;
-    /** The file can be asked for: "Baixar" or "Tentar de novo" (59-inbox-media-v2). */
+    /** The file can be asked for: "Download" or "Try again" (59-inbox-media-v2). */
     canFetch?: boolean;
   } | null;
   /** The id a message sent from the panel was posted with; null for the others. */

@@ -128,8 +128,8 @@ export function derivedTitle(raw: string, fallback: string): string {
 function cutPoint(window: string, final: boolean): number {
   if (final) return window.length;
   const min = Math.floor(window.length * 0.4);
-  const para = window.lastIndexOf('\n\n');
-  if (para >= min) return para;
+  const paragraph = window.lastIndexOf('\n\n');
+  if (paragraph >= min) return paragraph;
   let sentence = -1;
   for (const m of window.matchAll(/[.!?…](?=\s)|\n/g)) {
     if (m.index !== undefined) sentence = m.index + (m[0] === '\n' ? 0 : 1);
@@ -181,7 +181,7 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /** Singular of a folded Portuguese word of 4+ letters; the stemmer leaves these plurals apart. */
-/** Words whose final "s" is not a plural ("mais" is not the plural of "mal"). */
+/** Words whose final "s" is not a plural (`mais` is not the plural of `mal`). */
 const NOT_PLURAL = new Set([
   'mais',
   'menos',
@@ -456,7 +456,7 @@ export interface DocumentPatch {
 }
 
 /**
- * `PATCH /kb/documents/:id` (criterion 6): title of any document, content of a "Texto" only;
+ * `PATCH /kb/documents/:id` (criterion 6): title of any document, content of a "Text" only;
  * new content replaces the chunks in the same transaction.
  */
 export async function updateDocument(
@@ -509,7 +509,7 @@ export async function updateDocument(
   return getDocument(tx, a, id);
 }
 
-/** The URL of a "Página" to read again (criterion 20); 400 `not_page` for another source. */
+/** The URL of a "Page" to read again (criterion 20); 400 `not_page` for another source. */
 export async function pageToRefresh(tx: Tx, a: AiActor, id: string): Promise<string> {
   const row = await documentRow(tx, a, id);
   if (row.source !== 'page' || !row.url) throw new InboxError(400, 'not_page');
