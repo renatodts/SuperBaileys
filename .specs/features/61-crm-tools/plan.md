@@ -180,7 +180,7 @@ States: none - a started conversation is `open` with its owner, as a taken one.
 | sending a first message to many contacts    | mass messages get numbers banned; not in the backlog item |
 | photo of a group and of group participants  | the item is about the contact                             |
 | filtering the inbox by several tags at once | one covers the request                                    |
-| field types in deals                        | the "Vendas v2" item reuses these types                   |
+| field types in deals                        | the "Sales v2" item reuses these types                    |
 | contact data erasure                        | paused by Renato; its backlog item gets the photo         |
 
 ## Side effects

@@ -1,6 +1,6 @@
 # Bots in WhatsApp groups
 
-**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. Add the Must never row above, plus its test in criterion 27 (a participant who also has a 1:1 conversation with a CRM contact: neither that history nor that contact's fields reach the group AI context or `{nome}`). 2. Say explicitly in the spec what happens to a keyword-only call (no mention) that a cap, a cooldown, the human window or the participant rule refuses. It sends nothing and does not change the group's status [...] A refused direct mention still sends the group to waiting, per AD-043 and criterion 1. 3. The "Bot no grupo" panel section shows a short Portuguese note that in groups the flow does not read or save CRM data [...] 4. Record these answers in plan.md's Answers section. Fix the "Open questions" line [...] Write AD-044 so that it says AD-043's "bots never run in groups" is superseded only for groups with a flow picked." - conditions carried by criteria 27, 28, 31 and AD-044 - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. Add the Must never row above, plus its test in criterion 27 (a participant who also has a 1:1 conversation with a CRM contact: neither that history nor that contact's fields reach the group AI context or `{nome}`). 2. Say explicitly in the spec what happens to a keyword-only call (no mention) that a cap, a cooldown, the human window or the participant rule refuses. It sends nothing and does not change the group's status [...] A refused direct mention still sends the group to waiting, per AD-043 and criterion 1. 3. The "Bot in the group" panel section shows a short Portuguese note that in groups the flow does not read or save CRM data [...] 4. Record these answers in plan.md's Answers section. Fix the "Open questions" line [...] Write AD-044 so that it says AD-043's "bots never run in groups" is superseded only for groups with a flow picked." - conditions carried by criteria 27, 28, 31 and AD-044 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** sent at 0c20847
 **Fix pass:** done - F1 `pendingCall` counts calls since an attendant's or the phone's last message or resolve (the bot's own messages no longer clear other people's calls); F2 the group also waits when the run's participant wrote after the bot's last message of the run; F3 the two-hour human window counts from the group's `bot_since`; each became a db test; also from the notes: failed bot messages no longer count toward the hourly cap and the panel text mentions keywords; criteria were renumbered 1-33 in plan order (the formatter had renumbered the lists) and every reference in the plan and code follows the new numbers; other notes left open in `review.md`
@@ -15,15 +15,15 @@ answer there only through a person: bots are refused in every group conversation
 (`packages/db/src/bot.ts` `botOnInbound`, "Bots never answer in a group", 24-wa-groups criterion
 14, AD-043). A customer who mentions the business in a group at night waits for an attendant
 even when the company has a flow or an AI agent that answers the same question in one-to-one
-chats. Evidence: Renato's Backlog item `groupbots` ("Bots em grupos de WhatsApp", part (b) of the
+chats. Evidence: Renato's Backlog item `groupbots` ("Bots in WhatsApp groups", part (b) of the
 WhatsApp groups item, split 2026-12-21): a flow or AI agent triggered in groups by a mention of the
-number or by a condition (keyword, participant), reusing the "Chat com IA" step and the existing
+number or by a condition (keyword, participant), reusing the "AI chat" step and the existing
 bot engine without another engine; the spec must define that the bot replies quoting the message
 of whoever mentioned it, never answers other bots nor every group message, has per-group limits
 so it does not look like spam, and a human attendant who has the group keeps priority.
 
 When this ships, a company admin opens a group's side panel, picks one of the company's flows
-(which may contain a "Chat com IA" step) and, optionally, keywords and which participants may call
+(which may contain a "AI chat" step) and, optionally, keywords and which participants may call
 it. From then on, when someone in that group mentions the number or writes a keyword, the flow
 answers that person in the group, each reply quoting their message, and follows up only on that
 person's mentions or replies. It stops when an attendant takes the group, when the per-group
@@ -208,7 +208,7 @@ The run follows only its participant; keywords and the participant rule decide w
 8. WHEN the group has keywords and a fresh message's text or caption contains one as a whole word,
    compared without case and accents THEN the entry rule SHALL treat it as a call, even without a
    mention
-   - keyword "preço": "qual o PRECO?" -> starts; "precos" -> no; "apreço" -> no; keywords empty ->
+   - keyword `preço` (price): `qual o PRECO?` -> starts; `precos` (prices) -> no; `apreço` (esteem) -> no; keywords empty ->
      only mentions start
 9. The participant rule SHALL be: mode `all` - anyone; `only` - the sender's JID or alt JID is in
    `bot_participants`; `except` - neither is in it; `only` with an empty list SHALL start nothing
@@ -296,10 +296,10 @@ The run follows only its participant; keywords and the participant rule decide w
     it SHALL write audit `group.bot` with the agent name (or none) and keyword count
     - keywords: 11 items, an item of 1 or 41 chars, a participant not a JID -> 400
       `invalid_group_bot`; keywords trimmed and deduplicated without case
-31. WHEN a company admin opens a group's side panel THEN the system SHALL show a "Bot no grupo"
-    section with the flow picker ("Nenhum" by default), keywords, and who may call it ("Todos",
-    "Só estes participantes", "Todos menos estes" with the group's participants to tick); WHEN
-    they press "Salvar" THEN the panel SHALL show "Salvo." only after the api answered 200, the
+31. WHEN a company admin opens a group's side panel THEN the system SHALL show a "Bot in the group"
+    section with the flow picker ("None" by default), keywords, and who may call it ("Everyone",
+    "Only these participants", "Everyone except these" with the group's participants to tick); WHEN
+    they press "Save" THEN the panel SHALL show "Saved." only after the api answered 200, the
     api's error text otherwise, and other open panels SHALL refresh (realtime `conversation`);
     the section SHALL say that in groups the flow does not read or save CRM data; a member
     without the right SHALL see the current flow's name read only; it SHALL work at
@@ -318,7 +318,7 @@ The run follows only its participant; keywords and the participant rule decide w
 | Several runs at once in one group (one per participant)                  | doubles the noise; door 2 keeps one per group; Backlog note if asked                                                             |
 | Detecting other bots by message id or behaviour                          | WhatsApp ids of bots and people look the same (External behavior); caps, cooldown, own numbers and the participant rule bound it |
 | The bot mentioning the participant (`@Ana`) in its replies               | the quote addresses the person; mentions notify and add noise                                                                    |
-| A group bot in the flow editor's "Testar"                                | the test chat is 1:1 and unchanged                                                                                               |
+| A group bot in the flow editor's "Test"                                  | the test chat is 1:1 and unchanged                                                                                               |
 | Group-level schedules (only answer at night) and per-group rate settings | fixed limits first; a later backlog item if needed                                                                               |
 | Bot reports per group                                                    | no bot reports exist yet                                                                                                         |
 
@@ -333,7 +333,7 @@ The run follows only its participant; keywords and the participant rule decide w
 
 Questions Q1-Q10 were asked to the product-owner proxy (2026-12-21); its replies, verbatim:
 
-- Q1 where configured: "Per group, in the group's side panel, default \"Nenhum\" (none). A switch on the flow would turn the bot on in every group the number is in at once." - criteria 1, 31, door 1
+- Q1 where configured: "Per group, in the group's side panel, default \"None\" (none). A switch on the flow would turn the bot on in every group the number is in at once." - criteria 1, 31, door 1
 - Q2 who may change it: "Use `canManageCrm` (company admins and agency masters); other members see it read only." - criteria 30, 31
 - Q3 concurrency: "One active run per group, serving the participant who called. Calls from other participants are not answered by the bot and leave the group waiting for an attendant." - criteria 5, 10, 20, door 2
 - Q4 what starts a run: "Accept the recommendation. A run starts on a direct mention of the number or a configured keyword (whole word, case and accent insensitive, up to 10). A mention of everyone or a plain reply to a business message does not start one. The participant rule is all / only these / everyone except these." - criteria 4, 6, 8, 9

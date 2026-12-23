@@ -1,11 +1,11 @@
-# Documentação para agentes: AGENTS.md, docs/ e padrões
+# Documentation for agents: AGENTS.md, docs/ and patterns
 
-**Approved**: 2026-12-21 - product-owner proxy: "APROVO o plano 19-agent-docs com condições: (1) antes de escrever `docs/patterns/*`, o `plan.md` ganha uma seção `## Pattern catalog` que lista os padrões encontrados em `.specs/features/*/plan.md`, `.specs/STATE.md` e `.specs/ui-guidelines.md`, cada um com origem e destino (\"doc em <arquivo>\", \"já em AD-NNN/ui-guidelines, só link\" ou \"descartado: <motivo>\"), e só o que estiver marcado como doc entra nos padrões; (2) todo arquivo em `docs/**/*.md` abre com uma linha de propósito e uma tabela de seções com âncoras logo abaixo do título, o `pnpm docs:check` falha quando a tabela falta ou aponta âncora inexistente, e o `AGENTS.md` da raiz fica com no máximo 150 linhas, também checado; (3) o `pnpm docs:check` falha quando um nome de fila de `packages/shared/src/queues.ts` ou um diretório de `apps/*` ou `packages/*` não aparece em `docs/architecture.md`, para que a arquitetura não fique desatualizada sem aviso; (4) o `AGENTS.md` da raiz diz que uma mudança pequena, quando a skill dispensa o `plan.md`, ainda passa pelo `docs/side-effects.md` e pelo mapa de `docs/docs-maintenance.md`, e registra as linhas `Side effects check:` e `Docs check:` no corpo do commit; somem-se ao Must never os três itens da Q4. Aprovado por proxy sob a autorização permanente de Renato de 2026-12-20." (Approved by proxy under Renato's standing authorization of 2026-12-20)
-**Settled mid-build:** `apps/web/AGENTS.md` commits both blocks `next dev` writes (rules and upgrade reminders) and tells agents to note an upgrade reminder as a Backlog idea instead of acting on it mid-feature (builder's call, within criterion 3); Renato 2026-12-21: "nessa fase de documentação, atente-se ao README.md do repo também, afinal é importante deixar ele atualizado" - README reviewed whole: new `## What it does`, `## CRM and sales`, `## Bots and AI agents`, `## Accounts and access`, first super-admin by `/setup` code, stale "until the panel has these screens" and "agents answer only in Testar" lines fixed; the doc map routes visible features to the README
+**Approved**: 2026-12-21 - product-owner proxy: "I APPROVE the 19-agent-docs plan with conditions: (1) before writing `docs/patterns/*`, `plan.md` gains a section `## Pattern catalog` that lists the patterns found in `.specs/features/*/plan.md`, `.specs/STATE.md` and `.specs/ui-guidelines.md`, each with its origin and destination (\"doc in <file>\", \"already in AD-NNN/ui-guidelines, link only\" or \"discarded: <reason>\"), and only what is marked as doc goes into the patterns; (2) every file in `docs/**/*.md` opens with a line of purpose and a table of sections with anchors right below the title, `pnpm docs:check` fails when the table is missing or points to an anchor that does not exist, and the root `AGENTS.md` has at most 150 lines, also checked; (3) `pnpm docs:check` fails when a queue name of `packages/shared/src/queues.ts` or a directory of `apps/*` or `packages/*` does not appear in `docs/architecture.md`, so that the architecture does not get out of date silently; (4) the root `AGENTS.md` says that a small change, when the skill dispenses with `plan.md`, still goes through `docs/side-effects.md` and the map of `docs/docs-maintenance.md`, and records the lines `Side effects check:` and `Docs check:` in the commit body; add the three items of Q4 to Must never. Approved by proxy under Renato's standing authorization of 2026-12-20." (Approved by proxy under Renato's standing authorization of 2026-12-20)
+**Settled mid-build:** `apps/web/AGENTS.md` commits both blocks `next dev` writes (rules and upgrade reminders) and tells agents to note an upgrade reminder as a Backlog idea instead of acting on it mid-feature (builder's call, within criterion 3); Renato 2026-12-21: "in this documentation phase, pay attention to the repo's README.md too, after all it is important to keep it updated" (translated) - README reviewed whole: new `## What it does`, `## CRM and sales`, `## Bots and AI agents`, `## Accounts and access`, first super-admin by `/setup` code, stale "until the panel has these screens" and "agents answer only in Test" lines fixed; the doc map routes visible features to the README
 **Review:** sent at d3dc14e - fresh reviewer sub-agent on `775c133..d3dc14e`
 **Fix pass:** done - F1: `checkArchitecture` now needs each queue as a whole code span and each unit as a whole path (sample test with `wa-send-expiry`, `bot-ai.ts`, `packages/aix`); notes left as notes
 **Break the plan:** round 1 - critical: 0 - high: 2 - H1 STATE.md backlog items with no dashboard entry (Accounts v2 security gaps among them) would leave every queue: criterion 24 now adds them to the dashboard as `ideia` first, with a Must never row; H2 the audit guard read only `action: '<x>'` literals in two folders and missed ternaries and other packages: criterion 23 collects every quoted `'x.y'` in any `action:` expression in all apps and packages, count corrected to 61, and `deal.*` sentences reuse `dealActivityText` (criterion 22)
-**Side effects check:** all 18 rows of `docs/side-effects.md` walked against `775c133..HEAD` - applied: audit sentence (26 added, guard test), screen (Auditoria texts only, no layout change), copy (Portuguese sentences), dependency (none added), docs, decisions (AD-039 + index line), deploy (CI after push); no table, queue, realtime, env var, migration, WhatsApp, contact data, log or paid service touched - gap found and fixed: `pnpm --filter <pkg> test -- <file>` runs every file, docs now say `test <file>`
+**Side effects check:** all 18 rows of `docs/side-effects.md` walked against `775c133..HEAD` - applied: audit sentence (26 added, guard test), screen (Audit texts only, no layout change), copy (Portuguese sentences), dependency (none added), docs, decisions (AD-039 + index line), deploy (CI after push); no table, queue, realtime, env var, migration, WhatsApp, contact data, log or paid service touched - gap found and fixed: `pnpm --filter <pkg> test -- <file>` runs every file, docs now say `test <file>`
 **Docs check:** re-read README `## Layout` (fixed: SSE, ai, placeholders), root and folder `AGENTS.md`, every `docs/` file, `.specs/STATE.md` Backlog and Progress - `pnpm docs:check` green
 
 ## Problem
@@ -20,10 +20,10 @@ of that material a given change needs. The material that exists is partly wrong:
 `apps/wa-gateway`, AD-012). No file draws the architecture.
 
 Side effects that a change owes elsewhere are remembered by nobody. Renato's example in the
-backlog: "se mexeu em algo com a auditoria, ver se tem a tradução dela no painel". It already
+backlog: "if something with auditing was touched, see whether its translation is in the panel" (translated). It already
 happened: 26 of the 61 `audit_log` actions the code writes (`deal.*`, `stage.*`, `bot_agent.*`,
 `ai_*`, `contact.bot`) have no sentence in `apps/web/lib/accounts.ts` `auditSentence`, so
-Auditoria shows them raw, e.g. "Renato: deal.create" (every quoted `'x.y'` inside an
+Audit shows them raw, e.g. "Renato: deal.create" (every quoted `'x.y'` inside an
 `action:` expression in `apps/*/src` and `packages/*/src`, against the `case` labels, 2026-12-21).
 
 Who pays: Renato, through threads that spend their context reading everything, repeat decisions
@@ -41,7 +41,7 @@ or an audit action without a Portuguese sentence.
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
 | A doc points an agent at a file, section or decision that does not exist (an agent then guesses)                        | `pnpm docs:check` (run by `pnpm verify`, so by CI) fails on a broken relative link or anchor in any `AGENTS.md` or `docs/**/*.md`                                                                                                                      | 6, 7, 9   |
 | A second copy of a rule drifts from the first (two truths)                                                              | docs link to `.specs/STATE.md` (AD-NNN) and `.specs/ui-guidelines.md`, never restate them; `docs/decisions.md` holds one line per AD (title only), and the check fails when an AD of STATE.md is missing from it or the index names one STATE.md lacks | 4, 5      |
-| An audit action shows raw ("Renato: deal.create") in Auditoria                                                          | web test collects every quoted `'<x>.<y>'` inside any `action:` expression (ternaries and row lists included) in `apps/*/src` and `packages/*/src` and fails when `auditSentence` returns the raw fallback for it                                      | 22, 23    |
+| An audit action shows raw ("Renato: deal.create") in Audit                                                              | web test collects every quoted `'<x>.<y>'` inside any `action:` expression (ternaries and row lists included) in `apps/*/src` and `packages/*/src` and fails when `auditSentence` returns the raw fallback for it                                      | 22, 23    |
 | A deferred idea or open review gap in STATE.md `## Backlog` drops out of every queue when the section becomes a pointer | each item is added to the dashboard backlog as `ideia` (or recorded as already absorbed, with the dashboard id) before the pointer lands; the moved notes keep a `-> backlog/<id>` tag per item                                                        | 24        |
 | The docs change break the running app or a deploy                                                                       | only `.md` files, one root script, one test file and `auditSentence` cases change; `apps/web/AGENTS.md` keeps the block `next dev` manages, so `next dev` leaves the tree clean                                                                        | 3, 9      |
 | The root `AGENTS.md` becomes a second STATE.md (rules copied instead of routed)                                         | at most 150 lines, checked by `pnpm docs:check`; content is routing and links                                                                                                                                                                          | 26        |
@@ -89,7 +89,7 @@ flowchart LR
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | domain      | none                                                                                                                                                                                                                                                                                                                                                                                         |
 | stored data | nothing to migrate                                                                                                                                                                                                                                                                                                                                                                           |
-| readers     | Auditoria (`apps/web/app/audit.tsx`, via `auditSentence`) shows a sentence for the 26 actions that were raw                                                                                                                                                                                                                                                                                  |
+| readers     | Audit (`apps/web/app/audit.tsx`, via `auditSentence`) shows a sentence for the 26 actions that were raw                                                                                                                                                                                                                                                                                      |
 | shared code | `package.json` `verify` gains `&& pnpm docs:check` - callers: `.github/workflows/ci.yml` (`pnpm verify`), every thread's gate run; `.gitignore` drops `apps/web/AGENTS.md` (it is committed now); README `## Layout` corrected and points at `AGENTS.md`; `.specs/STATE.md` `## Backlog` replaced by a pointer to the dashboard backlog (Ingest note), `## Decisions` gains one row (AD-039) |
 
 Data: none - no table or stored value changes.
@@ -163,9 +163,9 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 
 **Acceptance Criteria**
 
-22. WHEN Auditoria lists a row whose action is any of the 61 actions the code writes THEN it SHALL show a Portuguese sentence, never `<name>: <action>`; `deal.*` rows SHALL reuse `dealActivityText` from `apps/web/lib/sales.ts` (one set of deal sentences)
+22. WHEN Audit lists a row whose action is any of the 61 actions the code writes THEN it SHALL show a Portuguese sentence, never `<name>: <action>`; `deal.*` rows SHALL reuse `dealActivityText` from `apps/web/lib/sales.ts` (one set of deal sentences)
 
-- `deal.create` -> "Renato criou o negócio em Novo"; `ai_connection.delete` -> a sentence naming the connection when `detail` holds its name
+- `deal.create` -> "Renato created the deal in New"; `ai_connection.delete` -> a sentence naming the connection when `detail` holds its name
 
 23. IF a quoted `'<entity>.<verb>'` appears inside an `action:` expression anywhere in `apps/*/src` or `packages/*/src` without a sentence in `auditSentence` THEN `apps/web/test/audit-sentences.test.ts` SHALL fail naming the action (the test reads the source files, so no list is kept by hand)
 
@@ -175,7 +175,7 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 
 **Acceptance Criteria**
 
-24. The file `.specs/STATE.md` `## Backlog` SHALL be replaced by a short pointer to the dashboard Backlog (artifact db collection `backlog`, rules in the factory README) plus the existing deferred notes moved under a `## Deferred notes (history)` heading unchanged; before that, every item there that the dashboard does not hold SHALL be added to the dashboard as state `ideia` (source "Fábrica", notes = the STATE.md text), and each moved note SHALL end with `-> backlog/<id>`, so nothing leaves the queue Renato reads and no second queue is kept
+24. The file `.specs/STATE.md` `## Backlog` SHALL be replaced by a short pointer to the dashboard Backlog (artifact db collection `backlog`, rules in the factory README) plus the existing deferred notes moved under a `## Deferred notes (history)` heading unchanged; before that, every item there that the dashboard does not hold SHALL be added to the dashboard as state `ideia` (source "Factory", notes = the STATE.md text), and each moved note SHALL end with `-> backlog/<id>`, so nothing leaves the queue Renato reads and no second queue is kept
 25. The file `.specs/STATE.md` `## Progress` SHALL drop its stale last line ("Next feature: the CRM ... paused") and gain the 19-agent-docs line after merge
 
 ### S7: the product owner's conditions (P1)
@@ -191,16 +191,16 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 
 ## Side effects
 
-| Item                        | Applies?                                     | Where              |
-| --------------------------- | -------------------------------------------- | ------------------ |
-| audit action -> sentence    | yes - 26 missing today                       | S5, criteria 22-23 |
-| new table / RLS             | no                                           | -                  |
-| queue / job / realtime      | no                                           | -                  |
-| env var / compose / Coolify | no                                           | -                  |
-| screen or control           | no new screen; Auditoria shows new sentences | S5, criteria 22-23 |
-| dependency                  | no (vitest already a root devDependency)     | -                  |
-| `pnpm verify` / CI          | yes - verify gains docs:check                | criterion 9        |
-| docs                        | yes - this is the feature                    | all                |
+| Item                        | Applies?                                 | Where              |
+| --------------------------- | ---------------------------------------- | ------------------ |
+| audit action -> sentence    | yes - 26 missing today                   | S5, criteria 22-23 |
+| new table / RLS             | no                                       | -                  |
+| queue / job / realtime      | no                                       | -                  |
+| env var / compose / Coolify | no                                       | -                  |
+| screen or control           | no new screen; Audit shows new sentences | S5, criteria 22-23 |
+| dependency                  | no (vitest already a root devDependency) | -                  |
+| `pnpm verify` / CI          | yes - verify gains docs:check            | criterion 9        |
+| docs                        | yes - this is the feature                | all                |
 
 ## Pattern catalog
 
@@ -250,26 +250,26 @@ not documented.
 | Copying UI rules into `docs/`                                                 | `.specs/ui-guidelines.md` is the UI guide (AD-037); `docs/patterns/web.md` links it                  |
 | Moving README runbooks (deploy, real-phone check, white-label domain)         | they are for the operator (Renato); AGENTS.md and docs link their anchors                            |
 | Guards for other side effects (error-code texts, realtime kinds) beyond audit | each needs its own registry design; listed in the checklist as manual rows; a later backlog idea     |
-| Running `pnpm e2e` in CI                                                      | next queue item ("Testes E2E no CI")                                                                 |
+| Running `pnpm e2e` in CI                                                      | next queue item ("E2E tests in CI")                                                                  |
 | Changing the TLC Spec Lean skill itself                                       | third-party skill; project rules live in AGENTS.md                                                   |
 
 ## Assumptions
 
-| Assumption                                            | Chosen default                                                                                                         | Rationale                                                                                                      | Confirmed? |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------- |
-| Name of the side-effects document                     | `docs/side-effects.md`, titled "Side effects checklist", first line says what a change owes other parts of the project | Renato: "se quiser dar outro nome, nao precisa ser side-effects" - the plain name is clearest to agents; PO Q1 | y          |
-| Fix the 26 untranslated audit actions in this feature | yes, with the guard test; `deal.*` reuse `dealActivityText`                                                            | it is the backlog's own example and the guard proves the checklist works; PO Q2                                | y          |
-| Docs language                                         | English (project instruction: code, docs and commits in English)                                                       | Renato's standing rule 2026-12-20; PO Q3; Portuguese UI sentences appear quoted as UI literals                 | y          |
+| Assumption                                            | Chosen default                                                                                                         | Rationale                                                                                                                                    | Confirmed? |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Name of the side-effects document                     | `docs/side-effects.md`, titled "Side effects checklist", first line says what a change owes other parts of the project | Renato: "if you want to give it another name, it doesn't need to be side-effects" (translated) - the plain name is clearest to agents; PO Q1 | y          |
+| Fix the 26 untranslated audit actions in this feature | yes, with the guard test; `deal.*` reuse `dealActivityText`                                                            | it is the backlog's own example and the guard proves the checklist works; PO Q2                                                              | y          |
+| Docs language                                         | English (project instruction: code, docs and commits in English)                                                       | Renato's standing rule 2026-12-20; PO Q3; Portuguese UI sentences appear quoted as UI literals                                               | y          |
 
 **Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-- Q1 side-effects doc name (PO proxy): "Aceito `docs/side-effects.md` com o título \"Side effects checklist\". [...] a primeira linha do documento deve dizer em uma frase \"o que uma mudança deve a outras partes do projeto\"." - Assumptions, criterion 18
-- Q2 fix the 26 audit actions (PO proxy): "Sim. As 26 ações de auditoria que aparecem cruas são corrigidas nesta feature, junto com o teste de guarda. [...] Os `deal.*` reusam `dealActivityText`" - criteria 22, 23
-- Q3 docs language (PO proxy): "Sim. Docs, código e commits em inglês [...] O texto de UI continua em português." - Assumptions
-- Q4 must never (PO proxy): "Aceito a tabela `## Must never` do plano e acrescento três itens: (a) O `AGENTS.md` da raiz virar um segundo `STATE.md` [...] Limite de 150 linhas [...] (b) Uma mudança pequena, feita sem `plan.md`, pular os passos de efeitos colaterais e de docs [...] (c) A troca do Backlog do `STATE.md` por um ponteiro alterar ou perder alguma linha da tabela Decisions ou da seção Progress" - Must never, criteria 26, 29, 24, 25
-- Approval conditions (PO proxy): "(1) antes de escrever `docs/patterns/*`, o `plan.md` ganha uma seção `## Pattern catalog` [...] (2) todo arquivo em `docs/**/*.md` abre com uma linha de propósito e uma tabela de seções [...] (3) o `pnpm docs:check` falha quando um nome de fila [...] não aparece em `docs/architecture.md` [...] (4) o `AGENTS.md` da raiz diz que uma mudança pequena [...] registra as linhas `Side effects check:` e `Docs check:` no corpo do commit" - criteria 30, 26-27, 28, 29
+- Q1 side-effects doc name (PO proxy): "I accept `docs/side-effects.md` with the title \"Side effects checklist\". [...] the first line of the document must say in one sentence \"what a change owes to other parts of the project\"." - Assumptions, criterion 18
+- Q2 fix the 26 audit actions (PO proxy): "Yes. The 26 audit actions that show up raw are fixed in this feature, together with the guard test. [...] The `deal.*` ones reuse `dealActivityText`" - criteria 22, 23
+- Q3 docs language (PO proxy): "Yes. Docs, code and commits in English [...] UI text stays in Portuguese." - Assumptions
+- Q4 must never (PO proxy): "I accept the plan's `## Must never` table and add three items: (a) The root `AGENTS.md` becoming a second `STATE.md` [...] Limit of 150 lines [...] (b) A small change, made without `plan.md`, skipping the side-effects and docs steps [...] (c) Swapping the Backlog of `STATE.md` for a pointer changing or losing any line of the Decisions table or of the Progress section" - Must never, criteria 26, 29, 24, 25
+- Approval conditions (PO proxy): "(1) before writing `docs/patterns/*`, `plan.md` gains a section `## Pattern catalog` [...] (2) every file in `docs/**/*.md` opens with a line of purpose and a table of sections [...] (3) `pnpm docs:check` fails when a queue name [...] does not appear in `docs/architecture.md` [...] (4) the root `AGENTS.md` says that a small change [...] records the lines `Side effects check:` and `Docs check:` in the commit body" - criteria 30, 26-27, 28, 29
 
 ## Differences from the source
 
@@ -277,5 +277,5 @@ None - no binding source (the request is text only)
 
 ## Sources
 
-- Backlog item "Documentação para agentes: AGENTS.md, docs/ e padrões" (dashboard db `backlog/qxfl4nf9gkah1rwxbr4z`, Renato, with "Ingest (20/12/2026)" scope) - binding - the request
+- Backlog item "Documentation for agents: AGENTS.md, docs/ and patterns" (dashboard db `backlog/qxfl4nf9gkah1rwxbr4z`, Renato, with "Ingest (20/12/2026)" scope) - binding - the request
 - Vision doc https://claude.ai/artifact/6SbMcAPYApr4SrKmuHwzbV - non-binding - product context

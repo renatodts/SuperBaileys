@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-21 - product-owner proxy: "APPROVE. Conditions: 1. `mentionsAsNames` uses the same token rule as `mentionSegments` (greedy `@\d+`, matched against the user part); extract one shared rule or pin both with the same test cases, so the preview never differs from the timeline; either the preview also turns `a@123` into a name, or the '@ inside a word' exception of criterion 3 is dropped; the timeline stays unchanged. 2. Resolve names only for JIDs whose user part appears in the text: a '@todos' send expands `mentions` to every participant, and the preview must not build a `nameBook` for all of them; test that '@todos' with an expanded `mentions` list stays '@todos'. 3. The unit tests include the LID case of Renato's report (a LID with a phone `altJid` and no name gives the formatted phone)." No backfill is fine: the preview is overwritten by the group's next message; say so in the PR. (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none
-**Review:** fresh reviewer sub-agent on `origin/main..913660c`; verdict: ready, no high or medium; L1 a mention resolved before the group's participants are known is stored as "Participante" until the next message; L2 an edit that adds a mention keeps its digits (stored `payload.mentions`, same in the timeline); L3 the edit's sender order differs from arrival's; L4 an edit of an older message still reads names; L5 no test of criterion 5; L6 24-wa-groups criterion 16 note and `review.md` missing
+**Review:** fresh reviewer sub-agent on `origin/main..913660c`; verdict: ready, no high or medium; L1 a mention resolved before the group's participants are known is stored as "Participant" until the next message; L2 an edit that adds a mention keeps its digits (stored `payload.mentions`, same in the timeline); L3 the edit's sender order differs from arrival's; L4 an edit of an older message still reads names; L5 no test of criterion 5; L6 24-wa-groups criterion 16 note and `review.md` missing
 **Fix pass:** done - L5 test of a group line without mentions and a one-to-one edit; L6 note on 24-wa-groups criterion 16 and `review.md`; L3 break note M4 reworded; L1, L2, L4 accepted (the next message rewrites the preview; edits keep the timeline's rule; one cheap read per edit)
 **Side effects check:** all rows of `docs/side-effects.md` walked against `origin/main..HEAD` - applied: docs (24-wa-groups criterion 16 note, `packages/db/AGENTS.md`, STATE progress), deploy (the `main` run after the merge); no route, access rule, table, migration, queue, realtime kind, env var, copy, dependency, log line, contact data, WhatsApp behaviour or paid service touched; decisions: none new (follows AD-043)
 **Docs check:** re-read `packages/db/AGENTS.md` (groups.ts line updated), `apps/web/AGENTS.md` (nothing false), `docs/architecture.md` group notes (nothing false), README group section (nothing false); `pnpm docs:check` green
@@ -21,7 +21,7 @@ already resolves these tokens to names (24-wa-groups criterion 16, `mentionSegme
 scanning the list of a number that belongs to groups.
 
 When this ships, the list preview shows each mention the way the conversation shows it: the
-person's name (CRM contact, else participant push name) or formatted phone, and "Participante"
+person's name (CRM contact, else participant push name) or formatted phone, and "Participant"
 when nothing is known.
 
 ## Must never
@@ -70,7 +70,7 @@ Reuses `nameBook` (`packages/db/src/groups.ts`), `previewOf` and the three place
 1. WHEN a group message whose `mentions` holds a JID arrives (live or history), is sent from the
    panel, or is edited THEN `last_message_preview` SHALL show each `@<user>` of that JID as
    `@<name>` with the name `nameBook` gives it (CRM contact of the group's company, else
-   participant name, else formatted phone, else "Participante"), after the sender prefix
+   participant name, else formatted phone, else "Participant"), after the sender prefix
    (24-wa-groups criterion 5).
 2. WHEN the mentioned JID is a LID whose participant has a phone `altJid` and no name THEN the
    preview SHALL show the formatted phone (`@+55 43 93618-4467`), as the conversation does.
@@ -87,7 +87,7 @@ Reuses `nameBook` (`packages/db/src/groups.ts`), `previewOf` and the three place
 
 | Item               | Applies? | Where                                                                           |
 | ------------------ | -------- | ------------------------------------------------------------------------------- |
-| Copy               | no       | names come from data; "Participante" already exists                             |
+| Copy               | no       | names come from data; "Participant" already exists                              |
 | WhatsApp behaviour | no       | nothing sent changes                                                            |
 | Logs               | no       |                                                                                 |
 | Migration          | no       | old previews are left as they are (criterion "stored data")                     |

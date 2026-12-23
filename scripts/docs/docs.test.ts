@@ -257,9 +257,8 @@ describe('the repository docs', () => {
     expect(checkArchitecture(read('docs/architecture.md'), queues, units)).toEqual([]);
   });
   it('is in English: comments, test names and markdown (AD-041, 95-english-terms 13)', () => {
-    // `.specs/` is history, translated apart; an applied migration never changes; the map of the
-    // tools' old names is made of them
-    const skip = /^\.specs\/|\/migrations\/|\/tool-names(\.test)?\.ts$|^scripts\/docs\/|\.d\.ts$/;
+    // an applied migration never changes; the map of the tools' old names is made of them
+    const skip = /\/migrations\/|\/tool-names(\.test)?\.ts$|^scripts\/docs\/|\.d\.ts$/;
     const errors = tracked()
       .filter((f) => !skip.test(f))
       .flatMap((f) => {

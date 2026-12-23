@@ -19,7 +19,7 @@ vault, an HTTP step that only picks a credential, webhook triggers with their ow
 and an optional HMAC signature, and the network guard of `packages/ai`.
 
 When this ships, a company admin saves a credential once, adds an "HTTP" block to a flow, sees the
-answer of the other system in "Testar" and stores parts of it in variables; and creates a webhook
+answer of the other system in "Test" and stores parts of it in variables; and creates a webhook
 whose address starts a flow with the person whose phone came in the request.
 
 ## Must never
@@ -62,11 +62,11 @@ job calls outside any transaction and applies the result after re-checking. Reus
    `prepareHttpTurn` / `applyHttpTurn`; `packages/db/src/bot-webhooks.ts` (new) - triggers, calls, start
 5. queue `bot-http` -> `apps/worker/src/bot-http.ts` (new); queue `bot-hooks` -> `apps/worker/src/bot-hooks.ts` (new)
 6. queue `wa-lookup-<numberId>` -> the gateway's lock holder asks WhatsApp -> `bot-hooks` again with the jid
-7. `apps/api/src/http-routes.ts` (new) - credentials, webhooks, "Testar" of a call; `hook-routes.ts`
+7. `apps/api/src/http-routes.ts` (new) - credentials, webhooks, "Test" of a call; `hook-routes.ts`
    (new) - the public receiver `POST /hooks/:id/:secret`, in its own scope with a raw-body parser and
    no CSRF check; `apps/web/lib/proxy.ts` passes every header of `/hooks/*` but cookies, hop-by-hop and
    forwarding ones
-8. `apps/web` - Bots › Credenciais, the HTTP block's fields, the "Webhooks" section in the canvas's trigger block panel, the tester
+8. `apps/web` - Bots › Credentials, the HTTP block's fields, the "Webhooks" section in the canvas's trigger block panel, the tester
 
 ```mermaid
 sequenceDiagram
@@ -143,48 +143,48 @@ Delivered in two pull requests (approval condition 12): S1, S2 and their part of
 
 **Acceptance Criteria**
 
-1. WHEN a company admin or master opens Bots › Credenciais THEN the page SHALL list the company's credentials (name, type, site, number of flows using it) with "Nova credencial", edit and delete, under "Guarde aqui os acessos aos sistemas que seus fluxos consultam."; agents of the company SHALL not see the tab and get 403, other companies 404
-2. A credential SHALL have a name (1 to 60, unique in the company ignoring case), a type ("Chave de API" with "Nome do cabeçalho", "Token Bearer", "Usuário e senha"), a site ("Endereço do sistema": host, with port when not 443) and its secret; after saving, no route, page, log or audit row SHALL carry the secret, the user name or part of them; at most 50 per company
-3. WHEN a credential is edited with the secret left blank THEN the stored one SHALL stay ("Deixe em branco para manter o atual"; user and password change together), except when the type or the site changed: then 400 `secret_required` and nothing stored
+1. WHEN a company admin or master opens Bots › Credentials THEN the page SHALL list the company's credentials (name, type, site, number of flows using it) with "New credential", edit and delete, under "Keep here the access to the systems your flows look up."; agents of the company SHALL not see the tab and get 403, other companies 404
+2. A credential SHALL have a name (1 to 60, unique in the company ignoring case), a type ("API key" with "Header name", "Bearer token", "User and password"), a site ("System address": host, with port when not 443) and its secret; after saving, no route, page, log or audit row SHALL carry the secret, the user name or part of them; at most 50 per company
+3. WHEN a credential is edited with the secret left blank THEN the stored one SHALL stay ("Leave blank to keep the current one"; user and password change together), except when the type or the site changed: then 400 `secret_required` and nothing stored
 4. IF a flow of the company uses a credential THEN deleting it, or changing its site, SHALL answer 409 `credential_in_use` with the flows' names
-5. Creating, changing and deleting SHALL write audit rows `http_credential.create/update/delete` with the name and which parts changed ("segredo" as a word, never the value)
+5. Creating, changing and deleting SHALL write audit rows `http_credential.create/update/delete` with the name and which parts changed ("secret" as a word, never the value)
 
 ### S2: the HTTP step (P1)
 
 **Acceptance Criteria**
 
-6. WHEN the palette or "Adicionar etapa" is opened THEN "Requisição HTTP" SHALL be available; the block SHALL show method and site and have the outputs "Deu certo" and "Deu erro"
-7. The step's fields SHALL be: method (GET, POST, PUT, PATCH, DELETE), address, credential (the company's, by name and site; or "Sem credencial"), headers (up to 10, "Para chaves e senhas, use uma credencial."), body (JSON, not for GET), "Salvar da resposta" (up to 20 pairs "Campo da resposta" and "Variável"); variables `{{nome}}`, run variables and CRM fields work in address path and query, header values and body
+6. WHEN the palette or "Add step" is opened THEN "HTTP request" SHALL be available; the block SHALL show method and site and have the outputs "Succeeded" and "Failed"
+7. The step's fields SHALL be: method (GET, POST, PUT, PATCH, DELETE), address, credential (the company's, by name and site; or "No credential"), headers (up to 10, "For keys and passwords, use a credential."), body (JSON, not for GET), "Save from the response" (up to 20 pairs "Response field" and "Variable"); variables `{{nome}}`, run variables and CRM fields work in address path and query, header values and body
 8. `checkFlow` SHALL refuse: an address that is not https, has user info, a fragment, a variable before the path, or over 2,000 characters (`invalid_http_url`); a body that is not JSON once variables are filled, or over 8,000 characters (`invalid_http_body`); a header with an invalid or reserved name (`authorization`, `cookie`, `host`, `content-length`, `content-type`, `proxy-*`, ...) (`invalid_http_header`); an invalid path or repeated or invalid variable (`invalid_http_save`)
 9. A save SHALL refuse a credential that is not the company's (`missing_credential`) or whose site is not the address's (`credential_host`); each problem has its words beside the step
-10. WHEN a run reaches the step THEN the texts so far SHALL be sent, the request made once within 15 s, and the flow SHALL go on by "Deu certo" for a 2xx, by "Deu erro" for any other status, a network failure, an unreadable credential or a limit; with no "Deu erro" output the run SHALL hand off as `http_error` with the reason in the bot's summary; with no "Deu certo" output the flow ends as any step without a next
-11. Variables SHALL be percent-encoded in the address, where a path part with a variable that ends up empty, `.` or `..` makes no request and takes "Deu erro"; escaped inside JSON strings, and outside a string written as a number, `true`, `false` or `null` when they are exactly that, else as a JSON string; line breaks leave header values
+10. WHEN a run reaches the step THEN the texts so far SHALL be sent, the request made once within 15 s, and the flow SHALL go on by "Succeeded" for a 2xx, by "Failed" for any other status, a network failure, an unreadable credential or a limit; with no "Failed" output the run SHALL hand off as `http_error` with the reason in the bot's summary; with no "Succeeded" output the flow ends as any step without a next
+11. Variables SHALL be percent-encoded in the address, where a path part with a variable that ends up empty, `.` or `..` makes no request and takes "Failed"; escaped inside JSON strings, and outside a string written as a number, `true`, `false` or `null` when they are exactly that, else as a JSON string; line breaks leave header values
 12. The request SHALL use the guarded agent, refuse redirects, `AI_PRIVATE_HOSTS` names and blocked addresses at connection time, read at most 256 KB, and send `User-Agent: SuperBaileys`
-13. IF the step names a credential that is missing, unreadable, of another company, or of a site that is not the request's host and port THEN no request SHALL leave and the run takes "Deu erro", in real runs and in "Testar"
-14. The answer SHALL be masked of the credential (value, user, password, base64 pair, whole header) before anything reads it; "Salvar da resposta" SHALL read dotted paths (`pedido.itens.0.nome`; an empty path is the whole answer) from a JSON answer; text, numbers and booleans as text, objects and lists as JSON, each cut at 500 characters; a missing path or a non-JSON answer SHALL store an empty value; the values never enter the "Resumo do bot"
+13. IF the step names a credential that is missing, unreadable, of another company, or of a site that is not the request's host and port THEN no request SHALL leave and the run takes "Failed", in real runs and in "Test"
+14. The answer SHALL be masked of the credential (value, user, password, base64 pair, whole header) before anything reads it; "Save from the response" SHALL read dotted paths (`pedido.itens.0.nome`; an empty path is the whole answer) from a JSON answer; text, numbers and booleans as text, objects and lists as JSON, each cut at 500 characters; a missing path or a non-JSON answer SHALL store an empty value; the values never enter the "Bot summary"
 15. The result SHALL be applied only if the run, turn, step, owner and switches are unchanged; a customer message during the call SHALL be stored and answer nothing, without moving the turn, except a handoff word, which hands off and discards the result, in 1:1 and in groups
-16. A call that may change data (not GET) SHALL be recorded in the run before it leaves; a job retried after that SHALL take "Deu erro" and never send again; a crash after a turn was stored and before its jobs were queued SHALL be recovered by the retried job: it queues again what that turn owes (its unsent texts, the inactivity timer, the next call or AI turn), nothing twice
-17. Limits: 20 calls per run then the run ends as `loop`; 60 calls a minute per company, above that "Deu erro"
-18. Each call SHALL leave a history event in the conversation "Requisição HTTP a <site>: 200" (or the failure in words), with no address path, body or value, shown only to company admins and masters
+16. A call that may change data (not GET) SHALL be recorded in the run before it leaves; a job retried after that SHALL take "Failed" and never send again; a crash after a turn was stored and before its jobs were queued SHALL be recovered by the retried job: it queues again what that turn owes (its unsent texts, the inactivity timer, the next call or AI turn), nothing twice
+17. Limits: 20 calls per run then the run ends as `loop`; 60 calls a minute per company, above that "Failed"
+18. Each call SHALL leave a history event in the conversation "HTTP request to <site>: 200" (or the failure in words), with no address path, body or value, shown only to company admins and masters
 19. The step SHALL work in group runs as in 1:1 runs
-20. WHEN "Testar" reaches the step THEN a GET SHALL be made at once; any other method SHALL ask "Esta requisição pode alterar dados no outro sistema. Como quer testar?" with "Enviar de verdade" and "Simular resposta" (goes on by "Deu certo" with empty variables); the tester SHALL show status, time, the values stored and the first 2,000 characters of the answer, with the credential's values masked; 20 a minute per company
+20. WHEN "Test" reaches the step THEN a GET SHALL be made at once; any other method SHALL ask "This request can change data in the other system. How do you want to test it?" with "Send for real" and "Simulate response" (goes on by "Succeeded" with empty variables); the tester SHALL show status, time, the values stored and the first 2,000 characters of the answer, with the credential's values masked; 20 a minute per company
 
 ### S3: webhook triggers (P1)
 
 **Acceptance Criteria**
 
-21. WHEN an admin opens a flow THEN the trigger block's panel SHALL have "Webhooks" ("Inicie este fluxo quando algo acontecer em outro sistema, como um pedido pago.") listing its triggers and "Novo webhook" SHALL ask: name, WhatsApp number of the company, path of the phone (default `telefone`), path of the name (optional), up to 20 variables from paths, "Iniciar conversa com contatos novos" (off, "Use com pessoas que esperam sua mensagem."), and an optional signature (header name and the sender's secret); at most 10 per flow; the signature secret SHALL be sealed as a credential, never returned, and replaceable or removable at any time; `cookie`, hop-by-hop, forwarding and `x-sb-*` names are refused as signature header
-22. WHEN a webhook is created or its secret is rotated THEN the full address SHALL be shown once with "Copiar", "Copie o endereço agora. Ele não será mostrado de novo." and a JSON example made from the chosen paths; "Gerar novo endereço" SHALL ask "Gerar um novo endereço? O atual para de funcionar na hora."; only the hash is stored
+21. WHEN an admin opens a flow THEN the trigger block's panel SHALL have "Webhooks" ("Start this flow when something happens in another system, like a paid order.") listing its triggers and "New webhook" SHALL ask: name, WhatsApp number of the company, path of the phone (default `telefone`), path of the name (optional), up to 20 variables from paths, "Start conversations with new contacts" (off, "Use it with people who expect your message."), and an optional signature (header name and the sender's secret); at most 10 per flow; the signature secret SHALL be sealed as a credential, never returned, and replaceable or removable at any time; `cookie`, hop-by-hop, forwarding and `x-sb-*` names are refused as signature header
+22. WHEN a webhook is created or its secret is rotated THEN the full address SHALL be shown once with "Copy", "Copy the address now. It won't be shown again." and a JSON example made from the chosen paths; "Generate new address" SHALL ask "Generate a new address? The current one stops working right away."; only the hash is stored
 23. WHEN a sender posts JSON to the address of a webhook of an active company and agency THEN the api SHALL answer 202 with the call's id before the flow runs; the CSRF header and a session SHALL not be needed; no other route changes; a signed request SHALL pass through the web proxy
-24. IF the id or secret is wrong, or the company or agency is off THEN 404 with one same body; a webhook or flow that is off SHALL still answer 202 and list the call as "Não iniciou"; IF a signature is configured and missing or wrong THEN 401; not JSON 400; over 64 KB 413; no valid phone at the path 422 `invalid_phone`; over 60 a minute per webhook 429; refusals with the right secret and repeats SHALL be listed too (criterion 31), at most 20 refusals kept
+24. IF the id or secret is wrong, or the company or agency is off THEN 404 with one same body; a webhook or flow that is off SHALL still answer 202 and list the call as "Did not start"; IF a signature is configured and missing or wrong THEN 401; not JSON 400; over 64 KB 413; no valid phone at the path 422 `invalid_phone`; over 60 a minute per webhook 429; refusals with the right secret and repeats SHALL be listed too (criterion 31), at most 20 refusals kept
 25. The same `Idempotency-Key` within 24 h, or the same body within 10 minutes without that header, SHALL answer 202 with the first call's id and start nothing, also when two arrive together; IF that first call was never queued THEN the repeat SHALL queue it
-26. WHEN a call is processed THEN the contact SHALL be found by the phone and its ninth-digit variant in the company, the conversation on the webhook's number opened, and the flow started from its first step with the variables of the request, the bot as owner and the history event "Fluxo iniciado pelo webhook <nome>"; on a handoff the "Resumo do bot" SHALL include the request's variables
-27. IF the conversation is not new or resolved, an attendant or the business phone wrote in it within 2 h, it has the bot off, the contact is marked "Não usar bot", the number is not running, the webhook or flow is off or the flow is invalid, or the call is older than 10 minutes THEN nothing SHALL start and the call SHALL be marked "Não iniciou" with the reason in words
-28. IF that person never wrote to the number THEN the call SHALL start only with "Iniciar conversa com contatos novos" on and at most 20 such calls a day per WhatsApp number, counted before the lookup; IF the contact has no WhatsApp id THEN the gateway SHALL confirm the number first and answer its jid and lid, an undefined answer being a failure, not "not on WhatsApp"; the contact SHALL be found by jid, then lid, then phone, and only then created, with the rules an inbound message uses
-29. At most 10 webhook starts a day per conversation; a finished webhook run SHALL count for the re-entry window of the number's own flow, so a "obrigado" does not get the welcome menu
+26. WHEN a call is processed THEN the contact SHALL be found by the phone and its ninth-digit variant in the company, the conversation on the webhook's number opened, and the flow started from its first step with the variables of the request, the bot as owner and the history event "Flow started by the webhook <name>"; on a handoff the "Bot summary" SHALL include the request's variables
+27. IF the conversation is not new or resolved, an attendant or the business phone wrote in it within 2 h, it has the bot off, the contact is marked "Don't use bot", the number is not running, the webhook or flow is off or the flow is invalid, or the call is older than 10 minutes THEN nothing SHALL start and the call SHALL be marked "Did not start" with the reason in words
+28. IF that person never wrote to the number THEN the call SHALL start only with "Start conversations with new contacts" on and at most 20 such calls a day per WhatsApp number, counted before the lookup; IF the contact has no WhatsApp id THEN the gateway SHALL confirm the number first and answer its jid and lid, an undefined answer being a failure, not "not on WhatsApp"; the contact SHALL be found by jid, then lid, then phone, and only then created, with the rules an inbound message uses
+29. At most 10 webhook starts a day per conversation; a finished webhook run SHALL count for the re-entry window of the number's own flow, so a "thank you" does not get the welcome menu
 30. A run started by a webhook SHALL be served by the webhook's flow until it ends, also when the number has another flow, none, or changes flow meanwhile; switching that flow off ends it; unlinking the number's own flow does not
-31. The section SHALL show each webhook's last 20 calls: time and result in words ("Iniciou", "Não iniciou: ...", "Recusado: ...", "Repetido"), never phone or values
-32. A webhook run that ends by the end of its flow or by inactivity SHALL leave the conversation resolved and not held, except when a customer message got no answer; handoffs and errors go to "Aguardando"; a stored name in the CRM SHALL never be replaced by the request's name
+31. The section SHALL show each webhook's last 20 calls: time and result in words ("Started", "Did not start: ...", "Refused: ...", "Repeated"), never phone or values
+32. A webhook run that ends by the end of its flow or by inactivity SHALL leave the conversation resolved and not held, except when a customer message got no answer; handoffs and errors go to "Waiting"; a stored name in the CRM SHALL never be replaced by the request's name
 
 ### S4: builder, tests, docs (P2)
 
@@ -192,7 +192,7 @@ Delivered in two pull requests (approval condition 12): S1, S2 and their part of
 
 33. The builder SHALL know the credentials (alias, name, type, site; nothing else) and propose `http` steps; the preview SHALL show method and address, and the preview's text SHALL say when a changed flow calls another system; webhooks stay outside its reach, and it says so when asked
 34. No log of api, web, worker or gateway SHALL contain a webhook address, phone, variable, body or secret: the new consumers log an error's name and database code only
-35. The tests SHALL cover: engine (checks, request building, injection, answers, turn, retries), ai (guard, redirect, size, timeout), db (vault sealing, use, RLS gaps, ledger, late result, starts and each refusal, two companies), api (access, secrets never returned, signature vectors, dedupe, limits), worker (retry), gateway (lookup), web (fields, canvas outputs, texts); e2e at both sizes: credential, HTTP step in "Testar" (simulated answer and a refused address, because the guard refuses every local server), a webhook that starts a flow
+35. The tests SHALL cover: engine (checks, request building, injection, answers, turn, retries), ai (guard, redirect, size, timeout), db (vault sealing, use, RLS gaps, ledger, late result, starts and each refusal, two companies), api (access, secrets never returned, signature vectors, dedupe, limits), worker (retry), gateway (lookup), web (fields, canvas outputs, texts); e2e at both sizes: credential, HTTP step in "Test" (simulated answer and a refused address, because the guard refuses every local server), a webhook that starts a flow
 36. `findRlsGaps` SHALL stay empty; README, user guide, architecture, AGENTS files, decisions and STATE SHALL describe the feature
 
 37. IF a flow has a webhook THEN the builder's undo SHALL not delete it; deleting a flow by hand SHALL delete its webhooks, named in the confirmation
@@ -204,9 +204,9 @@ Delivered in two pull requests (approval condition 12): S1, S2 and their part of
 | OAuth 2, client certificates, signed requests | not among the three types Renato confirmed                |
 | Form, XML or file bodies and answers          | JSON covers the asked cases; add when a client needs it   |
 | Webhooks that start group flows               | a group run answers a participant's call, there is no one |
-| Automatic retries of a failed call            | "Deu erro" lets the flow decide                           |
+| Automatic retries of a failed call            | "Failed" lets the flow decide                             |
 | Mass messages through webhooks                | ban risk; the caps of criteria 28 and 29                  |
-| The deal ("Negócio") block                    | another backlog item                                      |
+| The deal ("Deal") block                       | another backlog item                                      |
 
 ## Assumptions
 
@@ -216,8 +216,8 @@ Delivered in two pull requests (approval condition 12): S1, S2 and their part of
 | New contacts                    | off by default, 20 a day per number                                 | paid orders and leads need it; WhatsApp bans numbers that cold-call | y (PO proxy) |
 | Who runs a webhook conversation | the webhook's flow, whatever flow the number has                    | "order paid" and "welcome" are different flows on the same number   | y (PO proxy) |
 | Busy conversation               | skip and say why, never queue for later, waiting customers included | a late event confuses more than a missed one                        | y (PO proxy) |
-| Non-GET in "Testar"             | ask: send for real or simulate                                      | the admin must be able to check a POST                              | y (PO proxy) |
-| No "Deu erro" output            | hand off                                                            | same as "Sem decisão"                                               | y (PO proxy) |
+| Non-GET in "Test"               | ask: send for real or simulate                                      | the admin must be able to check a POST                              | y (PO proxy) |
+| No "Failed" output              | hand off                                                            | same as "No decision"                                               | y (PO proxy) |
 | Secrets shown once              | address only at creation and rotation                               | a leaked session cannot read them                                   | y (PO proxy) |
 
 **Open questions:** none - Q1 to Q7 answered by the product-owner proxy (Answers)

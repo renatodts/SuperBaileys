@@ -74,6 +74,7 @@ within 150 lines and names only paths that exist; every `docs/` file has its pur
 section table; `docs/decisions.md` lists each AD of `.specs/STATE.md` exactly once;
 `docs/architecture.md` names every queue of `packages/shared` and every app and package; and no
 comment, test name or markdown file has Portuguese (`scripts/docs/english.ts`: accented words and a
-list of common ones; strings are not read, a product token goes between backticks, a name of a place
-or person goes on its list, and `.specs/` waits for its translation). It cannot
+list of common ones; strings are not read, a product token goes between backticks, and a name of a place
+or person goes on its list). Quotes in `.specs/` older than 2026-12-23 were translated from
+Portuguese. It cannot
 tell whether a sentence is still true: that is the [docs check](#docs-check-before-the-review).

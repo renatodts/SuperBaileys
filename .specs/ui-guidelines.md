@@ -36,13 +36,13 @@ Added by 65-i18n-web at Renato's request.
 
 Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too many items.
 
-1. At 820 px wide or less there is no bottom bar. The top bar shows a menu button ("Abrir menu")
+1. At 820 px wide or less there is no bottom bar. The top bar shows a menu button ("Open menu")
    before the brand; it opens the drawer with every item of `navItems(me)` (`lib/nav.ts`), the
    active agency's name and the agency switcher. 821-1060 px keeps the top row, wider the side rail.
 2. Ways to open: the menu button, or a horizontal drag that starts on the top bar. A drag from the
    left edge also opens it, but only as best effort: Safari and Android may take the edge for Back,
    so never tell users to rely on it. Ways to close: a drag left on the drawer or the backdrop, a
-   tap on the backdrop, Esc, "Fechar menu", or an item. Focus goes back to the menu button.
+   tap on the backdrop, Esc, "Close menu", or an item. Focus goes back to the menu button.
 3. Gesture rules and thresholds live only in `packages/ui/src/swipe.ts` (tested): 10 px axis lock,
    a mostly vertical move never moves the drawer, 40% of its width or 0.4 px/ms settles it, an
    interrupted drag goes back to where it began. A screen with a sideways scroller keeps it: an
@@ -86,7 +86,7 @@ All of them come from `@superbaileys/ui`.
    scrolls sideways at 820 px or less; only that row scrolls sideways, never the page.
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
    and actions in the header. Use it instead of a bare `section` with an `h2`.
-6. `Switch`: anything a person turns on or off (a tool, "Ativo", "Mostrar para a agência").
+6. `Switch`: anything a person turns on or off (a tool, "Active", "Show to the agency").
    Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
    and an optional one-line `description` under the label. Radios and selects stay as they are.
    Exception: a mode button in a toolbar (Internal note in the message box) is a plain button with
@@ -96,15 +96,15 @@ All of them come from `@superbaileys/ui`.
    separator (comma or Enter by default, per field) turns the text into a chip; paste splits;
    Backspace on an empty box removes the last chip. `restricted` with `suggestions` picks only
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
-8. `Menu`: secondary actions behind one button (the phone chat header's "Mais opções"). Arrows,
+8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
    Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
-10. Creating an item of a list (a number, a field, a tag, a company) is a "Novo ..." button that
+10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
     opens a `Modal`; no add form above the list. Settings and facts of one item are a `Card`;
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
-    `Menu` "Mais opções", and a filter row longer than the search box moves into a `SidePanel`
-    "Filtros" (with " · n" for the filters that differ from the default).
+    `Menu` "More options", and a filter row longer than the search box moves into a `SidePanel`
+    "Filters" (with " · n" for the filters that differ from the default).
     The conversation list has the same at every width: one button "Filters", and with it closed each
     filter that is applied is a chip with an X (95-ux-review).
 11. A board of cards (Sales) moves a card by a handle button, never by the whole card: mouse and
@@ -161,7 +161,7 @@ To add a shortcut:
    - Nothing matches with Ctrl or ⌘ held (AltGr on Windows ABNT2 is Ctrl+Alt), on a dead key, or
      on auto-repeat (holding a key never runs an action many times).
    - The flow canvas's Delete (Backspace too, for a Mac) removes the selected arrow only, with
-     focus on the board (49-flow-canvas); blocks go only through the panel's "Remover".
+     focus on the board (49-flow-canvas); blocks go only through the panel's "Remove".
    - The unit tests in `apps/web/test/shortcuts.test.ts` walk the registry and fail on a
      forbidden key or two live shortcuts with the same keys.
 3. Scope: dispatch through `shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())`.

@@ -3,7 +3,7 @@ fix_pass_sha: b0303680dbdd5335ddcb81dd2656237038da20fa
 
 # Review: 24-wa-groups (WhatsApp groups in the inbox)
 
-**Verdict: changes needed.** Part (a) of the request is built end to end. Group messages are stored with their author, metadata and participants. Replies, quotes, one-person mentions and "Todos" work. The reopen rule, bot refusal, on-demand media and the not-in-group / admins-only blocks also work, and every `## Must never` row holds on the paths read. Three behaviours are wrong, and a probe confirmed each one:
+**Verdict: changes needed.** Part (a) of the request is built end to end. Group messages are stored with their author, metadata and participants. Replies, quotes, one-person mentions and "Everyone" work. The reopen rule, bot refusal, on-demand media and the not-in-group / admins-only blocks also work, and every `## Must never` row holds on the paths read. Three behaviours are wrong, and a probe confirmed each one:
 
 1. Participant names and contact links can come from a CRM contact of another company.
 2. A picked mention rewrites the start of a longer `@word` the attendant typed by hand.
@@ -29,7 +29,7 @@ How it was checked:
 
 The group panel and the timeline of company X's group can therefore show the name of company Y's contact and link to `/contacts/<Y contact>`. Criterion 13 says "when a contact **of the company** matches". `senderLabel` (the list preview) does filter by company, so the list and the timeline can name the same person differently.
 
-- **Probe** (`/tmp/sb-probes/crossco.probe.ts`, throwaway test database via `@superbaileys/db/testing` helpers). Setup: agency A with companies X and Y; user U is an agent in both; the number is in X; a contact of Y named "Contato da empresa Y" has `lid 111111111111111@lid`. A group message from `111111111111111@lid` (pushName "Ana do grupo") is ingested on X's number, then `groupPanel` and `listMessages` are read as U.
+- **Probe** (`/tmp/sb-probes/crossco.probe.ts`, throwaway test database via `@superbaileys/db/testing` helpers). Setup: agency A with companies X and Y; user U is an agent in both; the number is in X; a contact of Y named "Contact of company Y" has `lid 111111111111111@lid`. A group message from `111111111111111@lid` (pushName "Ana from the group") is ingested on X's number, then `groupPanel` and `listMessages` are read as U.
 - **Returned:**
   - panel: `participants [{"jid":"111111111111111@lid","name":"Contato da empresa Y","contactId":"0ecff314-…"}]`, where `contactId` is company Y's contact.
   - timeline: `sender {"name":"Contato da empresa Y"}`.
@@ -55,24 +55,24 @@ Both picks produce the token `@Ana`. The first replacement rewrites every `@Ana`
   - The Answers and Must-never rows cite criteria 20 (blocked sends) and 21 (read receipts), but the plan defines criterion 20 as reactions and has no 21. Code comments cite 19, 21 and 25 with yet another meaning.
 - `applyGroupUpdate` `snapshot` clears `left_at` even when the snapshot's participants do not include the number. A `groupMetadata` call that succeeds for a group the number has left would mark it back in. Not probed.
 - `snapshot` replaces the participant set by `jid` only. A participant learnt from a message under the other JID form (PN vs LID) is deleted, and its push name is lost. Duplicate rows for one person are also possible (`touchParticipant` and the snapshot both conflict on `(group_id, jid)` only). Not probed.
-- The business number itself becomes a participant row (from `fromMe` senders and snapshots). It is offered in the `@` list (seen in the browser as "+55 48 99999-0000") and included in the "Todos" expansion.
-- `mentionAll` in `encodeMentions` holds while a "Todos" pick is in `picked`. Picking it, deleting it and then typing "@todos" by hand would still send everyone. `picked` is also not cleared after a file send.
+- The business number itself becomes a participant row (from `fromMe` senders and snapshots). It is offered in the `@` list (seen in the browser as "+55 48 99999-0000") and included in the "Everyone" expansion.
+- `mentionAll` in `encodeMentions` holds while a "Everyone" pick is in `picked`. Picking it, deleting it and then typing "@todos" by hand would still send everyone. `picked` is also not cleared after a file send.
 - On-demand fetch retries use suffixed job ids, but `processMediaExpiry` removes only the unsuffixed fetch job. An earlier attempt's 24 h expiry can fail a later attempt's `pending` file early.
-- "Tentar de novo" appears for any failed group file with a sender, including `reason: too_large`. For those the api answers 409 `not_on_demand` with the text "Este arquivo já está sendo baixado." The button is also never offered on failed files the business sent from the phone (no `sender` in the timeline), although the api would accept the retry.
-- The on-demand image bubble shows the kind twice ("[Imagem]" as the label and again as the file name), seen at both sizes.
+- "Try again" appears for any failed group file with a sender, including `reason: too_large`. For those the api answers 409 `not_on_demand` with the text "This file is already being downloaded." The button is also never offered on failed files the business sent from the phone (no `sender` in the timeline), although the api would accept the retry.
+- The on-demand image bubble shows the kind twice ("[Image]" as the label and again as the file name), seen at both sizes.
 - Reaction in a group with no `reaction.key.participant` (own reaction from the phone): the reactor falls back to `'me'` only when the reacted message is `fromMe`, else to the group JID. Such reactions can collapse into one key.
 - `ingestInbound` creates the `wa_groups` row before it drops a non-`fromMe` group message without a sender (an empty group row is possible). The gateway drops those first, so this is only reachable with a malformed job.
 - Media route: `mentions` / `mentionAll` on a 1:1 conversation are refused only by `postMessage`, after the file is already uploaded to S3, which leaves an orphan object.
 - `publish group update failed` logs the raw `err`. A zod error there carries paths, not values, so it stays within AD-006 unless the error's text changes.
-- README describes the picker item as **Everyone**; the UI label is "Todos".
+- README describes the picker item as **Everyone**; the UI label is "Everyone".
 - PO condition 8 (Backlog item `groupadmin` after `groupbots`) lives in the external dashboard. The plan names it but it could not be verified here.
 - `.specs/STATE.md` already says "delivered through a pull request" while review is pending.
 - Browser run, 1280x800 and 390x844:
-  - Groups view lists "Clientes VIP" with the "Grupo" badge.
-  - Header shows the subject, badge and "3 participantes", with no "Ver contato" and no deals button.
+  - Groups view lists "`Clientes VIP`" with the "Group" badge.
+  - Header shows the subject, badge and "3 participants", with no "See contact" and no deals button.
   - The panel shows the description and participants, admins first, with "admin" tags.
-  - The `@` list shows "Todos" first, then the participants.
-  - The stubbed left state shows "Este número não está mais no grupo" above a disabled box. The placeholder offers a note, and "Nota interna" stays available.
-  - On-demand and failed files show "Baixar" and "Não foi possível baixar · Tentar de novo".
+  - The `@` list shows "Everyone" first, then the participants.
+  - The stubbed left state shows "This number is no longer in the group" above a disabled box. The placeholder offers a note, and "Internal note" stays available.
+  - On-demand and failed files show "Download" and "The download failed · Try again".
   - A mention of the business is highlighted with a chip.
   - Everything fits at 390 wide.

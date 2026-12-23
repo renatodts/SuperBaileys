@@ -257,7 +257,7 @@ None left open.
 
 ## Answers
 
-Renato, comments of 2026-12-22 on the discovery document, "Aprovado" on each of its nine decisions. For
+Renato, comments of 2026-12-22 on the discovery document, "Approved" on each of its nine decisions. For
 this stage: 2 (create the contact, with origin "store"; without a valid phone the order goes to a list
 apart), 3 (an expired or canceled order does not change the deal; a filter shows the won ones not paid),
 6 (no automatic message). From the same document: the screen says how an order was linked and lets a
