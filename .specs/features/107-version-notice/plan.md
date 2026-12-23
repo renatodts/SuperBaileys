@@ -12,7 +12,7 @@ dot too; in the line of criterion 11 the version itself is the link. The AD numb
 **Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, `AGENTS.md` of api and web - all updated; README and
 ui-guidelines needed nothing.
 **Visual gate:** failed on clarity at first (a silent failure, a warning that did not say why), fixed; the phone's dot and links too.
-**Review:** sent at HASH
+**Review:** sent at 3a9fac0
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0, high: 5 - a compiled install must know its version (the other thread passes it); a deadline for
 Redis and for the page, not only for GitHub; the heading is found with any line ending, 100 releases are read; the lookup lasts 1 hour,
