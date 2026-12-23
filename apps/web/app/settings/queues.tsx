@@ -190,7 +190,7 @@ function QueueDialog({
           {queue && (
             <span className="apart">
               <ConfirmButton
-                className="danger-quiet"
+                className="danger"
                 label={tr('common.delete')}
                 question={
                   queue.flows?.length

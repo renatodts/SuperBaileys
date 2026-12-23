@@ -100,7 +100,7 @@ export function FormDialog({
           {apart && (
             <button
               type="button"
-              className="danger-quiet apart"
+              className="danger apart"
               disabled={saving}
               onClick={() => void run(apart.run)}
             >

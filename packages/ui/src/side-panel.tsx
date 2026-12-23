@@ -17,6 +17,8 @@ export interface SidePanelProps {
   title: ReactNode;
   /** Accessible name when the title is not plain text. */
   label?: string;
+  /** What sits before the close button: a `Menu` with the seldom used actions. */
+  actions?: ReactNode;
   /** Actions at the bottom (save, cancel). */
   footer?: ReactNode;
   children: ReactNode;
@@ -30,7 +32,15 @@ export interface SidePanelProps {
  * what had it when it closes. Place it as the last child of a `.side-panel-host`.
  * Styles: `@superbaileys/ui/side-panel.css`.
  */
-export function SidePanel({ open, onClose, title, label, footer, children }: SidePanelProps) {
+export function SidePanel({
+  open,
+  onClose,
+  title,
+  label,
+  actions,
+  footer,
+  children,
+}: SidePanelProps) {
   const words = useUiText();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -102,6 +112,7 @@ export function SidePanel({ open, onClose, title, label, footer, children }: Sid
       <div className="side-panel-box">
         <header className="side-panel-head">
           <h2 id={titleId}>{title}</h2>
+          {actions}
           <button
             type="button"
             className="side-panel-close"

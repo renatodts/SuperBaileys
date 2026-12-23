@@ -100,6 +100,12 @@ All of them come from `@superbaileys/ui`.
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
    Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
+   Removing or deleting something is an item of this menu (`danger`, with the `trash` icon, always the
+   last), never a loose button or link: beside the title of a page, before the close button of a
+   `Modal` or `SidePanel` (`actions`), or at the end of a row (Renato, 2026-12-23). Where one must stay
+   in sight (the button that confirms, a logo, a domain), it is a `button.danger`: white on red.
+   A line of a form being filled (a header, an option) keeps its small X.
+   Actions of different kinds in one row are parted by a line: `Sep`, which a switch draws by itself.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
 10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
