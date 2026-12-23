@@ -5,8 +5,9 @@ import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
 import { assertMember } from './contacts.js';
 import { type Actor, InboxError, type InboxTenant } from './inbox.js';
+import { erasedUntil, type PersonKeys } from './person-keys.js';
 import { phoneVariants } from './phone.js';
-import { contacts, deals, storeOrders, stores } from './schema.js';
+import { contacts, deals, erasures, storeOrders, stores } from './schema.js';
 import {
   contactById,
   contactByPhone,
@@ -29,7 +30,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Row = typeof storeOrders.$inferSelect;
 type StoreRow = typeof stores.$inferSelect;
-export type OrderVia = 'contact' | 'sale' | 'phone' | 'email' | 'created' | 'person';
+export type OrderVia = 'contact' | 'sale' | 'phone' | 'email' | 'created' | 'person' | 'erased';
+
+/** What an order keeps of a buyer who was erased (88-privacy criterion 7, AD-108): nothing. */
+export const NO_BUYER = {
+  customer: { name: null, whatsapp: null, email: null },
+  tracking: null,
+} satisfies Partial<StoreOrder>;
 
 // ------------------------------------------------------------------ receiving
 
@@ -86,9 +93,11 @@ export async function receiveOrder(
   tx: Tx,
   seen: StoreToReceive,
   order: StoreOrder,
-  o: { byCheck?: boolean } = {},
+  o: { byCheck?: boolean; personKeys?: PersonKeys | undefined } = {},
 ): Promise<OrderChanged | null> {
   await tx.execute(sql`select set_config('lock_timeout', ${LOCK_WAIT}, true)`);
+  // before the store: an erasure ends the sales of a deal, which reads the store
+  const erased = await erasedBuyer(tx, seen.id, order, o.personKeys);
   const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id)).for('share');
   // another address or secret since the signature was checked: the store tries again
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
@@ -121,8 +130,9 @@ export async function receiveOrder(
     }
     return null;
   }
-  const link = await contactFor(tx, s, order, old, !!o.byCheck);
-  const { number, version, status, createdAt, saleId, contactId: _, ...data } = order;
+  const link = await contactFor(tx, s, order, old, !!o.byCheck, erased);
+  const { number, version, status, createdAt, saleId, contactId: _, ...sent } = order;
+  const data = link.via === 'erased' ? { ...sent, ...NO_BUYER } : sent;
   const set = {
     origin,
     version,
@@ -161,6 +171,39 @@ export async function receiveOrder(
   };
 }
 
+/** Whether the buyer was erased, at their request, after placing this order (88-privacy criterion 12). */
+async function erasedBuyer(
+  tx: Tx,
+  storeId: string,
+  order: StoreOrder,
+  personKeys: PersonKeys | undefined,
+): Promise<boolean> {
+  const [s] = await tx
+    .select({ companyId: stores.companyId })
+    .from(stores)
+    .where(eq(stores.id, storeId));
+  if (!s) return false;
+  const phone = buyerPhone(order);
+  const until = await erasedUntil(tx, s.companyId, personKeys, [
+    ...(phone ? phoneVariants(phone).map((p) => `${p}@s.whatsapp.net`) : []),
+    order.customer.email,
+  ]);
+  const placed = Date.parse(order.createdAt);
+  if ([...until.values()].some((at) => placed <= at.getTime())) return true;
+  if (!order.contactId || !UUID.test(order.contactId)) return false;
+  const [named] = await tx
+    .select({ at: erasures.erasedAt })
+    .from(erasures)
+    .where(
+      and(
+        eq(erasures.companyId, s.companyId),
+        eq(erasures.contactId, order.contactId),
+        eq(erasures.kind, 'request'),
+      ),
+    );
+  return !!named && placed <= named.at.getTime();
+}
+
 async function dealIdOf(tx: Tx, companyId: string, saleId: string | null) {
   if (!saleId || !UUID.test(saleId)) return null;
   const [d] = await tx
@@ -183,15 +226,19 @@ async function contactFor(
   order: StoreOrder,
   old: Row | undefined,
   byCheck: boolean,
+  erased: boolean,
 ): Promise<Link> {
   const before: Link = {
     contactId: old?.contactId ?? null,
     via: (old?.contactVia ?? null) as OrderVia | null,
   };
+  // a later version of it does not bring the buyer back
+  if (before.via === 'erased') return before;
   // what it had stays, and a person's choice even when that contact is gone (criteria 12, 13)
   if (before.contactId || before.via === 'person') return before;
   const found = await knownContact(tx, s, order);
   if (found) return found;
+  if (erased) return { contactId: null, via: 'erased' };
   // it had a contact, or names one that no longer exists: nobody is made again
   if (before.via || order.contactId) return before;
   // a check reads years of orders: whoever was deleted here since then stays deleted
@@ -360,7 +407,7 @@ export async function listOrders(
   const [u] = await tx
     .select({ n: count() })
     .from(storeOrders)
-    .where(and(eq(storeOrders.companyId, companyId), isNull(storeOrders.contactId)));
+    .where(and(eq(storeOrders.companyId, companyId), nobodyYet));
   const rows = await tx
     .select({
       o: storeOrders,
@@ -391,12 +438,18 @@ export async function listOrders(
   };
 }
 
+/** Without a contact, and somebody could give it one: not when its buyer was erased. */
+const nobodyYet = and(
+  isNull(storeOrders.contactId),
+  sql`${storeOrders.contactVia} is distinct from 'erased'`,
+);
+
 async function scopeOf(tx: Tx, actor: Actor, scope: OrderScope) {
   if ('companyId' in scope) {
     assertMember(actor, scope.companyId);
     const where = and(
       eq(storeOrders.companyId, scope.companyId),
-      ...(scope.unlinked ? [isNull(storeOrders.contactId)] : []),
+      ...(scope.unlinked ? [nobodyYet] : []),
     );
     return { companyId: scope.companyId, where };
   }
@@ -492,6 +545,8 @@ export async function linkOrder(
     .from(contacts)
     .where(and(eq(contacts.id, contactId), eq(contacts.companyId, seen.companyId)));
   if (!o || !c) throw new InboxError(404, 'not_found');
+  // who bought was erased: nobody is put there again (88-privacy criterion 7)
+  if (o.contactVia === 'erased') throw new InboxError(409, 'order_erased');
   await tx
     .update(storeOrders)
     .set({ contactId: c.id, contactVia: 'person' })

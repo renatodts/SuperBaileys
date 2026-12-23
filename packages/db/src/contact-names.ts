@@ -1,8 +1,9 @@
 import type { WaContactName, WaContactNames } from '@superbaileys/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { contactsByWaIds, dropTypedIds } from './merged.js';
-import { jidDigits, phoneKey } from './phone.js';
+import { erasedUntil, type PersonKeys } from './person-keys.js';
+import { jidDigits, phoneKey, phoneVariants } from './phone.js';
 import { contacts, contactWaIds, conversations, waContactNames, waNumbers } from './schema.js';
 import { type TenantContext, withTenant } from './tenant.js';
 
@@ -172,15 +173,82 @@ function byId(entries: WaContactName[]): WaContactName[] {
   return [...out.values()];
 }
 
+/** Nobody who was erased is stored again while they are not a contact (88-privacy criterion 11). */
+async function withoutErased(
+  tx: Tx,
+  companyId: string,
+  entries: WaContactName[],
+  personKeys: PersonKeys | undefined,
+): Promise<WaContactName[]> {
+  const idsOfEntry = (e: WaContactName) => (e.altId ? [e.waId, e.altId] : [e.waId]);
+  const erased = await erasedUntil(tx, companyId, personKeys, entries.flatMap(idsOfEntry));
+  if (erased.size === 0) return entries;
+  const back = await idsOfOthers(tx, companyId, [...erased.keys()], null);
+  return entries.filter(
+    (e) => idsOfEntry(e).every((v) => !erased.has(v)) || idsOfEntry(e).some((v) => back.has(v)),
+  );
+}
+
+/**
+ * Of these WhatsApp ids, the ones a contact of the company answers to, by the id, by a merge or by the phone;
+ * `except` is a contact that does not count.
+ */
+export async function idsOfOthers(
+  tx: Tx,
+  companyId: string,
+  ids: string[],
+  except: string | null,
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const phonesOf = (v: string) => {
+    const digits = phoneOf(v);
+    return digits ? phoneVariants(digits) : [];
+  };
+  const phones = ids.flatMap(phonesOf);
+  const rows = await tx
+    .select({ jid: contacts.jid, lid: contacts.lid, phone: contacts.phone })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, companyId),
+        except ? ne(contacts.id, except) : undefined,
+        or(
+          inArray(contacts.jid, ids),
+          inArray(contacts.lid, ids),
+          phones.length ? inArray(contacts.phone, phones) : undefined,
+        ),
+      ),
+    );
+  const merged = await tx
+    .select({ waId: contactWaIds.waId })
+    .from(contactWaIds)
+    .where(
+      and(
+        eq(contactWaIds.companyId, companyId),
+        inArray(contactWaIds.waId, ids),
+        except ? ne(contactWaIds.contactId, except) : undefined,
+      ),
+    );
+  const held = new Set([...merged.map((m) => m.waId), ...rows.flatMap((r) => [r.jid, r.lid])]);
+  const heldPhones = new Set(rows.map((r) => r.phone));
+  return new Set(ids.filter((v) => held.has(v) || phonesOf(v).some((p) => heldPhones.has(p))));
+}
+
 /**
  * Stores what WhatsApp says about people and completes the contacts it is about (criteria 2, 3, 5).
  * Creates no contact. Each contact is completed in a transaction of its own, so two workers never
  * wait for each other's list. Idempotent; returns how many contacts changed.
  */
-export async function applyContactNames(appDb: Db, batch: WaContactNames): Promise<number> {
+export async function applyContactNames(
+  appDb: Db,
+  batch: WaContactNames,
+  options: { personKeys?: PersonKeys | undefined } = {},
+): Promise<number> {
   const { agencyId, companyId, numberId } = batch;
-  const entries = byId(batch.entries);
+  let entries = byId(batch.entries);
   const stored = await withTenant(appDb, ctxOf(batch), async (tx) => {
+    entries = await withoutErased(tx, companyId, entries, options.personKeys);
+    if (entries.length === 0) return false;
     await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(companyId)})`);
     const [number] = await tx
       .select({ forgottenAt: waNumbers.namesForgottenAt })

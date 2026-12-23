@@ -738,6 +738,53 @@ export const mergedRecords = pgTable(
   (t) => [index('merged_records_new_idx').on(t.newId)],
 );
 
+/**
+ * A contact that was erased (88-privacy door 1, AD-108): that it happened, when and by whom, with counts and
+ * without the person. The runtime role can only add and read.
+ */
+export const erasures = pgTable(
+  'erasures',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** The id the contact had: nothing answers to it any more. */
+    contactId: uuid('contact_id').notNull(),
+    /** `request` (the person asked), `delete` (one who never wrote) or `retention`. */
+    kind: text('kind').notNull(),
+    /**
+     * Of a `request` only: keyed hashes of the person's WhatsApp ids and e-mails (`person-keys.ts`), so what
+     * is from before the erasure is not stored again.
+     */
+    personKeys: text('person_keys').array().notNull().default(sql`'{}'::text[]`),
+    counts: jsonb('counts').$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
+    erasedBy: uuid('erased_by').references(() => users.id, { onDelete: 'set null' }),
+    erasedByName: text('erased_by_name').notNull(),
+    erasedAt: timestamp('erased_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('erasures_company_idx').on(t.companyId, t.erasedAt),
+    index('erasures_contact_idx').on(t.contactId),
+    index('erasures_keys_idx').using('gin', t.personKeys),
+  ],
+);
+
+/** Files whose row is gone (88-privacy door 4): the worker deletes each twice, an hour apart. */
+export const fileDeletions = pgTable(
+  'file_deletions',
+  {
+    key: text('key').primaryKey(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    /** How many times it was deleted. */
+    passes: integer('passes').notNull().default(0),
+  },
+  (t) => [index('file_deletions_due_idx').on(t.companyId, t.dueAt)],
+);
+
 /** Pairs an admin said are two people (door 3); `contact_a` < `contact_b` (CHECK). */
 export const contactDistinct = pgTable(
   'contact_distinct',
@@ -1223,7 +1270,7 @@ export const storeOrders = pgTable(
     saleId: text('sale_id'),
     /** Null: never linked (`contact_via` null too), or its contact was deleted. */
     contactId: uuid('contact_id'),
-    /** `contact`, `sale`, `phone`, `email`, `created` or `person`. */
+    /** `contact`, `sale`, `phone`, `email`, `created`, `person`, or `erased`: its buyer was (AD-108). */
     contactVia: text('contact_via'),
     status: text('status').notNull(),
     withdrawalAskedAt: timestamp('withdrawal_asked_at', { withTimezone: true }),

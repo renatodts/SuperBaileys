@@ -5,6 +5,7 @@ import type { Changed, InboxTenant } from './inbox.js';
 import { InboxError } from './inbox.js';
 import { canFetchMedia } from './media.js';
 import { contactsByWaIds } from './merged.js';
+import { erasedUntil, type PersonKeys } from './person-keys.js';
 import {
   contacts,
   conversations,
@@ -121,10 +122,43 @@ async function upsertParticipants(
 }
 
 /**
+ * The members somebody may be told about (88-privacy criterion 11): one who was erased is left out until
+ * they write in the group, which makes them a member here again.
+ */
+async function withoutErased(
+  tx: Tx,
+  g: Group,
+  list: NonNullable<GroupUpdate['participants']>,
+  personKeys: PersonKeys | undefined,
+) {
+  const idsOf = (p: (typeof list)[number]) => (p.altJid ? [p.jid, p.altJid] : [p.jid]);
+  const erased = await erasedUntil(tx, g.companyId, personKeys, list.flatMap(idsOf));
+  if (erased.size === 0) return list;
+  const ids = [...erased.keys()];
+  const here = await tx
+    .select({ jid: waGroupParticipants.jid, altJid: waGroupParticipants.altJid })
+    .from(waGroupParticipants)
+    .where(
+      and(
+        eq(waGroupParticipants.groupId, g.id),
+        or(inArray(waGroupParticipants.jid, ids), inArray(waGroupParticipants.altJid, ids)),
+      ),
+    );
+  const back = new Set(here.flatMap((p) => [p.jid, p.altJid]));
+  return list.filter(
+    (p) => idsOf(p).every((v) => !erased.has(v)) || idsOf(p).some((v) => back.has(v)),
+  );
+}
+
+/**
  * Applies one `wa.group.update` (criteria 12, 31-33). Idempotent: the same job twice leaves the
  * same rows. Returns the group's conversation when one exists, for the realtime event (23).
  */
-export async function applyGroupUpdate(appDb: Db, e: GroupUpdate): Promise<Changed[]> {
+export async function applyGroupUpdate(
+  appDb: Db,
+  e: GroupUpdate,
+  options: { personKeys?: PersonKeys | undefined } = {},
+): Promise<Changed[]> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     const at = new Date(e.at);
     const t = { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId };
@@ -154,6 +188,7 @@ export async function applyGroupUpdate(appDb: Db, e: GroupUpdate): Promise<Chang
     const g0 = await ensureGroup(tx, t, e.groupJid);
     const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, g0.id)).for('update');
     if (!g) return [];
+    const members = await withoutErased(tx, g, e.participants ?? [], options.personKeys);
 
     if (e.kind === 'snapshot') {
       if (g.metadataAt && g.metadataAt > at) return []; // an older snapshot (criterion 12)
@@ -174,7 +209,7 @@ export async function applyGroupUpdate(appDb: Db, e: GroupUpdate): Promise<Chang
           updatedAt: new Date(),
         })
         .where(eq(waGroups.id, g.id));
-      const list = e.participants ?? [];
+      const list = members;
       await upsertParticipants(tx, g, list, true);
       const keep = list.map((p) => p.jid);
       await tx
@@ -201,7 +236,7 @@ export async function applyGroupUpdate(appDb: Db, e: GroupUpdate): Promise<Chang
       const list = e.participants ?? [];
       const jids = list.map((p) => p.jid);
       if (e.action === 'add') {
-        await upsertParticipants(tx, g, list, false);
+        await upsertParticipants(tx, g, members, false);
       } else if (e.action === 'remove' && jids.length) {
         await tx
           .delete(waGroupParticipants)
