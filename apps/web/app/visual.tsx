@@ -29,6 +29,7 @@ const paths = {
   contacts:
     'M4 3h14q2 0 2 2v14q0 2-2 2H4ZM8 3v18M14 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm-4 5q1-3 4-3t4 3',
   tag: 'M3 3h8l10 10-8 8L3 11ZM7.5 7.5h.01',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6',
   close: 'M6 6l12 12M18 6 6 18',
   menu: 'M4 7h16M4 12h16M4 17h16',
   filter: 'M4 6h16M7 12h10M10 18h4',

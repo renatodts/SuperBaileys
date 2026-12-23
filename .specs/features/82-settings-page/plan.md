@@ -162,7 +162,7 @@ change of the active agency, a link to an own agency). An agency's own domain
 (3), where the switch is refused, stays without a browser test.
 
 19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
-    usage, limits, domain, state with block or unblock, and "New agency" beside the tabs. Platform keeps Accounts, AI and
+    usage, limits, domain, state with block or unblock, and "New agency" beside the picker, in every tab (Renato, 2026-12-23; it was beside the tabs). Platform keeps Accounts, AI and
     the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
 20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
     address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,

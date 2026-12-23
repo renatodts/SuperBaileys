@@ -27,7 +27,6 @@
 .ui-menu-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   min-height: 44px;
   width: 100%;
@@ -40,6 +39,12 @@
   text-align: left;
   cursor: pointer;
   box-shadow: none;
+}
+.ui-menu-label {
+  flex: 1;
+}
+.ui-menu-item.danger {
+  color: var(--alert);
 }
 .ui-menu-item:hover,
 .ui-menu-item:focus-visible {
