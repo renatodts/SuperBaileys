@@ -2,18 +2,21 @@
 
 import { Card, ChipsInput, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { CRM_TOOL_IDS, pickedChips, type ToolItem } from '../../../../lib/ai';
+import { CRM_TOOL_IDS, forceTool, pickedChips, type ToolItem, toolState } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
 import type { McpPick } from '../../../../lib/mcp';
-import { toolAbout, toolName, toolReason } from '../../../../lib/server-text';
 import { rich, useT } from '../../../i18n';
+import { GlobalList } from './global-list';
+import { ToolRow } from './tool-row';
 
 // The agent's "Tools", "Fields the AI can read and save", "Tags the AI can use"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
 
 export interface ToolChoice {
+  /** Forced on and off; a tool in neither follows the global default (AD-118). */
   tools: string[];
+  toolsOff: string[];
   crm: { fields: string[]; tags: string[]; dealFields: string[] };
   skillIds: string[];
   /** 35-mcp-servers criterion 12. */
@@ -24,6 +27,8 @@ interface SkillOption {
   id: string;
   name: string;
   when: string;
+  /** Hidden by the agency; only masters receive it. */
+  hidden?: boolean;
 }
 
 interface SkillList {
@@ -83,13 +88,12 @@ export function AgentTools({
     { id: 'crm', title: tr('ai.crmAndSales') },
     { id: 'default', title: tr('common.defaultTools') },
   ];
-  const ticks = new Set(value.tools);
+  const ticks = new Set(catalog.filter((t) => toolState(value, t).on).map((t) => t.id));
   const usesFields = FIELD_TOOLS.some((t) => ticks.has(t));
   const usesTags = TAG_TOOLS.some((t) => ticks.has(t));
-  const allSkills = [
-    ...skills.skills.map((s) => ({ ...s, global: false })),
-    ...skills.global.map((s) => ({ ...s, global: true })),
-  ];
+  const globalSkills = skills.global.filter((s) => !s.hidden);
+  // in the agent, but hidden by the agency since: listed only to be taken out
+  const hiddenSkills = skills.global.filter((s) => s.hidden && value.skillIds.includes(s.id));
   const ticked = new Set(value.skillIds);
   const crmOn = CRM_TOOL_IDS.some((t) => ticks.has(t));
   const fieldChoices = [
@@ -104,6 +108,18 @@ export function AgentTools({
   const usesDeals = DEAL_TOOLS.some((t) => ticks.has(t));
   const tagChoices = tags.map((t) => ({ id: t.id, label: t.name }));
 
+  const skillSwitch = (s: SkillOption) => (
+    <Switch
+      key={s.id}
+      className="tool-row"
+      label={<b>{s.name}</b>}
+      description={s.when}
+      checked={ticked.has(s.id)}
+      disabled={!ticked.has(s.id) && ticked.size >= SKILLS_MAX}
+      onChange={(next) => onChange({ ...value, skillIds: toggle(value.skillIds, s.id, next) })}
+    />
+  );
+
   return (
     <>
       <Card
@@ -116,37 +132,15 @@ export function AgentTools({
             <legend>{g.title}</legend>
             {catalog
               .filter((t) => t.group === g.id)
-              .map((t) => {
-                const on = ticks.has(t.id);
-                return (
-                  <Switch
-                    key={t.id}
-                    className={`tool-row${t.available ? '' : ' unavailable'}`}
-                    label={<b>{toolName(tr, t)}</b>}
-                    description={
-                      <>
-                        {toolAbout(tr, t)}
-                        {!t.available && (
-                          <span className="tool-reason">
-                            {toolReason(tr, t)}
-                            {t.hidden && isMaster && (
-                              <>
-                                {' · '}
-                                <a href="/bots/tools">{tr('ai.showInDefaultTools')}</a>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </>
-                    }
-                    checked={on}
-                    disabled={!t.available && !on}
-                    onChange={(next) =>
-                      onChange({ ...value, tools: toggle(value.tools, t.id, next) })
-                    }
-                  />
-                );
-              })}
+              .map((t) => (
+                <ToolRow
+                  key={t.id}
+                  tool={t}
+                  state={toolState(value, t)}
+                  isMaster={isMaster}
+                  onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
+                />
+              ))}
           </fieldset>
         ))}
         {usesFields && (
@@ -217,7 +211,7 @@ export function AgentTools({
         className="agent-card agent-skills"
         description={tr('ai.turnOnTheSkillsTheAgent', { skillsmax: SKILLS_MAX })}
       >
-        {allSkills.length === 0 && (
+        {skills.skills.length + globalSkills.length === 0 && (
           <p className="muted">
             {rich(
               tr,
@@ -227,27 +221,26 @@ export function AgentTools({
             )}
           </p>
         )}
-        {allSkills.map((s) => {
-          const on = ticked.has(s.id);
-          return (
-            <Switch
-              key={s.id}
-              className="tool-row"
-              label={
-                <>
-                  <b>{s.name}</b>
-                  {s.global && <span className="chip">{tr('ai.global')}</span>}
-                </>
-              }
-              description={s.when}
-              checked={on}
-              disabled={!on && ticked.size >= SKILLS_MAX}
-              onChange={(next) =>
-                onChange({ ...value, skillIds: toggle(value.skillIds, s.id, next) })
-              }
-            />
-          );
-        })}
+        {skills.skills.map(skillSwitch)}
+        {globalSkills.length > 0 && (
+          <GlobalList
+            title={tr('ai.globalSkills')}
+            items={globalSkills.map((s) => ({
+              id: s.id,
+              name: s.name,
+              state: ticked.has(s.id) ? tr('ai.inUse') : tr('ai.available'),
+              tone: ticked.has(s.id) ? 'on' : 'off',
+            }))}
+          >
+            {globalSkills.map(skillSwitch)}
+          </GlobalList>
+        )}
+        {hiddenSkills.length > 0 && (
+          <fieldset className="tool-group">
+            <legend>{tr('mcp.unavailable')}</legend>
+            {hiddenSkills.map(skillSwitch)}
+          </fieldset>
+        )}
       </Card>
     </>
   );

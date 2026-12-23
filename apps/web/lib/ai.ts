@@ -83,7 +83,9 @@ export interface AiAgentDetail {
   temperature: number | null;
   maxTokens: number;
   /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
+  /** Forced on, forced off; a tool in neither follows the global default (AD-118). */
   tools: string[];
+  toolsOff: string[];
   crm: { fields: string[]; tags: string[]; dealFields: string[] };
   skillIds: string[];
   /** 35-mcp-servers: ticked MCP tools, each available or why not. */
@@ -100,10 +102,32 @@ export interface ToolItem {
   about: string;
   group: 'crm' | 'default';
   available: boolean;
+  /** The global default, which the agent follows until it says otherwise. */
+  globalOn: boolean;
   reason?: string;
   reasonCode?: string;
   /** Hidden by the agency (35-mcp-servers criterion 25). */
   hidden?: boolean;
+}
+
+export interface ToolForce {
+  tools: string[];
+  toolsOff: string[];
+}
+
+/** What a tool of the agent is now, and if that comes from the global default (AD-118). */
+export function toolState(c: ToolForce, t: Pick<ToolItem, 'id' | 'globalOn'>) {
+  const on = c.tools.includes(t.id);
+  const follows = !on && !c.toolsOff.includes(t.id);
+  return { on: follows ? t.globalOn : on, follows };
+}
+
+/** Forces a tool on or off in the agent; `null` gives it back to the global default. */
+export function forceTool(c: ToolForce, id: string, on: boolean | null): ToolForce {
+  const tools = c.tools.filter((x) => x !== id);
+  const toolsOff = c.toolsOff.filter((x) => x !== id);
+  if (on === null) return { tools, toolsOff };
+  return on ? { tools: [...tools, id], toolsOff } : { tools, toolsOff: [...toolsOff, id] };
 }
 
 /** One tool call of a test turn (criterion 12). */

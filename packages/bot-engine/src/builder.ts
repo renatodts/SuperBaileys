@@ -134,7 +134,15 @@ export const builderDraftSchema = z
       .array(
         z.discriminatedUnion('kind', [
           z.object({ kind: z.literal('flow'), ...itemBase, patch: flowPatch }).strict(),
-          z.object({ kind: z.literal('agent'), ...itemBase, patch: agentPatch }).strict(),
+          z
+            .object({
+              kind: z.literal('agent'),
+              ...itemBase,
+              patch: agentPatch,
+              /** The global defaults `patch.tools` was made with: only what it changed is applied. */
+              defaultTools: z.array(z.string().max(100)).max(100).optional(),
+            })
+            .strict(),
         ]),
       )
       .max(BUILDER_ITEMS_MAX),
@@ -184,6 +192,8 @@ export interface BuilderCatalog {
   agents: CatalogAgent[];
   models: CatalogModel[];
   tools: { id: string; label: string; about: string; reason?: string }[];
+  /** What a new agent has on: the installation's defaults, hidden ones too (AD-118). */
+  defaultTools: string[];
   skills: { id: string; name: string; when: string }[];
   mcp: (BuilderMcpPick & { label: string; description: string })[];
   fields: { key: string; label: string; type: string; options: string[] }[];
@@ -360,14 +370,14 @@ const newFlow = (timezone: string): FlowSettings => ({
   simulate: { on: false, minSeconds: 3, maxSeconds: 12 },
   handoffKeywords: ['atendente', 'humano', 'pessoa'],
 });
-const newAgent = (): AgentSettings => ({
+const newAgent = (cat: BuilderCatalog): AgentSettings => ({
   name: '',
   connectionId: '',
   model: '',
   instructions: '',
   temperature: null,
   maxTokens: 2000,
-  tools: [],
+  tools: cat.defaultTools,
   crm: { fields: [], tags: [] },
   skillIds: [],
   mcpTools: [],
@@ -383,7 +393,7 @@ export function flowAfter(cat: BuilderCatalog, item: FlowItem): FlowSettings {
 }
 export function agentAfter(cat: BuilderCatalog, item: AgentItem): AgentSettings {
   const stored = item.isNew ? undefined : cat.agents.find((a) => a.id === item.id)?.settings;
-  return { ...(stored ?? newAgent()), ...definedOnly(item.patch) } as AgentSettings;
+  return { ...(stored ?? newAgent(cat)), ...definedOnly(item.patch) } as AgentSettings;
 }
 
 // ------------------------------------------------------------------ names
@@ -540,7 +550,8 @@ function agentForModel(alias: string, s: AgentSettings, v: BuilderView) {
     instructions: s.instructions,
     temperature: s.temperature,
     maxTokens: s.maxTokens,
-    tools: s.tools,
+    // one the agency hid is not shown, and stays as it is
+    tools: s.tools.filter((t) => v.cat.tools.some((x) => x.id === t)),
     skills: s.skillIds.map((id) => aliasOr(v.aliases.skills, id)),
     mcp: s.mcpTools.map((p) => aliasOr(v.aliases.mcp, mcpKey(p))),
     fields: s.crm.fields,
@@ -1396,7 +1407,10 @@ export function mergeProposal(
         return t.reason ? `ferramenta "${a}" indisponível: ${t.reason}` : { id: a };
       },
     );
-    if (tools) item.patch.tools = tools.map((t) => t.id);
+    if (tools) {
+      if (!item.patch.tools) item.defaultTools = v.cat.defaultTools;
+      item.patch.tools = tools.map((t) => t.id);
+    }
     const skills = change(
       'skills',
       now.skillIds.map((id) => ({ id })),
@@ -1847,7 +1861,7 @@ function agentPreview(cat: BuilderCatalog, item: AgentItem, n: NameBook): Previe
     const removed = b.filter((x) => !a.includes(x)).map(show);
     if (added.length || removed.length) lists.push({ field, added, removed });
   };
-  const b = before ?? newAgent();
+  const b = before ?? newAgent(cat);
   diff('tools', b.tools, after.tools, (id) => ({ code: 'tool', values: { id } }));
   diff('skills', b.skillIds, after.skillIds, n.skill);
   const byKey = new Map([...b.mcpTools, ...after.mcpTools].map((x) => [mcpKey(x), x]));
@@ -1922,7 +1936,13 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
     const name = i.kind === 'flow' ? n.flow(i.id) : n.agent(i.id);
     if (i.kind === 'agent') {
       const after = agentAfter(cat, i);
-      if (after.tools.includes('search_knowledge') && cat.documents.length === 0) {
+      const had = agentAfter(cat, { ...i, patch: {} }).tools;
+      // on by default in a company without documents is no news: only the draft's own change is
+      if (
+        after.tools.includes('search_knowledge') &&
+        !had.includes('search_knowledge') &&
+        cat.documents.length === 0
+      ) {
         warn('noDocuments', { name });
       }
       if (!i.isNew) {

@@ -277,6 +277,10 @@ describe('S1: the AI step on a real conversation', () => {
       'route_suporte',
       'route_outra_ia',
       'hand_off',
+      // on by the global default (96-global-tool-defaults criterion 1)
+      'date_time',
+      'calculator',
+      'read_page',
     ]);
     expect(p.call.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa o X2?' });
     expect(p.call.messages[0]?.content).toContain('Seja breve.');

@@ -23,6 +23,7 @@ import {
   agentCrmOf,
   agentSkillIds,
   checkAgentTools,
+  forcedOff,
   livePicks,
   setAgentSkills,
 } from './ai-tools.js';
@@ -794,7 +795,9 @@ export interface AiAgentDetail {
   temperature: number | null;
   maxTokens: number;
   /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
+  /** Tools forced on and off; one in neither follows the installation's default (AD-118). */
   tools: string[];
+  toolsOff: string[];
   crm: AgentCrm;
   skillIds: string[];
   /** 35-mcp-servers criterion 12: ticked MCP tools, each available or why not. */
@@ -825,6 +828,7 @@ const detailOf = (
   temperature: r.temperature === null ? null : Number(r.temperature),
   maxTokens: r.maxTokens,
   tools: r.tools,
+  toolsOff: forcedOff(r),
   crm: agentCrmOf(r.crm),
   skillIds,
   readImages: r.readImages,
@@ -974,6 +978,7 @@ export interface AiAgentPatch {
   temperature?: number | null;
   maxTokens?: number;
   tools?: string[];
+  toolsOff?: string[];
   crm?: AgentCrmIn;
   skillIds?: string[];
   mcpTools?: McpPick[];
@@ -1007,7 +1012,9 @@ export async function updateAiAgent(
     (k) => (patch as Record<string, unknown>)[k] !== undefined,
   );
   const toolsIn = {
-    tools: patch.tools ?? row.tools,
+    // a request with one of the lists takes its tools out of the other (a panel from before AD-118)
+    tools: patch.tools ?? row.tools.filter((t) => !patch.toolsOff?.includes(t)),
+    toolsOff: patch.toolsOff ?? forcedOff(row).filter((t) => !patch.tools?.includes(t)),
     // picks that still exist; a request may only add ones that do (review 1)
     crm: await livePicks(
       tx,
@@ -1032,6 +1039,7 @@ export async function updateAiAgent(
       name,
       ...draft,
       tools: toolsIn.tools,
+      toolsOff: toolsIn.toolsOff,
       crm: toolsIn.crm,
       readImages: patch.readImages ?? row.readImages,
       updatedAt: new Date(),
@@ -1075,6 +1083,7 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
       temperature: src.temperature,
       maxTokens: src.maxTokens,
       tools: src.tools,
+      toolsOff: src.toolsOff,
       crm: src.crm,
       readImages: src.readImages,
     })

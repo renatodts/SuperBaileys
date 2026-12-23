@@ -84,6 +84,10 @@ beforeAll(async () => {
   provider = await startFakeProvider();
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
+  // an agent here has only the tools it forces on: the global default is off (AD-118)
+  await owner.db.execute(sql`insert into ai_settings (id, disabled_tools)
+      values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base}')
+      on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
   app = createDb(tdb.appUrl, { max: 4 });
   const companyId = await withSystem(owner.db, async (tx) => {
     const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();

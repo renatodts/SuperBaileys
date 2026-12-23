@@ -62,5 +62,5 @@ export const settings: Record<keyof typeof en, string> = {
   on: 'Ligada',
   off: 'Desligada',
   nSkills: '{n, plural, one {# skill} other {# skills}}',
-  nServers: '{n, plural, one {# servidor} other {# servidores}}',
+  nServers: '{n, plural, one {# servidor MCP} other {# servidores MCP}}',
 };
