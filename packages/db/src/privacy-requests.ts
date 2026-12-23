@@ -1,7 +1,8 @@
+import { resolveTools } from '@superbaileys/bot-engine';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { readHidden } from './ai-mcp.js';
-import { offeredTools, readAiSettings } from './ai-tools.js';
+import { globalTools, offeredTools, readAiSettings } from './ai-tools.js';
 import { companyToday } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { assertCanManage, CONTROL_CHARS } from './contacts.js';
@@ -356,6 +357,7 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
   const agents = await tx
     .select({
       tools: aiAgents.tools,
+      toolsOff: aiAgents.toolsOff,
       name: aiConnections.name,
       url: aiConnections.baseUrl,
     })
@@ -392,7 +394,7 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
   const instance = await readAiSettings(tx);
   const offered = offeredTools(
-    agents.flatMap((a) => a.tools),
+    agents.flatMap((a) => resolveTools(a, globalTools(instance))),
     instance,
     hidden.tool,
   );

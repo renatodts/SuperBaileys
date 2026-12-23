@@ -43,6 +43,7 @@ export const SEARCH_TESTS_PER_MINUTE = 10;
 const settingsPatch = z
   .object({
     disabledTools: z.array(z.string().max(40)).max(20).transform(currentToolIds).optional(),
+    crmTools: z.array(z.string().max(40)).max(20).transform(currentToolIds).optional(),
     search: z
       .object({
         provider: z.enum(['none', 'tavily', 'searxng']),

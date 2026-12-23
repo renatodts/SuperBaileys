@@ -66,7 +66,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('an admin ticks "Calculator" and "Test" shows the tool line (2, 12, 35)', async ({
+test('a tool follows the global default until it is forced, and "Test" uses it (2, 12, 35; 96: 7)', async ({
   page,
 }, info) => {
   const tag = info.project.name;
@@ -95,9 +95,23 @@ test('an admin ticks "Calculator" and "Test" shows the tool line (2, 12, 35)', a
   await expect(tools.getByText('Ferramentas padrão')).toBeVisible();
   await expect(tools.getByText('Busca na web', { exact: true })).toBeVisible();
   await expect(tools).toContainText('precisa de um provedor configurado');
-  await tools.getByRole('switch', { name: /^Calculadora/ }).check();
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  // it follows the global default: only a state to read, and a way to change it
+  const calculator = tools.getByRole('switch', { name: /^Calculadora/ });
+  const line = tools.locator('.tool-line').filter({ hasText: 'Calculadora' });
+  await expect(line).toContainText('Habilitado');
+  await expect(line).toContainText('Usando o padrão global');
+  await expect(calculator).toHaveCount(0);
+  await tools.getByRole('button', { name: 'Editar Calculadora' }).click();
+  await expect(calculator).toBeChecked();
+  await expect(calculator).toBeFocused();
+  await tools.getByRole('button', { name: 'Editar Nota interna' }).click();
+  await tools.getByRole('switch', { name: /^Nota interna/ }).check();
+  await tools.getByRole('button', { name: 'Usar padrão: Calculadora' }).click();
+  await expect(calculator).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  const saved = await page.request.get(`/api/ai-agents/${id}`);
+  expect(await saved.json()).toMatchObject({ tools: ['internal_note'], toolsOff: [] });
 
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByLabel('Mensagem do cliente').fill('quanto dá 3 velas de 34,90?');

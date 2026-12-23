@@ -83,7 +83,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByLabel('Nome').fill(`Fake ${tag}`);
   await form.getByLabel('Endereço base').fill(base);
   await form.getByLabel('Chave da API').fill(KEY);
-  await form.getByRole('button', { name: 'Salvar' }).click();
+  await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Conexão adicionada.');
 
   const row = page.locator('.ai-list > li', { hasText: `Fake ${tag}` });
@@ -110,7 +110,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await config.getByRole('combobox', { name: /^Conexão/ }).selectOption({ label: `Fake ${tag}` });
   await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('modelo-a');
   await config.getByLabel('Instruções').fill('Você é o vendedor da loja.');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
   // 76-ai-vision criteria 1, 2, 12: off, always says where the photos go, warns about the model
@@ -133,7 +133,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(warning).toBeEmpty();
   await openTab('Instruções');
   await model.fill('modelo-a');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   const agentUrl = page.url();
   await openTab('Ferramentas');
@@ -142,7 +142,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
-  await form.getByRole('button', { name: 'Salvar' }).click();
+  await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   await page.goto(agentUrl);
   await openTab('Ferramentas');

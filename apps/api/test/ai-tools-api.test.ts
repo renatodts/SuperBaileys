@@ -315,6 +315,10 @@ describe('18-ai-tools S3: skills', () => {
       true,
     );
     expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+      // the ones on by the global default (96: 1), without documents to search
+      'date_time',
+      'calculator',
+      'read_page',
       'load_skill',
     ]);
     const second = JSON.parse(p.requests[1]?.body ?? '{}');
@@ -390,6 +394,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     const res = (await (await as('sara')).get('/admin/ai')).json();
     expect(res).toMatchObject({
       disabledTools: [],
+      crmTools: [],
       search: {
         provider: null,
         url: null,
@@ -479,22 +484,41 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     expect(cleared.json().search).toMatchObject({ provider: null, url: null, keyHint: null });
   });
 
-  it('a default tool switched off is not offered and shows why; agents keep it (29)', async () => {
+  it('the global default of a tool, and an agent that forces another value (96: 1, 2, 7)', async () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
     await bruno.patch(`/ai-agents/${id.agent}`, { tools: ['calculator', 'date_time'] });
-    const off = await sara.patch('/admin/ai', { disabledTools: ['calculator'] });
-    expect(off.json().disabledTools).toEqual(['calculator']);
-    const tools = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
-    expect(tools.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
-      available: false,
-      reason: 'Desligada pelo administrador da instalação',
-      reasonCode: 'disabled',
+    const off = await sara.patch('/admin/ai', {
+      disabledTools: ['calculator'],
+      crmTools: ['read_contact'],
     });
+    expect(off.json()).toMatchObject({
+      disabledTools: ['calculator'],
+      crmTools: ['read_contact'],
+    });
+    const tools = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
+    const global = (toolId: string) => {
+      const t = tools.find((x: { id: string }) => x.id === toolId);
+      return [t.available, t.globalOn];
+    };
+    expect([global('calculator'), global('read_contact'), global('save_field')]).toEqual([
+      [true, false],
+      [true, true],
+      [true, false],
+    ]);
     expect((await bruno.get(`/ai-agents/${id.agent}`)).json().tools).toEqual([
       'calculator',
       'date_time',
     ]);
+    // forcing one off takes it out of the forced on, and both at once is refused
+    const forced = await bruno.patch(`/ai-agents/${id.agent}`, { toolsOff: ['date_time'] });
+    expect(forced.json()).toMatchObject({ tools: ['calculator'], toolsOff: ['date_time'] });
+    const both = await bruno.patch(`/ai-agents/${id.agent}`, {
+      tools: ['calculator'],
+      toolsOff: ['calculator'],
+    });
+    expect([both.statusCode, both.json().error]).toEqual([400, 'invalid_tools']);
+    await bruno.patch(`/ai-agents/${id.agent}`, { tools: ['date_time'], toolsOff: [] });
     // by its old name, from a panel opened before the rename: still off, and kept so at rest (95: 3, 5)
     const old = await sara.patch('/admin/ai', { disabledTools: ['calculadora', 'calculator'] });
     expect(old.json().disabledTools).toEqual(['calculator']);
@@ -502,7 +526,9 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     expect(rows[0]?.disabled_tools).toEqual(['calculadora']);
     const bad = await sara.patch('/admin/ai', { disabledTools: ['read_contact'] });
     expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_settings']);
-    await sara.patch('/admin/ai', { disabledTools: [] });
+    const crm = await sara.patch('/admin/ai', { crmTools: ['calculator'] });
+    expect([crm.statusCode, crm.json().error]).toEqual([400, 'invalid_settings']);
+    await sara.patch('/admin/ai', { disabledTools: [], crmTools: [] });
   });
 
   it('"Test" searches for real, reads a found page, refuses other links, counts the day (26a, 32, 34, 43)', async () => {

@@ -1,0 +1,16 @@
+# Review of 96-global-tool-defaults
+
+A fresh reviewer read the diff (2026-12-23): 0 critical, 0 high, 4 medium, 4 low.
+
+| Finding                                                                                | Severity | Outcome                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| The builder showed the model tools the agency hid                                      | medium   | fixed: `view_item` leaves them out, the stored choice stays                                                                                |
+| A default changed between a proposal and its apply was pinned on the agent             | medium   | fixed: the draft keeps the defaults it was made with; tested                                                                               |
+| A page opened before the deploy can save a tick the migration removed                  | medium   | recorded: minutes of a window, on a tool that was ticked while off for everybody; a request with only `tools` must keep meaning "force on" |
+| A save by the version before could leave a tool in both lists, and the agent unsavable | medium   | fixed: `forcedOff` reads it as forced on                                                                                                   |
+| A ticked global skill the agency hid could no longer be taken out                      | low      | fixed: masters see it under "Unavailable"                                                                                                  |
+| "Tools in use" counted tools that are gone                                             | low      | fixed                                                                                                                                      |
+| Focus was lost after "Use default" on a tool that can't be used                        | low      | fixed: the row takes it                                                                                                                    |
+| Two reasons still said only "server"                                                   | low      | fixed                                                                                                                                      |
+
+The migration's data change was run by hand on sample rows: only the ticks of tools that were off went away.
