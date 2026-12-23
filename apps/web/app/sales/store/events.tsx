@@ -31,9 +31,10 @@ export function CompanyEvents({ companyId }: { companyId: string }) {
           <button
             type="button"
             disabled={events.loadingMore}
+            aria-busy={events.loadingMore}
             onClick={() => void events.showMore()}
           >
-            {events.loadingMore ? tr('common.loading') : tr('storeEvents.showMore')}
+            {tr('storeEvents.showMore')}
           </button>
         </div>
       )}
