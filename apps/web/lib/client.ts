@@ -1,5 +1,7 @@
 'use client';
 
+import { skeletonsSettled } from '@superbaileys/ui';
+
 /** Browser-side calls to the api through the web proxy, always with the CSRF header (AD-017). */
 export class ApiError extends Error {
   constructor(
@@ -16,6 +18,10 @@ export async function api<T>(
   /** `keepalive`: it arrives even when the person leaves the page at once. */
   init: { method?: string; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
+  // what is read takes the place of a skeleton, which stays for a second at least (AD-119); a failure too
+  const settled = async () => {
+    if ((init.method ?? 'GET') === 'GET') await skeletonsSettled();
+  };
   const res = await fetch(`/api${path}`, {
     method: init.method ?? 'GET',
     headers: {
@@ -25,12 +31,16 @@ export async function api<T>(
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: 'no-store',
     keepalive: init.keepalive,
+  }).catch(async (err: unknown) => {
+    await settled();
+    throw err;
   });
   if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
     window.location.href = '/login';
   }
   if (res.status === 204) return undefined as T;
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  await settled();
   if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
   return body as T;
 }
