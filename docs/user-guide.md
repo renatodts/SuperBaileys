@@ -451,14 +451,23 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
 
 The page has four categories: **Flows**; **AI agents** (the agents, Skills, Knowledge base and Default
 tools); **Integrations** (AI connections, for masters, External tools, Credentials and Transcription);
-and **Reports**. A flow opens on its board; its name, when it steps in, where it is used and deleting it
-are in the **Settings** tab.
+and **Reports**. A flow opens on its board, over the whole window; its name, when it steps in and where it
+is used are in the **Settings** tab, and deleting it is in **More options**.
 
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
-  Each flow opens as a board of blocks and arrows (AD-063): drag a block from the palette (or click
-  it), drag an output's handle to the next block, select a block to edit it in the side panel, and
+  Each flow opens as a board of blocks and arrows (AD-063) that fills the window, with the tools
+  floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
+  output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
+  an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
   "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
   the blocks and arrows the test conversation passed.
+  - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
+    minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
+  - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or
+    remove them together. The right button opens the same actions.
+  - **Undo** and **Redo** cover every change of the board and of the blocks' texts. Leaving with changes
+    not saved asks first. Press `?` for every shortcut.
+
   A company admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and choose the one bot of each number on the WhatsApp numbers page. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
