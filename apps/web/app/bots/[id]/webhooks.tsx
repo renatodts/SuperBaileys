@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, Bones, Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { timeLabel } from '../../../lib/format';
@@ -88,7 +88,7 @@ export function Webhooks({
       <h3>{tr('webhooks.webhooks')}</h3>
       <p className="muted">{tr('webhooks.startThisFlowWhenSomethingHappens')}</p>
       {failed && <p className="muted">{tr('webhooks.couldntLoadTheWebhooks')}</p>}
-      {!failed && !ready && <p className="muted">{tr('common.loading')}</p>}
+      {!failed && !ready && <WebhooksSkeleton />}
       {ready && list.length > 0 && (
         <ul className="mcp-list" aria-label={tr('webhooks.flowWebhooks')}>
           {list.map((w) => (
@@ -390,5 +390,31 @@ function Address({ made, onClose }: { made: Made; onClose: () => void }) {
       <p>{tr('webhooks.setTheOtherSystemToSend')}</p>
       <pre className="webhook-example">{webhookExample(tr, made)}</pre>
     </Modal>
+  );
+}
+
+function WebhooksSkeleton() {
+  return (
+    <Skeleton>
+      <ul className="mcp-list">
+        <Bones n={2}>
+          {(i) => (
+            <li className="mcp-item">
+              <strong>
+                <Bone w={120 + i * 40} />
+              </strong>
+              <span className="muted">
+                <Bone w={150} />
+              </span>
+              <div className="row-actions">
+                <Bone kind="button" w={78} />
+                <Bone kind="button" w={40} />
+              </div>
+              <Bone w={110} />
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
   );
 }

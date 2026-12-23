@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, Skeleton } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -11,6 +12,7 @@ import type { StoreCatalog } from '../../../lib/store';
 import { randomId } from '../../chat-presence';
 import { useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
+import { FieldBones } from '../../skeletons';
 import { ErrorLine, Modal } from '../../ui';
 import { StageOptions } from '../funnels';
 import { OrderList, useOrders } from '../orders';
@@ -283,6 +285,8 @@ export function NextStep({
   };
   const name = sale?.to.name ?? sale?.to.phone;
 
+  // the step follows the sale, so nothing is said before it is read
+  const unknown = products.hasSale && !sale && !failed;
   return (
     <section
       ref={box}
@@ -294,32 +298,37 @@ export function NextStep({
       aria-label={tr('dealPage.nextStep')}
       className={`next-step${step.alert ? ' next-step-alert' : ''}${deal.status === 'lost' ? ' next-step-lost' : ''}`}
     >
-      {step.progress && (
-        <ol className="sale-way" aria-label={tr('dealPage.way')}>
-          {step.progress.map((p) => (
-            <li key={p.label} className={p.done ? 'done' : undefined}>
-              {p.label}
-              <span className="sr"> {tr(p.done ? 'dealPage.wayDone' : 'dealPage.wayMissing')}</span>
-            </li>
-          ))}
-        </ol>
+      {unknown ? (
+        <SaleSkeleton />
+      ) : (
+        <>
+          {step.progress && (
+            <ol className="sale-way" aria-label={tr('dealPage.way')}>
+              {step.progress.map((p) => (
+                <li key={p.label} className={p.done ? 'done' : undefined}>
+                  {p.label}
+                  <span className="sr">
+                    {' '}
+                    {tr(p.done ? 'dealPage.wayDone' : 'dealPage.wayMissing')}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <div role="status">
+            <h2>{step.title}</h2>
+            {deal.status === 'lost' && deal.lostReason && <p>{deal.lostReason}</p>}
+            {before && <p className="muted">{tr('sale.notSentBefore')}</p>}
+            {sale &&
+              saleLines(tr, sale, products.items).map((l) => (
+                <p key={l.key} className={l.tone && `sale-${l.tone}`}>
+                  {l.text}
+                </p>
+              ))}
+          </div>
+        </>
       )}
-      <div role="status">
-        <h2>{step.title}</h2>
-        {deal.status === 'lost' && deal.lostReason && <p>{deal.lostReason}</p>}
-        {before && <p className="muted">{tr('sale.notSentBefore')}</p>}
-        {sale &&
-          saleLines(tr, sale, products.items).map((l) => (
-            <p key={l.key} className={l.tone && `sale-${l.tone}`}>
-              {l.text}
-            </p>
-          ))}
-      </div>
-      {products.hasSale && !sale && (
-        <p className={failed ? 'error' : 'muted'} aria-busy={!failed || undefined}>
-          {failed ? tr('sale.couldntLoad') : tr('common.loading')}
-        </p>
-      )}
+      {failed && !sale && products.hasSale && <p className="error">{tr('sale.couldntLoad')}</p>}
       {unread && sale?.status === 'settled' && (
         <p className="sale-muted">{tr('sale.couldntRefresh', { reason: unread })}</p>
       )}
@@ -385,6 +394,36 @@ export function NextStep({
         <OrderList orders={orders} companyId={deal.company.id} empty="" />
       )}
     </section>
+  );
+}
+
+/** The step of a sale being read: its way, its title and its link. */
+export function SaleSkeleton() {
+  return (
+    <Skeleton>
+      <ol className="sale-way">
+        <Bones n={4}>
+          {() => (
+            <li>
+              <Bone w="60%" />
+            </li>
+          )}
+        </Bones>
+      </ol>
+      <h2>
+        <Bone w={150} />
+      </h2>
+      <p>
+        <Bone w="45%" />
+      </p>
+      <div className="sale-link">
+        <FieldBones n={1} />
+      </div>
+      <Bone kind="button" w={120} />
+      <p>
+        <Bone w="55%" />
+      </p>
+    </Skeleton>
   );
 }
 

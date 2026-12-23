@@ -251,6 +251,8 @@ let ran = false;
 try {
   if (process.env.E2E_SKIP_BUILD !== '1') {
     log('building api and web');
+    // a skeleton stays for a second (AD-119), which would double the run
+    process.env.NEXT_PUBLIC_SKELETON_MIN_MS = '0';
     run('pnpm', ['--filter', '@superbaileys/api', '--filter', '@superbaileys/web', 'build']);
   }
   const codes = await Promise.all(projects.map(runStack));
