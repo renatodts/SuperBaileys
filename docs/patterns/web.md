@@ -79,8 +79,8 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - While data is read, draw a `Skeleton` with the shape of what comes (AD-119): the same elements and classes,
   a `Bone` for each text. Shapes of several screens are in `app/skeletons.tsx`, one screen's stays in its
   file. Only the branch with no data yet draws it: a refresh keeps the list, a failure keeps its words.
-  The skeletons of a new page or tab stay for 500 ms, every other one leaves with its answer: the GETs of `api()`
-  wait for `skeletonsSettled()`, and `Tabs` and `PageOpened` say `skeletonsNavigated()` (a filter that looks like tabs does not). What
+  The skeletons of a new page stay for 300 ms and those of a tab for 100 ms, every other one leaves with its answer: the GETs of `api()`
+  wait for `skeletonsSettled()`, and `PageOpened`, `Tabs` and `BotArea` say `skeletonsNavigated()` (a filter that looks like tabs does not). What
   does not come from `api()` (a part of the code loaded later) waits for it by itself. `pnpm e2e` builds with `NEXT_PUBLIC_SKELETON_MIN_MS=0`.
 - A reorder sends `PATCH {after: <sibling id or null>}`; show 409 `order_changed` as an error and
   reload the list.

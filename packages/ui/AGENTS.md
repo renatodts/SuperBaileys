@@ -29,7 +29,7 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   card goes and which step is shown are pure rules in `src/tour-place.ts`
 - `Skeleton`, `Bone`, `Bones`, `SkeletonTable` (`src/skeleton.tsx`): the shape of what is loading, drawn with
   the real elements and classes (AD-119); the shapes are inert, the word for a screen reader is outside them.
-  On a new page or tab (`skeletonsNavigated()`) it stays for at least `SKELETON_MIN_MS` (`src/skeleton-time.ts`, 500 ms):
+  On a new page or tab (`skeletonsNavigated()`) it stays for at least `SKELETON_MIN_MS` (`src/skeleton-time.ts`, 300 ms and 100 ms):
   who reads data waits for `skeletonsSettled()`. Any other skeleton is never held
 - `Toaster`, `toast`, `useToast` (`src/toaster.tsx`): what an action answered, over the page and out of its layout
   (AD-125). One box in the top layer that moves into the modal dialog in front and back; how long, how many and where
