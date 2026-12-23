@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: At the end of Settings → Platform, or in the version you installed. If you built it from source, give the commit.
+      description: The platform administrator sees it at the end of Settings → Platform. If you built it from source, give the commit. If you cannot find it, write "unknown".
       placeholder: v1.0.0
     validations:
       required: true
