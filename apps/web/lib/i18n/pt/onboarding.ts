@@ -10,7 +10,7 @@ export const onboarding: Record<keyof typeof en, string> = {
   viewsTitle: 'Toda conversa chega aqui',
   viewsText: 'Alterne entre as suas, as que esperam alguém e as resolvidas.',
   filtersTitle: 'Encontre rápido',
-  filtersText: 'Mostre só um espaço, fila ou etiqueta.',
+  filtersText: 'Mostre só um workspace, fila ou etiqueta.',
   chatTitle: 'Responda por aqui',
   chatText:
     'Abra uma conversa para responder com texto, áudio, foto ou arquivo. Aperte ? para ver os atalhos.',

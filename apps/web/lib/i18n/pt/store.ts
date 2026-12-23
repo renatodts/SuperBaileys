@@ -56,7 +56,7 @@ export const store: Record<keyof typeof en, string> = {
   invalidKey: '{field}: informe de 16 a 500 caracteres, sem espaços nem acentos.',
   repeated: '{field}: este valor já está em outro campo. Cada um precisa do seu.',
   keyRequired: 'Informe a chave de API da loja.',
-  storeExists: 'Este espaço já tem uma loja. Recarregue a página.',
+  storeExists: 'Este workspace já tem uma loja. Recarregue a página.',
   storeChanged: 'A conexão mudou enquanto isso. Tente de novo.',
   rateLimited: 'Muitas leituras da loja em pouco tempo. Aguarde um minuto.',
   storeOff: 'A loja está desligada. Um admin pode ligar em Configurações, Vendas, Loja.',

@@ -27,8 +27,8 @@ no longer has to compile.
 ### Added
 
 - **Images for each version**, with a script that installs, updates, backs up and restores.
-- **Operation mode**: Personal, Team or Multiple workspaces. The panel shows only what the mode needs. Existing installs start as
-  Multiple workspaces, with the panel as it was.
+- **Operation mode**: Personal or Workspaces. The panel shows only what the mode needs. Existing installs start as
+  Multiple organizations, with the panel as it was; new ones are not offered that mode.
 - **Currency of the platform**: one of 12, with a mask in every amount. Existing installs stay in reais.
 - **Privacy**: erase a person, give them a copy of their data, choose how long data is kept, register requests and keep a
   person out of AI. Nothing is deleted until a workspace chooses a time.

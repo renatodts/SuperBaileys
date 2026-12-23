@@ -55,7 +55,7 @@ export const numbers: Record<keyof typeof en, string> = {
   details: 'Detalhes',
   addNumber: 'Adicionar número',
   numberNickname: 'Apelido do número',
-  thisCompanyHasNoBotsYet: 'Este espaço ainda não tem bots.',
+  thisCompanyHasNoBotsYet: 'Este workspace ainda não tem bots.',
   createABot: 'Criar um bot',
   turnOffTheGreetingAndAway:
     'Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para o bot não ser interrompido.',

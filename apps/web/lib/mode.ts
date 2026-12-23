@@ -7,6 +7,10 @@ import type { Me } from './types';
 export type Mode = 'individual' | 'business' | 'agencies';
 export const MODES: readonly Mode[] = ['individual', 'business', 'agencies'];
 
+/** The modes to pick from. The one for several agencies shows only where it is already in use. */
+export const modesOffered = (several: boolean): readonly Mode[] =>
+  several ? MODES : MODES.filter((m) => m !== 'agencies');
+
 export interface ModeState {
   mode: Mode;
   /** Active ones. */

@@ -22,12 +22,13 @@ export const builder: Record<keyof typeof en, string> = {
   anItem: 'Um item',
   tooManyMessagesInARow: 'Muitas mensagens seguidas. Aguarde um minuto.',
   theBuilderIsAlreadyWorkingOn:
-    'A IA já está trabalhando em outros pedidos deste espaço. Aguarde um deles terminar.',
+    'A IA já está trabalhando em outros pedidos deste workspace. Aguarde um deles terminar.',
   thisProposalHasAlreadyBeenApplied: 'Esta proposta já foi aplicada.',
   thisChangeCanNoLongerBe: 'Não dá mais para desfazer esta aplicação.',
   thisModelIsNoLongerAvailable:
     'Este modelo não está mais disponível. Escolha outro e envie de novo.',
-  theCompanyHasReachedTheLimit: 'O espaço chegou ao limite de bots (20) ou de agentes de IA (50).',
+  theCompanyHasReachedTheLimit:
+    'O workspace chegou ao limite de bots (20) ou de agentes de IA (50).',
   theProposalHasAValueThat:
     'A proposta tem um valor que não pode ser salvo. Peça à IA para refazer.',
   undoTheLastChangeApplied: 'Desfazer a última aplicação?',

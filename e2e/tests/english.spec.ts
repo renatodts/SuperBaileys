@@ -113,7 +113,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Permission$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every organization$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^Keep groups of conversations apart/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^Independent organizations/],
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {

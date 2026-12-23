@@ -4,7 +4,7 @@ import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
-import { type Mode, type ModeState, modeBlocked, modeHelp } from '../../lib/mode';
+import { type Mode, type ModeState, modeBlocked, modeHelp, severalAgencies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
 import { ModeBones } from '../skeletons';
@@ -48,7 +48,7 @@ export function OperationMode() {
     ) : (
       <Skeleton>
         <section className="ui-card">
-          <ModeBones />
+          <ModeBones n={severalAgencies(me) ? 3 : 2} />
           <div className="row-actions">
             <Bone kind="button" w={84} />
           </div>
@@ -76,6 +76,7 @@ export function OperationMode() {
       <div>
         <ModeCards
           legend={tr('mode.operationMode')}
+          several={severalAgencies(state)}
           value={mode}
           onChange={(m) => {
             setNotice(null);
@@ -90,6 +91,9 @@ export function OperationMode() {
           }}
         />
         <div role="status" className="mode-answer" ref={help}>
+          {!why && severalAgencies(state) && !severalAgencies({ mode }) && (
+            <p className="muted mode-leaving">{tr('mode.agenciesGoesAway')}</p>
+          )}
           {why && (
             <div className="mode-help">
               <strong>{why.title}</strong>

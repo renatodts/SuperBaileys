@@ -99,7 +99,7 @@ export const privacy: Record<keyof typeof en, string> = {
   whoAiOn: '{who} voltou a permitir o envio de um contato para a IA',
   erasedAiOff: '{who} mudou o uso de IA de um contato que teve os dados apagados',
   whoRetention: '{who} escolheu guardar os dados por {time}{where}',
-  retentionErased: 'Um contato sem atividade foi apagado, pelo tempo de guarda do espaço',
+  retentionErased: 'Um contato sem atividade foi apagado, pelo tempo de guarda do workspace',
   recordTitle: 'Registro das operações de tratamento',
   recordOf:
     '{company}, {date}. Registro das operações de tratamento de dados (LGPD, art. 37; GDPR, art. 30).',
@@ -113,7 +113,7 @@ export const privacy: Record<keyof typeof en, string> = {
   recordWhyText: 'Atendimento e vendas pelo WhatsApp.',
   recordPeople: 'Pessoas e dados',
   recordPeopleContacts:
-    'Clientes e outros contatos: nome, telefone, identificadores do WhatsApp, foto, etiquetas e os campos criados no espaço.',
+    'Clientes e outros contatos: nome, telefone, identificadores do WhatsApp, foto, etiquetas e os campos criados no workspace.',
   recordPeopleMessages:
     'Mensagens, áudios, imagens e arquivos trocados no WhatsApp, também em grupos, transcrições e notas internas.',
   recordPeopleSales: 'Negócios, produtos e pedidos da loja.',
@@ -125,7 +125,7 @@ export const privacy: Record<keyof typeof en, string> = {
   recordRecipients: 'Quem recebe dados',
   recordSafety: 'Segurança',
   recordSafetyAccess:
-    'Acesso por papel, e cada espaço vê só os próprios dados, também no banco de dados.',
+    'Acesso por papel, e cada workspace vê só os próprios dados, também no banco de dados.',
   recordSafetyKeys:
     'Chaves de outros sistemas e das sessões do WhatsApp são criptografadas; senhas são guardadas como hash.',
   recordSafetyLogs: 'Logs técnicos sem o texto das mensagens; auditoria do que a equipe faz.',
