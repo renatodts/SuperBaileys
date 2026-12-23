@@ -572,7 +572,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
-  whole company in AI agents › Default tools; the bot keeps answering either way. With a deal tool on,
+  whole company in Bots › AI agents › **Settings**, which also shows which agents have those tools on; the
+  bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
   changes a value already there only after reading it.
