@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
 import type { PickedContact } from '../../lib/new-deal';
@@ -18,11 +18,11 @@ import {
   type StoreOrder,
 } from '../../lib/orders';
 import { moneyLabel } from '../../lib/sales';
-import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { ContactPicker } from './contact-picker';
 import { MoreDeals, useMoreFocus } from './deals';
+import { usePages } from './pages';
 
 // The store's orders (71-store-orders S3), in the conversation, on the contact, on the deal and on the
 // company's page.
@@ -30,87 +30,20 @@ import { MoreDeals, useMoreFocus } from './deals';
 export type OrdersOf =
   { contactId: string } | { dealId: string } | { companyId: string; unlinked: boolean };
 
-/** Several events of one change, or an import of contacts, make one read. */
-const SETTLE_MS = 200;
-const RETRY_MS = 3000;
-
-/**
- * Orders, 20 at a time, that keep up by themselves (criterion 22): each read fetches pages 1..n, and
- * an answer to an older request never replaces a newer one. Null: nothing to read.
- */
+/** Orders that keep up by themselves (criterion 22). Null: nothing to read. */
 export function useOrders(of: OrdersOf | null) {
-  const query = of && new URLSearchParams(queryOf(of)).toString();
-  // with what it answers: the orders of another contact or company are never shown as these
-  const [read, setRead] = useState<{ query: string; page: OrderPage | null } | null>(null);
-  const page = read && read.query === query ? read.page : null;
-  const [failed, setFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const wanted = useRef(1);
-  const latest = useRef(0);
-
-  const load = useCallback(
-    async (n: number) => {
-      if (!query) return;
-      const ticket = ++latest.current;
-      wanted.current = n;
-      try {
-        const got = await Promise.all(
-          Array.from({ length: n }, (_, i) =>
-            api<OrderPage>(`/store-orders?${query}&page=${i + 1}`),
-          ),
-        );
-        if (ticket !== latest.current) return;
-        setRead({ query, page: mergeOrderPages(got) });
-        setFailed(false);
-      } catch {
-        if (ticket === latest.current) setFailed(true);
-      }
-    },
-    [query],
-  );
-  const reload = useCallback(() => load(wanted.current), [load]);
-
-  useEffect(() => {
-    latest.current++;
-    setRead(null);
-    setFailed(false);
-    void load(1);
-  }, [load]);
-
-  // where nothing says that they could not be read, one more try
-  const retried = useRef<typeof load | null>(null);
-  useEffect(() => {
-    if (!failed || page || retried.current === load) return;
-    retried.current = load;
-    const t = setTimeout(() => void load(1), RETRY_MS);
-    return () => clearTimeout(t);
-  }, [failed, page, load]);
-
-  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const now = useRef(reload);
-  now.current = reload;
-  useEffect(() => () => clearTimeout(later.current), []);
-  useRealtime(
+  const { pages, ...rest } = usePages<OrderPage>(
+    of && `/store-orders?${new URLSearchParams(queryOf(of))}`,
     (e) => {
-      if (!of || (e.kind !== 'order' && e.kind !== 'contact')) return;
-      if ('companyId' in of && e.companyId !== of.companyId) return;
-      if ('contactId' in of && e.contactId && e.contactId !== of.contactId) return;
+      if (!of || (e.kind !== 'order' && e.kind !== 'contact')) return false;
+      if ('companyId' in of) return e.companyId === of.companyId;
+      if ('contactId' in of) return !e.contactId || e.contactId === of.contactId;
       // one that names nobody is of many orders at once (73-store-check criterion 8)
       const many = !e.dealId && !e.contactId;
-      if ('dealId' in of && e.kind === 'order' && !many && e.dealId !== of.dealId) return;
-      clearTimeout(later.current);
-      later.current = setTimeout(() => void now.current(), SETTLE_MS);
+      return e.kind !== 'order' || many || e.dealId === of.dealId;
     },
-    () => void reload(),
   );
-
-  async function more() {
-    setLoadingMore(true);
-    await load(wanted.current + 1);
-    setLoadingMore(false);
-  }
-
-  return { page, failed, loadingMore, reload, more };
+  return { page: useMemo(() => pages && mergeOrderPages(pages), [pages]), ...rest };
 }
 
 const queryOf = (of: OrdersOf): Record<string, string> =>
@@ -125,19 +58,15 @@ export function OrderList({
   orders,
   companyId,
   whose = false,
-  newTab = false,
   empty,
 }: {
   orders: Orders;
   companyId: string;
   whose?: boolean;
-  /** From the conversation, where the draft must stay. */
-  newTab?: boolean;
   empty: string;
 }) {
   const tr = useT();
   const { page, failed, loadingMore, reload, more } = orders;
-  const [linking, setLinking] = useState<StoreOrder | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(listRef, page?.items.length ?? 0);
   return (
@@ -160,7 +89,12 @@ export function OrderList({
         <ul className="order-list" ref={listRef}>
           {page.items.map((o) => (
             <li key={o.id}>
-              <OrderCard order={o} whose={whose} newTab={newTab} onLink={() => setLinking(o)} />
+              <OrderCard
+                order={o}
+                companyId={companyId}
+                whose={whose}
+                onLinked={() => void reload()}
+              />
             </li>
           ))}
         </ul>
@@ -168,33 +102,23 @@ export function OrderList({
       {page && hasMoreOrders(page) && (
         <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />
       )}
-      {linking && (
-        <LinkDialog
-          order={linking}
-          companyId={companyId}
-          onClose={() => setLinking(null)}
-          onLinked={() => {
-            setLinking(null);
-            void reload();
-          }}
-        />
-      )}
     </div>
   );
 }
 
-function OrderCard({
+export function OrderCard({
   order: o,
-  whose,
-  newTab,
-  onLink,
+  companyId,
+  whose = false,
+  onLinked,
 }: {
   order: StoreOrder;
-  whose: boolean;
-  newTab: boolean;
-  onLink: () => void;
+  companyId: string;
+  whose?: boolean;
+  onLinked: () => void;
 }) {
   const tr = useT();
+  const [linking, setLinking] = useState(false);
   const state = orderState(tr, o);
   const refund = refundText(tr, o);
   const linked = linkedText(tr, o);
@@ -255,19 +179,28 @@ function OrderCard({
           </a>
         )}
         {o.dealId && whose && (
-          <a className="button" href={`/sales/${o.dealId}`} {...(newTab ? NEW_TAB : {})}>
+          <a className="button" href={`/sales/${o.dealId}`}>
             {tr('orders.deal')}
           </a>
         )}
-        <button type="button" onClick={onLink}>
+        <button type="button" onClick={() => setLinking(true)}>
           {o.contact ? tr('orders.changeContact') : tr('orders.chooseContact')}
         </button>
       </div>
+      {linking && (
+        <LinkDialog
+          order={o}
+          companyId={companyId}
+          onClose={() => setLinking(false)}
+          onLinked={() => {
+            setLinking(false);
+            onLinked();
+          }}
+        />
+      )}
     </article>
   );
 }
-
-const NEW_TAB = { target: '_blank', rel: 'noopener' };
 
 /** Another contact for an order (criterion 13). */
 function LinkDialog({

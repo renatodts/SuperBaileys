@@ -82,7 +82,6 @@ export const inbox = {
   aAndBAreViewing: '{a} and {b} are viewing',
   aBAndNamesMoreAre: '{a}, {b} and {names} more are viewing',
   unreadcountUnread: '{unreadCount} unread',
-  dealsDealscountOpen: 'Deals: {dealsCount} open',
   inServiceWithValue: 'Assigned to {value}',
   queueQueue: ' · Queue {queue}',
   blockedYouCanLeaveAnInternal: '{blocked}. You can leave an internal note.',

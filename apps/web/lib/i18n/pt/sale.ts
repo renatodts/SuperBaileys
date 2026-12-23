@@ -115,6 +115,7 @@ export const sale: Record<keyof typeof en, string> = {
   sendLink: 'Enviar no WhatsApp',
   sendingLink: 'Enviando…',
   sendTo: 'Para {name}',
+  noWhatsapp: 'Este contato não tem número no WhatsApp: copie o link e envie de outro jeito.',
   noConversation: 'Este contato ainda não tem conversa: copie o link e envie você.',
   sentBy: 'Enviado por {who} em {time}.',
   openConversation: 'Abrir a conversa',
