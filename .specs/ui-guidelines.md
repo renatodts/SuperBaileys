@@ -183,7 +183,7 @@ To add a shortcut:
 2. Keys:
    - Alt + a letter (matched by `KeyboardEvent.code`, so a Mac's ⌥ that types a symbol still
      matches), Alt + ↑/↓, or a bare Enter / Esc / ? inside its scope.
-   - The flow editor has its own keys (AD-121, `scope: 'editor'`): bare letters, and Ctrl or ⌘ only for
+   - The flow editor has its own keys (AD-122, `scope: 'editor'`): bare letters, and Ctrl or ⌘ only for
      what every editor does with it (save, undo, redo, copy, paste, duplicate, select all). They act only
      through `editorShortcut`, never while typing, in a dialog or a menu, or with the canvas covered
      (Ctrl+S is the exception: it saves from a field too). The rest of this list is for every other screen.

@@ -456,7 +456,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
   Each flow opens as a board of blocks and arrows (AD-063) that fills the window, with the tools
-  floating over it (AD-121). **Add block** opens the list: click a block or drag it to its place. Drag an
+  floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
   "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights

@@ -18,7 +18,7 @@ export type ShortcutId =
   | 'help'
   | FlowShortcutId;
 
-/** The keys of the flow editor (98-flow-editor-full-page criterion 18, AD-121). */
+/** The keys of the flow editor (98-flow-editor-full-page criterion 18, AD-122). */
 export type FlowShortcutId =
   | 'flow-select'
   | 'flow-hand'
@@ -61,7 +61,7 @@ export type ShortcutWhen = 'idle' | 'recording' | 'always';
 export interface Keys {
   alt?: boolean;
   shift?: boolean;
-  /** Ctrl, or ⌘ on a Mac. Only in the flow editor (AD-121). */
+  /** Ctrl, or ⌘ on a Mac. Only in the flow editor (AD-122). */
   mod?: boolean;
   /**
    * Physical key (`KeyboardEvent.code`): letters and arrows, so ⌥R on a Mac still matches.

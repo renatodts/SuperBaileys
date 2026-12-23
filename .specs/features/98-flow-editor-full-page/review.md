@@ -62,6 +62,6 @@ trackpad pinch, a real Mac, browsers other than Chromium.
 - The header's "Active" and "Delete flow" are not blocked while the builder stores; only saving and edits are. Not probed.
 - `leaving.current` stays true after a confirmed leave; a page restored by the browser's back cache would not ask again. Not probed.
 - Two picks in the same select within one second join into one undo step, as typing does (`typedField`). Not probed.
-- Comments in `board.tsx`, `canvas.css` and `lib/shortcuts.ts` cite AD-119; the decision is AD-121.
+- Comments in `board.tsx`, `canvas.css` and `lib/shortcuts.ts` cite AD-119; the decision is AD-122.
 - Held when tried: presence beat; wheel, Ctrl + wheel, Space, middle button and Hand over a block; box and Shift selection; group drag as one undo; duplicate, paste, remove with "Undo"; arrow dropped on nothing and on a block; "+" on an arrow; the 100-step limit.
 - Held when tried: Ctrl+S commits a chips word, then does nothing with nothing to save; a settings-only save sends no `flow` or `layout`; keys do nothing in Settings, over a proposal, while the builder stores, or to edit without permission; the leave question on the back button; the failed load with its way back.
