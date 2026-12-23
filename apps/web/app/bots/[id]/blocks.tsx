@@ -40,6 +40,7 @@ import {
   TRIGGER_SIZE,
   unreachableSteps,
 } from '../../../lib/canvas';
+import type { TraceBox } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
 import { Icon, type IconName } from '../../visual';
 import { VariableText } from './variable-field';
@@ -93,6 +94,10 @@ export interface BlockData extends Record<string, unknown> {
   opened: boolean;
   description: string;
   connectable: boolean;
+  /** The last thing "Test" did here (116-flow-test-trace). */
+  trace?: TraceBox | undefined;
+  /** Opens the trace on an entry. */
+  onTrace?: ((n: number) => void) | undefined;
   /** Keyboard focus reached the block: bring it into view. */
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
 }
@@ -117,6 +122,22 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
   const descId = `cv-desc-${id}`;
   return (
     <div className={cls}>
+      {data.trace && (
+        <button
+          type="button"
+          className={`cv-trace nodrag nopan ${data.trace.tone}`}
+          title={data.trace.text}
+          aria-label={tr('trace.traceOpenEntry', { text: data.trace.text })}
+          onClick={(e) => {
+            // the block under it would open its own panel over the test
+            e.stopPropagation();
+            data.onTrace?.(data.trace?.n ?? 0);
+          }}
+        >
+          <span className="trace-n">{data.trace.n}</span>
+          <span className="cv-trace-text">{data.trace.text}</span>
+        </button>
+      )}
       {data.type && (
         <Handle type="target" position={Position.Left} isConnectable={data.connectable} />
       )}
@@ -323,6 +344,9 @@ export interface DrawnFlow {
   /** The block whose panel is open. */
   opened?: string | null;
   onFocus?: ((id: string, el: HTMLElement) => void) | undefined;
+  /** What "Test" did at each step. */
+  trace?: Readonly<Record<string, TraceBox>> | null;
+  onTrace?: ((n: number) => void) | undefined;
 }
 
 const NONE: Problem[] = [];
@@ -342,11 +366,14 @@ export function useBlocks({
   waiting = null,
   opened = null,
   onFocus,
+  trace = null,
+  onTrace,
 }: DrawnFlow): BlockNode[] {
   const tr = useT();
   const named = useStable(names);
   const light = useStable(highlight);
   const proposed = useStable(proposal);
+  const traced = useStable(trace);
   return useMemo(() => {
     const orphans = new Set(unreachableSteps(flow));
     const lit = new Set(light?.nodes ?? []);
@@ -432,7 +459,11 @@ export function useBlocks({
           description: blockDescription(tr, flow, id),
           connectable: canManage,
           onFocus,
+          trace: traced?.[id],
+          onTrace,
         },
+        // the box is over the block, and must not go under the one above it
+        ...(traced?.[id] ? { zIndex: 1 } : {}),
       });
     }
     return nodes;
@@ -450,6 +481,8 @@ export function useBlocks({
     waiting,
     opened,
     onFocus,
+    traced,
+    onTrace,
     tr,
   ]);
 }

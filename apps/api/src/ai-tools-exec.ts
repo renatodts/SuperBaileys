@@ -89,6 +89,20 @@ export function testExecutor(input: {
   });
 }
 
+/** Tools whose result says why the AI answered so, and is nobody's private text (116 criterion 4). */
+const DETAILED = new Set(['search_knowledge', 'read_page', 'search_web']);
+const DETAIL_MAX = 2000;
+
+/** What those tools returned, longer than their line; by the order of the calls. */
+export const withDetails = <T extends { name: string; result: string }>(
+  lines: T[],
+  tools: { content: string }[],
+): (T & { detail?: string })[] =>
+  lines.map((l, i) => {
+    const detail = tools[i]?.content.trim().slice(0, DETAIL_MAX) ?? '';
+    return DETAILED.has(l.name) && detail && detail !== l.result ? { ...l, detail } : l;
+  });
+
 /** The tools of a test turn as the testers show them (criterion 12). */
 export function toolLines(
   tools: {

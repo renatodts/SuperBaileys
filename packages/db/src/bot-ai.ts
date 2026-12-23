@@ -1,6 +1,7 @@
 import { AiError, type Connection, presetOf } from '@superbaileys/ai/rules';
 import type { Currency } from '@superbaileys/bot-engine';
 import {
+  AI_CONTEXT_MAX,
   type AiChoice,
   type AiPromptMessage,
   type AiStep,
@@ -15,6 +16,7 @@ import {
   type DealStep,
   dealStepOf,
   linksIn,
+  maskSecrets,
   maxTurnsOf,
   type RunContext,
   type RunState,
@@ -68,7 +70,7 @@ import {
   simulationOf,
   stateNow,
 } from './bot.js';
-import { type SimInput, type SimState, simFlow } from './bot-agents.js';
+import { type SimInput, type SimState, simFlow, simSecrets } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
 import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
@@ -173,6 +175,16 @@ export interface AiCall {
    * photos stay out of the calls; `messages` name the photos in `image`.
    */
   photoTokensLeft: number;
+}
+
+/** What "Test" shows of what the AI was asked: its own texts, never the whole prompt (116). */
+export interface SimAsked {
+  model: string;
+  /** Absent in the fill of a "Deal" step, which asks with neither. */
+  instructions?: string;
+  goal?: string;
+  /** Messages of the conversation it read. */
+  messages: number;
 }
 
 export type Prepared =
@@ -833,10 +845,10 @@ export async function prepareSimAi(
   cfg: AiConfig,
   input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
 ): Promise<
-  | AiCall
+  | (AiCall & { asked: SimAsked })
   | { exhausted: true; aiAgentName: string }
   /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
-  | { fill: FillCall }
+  | { fill: FillCall; asked: SimAsked }
   | { noFill: string; aiAgentName: string }
 > {
   if (input.transcript.length > TRANSCRIPT_MAX) throw new InboxError(400, 'invalid_messages');
@@ -898,6 +910,15 @@ export async function prepareSimAi(
     mcp: t.mcp,
     // "Test" takes text only
     photoTokensLeft: 0,
+    asked: maskSecrets(
+      {
+        model: aiAgent.model,
+        instructions: aiAgent.instructions,
+        goal: step.goal,
+        messages: Math.min(context.length, AI_CONTEXT_MAX),
+      },
+      simSecrets(input.state),
+    ),
   };
 }
 
@@ -933,6 +954,13 @@ async function simFill(
         context: o.context,
         contactId: null,
       }),
+      asked: maskSecrets(
+        {
+          model: aiAgent.model,
+          messages: Math.min(o.context.length, AI_CONTEXT_MAX),
+        },
+        simSecrets(o.state),
+      ),
     };
   } catch (err) {
     if (err instanceof AiError) return without(err.code);

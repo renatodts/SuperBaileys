@@ -174,6 +174,8 @@ export interface FlowBoardProps extends Omit<DrawnFlow, 'opened' | 'onFocus'> {
   renderStep: (id: string) => ReactNode;
   trigger: ReactNode;
   tester: ReactNode;
+  /** A block to bring into view; a new `seq` asks again. */
+  show?: { id: string; seq: number } | null;
 }
 
 export function FlowBoard(props: FlowBoardProps) {
@@ -216,6 +218,7 @@ function Canvas({
   renderStep,
   trigger,
   tester,
+  show = null,
   ...drawn
 }: FlowBoardProps) {
   const { flow, positions, canManage } = drawn;
@@ -298,6 +301,8 @@ function Canvas({
       const all = wrap.current?.getBoundingClientRect();
       if (!el || !all?.width) return;
       const r = el.getBoundingClientRect();
+      const box = el.querySelector('.cv-trace')?.getBoundingClientRect();
+      const top = box ? box.top : r.top;
       const free = roomNow.current;
       const map = wrap.current?.querySelector('.react-flow__minimap')?.getBoundingClientRect();
       const end =
@@ -305,7 +310,7 @@ function Canvas({
           ? map.top - all.top - ROOM.edge
           : all.height - free.bottom;
       const by = moveInto(
-        { x: r.left - all.left, y: r.top - all.top, w: r.width, h: r.height },
+        { x: r.left - all.left, y: top - all.top, w: r.width, h: r.bottom - top },
         {
           x: free.left + ROOM.edge,
           y: free.top,
@@ -319,6 +324,13 @@ function Canvas({
     },
     [rf],
   );
+  useEffect(() => {
+    if (!show) return;
+    untouched.current = false;
+    // after a phone's sheet closed, so the canvas has its room back
+    const later = setTimeout(() => reveal(show.id), 80);
+    return () => clearTimeout(later);
+  }, [show, reveal]);
   /**
    * Tab to a block outside the view: the browser scrolls xyflow's clipped pane, which xyflow does
    * not track, so undo that scroll and move the canvas instead.

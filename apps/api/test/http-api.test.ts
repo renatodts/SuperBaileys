@@ -54,7 +54,13 @@ beforeAll(async () => {
         body,
       });
       res.statusCode = req.url?.startsWith('/falha') ? 503 : 200;
-      res.end(JSON.stringify({ status: 'pago', eco: req.headers.authorization }));
+      res.end(
+        JSON.stringify(
+          req.url === '/entrar'
+            ? { access_token: 'planted-77' }
+            : { status: 'pago', eco: req.headers.authorization },
+        ),
+      );
     });
   });
   await new Promise<void>((r) => shop.listen(0, '127.0.0.1', r));
@@ -304,6 +310,87 @@ describe('"Test" of a call (20)', () => {
     const inside = flow({ url: 'https://127.0.0.1/', credentialId: undefined });
     const blocked = (await test(inside, (await start(inside)).state)).json();
     expect(blocked.call.message).toBe('O endereço não é permitido.');
+  });
+
+  it('traces a call, the condition after it and a bridge, and never shows a kept secret (116: 5, 6, 8)', async () => {
+    const bruno = await as('Bruno');
+    const made = await bruno.post('/bot-agents', { companyId: id.x, name: 'Pós-venda' });
+    const other = made.json().id as string;
+    await bruno.patch(`/bot-agents/${other}`, {
+      flow: {
+        version: 2,
+        start: 'h',
+        steps: {
+          h: { type: 'question', text: 'Certo?', save: { to: 'var', name: 'x' } },
+        },
+      },
+    });
+    const f = {
+      version: 2,
+      start: 'h',
+      steps: {
+        h: {
+          type: 'http',
+          method: 'GET',
+          url: 'https://api.loja.com/entrar',
+          save: [{ path: 'access_token', name: 'acesso' }],
+          next: 'c',
+        },
+        c: {
+          type: 'condition',
+          when: { source: 'var', key: 'acesso', op: 'filled' },
+          yes: 'm',
+          no: 'b',
+        },
+        m: { type: 'message', text: 'Chave {{acesso}}', next: 'b' },
+        b: { type: 'bridge', flowId: other },
+      },
+    } as unknown as Flow;
+    const r = (await test(f, (await start(f)).state)).json();
+    expect(r.state.run.vars.acesso).toBe('planted-77');
+    expect(r.call.saved).toEqual({ acesso: '••••' });
+    const next = await bruno.post('/bot-agents/simulate', {
+      companyId: id.x,
+      flow: f,
+      state: r.state,
+      text: 'é planted-77',
+    });
+    const trace = [...r.trace, ...next.json().trace];
+    expect(trace.map((e) => [e.id, e.why.code, e.via, e.flow?.name])).toEqual([
+      ['h', 'http', 'next', undefined],
+      ['c', 'condition', 'yes', undefined],
+      ['m', 'next', 'next', undefined],
+      ['b', 'bridge', undefined, undefined],
+      ['h', 'asked', undefined, 'Pós-venda'],
+      ['h', 'saved', undefined, 'Pós-venda'],
+    ]);
+    expect(trace[1].why).toMatchObject({ found: '••••', holds: true });
+    expect(trace[2].sent).toEqual(['Chave ••••']);
+    expect(JSON.stringify([trace, r.call])).not.toContain('planted-77');
+  });
+
+  it('traces the keyword that calls a person and the message limit (116: 5)', async () => {
+    const f = {
+      version: 2,
+      start: 'm',
+      steps: {
+        m: { type: 'message', text: 'Oi', next: 'q' },
+        q: { type: 'question', text: 'Nome?', save: { to: 'name' } },
+      },
+    } as unknown as Flow;
+    const bruno = await as('Bruno');
+    const go = async (more: Record<string, unknown>) =>
+      (await bruno.post('/bot-agents/simulate', { companyId: id.x, flow: f, ...more })).json();
+    const { state } = await start(f);
+    const called = await go({ state, text: 'quero um humano' });
+    expect(called.trace.map((e: { why: unknown }) => e.why)).toEqual([
+      { code: 'keyword', answer: 'quero um humano', keyword: 'humano' },
+    ]);
+    const cut = await go({ state: { ...state, messagesSent: 1 }, text: '', maxMessages: 1 });
+    expect(cut.trace).toMatchObject([
+      { why: { code: 'refused' }, unsent: true },
+      { why: { code: 'message_limit', max: 1 } },
+    ]);
   });
 
   it('the 21st call of one test never leaves (17)', async () => {

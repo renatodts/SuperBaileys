@@ -1,6 +1,7 @@
 // Bot by flow (11-bot) browser-side types and presentation helpers. Rules stay in the api; these
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
+import type { StepTrace } from '@superbaileys/bot-engine/trace';
 import type { Outside } from '@superbaileys/bot-engine/variables';
 import type { ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
@@ -166,6 +167,7 @@ export interface SimState {
     flowId?: string;
     bridges?: number;
     ai?: { turns: number; chain: number };
+    secretVars?: string[];
   };
   name: string | null;
   fields: Record<string, string | number | string[]>;
@@ -188,21 +190,34 @@ export interface SimResult {
   route?: string;
   /** Steps of the edited flow this turn ran (49-flow-canvas door 3); absent from an old api. */
   path?: { id: string; via?: string }[];
+  /** What each step did and why (116-flow-test-trace); absent from an old api. */
+  trace?: StepTrace[];
+}
+
+/** What the AI step of a test cost and was asked, also when it failed. */
+export interface SimAi {
+  agentName: string;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  tools?: ToolLine[];
+  asked?: { model: string; instructions?: string; goal?: string; messages: number };
 }
 
 /** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */
 export type SimAiResult =
   | (SimResult & {
       ok: true;
-      ai: {
-        agentName: string;
-        promptTokens: number;
-        completionTokens: number;
-        durationMs: number;
-        tools?: ToolLine[];
-      };
+      ai: SimAi;
     })
-  | { ok: false; code: string; status?: number; message?: string; tools?: ToolLine[] };
+  | {
+      ok: false;
+      code: string;
+      status?: number;
+      message?: string;
+      tools?: ToolLine[];
+      ai?: SimAi;
+    };
 
 /** `POST /bot-agents/simulate-http` (51-http-integrations criterion 20). */
 export interface SimHttpCall {
