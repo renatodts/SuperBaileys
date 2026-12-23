@@ -96,7 +96,6 @@ export const sales: Record<keyof typeof en, string> = {
   movingTitleStageStagePositionIndex: 'Movendo {title}. Etapa {stage}, posição {index} de {count}.',
   makePTheDefaultPipelineDeals:
     'Tornar "{p}" o funil padrão? Os negócios ficam onde estão. Bots sem funil escolhido passam a usar este.',
-  deleteP: 'Excluir {p}',
   moveD: 'Mover {d}',
   nameOfTheStageS: 'Nome da etapa {s}',
   deleteTheStageSItIs: 'Excluir a etapa "{s}"? Só é possível sem negócios nela.',

@@ -1,7 +1,6 @@
 /** Erasing a person (93-privacy). */
 export const privacy = {
   privacy: 'Privacy',
-  personData: "Person's data",
   // the copy
   downloadData: 'Download data',
   downloading: 'Preparing...',
