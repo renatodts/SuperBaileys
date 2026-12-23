@@ -1,5 +1,6 @@
 import type { Translate } from './i18n';
 import type { Me } from './types';
+import type { StepVariables } from './variables';
 
 // Quick replies (57-inbox-replies S1): what `/` lists in the message box and what a pick inserts.
 // Pure, so the rules are tested; the api checks the same limits again.
@@ -40,18 +41,29 @@ export function quickOptions(
   return [...starts, ...has].slice(0, limit);
 }
 
+/** The variables a reply can use: what `fillReply` fills is what the field of the reply offers. */
+export const REPLY_VARIABLES = ['nome', 'atendente'] as const;
+const FILLED = new RegExp(`(,?[ \\t]*)\\{\\{\\s*(${REPLY_VARIABLES.join('|')})\\s*\\}\\}`, 'gi');
+const KNOWN: ReadonlySet<string> = new Set(REPLY_VARIABLES);
+
+/** The same variables with their labels, for `VariableField`. */
+export function replyVariables(tr: Translate): Pick<StepVariables, 'choices' | 'known'> {
+  const label = { nome: 'flow.contactsName', atendente: 'queues.attendantsName' } as const;
+  return {
+    choices: REPLY_VARIABLES.map((name) => ({ name, label: tr(label[name]) })),
+    known: KNOWN,
+  };
+}
+
 /**
  * The names in a reply (criterion 8), by the rule of the bot's texts: an empty one also takes the
  * comma or space before it. Any other `{{...}}` stays as it was written, for the person to see.
  */
 export function fillReply(text: string, names: { contact: string | null; attendant: string }) {
-  return text.replace(
-    /(,?[ \t]*)\{\{\s*(nome|atendente)\s*\}\}/gi,
-    (_, before: string, key: string) => {
-      const value = (key.toLowerCase() === 'nome' ? names.contact : names.attendant)?.trim();
-      return value ? before + value : '';
-    },
-  );
+  return text.replace(FILLED, (_, before: string, key: string) => {
+    const value = (key.toLowerCase() === 'nome' ? names.contact : names.attendant)?.trim();
+    return value ? before + value : '';
+  });
 }
 
 /**

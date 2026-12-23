@@ -84,7 +84,10 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
    dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person.
 4. The tab and the company stay in the address.
-5. What exists only for several agencies or companies shows only in an operation mode that has them (AD-111):
+5. **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
+   conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
+   says what others will see.
+6. What exists only for several agencies or companies shows only in an operation mode that has them (AD-111):
    ask `severalAgencies(me)` or `severalCompanies(me)`.
 
 ## Components
@@ -172,15 +175,15 @@ All of them come from `@superbaileys/ui`.
 17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
     a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
     of the menu gets one step, a new button does not.
-18. A text of a flow that takes variables is a `VariableField` (`apps/web/app/bots/[id]/variable-field.tsx`),
-    never a bare box: it marks the variables, lists the ones the step can use and names the ones nothing
+18. A text that takes variables, in a flow or in a quick reply, is a `VariableField` (`apps/web/app/variable-field.tsx`),
+    never a bare box: it marks the variables, lists the ones this text can use and names the ones nothing
     fills. A list that opens over a panel or a dialog is a `popover` inside it (the top layer, no
     `z-index`), fits the visible window and takes its own Esc.
 19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
     the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
-    is working keeps its own words. On a new page, or a tab of the
-    navigation, it stays for 500 ms even when the data is already here; anywhere else (another conversation, a
+    is working keeps its own words. On a new page it stays for 300 ms,
+    and on a tab for 100 ms, even when the data is already here; anywhere else (another conversation, a
     panel, a dialog, a filter) it leaves as soon as the answer comes (Renato, 2026-12-23). `api()` and `Tabs` do
     this, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
 20. Items of a list with more than a name (a tool, a server, a setting) are parted by a light line

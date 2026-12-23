@@ -1,19 +1,7 @@
-import type { Translate } from './i18n';
 /**
- * "Mark as read" in the panel (07-read-receipts). The api decides who may mark on WhatsApp;
+ * "Mark as read" in the panel (07-read-receipts), switched in My profile. The api decides who may mark on WhatsApp;
  * the panel only decides when the conversation counts as read: open on screen, tab visible.
  */
-
-/**
- * Whether the open conversation is assigned to the viewer, so the switch acts on it (criterion
- * 15). It shows everywhere; where this is false it carries `MARK_READ_HINT`.
- */
-export function markReadApplies(
-  detail: { status: string; owner: { type: string; id: string | null } },
-  userId: string,
-): boolean {
-  return detail.status === 'open' && detail.owner.type === 'user' && detail.owner.id === userId;
-}
 
 /** Whether to call `POST /conversations/:id/read` now (criterion 16). */
 export function shouldCallRead(o: {
@@ -24,13 +12,8 @@ export function shouldCallRead(o: {
   return o.visible && (o.unreadCount > 0 || o.whatsappUnread > 0);
 }
 
-export const markReadLabel = (tr: Translate) => tr('inbox.markAsRead');
-/** On a conversation the viewer is not handling: the label says where it applies. */
-export const markReadLabelElsewhere = (tr: Translate) => tr('inbox.markAsReadInTheConversations');
-export const markReadSaveError = (tr: Translate) => tr('common.couldntSaveTryAgain');
-
 /**
  * After a failed `/read`, live refreshes (the api's own event among them) do not call it again
- * for this long; opening, the tab turning visible and checking the box still do (criterion 16a).
+ * for this long; opening and the tab turning visible still do (criterion 16a).
  */
 export const READ_RETRY_PAUSE_MS = 5_000;
