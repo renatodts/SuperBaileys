@@ -87,6 +87,7 @@ CSS. No rule changes an outcome. Data: none.
 - What appears only when there is something to say (the banner of a number with a problem, the switch to receive conversations, the store's orders of a contact) keeps appearing late: room kept for it
   would be empty for most people.
 - Closed sales reserve the figures and filters of a company with a store; without one, the room of the filters closes when the list arrives.
+- The retention dialog keeps "Counting what would be deleted..." under its form: it is the answer to a button that was pressed, not a list being read.
 - The number of rows is a guess (5 to 8). What is under a list with another number of rows still moves.
 
 ## Side effects
@@ -103,5 +104,11 @@ CSS. No rule changes an outcome. Data: none.
 and message box moved 8 px or less on every measured screen (conversations, chat, contacts, contact, sales, deal, numbers, flows, knowledge, reports, people, audit log,
 brand). Looked at by hand: the panels of a conversation and of a group, the tabs of Contacts, invitation, new password, closed sales; dark theme on the inbox and the
 sales board. Not seen in a browser: service lists (empty in the seed), QR code, dialogs of numbers and of merging. No route, permission or event changed.
+
+**Review:** sent at f7a339d
+
+**Fix pass:** done - Flows shows no buttons after a failed read and both are disabled while it loads; Contacts on a phone draws cards without the names of the
+columns; "Export CSV" counts with a skeleton. The full browser run also showed that a conversation being opened took the region name "Conversation" of the real one:
+it has no name now.
 
 **Docs check:** `packages/ui/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md`, `ui-guidelines` (Components), AD-118, and the open stages in `STATE.md`.

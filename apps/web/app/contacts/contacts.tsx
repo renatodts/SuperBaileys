@@ -249,11 +249,11 @@ function ContactList({
       {!data && !failed && (
         <SkeletonTable
           cols={[
-            { label: tr('common.name') },
-            { label: tr('contacts.phone') },
-            ...(manyCompanies ? [{ label: tr('common.company') }] : []),
+            { title: tr('common.name') },
+            { title: tr('contacts.phone') },
+            ...(manyCompanies ? [{ title: tr('common.company') }] : []),
             // most contacts have no tag
-            { label: tr('contacts.tags'), cell: (i) => (i % 3 === 1 ? <Bone w={64} /> : null) },
+            { title: tr('contacts.tags'), cell: (i) => (i % 3 === 1 ? <Bone w={64} /> : null) },
           ]}
           rows={8}
         />
