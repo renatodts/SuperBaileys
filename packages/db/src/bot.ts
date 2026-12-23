@@ -44,7 +44,15 @@ import {
   reevaluationsOf,
   withoutPending,
 } from './bot-pending.js';
-import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
+import {
+  cancelSays,
+  failSays,
+  latestPlannedDue,
+  moveSaysBehind,
+  OPENING_WAIT_MS,
+  planOpening,
+  planSays,
+} from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
 import { cut } from './contacts.js';
@@ -850,6 +858,21 @@ async function startOf(tx: Tx, c: Conversation, inputId: string | null): Promise
   return m?.createdAt ?? null;
 }
 
+/**
+ * Until when the run's first message waits, so the Business app's greeting comes before it
+ * (109-opening-wait); null when it need not. A group gets no greeting, a webhook's run answers no
+ * message, an AI turn comes after its own `AI_DEBOUNCE_MS`, and a conversation another bot passed to
+ * this queue (`queue_bot_at`, read before the run started) is already under way.
+ */
+function openingUntil(input: TurnInput, start: Date | null, now: Date): Date | null {
+  const { c, run, group, origin } = input;
+  if (!start || group || origin === 'ai' || run.trigger === 'webhook') return null;
+  if (run.messagesSent > 0 || c.queueBotAt) return null;
+  // a message dated ahead of this server's clock waits no longer than one from now
+  const until = new Date(Math.min(start.getTime(), now.getTime()) + OPENING_WAIT_MS);
+  return until > now ? until : null;
+}
+
 export interface TurnInput {
   c: Conversation;
   run: Run;
@@ -936,13 +959,17 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   if (to && texts.length > 0) {
     const quoted = group ? await quoteFor(tx, c, run, input.inputId) : null;
     let plan: { typingAt: Date; dueAt: Date }[] | undefined;
+    const start = await startOf(tx, c, input.inputId);
+    const notBefore = openingUntil(input, start, now);
     if (sim) {
       // one message per text (criterion 3); a cut turn keeps its joined pieces
       const whole = joinTexts(result.texts);
       if (whole.length === texts.length) texts = splitTexts(result.texts);
-      plan = planSays(texts, sim, { now, start: await startOf(tx, c, input.inputId), after });
-      lastDue = plan[plan.length - 1]?.dueAt ?? lastDue;
+      plan = planSays(texts, sim, { now, start, after, notBefore });
+    } else if (notBefore) {
+      plan = planOpening(texts, notBefore);
     }
+    lastDue = plan?.[plan.length - 1]?.dueAt ?? lastDue;
     out.sends = await storeTexts(
       tx,
       c,
@@ -954,8 +981,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       quoted,
       plan,
     );
-    // without "Simulate an attendant" the bot reads right before its reply; with it, its typing
-    // step reads (AD-074)
+    // a message sent at once is read right before it; a planned one by its `bot.say` steps (AD-074)
     if (out.sends.length > 0 && !plan) out.read = await takeBotReadReceipts(tx, c.id);
   }
   // timers and the next AI turn start once the planned messages are out (criteria 5a, 6b)
@@ -1862,7 +1888,10 @@ export async function botOnInbound(
     if (c.groupId) return groupOnInbound(tx, c, msg, ref, now);
 
     // the Business app wrote it by itself: nobody took over (67-automatic-replies criterion 3)
-    if (isAutomatic(msg.payload)) return none();
+    if (isAutomatic(msg.payload)) {
+      const moved = await moveSaysBehind(tx, c.id, msg.createdAt);
+      return moved ? { ...none(), changed: changedOf(c) } : none();
+    }
     // A message typed on the business's phone (criterion 12, break H1).
     if (msg.direction === 'out' && msg.authorType === 'phone') {
       // the owner answered by hand: nothing the bot planned leaves (43-bot-typing criterion 9)
