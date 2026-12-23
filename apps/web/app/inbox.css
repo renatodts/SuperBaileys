@@ -715,6 +715,9 @@ button.link {
     flex: none;
     min-width: 44px;
   }
+  .chat > header .actions > .ui-bone:first-child {
+    flex: auto;
+  }
   .back {
     display: inline-flex;
     padding: 8px;

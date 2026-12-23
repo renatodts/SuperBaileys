@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel } from '@superbaileys/ui';
+import { Bone, Bones, SidePanel, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type AccountDetails,
@@ -144,9 +144,9 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
         </button>
       </p>
     );
-  if (!account) return <p className="muted">{tr('common.loading')}</p>;
+  if (!account) return <AccountSkeleton />;
   return (
-    <div className="stack account-panel">
+    <div className="stack account-details">
       <p className="muted">{account.email}</p>
       {account.isSuperAdmin && (
         <p>
@@ -191,5 +191,41 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
         {tr('admin.generateNewPasswordLink')}
       </button>
     </div>
+  );
+}
+
+function AccountSkeleton() {
+  const pair = (i: number) => (
+    <>
+      <Bone w={90 + ((i * 37) % 60)} />
+      <Bone w={56} />
+    </>
+  );
+  return (
+    <Skeleton>
+      <div className="stack account-details">
+        <p className="muted">
+          <Bone w={190} />
+        </p>
+        <h3>
+          <Bone w={70} />
+        </h3>
+        <section className="account-agency">
+          <h4>
+            <Bone w={130} />
+          </h4>
+          <ul>
+            <Bones n={2}>{(i) => <li>{pair(i)}</li>}</Bones>
+          </ul>
+        </section>
+        <h3>
+          <Bone w={50} />
+        </h3>
+        <ul>
+          <Bones n={5}>{(i) => <li>{pair(i)}</li>}</Bones>
+        </ul>
+        <Bone kind="button" w="100%" />
+      </div>
+    </Skeleton>
   );
 }

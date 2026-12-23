@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -36,6 +36,7 @@ import {
 } from '../../../lib/store';
 import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
+import { PickBones } from '../../skeletons';
 import { ErrorLine, Modal } from '../../ui';
 import { PickList } from '../pick-list';
 import { TermsFields } from '../terms-fields';
@@ -357,9 +358,9 @@ function SaleDialog({
         }}
       >
         {picks && reading && (
-          <p className="muted" aria-busy="true">
-            {tr('store.reading')}
-          </p>
+          <Skeleton label={tr('store.reading')}>
+            <PickBones />
+          </Skeleton>
         )}
         {picks && !reading && (
           <>

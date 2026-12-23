@@ -260,7 +260,7 @@
   flex-wrap: wrap;
 }
 /* the live text of "copied" takes no room until it says something */
-.step-actions > :empty {
+.step-actions > :empty:not(.ui-bone) {
   position: absolute;
 }
 .step-actions [aria-disabled="true"] {
@@ -322,7 +322,7 @@
     flex: 1;
     justify-items: start;
   }
-  .step-actions > :is(button, .button) {
+  .step-actions > :is(button, .button, .ui-bone-button) {
     flex: 1 1 100%;
     justify-content: center;
   }
@@ -350,6 +350,7 @@
   padding: 0;
   margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   max-height: 220px;
   overflow-y: auto;
