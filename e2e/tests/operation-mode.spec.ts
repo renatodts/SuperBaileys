@@ -107,7 +107,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
   await expect(save).toBeDisabled();
   await help.getByRole('link', { name: 'Ver agências' }).click();
-  await expect(page.getByRole('button', { name: 'Bloquear' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Mais opções de/ })).toBeVisible();
   await page.goto('/settings/platform?tab=mode');
 
   for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
@@ -123,7 +123,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await tabs.filter({ hasText: 'Dados' }).click();
   await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Bloquear' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Mais opções de/ })).toHaveCount(0);
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await shot(page, 'business-details');
   await save.click();

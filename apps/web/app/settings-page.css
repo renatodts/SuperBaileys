@@ -192,17 +192,15 @@
   margin: 0;
 }
 
-/* quiet actions beside the main one */
-button.quiet {
+.modal-foot .apart {
+  margin-right: auto;
+}
+/* the way back is navigation, not an action */
+button.settings-back {
   background: none;
   border-color: transparent;
   box-shadow: none;
   color: var(--muted);
-}
-.modal-foot .apart {
-  margin-right: auto;
-}
-.settings-back {
   justify-self: start;
   padding-inline: 8px 14px;
 }
@@ -303,6 +301,9 @@ button.quiet {
 .page .agency-head h2 {
   margin: 0;
 }
+.agency-menu {
+  margin-left: auto;
+}
 .agency-head p {
   flex-basis: 100%;
 }
@@ -377,6 +378,9 @@ button.quiet {
 }
 .account-details li .badge {
   margin-left: 8px;
+}
+.account-details > button {
+  margin-top: 8px;
 }
 .account-details dt {
   color: var(--muted);
@@ -610,8 +614,14 @@ button.quiet {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
+    margin: 0;
     padding: 0;
+    border: 0;
     border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .page.settings table.rows tbody tr:first-child:has(.row-end > button:not(.row-open)) {
+    border-top: 0;
   }
   .page.settings table.rows tr:has(.row-end > button:not(.row-open)) td {
     width: auto;

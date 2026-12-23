@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../../lib/bots';
 import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
-import { Hint } from '../../ui';
+import { Hint, MoreMenu } from '../../ui';
 import { NoVariables, VariableField } from './variable-field';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
@@ -174,6 +174,21 @@ export function AiStepFields({
             key={`${id}-r${i.toString()}`}
             aria-label={tr('flow.routeI', { i: i + 1 })}
           >
+            <div className="route-head">
+              <strong>{tr('flow.routeI', { i: i + 1 })}</strong>
+              <MoreMenu
+                name={tr('flow.routeI', { i: i + 1 })}
+                items={[
+                  {
+                    id: 'remove',
+                    label: tr('flow.removeRoute'),
+                    danger: true,
+                    onSelect: () =>
+                      onChange({ ...step, routes: step.routes.filter((_, j) => j !== i) }),
+                  },
+                ]}
+              />
+            </div>
             <label>
               {tr('common.name')}
               <input
@@ -214,13 +229,6 @@ export function AiStepFields({
               empty={tr('flow.chooseAStep')}
               onChange={(v) => setRoute(i, { next: v })}
             />
-            <button
-              type="button"
-              className="link"
-              onClick={() => onChange({ ...step, routes: step.routes.filter((_, j) => j !== i) })}
-            >
-              {tr('flow.remove')}
-            </button>
           </fieldset>
         ))}
         {step.routes.length < 10 && (

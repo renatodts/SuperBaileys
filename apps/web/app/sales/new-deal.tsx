@@ -357,12 +357,12 @@ export function NewDealForm({
               </p>
             )}
             {sold.products && !termsOpen && (
-              <button type="button" className="link" onClick={() => type({ termsOpen: true })}>
+              <button type="button" onClick={() => type({ termsOpen: true })}>
                 + {tr('newDeal.terms')}
               </button>
             )}
             {!sold.products && !showValue && (
-              <button type="button" className="link" onClick={() => type({ valueOpen: true })}>
+              <button type="button" onClick={() => type({ valueOpen: true })}>
                 {tr('newDeal.typeValue')}
               </button>
             )}
