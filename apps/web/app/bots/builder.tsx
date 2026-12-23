@@ -51,7 +51,7 @@ import type { Translate } from '../../lib/i18n';
 import { type Dropped, proposalField, proposalLines, proposalText } from '../../lib/proposal';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
-import { ConfirmButton } from '../ui';
+import { ConfirmButton, MoreMenu } from '../ui';
 import { Icon } from '../visual';
 
 // The bot builder's panel, preview and "See on the canvas" (50-bot-builder criteria 1, 5, 10-17, 21).
@@ -636,9 +636,18 @@ function PreviewCard({
             {tr('common.apply')}
           </button>
         )}
-        <button type="button" disabled={!canDiscard} onClick={onDiscard}>
-          {tr('builder.discard')}
-        </button>
+        <MoreMenu
+          name={tr('builder.previewOfTheChanges')}
+          items={[
+            {
+              id: 'discard',
+              label: tr('builder.discard'),
+              danger: true,
+              disabled: !canDiscard,
+              onSelect: onDiscard,
+            },
+          ]}
+        />
       </div>
       <p className="muted">{tr('builder.nothingIsSavedUntilYouApply')}</p>
     </section>

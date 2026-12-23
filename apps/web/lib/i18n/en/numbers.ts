@@ -40,7 +40,7 @@ export const numbers = {
   fInactive: '{f} (inactive)',
   queuedConversationInTheSyncQueue:
     '{queued} {queued, plural, one {conversation} other {conversations}} in the sync queue.',
-  whatsappNumbers: 'WhatsApp numbers',
+  devices: 'Devices',
   couldntLoadTheNumbers: "Couldn't load the WhatsApp numbers.",
   connectAgain: 'Connect again',
   connectTheFirst: 'Connect a WhatsApp number to start receiving conversations.',

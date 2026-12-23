@@ -44,7 +44,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await expect(out).toBeChecked();
   await page.screenshot({ path: info.outputPath('contact.png'), fullPage: true });
 
-  await page.goto(`/settings/service?tab=privacy&company=${s.companyId}`);
+  await page.goto(`/settings/privacy?tab=privacy&company=${s.companyId}`);
   const requests = page.getByRole('button', { name: 'Abrir Pedidos' });
   await requests.click();
   await page.getByRole('button', { name: 'Registrar pedido' }).click();

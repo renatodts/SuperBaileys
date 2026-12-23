@@ -16,6 +16,7 @@
   min-width: 0;
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 .bots-head select {
   width: auto;
@@ -71,7 +72,7 @@
   margin-top: 16px;
 }
 /* a name is never cut in the middle to save room */
-.page.bots :is(th, td) {
+.page.bots :is(th, td:not(.free-text)) {
   overflow-wrap: break-word;
 }
 .page.bots td button.link {
@@ -1054,4 +1055,39 @@ fieldset:disabled :is(.var-add, .var-swap) {
 .var-list code {
   color: var(--accent);
   font-size: 13px;
+}
+
+/* the routes of an AI step: one card per route */
+.routes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.routes > legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.routes > p {
+  margin: 0;
+}
+.route {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.route-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.routes > button {
+  justify-self: start;
 }

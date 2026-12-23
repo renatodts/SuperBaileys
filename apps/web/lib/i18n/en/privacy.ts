@@ -5,7 +5,7 @@ export const privacy = {
   downloadData: 'Download data',
   downloading: 'Preparing...',
   copyLimit: 'You downloaded several copies just now. Try again in a minute.',
-  // Settings › Service › Privacy
+  // Settings › Privacy
   item: 'Item',
   requests: 'Requests',
   requestsAbout: 'What people asked about their data',

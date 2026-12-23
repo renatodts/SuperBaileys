@@ -219,7 +219,15 @@ export function DealBody({
       ? [{ id: 'reopen', label: tr('sales.reopen'), disabled: busy, onSelect: reopen }]
       : []),
     ...(deal.canDelete && !beside
-      ? [{ id: 'delete', label: tr('sales.deleteDeal'), onSelect: () => setDeleting(true) }]
+      ? [
+          {
+            id: 'delete',
+            label: tr('sales.deleteDeal'),
+            danger: true,
+            icon: <Icon name="trash" size={16} />,
+            onSelect: () => setDeleting(true),
+          },
+        ]
       : []),
   ];
 
@@ -234,7 +242,11 @@ export function DealBody({
                 {personLabel(tr, deal.contact)}
               </a>
             )}
-            <span>{ownerLabel(tr, deal.owner)}</span>
+            <span>
+              {deal.owner
+                ? tr('proposal.dealOwner', { name: ownerLabel(tr, deal.owner) })
+                : ownerLabel(tr, null)}
+            </span>
             <span>{tr('dealPage.since', { date: dateText(tr, deal.createdAt) })}</span>
             {severalCompanies && <span>{deal.company.name}</span>}
             {deal.conversationId && !inChat && (

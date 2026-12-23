@@ -286,29 +286,6 @@ function Side({
   );
 }
 
-/** "Merge with another contact" on the contact's page (criterion 1). */
-export function MergeButton({ contactId, companyId }: { contactId: string; companyId: string }) {
-  const tr = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)}>
-        {tr('contacts.mergeWithAnotherContact')}
-      </button>
-      {open && (
-        <MergeDialog
-          contactId={contactId}
-          companyId={companyId}
-          onClose={() => setOpen(false)}
-          onMerged={(kept) => {
-            window.location.href = `/contacts/${kept}`;
-          }}
-        />
-      )}
-    </>
-  );
-}
-
 /** The "Duplicates" tab (criteria 14-16): company admins and masters only. */
 export function Duplicates({ companies, userId }: { companies: Me['companies']; userId: string }) {
   const tr = useT();

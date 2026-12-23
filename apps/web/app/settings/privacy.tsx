@@ -42,7 +42,7 @@ const errorOf = (tr: Translate, err: unknown) =>
 
 type Item = 'requests' | 'retention' | 'recipients' | 'details';
 
-/** Service › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
+/** Settings › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
 export function PrivacyAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
   const [data, setData] = useState<CompanyPrivacy | null>(null);

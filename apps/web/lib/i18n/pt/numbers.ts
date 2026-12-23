@@ -41,7 +41,7 @@ export const numbers: Record<keyof typeof en, string> = {
   fInactive: '{f} (inativo)',
   queuedConversationInTheSyncQueue:
     '{queued} {queued, plural, one {conversa} other {conversas}} na fila de sincronização.',
-  whatsappNumbers: 'Números do WhatsApp',
+  devices: 'Dispositivos',
   couldntLoadTheNumbers: 'Não foi possível carregar os números do WhatsApp.',
   connectAgain: 'Conectar de novo',
   connectTheFirst: 'Conecte um número do WhatsApp para começar a receber conversas.',

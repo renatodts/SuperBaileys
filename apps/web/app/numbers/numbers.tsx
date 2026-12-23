@@ -134,7 +134,7 @@ export function Numbers({ me }: { me: Me }) {
       <TopBar me={me} current="numbers" />
       <main className="page numbers">
         <div className="page-title">
-          <h1>{tr('numbers.whatsappNumbers')}</h1>
+          <h1>{tr('numbers.devices')}</h1>
           {adminCompanies.length > 0 && (
             <button className="primary" type="button" onClick={() => setAdding(true)}>
               <Icon name="plus" />
