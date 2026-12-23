@@ -215,7 +215,7 @@ export const flow: Record<keyof typeof en, string> = {
   checkTheMarkedHours: 'Confira os horários marcados.',
   noNumberOrGroupUsesThis:
     'Nenhum número do WhatsApp, fila ou grupo usa este bot. Escolha-o em um número ou uma fila para ele começar a atender.',
-  goToNumbers: 'Ir para Números do WhatsApp',
+  goToNumbers: 'Ir para Dispositivos',
   builderPreview: 'Prévia da IA',
   backToMyFlow: 'Voltar ao meu fluxo',
   startsAt: 'Começa em',

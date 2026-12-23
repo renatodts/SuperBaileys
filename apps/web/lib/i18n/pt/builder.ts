@@ -3,7 +3,7 @@ import type { builder as en } from '../en/builder';
 export const builder: Record<keyof typeof en, string> = {
   theBuilderStoppedBeforeFinishing: 'A IA parou antes de terminar.',
   chooseThisBotOnTheNumbers:
-    ' Escolha este bot na página Números do WhatsApp e ative-o quando estiver pronto.',
+    ' Escolha este bot na página Dispositivos e ative-o quando estiver pronto.',
   tellMeHowTheBotShould:
     'Conte como o bot deve atender. Eu monto a proposta e você revisa antes de aplicar.',
   whatDoYouWantToChange: 'O que você quer mudar neste fluxo?',

@@ -302,7 +302,9 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
 - A name must be clear alone, to someone who never saw the screen (Renato, 2026-12-23). A WhatsApp number
   is always called that in full, never just "Number", which reads as a figure; a server of tools is an
   "MCP server", never just "server". The short form is fine right after the full one, in the same title
-  or sentence.
+  or sentence. The one exception (Renato, 2026-12-23): the page of the WhatsApp numbers is "Devices" in the
+  side menu, in its title and where a text sends someone to it, because the full name took two lines of the
+  menu. Its button and every other text still say "WhatsApp number".
 - A label is the conventional term of the field ("API key", "Incoming webhook secret", "API URL"), never a
   description made up for it ("secret of what we send"). The help under it says in one short sentence what
   it is for (Renato, 2026-12-23).
