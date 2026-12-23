@@ -57,6 +57,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         tabs: [
           { id: 'queues', label: tr('settings.queues') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
+          { id: 'privacy', label: tr('privacy.privacy') },
         ],
       },
       {

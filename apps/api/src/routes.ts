@@ -958,6 +958,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       redis,
       queuePrefix: deps.queuePrefix,
       personKeys: deps.personKeys,
+      media: deps.media,
       log: app.log,
     });
   }

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { auditSentence } from '../lib/accounts';
 import { activityText } from '../lib/crm';
-import { erasedLines, erasureNotes, isWord } from '../lib/privacy';
+import {
+  erasedLines,
+  erasureNotes,
+  isWord,
+  type PrivacyRequest,
+  privacyErrorText,
+  requestState,
+} from '../lib/privacy';
 import { en, pt } from './tr';
 
 // 93-privacy criteria 2 and 8: what the dialog says will go, and the log of who was erased.
@@ -70,5 +77,57 @@ describe('the log of somebody erased', () => {
       createdAt: '2026-12-23T10:00:00.000Z',
     });
     expect(text).toContain('a contact whose data was erased');
+  });
+});
+
+describe('the requests of people', () => {
+  const request: PrivacyRequest = {
+    id: 'r1',
+    kind: 'copy',
+    contact: null,
+    receivedOn: '2026-12-01',
+    dueOn: '2026-12-16',
+    late: false,
+    outcome: null,
+    closedAt: null,
+    closedByName: null,
+  };
+
+  it('say the deadline while open, and how they ended after', () => {
+    expect(requestState(en, request)).toMatch(/^Answer by .*16/);
+    expect(requestState(pt, { ...request, late: true })).toMatch(/^Atrasado: 16/);
+    expect(
+      requestState(pt, { ...request, outcome: 'identity', closedAt: '2026-12-10T12:00:00.000Z' }),
+    ).toMatch(/^Recusado: identidade não comprovada, 10/);
+  });
+
+  it('are in the log in words, and say nobody', () => {
+    expect(auditSentence(en, row('privacy.request', { kind: 'copy' }))).toBe(
+      'Dora registered a privacy request: Copy of the data',
+    );
+    expect(
+      auditSentence(pt, row('privacy.request_close', { kind: 'erasure', outcome: 'legal_duty' })),
+    ).toBe(
+      'Dora respondeu um pedido de privacidade (Apagar os dados): Recusado: a lei exige guardar',
+    );
+    expect(auditSentence(en, row('privacy.details', { changed: ['law'] }))).toBe(
+      'Dora changed who answers for the data',
+    );
+  });
+
+  it('have a text for what the server refuses', () => {
+    expect(privacyErrorText(en, 'copy_rate_limited')).toContain('minute');
+    expect(privacyErrorText(pt, 'date_in_future')).toBe('A data não pode ser no futuro.');
+  });
+});
+
+describe('the copy of the data in the log', () => {
+  it('names the person until the person is erased', () => {
+    expect(auditSentence(en, row('contact.data_export', { name: 'Ana', phone: null }))).toBe(
+      'Dora downloaded the data of Ana',
+    );
+    expect(auditSentence(en, row('contact.data_export', { erased: true }))).toBe(
+      'Dora downloaded the data of a contact whose data was erased',
+    );
   });
 });

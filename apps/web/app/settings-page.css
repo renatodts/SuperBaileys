@@ -450,3 +450,23 @@ button.danger-quiet {
     padding: 16px;
   }
 }
+
+/* Service › Privacy (93-privacy): the requests and who receives data, inside their dialogs */
+.modal .privacy-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.modal .privacy-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.modal .privacy-list li > :first-child {
+  flex: 1 1 14rem;
+}
