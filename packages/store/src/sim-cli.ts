@@ -17,10 +17,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535 || (notify && !URL.canP
 }
 const sim = await startSimStore({ port, notify });
 console.log(`Simulated store: ${sim.baseUrl}`);
-console.log(`Store read key:  ${SIM_READ_KEY}`);
-console.log(`Secret of what we send: ${SIM_SEND_SECRET}`);
-console.log(`Secret of what the store sends: ${SIM_RECEIVE_SECRET}`);
-console.log(`Our read key: ${SIM_FEED_KEY}`);
+console.log(`Store API key: ${SIM_READ_KEY}`);
+console.log(`Outgoing webhook secret: ${SIM_SEND_SECRET}`);
+console.log(`Incoming webhook secret: ${SIM_RECEIVE_SECRET}`);
+console.log(`This platform's API key: ${SIM_FEED_KEY}`);
 console.log(
   notify
     ? `Orders are told to ${notify}: open a purchase link to pay it, or ${new URL('/buy', sim.baseUrl)} to buy on the site. ${new URL('/message?to=5548999990000', sim.baseUrl)} asks for a WhatsApp message`
