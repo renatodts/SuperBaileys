@@ -177,9 +177,7 @@ export function SalesCard({
           disabled={busy !== null}
           onChange={(on) => setSend(on === !sales.paused ? null : on)}
         />
-        {choices.length === 1 ? (
-          shownSend && <Hint id="sale-email-help">{tr('sale.noEmailFields')}</Hint>
-        ) : (
+        {choices.length > 1 && (
           <label>
             {tr('sale.emailField')}
             <select

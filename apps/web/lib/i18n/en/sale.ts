@@ -5,7 +5,7 @@ export const sale = {
   title: 'Sales',
   send: 'Send sales and contacts to the store',
   sendHint:
-    'A won deal with products goes to the store, which gives back the purchase link. So do the name, phone and e-mail of whoever buys from it, kept up to date.',
+    'A won deal with products goes to the store, which gives back the purchase link. So do the name, phone and e-mail address of whoever buys from it, kept up to date.',
   noSecret: 'Nothing is being sent yet: fill in the outgoing webhook secret in Connection.',
   whenOn: 'Sales and contacts will be sent when the store is turned on.',
   sendOffTitle: 'Stop sending sales and contacts',
@@ -21,11 +21,9 @@ export const sale = {
   agentDiscountHintMax: 'The store accepts at most {max}%, for admins too.',
   agentsReceive: 'Agents may mark money as received',
   agentsReceiveHint: 'The store releases such an order without charging it.',
-  emailField: 'Contact field sent as the e-mail',
-  noEmail: 'None: do not send the e-mail',
+  emailField: 'Contact field with the e-mail address',
+  noEmail: 'None: leave the address out',
   emailFieldGone: '{field} (no longer an e-mail field)',
-  noEmailFields:
-    'The e-mail is not sent yet: create a field of the type e-mail in Contacts, Fields.',
   waitingOne: '1 sale waiting to be sent.',
   waitingMany: '{n} sales waiting to be sent.',
   givenUpOne: '1 sale stopped after 3 days of failures.',

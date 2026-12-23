@@ -1,7 +1,7 @@
 export const store = {
   store: 'Store',
   intro:
-    "Connect the company's online store to sell its products in your deals. Once it is on, won deals go to the store with the customer's name, phone and e-mail.",
+    "Connect the company's online store to sell its products in your deals. Once it is on, won deals go to the store with the customer's name, phone and e-mail address.",
   openPart: 'Open {part}',
   on: 'On',
   off: 'Off',
@@ -26,7 +26,7 @@ export const store = {
   fillAgain: 'Fill it in again: the URL changed',
   storeOn: 'Store on',
   storeOnHint:
-    "Shows the store's products in deals, and sends won deals to it with the customer's name, phone and e-mail. To not send, change it in Sales.",
+    "Shows the store's products in deals, and sends won deals to it with the customer's name, phone and e-mail address. To not send, change it in Sales.",
   storeOnPausedHint:
     "Shows the store's products in deals. Sending sales and contacts is off in Sales.",
   editData: 'Edit data',

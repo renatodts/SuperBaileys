@@ -3,7 +3,7 @@ import type { store as en } from '../en/store';
 export const store: Record<keyof typeof en, string> = {
   store: 'Loja',
   intro:
-    'Conecte a loja virtual da empresa para vender os produtos dela nos seus negócios. Com ela ligada, os negócios ganhos vão para a loja com o nome, o telefone e o e-mail do cliente.',
+    'Conecte a loja virtual da empresa para vender os produtos dela nos seus negócios. Com ela ligada, os negócios ganhos vão para a loja com o nome, o telefone e o endereço de e-mail do cliente.',
   openPart: 'Abrir {part}',
   on: 'Ligada',
   off: 'Desligada',
@@ -27,7 +27,7 @@ export const store: Record<keyof typeof en, string> = {
   fillAgain: 'Preencha de novo: a URL mudou',
   storeOn: 'Loja ligada',
   storeOnHint:
-    'Mostra os produtos da loja nos negócios e envia a ela os negócios ganhos, com o nome, o telefone e o e-mail do cliente. Para não enviar, mude em Vendas.',
+    'Mostra os produtos da loja nos negócios e envia a ela os negócios ganhos, com o nome, o telefone e o endereço de e-mail do cliente. Para não enviar, mude em Vendas.',
   storeOnPausedHint:
     'Mostra os produtos da loja nos negócios. O envio de vendas e contatos está desligado em Vendas.',
   editData: 'Editar dados',

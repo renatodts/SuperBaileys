@@ -10,8 +10,10 @@ Code: fresh reviewer, 2026-12-23, by reading. Screens: fresh reviewer on 22 scre
 - A field changed and changed back is no longer an edit, so it cannot undo what another admin saved meanwhile.
 - The choice made with the store off is told to the other open pages.
 - Without the outgoing secret, turning the sending on is kept, and it starts when the secret is saved.
-- Texts: what the stop button does, the limit of the discount, the e-mail note beside the sending, whether a secret is set in its own empty
+- Texts: what the stop button does, the limit of the discount, whether a secret is set in its own empty
   field, a button to **Connection** when the secret is missing, and a phone's switch beside its name.
+- Renato read "the e-mail is not sent yet" as this panel writing to customers (2026-12-23). The texts now say e-mail address, and without a field for it
+  there is nothing to choose nor to say.
 
 ## Not taken
 
