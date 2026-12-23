@@ -24,7 +24,8 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
 - `app/sales/store/` - the company's online store; `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
-- `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact; rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
+- `app/chat-panel/` - the panel of a conversation, Contact and Sales (AD-108); what it remembers and the words of a row in `lib/chat-panel.ts`; new deals being typed and saved, by conversation, in `lib/deal-drafts.ts`
+- `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact, in a dialog or in the panel (`frame`); rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
 - `app/sales/[id]/step.tsx` - the one next step of a deal, with its sale in the store and the link; also in the dialog after a new deal. What it highlights is decided only in `lib/next-step.ts` (AD-105); texts of the sale in `lib/sale.ts` (AD-089). `data.tsx` - the deal's data and fields
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and `/sales/orders`; texts in `lib/orders.ts` (AD-090)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`

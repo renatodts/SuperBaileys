@@ -84,7 +84,6 @@ export const contacts = {
   editField: 'Edit field',
   discardTheChanges: 'Discard the changes?',
   contactsFields: "Contact's fields",
-  contactsDeals: "Contact's deals",
   exportCsv: 'Export CSV',
   exporting: 'Exporting…',
   downloadFile: 'Download file',
