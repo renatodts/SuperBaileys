@@ -17,8 +17,8 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/photos.ts` - which photos of a conversation the model sees (AD-096)
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
-- `src/builder-checks.ts` - faults of a proposal found without a model: blocks nothing reaches, loops with no way out (AD-123)
-- `src/builder-review.ts` - texts and tools of the reader that checks a proposal and of the writers of a big request (AD-123)
+- `src/builder-checks.ts` - faults of a proposal found without a model: blocks nothing reaches, loops with no way out (AD-126)
+- `src/builder-review.ts` - texts and tools of the reader that checks a proposal and of the writers of a big request (AD-126)
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
 - `src/tools.ts` - tool catalog, `resolveTools` (what an agent has on: forced or by the global default, AD-120), pure tools (date and time, calculator), executor
 - `src/tool-names.ts` - the only place with the tools' old names: maps ids at rest, older panels' lists, planned writes and calls (AD-115)
