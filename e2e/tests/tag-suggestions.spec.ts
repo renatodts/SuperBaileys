@@ -55,7 +55,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await page.screenshot({ path: info.outputPath('apply.png') });
   await apply.getByRole('button', { name: 'Aplicar etiqueta' }).click();
   await expect(
-    toastSaying(page, `Etiqueta Atacado ${project} aplicada em 2 contatos.`),
+    toastSaying(page, new RegExp(`^Etiqueta Atacado ${project} aplicada em 2 contatos\\.`)),
   ).toBeVisible();
   await expect(wholesale).toHaveCount(0);
 
