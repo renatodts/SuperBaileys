@@ -62,7 +62,7 @@ import {
   SUGGESTIONS_OPEN_MAX,
 } from '../src/tag-suggestions.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -113,6 +113,7 @@ beforeAll(async () => {
       .insert(aiConnections)
       .values({ agencyId: a.id, name: 'C', preset: 'openrouter', baseUrl: 'https://o.ai/v1' })
       .returning();
+    await allowConnections(tx);
     await tx.insert(companyMembers).values([
       { agencyId: a.id, companyId: x?.id as string, userId: dora?.id as string, role: 'admin' },
       { agencyId: a.id, companyId: x?.id as string, userId: an?.id as string, role: 'agent' },

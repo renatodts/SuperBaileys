@@ -45,7 +45,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 16-ai-step: an AI step on a real conversation, against Postgres with RLS (criteria 5-21, 23,
 // 24-31, 37-40). The model call itself is the worker's (apps/worker/test/bot-ai.test.ts).
@@ -94,6 +94,7 @@ beforeAll(async () => {
       apiKey: cipher.encrypt(Buffer.from('sk-test-key-1234'), `ai_connections:${connId}:api_key`),
       keyHint: '1234',
     });
+    await allowConnections(tx);
     const [ai, aiY] = await tx
       .insert(aiAgents)
       .values([

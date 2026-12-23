@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import { addConnection, E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 27-audio-transcription in the browser (criterion 27): a company admin turns transcription on in
 // Bots › Transcription, and the audio bubbles show the transcript, a failure and "Transcribe". No
@@ -27,25 +27,12 @@ async function noSideScroll(page: Page) {
 test('an admin turns transcription on and the audio bubbles show it (criteria 5, 16, 21-24, 27)', async ({
   page,
 }, info) => {
-  // a master adds a connection once (the agency's connections are what the tab offers)
-  await login(page, E2E_MASTER_EMAIL);
   const name = `Transcrição ${info.project.name}`;
-  const list = await page.request.get('/api/ai-connections');
-  expect(list.status()).toBe(200);
-  const known = (await list.json()) as { name: string }[];
-  if (!known.some((c) => c.name === name)) {
-    const res = await page.request.post('/api/ai-connections', {
-      headers: CSRF,
-      data: {
-        name,
-        preset: 'custom',
-        baseUrl: 'http://127.0.0.1:9/v1',
-        apiKey: 'e2e-transcription-key-0000',
-      },
-    });
-    expect(res.status()).toBe(201);
-  }
-  await page.request.post('/api/auth/logout', { headers: CSRF });
+  await addConnection({
+    name,
+    baseUrl: 'http://127.0.0.1:9/v1',
+    apiKey: 'e2e-transcription-key-0000',
+  });
 
   await login(page, E2E_EMAIL);
   await page.goto('/bots');

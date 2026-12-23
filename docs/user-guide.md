@@ -477,7 +477,7 @@ What the features do for each article of the LGPD and the GDPR, and what they do
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
 
 The page has four categories: **Flows**; **AI agents** (the agents, Skills, Knowledge base and Default
-tools); **Integrations** (AI connections, for masters, External tools, Credentials and Transcription);
+tools); **Integrations** (External tools, Credentials and Transcription);
 and **Reports**. A flow opens on its board, over the whole window; its name, when it steps in and where it
 is used are in the **Settings** tab, and deleting it is in **More options**.
 
@@ -644,7 +644,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   Bots › AI agents › Default tools (`/bots/tools`).
 - **Transcription** (`/bots/transcription`) turns a workspace's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
-  It is off until a workspace admin turns it on and picks one of the organization's AI connections that
+  It is off until a workspace admin turns it on and picks one of the AI connections it may use that
   serves transcription (OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or an
   OpenAI-compatible server) and a model (for example `whisper-large-v3-turbo` on Groq,
   `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
@@ -666,12 +666,14 @@ Before enabling a bot on a live number, run step 7 of the [go-live check](self-h
 
 ## AI providers (connections and AI agents)
 
-Organization masters add the organization's AI providers in **Bots › Integrations › AI connections**:
+The super-admin adds the AI providers in **Settings › Platform › AI connections**:
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
-AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the organization's key and press **Test**. The key is stored encrypted with
+AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
 limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace.
-Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
+**Choose workspaces** says which workspaces may use a connection; the others do not see it. In the Personal
+mode the workspace may use a new one at once. A connection is not taken from a workspace while an AI agent
+or the transcription there uses it. Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 
@@ -694,7 +696,7 @@ not only that a photo came. The photos go to the connection's AI provider and us
 token limit; how much depends on the model.
 
 - The agent's model must accept images. OpenRouter, Mistral AI, Anthropic and LiteLLM say which ones
-  do; for the others, or when they do not say, an organization master adds the names to **Models that accept images** in
+  do; for the others, or when they do not say, the super-admin adds the names to **Models that accept images** in
   the connection. The agent's page warns when the chosen model is not known to accept them.
 - An answer uses at most the 3 newest photos the customer sent since the bot last answered; after
   that, only the newest one. Photos older than 24 hours, or sent before someone of the team wrote in the
@@ -716,12 +718,12 @@ A connection's preset cannot be changed later: a Mistral connection created as a
 created again with the Mistral AI preset to get its transcription settings. A Cloudflare
 connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
 id>/ai/v1`, and an API token with Workers AI permission. Cloudflare's free daily
-allocation (about 214 audio minutes of Whisper a day) belongs to the organization's own Cloudflare
+allocation (about 214 audio minutes of Whisper a day) belongs to that Cloudflare
 account and is shared by every workspace using that connection; SuperBaileys does not guarantee it.
 Mistral answers keys of accounts without a paid plan or credits with 402. Free provider
 plans (Groq's free tier, Cloudflare's daily allocation) have low rate limits and may use what they receive
 under their own terms; customer voice notes and messages are personal data, so choosing such a
-plan is the organization's call.
+plan is your call.
 
 Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
 list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal

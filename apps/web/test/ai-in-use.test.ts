@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiErrorText, inUseText } from '../lib/ai';
+import { inUseText } from '../lib/ai';
 import { en, pt } from './tr';
 
 // 46-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
@@ -52,9 +52,13 @@ describe('connection_in_use text', () => {
       'Em uso pela transcrição de áudio de 1 workspace. Troque a conexão antes de excluir.',
     );
   });
-  it('an archived company says what to do', () => {
-    expect(aiErrorText(pt, 'connection_in_use', { agents: 1, hidden: true }, 'connection')).toBe(
-      'Ainda em uso num workspace arquivado. Desarquive o workspace, troque a conexão dele e tente de novo.',
+  it('taken from one workspace, it says to choose another there', () => {
+    const body = { agents: 1, agentNames: [a('Vendas', 'Loja X')] };
+    expect(inUseText(pt, body, 'workspace')).toBe(
+      'Em uso pelo agente Vendas (Loja X). Peça a um admin do workspace para escolher outra conexão antes.',
+    );
+    expect(inUseText(pt, { ...body, archived: ['Loja X'] })).toContain(
+      'antes de excluir. Loja X está arquivado: desarquive antes.',
     );
   });
 });

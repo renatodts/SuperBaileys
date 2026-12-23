@@ -33,10 +33,9 @@ import {
   checkTokensLeft,
   checkTranscript,
   createAiAgent,
-  createConnection,
   createSkill,
+  type Db,
   deleteAiAgent,
-  deleteConnection,
   deleteSkill,
   duplicateAiAgent,
   fillLoop,
@@ -48,7 +47,6 @@ import {
   listConnections,
   listSkills,
   type McpEntry,
-  MODELS_SHOWN,
   mcpSetup,
   prepareSimAi,
   putAiAutofill,
@@ -67,11 +65,10 @@ import {
   toolCatalog,
   toolSetup,
   updateAiAgent,
-  updateConnection,
   updateSkill,
-  usageReport,
   useConnection,
   usedThisMonth,
+  withSystem,
 } from '@superbaileys/db';
 import { takeSlot } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -95,6 +92,8 @@ export interface AiRouteContext {
   redis: Redis;
   cfg: AiConfig;
   client: AiClient;
+  /** Keeps what a provider says of its models: the runtime role never writes a connection. */
+  ownerDb?: Db | undefined;
   /** The client's `AI_TIMEOUT_MS`: an in-flight slot outlives the longest test call. */
   timeoutMs: number;
   /** "Read page" and "Web search" of "Test" (18-ai-tools S4); absent = unavailable. */
@@ -113,40 +112,11 @@ const UNAVAILABLE_IO: TestToolIo = {
 /** Test calls per company per minute (criterion 23) and in flight per company (criterion 35). */
 export const TEST_PER_MINUTE = 20;
 export const TEST_IN_FLIGHT = 3;
-/** "Test" of connections per agency per minute. */
-export const CONNECTION_TESTS_PER_MINUTE = 20;
 /** Model lists per user and per agency per minute (21-ai-review-fixes criterion 8). */
 export const MODEL_LISTS_PER_USER_MINUTE = 30;
 export const MODEL_LISTS_PER_AGENCY_MINUTE = 120;
 
 const uuid = z.string().uuid();
-const presetId = z.string().max(40);
-const connectionBody = z
-  .object({
-    name: z.string().max(1000),
-    preset: presetId,
-    baseUrl: z.string().max(2000).optional(),
-    apiKey: z.string().max(5000).nullable().optional(),
-    defaultModel: z.string().max(1000).nullable().optional(),
-    monthlyTokensPerCompany: z.number().optional(),
-    monthlyAudioMinutesPerCompany: z.number().optional(),
-    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
-    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
-  })
-  .strict();
-const connectionPatch = z
-  .object({
-    name: z.string().max(1000).optional(),
-    baseUrl: z.string().max(2000).optional(),
-    apiKey: z.string().max(5000).nullable().optional(),
-    defaultModel: z.string().max(1000).nullable().optional(),
-    monthlyTokensPerCompany: z.number().optional(),
-    monthlyAudioMinutesPerCompany: z.number().optional(),
-    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
-    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
-  })
-  .strict();
-const usageQuery = z.object({ month: z.string().max(7).optional() });
 const listQuery = z.object({ companyId: uuid.optional() });
 const newAgent = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
 const mcpPick = z
@@ -234,7 +204,7 @@ const skillBody = z
 const autofillBody = z.object({ enabled: z.boolean() }).strict();
 const skillPatch = skillBody.omit({ companyId: true }).partial().strict();
 
-const defined = <T extends Record<string, unknown>>(o: T) =>
+export const defined = <T extends Record<string, unknown>>(o: T) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
     [K in keyof T]: Exclude<T[K], undefined>;
   };
@@ -253,6 +223,21 @@ export function actorOf(auth: Auth): AiActor {
 
 const companyIdsOf = (auth: Auth) => auth.access.companies.map((c) => c.id);
 
+/** The provider's models; what it says about images is kept (76-ai-vision criterion 11). */
+export async function describeModels(
+  client: AiClient,
+  ownerDb: Db | undefined,
+  id: string,
+  conn: Connection,
+) {
+  const list = await client.describeModels(conn);
+  const { images } = list;
+  if (images && ownerDb) {
+    await withSystem(ownerDb, (tx) => saveKnownImageModels(tx, id, conn.baseUrl, images));
+  }
+  return list;
+}
+
 /** A fixed window counter; true when the call is within `limit` for the current minute. */
 export async function withinRate(redis: Redis, key: string, limit: number): Promise<boolean> {
   const minute = Math.floor(Date.now() / 60_000);
@@ -266,13 +251,13 @@ export async function withinRate(redis: Redis, key: string, limit: number): Prom
 export const testSlotLifetimeMs = (timeoutMs: number) =>
   TURN_LIMITS.deadlineMs + timeoutMs + 60_000 + CHECK_MAX_MS;
 
-const aiFailure = (err: unknown) => {
+export const aiFailure = (err: unknown) => {
   if (err instanceof AiError) return err.toJSON();
   throw err;
 };
 
 export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void {
-  const { authed, scoped, idParam, redis, cfg, client } = c;
+  const { authed, scoped, idParam, redis, cfg, client, ownerDb } = c;
   const toolIo = (companyId: string, links: string[], settings: AiSettingsRow) =>
     c.testToolIo ? c.testToolIo(companyId, links, settings) : UNAVAILABLE_IO;
 
@@ -280,16 +265,6 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     const parsed = schema.safeParse(value ?? {});
     if (!parsed.success) throw new InboxError(400, 'invalid_request');
     return parsed.data;
-  };
-
-  /** The provider's models; what it says about images is kept (76-ai-vision criterion 11). */
-  const describeModels = async (auth: Auth, id: string, conn: Connection) => {
-    const list = await client.describeModels(conn);
-    const { images } = list;
-    if (images) {
-      await scoped(auth, (tx) => saveKnownImageModels(tx, actorOf(auth), id, conn.baseUrl, images));
-    }
-    return list;
   };
 
   // ---------------------------------------------------------------- connections (S1)
@@ -307,82 +282,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     ),
   );
 
+  // What the agents and the transcription of a workspace may choose, or of every one of the caller's.
   app.get(
     '/ai-connections',
-    authed(async (_req, _reply, auth) =>
-      scoped(auth, (tx) => listConnections(tx, actorOf(auth), cfg, companyIdsOf(auth))),
-    ),
-  );
-
-  app.post(
-    '/ai-connections',
-    authed(async (req, reply, auth) => {
-      const body = parse(connectionBody, req.body);
-      const item = await scoped(auth, (tx) => createConnection(tx, actorOf(auth), cfg, body));
-      return reply.code(201).send(item);
-    }),
-  );
-
-  app.patch(
-    '/ai-connections/:id',
     authed(async (req, _reply, auth) => {
-      const id = idParam(req);
-      const body = defined(parse(connectionPatch, req.body));
-      const { item, keyDropped } = await scoped(auth, (tx) =>
-        updateConnection(tx, actorOf(auth), cfg, id, body),
+      const { companyId } = parse(listQuery, req.query);
+      return scoped(auth, (tx) =>
+        listConnections(tx, actorOf(auth), companyId ? [companyId] : companyIdsOf(auth)),
       );
-      return { ...item, keyDropped };
-    }),
-  );
-
-  app.delete(
-    '/ai-connections/:id',
-    authed(async (req, reply, auth) => {
-      await scoped(auth, (tx) => deleteConnection(tx, actorOf(auth), idParam(req)));
-      return reply.code(204).send();
-    }),
-  );
-
-  // "Test" a connection (criterion 7): the list of models, or a one-token chat.
-  app.post(
-    '/ai-connections/:id/test',
-    authed(async (req, _reply, auth) => {
-      const a = actorOf(auth);
-      const id = idParam(req);
-      let used: Awaited<ReturnType<typeof useConnection>>;
-      try {
-        used = await scoped(auth, (tx) =>
-          useConnection(tx, a, cfg, id, { masterOnly: true, companyIds: [] }),
-        );
-      } catch (err) {
-        return aiFailure(err);
-      }
-      if (!(await withinRate(redis, `ai:conntest:${a.agencyId}`, CONNECTION_TESTS_PER_MINUTE))) {
-        throw new InboxError(429, 'test_rate_limited');
-      }
-      try {
-        const { models } = await describeModels(auth, id, used.conn);
-        return {
-          ok: true,
-          via: 'models',
-          count: models.length,
-          models: models.slice(0, MODELS_SHOWN),
-        };
-      } catch (err) {
-        if (!(err instanceof AiError) || err.code !== 'ai_models_unavailable')
-          return aiFailure(err);
-        if (!used.defaultModel) return err.toJSON();
-      }
-      try {
-        await client.chat(used.conn, {
-          model: used.defaultModel,
-          messages: [{ role: 'user', content: 'ping' }],
-          maxTokens: 1,
-        });
-        return { ok: true, via: 'chat', count: 0, models: [] };
-      } catch (err) {
-        return aiFailure(err);
-      }
     }),
   );
 
@@ -393,9 +300,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const a = actorOf(auth);
       const id = idParam(req);
       try {
-        const used = await scoped(auth, (tx) =>
-          useConnection(tx, a, cfg, id, { masterOnly: false, companyIds: companyIdsOf(auth) }),
-        );
+        const used = await scoped(auth, (tx) => useConnection(tx, a, cfg, id, companyIdsOf(auth)));
         // the user's own limit first, so one user's refused calls never use up the agency's
         if (
           !(await withinRate(redis, `ai:models:user:${a.id}`, MODEL_LISTS_PER_USER_MINUTE)) ||
@@ -407,19 +312,11 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ) {
           throw new InboxError(429, 'models_rate_limited');
         }
-        const { models, images } = await describeModels(auth, id, used.conn);
+        const { models, images } = await describeModels(client, ownerDb, id, used.conn);
         return { ok: true, models: models.slice(0, 500), images };
       } catch (err) {
         return aiFailure(err);
       }
-    }),
-  );
-
-  app.get(
-    '/ai-usage',
-    authed(async (req, _reply, auth) => {
-      const q = parse(usageQuery, req.query);
-      return scoped(auth, (tx) => usageReport(tx, actorOf(auth), q.month));
     }),
   );
 
@@ -500,11 +397,8 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       };
       try {
         prepared = await scoped(auth, async (tx) => {
-          const draft = await checkAgentDraft(tx, a, body.agent);
-          const used = await useConnection(tx, a, cfg, draft.connectionId, {
-            masterOnly: false,
-            companyIds: companyIdsOf(auth),
-          });
+          const draft = await checkAgentDraft(tx, body.companyId, body.agent);
+          const used = await useConnection(tx, a, cfg, draft.connectionId, [body.companyId]);
           await assertWithinBudget(tx, body.companyId, draft.connectionId, used.budget);
           const checkTokens = checkTokensLeft(
             used.budget,
@@ -656,9 +550,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       }
       let call: Awaited<ReturnType<typeof prepareSimAi>>;
       try {
-        call = await scoped(auth, (tx) =>
-          prepareSimAi(tx, a, cfg, { ...body, companyIds: companyIdsOf(auth) }),
-        );
+        call = await scoped(auth, (tx) => prepareSimAi(tx, a, cfg, body));
       } catch (err) {
         return aiFailure(err);
       }

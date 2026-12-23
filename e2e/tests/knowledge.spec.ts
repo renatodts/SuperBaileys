@@ -1,7 +1,14 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded, toastSaying } from '../fixtures.js';
+import {
+  addConnection,
+  E2E_MASTER_EMAIL,
+  E2E_PASSWORD,
+  moreOption,
+  seeded,
+  toastSaying,
+} from '../fixtures.js';
 
 // 36-knowledge-base in the browser (criterion 22): the warning, adding a text in Bots › Knowledge
 // base, ticking "Search the knowledge base" on an agent, the "Test" line from a real search, and
@@ -95,11 +102,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await expect(row).toContainText('Texto');
   await noSideScroll(page);
 
-  const conn = await page.request.post('/api/ai-connections', {
-    headers: CSRF,
-    data: { name: `Base ${tag}`, preset: 'custom', baseUrl: base, apiKey: 'sk-e2e-kb' },
-  });
-  expect(conn.status()).toBe(201);
+  const conn = await addConnection({ name: `Base ${tag}`, baseUrl: base, apiKey: 'sk-e2e-kb' });
   const agent = await page.request.post('/api/ai-agents', {
     headers: CSRF,
     data: { companyId, name: `Base ${tag}` },
@@ -107,7 +110,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   const { id } = (await agent.json()) as { id: string };
   const patched = await page.request.patch(`/api/ai-agents/${id}`, {
     headers: CSRF,
-    data: { connectionId: ((await conn.json()) as { id: string }).id, model: 'modelo-a' },
+    data: { connectionId: conn, model: 'modelo-a' },
   });
   expect(patched.status()).toBe(200);
 

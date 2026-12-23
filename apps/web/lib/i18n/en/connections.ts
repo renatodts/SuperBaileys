@@ -33,8 +33,16 @@ export const connections = {
   formattokensOfFormattokens2: '{formatTokens} of {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} of {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe: 'Turn a tool off so that no agent of this workspace can use it.',
-  theAgencysAiProvidersWithThe:
-    "The organization's AI providers, with the organization's key. The AI agents of every workspace choose one of these connections.",
+  addAProviderThenChoose: 'Add a provider with its key, then choose which workspaces may use it.',
+  workspacesThatMayUse: 'Workspaces that may use {name}',
+  chooseWorkspaces: 'Choose workspaces',
+  noWorkspaceMayUseIt: 'No workspace may use it yet',
+  nOfMaxWorkspaces: 'Available to {n} of {max} workspaces',
+  searchWorkspaces: 'Search workspaces',
+  noWorkspaceFound: 'No workspace found.',
+  thereAreNoWorkspaces: 'There are no active workspaces.',
+  onlyTheOnesTurnedOn:
+    'Only the ones turned on can choose this connection. Each change is saved at once.',
   provider: 'Provider',
   baseUrl: 'Base URL',
   apiKey: 'API key',

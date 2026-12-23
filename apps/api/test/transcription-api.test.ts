@@ -7,7 +7,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { allowConnections, createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { TRANSCRIBE_QUEUE, type TranscribeJob } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
@@ -80,6 +80,7 @@ beforeAll(async () => {
       preset: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
     });
+    await allowConnections(tx);
     Object.assign(id, { agency: a.id, x: x.id, y: y.id, nx: nx?.id, ny: ny?.id, conn });
   });
   app = buildApp({ checks: {}, inbox: { db: appDb.db, redis, queuePrefix: prefix } });

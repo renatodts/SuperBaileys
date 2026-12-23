@@ -1,13 +1,10 @@
 import { redirect } from 'next/navigation';
-import { canWork } from '../../../lib/brand';
 import { requireMe } from '../../../lib/server';
-import { Connections } from './connections';
+import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
 
 export const dynamic = 'force-dynamic';
 
+/** The connections left Bots for Settings › Platform (118-workspaces-only); old links still open them. */
 export default async function ConnectionsPage() {
-  const me = await requireMe();
-  // 13-ai-agents criteria 9, 30: the agency's AI keys are for masters only
-  if (!canWork(me) || !me.isMaster) redirect(me.canManageTeam ? '/bots' : '/');
-  return <Connections me={me} />;
+  redirect((await requireMe()).isSuperAdmin ? AI_CONNECTIONS_HREF : '/bots');
 }

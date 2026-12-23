@@ -12,7 +12,7 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 **Build started:** 2026-12-23 on `main` at bb1398d6 (features 112 to 117 and migration 0079 in). What they brought that uses the old names
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
-**Progress:** S0 on `main` (pull request 184). S1 goes in two: hidden items, then connections. See the notes at the end.
+**Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections. See the notes at the end.
 
 ## Request
 
@@ -285,3 +285,16 @@ ids. It still needs Renato's yes, and S7 works without it.
 - The global skills and MCP servers of a workspace are rows with one switch, as the default tools.
 - **Review** (fresh agent): 3 medium, 3 low, all taken but the one above. **Visual review:** three rounds, the last with the three passing.
 - `pnpm compat:check`: 2,214 tests, one failure, expected: the exact list of tables.
+
+## S1, AI connections, what was built
+
+- `workspace_ai_connections` (migration 0081): who may use each connection. Filled from the agents and the transcription; a deferred
+  foreign key keeps both inside the list. The runtime role reads it and locks its rows; only the owner connection writes.
+- `ai_connections.agency_id` stays for v0.1.0 alone and may be null. What v0.1.0 saves on a connection is allowed by a trigger, which
+  knows it by its `search_path` (AD-138).
+- Settings › Platform › AI connections, for the super-admin, in place of the tab of Bots; `/admin/ai/connections` and `/admin/ai/usage`.
+  `/ai-connections` only lists what a workspace may choose. The limit of 20 for each organization is now 100 for the platform.
+- Left for S3, with the creation of workspaces by the super-admin: picking the connections of a new workspace.
+- **Review** (fresh agent): 2 high, 3 medium, 3 low, all taken but the last, which is the line above: equal names broke the migration,
+  Personal had no way to allow an older connection, a deadlock between taking away and deleting, archived holders unexplained.
+  **Visual review:** two rounds. `pnpm compat:check`: 2,214 tests, the one expected failure.

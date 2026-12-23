@@ -49,7 +49,7 @@ export function BotArea({
   children: ReactNode;
 }) {
   const tr = useT();
-  const areas = botAreas(tr, me);
+  const areas = botAreas(tr);
   const area = areas.find((a) => a.tabs.some((t) => t.id === page));
   const tabs = useRef<HTMLElement>(null);
   // these tabs are addresses, so each is a page that loads; its skeletons stay as a tab's do (AD-119)

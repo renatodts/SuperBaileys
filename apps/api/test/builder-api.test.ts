@@ -62,8 +62,9 @@ beforeAll(async () => {
     const users = await tx
       .insert(schema.users)
       .values(
-        ['Mara', 'Bruno', 'Ana', 'Olga', 'Yuri'].map((name) => ({
+        ['Mara', 'Bruno', 'Ana', 'Olga', 'Yuri', 'Sara'].map((name) => ({
           name,
+          isSuperAdmin: name === 'Sara',
           email: email(name.toLowerCase()),
           passwordHash: hash,
         })),
@@ -93,6 +94,7 @@ beforeAll(async () => {
     checks: {},
     inbox: {
       db: appDb.db,
+      ownerDb: owner.db,
       redis,
       ai: {
         cfg: {
@@ -138,7 +140,7 @@ async function login(name: string) {
   return cookie;
 }
 
-async function call(name: string, method: 'GET' | 'POST', url: string, payload?: object) {
+async function call(name: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
   const res = await app.inject({
     method,
     url,
@@ -249,7 +251,7 @@ describe('access and models (criteria 2, 3)', () => {
       suggested: null,
       lastApply: null,
     });
-    const conn = await call('mara', 'POST', '/ai-connections', {
+    const conn = await call('sara', 'POST', '/admin/ai/connections', {
       name: 'Fake',
       preset: 'custom',
       baseUrl: p.url,
@@ -258,6 +260,10 @@ describe('access and models (criteria 2, 3)', () => {
       monthlyTokensPerCompany: 1_000_000,
     });
     expect(conn.status).toBe(201);
+    for (const w of [id.x, id.y]) {
+      const url = `/admin/ai/connections/${conn.body.id}/workspaces/${w}`;
+      expect((await call('sara', 'PUT', url, { allowed: true })).status).toBe(204);
+    }
     model = { connectionId: conn.body.id, model: 'm1' };
     const r = await call('bruno', 'GET', `/bot-builder?companyId=${id.x}`);
     expect(r.body.suggested).toEqual({ ...model, connection: 'Fake' });
@@ -658,12 +664,12 @@ describe('limits (criterion 4)', () => {
     }));
 
   it('stops at its share of the budget, before the turn and inside it', async () => {
-    const url = `/ai-connections/${model.connectionId}`;
+    const url = `/admin/ai/connections/${model.connectionId}`;
     const set = async (monthlyTokensPerCompany: number) => {
       const res = await app.inject({
         method: 'PATCH',
         url,
-        headers: { ...CSRF, cookie: await login('mara') },
+        headers: { ...CSRF, cookie: await login('sara') },
         payload: { monthlyTokensPerCompany },
       });
       expect(res.statusCode).toBe(200);

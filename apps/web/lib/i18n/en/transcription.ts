@@ -30,9 +30,8 @@ export const transcription = {
   transcribeAudio: 'Transcribe audio',
   doesntTranscribeAudio: " (doesn't transcribe audio)",
   eGWhisperLargeV3Turbo: 'e.g. whisper-large-v3-turbo',
-  noAiConnectionsYet: 'No AI connections yet.',
-  addConnection: 'Add connection',
-  askAMasterToCreateAn: 'Ask a master to create an AI connection.',
+  noAiConnectionsYet: 'No AI connection yet.',
+  addConnection: 'Open AI connections',
   thisProviderDoesntOfferAudioTranscription:
     "This provider doesn't offer audio transcription. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or a compatible server.",
   theCompanysAudioIsSentTo:

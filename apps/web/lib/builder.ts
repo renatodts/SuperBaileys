@@ -323,8 +323,8 @@ export function checkText(tr: Translate, c: Check): string {
 }
 
 export const unsavedText = (tr: Translate) => tr('builder.saveYourChangesBeforeUsingThe');
-export const noModelText = (tr: Translate, isMaster: boolean) =>
-  isMaster ? tr('builder.toUseTheBuilderAddAn') : tr('builder.toUseTheBuilderAskThe');
+export const noModelText = (tr: Translate, isSuperAdmin: boolean) =>
+  isSuperAdmin ? tr('builder.toUseTheBuilderAddAn') : tr('builder.toUseTheBuilderAskThe');
 
 const tooBigText = (tr: Translate) => tr('builder.theRequestIsTooBigTo');
 const budgetText = (tr: Translate) => tr('builder.theBuilderHasUsedItsShare');

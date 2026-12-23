@@ -34,8 +34,7 @@ export const transcription: Record<keyof typeof en, string> = {
   doesntTranscribeAudio: ' (não transcreve áudio)',
   eGWhisperLargeV3Turbo: 'ex.: whisper-large-v3-turbo',
   noAiConnectionsYet: 'Nenhuma conexão de IA ainda.',
-  addConnection: 'Adicionar conexão',
-  askAMasterToCreateAn: 'Peça a um master para criar uma conexão de IA.',
+  addConnection: 'Abrir Conexões de IA',
   thisProviderDoesntOfferAudioTranscription:
     'Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM ou um servidor compatível.',
   theCompanysAudioIsSentTo:

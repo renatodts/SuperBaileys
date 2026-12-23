@@ -16,6 +16,7 @@ import {
 import { ApiError, api } from '../../../../lib/client';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
+import { AI_CONNECTIONS_HREF } from '../../../../lib/settings';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { rich, useT } from '../../../i18n';
@@ -111,11 +112,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   }, []);
 
   const load = useCallback(() => {
-    return Promise.all([
-      api<AiAgentDetail>(`/ai-agents/${id}`),
-      api<ConnectionChoice[]>('/ai-connections'),
-    ])
-      .then(([a, c]) => {
+    return api<AiAgentDetail>(`/ai-agents/${id}`)
+      .then(async (a) => {
+        const c = await api<ConnectionChoice[]>(`/ai-connections?companyId=${a.companyId}`);
         setAgent(a);
         setDraft(draftOf(a));
         setConnections(c);
@@ -255,12 +254,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     chosen !== undefined &&
     !seesImages(model, chosen, said?.connectionId === chosen.id ? said.images : null);
 
-  const blindText = me.isMaster
+  const blindText = me.isSuperAdmin
     ? rich(
         tr,
         'ai.thisModelIsntMarkedMaster',
         {},
-        { a: (c) => <a href="/bots/connections">{c}</a> },
+        { a: (c) => <a href={AI_CONNECTIONS_HREF}>{c}</a> },
       )
     : tr('ai.thisModelIsntMarkedAdmin');
 

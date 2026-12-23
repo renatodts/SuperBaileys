@@ -23,7 +23,7 @@ import {
   withSystem,
   withTenant,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { allowConnections, createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   BOT_AI_QUEUE,
   WA_EVENT_JOB_OPTIONS,
@@ -108,6 +108,7 @@ beforeAll(async () => {
       ),
       keyHint: '9999',
     });
+    await allowConnections(tx);
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({

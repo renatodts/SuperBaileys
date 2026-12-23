@@ -38,6 +38,7 @@ import { Invitations, Masters, Team } from './people';
 import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
+import { PlatformConnections } from './platform-connections';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
 import { QueuesAdmin } from './queues';
@@ -80,6 +81,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
   platform: {
     accounts: () => <Accounts />,
+    connections: () => <PlatformConnections />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
     mode: () => (

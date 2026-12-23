@@ -1094,6 +1094,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       redis,
       cfg,
       client,
+      ownerDb: deps.ownerDb,
       testToolIo,
       timeoutMs: deps.ai.timeoutMs ?? 300_000,
       ...(deps.ai.mcpCipher ? { mcpCipher: deps.ai.mcpCipher } : {}),
@@ -1109,6 +1110,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         redis,
         settingsCipher,
         web,
+        cfg,
+        client,
       });
     }
     if (deps.ai.httpCipher) {

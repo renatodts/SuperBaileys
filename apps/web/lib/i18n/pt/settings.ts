@@ -20,6 +20,7 @@ export const settings: Record<keyof typeof en, string> = {
   platform: 'Plataforma',
   limits: 'Limites',
   accounts: 'Contas',
+  aiConnections: 'Conexões de IA',
   ai: 'IA',
   agencies: 'Organizações',
   allCompanies: 'Todos os workspaces',

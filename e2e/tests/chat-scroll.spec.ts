@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 113-chat-scroll in the browser (criteria 1 to 6): in every chat the box to type stays in place and
 // only the messages scroll; new ones are followed, unless the person scrolled up. What answers is
@@ -117,17 +117,12 @@ test('the test of a flow and of an AI agent: only the messages scroll @phone', a
   const tag = `${info.project.name}${info.retry}`;
   const flowId = await make('/api/bot-agents', `Rolagem ${tag}`);
   // never called: what answers is given below
-  const conn = await page.request.post('/api/ai-connections', {
-    headers: CSRF,
-    data: {
-      name: `Rolagem ${tag}`,
-      preset: 'custom',
-      baseUrl: 'http://127.0.0.1:9/v1',
-      apiKey: 'sk-e2e-0000000000000113',
-      defaultModel: 'modelo-a',
-    },
+  await addConnection({
+    name: `Rolagem ${tag}`,
+    baseUrl: 'http://127.0.0.1:9/v1',
+    apiKey: 'sk-e2e-0000000000000113',
+    defaultModel: 'modelo-a',
   });
-  expect(conn.status()).toBe(201);
   const agentId = await make('/api/ai-agents', `Rolagem ${tag}`);
   const tester = page.getByRole('complementary', { name: 'Testar' });
   const messages = tester.locator('.tester-lines');

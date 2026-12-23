@@ -169,6 +169,8 @@ export const accounts = {
   whoCreatedTheAiConnectionName: '{who} created the AI connection {name}',
   whoChangedAnAiConnection: '{who} changed an AI connection',
   whoDeletedTheAiConnectionName: '{who} deleted the AI connection {name}',
+  whoAllowedAnAiConnection: '{who} let {workspace} use the AI connection {name}',
+  whoDisallowedAnAiConnection: '{who} no longer lets {workspace} use the AI connection {name}',
   whoDuplicatedAnAiAgentAs: '{who} duplicated an AI agent as {name}',
   whoCreatedTheAiAgentName: '{who} created the AI agent {name}',
   whoChangedTheAiAgentName: '{who} changed the AI agent {name}',

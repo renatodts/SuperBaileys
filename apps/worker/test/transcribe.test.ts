@@ -10,7 +10,7 @@ import {
   type WaNumber,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { allowConnections, createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   type MediaStore,
   type RealtimeEvent,
@@ -91,6 +91,7 @@ beforeAll(async () => {
       ),
       keyHint: '7777',
     });
+    await allowConnections(tx);
     await tx.insert(schema.aiTranscription).values({
       agencyId: a?.id as string,
       companyId: c?.id as string,

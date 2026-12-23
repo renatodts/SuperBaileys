@@ -66,8 +66,9 @@ beforeAll(async () => {
     const users = await tx
       .insert(schema.users)
       .values(
-        ['Mara', 'Bruno', 'Ana', 'Olga', 'Yuri'].map((name) => ({
+        ['Mara', 'Bruno', 'Ana', 'Olga', 'Yuri', 'Sara'].map((name) => ({
           name,
+          isSuperAdmin: name === 'Sara',
           email: email(name.toLowerCase()),
           passwordHash: hash,
         })),
@@ -97,6 +98,7 @@ beforeAll(async () => {
     checks: {},
     inbox: {
       db: appDb.db,
+      ownerDb: owner.db,
       redis,
       ai: {
         cfg: {
@@ -159,11 +161,21 @@ async function as(name: string) {
 
 let connId = '';
 
+/** Lets the two companies of the first agency use a connection. */
+async function allow(connection: string) {
+  const sara = await as('sara');
+  for (const w of [id.x, id.y]) {
+    const url = `/admin/ai/connections/${connection}/workspaces/${w}`;
+    expect((await sara.put(url, { allowed: true })).statusCode).toBe(204);
+  }
+}
+
 describe('S1: connections', () => {
-  it('a master creates a connection; only the last 4 characters leave the server (2, 3)', async () => {
+  it('the super-admin creates a connection; only the last 4 characters leave the server (2, 3)', async () => {
+    const sara = await as('sara');
     const mara = await as('mara');
-    expect((await mara.get('/ai-connections')).json()).toEqual([]);
-    const res = await mara.post('/ai-connections', {
+    expect((await sara.get('/admin/ai/connections')).json().connections).toEqual([]);
+    const res = await sara.post('/admin/ai/connections', {
       name: 'Fake',
       preset: 'custom',
       baseUrl: `${p.url}/`,
@@ -182,26 +194,37 @@ describe('S1: connections', () => {
       agents: 0,
     });
     connId = item.id;
+    // no workspace may use it until one is allowed (118-workspaces-only criterion 6)
+    expect(item.workspaceIds).toEqual([]);
+    expect((await mara.get('/ai-connections')).json()).toEqual([]);
+    await allow(connId);
+    expect((await mara.get('/ai-connections')).json()).toHaveLength(1);
     const [raw] = await owner.db
       .select()
       .from(schema.aiConnections)
       .where(eq(schema.aiConnections.id, connId));
     expect(raw?.apiKey?.includes(Buffer.from(KEY))).toBe(false);
     expect(raw?.apiKey?.toString('utf8')).not.toContain('ABCDEF');
-    const list = await mara.get('/ai-connections');
+    const list = await sara.get('/admin/ai/connections');
     expect(list.body).not.toContain('ABCDEF0123456789');
     const audits = await owner.db
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.targetId, connId));
-    expect(audits.map((x) => x.action)).toEqual(['ai_connection.create']);
+    expect(audits.map((x) => x.action).sort()).toEqual([
+      'ai_connection.allow',
+      'ai_connection.allow',
+      'ai_connection.create',
+    ]);
     expect(JSON.stringify(audits)).not.toContain('ABCDEF');
   });
 
-  it('refuses bad URLs, private addresses, duplicates and non-masters (6, 8, 9, 11, 36)', async () => {
+  it('refuses bad URLs, private addresses, duplicates and everyone else (6, 8, 9, 11, 36)', async () => {
+    const sara = await as('sara');
     const mara = await as('mara');
     const bad = async (body: object) =>
-      (await mara.post('/ai-connections', { name: 'X', preset: 'custom', ...body })).json().error;
+      (await sara.post('/admin/ai/connections', { name: 'X', preset: 'custom', ...body })).json()
+        .error;
     expect(await bad({ baseUrl: 'http://api.example.com/v1' })).toBe('invalid_url');
     expect(await bad({ baseUrl: 'https://u:p@api.example.com/v1' })).toBe('invalid_url');
     expect(await bad({ baseUrl: 'https://api.example.com/v1?x=1' })).toBe('invalid_url');
@@ -224,7 +247,7 @@ describe('S1: connections', () => {
       'cloudflare_account_url',
     );
     expect(await cf('https://api.example.com/v1')).toBe('cloudflare_account_url');
-    const okCf = await mara.post('/ai-connections', {
+    const okCf = await sara.post('/admin/ai/connections', {
       name: 'Cloudflare',
       preset: 'cloudflare',
       baseUrl:
@@ -232,28 +255,32 @@ describe('S1: connections', () => {
     });
     expect(okCf.statusCode).toBeLessThan(300);
     const cfId = okCf.json().id ?? okCf.json().item?.id;
-    const patched = await mara.patch(`/ai-connections/${cfId}`, {
+    const patched = await sara.patch(`/admin/ai/connections/${cfId}`, {
       baseUrl: 'https://api.cloudflare.com/client/v4/accounts/zz/ai/v1',
     });
     expect(patched.json().error).toBe('cloudflare_account_url');
-    await mara.del(`/ai-connections/${cfId}`);
-    const presets = (await mara.get('/ai-presets')).json() as {
+    await sara.del(`/admin/ai/connections/${cfId}`);
+    const presets = (await sara.get('/ai-presets')).json() as {
       id: string;
       baseUrlHint?: string;
     }[];
     expect(presets.find((x) => x.id === 'cloudflare')?.baseUrlHint).toContain('/accounts/');
-    const dup = await mara.post('/ai-connections', { name: 'Fake', preset: 'openai' });
+    const dup = await sara.post('/admin/ai/connections', { name: 'Fake', preset: 'openai' });
     expect([dup.statusCode, dup.json().error]).toEqual([409, 'name_taken']);
     const bruno = await as('bruno');
-    expect((await bruno.post('/ai-connections', { name: 'B', preset: 'openai' })).statusCode).toBe(
-      403,
-    );
     expect(
-      (await bruno.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 9 })).statusCode,
+      (await bruno.post('/admin/ai/connections', { name: 'B', preset: 'openai' })).statusCode,
     ).toBe(403);
-    expect((await bruno.post(`/ai-connections/${connId}/test`)).statusCode).toBe(403);
-    expect((await bruno.get('/ai-usage')).statusCode).toBe(403);
-    expect((await bruno.del(`/ai-connections/${connId}`)).statusCode).toBe(403);
+    expect(
+      (await bruno.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 9 }))
+        .statusCode,
+    ).toBe(403);
+    expect((await bruno.post(`/admin/ai/connections/${connId}/test`)).statusCode).toBe(403);
+    expect((await bruno.get('/admin/ai/usage')).statusCode).toBe(403);
+    expect(
+      (await mara.post('/admin/ai/connections', { name: 'M', preset: 'openai' })).statusCode,
+    ).toBe(403);
+    expect((await bruno.del(`/admin/ai/connections/${connId}`)).statusCode).toBe(403);
     expect((await bruno.get('/ai-connections')).json()).toEqual([
       { id: connId, name: 'Fake', preset: 'custom', imageModels: [], knownImageModels: [] },
     ]);
@@ -261,39 +288,41 @@ describe('S1: connections', () => {
     expect((await ana.get('/ai-connections')).statusCode).toBe(403);
     const olga = await as('olga');
     expect((await olga.get('/ai-connections')).json()).toEqual([]);
-    expect((await olga.patch(`/ai-connections/${connId}`, { name: 'Z' })).statusCode).toBe(404);
-    expect((await olga.post(`/ai-connections/${connId}/test`)).statusCode).toBe(404);
+    expect((await olga.patch(`/admin/ai/connections/${connId}`, { name: 'Z' })).statusCode).toBe(
+      403,
+    );
+    expect((await olga.post(`/admin/ai/connections/${connId}/test`)).statusCode).toBe(403);
   });
 
   it('"Test" lists the models; falls back to a one-token chat (7)', async () => {
-    const mara = await as('mara');
-    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toEqual({
+    const sara = await as('sara');
+    expect((await sara.post(`/admin/ai/connections/${connId}/test`)).json()).toEqual({
       ok: true,
       via: 'models',
       count: 2,
       models: ['a-model', 'b-model'],
     });
     p.on('/models', { status: 404, json: { error: { message: 'not here' } } });
-    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toMatchObject({
+    expect((await sara.post(`/admin/ai/connections/${connId}/test`)).json()).toMatchObject({
       ok: true,
       via: 'chat',
     });
     const ping = JSON.parse(p.requests.at(-1)?.body ?? '{}');
     expect(ping).toMatchObject({ model: 'a-model', max_tokens: 1 });
-    await mara.patch(`/ai-connections/${connId}`, { defaultModel: null });
-    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toEqual({
+    await sara.patch(`/admin/ai/connections/${connId}`, { defaultModel: null });
+    expect((await sara.post(`/admin/ai/connections/${connId}/test`)).json()).toEqual({
       ok: false,
       code: 'ai_models_unavailable',
       status: 404,
       message: 'not here',
     });
-    await mara.patch(`/ai-connections/${connId}`, { defaultModel: 'a-model' });
+    await sara.patch(`/admin/ai/connections/${connId}`, { defaultModel: 'a-model' });
     p.on('/models', { status: 400, json: { error: { message: `No connected db. ${KEY}` } } });
     p.on('/chat/completions', {
       status: 400,
       json: { error: { message: `No connected db. ${KEY}` } },
     });
-    const failed = await mara.post(`/ai-connections/${connId}/test`);
+    const failed = await sara.post(`/admin/ai/connections/${connId}/test`);
     expect(failed.json()).toMatchObject({ ok: false, code: 'ai_provider_error', status: 400 });
     expect(failed.body).not.toContain('ABCDEF0123456789');
     p.reset('/chat/completions');
@@ -301,20 +330,20 @@ describe('S1: connections', () => {
   });
 
   it('keeps the key on an empty field, drops it on a host change, removes it on request (4, 34)', async () => {
-    const mara = await as('mara');
-    let res = await mara.patch(`/ai-connections/${connId}`, { name: 'Fake', apiKey: '' });
+    const sara = await as('sara');
+    let res = await sara.patch(`/admin/ai/connections/${connId}`, { name: 'Fake', apiKey: '' });
     expect(res.json()).toMatchObject({ keyState: 'ok', keyHint: 'WXYZ', keyDropped: false });
-    res = await mara.patch(`/ai-connections/${connId}`, { baseUrl: `${p.url}beta` });
+    res = await sara.patch(`/admin/ai/connections/${connId}`, { baseUrl: `${p.url}beta` });
     expect(res.json()).toMatchObject({ keyState: 'ok', keyDropped: false });
-    res = await mara.patch(`/ai-connections/${connId}`, {
+    res = await sara.patch(`/admin/ai/connections/${connId}`, {
       baseUrl: 'https://openrouter.ai/api/v1',
     });
     expect(res.json()).toMatchObject({ keyState: 'none', keyHint: null, keyDropped: true });
-    res = await mara.patch(`/ai-connections/${connId}`, { baseUrl: p.url, apiKey: KEY });
+    res = await sara.patch(`/admin/ai/connections/${connId}`, { baseUrl: p.url, apiKey: KEY });
     expect(res.json()).toMatchObject({ keyState: 'ok', keyHint: 'WXYZ' });
-    res = await mara.patch(`/ai-connections/${connId}`, { apiKey: null });
+    res = await sara.patch(`/admin/ai/connections/${connId}`, { apiKey: null });
     expect(res.json()).toMatchObject({ keyState: 'none' });
-    res = await mara.patch(`/ai-connections/${connId}`, { apiKey: KEY });
+    res = await sara.patch(`/admin/ai/connections/${connId}`, { apiKey: KEY });
     expect(res.json()).toMatchObject({ keyState: 'ok' });
     const audits = await owner.db
       .select()
@@ -331,6 +360,7 @@ describe('S1: connections', () => {
       checks: {},
       inbox: {
         db: appDb.db,
+        ownerDb: owner.db,
         redis,
         ai: {
           cfg: {
@@ -343,13 +373,17 @@ describe('S1: connections', () => {
       },
     });
     await other.ready();
-    const cookie = await login('mara');
+    const cookie = await login('sara');
     const before = p.requests.length;
-    const list = await other.inject({ method: 'GET', url: '/ai-connections', headers: { cookie } });
-    expect(list.json()[0]).toMatchObject({ keyState: 'unreadable' });
+    const list = await other.inject({
+      method: 'GET',
+      url: '/admin/ai/connections',
+      headers: { cookie },
+    });
+    expect(list.json().connections[0]).toMatchObject({ keyState: 'unreadable' });
     const test = await other.inject({
       method: 'POST',
-      url: `/ai-connections/${connId}/test`,
+      url: `/admin/ai/connections/${connId}/test`,
       headers: { cookie, ...CSRF },
     });
     expect(test.json()).toEqual({ ok: false, code: 'ai_key_unreadable' });
@@ -494,8 +528,8 @@ describe('S2: AI agents', () => {
   });
 
   it('a used connection cannot be deleted (5)', async () => {
-    const mara = await as('mara');
-    const res = await mara.del(`/ai-connections/${connId}`);
+    const sara = await as('sara');
+    const res = await sara.del(`/admin/ai/connections/${connId}`);
     expect(res.statusCode).toBe(409);
     // 46-aiconn-delete: the agents are named, with their company
     expect(res.json()).toMatchObject({ error: 'connection_in_use', agents: 2, transcriptions: 0 });
@@ -505,7 +539,7 @@ describe('S2: AI agents', () => {
       true,
     );
     expect(res.json().companies).toEqual([]);
-    expect((await mara.get('/ai-connections')).json()[0].agents).toBe(2);
+    expect((await sara.get('/admin/ai/connections')).json().connections[0].agents).toBe(2);
   });
 });
 
@@ -594,21 +628,21 @@ describe('S3: "Test"', () => {
   });
 
   it('refuses once the company used its monthly budget; other companies still test (23a, 33)', async () => {
-    const mara = await as('mara');
+    const sara = await as('sara');
     const bruno = await as('bruno');
     const yuri = await as('yuri');
     const msg = { agent: draft(), messages: [{ role: 'user', content: 'oi' }] };
-    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 0 });
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 0 });
     expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().error).toBe(
       'budget_exhausted',
     );
     // used so far: 15 tokens; budget 16 lets one more call through, then refuses
-    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 16 });
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 16 });
     expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().ok).toBe(true);
     const over = await bruno.post('/ai-agents/test', { companyId: id.x, ...msg });
     expect([over.statusCode, over.json().error]).toEqual([429, 'budget_exhausted']);
     expect((await yuri.post('/ai-agents/test', { companyId: id.y, ...msg })).json().ok).toBe(true);
-    const usage = (await mara.get('/ai-usage')).json();
+    const usage = (await sara.get('/admin/ai/usage')).json();
     expect(usage.rows[0]).toMatchObject({
       companyId: id.x,
       connectionName: 'Fake',
@@ -618,12 +652,12 @@ describe('S3: "Test"', () => {
       budget: 16,
     });
     expect(usage.rows[1]).toMatchObject({ companyId: id.y, calls: 1 });
-    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 2_000_000 });
-    expect((await mara.get('/ai-usage?month=2020-01')).json()).toEqual({
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 2_000_000 });
+    expect((await sara.get('/admin/ai/usage?month=2020-01')).json()).toEqual({
       month: '2020-01',
       rows: [],
     });
-    expect((await mara.get('/ai-usage?month=2020-13')).statusCode).toBe(400);
+    expect((await sara.get('/admin/ai/usage?month=2020-13')).statusCode).toBe(400);
   });
 
   it('at most 3 tests in flight per company (35)', async () => {
@@ -1241,8 +1275,9 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
 
 describe('76-ai-vision: who reads images', () => {
   it('a master marks up to 50 models; a company admin sees them (2)', async () => {
-    const mara = await as('mara');
-    const set = (imageModels: unknown) => mara.patch(`/ai-connections/${connId}`, { imageModels });
+    const sara = await as('sara');
+    const set = (imageModels: unknown) =>
+      sara.patch(`/admin/ai/connections/${connId}`, { imageModels });
     const saved = await set([' gpt-4o ', 'gpt-4o', 'qwen/vl:free']);
     expect(saved.json()).toMatchObject({ imageModels: ['gpt-4o', 'qwen/vl:free'] });
     const many = Array.from({ length: 51 }, (_, i) => `m${i}`);
@@ -1253,38 +1288,41 @@ describe('76-ai-vision: who reads images', () => {
     expect((await set(many.slice(1))).statusCode).toBe(200);
     // another field keeps the list, and the audit names what changed
     await set(['gpt-4o']);
-    await mara.patch(`/ai-connections/${connId}`, { name: 'Fake' });
+    await sara.patch(`/admin/ai/connections/${connId}`, { name: 'Fake' });
     const bruno = await as('bruno');
     const seen = (await bruno.get('/ai-connections')).json();
     expect(seen.find((c: { id: string }) => c.id === connId)).toMatchObject({
       imageModels: ['gpt-4o'],
       knownImageModels: [],
     });
-    expect((await bruno.patch(`/ai-connections/${connId}`, { imageModels: [] })).statusCode).toBe(
-      403,
-    );
-    const made = await mara.post('/ai-connections', {
+    expect(
+      (await bruno.patch(`/admin/ai/connections/${connId}`, { imageModels: [] })).statusCode,
+    ).toBe(403);
+    const made = await sara.post('/admin/ai/connections', {
       name: 'Com imagens',
       preset: 'openai',
       imageModels: ['gpt-4o-mini'],
     });
     expect(made.json()).toMatchObject({ imageModels: ['gpt-4o-mini'], knownImageModels: [] });
-    await mara.del(`/ai-connections/${made.json().id}`);
+    await sara.del(`/admin/ai/connections/${made.json().id}`);
     await set([]);
   });
 
   it("keeps the provider's own answer until the address changes (11)", async () => {
+    const sara = await as('sara');
     const mara = await as('mara');
     const bruno = await as('bruno');
-    const made = await mara.post('/ai-connections', {
+    const made = await sara.post('/admin/ai/connections', {
       name: 'Diz',
       preset: 'custom',
       baseUrl: p.url,
     });
     const conn = made.json().id;
+    await allow(conn);
     const known = async () =>
-      (await mara.get('/ai-connections')).json().find((c: { id: string }) => c.id === conn)
-        .knownImageModels;
+      (await sara.get('/admin/ai/connections'))
+        .json()
+        .connections.find((c: { id: string }) => c.id === conn).knownImageModels;
     const says = (...ids: string[]) =>
       p.on('/models', {
         json: {
@@ -1300,7 +1338,7 @@ describe('76-ai-vision: who reads images', () => {
       });
       expect(await known()).toEqual(['a']);
       says('b');
-      await mara.post(`/ai-connections/${conn}/test`);
+      await sara.post(`/admin/ai/connections/${conn}/test`);
       expect(await known()).toEqual(['b']);
       // it no longer says, or fails: what it said stays
       p.reset('/models');
@@ -1308,28 +1346,30 @@ describe('76-ai-vision: who reads images', () => {
         images: null,
       });
       p.on('/models', { status: 500, json: {} });
-      await mara.post(`/ai-connections/${conn}/test`);
+      await sara.post(`/admin/ai/connections/${conn}/test`);
       expect(await known()).toEqual(['b']);
-      await mara.patch(`/ai-connections/${conn}`, { name: 'Diz mais', imageModels: ['c'] });
+      await sara.patch(`/admin/ai/connections/${conn}`, { name: 'Diz mais', imageModels: ['c'] });
       expect(await known()).toEqual(['b']);
-      const moved = await mara.patch(`/ai-connections/${conn}`, {
+      const moved = await sara.patch(`/admin/ai/connections/${conn}`, {
         baseUrl: p.url.replace('/v1', '/v2'),
       });
       expect(moved.json()).toMatchObject({ imageModels: ['c'], knownImageModels: [] });
     } finally {
       p.reset('/models');
-      await mara.del(`/ai-connections/${conn}`);
+      await sara.del(`/admin/ai/connections/${conn}`);
     }
   });
 
   it('an answer about the address before a change is not kept (11)', async () => {
+    const sara = await as('sara');
     const mara = await as('mara');
-    const made = await mara.post('/ai-connections', {
+    const made = await sara.post('/admin/ai/connections', {
       name: 'Muda',
       preset: 'custom',
       baseUrl: p.url,
     });
     const conn = made.json().id;
+    await allow(conn);
     p.on('/models', {
       delayMs: 400,
       json: { data: [{ id: 'a', capabilities: { vision: true } }] },
@@ -1337,13 +1377,13 @@ describe('76-ai-vision: who reads images', () => {
     try {
       const slow = mara.get(`/ai-connections/${conn}/models`);
       await new Promise((r) => setTimeout(r, 150));
-      await mara.patch(`/ai-connections/${conn}`, { baseUrl: p.url.replace('/v1', '/v2') });
+      await sara.patch(`/admin/ai/connections/${conn}`, { baseUrl: p.url.replace('/v1', '/v2') });
       expect((await slow).json()).toMatchObject({ images: ['a'] });
-      const list = (await mara.get('/ai-connections')).json();
+      const list = (await sara.get('/admin/ai/connections')).json().connections;
       expect(list.find((c: { id: string }) => c.id === conn).knownImageModels).toEqual([]);
     } finally {
       p.reset('/models');
-      await mara.del(`/ai-connections/${conn}`);
+      await sara.del(`/admin/ai/connections/${conn}`);
     }
   });
 

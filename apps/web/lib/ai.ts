@@ -31,8 +31,16 @@ export interface Connection {
   imageModels: string[];
   knownImageModels: string[];
   agents: number;
+  workspaceIds: string[];
   updatedAt: string;
   keyDropped?: boolean;
+}
+
+/** An active workspace of the platform, which may be given a connection. */
+export interface ConnectionWorkspace {
+  id: string;
+  name: string;
+  agency: string;
 }
 
 export interface ConnectionChoice {
@@ -240,11 +248,12 @@ function listed(tr: Translate, names: string[], total: number): string {
     : joinNames(tr, names);
 }
 
-/** What still holds a connection the master tried to delete (46-aiconn-delete criteria 2-5, 9). */
-export function inUseText(tr: Translate, body: Record<string, unknown>): string {
-  if (body.hidden) {
-    return tr('ai.stillInUseInAnArchived');
-  }
+/** What still holds a connection (46-aiconn-delete criteria 2-5, 9): kept from being deleted, or taken from a workspace. */
+export function inUseText(
+  tr: Translate,
+  body: Record<string, unknown>,
+  taking: 'all' | 'workspace' = 'all',
+): string {
   const agents = Number(body.agents ?? 0);
   const transcriptions = Number(body.transcriptions ?? 0);
   const agentNames = Array.isArray(body.agentNames)
@@ -277,9 +286,15 @@ export function inUseText(tr: Translate, body: Record<string, unknown>): string 
     agents > agentNames.length && agentNames.length > 0
       ? 'ai.firstApartFromSecond'
       : 'ai.firstAndSecond';
-  return tr('ai.inUsePartsChangeTheConnection', {
-    parts: second === undefined ? first : tr(join, { first, second }),
-  });
+  const held = second === undefined ? first : tr(join, { first, second });
+  const text =
+    taking === 'all'
+      ? tr('ai.inUsePartsChangeTheConnection', { parts: held })
+      : tr('ai.inUsePartsChooseAnother', { parts: held });
+  const archived = Array.isArray(body.archived) ? body.archived.map(String) : [];
+  return archived.length === 0
+    ? text
+    : `${text} ${tr('ai.unarchiveFirst', { names: joinNames(tr, archived), n: archived.length })}`;
 }
 
 /** The text of an api error code on these screens. */
@@ -315,7 +330,7 @@ export function aiErrorText(
     case 'invalid_max_tokens':
       return tr('ai.theMaximumNumberOfTokensGoes');
     case 'invalid_connection':
-      return tr('ai.chooseOneOfTheAgencysConnections');
+      return tr('ai.chooseOneOfTheConnections');
     case 'invalid_tools':
       return tr('ai.oneOfTheToolsDoesntExist');
     case 'invalid_crm':
@@ -337,11 +352,9 @@ export function aiErrorText(
     case 'connection_in_use':
       return inUseText(tr, body);
     case 'no_connection':
-      return tr('ai.askTheAgencyMasterToAdd');
+      return tr('ai.askForAnAiConnection');
     case 'limit_reached':
-      return kind === 'connection'
-        ? tr('ai.limitOf20ConnectionsPerAgency')
-        : tr('ai.limitOf50AiAgentsPer');
+      return kind === 'connection' ? tr('ai.limitOf100Connections') : tr('ai.limitOf50AiAgentsPer');
     case 'test_rate_limited':
       return tr('ai.tooManyTestsInARow');
     case 'models_rate_limited':

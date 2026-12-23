@@ -33,7 +33,7 @@ import {
   transcriptView,
 } from '../src/transcription.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 27-audio-transcription: the company setting, queueing, the job's checks and writes, the
 // timeline view and the bot's wait, against Postgres with RLS. The provider call is the worker's
@@ -100,6 +100,7 @@ beforeAll(async () => {
         baseUrl: 'https://x.test/v1',
       },
     ]);
+    await allowConnections(tx);
     Object.assign(id, {
       agency: a.id,
       other: b.id,
@@ -261,9 +262,7 @@ describe('the company setting (criteria 1, 2)', () => {
     await enable();
     const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
     await expect(
-      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
-        deleteConnection(tx, master, id.conn),
-      ),
+      withSystem(owner.db, (tx) => deleteConnection(tx, master, id.conn)),
     ).rejects.toMatchObject({ status: 409, code: 'connection_in_use' });
   });
 });
@@ -579,15 +578,13 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       code: 'audio_budget_exhausted',
     });
     const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
-    const report = await withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
-      usageReport(tx, master),
-    );
+    const report = await withSystem(owner.db, (tx) => usageReport(tx));
     expect(report.rows.find((r) => r.connectionId === id.conn)).toMatchObject({
       audioSeconds: expect.any(Number),
       audioLimitMinutes: 10,
     });
     // a master raises the cap; 0 would block every call
-    await withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+    await withSystem(owner.db, (tx) =>
       updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 0 }),
     );
     const blocked = await queued();
@@ -595,11 +592,11 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       reason: 'audio_budget_exhausted',
     });
     await expect(
-      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+      withSystem(owner.db, (tx) =>
         updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 1.5 }),
       ),
     ).rejects.toMatchObject({ code: 'invalid_audio_minutes' });
-    await withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+    await withSystem(owner.db, (tx) =>
       updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 100_000 }),
     );
   });
@@ -607,7 +604,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
   it('a call in flight counts against the cap, so two jobs never spend past it (review finding 3)', async () => {
     const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
     const setCap = (minutes: number) =>
-      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+      withSystem(owner.db, (tx) =>
         updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: minutes }),
       );
     // a clean month: no usage and no earlier call in flight

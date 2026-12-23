@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type SQL, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { defaultMigrationsDir, runMigrations } from '../src/migrate.js';
 import { APP_ROLE, ensureAppRole } from '../src/roles.js';
@@ -128,3 +129,10 @@ export async function createTestDatabase(
     },
   };
 }
+
+/** Lets every workspace use the AI connections of its organization, as the super-admin would. */
+export const allowConnections = (tx: { execute: (q: SQL) => PromiseLike<unknown> }) =>
+  tx.execute(sql`
+    insert into workspace_ai_connections (workspace_id, connection_id)
+    select c.id, x.id from companies c join ai_connections x on x.agency_id = c.agency_id
+    on conflict do nothing`);
