@@ -93,11 +93,7 @@ export function Webhooks({
       <h3>{tr('webhooks.webhooks')}</h3>
       <p className="muted">{tr('webhooks.startThisFlowWhenSomethingHappens')}</p>
       {failed && <p className="muted">{tr('webhooks.couldntLoadTheWebhooks')}</p>}
-      {!failed && !ready && (
-        <Skeleton>
-          <Bone w="100%" h={96} kind="block" />
-        </Skeleton>
-      )}
+      {!failed && !ready && <WebhooksSkeleton />}
       {ready && list.length > 0 && (
         <ul className="mcp-list" aria-label={tr('webhooks.flowWebhooks')}>
           {list.map((w) => (
@@ -497,5 +493,30 @@ function Address({
         <li>{tr('webhooks.stepCheck')}</li>
       </ol>
     </Modal>
+  );
+}
+
+function WebhooksSkeleton() {
+  return (
+    <Skeleton>
+      <ul className="mcp-list">
+        <li className="mcp-item">
+          <div className="webhook-head">
+            <strong>
+              <Bone w={140} />
+            </strong>
+            <Bone kind="button" w={40} />
+          </div>
+          <span className="muted">
+            <Bone w={110} />
+          </span>
+          <div className="row-actions">
+            <Bone kind="button" w={170} />
+            <Bone kind="button" w={76} />
+          </div>
+          <Bone w={110} />
+        </li>
+      </ul>
+    </Skeleton>
   );
 }
