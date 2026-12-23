@@ -1,5 +1,6 @@
 'use client';
 
+import { SortableList } from '@superbaileys/ui';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
@@ -115,6 +116,7 @@ export function Rows({
   failed,
   onRetry,
   empty,
+  order,
 }: {
   label: string;
   /** The titles of the columns: the name's and, if there is one, the status's. */
@@ -124,8 +126,36 @@ export function Rows({
   failed?: string | false;
   onRetry?: () => void;
   empty: string;
+  /** The list is put in order by a handle at the start of each row, named with `labelOf`. */
+  order?: {
+    labelOf: (id: string) => string;
+    onMove: (id: string, after: string | null) => Promise<boolean>;
+  };
 }) {
   const tr = useT();
+  const cells = (r: RowItem) => (
+    <>
+      <td>
+        {r.name}
+        {r.sub && <div className="muted">{r.sub}</div>}
+      </td>
+      {head[1] !== undefined && <td>{r.state}</td>}
+      <td className="row-end">
+        {r.action}
+        {r.open && (
+          <button
+            type="button"
+            className="row-open"
+            aria-label={r.open.label}
+            aria-expanded={r.open.expanded}
+            onClick={r.open.onOpen}
+          >
+            <Icon name="next" />
+          </button>
+        )}
+      </td>
+    </>
+  );
   if (failed)
     return (
       <div className="empty">
@@ -140,9 +170,14 @@ export function Rows({
   if (!items) return <p className="muted">{tr('common.loading')}</p>;
   if (items.length === 0) return <p className="empty">{empty}</p>;
   return (
-    <table className="rows" aria-label={label}>
+    <table className={order ? 'rows rows-sorted' : 'rows'} aria-label={label}>
       <thead>
         <tr>
+          {order && (
+            <th scope="col" className="sort-cell">
+              <span className="sr">{tr('contacts.order')}</span>
+            </th>
+          )}
           <th scope="col">{head[0]}</th>
           {head[1] !== undefined && <th scope="col">{head[1]}</th>}
           <th scope="col">
@@ -150,31 +185,30 @@ export function Rows({
           </th>
         </tr>
       </thead>
-      <tbody>
-        {items.map((r) => (
-          <tr key={r.id} className={r.open?.expanded ? 'editing' : undefined}>
-            <td>
-              {r.name}
-              {r.sub && <div className="muted">{r.sub}</div>}
-            </td>
-            {head[1] !== undefined && <td>{r.state}</td>}
-            <td className="row-end">
-              {r.action}
-              {r.open && (
-                <button
-                  type="button"
-                  className="row-open"
-                  aria-label={r.open.label}
-                  aria-expanded={r.open.expanded}
-                  onClick={r.open.onOpen}
-                >
-                  <Icon name="next" />
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
+      {order ? (
+        <SortableList
+          as="tbody"
+          label={label}
+          items={items}
+          getId={(r) => r.id}
+          getLabel={(r) => order.labelOf(r.id)}
+          onMove={order.onMove}
+          renderItem={(r, { handle }) => (
+            <>
+              <td className="sort-cell">{handle}</td>
+              {cells(r)}
+            </>
+          )}
+        />
+      ) : (
+        <tbody>
+          {items.map((r) => (
+            <tr key={r.id} className={r.open?.expanded ? 'editing' : undefined}>
+              {cells(r)}
+            </tr>
+          ))}
+        </tbody>
+      )}
     </table>
   );
 }

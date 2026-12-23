@@ -116,12 +116,13 @@ export function Sales({
   }
 
   const canManage = me.companies.some((c) => c.id === companyId && c.role === 'admin');
+  const closed = tab === 'closed';
   const search: ReactNode = (
     <input
       type="search"
-      aria-label={tab === 'closed' ? tr('closedSales.search') : tr('sales.searchDeals')}
+      aria-label={closed ? tr('closedSales.search') : tr('sales.searchDeals')}
       placeholder={
-        tab === 'closed' ? tr('closedSales.searchHint') : tr('sales.searchByTitleContactOrPhone')
+        closed ? tr('closedSales.searchHint') : tr('sales.searchByTitleContactOrPhone')
       }
       value={q}
       maxLength={100}
