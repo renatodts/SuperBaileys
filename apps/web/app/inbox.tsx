@@ -777,6 +777,7 @@ function Chat({
   // When the person last moved the timeline themselves; the scroll to the bottom on open is not
   // a request (criterion 21, review finding 2).
   const userScrollAt = useRef(0);
+  const timelineTop = useRef(0);
   const attachTimeline = useCallback((el: HTMLDivElement | null) => {
     timeline.current = el;
     if (!el || el.dataset.userScroll) return;
@@ -946,7 +947,11 @@ function Chat({
   /** Scrolling to the top loads the next page, then asks WhatsApp once (criterion 21). */
   function onTimelineScroll() {
     const el = timeline.current;
-    if (!el || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
+    if (!el) return;
+    // the chat also scrolls by itself, to follow: only a move up is the person's
+    const up = el.scrollTop < timelineTop.current;
+    timelineTop.current = el.scrollTop;
+    if (!up || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
     if (Date.now() - userScrollAt.current > 1500) return;
     if (hasMore) {
       void loadOlder();

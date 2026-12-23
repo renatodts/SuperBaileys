@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -62,6 +63,7 @@ export function ChatScroll({
   const el = useRef<HTMLDivElement | null>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
+  const older = useRef(false);
   const pressed = useRef<{ message: Element; at: number } | null>(null);
   const [away, setAway] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -116,7 +118,9 @@ export function ChatScroll({
           (c) => c.getBoundingClientRect().top < bottom,
         );
         const before = read?.getBoundingClientRect().top ?? 0;
+        older.current = true;
         flushSync(change);
+        older.current = false;
         if (node && read?.isConnected)
           scrollTo(node.scrollTop + read.getBoundingClientRect().top - before);
       },
@@ -148,11 +152,6 @@ export function ChatScroll({
       if (hidden) scrollTo(following.current ? node.scrollHeight : lastTop.current);
       else look();
       hidden = false;
-      if (!following.current) {
-        // what was over the end may be gone, with no scroll to tell
-        if (followsAfter(false, 0, placeOf(node))) follow(true);
-        return;
-      }
       const press = pressed.current;
       const opened =
         press &&
@@ -165,7 +164,14 @@ export function ChatScroll({
         const by = Math.min(box.bottom - view.bottom, box.top - view.top);
         if (by > 0) scrollTo(node.scrollTop + by);
         follow(followsAfter(false, 0, placeOf(node)));
-      } else scrollTo(node.scrollHeight);
+        return;
+      }
+      if (!following.current) {
+        // what was over the end may be gone, with no scroll to tell
+        if (followsAfter(false, 0, placeOf(node))) follow(true);
+        return;
+      }
+      scrollTo(node.scrollHeight);
     });
     sizes.observe(node);
     for (const child of node.children) sizes.observe(child);
@@ -184,9 +190,10 @@ export function ChatScroll({
   }, [follow, scrollTo, look]);
 
   const seen = useRef(newest);
-  useEffect(() => {
-    look();
-    if (isNewer(seen.current, newest) && !following.current) setFresh(true);
+  // at once, so `hold` can tell that what came is older
+  useLayoutEffect(() => {
+    if (!older.current) look();
+    if (!older.current && isNewer(seen.current, newest) && !following.current) setFresh(true);
     seen.current = newest;
   }, [newest, look]);
 

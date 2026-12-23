@@ -411,12 +411,45 @@ export function BuilderHost(props: BuilderHostProps) {
         {open && !sheet && preview}
         {props.children}
       </div>
-      <SidePanel open={open} onClose={() => onOpenChange(false)} title={tr('builder.builder')} fill>
+      <SidePanel
+        open={open}
+        onClose={() => onOpenChange(false)}
+        title={tr('builder.builder')}
+        fill
+        actions={
+          s &&
+          s.lines.length > 0 && (
+            <MoreMenu
+              name={tr('builder.builder')}
+              items={[
+                {
+                  id: 'new',
+                  label: tr('builder.newConversation'),
+                  icon: <Icon name="plus" size={16} />,
+                  disabled: !!turnId || busy,
+                  ...(hasProposal(s)
+                    ? {
+                        question: tr('builder.startAnotherConversationTheCurrentProposal'),
+                        confirmLabel: tr('builder.startAnother'),
+                      }
+                    : {}),
+                  onSelect: () => {
+                    setError(null);
+                    chat.current?.toEnd();
+                    update((x) => ({ ...emptySession(), model: x.model }));
+                  },
+                },
+              ]}
+            />
+          )
+        }
+      >
         <ChatScroll
           className="builder-lines"
           role="log"
           chat={chat}
-          newest={(s?.lines.length ?? 0) + (sheet && preview ? 1 : 0)}
+          // a line that comes as a proposal goes still counts as new
+          newest={(s?.lines.length ?? 0) * 2 + (sheet && preview ? 1 : 0)}
           onJump={focusBox}
           aria-label={tr('builder.conversationWithTheBuilder')}
         >
@@ -487,47 +520,31 @@ export function BuilderHost(props: BuilderHostProps) {
             {tr('common.send')}
           </button>
         </form>
-        <div className="builder-tools">
-          {s && s.lines.length > 0 && (
-            <NewConversation
-              ask={hasProposal(s)}
-              disabled={!!turnId || busy}
-              onNew={() => {
-                setError(null);
-                chat.current?.toEnd();
-                update((x) => ({ ...emptySession(), model: x.model }));
+        {state && state.models.length > 1 && model && (
+          <label className="builder-model">
+            {tr('common.model')}
+            <select
+              value={`${model.connectionId} ${model.model}`}
+              onChange={(e) => {
+                const m = state.models.find(
+                  (x) => `${x.connectionId} ${x.model}` === e.target.value,
+                );
+                if (m) {
+                  update((x) => ({
+                    ...x,
+                    model: { connectionId: m.connectionId, model: m.model },
+                  }));
+                }
               }}
-            />
-          )}
-          {state && state.models.length > 1 && model && (
-            <label className="builder-model">
-              {tr('common.model')}
-              <select
-                value={`${model.connectionId} ${model.model}`}
-                onChange={(e) => {
-                  const m = state.models.find(
-                    (x) => `${x.connectionId} ${x.model}` === e.target.value,
-                  );
-                  if (m) {
-                    update((x) => ({
-                      ...x,
-                      model: { connectionId: m.connectionId, model: m.model },
-                    }));
-                  }
-                }}
-              >
-                {state.models.map((m) => (
-                  <option
-                    key={`${m.connectionId} ${m.model}`}
-                    value={`${m.connectionId} ${m.model}`}
-                  >
-                    {m.model} ({m.connection})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+            >
+              {state.models.map((m) => (
+                <option key={`${m.connectionId} ${m.model}`} value={`${m.connectionId} ${m.model}`}>
+                  {m.model} ({m.connection})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </SidePanel>
       {shown?.flow && (
         <Modal
@@ -655,33 +672,6 @@ function CheckLine({ check }: { check: Check }) {
         </details>
       )}
     </div>
-  );
-}
-
-function NewConversation({
-  ask,
-  disabled,
-  onNew,
-}: {
-  ask: boolean;
-  disabled: boolean;
-  onNew: () => void;
-}) {
-  const tr = useT();
-  if (disabled || !ask) {
-    return (
-      <button type="button" disabled={disabled} onClick={onNew}>
-        {tr('builder.newConversation')}
-      </button>
-    );
-  }
-  return (
-    <ConfirmButton
-      label={tr('builder.newConversation')}
-      question={tr('builder.startAnotherConversationTheCurrentProposal')}
-      confirmLabel={tr('builder.startAnother')}
-      onConfirm={onNew}
-    />
   );
 }
 

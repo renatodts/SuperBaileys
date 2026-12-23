@@ -299,7 +299,12 @@ export function Tester({
     <aside className="tester" aria-label={tr('common.test')}>
       <header>
         <h2>{tr('common.test')}</h2>
-        <button type="button" disabled={busy} onClick={() => void step()}>
+        <button
+          type="button"
+          className={state ? undefined : 'primary'}
+          disabled={busy}
+          onClick={() => void step()}
+        >
           {state ? tr('flow.startOver') : tr('flow.startTest')}
         </button>
       </header>
@@ -377,7 +382,7 @@ export function Tester({
           disabled={!state || ended || !!asking}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" disabled={!state || ended || busy || !!asking}>
+        <button type="submit" disabled={!state || ended || busy || !!asking || !text.trim()}>
           {tr('common.send')}
         </button>
       </form>

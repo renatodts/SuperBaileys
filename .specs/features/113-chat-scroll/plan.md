@@ -73,5 +73,7 @@ Tracing of the test (another thread), marking as read while scrolled up (unchang
 | Decisions         | yes      | AD-133: a chat scrolls only through `ChatScroll`              |
 | Docs              | yes      | `packages/ui/AGENTS.md`, ui-guidelines Components, user guide |
 
+**Review:** `review.md`: no critical or high; the visual review failed once on the builder in a low window
+**Fix pass:** done, all but one low that was there before
 **Side effects check:** screen, copy, decisions, docs - `placeOf` reads the button of the chat as part of its messages; no api, queue, data or log
 **Docs check:** user guide, ui-guidelines, web patterns, `packages/ui/AGENTS.md`, `apps/web/AGENTS.md`, STATE, decisions - all but `apps/web/AGENTS.md` changed; README says nothing of it
