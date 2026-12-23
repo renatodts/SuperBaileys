@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { chatAction, E2E_EMAIL, E2E_PASSWORD, FIELD_LABELS, seeded } from '../fixtures.js';
 
-// 10-chat-voice-deals in the browser: the one send button (S1), the deals dialog (S2) and the
-// contact panel with many fields (S3). Runs at 1280x800 and at 390x844 (playwright.config.ts).
+// 10-chat-voice-deals in the browser: the one send button (S1), the contact's deals (S2) and the
+// contact tab with many fields (S3). Runs at 1280x800 and at 390x844 (playwright.config.ts).
 
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();
@@ -98,22 +98,15 @@ test.describe('S2: deals in the conversation', () => {
       (d) => d.status === 'open',
     ).length;
 
-    await chatAction(page, /^Negócios/);
-    const dialog = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
-    await expect(dialog).toBeVisible();
-    if (open === 0) await expect(dialog.getByText('Nenhum negócio ainda.')).toBeVisible();
-    // the dialog's title row is whole, not clipped by the conversation header's rules
-    const title0 = dialog.getByRole('heading', { name: 'Negócios de Renato Cliente' });
-    await expect(title0).toBeInViewport({ ratio: 1 });
-    const clipped = await dialog
-      .locator('.chat-deals > header')
-      .evaluate((h) => h.scrollHeight > h.clientHeight + 1);
-    expect(clipped).toBe(false);
+    await chatAction(page, /^Vendas/);
+    const panel = page.getByRole('complementary', { name: 'Vendas' });
+    await expect(panel).toBeVisible();
 
     // Novo negócio, already linked to the contact and this conversation (criterion 13)
-    await dialog.getByRole('button', { name: 'Novo negócio' }).click();
-    const form = page.getByRole('dialog', { name: 'Novo negócio' });
-    await expect(form.getByText('Renato Cliente')).toBeVisible();
+    await panel.getByRole('button', { name: 'Novo negócio' }).click();
+    const form = panel;
+    await expect(form.getByRole('heading', { name: 'Novo negócio' })).toBeFocused();
+    await expect(form.getByText('Contato: Renato Cliente')).toBeVisible();
     const title = `Kit presente ${test.info().project.name}`;
     await form.getByText(/ · sem previsão$/).click();
     await form.getByLabel('Título').fill(title);
@@ -122,14 +115,14 @@ test.describe('S2: deals in the conversation', () => {
       form.getByLabel('Etapa').locator('option', { hasText: 'Só da outra' }),
     ).toHaveCount(0);
     await form.getByRole('button', { name: 'Salvar no funil' }).click();
-    await expect(form).toHaveCount(0);
     if ((page.viewportSize()?.width ?? 1280) > 820) {
       const header = page.getByRole('region', { name: 'Conversa' }).locator('header').first();
       await expect(
-        header.getByRole('button', { name: `Negócios: ${open + 1} abertos` }),
+        header.getByRole('button', { name: `Vendas: ${open + 1} em andamento` }),
       ).toBeVisible();
     }
 
+    await expect(panel.getByRole('button', { name: title })).toBeVisible();
     const created = await page.request.get(`/api/deals?contactId=${s.contactId}`);
     const mine = (
       (await created.json()) as {
@@ -143,10 +136,10 @@ test.describe('S2: deals in the conversation', () => {
     ).items.find((d) => d.title === title);
     expect(mine?.conversationId).toBe(s.conversationId);
 
-    // the list comes back with the new deal; move it there (criterion 11), only through this
-    // company's stages (11a)
-    const again = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
-    const select = again.getByLabel(`Etapa de ${title}`);
+    // the list comes back with the new deal; it opens here and moves (criterion 11), only through
+    // this company's stages (11a)
+    await panel.getByRole('button', { name: title }).click();
+    const select = panel.getByRole('combobox', { name: 'Etapa' });
     await expect(select.locator('option', { hasText: 'Só da outra' })).toHaveCount(0);
     await expect.poll(() => select.locator('option').count()).toBeGreaterThan(1);
     const options = await select.locator('option').allTextContents();
@@ -160,11 +153,16 @@ test.describe('S2: deals in the conversation', () => {
       })
       .toBe(target);
 
-    // the title opens the deal in a new tab, so the chat stays (criterion 11, break H3)
-    await expect(again.getByRole('link', { name: title })).toHaveAttribute('target', '_blank');
+    // its page opens in a new tab, so the chat stays (criterion 11, break H3)
+    await expect(panel.getByRole('link', { name: 'Abrir a página do negócio' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    await panel.getByRole('button', { name: 'Voltar para as vendas' }).click();
+    await expect(panel.getByRole('button', { name: title })).toBeFocused();
 
     // Ver todos no funil: a new tab with only this contact's deals (criterion 13)
-    const funnel = again.getByRole('link', { name: 'Ver todos no funil' });
+    const funnel = panel.getByRole('link', { name: 'Ver todos no funil' });
     await expect(funnel).toHaveAttribute(
       'href',
       // in the funnel of the newest open deal (63-sales-pipelines criterion 5a)
@@ -204,7 +202,7 @@ test.describe('S2b: every deal of the contact', () => {
     }
   }
 
-  test('the badge counts all 52 open deals and "Carregar mais" lists all 55 (1-3)', async ({
+  test('the badge counts all 52 open deals and "Carregar mais" lists them all (1-3)', async ({
     page,
   }) => {
     await login(page);
@@ -213,53 +211,56 @@ test.describe('S2b: every deal of the contact', () => {
     const chat = page.getByRole('region', { name: 'Conversa' });
     const header = chat.locator('header').first();
     if ((page.viewportSize()?.width ?? 1280) > 820) {
-      const button = header.getByRole('button', { name: 'Negócios: 52 abertos' });
+      const button = header.getByRole('button', { name: 'Vendas: 52 em andamento' });
       await expect(button).toBeVisible();
       await expect(button.locator('.count-badge')).toHaveText('52');
     }
     // on a phone the count is in the "Mais opções" item's name (48-screen-layout criterion 21)
-    await chatAction(page, 'Negócios: 52 abertos');
-    const dialog = page.getByRole('dialog', { name: 'Negócios de Eva Atacado' });
-    const rows = dialog.locator('.chat-deal-list > li');
+    await chatAction(page, 'Vendas: 52 em andamento');
+    const panel = page.getByRole('complementary', { name: 'Vendas' });
+    const open = panel.getByRole('region', { name: 'Abertos' });
+    const rows = open.getByRole('listitem');
     await expect(rows).toHaveCount(50);
-    const more = dialog.getByRole('button', { name: 'Carregar mais' });
+    const more = open.getByRole('button', { name: 'Carregar mais' });
     await more.scrollIntoViewIfNeeded();
     await expect(more).toBeInViewport();
     // by keyboard: the focus moves to the first deal the press added (review finding 1)
     await more.focus();
     await page.keyboard.press('Enter');
-    await expect(rows).toHaveCount(55);
+    await expect(rows).toHaveCount(52);
     await expect(more).toHaveCount(0);
-    await expect(rows.nth(50).locator('a.deal-title')).toBeFocused();
-    // open first, then the closed ones; each deal once
-    const titles = await dialog.locator('.chat-deal-list .deal-title').allTextContents();
-    expect(new Set(titles).size).toBe(55);
-    await expect(rows.last().locator('.chip.deal-won')).toBeVisible();
+    await expect(rows.nth(50).getByRole('button')).toBeFocused();
+    // each deal once, and the closed ones apart
+    const titles = await rows.locator('.sale-row-title').allTextContents();
+    expect(new Set(titles).size).toBe(52);
+    const past = panel.getByRole('region', { name: 'Histórico' }).getByRole('listitem');
+    await expect(past).toHaveCount(3);
+    await expect(past.first()).toContainText('Ganho');
 
     // a change by someone else reloads every page shown, still each deal once (3)
-    const list = await page.request.get(`/api/deals?contactId=${s.manyDealsContactId}&page=2`);
+    const list = await page.request.get(
+      `/api/deals?contactId=${s.manyDealsContactId}&status=open&page=2`,
+    );
     const last = ((await list.json()) as { items: { id: string }[] }).items.at(-1);
     const renamed = await page.request.patch(`/api/deals/${last?.id}`, {
       headers: CSRF,
       data: { title: `Renomeado ${test.info().project.name}` },
     });
     expect(renamed.status()).toBeLessThan(300);
-    await expect(dialog.getByText(`Renomeado ${test.info().project.name}`)).toBeVisible();
-    await expect(rows).toHaveCount(55);
-    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await expect(panel.getByText(`Renomeado ${test.info().project.name}`)).toBeVisible();
+    await expect(rows).toHaveCount(52);
 
-    // the contact panel lists them all the same way (Q2)
-    await chatAction(page, 'Contato');
-    const panel = page.getByRole('complementary', { name: 'Contato' });
-    const deals = panel.getByRole('region', { name: 'Negócios do contato' });
-    await expect(deals.locator('.deal-list > li')).toHaveCount(50);
-    await deals.getByRole('button', { name: 'Carregar mais' }).click();
-    await expect(deals.locator('.deal-list > li')).toHaveCount(55);
-    await expect(deals.locator('.deal-list > li').nth(50).locator('a')).toBeFocused();
+    // the contact's page lists them all, open first
+    await page.goto(`/contacts/${s.manyDealsContactId}`);
+    const all = page.locator('.contact-deals');
+    await expect(all.locator('.deal-list > li')).toHaveCount(50);
+    await all.getByRole('button', { name: 'Carregar mais' }).click();
+    await expect(all.locator('.deal-list > li')).toHaveCount(55);
+    await expect(all.locator('.deal-list > li').nth(50).locator('a')).toBeFocused();
   });
 });
 
-test.describe('S3: the contact panel with many fields', () => {
+test.describe('S3: the contact tab with many fields', () => {
   test('keeps its header and shows the last field when scrolled to the end (17)', async ({
     page,
   }) => {
@@ -275,28 +276,28 @@ test.describe('S3: the contact panel with many fields', () => {
     const natural = await header.evaluate((h) => h.scrollHeight);
     expect(Math.round(before?.height ?? 0)).toBeGreaterThanOrEqual(natural - 1);
 
-    await panel.evaluate((p) => {
+    const body = panel.getByRole('tabpanel', { name: 'Contato' });
+    await body.evaluate((p) => {
       p.scrollTop = p.scrollHeight;
     });
     await page.waitForTimeout(100);
     const after = await header.boundingBox();
     expect(Math.round(after?.height ?? 0)).toBe(Math.round(before?.height ?? 0));
     expect(Math.abs((after?.y ?? 0) - (panelBox?.y ?? 0))).toBeLessThanOrEqual(1);
-    await expect(header.getByRole('heading', { name: 'Contato' })).toBeVisible();
+    await expect(header.getByRole('tab', { name: 'Contato' })).toBeVisible();
 
-    // the last field and "Negócios" are fully visible below the header (Must never d)
+    // the last field and the link to the contact are fully visible below the header (Must never d)
     const last = panel.getByText(FIELD_LABELS.at(-1) as string);
     const lastBox = await last.boundingBox();
     const bottom = (panelBox?.y ?? 0) + (panelBox?.height ?? 0);
     expect(lastBox).toBeTruthy();
     expect(lastBox?.y ?? 0).toBeGreaterThanOrEqual((after?.y ?? 0) + (after?.height ?? 0) - 1);
     expect((lastBox?.y ?? 0) + (lastBox?.height ?? 0)).toBeLessThanOrEqual(bottom + 1);
-    const deals = panel.getByRole('region', { name: 'Negócios do contato' });
-    const dealsBox = await deals.boundingBox();
-    expect((dealsBox?.y ?? 0) + (dealsBox?.height ?? 0)).toBeLessThanOrEqual(bottom + 1);
+    const link = await panel.getByRole('link', { name: 'Ver contato' }).boundingBox();
+    expect((link?.y ?? 0) + (link?.height ?? 0)).toBeLessThanOrEqual(bottom + 1);
 
     // every section keeps its content height: nothing squeezed (criterion 17)
-    const squeezed = await panel.evaluate(
+    const squeezed = await body.evaluate(
       (p) =>
         [...p.children].filter((c) => (c as HTMLElement).offsetHeight + 1 < c.scrollHeight).length,
     );

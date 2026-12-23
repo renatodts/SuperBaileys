@@ -232,10 +232,9 @@ test('on a phone the chat header has the primary action and "Mais opções" (21,
   const items = menu.getByRole('menuitem');
   await expect(items.first()).toBeFocused();
   const labels = await menu.locator('[role^="menuitem"]').allInnerTexts();
-  expect(labels.map((l) => l.trim())).toEqual(
-    expect.arrayContaining(['Contato', 'Marcar como lida']),
-  );
-  expect(labels[0]).toMatch(/^Negócios/);
+  expect(labels.map((l) => l.trim())).toEqual(expect.arrayContaining(['Marcar como lida']));
+  expect(labels[0]).toBe('Contato');
+  expect(labels[1]).toMatch(/^Vendas/);
   expect(labels.map((l) => l.trim())).not.toContain('Resolver');
   await expect(menu.getByRole('menuitemcheckbox', { name: 'Marcar como lida' })).toHaveAttribute(
     'aria-checked',
@@ -253,10 +252,15 @@ test('on a phone the chat header has the primary action and "Mais opções" (21,
   await page.mouse.click(200, 600);
   await expect(menu).toBeHidden();
   await expect(more).toBeFocused();
-  // Enter runs an item: "Negócios" opens the contact's deals
+  // Enter runs an item: "Contato" opens the panel on its tab, over the conversation
   await more.click();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: /Negócios/ })).toBeVisible();
+  const panel = page.getByRole('complementary', { name: 'Contato' });
+  await expect(panel.getByRole('tab', { name: 'Contato' })).toBeFocused();
+  // and closing it gives the focus back
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test('the internal note button shows it is on by its pressed colour, with no switch in it', async ({

@@ -1,15 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { ApiError, api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
+import { DealDrafts, hasTyped, type MadeDeal } from '../../lib/deal-drafts';
 import {
   anyPicked,
   type DealForm,
   discountOf,
   firstTitle,
   isPlaceError,
-  NO_TYPED_TERMS,
   newFields,
   type PickedContact,
   pickedRows,
@@ -101,60 +109,71 @@ function useDealForm(companyId: string) {
   return { form, catalog, unread, failed, reading, load };
 }
 
+/** What is typed in the forms of a page, and their saves. */
+export const newDealDrafts = () =>
+  new DealDrafts({
+    create: (body) => api<{ id: string }>('/deals', { method: 'POST', body }),
+    newId: randomId,
+  });
+
+/** The parts of the form, for the dialog or the panel around it. */
+export interface DealFormParts {
+  body: ReactNode;
+  footer: ReactNode;
+  /** Closes it, asking first when something was typed; nothing while it saves. */
+  leave: () => void;
+}
+
 /**
- * "New deal" (84-new-deal-form): one form on the board, in the chat and on a contact, saved in the
- * funnel or closed as a sale. `onCreated` comes once, when the deal exists; the form may stay open
- * after it with the purchase link, until `onClose`.
+ * "New deal" (84-new-deal-form): one form on the board, on a contact and beside a conversation, saved in
+ * the pipeline or closed as a sale. What is typed and the save are in `drafts`, by `draftKey`, so they
+ * outlive the form; `onMade` comes only while it is on screen.
  */
-export function NewDealDialog({
+export function NewDealForm({
+  drafts,
+  draftKey: key,
   companyId,
   userId,
   contact,
   conversationId,
   pipelineId: onScreen,
   onClose,
-  onCreated,
+  onMade,
+  frame,
 }: {
+  drafts: DealDrafts;
+  draftKey: string;
   companyId: string;
   userId: string;
   contact?: PickedContact;
   conversationId?: string;
   /** The funnel on screen, where the form starts (63-sales-pipelines criterion 8). */
   pipelineId?: string | undefined;
+  /** Closed without saving. */
   onClose: () => void;
-  onCreated: (pipelineId: string, status: DealStatus) => void;
+  onMade?: (made: MadeDeal & { pipelineId: string; withLink: boolean }) => void;
+  frame: (parts: DealFormParts) => ReactNode;
 }) {
   const tr = useT();
   const { form, catalog, unread, failed, reading, load } = useDealForm(companyId);
-  const [person, setPerson] = useState<PickedContact | null>(contact ?? null);
-  const [picked, setPicked] = useState<Record<string, number>>({});
-  const [termsOpen, setTermsOpen] = useState(false);
-  const [terms, setTerms] = useState(NO_TYPED_TERMS);
-  const [valueOpen, setValueOpen] = useState(false);
-  const [value, setValue] = useState('');
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  // null: the contact's, until the person types one (criterion 13)
-  const [typedTitle, setTitle] = useState<string | null>(null);
-  const title = typedTitle ?? firstTitle(tr, person);
+  const read = () => drafts.get(key);
+  const { typed, busy, refused } = useSyncExternalStore(drafts.subscribe, read, read);
+  const { picked, terms, termsOpen, value, valueOpen, fields: draft, closeOn } = typed;
+  const type = (change: Parameters<DealDrafts['type']>[1]) => drafts.type(key, change);
+  // of a conversation it is always the one of now
+  const [chosenPerson, setPerson] = useState<PickedContact | null>(null);
+  const person = contact ?? chosenPerson;
+  const title = typed.title ?? firstTitle(tr, person);
   // reading the funnels creates the first one (63-sales-pipelines criterion 26)
   const { funnels, reload: reloadFunnels } = useFunnels(companyId);
-  const [want, setWant] = useState<{ pipelineId?: string | undefined; stageId?: string }>({
-    pipelineId: onScreen,
-  });
-  const place = keepPlace(funnels ?? [], want);
+  const place = keepPlace(funnels ?? [], typed.place ?? { pipelineId: onScreen });
   const stages = funnels?.find((p) => p.id === place.pipelineId)?.stages ?? [];
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
-  const [ownerId, setOwnerId] = useState(userId);
-  const [closeOn, setCloseOn] = useState('');
+  const ownerId = typed.ownerId ?? userId;
   const [placeOpen, setPlaceOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'open' | 'won' | null>(null);
-  const saving = useRef(false);
+  /** What is wrong with what was typed, before anything is sent. */
+  const [wrong, setWrong] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  const [made, setMade] = useState<{ id: string; existed: boolean; won: boolean } | null>(null);
-  // one for each form: a second press after a lost answer finds the deal it made (criterion 12)
-  const requestId = useRef('');
-  requestId.current ||= randomId();
 
   useEffect(() => {
     void api<{ id: string; name: string }[]>(`/companies/${companyId}/assignees`)
@@ -172,81 +191,58 @@ export function NewDealDialog({
   const showValue =
     !sold.products && !(reading && !catalog) && (!catalog || valueOpen || value.trim() !== '');
   const withLink = sold.products && form?.sending === true;
-  const dirty =
-    person?.id !== contact?.id ||
-    anyPicked(picked) ||
-    Object.values(draft).some((v) => v !== '') ||
-    [value, closeOn, terms.discount, terms.shipping].some((v) => v.trim() !== '') ||
-    terms.received !== null ||
-    typedTitle !== null ||
-    want.stageId !== undefined ||
-    want.pipelineId !== onScreen ||
-    ownerId !== userId;
+  const dirty = hasTyped(typed) || (!contact && person !== null);
 
   function leave() {
-    if (saving.current) return;
+    if (busy) return;
     if (dirty) setAsking(true);
     else onClose();
   }
 
-  const refuse = (text: string, inPlace = false) => {
-    if (inPlace) setPlaceOpen(true);
-    setError(text);
-  };
+  // a refusal may say that what is on screen is old: read it again, keeping what was typed
+  const handled = useRef(refused);
+  useEffect(() => {
+    if (!refused || handled.current === refused) return;
+    handled.current = refused;
+    const known = refused.err instanceof ApiError ? refused.err : null;
+    if (known && isStale(known)) void load();
+    void reloadFunnels();
+    if (isPlaceError(known?.code)) setPlaceOpen(true);
+  }, [refused, load, reloadFunnels]);
+
+  const refuse = (text: string) => setWrong(text);
 
   async function save(won: boolean) {
-    if (saving.current || held || (won && reading)) return;
-    setError(null);
+    if (busy || held || (won && reading)) return;
+    setWrong(null);
     if (!person) return refuse(tr('sales.chooseTheContact'));
-    if (!title.trim()) return refuse(tr('sales.giveTheDealATitle'), true);
+    if (!title.trim()) {
+      setPlaceOpen(true);
+      return refuse(tr('sales.giveTheDealATitle'));
+    }
     if (!sold.ok) {
-      if (sold.products) setTermsOpen(true);
+      if (sold.products) type({ termsOpen: true });
       return refuse(sold.error);
     }
     const filled = newFields(tr, form?.fields ?? [], draft);
     if (!filled.ok) return refuse(filled.text);
-    saving.current = true;
-    setBusy(won ? 'won' : 'open');
-    try {
-      const { id } = await api<{ id: string }>('/deals', {
-        method: 'POST',
-        body: {
-          requestId: requestId.current,
-          contactId: person.id,
-          title: title.trim(),
-          ...(conversationId ? { conversationId } : {}),
-          // without the list of funnels, still the one the form was opened from
-          ...(place.stageId ? place : onScreen ? { pipelineId: onScreen } : {}),
-          // without the list of people, the api keeps the person as the owner
-          ...(people.length > 0 ? { ownerUserId: ownerId || null } : {}),
-          expectedCloseOn: closeOn || null,
-          ...sold.body,
-          ...(Object.keys(filled.fields).length > 0 ? { fields: filled.fields } : {}),
-          ...(won ? { won } : {}),
-        },
-      });
-      onCreated(place.pipelineId, won ? 'won' : 'open');
-      if (won && withLink) setMade({ id, existed: false, won });
-      else onClose();
-    } catch (err) {
-      const known = err instanceof ApiError ? err : null;
-      if (known?.code === 'deal_exists') {
-        const id = String(known.body.id);
-        setMade({ id, existed: true, won });
-        // the deal as it is, not as asked now
-        void api<DealDetail>(`/deals/${id}`)
-          .then((d) => onCreated(d.pipeline.id, d.status))
-          .catch(() => onCreated('', won ? 'won' : 'open'));
-      } else {
-        if (known && isStale(known)) void load();
-        // the stage or funnel may be gone: show the ones there are now, keeping what was typed
-        void reloadFunnels();
-        refuse(errorText(known), isPlaceError(known?.code));
-      }
-    } finally {
-      saving.current = false;
-      setBusy(null);
-    }
+    const made = await drafts.save(
+      key,
+      {
+        contactId: person.id,
+        title: title.trim(),
+        ...(conversationId ? { conversationId } : {}),
+        // without the list of funnels, still the one the form was opened from
+        ...(place.stageId ? place : onScreen ? { pipelineId: onScreen } : {}),
+        // without the list of people, the api keeps the person as the owner
+        ...(people.length > 0 ? { ownerUserId: ownerId || null } : {}),
+        expectedCloseOn: closeOn || null,
+        ...sold.body,
+        ...(Object.keys(filled.fields).length > 0 ? { fields: filled.fields } : {}),
+      },
+      won,
+    );
+    if (made) onMade?.({ ...made, pipelineId: place.pipelineId, withLink });
   }
 
   const errorText = (err: ApiError | null) =>
@@ -254,48 +250,43 @@ export function NewDealDialog({
       ? saleErrorText(tr, err.code, err.body)
       : salesErrorText(tr, err?.code, err?.body);
 
-  if (made) return <CreatedDialog {...made} onClose={onClose} />;
+  const refusal = refused && errorText(refused.err instanceof ApiError ? refused.err : null);
 
-  return (
-    <Modal
-      label={tr('sales.newDeal')}
-      title={tr('sales.newDeal')}
-      size="wide"
-      onClose={leave}
-      footer={
-        <div className="new-deal-foot">
-          <ErrorLine error={error} />
-          <p className="new-deal-total" role="status">
-            <span>{tr('store.total')}</span>
-            <strong>
-              {!sold.ok
-                ? tr('newDeal.invalidTerms')
-                : sold.cents === null
-                  ? tr('newDeal.noValue')
-                  : moneyLabel(tr, sold.cents)}
-            </strong>
-          </p>
-          {/* not `disabled`: the one pressed keeps the focus for the next try */}
-          <div className="new-deal-buttons">
-            <button type="submit" form="new-deal" aria-disabled={busy !== null || held}>
-              {busy === 'open' ? tr('common.saving') : tr('newDeal.save')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              aria-disabled={busy !== null || reading}
-              onClick={() => void save(true)}
-            >
-              {busy === 'won'
-                ? tr('common.saving')
-                : withLink
-                  ? tr('newDeal.closeWithLink')
-                  : tr('newDeal.close')}
-            </button>
-          </div>
-        </div>
-      }
-    >
+  const footer = (
+    <div className="new-deal-foot">
+      <ErrorLine error={wrong ?? refusal} />
+      <p className="new-deal-total" role="status">
+        <span>{tr('store.total')}</span>
+        <strong>
+          {!sold.ok
+            ? tr('newDeal.invalidTerms')
+            : sold.cents === null
+              ? tr('newDeal.noValue')
+              : moneyLabel(tr, sold.cents)}
+        </strong>
+      </p>
+      {/* not `disabled`: the one pressed keeps the focus for the next try */}
+      <div className="new-deal-buttons">
+        <button type="submit" form="new-deal" aria-disabled={busy !== null || held}>
+          {busy === 'open' ? tr('common.saving') : tr('newDeal.save')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          aria-disabled={busy !== null || reading}
+          onClick={() => void save(true)}
+        >
+          {busy === 'won'
+            ? tr('common.saving')
+            : withLink
+              ? tr('newDeal.closeWithLink')
+              : tr('newDeal.close')}
+        </button>
+      </div>
+    </div>
+  );
+  const body = (
+    <>
       <form
         id="new-deal"
         className="deal-form"
@@ -341,7 +332,7 @@ export function NewDealDialog({
               catalog={catalog}
               picked={picked}
               disabled={busy !== null}
-              onPick={(id, n) => setPicked((p) => ({ ...p, [id]: n }))}
+              onPick={(id, n) => type({ picked: { ...drafts.get(key).typed.picked, [id]: n } })}
             />
             {rows.length === 0 && <p className="empty">{tr('store.noProductsInStore')}</p>}
             {chosen.length > 0 && (
@@ -350,12 +341,12 @@ export function NewDealDialog({
               </p>
             )}
             {sold.products && !termsOpen && (
-              <button type="button" className="link" onClick={() => setTermsOpen(true)}>
+              <button type="button" className="link" onClick={() => type({ termsOpen: true })}>
                 + {tr('newDeal.terms')}
               </button>
             )}
             {!sold.products && !showValue && (
-              <button type="button" className="link" onClick={() => setValueOpen(true)}>
+              <button type="button" className="link" onClick={() => type({ valueOpen: true })}>
                 {tr('newDeal.typeValue')}
               </button>
             )}
@@ -365,7 +356,7 @@ export function NewDealDialog({
           <div className="new-deal-grid">
             <TermsFields
               typed={terms}
-              onType={setTerms}
+              onType={(next) => type({ terms: next })}
               sum={sum}
               percent={discount.percent}
               receive={form.can.receive}
@@ -380,7 +371,7 @@ export function NewDealDialog({
               inputMode="decimal"
               placeholder={tr('sales.n000')}
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => type({ value: e.target.value })}
             />
             <Hint id="new-deal-value-help">{tr('sales.inReais')}</Hint>
           </label>
@@ -394,7 +385,7 @@ export function NewDealDialog({
                 def={d}
                 inputId={`new-deal-${d.key}`}
                 value={draft[d.key] ?? ''}
-                onChange={(v) => setDraft((prev) => ({ ...prev, [d.key]: v }))}
+                onChange={(v) => type({ fields: { ...drafts.get(key).typed.fields, [d.key]: v } })}
               />
             ))}
           </section>
@@ -419,14 +410,18 @@ export function NewDealDialog({
           <div className="new-deal-grid">
             <label>
               {tr('common.title')}
-              <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+              <input
+                value={title}
+                maxLength={120}
+                onChange={(e) => type({ title: e.target.value })}
+              />
             </label>
             {funnels && funnels.length > 1 && (
               <label>
                 {tr('sales.pipeline')}
                 <select
                   value={place.pipelineId}
-                  onChange={(e) => setWant({ pipelineId: e.target.value })}
+                  onChange={(e) => type({ place: { pipelineId: e.target.value } })}
                 >
                   {funnels.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -442,7 +437,7 @@ export function NewDealDialog({
                 <select
                   value={place.stageId}
                   onChange={(e) =>
-                    setWant({ pipelineId: place.pipelineId, stageId: e.target.value })
+                    type({ place: { pipelineId: place.pipelineId, stageId: e.target.value } })
                   }
                 >
                   {stages.map((s) => (
@@ -456,7 +451,7 @@ export function NewDealDialog({
             {people.length > 0 && (
               <label>
                 {tr('sales.owner2')}
-                <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+                <select value={ownerId} onChange={(e) => type({ ownerId: e.target.value })}>
                   <option value="">{tr('sales.noOwner')}</option>
                   {people.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -468,7 +463,11 @@ export function NewDealDialog({
             )}
             <label>
               {tr('sales.expectedCloseDate2')}
-              <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
+              <input
+                type="date"
+                value={closeOn}
+                onChange={(e) => type({ closeOn: e.target.value })}
+              />
             </label>
           </div>
         </details>
@@ -480,7 +479,61 @@ export function NewDealDialog({
           onKeep={() => setAsking(false)}
         />
       )}
-    </Modal>
+    </>
+  );
+  return frame({ body, footer, leave });
+}
+
+/** The form in a dialog of its own; it may stay open after the save with the purchase link. */
+export function NewDealDialog({
+  onClose,
+  onCreated,
+  ...of
+}: {
+  companyId: string;
+  userId: string;
+  contact?: PickedContact;
+  pipelineId?: string | undefined;
+  onClose: () => void;
+  /** Once, when the deal exists. */
+  onCreated: (pipelineId: string, status: DealStatus) => void;
+}) {
+  const tr = useT();
+  const [drafts] = useState(newDealDrafts);
+  const [made, setMade] = useState<MadeDeal | null>(null);
+  if (made) return <CreatedDialog {...made} onClose={onClose} />;
+  return (
+    <NewDealForm
+      {...of}
+      drafts={drafts}
+      draftKey="dialog"
+      onClose={onClose}
+      onMade={(m) => {
+        const { id, existed, won, withLink } = m;
+        if (existed) {
+          setMade(m);
+          // the deal as it is, not as asked now
+          void api<DealDetail>(`/deals/${id}`)
+            .then((d) => onCreated(d.pipeline.id, d.status))
+            .catch(() => onCreated('', won ? 'won' : 'open'));
+          return;
+        }
+        onCreated(m.pipelineId, won ? 'won' : 'open');
+        if (won && withLink) setMade(m);
+        else onClose();
+      }}
+      frame={({ body, footer, leave }) => (
+        <Modal
+          label={tr('sales.newDeal')}
+          title={tr('sales.newDeal')}
+          size="wide"
+          onClose={leave}
+          footer={footer}
+        >
+          {body}
+        </Modal>
+      )}
+    />
   );
 }
 
