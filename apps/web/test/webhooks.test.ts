@@ -28,12 +28,12 @@ const stored: Webhook = {
 };
 
 describe('webhook form', () => {
-  it('starts with the default phone field and new contacts off', () => {
+  it('starts with English fields and new contacts off', () => {
     expect(webhookBody({ ...newWebhookDraft('n1'), name: ' Pago ' })).toEqual({
       name: 'Pago',
       numberId: 'n1',
-      phonePath: 'telefone',
-      namePath: null,
+      phonePath: 'phone',
+      namePath: 'name',
       vars: [],
       allowNew: false,
       active: true,

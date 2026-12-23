@@ -1488,6 +1488,8 @@ export const botWebhooks = pgTable(
     name: text('name').notNull(),
     active: boolean('active').notNull().default(true),
     secretHash: bytea('secret_hash').notNull(),
+    /** The same secret, sealed, to show the address again; null on one made before 105. */
+    secret: bytea('secret'),
     signHeader: text('sign_header'),
     signSecret: bytea('sign_secret'),
     phonePath: text('phone_path').notNull(),

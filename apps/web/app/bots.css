@@ -811,6 +811,16 @@ textarea.skill-text {
   display: grid;
   gap: 8px;
 }
+.webhook-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.webhook-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .webhooks .row-actions {
   flex-wrap: wrap;
   white-space: normal;
@@ -838,6 +848,21 @@ textarea.skill-text {
 }
 .webhook-calls time {
   color: var(--muted);
+}
+.webhook-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 14px;
+}
+.webhook-steps li {
+  min-width: 0;
+}
+.webhook-steps .webhook-example {
+  margin-block: 8px;
+}
+.webhook-steps p {
+  margin: 8px 0 0;
 }
 .webhook-example {
   margin: 0;

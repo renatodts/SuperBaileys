@@ -82,6 +82,19 @@ export const webhooks = {
   signatureHeader: 'Signature header',
   signatureSecret: 'Signature secret',
   leaveBlankToKeepTheCurrent: 'Leave blank to keep the current one.',
-  copyTheAddressNowItWont: "Copy the address now. It won't be shown again.",
-  setTheOtherSystemToSend: 'Set the other system to send a POST in this format:',
+  addressAndInstructions: 'Address and instructions',
+  copyAddress: 'Copy address',
+  copyExample: 'Copy example',
+  anyoneWithTheAddress: 'Whoever has this address can start the flow.',
+  theAddressWasNotKept:
+    "The current address can't be shown yet. It shows here after the next call from the other system.",
+  orGenerateANewOne: 'If you prefer, generate a new address and change it in the other system.',
+  howToConnect: 'How to connect',
+  stepPaste:
+    'In the other system, create a webhook (or notification) of the type POST and paste the address.',
+  stepSend: 'Send the data as JSON, in this format:',
+  stepSign: 'Send the signature in the header {header}.',
+  stepCheck: 'Run a test and see the result in "Latest calls".',
+  couldntLoadTheAddress: "Couldn't load the address.",
+  changeTheFields: 'To use other field names, change them in "Edit" and in the other system too.',
 } as const;
