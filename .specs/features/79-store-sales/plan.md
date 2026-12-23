@@ -94,7 +94,7 @@ deferred triggers inside the transaction.
    `invalid`.
 3. Creating: the contact is the one of `contact.id`, also joined to another; else by WhatsApp with or without the ninth digit; else
    by e-mail in the field of the store page; else a new one, source `store`. Two with the same e-mail and no phone: 422
-   `ambiguous_contact`; with a phone, a new one. Only an e-mail and no field chosen: `invalid`, `data.contact.email`. A name alone makes a contact;
+   `ambiguous_contact`; with a phone, a new one. Only an e-mail, or only a name: see 93-store-email-buyer, which replaced the rule here;
    nothing at all is `invalid`, `data.contact`. Only what is empty is filled: name, e-mail, and the number when no other contact has it.
    The deal is born won, without owner, in the first stage of the default funnel, with the store's names and prices; no
    message, bot or conversation. Its title is the first product and how many more; a change never rewrites it. The agent's discount limit and the lock of received money do not apply; the discount limit of

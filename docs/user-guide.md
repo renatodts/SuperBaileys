@@ -297,7 +297,8 @@ sent; reopen one and close it again to send it.
 ### Contacts of your online store
 
 The same switch keeps the store's copy of who bought from it: name, phone and the e-mail of the contact field chosen on
-the page.
+the page. If none is chosen and the store sells to somebody who gave only an e-mail, the panel makes a contact field for
+it, **E-mail** with the name of the store, and chooses it.
 
 - A contact goes to the store when it has a won deal with products of the store, or an order of the store. Nobody else
   goes. A deal won before the company had products on its deals does not count by itself.
