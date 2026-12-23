@@ -7,6 +7,7 @@ import { severalAgencies } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
+import { Icon } from '../visual';
 import { DomainCard } from './domain-card';
 import { useSettings } from './parts';
 
@@ -186,16 +187,8 @@ function BrandForm({
             <Hint id="logo-help">{tr('team.pngJpegOrWebpOfUp')}</Hint>
           </div>
         </div>
-        <figure
-          className="brand-preview"
-          aria-label={tr('settings.preview')}
-          style={{ '--brand': color } as React.CSSProperties}
-        >
-          <BrandMark key={preview.logoUrl} brand={preview} size="login" />
-          <i />
-          <i />
-          <span className="button primary">{tr('auth.signIn')}</span>
-        </figure>
+        {/* a colour half typed keeps the saved one */}
+        <BrandPreview brand={preview} color={/^#[0-9a-f]{6}$/i.test(color) ? color : shown} />
       </div>
       <ErrorLine error={error} />
       <div className="row-actions">
@@ -219,5 +212,37 @@ function BrandForm({
           ))}
       </div>
     </form>
+  );
+}
+
+/** A small panel in the brand: where the name, the logo and the colour show in the daily work. */
+function BrandPreview({ brand, color }: { brand: Look; color: string }) {
+  const tr = useT();
+  return (
+    <figure className="brand-preview" style={{ '--brand': color } as React.CSSProperties}>
+      <figcaption>{tr('settings.preview')}</figcaption>
+      <div className="mini-panel" aria-hidden="true">
+        <BrandMark key={brand.logoUrl} brand={brand} />
+        <div className="mini-rail">
+          <span className="mini-current">
+            <Icon name="chat" size={16} />
+            {tr('common.conversations')}
+          </span>
+          <span>
+            <Icon name="contacts" size={16} />
+            {tr('shell.contacts')}
+          </span>
+          <span>
+            <Icon name="sales" size={16} />
+            {tr('shell.sales')}
+          </span>
+        </div>
+        <div className="mini-chat">
+          <p>{tr('settings.previewQuestion')}</p>
+          <p className="mini-out">{tr('settings.previewAnswer')}</p>
+          <span className="button primary">{tr('common.send')}</span>
+        </div>
+      </div>
+    </figure>
   );
 }
