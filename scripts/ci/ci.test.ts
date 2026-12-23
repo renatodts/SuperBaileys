@@ -2,7 +2,15 @@
 // 66-releases (AD-085): production only by version tag, main to the dev environment.
 // `e2e/ci-summary.mjs` names the browser tests that passed only on their retry.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -476,6 +484,19 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
       expect(guard(ref)).toBe(1);
   });
 
+  it('a newer push to main stops only the tests of the older one (94-fast-ci criterion 4)', () => {
+    for (const name of ['verify', 'e2e']) {
+      expect(job(name)).toContain(
+        `group: ci-${name}-\${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main' || github.run_id }}`,
+      );
+      expect(job(name)).toContain('cancel-in-progress: true');
+    }
+    for (const name of ['deploy-dev', 'deploy-production', 'images', 'release'])
+      expect(job(name)).not.toContain('cancel-in-progress: true');
+    // a group for the whole run would stop deploys too
+    expect(ci.split(/^jobs:$/m)[0]).not.toContain('concurrency:');
+  });
+
   it('the two environments share no app', () => {
     const dev = uuids(job('deploy-dev'));
     const prod = uuids(job('deploy-production'));
@@ -556,10 +577,13 @@ describe('ci-summary names the flaky browser tests (criterion 5)', () => {
   it('writes the warning and the summary, and never fails the job', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-summary-'));
     try {
-      const file = join(dir, 'report.json');
+      // one report for each Playwright project, beside the folder of its traces
+      const [desktop, phone] = [join(dir, 'desktop.json'), join(dir, 'phone.json')];
+      mkdirSync(join(dir, 'desktop'));
       const summary = join(dir, 'summary.md');
-      writeFileSync(file, JSON.stringify(report));
-      const r = spawnSync('node', [join(root, 'e2e/ci-summary.mjs'), file], {
+      writeFileSync(desktop, JSON.stringify({ suites: [] }));
+      writeFileSync(phone, JSON.stringify(report));
+      const r = spawnSync('node', [join(root, 'e2e/ci-summary.mjs'), dir], {
         encoding: 'utf8',
         env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
       });
@@ -567,8 +591,8 @@ describe('ci-summary names the flaky browser tests (criterion 5)', () => {
       expect(r.stdout).toContain('::warning::Flaky browser tests: 2');
       expect(readFileSync(summary, 'utf8')).toContain('- [phone] chat.spec.ts › records');
 
-      writeFileSync(file, JSON.stringify({ suites: [] }));
-      const clean = spawnSync('node', [join(root, 'e2e/ci-summary.mjs'), file], {
+      writeFileSync(phone, JSON.stringify({ suites: [] }));
+      const clean = spawnSync('node', [join(root, 'e2e/ci-summary.mjs'), dir], {
         encoding: 'utf8',
       });
       expect(clean.status).toBe(0);

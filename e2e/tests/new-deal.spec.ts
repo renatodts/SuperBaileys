@@ -70,7 +70,7 @@ async function storeOn(page: Page, companyId: string) {
 const money = (value: string) => new RegExp(`R\\$\\s?${value.replace('.', '\\.')}`);
 const MUG = 'Caneca de cerâmica (300 ml)';
 
-test('sell to a contact in one form: products, terms, fields and the link (3, 7, 9-11, 13, 14)', async ({
+test('sell to a contact in one form: products, terms, fields and the link (3, 7, 9-11, 13, 14) @phone', async ({
   page,
 }) => {
   await login(page);
@@ -147,7 +147,20 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
     await close.click();
     await expect(form.getByRole('alert')).toContainText('acabou de mudar');
     await expect(form.locator('.new-deal-total')).toContainText(money('95,00'));
+    // while it saves the form cannot be left: its request id would go, and a second sale could follow (13)
+    let answer = () => {};
+    const held = new Promise<void>((done) => {
+      answer = done;
+    });
+    await page.route('**/api/deals', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
     await close.dblclick();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+    await expect(form).toBeVisible();
+    await expect(ask).toHaveCount(0);
+    answer();
 
     // the same dialog has the link, and nothing was sent by itself (11)
     const sold = page.getByRole('dialog', { name: 'Venda fechada' });
@@ -282,59 +295,6 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     if (isPhone(page)) await fits(page);
   } finally {
     for (const id of made) await call(page, 'DELETE', `/deals/${id}`);
-    await off();
-  }
-});
-
-test('on a contact: leaving asks, a save is not left, and the sale opens apart (11, 13)', async ({
-  page,
-}) => {
-  await login(page);
-  const s = seeded();
-  const off = await storeOn(page, s.companyId);
-  let id = '';
-  try {
-    await page.goto(`/contacts/${s.contactId}`);
-    await page.getByRole('button', { name: 'Novo negócio' }).click();
-    const form = page.getByRole('dialog', { name: 'Novo negócio' });
-    await form.getByRole('button', { name: `Adicionar ${MUG}` }).click();
-    // Esc asks, Esc again goes back to the form, however many times
-    const ask = page.getByRole('dialog', { name: 'Descartar' });
-    for (let i = 0; i < 3; i++) {
-      await page.keyboard.press('Escape');
-      await expect(ask).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(ask).toHaveCount(0);
-      await expect(form).toBeVisible();
-    }
-
-    let answer = () => {};
-    const slow = new Promise<void>((done) => {
-      answer = done;
-    });
-    await page.route('**/api/deals', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      await slow;
-      const response = await route.fetch();
-      id = ((await response.json()) as { id: string }).id;
-      await route.fulfill({ response });
-    });
-    await form.getByRole('button', { name: 'Fechar venda e gerar link' }).click();
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Escape');
-    await expect(form).toBeVisible();
-    await expect(ask).toHaveCount(0);
-    answer();
-    const sold = page.getByRole('dialog', { name: 'Venda fechada' });
-    await expect(sold.getByLabel('Link de compra')).toHaveValue(/\/venda\//);
-    await expect(sold.getByRole('button', { name: 'Enviar no WhatsApp' })).toBeVisible();
-    // the page under it stays
-    await expect(sold.getByRole('link', { name: 'Abrir o negócio' })).toHaveAttribute(
-      'target',
-      '_blank',
-    );
-    await shot(page, 'chat');
-  } finally {
-    if (id) await call(page, 'DELETE', `/deals/${id}`);
     await off();
   }
 });

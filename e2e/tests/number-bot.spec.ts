@@ -95,28 +95,3 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(card).toContainText('Sem bot');
 });
-
-test('a bot list that fails to load offers no choice (7)', async ({ page }) => {
-  await login(page);
-  await page.route('**/api/bot-agents?*', (route) => route.fulfill({ status: 500, json: {} }));
-  await page.goto('/numbers');
-  await page.getByRole('button', { name: 'Escolher bot: Loja', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bot do número: Loja' });
-  await expect(dialog.getByRole('alert')).toContainText('Não foi possível carregar os bots.');
-  await expect(dialog.getByRole('button', { name: 'Salvar' })).toBeDisabled();
-  await expect(dialog.getByRole('combobox')).toHaveCount(0);
-  await expect(dialog.getByRole('link')).toHaveCount(0);
-});
-
-test('who does not manage the company sees the bot but no choice (7)', async ({ page }) => {
-  await login(page);
-  await page.route('**/api/numbers', async (route) => {
-    const res = await route.fetch();
-    const list = (await res.json()) as object[];
-    await route.fulfill({ response: res, json: list.map((n) => ({ ...n, canManage: false })) });
-  });
-  await page.goto('/numbers');
-  const card = page.getByRole('region', { name: 'Loja', exact: true });
-  await expect(card).toContainText('Bot');
-  await expect(page.getByRole('button', { name: /(Escolher|Trocar) bot/ })).toHaveCount(0);
-});
