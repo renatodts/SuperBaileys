@@ -3,9 +3,9 @@
 **Approved**: 2026-12-23 - product-owner proxy: "APPROVE with 3 conditions. Nothing needs to go to Renato." (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** "Delete flow" moves from Settings to "More options" of the header, as a `danger` item that asks first; dividers are `Sep` (PR 123, ui-guidelines Components 8). The page has its own board (`board.tsx`, `blocks.tsx`, `palette.tsx`) and `FlowCanvas` stays as the read-only drawing of the builder's previews, since the two shared only the blocks. The library's box over a selection is hidden by CSS, not turned off in its store, and Space is our own listener (the library's also took the key from buttons). `Menu` of `packages/ui` gained `ContextMenu`, `hint` and opening upward
 **Review:** sent at c0c1f96
-**Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
+**Fix pass:** done - all eight findings: the builder's proposal has its height again; an arrow an undo took away is no longer selected; the tools fit beside a panel from 821 px; who only reads gets "Open block" on a right click and no empty bar; a paste at the far corner ends; a new block does not take the problems of a removed one; every undo clears the test's light
+**Side effects check:** done - inbox keys and dialog unchanged (unit tests), builder previews checked in the page and in a dialog, queue presence held by the reviewer's probe, both catalogs complete
+**Docs check:** done - user guide, `apps/web/AGENTS.md`, `packages/ui/AGENTS.md`, ui-guidelines, STATE and decisions (AD-121); README says nothing of the editor's controls
 **Break the plan:** round 1 - critical: 1 - high: 8 - C1 no `TopBar` means no presence beat, so the person's queue stops giving them customers (criterion 1); H1 keys died after a click on a floating button (19); H2 the library's box over a selection blocks clicks on the blocks (12); H3 Space or Hand over a block moved it (7, 8); H4 `next/link` in the panel skips `beforeunload` (22); H5 keys acted on a canvas nobody sees (19); H6 Ctrl+S before a chips field committed its text (19); H7 a reused step id caught a pasted link (13); H8 Ctrl+S over the builder's apply (19)
 
 ## Problem
