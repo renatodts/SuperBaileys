@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -19,6 +20,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
+import { PairsSkeleton } from '../skeletons';
 import { EmptyState, ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
@@ -111,11 +113,7 @@ function PickContact({
         onChange={(e) => setQ(e.target.value)}
       />
       <ErrorLine error={error} />
-      {found === null && !error && (
-        <p className="muted" aria-busy="true">
-          {tr('contacts.loadingContacts')}
-        </p>
-      )}
+      {found === null && !error && <PairsSkeleton list="merge-list" row="" n={6} />}
       {found?.length === 0 && <p className="empty">{tr('contacts.noContactsFound')}</p>}
       {found && found.length > 0 && (
         <ul className="merge-list">
@@ -188,9 +186,13 @@ function Compare({
     return error ? (
       <ErrorLine error={error} />
     ) : (
-      <p className="muted" aria-busy="true">
-        {tr('contacts.comparing')}
-      </p>
+      <Skeleton label={tr('contacts.comparing')}>
+        <div className="merge-sides">
+          <Bone kind="block" w="100%" h={110} />
+          <Bone kind="block" w="100%" h={110} />
+        </div>
+        <Bone w="70%" />
+      </Skeleton>
     );
   }
   // the two stay in place when the choice changes
@@ -370,9 +372,31 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
       )}
       <ErrorLine error={error} />
       {!data && !error && (
-        <p className="muted" aria-busy="true">
-          {tr('contacts.lookingForDuplicates')}
-        </p>
+        <Skeleton label={tr('contacts.lookingForDuplicates')}>
+          <ul className="history-list duplicates">
+            <Bones n={4}>
+              {(i) => (
+                <li>
+                  <div className="duplicate-pair">
+                    <Bones n={2}>
+                      {(side) => (
+                        <div>
+                          <Bone w={boneWidth(i + side)} />
+                          <br />
+                          <Bone w="50%" />
+                        </div>
+                      )}
+                    </Bones>
+                  </div>
+                  <div className="row-actions">
+                    <Bone kind="button" w={98} />
+                    <Bone kind="button" w={150} />
+                  </div>
+                </li>
+              )}
+            </Bones>
+          </ul>
+        </Skeleton>
       )}
       {data?.items.length === 0 && (
         <EmptyState icon="tick" title={tr('contacts.noDuplicateContacts')} />

@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch } from '@superbaileys/ui';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -253,16 +253,31 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         <header className="fe-top">
           <div className="fe-card fe-bar">
             <BackToFlows />
+            {!failed && (
+              <Skeleton>
+                <Bone w={180} />
+              </Skeleton>
+            )}
           </div>
         </header>
-        <div className="fe-state" role={failed ? 'alert' : 'status'}>
-          <p>{failed ? tr('flow.couldntLoadTheAgent') : tr('common.loading')}</p>
-          {failed && (
+        {failed ? (
+          <div className="fe-state" role="alert">
+            <p>{tr('flow.couldntLoadTheAgent')}</p>
             <button type="button" onClick={() => void load()}>
               {tr('common.tryAgain')}
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="fe-state">
+            <Skeleton>
+              <div className="fe-loading">
+                {[96, 150, 120].map((h) => (
+                  <Bone key={h} w={220} h={h} kind="block" />
+                ))}
+              </div>
+            </Skeleton>
+          </div>
+        )}
       </main>
     );
   }

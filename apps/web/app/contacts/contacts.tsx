@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lacksCompany } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
@@ -197,17 +198,18 @@ function ContactList({
             ))}
           </select>
         )}
-        {tags && tags.length > 0 && (
+        {(!tags || tags.length > 0) && (
           <select
             aria-label={tr('common.tag')}
             value={tagId}
+            disabled={!tags}
             onChange={(e) => {
               setTagId(e.target.value);
               setPage(1);
             }}
           >
             <option value="">{tr('contacts.allTags')}</option>
-            {tags.map((t) => (
+            {tags?.map((t) => (
               <option key={t.id} value={t.id}>
                 {manyCompanies && !companyId
                   ? `${t.name} (${me.companies.find((c) => c.id === t.companyId)?.name ?? ''})`
@@ -245,9 +247,16 @@ function ContactList({
         </p>
       )}
       {!data && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('contacts.loadingContacts')}
-        </p>
+        <SkeletonTable
+          cols={[
+            { title: tr('common.name') },
+            { title: tr('contacts.phone') },
+            ...(manyCompanies ? [{ title: tr('common.company') }] : []),
+            // most contacts have no tag
+            { title: tr('contacts.tags'), cell: (i) => (i % 3 === 1 ? <Bone w={64} /> : null) },
+          ]}
+          rows={8}
+        />
       )}
       {data && data.total === 0 && (
         <EmptyState

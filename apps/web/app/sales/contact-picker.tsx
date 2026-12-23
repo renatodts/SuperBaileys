@@ -5,6 +5,7 @@ import { api } from '../../lib/client';
 import { type ContactPage, contactName, personLabel, phoneLabel } from '../../lib/crm';
 import type { PickedContact } from '../../lib/new-deal';
 import { useT } from '../i18n';
+import { PairsSkeleton } from '../skeletons';
 
 /** For a search or a quantity inside a form: Enter never submits it (84-new-deal-form criterion 9). */
 export const ignoreEnter = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -54,6 +55,7 @@ export function ContactPicker({
         onKeyDown={ignoreEnter}
         onChange={(e) => setQ(e.target.value)}
       />
+      {!found && <PairsSkeleton list="picker-list" row="" n={8} />}
       {found && found.length === 0 && <p className="muted">{tr('sales.noContactsFound')}</p>}
       {found && found.length > 0 && (
         <ul className="picker-list">

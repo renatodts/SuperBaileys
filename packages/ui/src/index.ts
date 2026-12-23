@@ -8,6 +8,15 @@ export { ContextMenu, Menu, type MenuItem, type MenuProps } from './menu';
 export { Modal, type ModalProps } from './modal';
 export { SectionNav, type SectionNavItem, type SectionNavProps } from './section-nav';
 export { SIDE_PANEL_SHEET_MEDIA, SidePanel, type SidePanelProps } from './side-panel';
+export {
+  Bone,
+  type BoneProps,
+  Bones,
+  boneWidth,
+  Skeleton,
+  type SkeletonColumn,
+  SkeletonTable,
+} from './skeleton';
 export * from './sort';
 export { SortableList, type SortableListProps, type SortableRow } from './sortable';
 export * from './swipe';

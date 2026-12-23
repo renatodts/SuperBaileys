@@ -142,6 +142,10 @@ All of them come from `@superbaileys/ui`.
     never a bare box: it marks the variables, lists the ones the step can use and names the ones nothing
     fills. A list that opens over a panel or a dialog is a `popover` inside it (the top layer, no
     `z-index`), fits the visible window and takes its own Esc.
+19. `Skeleton`: a screen, list or panel that is loading (Renato, 2026-12-23). Never the word "Loading": draw
+    the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
+    filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
+    is working keeps its own words.
 
 ## Focus
 

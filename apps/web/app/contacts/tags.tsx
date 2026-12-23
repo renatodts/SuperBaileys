@@ -1,6 +1,6 @@
 'use client';
 
-import { ChipsInput } from '@superbaileys/ui';
+import { Bone, ChipsInput, SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { crmErrorText, type TagDef, type TagView, tagColors } from '../../lib/crm';
@@ -218,7 +218,22 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
         </Modal>
       )}
       {!creating && <ErrorLine error={error} />}
-      {!tags && <p className="muted">{tr('contacts.loadingTags')}</p>}
+      {!tags && (
+        <SkeletonTable
+          cols={[
+            {},
+            { cell: () => <Bone w={24} /> },
+            {
+              cell: () => (
+                <span className="row-actions">
+                  <Bone kind="button" w={70} />
+                  <Bone kind="button" w={40} />
+                </span>
+              ),
+            },
+          ]}
+        />
+      )}
       {tags && tags.length === 0 && <EmptyState icon="tag" title={tr('contacts.noTagsYet')} />}
       {tags && tags.length > 0 && (
         <div className="table-scroll">

@@ -10,7 +10,7 @@ const s = seeded();
 /** The Contact tab, which a wide screen keeps open from one visit to the next (88-chat-sales-panel 7). */
 async function openContact(page: Page) {
   const panel = page.getByRole('complementary', { name: 'Contato' });
-  await expect(page.locator('.chat > header')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Conversa', exact: true })).toBeVisible();
   if (!(await panel.isVisible())) await chatAction(page, 'Contato');
   await expect(panel).toBeVisible();
 }

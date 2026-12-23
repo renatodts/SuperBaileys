@@ -32,6 +32,7 @@ import {
 } from '../../lib/privacy';
 import { useT } from '../i18n';
 import { ContactPicker } from '../sales/contact-picker';
+import { PairsSkeleton } from '../skeletons';
 import { EmptyState, ErrorLine, Modal } from '../ui';
 import { AddButton, Rows, useNotice } from './parts';
 
@@ -253,7 +254,7 @@ function Requests({
           {tr('common.tryAgain')}
         </button>
       )}
-      {!list && !error && <p className="muted">{tr('common.loading')}</p>}
+      {!list && !error && <PairsSkeleton list="privacy-list" n={3} />}
       {list?.items.length === 0 && <EmptyState icon="lock" title={tr('privacy.noRequests')} />}
       {list && list.items.length > 0 && (
         <ul className="privacy-list">
