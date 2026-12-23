@@ -115,7 +115,7 @@ describe('visited (49-flow-canvas)', () => {
     },
   };
 
-  it('an AI route and "Sem decisão" lead with their output; a reply adds nothing', () => {
+  it('an AI route and "No decision" lead with their output; a reply adds nothing', () => {
     const s = startTurn(aiFlow, ctx()).state;
     const route = aiTurn(
       aiFlow,

@@ -18,7 +18,7 @@ import { actorOf, withinRate } from './ai-routes.js';
 import { simState, simulateBody } from './bot-routes.js';
 import type { CrmRouteContext } from './crm-routes.js';
 
-// The credential vault and the "Testar" of a "Requisição HTTP" step (51-http-integrations S1 and
+// The credential vault and the "Test" of an "HTTP request" step (51-http-integrations S1 and
 // criterion 20). Rules live in `@superbaileys/db`; the call runs outside any transaction.
 
 export interface HttpRouteContext extends Pick<CrmRouteContext, 'authed' | 'scoped' | 'idParam'> {
@@ -31,7 +31,7 @@ export interface HttpRouteContext extends Pick<CrmRouteContext, 'authed' | 'scop
   send?: typeof sendHttp;
 }
 
-/** Calls of "Testar" per company per minute (criterion 20). */
+/** Calls of "Test" per company per minute (criterion 20). */
 export const TEST_CALLS_PER_MINUTE = 20;
 /** The start of the answer the tester shows. */
 export const TEST_PREVIEW_MAX = 2000;

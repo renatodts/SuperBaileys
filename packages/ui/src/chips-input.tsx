@@ -130,7 +130,7 @@ export function ChipsInput({
     }
   }
 
-  // A blur that moves focus to a button (Salvar, Criar campo) waits for that click: making the
+  // A blur that moves focus to a button (Save, Create field) waits for that click: making the
   // chip at once reflows the form, the button moves under the pointer and the click is lost. The
   // chip is made (flushSync) in the capture phase of the click, before the button's handler.
   const pending = useRef<(() => void) | null>(null);

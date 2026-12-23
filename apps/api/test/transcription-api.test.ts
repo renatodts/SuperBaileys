@@ -16,7 +16,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
-// 27-audio-transcription criteria 1, 2, 23: the setting routes and "Transcrever".
+// 27-audio-transcription criteria 1, 2, 23: the setting routes and "Transcribe".
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const prefix = `test-${randomBytes(4).toString('hex')}`;

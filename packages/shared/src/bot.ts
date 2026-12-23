@@ -44,7 +44,7 @@ export const botIdleSchema = z
 export type BotIdle = z.infer<typeof botIdleSchema>;
 
 /**
- * "Simular atendente" (43-bot-typing door 2, AD-059): one step of a planned bot message, `typing`
+ * "Simulate an attendant" (43-bot-typing door 2, AD-059): one step of a planned bot message, `typing`
  * (a presence update; `n` numbers the refreshes) or `send`.
  */
 export const botSaySchema = z
@@ -116,7 +116,7 @@ export async function enqueueBotJob(
   }
 }
 
-// "Chat com IA" turns (16-ai-step door 3, AD-036): the model call runs on its own queue, outside
+// "AI chat" turns (16-ai-step door 3, AD-036): the model call runs on its own queue, outside
 // the inbox consumer, and applies its answer only if the run is still on `turn`.
 
 export const BOT_AI_QUEUE = 'bot-ai';
@@ -140,7 +140,7 @@ export type BotAi = z.infer<typeof botAiSchema>;
 export const botAiJobId = (job: Pick<BotAi, 'runId' | 'turn'>) => `bot-ai-${job.runId}-${job.turn}`;
 
 /**
- * "Requisição HTTP" turns (51-http-integrations door 2): the call to the other system runs on its
+ * "HTTP request" turns (51-http-integrations door 2): the call to the other system runs on its
  * own queue, outside the inbox consumer, and is applied only if the run is still on `turn`.
  */
 export const BOT_HTTP_QUEUE = 'bot-http';

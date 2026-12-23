@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 29-accounts-security in the browser. Ana is the only admin of both seeded companies, so her
-// own "Sair da empresa" is refused with the last-admin message and the seed is never changed.
+// own "Leave the company" is refused with the last-admin message and the seed is never changed.
 
 const CSRF = { 'x-sb-csrf': '1' };
 

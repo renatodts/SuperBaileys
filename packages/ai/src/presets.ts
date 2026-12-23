@@ -17,7 +17,7 @@ export type PresetId =
 export interface Preset {
   id: PresetId;
   label: string;
-  /** Filled into the form; editable. Empty for "Personalizado". */
+  /** Filled into the form; editable. Empty for "Custom". */
   baseUrl: string;
   /** Request field for the reply's token cap. */
   maxTokensParam: 'max_tokens' | 'max_completion_tokens';

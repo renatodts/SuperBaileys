@@ -43,7 +43,7 @@ export function BotTabs({
     ...(me.canManageTeam
       ? [{ id: 'credentials', label: tr('common.credentials'), href: '/bots/credentials' }]
       : []),
-    // 33-bot-fixes-reports criterion 18: the same people as "Fluxos"
+    // 33-bot-fixes-reports criterion 18: the same people as "Flows"
     { id: 'reports', label: tr('bots.reports'), href: '/bots/reports' },
     // 27-audio-transcription criterion 1: company admins and masters, like AI agents
     ...(me.canManageTeam

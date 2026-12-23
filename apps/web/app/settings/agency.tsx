@@ -155,7 +155,7 @@ function StatusBadge({ status }: { status: Agency['status'] }) {
   );
 }
 
-/** "Nova agência" (05-accounts criterion 4; 45-default-org criteria 8, 12, 16). */
+/** "New agency" (05-accounts criterion 4; 45-default-org criteria 8, 12, 16). */
 function NewAgency({
   onClose,
   onCreated,

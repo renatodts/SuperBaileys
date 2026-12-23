@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { MediaConverter } from '../src/ffmpeg.js';
 
-// 06-white-label through the api: brand of a request, Marca settings, logo, domain and its pin.
+// 06-white-label through the api: brand of a request, "Brand" settings, logo, domain and its pin.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });

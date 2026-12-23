@@ -502,12 +502,12 @@ describe('S2: deciding', () => {
         })),
       ),
     );
-    const varejo = await idOf('Varejo');
-    await expect(inX((tx) => applyTagSuggestion(tx, admin, varejo))).rejects.toEqual(
+    const retail = await idOf('Varejo');
+    await expect(inX((tx) => applyTagSuggestion(tx, admin, retail))).rejects.toEqual(
       code('limit_reached'),
     );
     expect(await tagsOn(a.contactId)).toEqual(['Revenda']);
-    expect(await idOf('Varejo')).toBe(varejo);
+    expect(await idOf('Varejo')).toBe(retail);
   });
 
   it('two applies at once and AI turns on the same contacts lose nothing (9)', async () => {

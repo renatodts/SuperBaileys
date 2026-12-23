@@ -512,7 +512,7 @@ describe('replies, mentions and notes in a group (criteria 9, 17, 18, 20, 30, 34
     expect(again.send?.mentions).toEqual([ANA_LID]);
   });
 
-  it('expands "Todos" to every participant', async () => {
+  it('expands "All" to every participant', async () => {
     const r = await asAna(async (tx) =>
       postMessage(tx, cid, await actor(), {
         text: '@todos reunião',

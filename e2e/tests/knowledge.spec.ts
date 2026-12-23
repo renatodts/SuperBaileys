@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 36-knowledge-base in the browser (criterion 22): the warning, adding a text in Bots › Base de
-// conhecimento, ticking "Buscar na base" on an agent, the "Testar" line from a real search, and
+// 36-knowledge-base in the browser (criterion 22): the warning, adding a text in Bots › Knowledge
+// base, ticking "Search the knowledge base" on an agent, the "Test" line from a real search, and
 // deleting the document, at 1280x800 and 390x844. The fake provider calls the tool first, then
 // answers text once it has the tool's result.
 
@@ -67,7 +67,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('an admin adds a text, an agent searches it in "Testar", then it is deleted (1, 2, 7, 8, 11, 22)', async ({
+test('an admin adds a text, an agent searches it in "Test", then it is deleted (1, 2, 7, 8, 11, 22)', async ({
   page,
 }, info) => {
   const tag = info.project.name;

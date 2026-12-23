@@ -4,7 +4,7 @@ import { type AiSettingsRow, type AuthCipher, searchConfigOf } from '@superbaile
 import type { Redis } from 'ioredis';
 import type { TestToolIo } from './ai-tools-exec.js';
 
-// "Ler página" and "Busca na web" in "Testar" (18-ai-tools criteria 34, 43): read only and for
+// "Read page" and "Web search" in "Test" (18-ai-tools criteria 34, 43): read only and for
 // real, the same link rule, and each search counts in the company's daily limit. There is no
 // real contact, so no privacy list.
 

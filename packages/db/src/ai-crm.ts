@@ -164,7 +164,7 @@ async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
 }
 
 /**
- * Labels of the picked fields ("Nome" for the name) and names of the picked tags, for the prompt,
+ * Labels of the picked fields (with the one of the name) and names of the picked tags, for the prompt,
  * with what each field accepts and the choices the contact already has (61-crm-tools criteria 18, 20).
  */
 export async function pickedNames(
@@ -317,10 +317,10 @@ interface WriteCtx {
   deal: SeenDeal | undefined;
 }
 
-/** `save_field` (criteria 15, 38): a picked field or "nome", never cleared. */
+/** `save_field` (criteria 15, 38): a picked field or the name, never cleared. */
 async function saveField(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
-  const campo = foldName(args.field ?? '');
+  const wanted = foldName(args.field ?? '');
   const defs = await pickedFields(tx, c.companyId, call.crm.fields);
   const nameOk = call.crm.fields.includes(NAME_FIELD);
   const labels = [...(nameOk ? ['Nome'] : []), ...defs.map((d) => d.label)];
@@ -328,20 +328,20 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
     err(
       `erro: campo não disponível. Campos: ${labels.length > 0 ? labels.join(', ') : '(nenhum)'}`,
     );
-  const valor = (args.value ?? '').trim();
-  if (campo === NAME_FIELD) {
+  const value = (args.value ?? '').trim();
+  if (wanted === NAME_FIELD) {
     if (!nameOk) return unavailable();
-    if (!valor || valor.length > NAME_MAX || CONTROL_CHARS.test(valor)) {
+    if (!value || value.length > NAME_MAX || CONTROL_CHARS.test(value)) {
       return err('erro: valor inválido para Nome');
     }
     // the customer said it: from now on it is a name to use with them (68 criterion 9)
-    if (valor === c.name && c.savedName) {
+    if (value === c.name && c.savedName) {
       await tx.update(contacts).set({ savedName: null }).where(eq(contacts.id, c.id));
     }
-    if (valor !== c.name) {
+    if (value !== c.name) {
       await tx
         .update(contacts)
-        .set({ name: valor, updatedAt: new Date() })
+        .set({ name: value, updatedAt: new Date() })
         .where(eq(contacts.id, c.id));
       await audit(tx, w.actor, {
         agencyId: c.agencyId,
@@ -349,16 +349,16 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
         action: 'contact.update',
         targetType: 'contact',
         targetId: c.id,
-        detail: { changes: [{ field: 'Nome', from: cutAudit(c.name), to: cutAudit(valor) }] },
+        detail: { changes: [{ field: 'Nome', from: cutAudit(c.name), to: cutAudit(value) }] },
       });
     }
-    return done(w, `Campo Nome: ${valor}`, true);
+    return done(w, `Campo Nome: ${value}`, true);
   }
-  const def = defs.find((d) => foldName(d.label) === campo || foldName(d.key) === campo);
+  const def = defs.find((d) => foldName(d.label) === wanted || foldName(d.key) === wanted);
   if (!def) return unavailable();
   const shape = { type: def.type, options: optionsOf(def) };
   const fields = { ...(c.customFields as Record<string, unknown>) };
-  const parsed = parseFieldValue(shape, valor, fields[def.key]);
+  const parsed = parseFieldValue(shape, value, fields[def.key]);
   if (!parsed.ok || parsed.value === null) {
     const hint = fieldHint(shape);
     return err(`erro: valor inválido para ${def.label}${hint ? `. Use ${hint}` : ''}`);
@@ -860,7 +860,7 @@ async function done(w: WriteCtx, text: string, contactChanged: boolean): Promise
 
 /**
  * Runs one CRM tool of a worker AI turn. A write whose run re-check fails writes nothing and
- * answers `stop` (criterion 14); an `erro:` result writes nothing either.
+ * answers `stop` (criterion 14); a result that starts as an error writes nothing either.
  */
 export async function runCrmTool(
   appDb: Db,

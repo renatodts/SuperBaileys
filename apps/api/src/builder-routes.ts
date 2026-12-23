@@ -52,7 +52,7 @@ import type { Auth } from './session.js';
 
 // The bot builder (50-bot-builder, AD-065). A message starts a turn that runs apart from the
 // request and is polled (door 2); it only reads, and tries a proposal in a rolled-back savepoint.
-// "Aplicar" is the one route that stores. Logs carry ids and codes, never texts.
+// "Apply" is the one route that stores. Logs carry ids and codes, never texts.
 
 export const BUILDER_PER_MINUTE = 10;
 export const BUILDER_IN_FLIGHT = 2;
@@ -290,7 +290,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     const failure = failed();
     if (failure && !held) return failure;
     if (working !== valid && (await trial(working)) === null) {
-      // parts sent with `continua` and never closed: try them as they are (criterion 9)
+      // parts sent with `more` and never closed: try them as they are (criterion 9)
       valid = working;
       proposed = true;
     }

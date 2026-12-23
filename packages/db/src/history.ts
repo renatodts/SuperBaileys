@@ -116,7 +116,7 @@ async function chatOf(
 }
 
 /**
- * "Buscar mensagens anteriores" (criteria 14, 19): marks the conversation `requested` and returns
+ * "Fetch earlier messages" (criteria 14, 19): marks the conversation `requested` and returns
  * the job to queue. 404 when invisible, 409 `history_exhausted`, 409 `history_unavailable` (no
  * anchor, no chat, or the number is not connected). A fresh request already waiting is returned
  * as is, with no job.
@@ -171,7 +171,7 @@ export async function requestHistory(
 }
 
 /**
- * "Sincronizar histórico recente" (criterion 24): the number's conversations active within
+ * "Sync recent history" (criterion 24): the number's conversations active within
  * `days`, newest first, up to `limit`, that still have something to ask, each requested as an
  * admin job. Skips fresh `exhausted` / `requested`, no anchor, and an anchor already older than
  * the period start.

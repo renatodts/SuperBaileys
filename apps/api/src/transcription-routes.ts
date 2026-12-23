@@ -16,7 +16,7 @@ import { actorOf } from './ai-routes.js';
 import type { Auth } from './session.js';
 
 // Audio transcription (27-audio-transcription, AD-046): the company's setting and the
-// "Transcrever" button. Rules live in `@superbaileys/db` transcription.ts; the provider call
+// "Transcribe" button. Rules live in `@superbaileys/db` transcription.ts; the provider call
 // runs in the worker's `transcribe` job, queued here after the commit.
 
 export interface TranscriptionRouteContext {
@@ -76,7 +76,7 @@ export function registerTranscriptionRoutes(
     }),
   );
 
-  // "Transcrever" and "Tentar de novo" (criteria 23, 24)
+  // "Transcribe" and "Try again" (criteria 23, 24)
   app.post(
     '/messages/:id/transcription',
     authed(async (req, reply, auth) => {

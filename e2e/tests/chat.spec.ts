@@ -45,7 +45,7 @@ test.describe('S1: one send button', () => {
     const mic = composer.getByRole('button', { name: 'Gravar áudio' });
     await expect(mic).toBeVisible();
 
-    // text typed: the same button is "Enviar" (criterion 1)
+    // text typed: the same button is "Send" (criterion 1)
     await box.fill('rascunho');
     await expect(composer.getByRole('button', { name: 'Gravar áudio' })).toHaveCount(0);
     await expect(composer.locator('button.primary')).toHaveText(/Enviar/);
@@ -53,7 +53,7 @@ test.describe('S1: one send button', () => {
 
     const before = await voiceNotes(page);
 
-    // Cancelar sends nothing (criterion 5)
+    // "Cancel" sends nothing (criterion 5)
     await mic.click();
     await expect(composer.getByRole('status')).toContainText('Gravando');
     await expect(box).toBeDisabled();
@@ -62,7 +62,7 @@ test.describe('S1: one send button', () => {
     await page.waitForTimeout(800);
     expect(await voiceNotes(page)).toBe(before);
 
-    // Enviar on the same button sends one voice note (criteria 3, 4)
+    // Send on the same button sends one voice note (criteria 3, 4)
     await composer.getByRole('button', { name: 'Gravar áudio' }).click();
     await expect(composer.getByRole('status')).toContainText('Gravando');
     await page.waitForTimeout(1200);
@@ -102,7 +102,7 @@ test.describe('S2: deals in the conversation', () => {
     const panel = page.getByRole('complementary', { name: 'Vendas' });
     await expect(panel).toBeVisible();
 
-    // Novo negócio, already linked to the contact and this conversation (criterion 13)
+    // New deal, already linked to the contact and this conversation (criterion 13)
     await panel.getByRole('button', { name: 'Novo negócio' }).click();
     const form = panel;
     await expect(form.getByRole('heading', { name: 'Novo negócio' })).toBeFocused();
@@ -161,7 +161,7 @@ test.describe('S2: deals in the conversation', () => {
     await panel.getByRole('button', { name: 'Voltar para as vendas' }).click();
     await expect(panel.getByRole('button', { name: title })).toBeFocused();
 
-    // Ver todos no funil: a new tab with only this contact's deals (criterion 13)
+    // See all in the pipeline: a new tab with only this contact's deals (criterion 13)
     const funnel = panel.getByRole('link', { name: 'Ver todos no funil' });
     await expect(funnel).toHaveAttribute(
       'href',

@@ -18,7 +18,7 @@ import {
 import { toolReason } from '../../../../lib/server-text';
 import { rich, useT } from '../../../i18n';
 
-// "Ferramentas MCP" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
+// "MCP tools" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
 // and each global server the agency did not hide, its tools as checkboxes. Rules stay in the api.
 
 export function AgentMcpTools({

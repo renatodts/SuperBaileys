@@ -232,7 +232,7 @@ describe('round trip (criterion 3)', () => {
   });
 });
 
-describe('Testar light (criteria 11, 12)', () => {
+describe('"Test" light (criteria 11, 12)', () => {
   it('lights blocks and the arrows taken, even when two outputs share a target', () => {
     const h = pathLight(pt, flow, [
       { id: 'menu' },

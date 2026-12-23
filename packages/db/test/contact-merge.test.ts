@@ -625,7 +625,7 @@ describe('correcting a phone (criteria 17-20)', () => {
   const phone = (contactId: string, value: string | null, who = ana) =>
     inX((tx) => updateContact(tx, contactId, who, { phone: value }));
 
-  it('saves it as "Novo contato" does, with both values in the activity', async () => {
+  it('saves it as "New contact" does, with both values in the activity', async () => {
     const a = await contact({ name: 'Rui', phone: '5511987654329' });
     await phone(a, '(11) 98765-4321');
     expect((await row(a))?.phone).toBe(NEW);

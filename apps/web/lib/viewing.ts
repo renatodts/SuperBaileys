@@ -15,7 +15,7 @@ export const TYPING_SHOWN_MS = 20_000;
 export const inUse = (s: { visible: boolean; lastUsedAt: number; now: number }): boolean =>
   s.visible && s.now - s.lastUsedAt < IN_USE_MS;
 
-/** "Ana está vendo", "Ana e Bruno estão vendo", "Ana, Bruno e mais 2 estão vendo". */
+/** "Ana is viewing", "Ana and Bruno are viewing", "Ana, Bruno and 2 more are viewing". */
 export function viewersText(tr: Translate, names: readonly string[]): string | null {
   const [a, b] = names;
   if (!a) return null;

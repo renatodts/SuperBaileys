@@ -85,7 +85,7 @@ test.describe('phone', () => {
     await expect(drawer).toBeHidden();
     await expect(menu).toBeFocused();
 
-    // "Fechar menu" closes
+    // "Close menu" closes
     await menu.click();
     await drawer.getByRole('button', { name: 'Fechar menu' }).click();
     await expect(drawer).toBeHidden();

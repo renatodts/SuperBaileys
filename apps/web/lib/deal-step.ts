@@ -1,10 +1,10 @@
-// The "Negócio" step (57-flow-deal-step) in words: the canvas block, "Testar" and the history.
+// The "Deal" step (57-flow-deal-step) in words: the canvas block, "Test" and the history.
 
 import type { DealFill, DealStep } from './bots';
 import type { Translate } from './i18n';
 import { dayLabel, type Funnel, moneyLabel } from './sales';
 
-/** A deal "Testar" would create. */
+/** A deal "Test" would create. */
 export interface SimDeal {
   title: string;
   stage: string | null;
@@ -70,7 +70,7 @@ const dataText = (
     fields?.length ? tr('flow.dealWithFields', { fields: fields.join(', ') }) : '',
   ].join('');
 
-/** "Criaria o negócio Fone X2 na etapa Novo, R$ 349,90" (criterion 13). */
+/** "Would create the deal Fone X2 in the stage New, R$ 349.90" (criterion 13). */
 export const simDealText = (tr: Translate, d: SimDeal): string =>
   tr('flow.wouldCreateTheDealDPlace', {
     d: d.title,

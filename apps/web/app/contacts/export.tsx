@@ -15,7 +15,7 @@ import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
 /**
- * "Exportar CSV" (61-crm-tools criteria 8-11): says which company, how many contacts and which
+ * "Export CSV" (61-crm-tools criteria 8-11): says which company, how many contacts and which
  * filters before the file is made, and what the import needs to read it back.
  */
 export function ExportButton({
@@ -65,7 +65,7 @@ export function ExportButton({
   }, [open, picked, search, tagId, suggestionId, tr]);
 
   function start() {
-    // "todas as empresas" asks for one; a tag already says which
+    // "all companies" asks for one; a tag already says which
     const wanted = companyId || tag?.companyId || suggestion?.companyId || only;
     setPicked(companies.some((c) => c.id === wanted) ? wanted : '');
     setSize(null);

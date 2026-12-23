@@ -79,13 +79,13 @@ describe('mapColumns (criteria 32, 33a; break H2)', () => {
     { key: 'telefone_fixo', label: 'Telefone' },
   ];
 
-  it('orders phone columns whatsapp, celular, then telefone or phone', () => {
+  it('orders phone columns whatsapp, mobile, then phone, in Portuguese or English', () => {
     const cols = mapColumns(['Telefone', 'Nome', 'Celular', 'WhatsApp'], []);
     expect(cols.name).toBe(1);
     expect(cols.phones).toEqual([3, 2, 0]);
   });
 
-  it('a column "Telefone" is the phone even with a field labelled "Telefone" (33a)', () => {
+  it('a phone column is the phone even with a field of the same label (33a)', () => {
     const cols = mapColumns(
       ['Nome', 'Telefone', 'Celular', 'Plano', 'Cidade', 'Etiquetas', 'telefone_fixo'],
       fields,

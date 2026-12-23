@@ -20,7 +20,7 @@ import {
 
 // 18-ai-tools: the pure tools, the catalog and the executor (criteria 3-9, 24, 26a, 39).
 
-describe('calculadora (6)', () => {
+describe('calculator (6)', () => {
   it.each([
     ['3*34,90', '104.7'],
     ['(2+3)^2', '25'],
@@ -211,7 +211,7 @@ describe('links and privacy (26a, 39)', () => {
 });
 
 describe('review fixes', () => {
-  it('a blank valor reaches save_field; a made-up tool name is cut (15, review 3)', async () => {
+  it('a blank value reaches save_field; a made-up tool name is cut (15, review 3)', async () => {
     const { toolArgs, toolLabel } = await import('../src/tools.js');
     expect(toolArgs('save_field', '{"field":"E-mail","value":""}')).toEqual({
       field: 'E-mail',
@@ -252,7 +252,7 @@ describe('search_knowledge (36-knowledge-base criteria 8-10)', () => {
     expect(validTools(['search_knowledge'])).toBe(true);
   });
 
-  it('refuses a blank consulta, an unoffered call and a caller with no knowledge IO', async () => {
+  it('refuses a blank query, an unoffered call and a caller with no knowledge IO', async () => {
     const offered = new Set(['search_knowledge']);
     const exec = createToolExecutor({
       ...base,

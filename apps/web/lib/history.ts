@@ -45,13 +45,13 @@ export function historyStateText(tr: Translate, p: HistoryProgress): string {
   }
 }
 
-/** "<n> conversas · <m> mensagens trazidas", singular for 1 (criterion 18). */
+/** "<n> conversations · <m> messages brought", singular for 1 (criterion 18). */
 export const historyBroughtText = (
   tr: Translate,
   p: Pick<HistoryProgress, 'conversations' | 'messages'>,
 ) => tr('numbers.broughtSoFar', { conversations: p.conversations, messages: p.messages });
 
-/** "Pedidos na última hora: <used> de <per hour>", in the "Detalhes" dialog (48-screen-layout). */
+/** "Requests in the last hour: <used> of <per hour>", in the "Details" dialog (48-screen-layout). */
 export const historyRequestsText = (
   tr: Translate,
   p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour'>,
@@ -61,7 +61,7 @@ export const historyRequestsText = (
     requestsPerHour: p.requestsPerHour,
   });
 
-/** The number card's one history line: "Histórico: <state> · <n conversas>" (criterion 15). */
+/** The number card's one history line: "History: <state> · <n conversations>" (criterion 15). */
 export const historyLineText = (tr: Translate, p: HistoryProgress) =>
   tr('numbers.historyHistorystateConversationsConversation', {
     historyState: historyStateText(tr, p),
@@ -77,7 +77,7 @@ export const historyFailedText = (tr: Translate, n: number) =>
 export const historyFailedHint = (tr: Translate, canManage: boolean) =>
   canManage ? tr('numbers.checkThatThePhoneIsOn') : tr('numbers.checkThatThePhoneIsOn2');
 
-/** "Retoma às HH:MM", in the browser's local time (criterion 13). */
+/** "Resumes at HH:MM", in the browser's local time (criterion 13). */
 export const historyResumeText = (tr: Translate, iso: string) =>
   tr('numbers.resumesAtTime', { time: timeText(tr, iso) });
 

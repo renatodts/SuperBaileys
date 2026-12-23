@@ -1,7 +1,7 @@
 import { leaksContact, linkAllowed, type ToolOutcome } from './tools.js';
 
-// The rules of "Ler página" and "Busca na web" around the network calls (18-ai-tools criteria
-// 26a, 32, 34, 37, 39), shared by the worker and "Testar". The fetchers come from
+// The rules of "Read page" and "Web search" around the network calls (18-ai-tools criteria
+// 26a, 32, 34, 37, 39), shared by the worker and "Test". The fetchers come from
 // AI package's web.ts; this file only decides whether they may run.
 
 export const ERR_LINK = 'erro: só leio links enviados pelo cliente ou encontrados na busca';
@@ -64,7 +64,7 @@ export async function takeSearch(
   return true;
 }
 
-/** Takes one search from the monthly instance limit only ("Testar busca", review 5). */
+/** Takes one search from the monthly instance limit only ("Test search", review 5). */
 export async function takeInstanceSearch(counter: Counter, monthly: number, now: Date) {
   if (monthly <= 0) return false;
   const mk = `ai-search:month:${month(now)}`;

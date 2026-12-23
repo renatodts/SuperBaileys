@@ -136,7 +136,7 @@ export function createMcpTurn(
       const code = err.statusCode;
       await fail(e, code);
       const text = mcpFailureText(err.code, err.serverMessage, write);
-      // a write that may have run stays `started`: a retry answers "não sei se terminou" (16c)
+      // a write that may have run stays `started`: a retry answers "I don't know if it finished" (16c)
       const maybeDone = write && (err.code === 'mcp_timeout' || err.code === 'mcp_unreachable');
       if (!maybeDone) await end(err.code === 'mcp_rpc' ? 'ok' : 'failed', text);
       return { content: text, ok: false };

@@ -303,7 +303,7 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
 
   it('an attendant taking or replying ends the run, with the collected answers (criterion 10)', async () => {
     await customer('oi');
-    await customer('1'); // waiting on "Qual a sua idade?"
+    await customer('1'); // waiting on the age question
     const c = await conv();
     await inX((tx) => takeConversation(tx, c.id, actor));
     const after = await conv();
@@ -402,7 +402,7 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     expect(out.sends).toEqual([]);
   });
 
-  it('no agent, an inactive agent or "Não usar bot" -> no reply (criteria 15, 16)', async () => {
+  it('no agent, an inactive agent or "Don\'t use bot" -> no reply (criteria 15, 16)', async () => {
     await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect((await customer('oi')).out.sends).toEqual([]);
     await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
@@ -514,7 +514,7 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     expect((await runs((await conv()).id))[0]?.endReason).toBe('flow_changed');
   });
 
-  it('switching off, unlinking, deleting or "Não usar bot" end runs at once (criteria 23, 30)', async () => {
+  it('switching off, unlinking, deleting or "Don\'t use bot" end runs at once (criteria 23, 30)', async () => {
     await customer('oi');
     let c = await conv();
     const changed = await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
@@ -683,7 +683,7 @@ describe('S3: entry modes and the re-entry window', () => {
     expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
   });
 
-  it('after_minutes: an attendant reply or "Não usar bot" before the timeout keeps the bot out (PO condition 3)', async () => {
+  it('after_minutes: an attendant reply or "Don\'t use bot" before the timeout keeps the bot out (PO condition 3)', async () => {
     await inX((tx) =>
       updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
     );
@@ -950,7 +950,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
       .filter((m) => m.kind === 'event')
       .map((m) => (m.payload as { event: string }).event);
 
-  it('"Sim" opens the windows; no answer keeps 11-bot\'s rule (criteria 2, 3, 11)', async () => {
+  it('"Yes" opens the windows; no answer keeps 11-bot\'s rule (criteria 2, 3, 11)', async () => {
     const c = await answeredAndResolved(true);
     expect(await conv()).toMatchObject({ botOff: false, status: 'resolved' });
     expect((await conv()).botSince).not.toBeNull();
@@ -965,7 +965,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     expect(await events(plain.id)).not.toContain('bot_on');
   });
 
-  it('"Sim" on a bot-owned conversation is not blocked by the run it ended (break H3)', async () => {
+  it('"Yes" on a bot-owned conversation is not blocked by the run it ended (break H3)', async () => {
     await customer('oi');
     const c = await conv();
     expect(c.ownerType).toBe('bot');
@@ -974,7 +974,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     expect((await customer('oi de novo')).out.sends).toHaveLength(1);
   });
 
-  it('a phone message after "Sim" closes the 2 h window again (PO condition 2)', async () => {
+  it('a phone message after "Yes" closes the 2 h window again (PO condition 2)', async () => {
     await answeredAndResolved(true);
     // WhatsApp timestamps are whole seconds: the same second as the resolve still counts (review F1)
     const ph = inbound('já te respondo', { fromMe: true });
@@ -986,7 +986,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     expect((await customer('oi?')).out.sends).toEqual([]);
   });
 
-  it('"Não" keeps the bot off, also after the windows pass (criterion 4)', async () => {
+  it('"No" keeps the bot off, also after the windows pass (criterion 4)', async () => {
     const c = await answeredAndResolved(false);
     expect(await conv()).toMatchObject({ botOff: true });
     expect(await events(c.id)).toContain('bot_off');
@@ -1157,7 +1157,7 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     expect(capTurn(2, ['a', 'b'], 3, 'end')).toEqual({ texts: ['a'], limit: true });
   });
 
-  it('"Testar" ends at the limit on the same turn (criterion 6)', async () => {
+  it('"Test" ends at the limit on the same turn (criterion 6)', async () => {
     const flow = menuFlowWithTag();
     const first = await inX((tx) => simulate(tx, actor, { companyId: id.x, flow, maxMessages: 2 }));
     expect(first.ended).toBeUndefined();

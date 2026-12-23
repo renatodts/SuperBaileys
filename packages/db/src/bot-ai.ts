@@ -93,7 +93,7 @@ import { withTenant } from './tenant.js';
 import { audioNotReady, transcriptText } from './transcription.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The "Chat com IA" turn (16-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
+// The "AI chat" turn (16-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
 // then the model outside any transaction, then `recordBotUsage` and `applyAiTurn`, which applies
 // the answer only if the run is still where the job found it (criteria 14-17, 39).
 
@@ -164,7 +164,7 @@ export interface AiCall {
   settings: AiSettingsRow;
   /** 35-mcp-servers: the MCP tools offered, by model name (criterion 13). */
   mcp: McpEntry[];
-  /** "Simular atendente" is on: tool writes wait for the reply (56-bot-reevaluate S3). */
+  /** "Simulate an attendant" is on: tool writes wait for the reply (56-bot-reevaluate S3). */
   simulate?: boolean;
   /**
    * 76-ai-vision criterion 8: how many more tokens the company may spend this month before its
@@ -196,7 +196,7 @@ export async function loadTurn(tx: Tx, ref: AiTurnRef) {
   return { c, run };
 }
 
-/** Ends the run through the "Atendente" route (criteria 18, 19), the error in the summary. */
+/** Ends the run through the "Attendant" route (criteria 18, 19), the error in the summary. */
 async function endThroughAttendant(
   tx: Tx,
   c: Conversation,
@@ -362,7 +362,7 @@ export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<
 
 /**
  * Reads everything an AI turn needs (criteria 6, 10, 17-21): ends the run without a call when
- * a check or limit fails, follows "Sem decisão" when the step's replies are used up.
+ * a check or limit fails, follows "No decision" when the step's replies are used up.
  */
 export async function prepareAiTurn(
   appDb: Db,
@@ -393,7 +393,7 @@ export async function prepareAiTurn(
     // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
     if (!off && (await audioNotReady(tx, c.companyId, c.id))) return { kind: 'wait' };
     const groupPart = group ? { group } : {};
-    // a "Negócio" step whose fields the AI fills (57-flow-deal-step criterion 7)
+    // a "Deal" step whose fields the AI fills (57-flow-deal-step criterion 7)
     if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal, off);
     const step = current ? aiStepOf(current.flow, state) : null;
     if (!current || !step) {
@@ -410,7 +410,7 @@ export async function prepareAiTurn(
     }
     const ctx = who.ctx;
     if ((state.ai?.turns ?? 0) >= maxTurnsOf(step)) {
-      // "Sem decisão" (criterion 9): no call
+      // "No decision" (criterion 9): no call
       const result = aiTurn(current.flow, state, { kind: 'no_decision' }, ctx, aiAgent.name);
       await event(tx, c, {
         event: 'bot_route',
@@ -813,7 +813,7 @@ function toolsEvent(
   return { event: 'bot_tools', agentName: flowName, aiAgentName, tools: labels };
 }
 
-// ------------------------------------------------------------------ flow "Testar" (criterion 32)
+// ------------------------------------------------------------------ flow "Test" (criterion 32)
 
 export interface SimTranscriptLine {
   role: 'customer' | 'bot';
@@ -823,7 +823,7 @@ export interface SimTranscriptLine {
 /**
  * The model request of a simulated AI turn: the draft flow (or the saved flow a bridge moved it
  * to), the saved AI agent of the step, the tester's transcript as the conversation. Budget and
- * connection rules are the agent "Testar"'s (AD-034).
+ * connection rules are the agent "Test"'s (AD-034).
  */
 export async function prepareSimAi(
   tx: Tx,
@@ -833,7 +833,7 @@ export async function prepareSimAi(
 ): Promise<
   | AiCall
   | { exhausted: true; aiAgentName: string }
-  /** A "Negócio" step: the call that fills it, or why there is none (57 criterion 13). */
+  /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
   | { fill: FillCall }
   | { noFill: string; aiAgentName: string }
 > {
@@ -857,7 +857,7 @@ export async function prepareSimAi(
       problems: [{ stepId: input.state.run.stepId, code: 'missing_agent' }],
     });
   }
-  // "Máximo de respostas da IA" reached: "Sem decisão", without a call, as the real run does
+  // "Maximum AI answers" reached: "No decision", without a call, as the real run does
   if ((input.state.run.ai?.turns ?? 0) >= maxTurnsOf(step)) {
     return { exhausted: true, aiAgentName: aiAgent.name };
   }
@@ -875,7 +875,7 @@ export async function prepareSimAi(
     connectionId: aiAgent.connectionId,
     aiAgentId: aiAgent.id,
     aiAgentName: aiAgent.name,
-    // "Testar" simulates the CRM tools, so no note is ever signed here
+    // "Test" simulates the CRM tools, so no note is ever signed here
     flowName: '',
     stepId: input.state.run.stepId as string,
     step,
@@ -893,12 +893,12 @@ export async function prepareSimAi(
     privacy: null,
     settings: t.settings,
     mcp: t.mcp,
-    // "Testar" takes text only
+    // "Test" takes text only
     photoTokensLeft: 0,
   };
 }
 
-/** The fill of a "Negócio" step in "Testar"; a refusal is a note, never an error (criterion 13). */
+/** The fill of a "Deal" step in "Test"; a refusal is a note, never an error (criterion 13). */
 async function simFill(
   tx: Tx,
   a: AiActor,

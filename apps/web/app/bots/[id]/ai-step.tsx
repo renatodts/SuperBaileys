@@ -95,7 +95,7 @@ export function QueueSelect({
   );
 }
 
-/** "Chat com IA" (16-ai-step criteria 1, 2, 36, 40): agent, goal, opening, routes, limits. */
+/** "AI chat" (16-ai-step criteria 1, 2, 36, 40): agent, goal, opening, routes, limits. */
 export function AiStepFields({
   id,
   step,
@@ -266,7 +266,7 @@ export function AiStepFields({
   );
 }
 
-/** "Ir para outro bot" (criterion 26). */
+/** "Go to another bot" (criterion 26). */
 export function BridgeFields({
   step,
   flows,

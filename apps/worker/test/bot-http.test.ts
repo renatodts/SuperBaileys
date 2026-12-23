@@ -235,7 +235,7 @@ describe('the HTTP step in the worker', () => {
     expect(seen).toHaveLength(1);
   });
 
-  it('above 60 calls a minute takes "Deu erro" without a request (17)', async () => {
+  it('above 60 calls a minute takes "Failed" without a request (17)', async () => {
     const job = await take();
     const minute = Math.floor(Date.now() / 60_000);
     for (const m of [minute, minute + 1]) {

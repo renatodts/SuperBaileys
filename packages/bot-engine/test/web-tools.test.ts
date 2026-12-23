@@ -87,7 +87,7 @@ describe('limitedSearch (32, 37, 39)', () => {
     expect(counter.map.get('ai-search:day:c2:2026-12-20')).toBe(1);
   });
 
-  it('0 blocks; a provider error answers busca indisponível (33, 36)', async () => {
+  it('0 blocks; a provider error answers that the search is unavailable (33, 36)', async () => {
     expect(
       await takeSearch(memCounter(), 'c', { dailyPerCompany: 0, monthlyInstance: 9 }, now),
     ).toBe(false);

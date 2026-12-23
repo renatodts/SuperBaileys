@@ -117,7 +117,7 @@ export interface ToolLine {
   result: string;
 }
 
-/** The tester's line for a tool call: "Calculadora: 104.7", marked when simulated (12, 19). */
+/** The tester's line for a tool call: "Calculator: 104.7", marked when simulated (12, 19). */
 export const toolLineText = (tr: Translate, t: ToolLine) =>
   `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
 
@@ -188,7 +188,7 @@ export function aiFailureText(tr: Translate, f: AiFailure): string {
   }
 }
 
-/** Names first, then "e mais N" for the rest (46-aiconn-delete criterion 9). */
+/** Names first, then "and N more" for the rest (46-aiconn-delete criterion 9). */
 function listed(tr: Translate, names: string[], total: number): string {
   const rest = total - names.length;
   return rest > 0
@@ -328,7 +328,7 @@ function parseNumber(tr: Translate, raw: string): number | null | undefined {
   return n === null ? undefined : Number(n.replace(',', '.'));
 }
 
-/** "Temperatura": blank is no temperature; anything else must be a number (criterion 18). */
+/** "Temperature": blank is no temperature; anything else must be a number (criterion 18). */
 export function parseTemperature(
   tr: Translate,
   raw: string,
@@ -337,12 +337,12 @@ export function parseTemperature(
   return n === undefined ? { ok: false } : { ok: true, value: n };
 }
 
-/** "Máximo de tokens": a whole number; blank or text is refused on screen (criterion 18). */
+/** "Maximum tokens": a whole number; blank or text is refused on screen (criterion 18). */
 export function parseMaxTokens(tr: Translate, raw: string): number | undefined {
   return wholeNumber(raw.trim(), tr.locale);
 }
 
-/** "Limite mensal de tokens por empresa": digits, with or without thousands dots (criterion 33). */
+/** "Monthly token limit per company": digits, with or without thousands dots (criterion 33). */
 export function parseBudget(tr: Translate, raw: string): number | undefined {
   return wholeNumber(raw.replace(/\s/g, ''), tr.locale);
 }

@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 16-ai-step in the browser: a "Chat com IA" step in the flow editor (criteria 1, 2, 36, 40) and
-// "Testar" with the AI answering, then calling a route (criteria 33, 34), against a fake
+// 16-ai-step in the browser: an "AI chat" step in the flow editor (criteria 1, 2, 36, 40) and
+// "Test" with the AI answering, then calling a route (criteria 33, 34), against a fake
 // OpenAI-compatible provider on 127.0.0.1. Runs at 1280x800 and 390x844.
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -79,7 +79,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page }, info) => {
+test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, info) => {
   const tag = info.project.name;
   const { companyId } = seeded();
   await login(page);
@@ -155,7 +155,7 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   await noSideScroll(page);
 
-  // "Testar": the agent speaks first, then picks the route when the customer decides
+  // "Test": the agent speaks first, then picks the route when the customer decides
   await page
     .getByRole('toolbar', { name: 'Quadro do fluxo' })
     .getByRole('button', { name: 'Testar' })
@@ -169,7 +169,7 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await expect(tester.locator('.tline.bot').last()).toHaveText('Pedido anotado: vermelho.');
   await noSideScroll(page);
 
-  // the route was offered as a tool, beside the built-in "atendente" one
+  // the route was offered as a tool, beside the built-in handover
   expect(seenTools.at(-1)).toEqual(expect.arrayContaining(['route_pedido', 'hand_off']));
 
   // the AI agent in use cannot be deleted (409 agent_in_use)

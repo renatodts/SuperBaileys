@@ -67,7 +67,7 @@ export function useContactDeals(contactId: string, status?: DealStatus) {
   const [list, setList] = useState<ReturnType<typeof mergeDealPages> | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  // pages shown; pages the latest request asked for (a reload during "Carregar mais" keeps it)
+  // pages shown; pages the latest request asked for (a reload during "Load more" keeps it)
   const pages = useRef(1);
   const wanted = useRef(1);
   const latest = useRef(0);
@@ -131,7 +131,7 @@ export function useContactDeals(contactId: string, status?: DealStatus) {
 }
 
 /**
- * Where the focus goes after "Carregar mais" (review finding 1): to the first deal the press
+ * Where the focus goes after "Load more" (review finding 1): to the first deal the press
  * added, once the list has grown past it, whichever load brought it (a realtime reload can
  * overtake the press). Used by the component that owns the list, which stays mounted when the
  * button goes away.
@@ -150,7 +150,7 @@ export function useMoreFocus(list: RefObject<HTMLUListElement | null>, count: nu
 }
 
 /**
- * "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2). It stays focusable while
+ * "Load more" under a contact's deals (32-chat-deals-ids criterion 2). It stays focusable while
  * loading: a disabled button would drop the focus to the page (review finding 1).
  */
 export function MoreDeals({
@@ -183,7 +183,7 @@ export function MoreDeals({
 
 /**
  * The deals of a contact (criteria 23, 24): open first, then newest change, each linked to its
- * page; with "Novo negócio" pre-filled with the contact.
+ * page; with "New deal" pre-filled with the contact.
  */
 export function ContactDeals({
   contact,
@@ -193,7 +193,7 @@ export function ContactDeals({
   contact: PickedContact & { companyId: string };
   /** The person at the panel, the owner a new deal starts with. */
   userId: string;
-  /** The contact page reloads, so "Excluir" goes away (criterion 34). */
+  /** The contact page reloads, so "Delete" goes away (criterion 34). */
   onCreated?: () => void;
 }) {
   const tr = useT();

@@ -36,7 +36,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 43-bot-typing (AD-059): "Simular atendente" plans each bot message with a wait and a typing
+// 43-bot-typing (AD-059): "Simulate an attendant" plans each bot message with a wait and a typing
 // time; `bot.say` steps re-check the conversation before "typing" and before the send.
 
 describe('planSays and friends (criteria 2, 4)', () => {

@@ -5,7 +5,7 @@ import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL, seeded } from '../fixt
 
 // 35-mcp-servers in the browser (criterion 31): a global MCP server added and discovered in
 // Platform › AI, a company server with a blocked address refused on Bots › MCPs, a global tool ticked
-// on an agent and simulated in "Testar", at 1280x800 and 390x844. A fake MCP server answers on
+// on an agent and simulated in "Test", at 1280x800 and 390x844. A fake MCP server answers on
 // 127.0.0.1 (allowed for global servers through AI_PRIVATE_HOSTS) and a fake provider calls it.
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -117,7 +117,7 @@ async function noSideScroll(page: Page) {
   expect(wide).toBeLessThanOrEqual(1);
 }
 
-test('an agent ticks a global MCP tool and "Testar" simulates it (12, 20, 31)', async ({
+test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', async ({
   page,
 }, info) => {
   const tag = info.project.name;

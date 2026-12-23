@@ -16,7 +16,7 @@ import {
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// "Simular atendente" (43-bot-typing, AD-059): a flow agent with the switch on plans each bot
+// "Simulate an attendant" (43-bot-typing, AD-059): a flow agent with the switch on plans each bot
 // message with a wait and a typing time; delayed `bot.say` jobs show "typing…" and send it, each
 // re-checking under the conversation lock that the bot still has the conversation.
 
@@ -256,7 +256,7 @@ type Conversation = typeof conversations.$inferSelect;
 /**
  * The guard of a planned message at each step (criteria 10, 11): the bot still has the
  * conversation, no person or the business phone wrote after the plan, the run's agent is still
- * active and linked, the contact is not "Não usar bot". Returns the recipient, or null to cancel.
+ * active and linked, the contact is not "Don't use bot". Returns the recipient, or null to cancel.
  */
 async function guard(
   tx: Tx,

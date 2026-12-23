@@ -200,7 +200,7 @@ export async function processWaInbound(
 /**
  * `wa.history.batch` -> messages synced from WhatsApp's history, stored quietly, and the request
  * state of an on-demand answer (26-history-sync criteria 5-9, 15, 16, 18; AD-045). Never the bot
- * (criterion 7) and never a media fetch: synced files wait for "Baixar" (criterion 10).
+ * (criterion 7) and never a media fetch: synced files wait for "Download" (criterion 10).
  * Idempotent: a retry stores nothing twice.
  */
 export async function processWaHistory(
@@ -594,7 +594,7 @@ export async function processWaUpdate(
     if (!options.isLastAttempt) throw new MessageNotStoredYet();
   } else if (result) {
     // a stored audio may start its transcript; the message is committed, so a lost enqueue
-    // leaves it `pending` until it reads as stale and "Tentar de novo" appears (criterion 16)
+    // leaves it `pending` until it reads as stale and "Try again" appears (criterion 16)
     if (mediaResult && mediaResult !== 'missing' && mediaResult.stored && options.transcribe) {
       const job = await autoTranscription(db, mediaResult);
       if (job) {

@@ -52,7 +52,7 @@ function CallAnswer({ call }: { call: SimHttpCall }) {
   );
 }
 
-/** "Testar" (11-bot criteria 33, 34): runs the flow as edited; nothing reaches WhatsApp or is stored. */
+/** "Test" (11-bot criteria 33, 34): runs the flow as edited; nothing reaches WhatsApp or is stored. */
 export function Tester({
   companyId,
   flow,

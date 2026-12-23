@@ -507,7 +507,7 @@ describe('35-mcp-servers S2: agents tick MCP tools', () => {
     expect(copy.json().mcpTools).toHaveLength(2);
   });
 
-  it('"Testar" runs a read-only tool for real and simulates a write (20)', async () => {
+  it('"Test" runs a read-only tool for real and simulates a write (20)', async () => {
     const bruno = await as('Bruno');
     const agent = {
       connectionId: id.conn,

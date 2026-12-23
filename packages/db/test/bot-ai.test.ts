@@ -425,7 +425,7 @@ describe('S1: the AI step on a real conversation', () => {
     expect(ev?.payload).toMatchObject({ route: 'atendente' });
   });
 
-  it('after maxTurns replies, "Sem decisão" hands off without a call (9)', async () => {
+  it('after maxTurns replies, "No decision" hands off without a call (9)', async () => {
     await inX((tx) => updateAgent(tx, actor, mainId, { flow: mainFlow({ maxTurns: 1 }) }));
     const ref = await aiTurnFor('oi');
     await applyAiTurn(
@@ -526,7 +526,7 @@ describe('S1: the AI step on a real conversation', () => {
     expect((await runOf((await conv()).id))?.endReason).toBe('loop');
   });
 
-  it('a contact marked "Não usar bot" never reaches the model (17)', async () => {
+  it('a contact marked "Don\'t use bot" never reaches the model (17)', async () => {
     const ref = await aiTurnFor('oi');
     const c = await conv();
     await withSystem(owner.db, (tx) =>

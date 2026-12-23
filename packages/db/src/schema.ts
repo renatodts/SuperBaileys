@@ -81,16 +81,16 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
-    /** "Marcar como lida" (07-read-receipts, AD-027): per person, off by default. */
+    /** "Mark as read" (07-read-receipts, AD-027): per person, off by default. */
     markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(false),
-    /** What "Resolver" does about the bot (12-bot-resolve criterion 5): ask, on or off. */
+    /** What "Resolve" does about the bot (12-bot-resolve criterion 5): ask, on or off. */
     botOnResolve: text('bot_on_resolve', { enum: ['ask', 'on', 'off'] })
       .notNull()
       .default('ask'),
     /** Sign the texts this person sends (57-inbox-replies door 2); null signature = their name. */
     signMessages: boolean('sign_messages').notNull().default(false),
     signature: text('signature'),
-    /** "Receber conversas" (58-inbox-queues criterion 18): off, round-robin gives them nothing. */
+    /** "Receive conversations" (58-inbox-queues criterion 18): off, round-robin gives them nothing. */
     receiving: boolean('receiving').notNull().default(true),
     /** The panel's language (65-i18n-web door 1, AD-084); null follows the browser. */
     locale: text('locale', { enum: ['en', 'pt-BR'] }),
@@ -127,7 +127,7 @@ export const companies = pgTable(
     status: companyStatus('status').notNull().default('active'),
     timezone: text('timezone').notNull().default('America/Sao_Paulo'),
     businessHours: jsonb('business_hours').notNull().default(sql`'{}'::jsonb`),
-    /** "Preenchimento automático pela IA" (34-ai-extra-tools criterion 9, AD-051). */
+    /** "AI autofill" (34-ai-extra-tools criterion 9, AD-051). */
     aiAutofill: boolean('ai_autofill').notNull().default(true),
     /** The agency's first company (45-default-org door 1): at most one per agency. */
     isDefault: boolean('is_default').notNull().default(false),
@@ -332,9 +332,9 @@ export const contacts = pgTable(
     lid: text('lid'),
     /** Custom field values keyed by `custom_fields.key` (08-crm door 1, AD-028). */
     customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
-    /** "Não usar bot" (11-bot criterion 30). */
+    /** "Don't use bot" (11-bot criterion 30). */
     botDisabled: boolean('bot_disabled').notNull().default(false),
-    /** "IA não altera este contato" (34-ai-extra-tools criterion 8, AD-051). */
+    /** "AI doesn't change this contact" (34-ai-extra-tools criterion 8, AD-051). */
     aiAutofillOff: boolean('ai_autofill_off').notNull().default(false),
     /** "Don't send to AI" (93-privacy criterion 30): no agent, transcription or filling of fields reads them. */
     aiOff: boolean('ai_off').notNull().default(false),
@@ -1417,7 +1417,7 @@ export const botAgents = pgTable(
     maxMessages: integer('max_messages').notNull().default(20),
     /** Hours after a run's end before a new 1:1 run (33-bot-fixes-reports door 1, AD-050); 1..168. */
     reentryHours: integer('reentry_hours').notNull().default(12),
-    /** "Simular atendente" (43-bot-typing door 1, AD-059): plan each message with a wait and typing. */
+    /** "Simulate an attendant" (43-bot-typing door 1, AD-059): plan each message with a wait and typing. */
     simulateTyping: boolean('simulate_typing').notNull().default(false),
     /** Wait before a reply, whole seconds 1..120 (CHECK in migration 0037). */
     replyDelayMinS: integer('reply_delay_min_s').notNull().default(3),
@@ -1488,7 +1488,7 @@ export const botWebhooks = pgTable(
     phonePath: text('phone_path').notNull(),
     namePath: text('name_path'),
     vars: jsonb('vars').$type<WebhookVar[]>().notNull().default([]),
-    /** "Iniciar conversa com contatos novos" (criterion 28). */
+    /** "Start conversations with new contacts" (criterion 28). */
     allowNew: boolean('allow_new').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1963,7 +1963,7 @@ export const kbDocuments = pgTable(
 );
 
 /**
- * What an "Aplicar" of the bot builder stored (50-bot-builder door 1): enough to undo it. RLS and
+ * What an "Apply" of the bot builder stored (50-bot-builder door 1): enough to undo it. RLS and
  * the composite FK live in the hand-written end of `0041_bot_builder.sql`.
  */
 export const botBuilderApplies = pgTable(

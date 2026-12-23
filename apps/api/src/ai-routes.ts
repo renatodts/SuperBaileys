@@ -75,7 +75,7 @@ import { type TestToolIo, testExecutor, toolLines } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
 
-// AI connections, AI agents and "Testar" (13-ai-agents, AD-034). Rules live in `@superbaileys/db`
+// AI connections, AI agents and "Test" (13-ai-agents, AD-034). Rules live in `@superbaileys/db`
 // ai.ts and `@superbaileys/ai`; these parse, scope (AD-018), rate-limit and make the provider call
 // outside any transaction.
 
@@ -90,7 +90,7 @@ export interface AiRouteContext {
   client: AiClient;
   /** The client's `AI_TIMEOUT_MS`: an in-flight slot outlives the longest test call. */
   timeoutMs: number;
-  /** "Ler página" and "Busca na web" of "Testar" (18-ai-tools S4); absent = unavailable. */
+  /** "Read page" and "Web search" of "Test" (18-ai-tools S4); absent = unavailable. */
   testToolIo?: (companyId: string, links: string[], settings: AiSettingsRow) => TestToolIo;
   /** 35-mcp-servers: the header key of MCP servers; absent = MCP tools are only simulated. */
   mcpCipher?: AuthCipher;
@@ -106,7 +106,7 @@ const UNAVAILABLE_IO: TestToolIo = {
 /** Test calls per company per minute (criterion 23) and in flight per company (criterion 35). */
 export const TEST_PER_MINUTE = 20;
 export const TEST_IN_FLIGHT = 3;
-/** "Testar" of connections per agency per minute. */
+/** "Test" of connections per agency per minute. */
 export const CONNECTION_TESTS_PER_MINUTE = 20;
 /** Model lists per user and per agency per minute (21-ai-review-fixes criterion 8). */
 export const MODEL_LISTS_PER_USER_MINUTE = 30;
@@ -332,7 +332,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
-  // "Testar" a connection (criterion 7): the list of models, or a one-token chat.
+  // "Test" a connection (criterion 7): the list of models, or a one-token chat.
   app.post(
     '/ai-connections/:id/test',
     authed(async (req, _reply, auth) => {
@@ -469,7 +469,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
-  // Registered before `/ai-agents/:id`: "Testar" (S3) with the draft as it is on screen.
+  // Registered before `/ai-agents/:id`: "Test" (S3) with the draft as it is on screen.
   app.post(
     '/ai-agents/test',
     authed(async (req, _reply, auth) => {
@@ -551,7 +551,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         { role: 'system' as const, content: system.join('\n\n') },
         ...body.messages,
       ];
-      // the tester's own messages are the customer's for "Ler página" (criterion 43)
+      // the tester's own messages are the customer's for "Read page" (criterion 43)
       const links = body.messages
         .filter((m) => m.role === 'user')
         .flatMap((m) => linksIn(m.content));
@@ -622,8 +622,8 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
-  // The flow "Testar" at an AI step (16-ai-step criteria 32, 33): the real model, the draft
-  // flow, the saved AI agent; the same counters and budget as the agent "Testar".
+  // The flow "Test" at an AI step (16-ai-step criteria 32, 33): the real model, the draft
+  // flow, the saved AI agent; the same counters and budget as the agent "Test".
   app.post(
     '/bot-agents/simulate-ai',
     authed(async (req, _reply, auth) => {
@@ -643,7 +643,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       } catch (err) {
         return aiFailure(err);
       }
-      // "Máximo de respostas da IA" reached: "Sem decisão" without a model call (review 4)
+      // "Maximum AI answers" reached: "No decision" without a model call (review 4)
       if ('exhausted' in call) {
         const sim = await scoped(auth, (tx) =>
           simulateAiChoice(tx, auth.actor, body, { kind: 'no_decision' }, call.aiAgentName),
@@ -670,7 +670,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
       const usage = { promptTokens: 0, completionTokens: 0 };
-      // a "Negócio" step: the real model fills the deal, nothing is created (57 criterion 13)
+      // a "Deal" step: the real model fills the deal, nothing is created (57 criterion 13)
       if ('fill' in call) {
         const fill = call.fill;
         const loop = await runToolLoop({

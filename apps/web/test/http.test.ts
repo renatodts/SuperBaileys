@@ -51,7 +51,7 @@ const flow: Flow = {
 const names = { agents: {}, flows: {}, tags: {}, stages: {}, pipelines: {}, queues: {} };
 
 describe('the HTTP block (criteria 6, 7)', () => {
-  it('has the outputs "Deu certo" and "Deu erro", both optional', () => {
+  it('has the outputs "Succeeded" and "Failed", both optional', () => {
     const blank = blankStep('http');
     expect(blank).toEqual({ type: 'http', method: 'GET', url: '' });
     expect(missingOutputs(pt, blank)).toBe(false);

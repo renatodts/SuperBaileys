@@ -31,7 +31,7 @@ import { botAgents, botRuns, httpCredentials } from './schema.js';
 import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The "Requisição HTTP" turn (51-http-integrations S2). The worker's `bot-http` job calls
+// The "HTTP request" turn (51-http-integrations S2). The worker's `bot-http` job calls
 // `prepareHttpTurn`, then the other system outside any transaction, then `applyHttpTurn`, which
 // goes on only if the run is still where the job found it (criteria 10, 13, 15-18).
 
@@ -51,7 +51,7 @@ export const HTTP_ERROR_TEXT: Record<string, string> = {
   credential_unreadable: 'A credencial não pode ser lida.',
 };
 
-/** "O sistema respondeu 404." or the failure in words. */
+/** The status the other system answered, or the failure, in words. */
 export const httpFailureText = (code: string | undefined, status: number | undefined): string =>
   code
     ? (HTTP_ERROR_TEXT[code] ?? 'A requisição falhou.')

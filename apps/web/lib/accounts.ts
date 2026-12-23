@@ -92,7 +92,7 @@ const limitNames = (tr: Translate): Record<LimitKind, string> => ({
   users: tr('accounts.users'),
 });
 
-/** Criteria 13, 14: "Limite de empresas atingido (2). Fale com o administrador da plataforma." */
+/** Criteria 13, 14: "Company limit reached (2). Talk to the platform administrator." */
 export const limitText = (tr: Translate, kind: LimitKind, max: number) =>
   tr('accounts.youHaveReachedTheLimitOf', { limitname: limitNames(tr)[kind], max });
 
@@ -123,7 +123,7 @@ export const resetNote = (tr: Translate) => tr('accounts.thisLinkIsValidFor24');
 export const inviteGone = (tr: Translate) => tr('accounts.thisInvitationHasExpiredWasAlready');
 
 /** Messages of the account routes' error codes. */
-/** "28/12 às 14:30" in the reader's time zone. */
+/** "12/28 at 2:30 PM" in the reader's time zone. */
 const dayText = (tr: Translate, iso: unknown) => {
   const d = new Date(String(iso ?? ''));
   if (Number.isNaN(d.getTime())) return tr('accounts.aFewDaysFromNow');

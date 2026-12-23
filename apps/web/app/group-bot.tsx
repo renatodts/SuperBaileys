@@ -18,8 +18,8 @@ const modeLabels = (tr: Translate): Record<GroupBotSettings['participantMode'], 
 });
 
 /**
- * "Bot no grupo" in the group panel (25-group-bots criterion 31): who manages the CRM picks a
- * flow, keywords and who may call it; everyone else sees which flow answers. "Salvo." only
+ * "Bot in the group" in the group panel (25-group-bots criterion 31): who manages the CRM picks a
+ * flow, keywords and who may call it; everyone else sees which flow answers. "Saved." only
  * after the api said OK.
  */
 export function GroupBotSection({

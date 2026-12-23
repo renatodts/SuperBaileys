@@ -2,8 +2,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 27-audio-transcription in the browser (criterion 27): a company admin turns transcription on in
-// Bots › Transcrição, and the audio bubbles show the transcript, a failure and "Transcrever". No
-// worker runs here, so a requested transcript stays "Transcrevendo…". Runs at 1280x800 and at
+// Bots › Transcription, and the audio bubbles show the transcript, a failure and "Transcribe". No
+// worker runs here, so a requested transcript stays "Transcribing…". Runs at 1280x800 and at
 // 390x844 against the same seed, so the second run finds the first run's setting and request.
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -64,11 +64,11 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   await expect(box).toContainText('Usados este mês: 0 de 300 min');
   await noSideScroll(page);
 
-  // the chat: a transcript, a failure with "Tentar de novo", and "Transcrever" on the third audio
+  // the chat: a transcript, a failure with "Try again", and "Transcribe" on the third audio
   await page.goto(`/?c=${s.audioConversationId}`);
   const chat = page.getByRole('region', { name: 'Conversa' });
   await expect(chat.getByText('entregam no sábado de manhã')).toBeVisible();
-  // a transcript the clamp cuts shows "Ver mais", whatever its length (review finding 1)
+  // a transcript the clamp cuts shows "See more", whatever its length (review finding 1)
   const long = chat.locator('.transcript[data-status="done"]', { hasText: 'Lista:' });
   const hidden = () => long.locator('.text').evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(await hidden()).toBeGreaterThan(1);

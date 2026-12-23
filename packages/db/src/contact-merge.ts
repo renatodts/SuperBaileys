@@ -404,7 +404,7 @@ export async function mergeContacts(
 ): Promise<Merged> {
   const seen = await loadPair(tx, actor, keepId, otherId);
   const { agencyId, companyId } = seen.keep;
-  // the lock of the import and of "Novo contato"
+  // the lock of the import and of "New contact"
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
   // it writes deals in its own order, and so does the deletion of a deal field
   await lockDealFields(tx, companyId, 'save');
@@ -599,7 +599,7 @@ export async function listDuplicates(
   };
 }
 
-/** "Não são a mesma pessoa" (criterion 16). */
+/** "They aren't the same person" (criterion 16). */
 export async function dismissDuplicate(
   tx: Tx,
   actor: Actor,

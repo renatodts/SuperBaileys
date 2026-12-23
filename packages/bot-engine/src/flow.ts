@@ -95,7 +95,7 @@ const aiStep = z
   })
   .strict();
 const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
-/** 51-http-integrations door 2: `next` = "Deu certo", `error` = "Deu erro". */
+/** 51-http-integrations door 2: `next` = "Succeeded", `error` = "Failed". */
 const httpStep = z
   .object({
     type: z.literal('http'),

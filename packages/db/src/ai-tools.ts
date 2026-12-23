@@ -193,7 +193,7 @@ export interface AgentToolsInput {
   skillIds: string[];
 }
 
-/** The name of the pseudo field "Nome" in `crm.fields` (criterion 38). */
+/** The contact's name as a pseudo field in `crm.fields` (criterion 38). */
 export const NAME_FIELD = 'nome';
 
 /**
@@ -358,7 +358,7 @@ export async function agentSkills(tx: Tx, agentId: string): Promise<LoadedSkill[
   return [...own, ...glob].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-/** The skills of the given ids, company or global (the agent "Testar" draft, criterion 24). */
+/** The skills of the given ids, company or global (the agent "Test" draft, criterion 24). */
 export async function skillsByIds(
   tx: Tx,
   companyId: string,
@@ -510,7 +510,7 @@ export interface AiSettingsPatch {
 const invalidSettings = () => new InboxError(400, 'invalid_settings');
 
 /**
- * `PATCH /admin/ai` (criteria 29, 30, 36, 42), inside `withSystem`. "Nenhum" clears provider, URL
+ * `PATCH /admin/ai` (criteria 29, 30, 36, 42), inside `withSystem`. "None" clears provider, URL
  * and key; Tavily keeps the stored key unless a new one comes; SearXNG's URL passes the guard
  * (http only for a host of AI_PRIVATE_HOSTS).
  */

@@ -61,7 +61,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 - Do not write a user-facing text in the code, or translate one a customer or the model reads
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
-- Do not show "Salvo" or a done state before the api answered OK
+- Do not show "Saved" or a done state before the api answered OK
 - Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
   from `@superbaileys/ui`; reorder with `SortableList`, never with arrow buttons
 - Do not register a key outside `lib/shortcuts.ts`

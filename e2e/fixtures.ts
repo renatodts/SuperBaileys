@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
-/** An agency master (13-ai-agents): only masters see "Conexões de IA". */
+/** An agency master (13-ai-agents): only masters see "AI connections". */
 export const E2E_MASTER_EMAIL = 'mara@e2e.test';
 /** The master of a second agency that has no company yet. */
 export const E2E_NEW_MASTER_EMAIL = 'nina@e2e.test';
@@ -69,7 +69,7 @@ export async function inboxFilter(page: Page, name: string) {
 
 /**
  * Runs one of the conversation header's actions (48-screen-layout criterion 21): a button above
- * 820 px; on a phone everything but the primary action sits in the "Mais opções" menu.
+ * 820 px; on a phone everything but the primary action sits in the "More options" menu.
  */
 export async function chatAction(page: Page, name: string | RegExp) {
   const chat = page.getByRole('region', { name: 'Conversa' });

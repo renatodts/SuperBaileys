@@ -1,9 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
-// 33-bot-fixes-reports in the browser (criteria 18-21): an admin opens Bots › Relatórios, reads
+// 33-bot-fixes-reports in the browser (criteria 18-21): an admin opens Bots › Reports, reads
 // the runs per flow, opens the end reasons, groups by final flow, tries a refused period and an
-// empty company. The seed holds eight ended runs of "Triagem" and "Vendas" from yesterday.
+// empty company. The seed holds eight ended runs of two flows from yesterday.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -35,10 +35,10 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   await page.getByLabel('Empresa').selectOption({ label: 'Romantize' });
 
   const table = page.getByRole('table', { name: 'Execuções por fluxo' });
-  const triagem = table.getByRole('row', { name: /Triagem/ });
-  await expect(triagem).toContainText('7');
-  await expect(triagem.getByRole('cell').nth(1)).toHaveText(/3/); // Concluídas
-  await expect(triagem).toContainText('43%');
+  const triage = table.getByRole('row', { name: /Triagem/ });
+  await expect(triage).toContainText('7');
+  await expect(triage.getByRole('cell').nth(1)).toHaveText(/3/); // Completed
+  await expect(triage).toContainText('43%');
   await expect(table.getByRole('row', { name: /Total/ })).toContainText('8');
   await expect(page.getByText(/Romantize: \d\d\/\d\d\/\d{4} a \d\d\/\d\d\/\d{4}/)).toBeVisible();
   await noSideScroll(page);
@@ -50,7 +50,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   }
 
   // the end reasons of a row (criterion 20)
-  await triagem.getByRole('button', { name: 'Ver motivos' }).click();
+  await triage.getByRole('button', { name: 'Ver motivos' }).click();
   const reasons = page.getByRole('list', { name: 'Motivos de encerramento: Triagem' });
   await expect(reasons).toContainText('encerrou o atendimento');
   await expect(reasons).toContainText('cliente pediu atendente');

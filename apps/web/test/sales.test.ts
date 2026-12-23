@@ -152,7 +152,7 @@ describe('chat deals helpers', () => {
     expect(merged.items.map((d) => d.id)).toEqual(['a']);
   });
 
-  it('shows "Carregar mais" only while fewer deals are listed than the total', async () => {
+  it('shows "Load more" only while fewer deals are listed than the total', async () => {
     const { hasMoreDeals } = await import('../lib/sales');
     expect(hasMoreDeals({ items: new Array(50), total: 55 })).toBe(true);
     expect(hasMoreDeals({ items: new Array(55), total: 55 })).toBe(false);
