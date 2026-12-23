@@ -1,7 +1,7 @@
 'use client';
 
 import { type ComponentProps, type CSSProperties, useState } from 'react';
-import { changeOf, currencySymbol, moneyValue, typeMoney } from '../lib/money';
+import { changeOf, currencySymbol, moneyValue, parseMoney, typeMoney } from '../lib/money';
 import { useT } from './i18n';
 
 /**
@@ -34,6 +34,7 @@ export function MoneyInput({
         {...rest}
         type="text"
         inputMode="decimal"
+        aria-invalid={!parseMoney(tr, value).ok || undefined}
         autoComplete="off"
         placeholder={tr('currency.zero')}
         value={shown}

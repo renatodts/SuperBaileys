@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { translator } from '../lib/i18n';
 import { CURRENCIES, pickCurrency } from '../lib/i18n/currency';
 import {
+  amountMistake,
   changeOf,
   moneyLabel,
   moneyValue,
@@ -63,6 +64,16 @@ describe('the mask (criteria 7, 8)', () => {
       expect(parseMoney(pt, moneyValue(pt, bad))).toEqual({ ok: false });
     }
     expect(paste(usd, 'R$ 50')).toBe('R$ 50');
+  });
+
+  it('groups an amount that is too high, tells it apart, and lets it be shortened', () => {
+    const high = typeMoney(pt, '', '9999999999999', 13, 'whole').text;
+    expect(high).toBe('9.999.999.999.999');
+    expect(moneyValue(pt, high)).toBe(high);
+    expect(amountMistake(pt, high)).toBe(pt('currency.tooHigh'));
+    expect(amountMistake(pt, 'muito')).toBe(pt('sales.invalidValueUseForExample1'));
+    expect(typeMoney(pt, high, high.slice(0, -1), 16, 'delete').text).toBe('999.999.999.999');
+    expect(typeMoney(pt, high, `${high}1`, 18, 'key').text).toBe(high);
   });
 
   it('never makes decimals of the mark that groups', () => {
