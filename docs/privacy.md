@@ -90,7 +90,7 @@ of a flow still run, and a "Deal" step makes the deal without what the AI would 
 
 ## Your part
 
-1. Decide the legal basis and write it, the controller and the e-mail for requests in **Settings → Service → Privacy**.
+1. Decide the legal basis and write it, the controller and the e-mail for requests in **Settings → Privacy**.
 2. Publish a privacy notice (LGPD 9, GDPR 13 and 14) that names WhatsApp, the AI providers and the others of **Who receives data**. Say that
    a bot or an AI answers.
 3. Name a data protection officer when the law asks for one (LGPD 41, GDPR 37).
