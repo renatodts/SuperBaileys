@@ -319,7 +319,7 @@ async function editedPreview(
   return (who ? `${who}: ${named}` : previewOf({ kind: 'text', text: named })).slice(0, 120);
 }
 
-/** The preview of a group's newest message, when messages of it were erased (88-privacy, AD-108). */
+/** The preview of a group's newest message, when messages of it were erased (93-privacy, AD-113). */
 export async function groupPreview(tx: Tx, conversationId: string): Promise<string | null> {
   const [m] = await tx
     .select()
@@ -517,12 +517,12 @@ export async function ingestInbound(
 export interface IngestOptions {
   mediaMaxBytes?: number;
   history?: HistoryMode;
-  /** Knows who was erased (AD-108); without it a company with erasures stores nothing more. */
+  /** Knows who was erased (AD-113); without it a company with erasures stores nothing more. */
   personKeys?: PersonKeys | undefined;
 }
 
 /**
- * The message as it may be stored (88-privacy criterion 10): null when it is of, or in a chat with, somebody
+ * The message as it may be stored (93-privacy criterion 10): null when it is of, or in a chat with, somebody
  * who was erased after it was written; without them when a group message only names them.
  */
 async function withoutErased(
@@ -779,7 +779,7 @@ export async function applyMessageUpdate(
 ): Promise<Changed | 'missing' | null> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     if (['edited', 'deleted', 'reaction', 'poll_vote'].includes(e.change)) {
-      // whose reaction or vote it is; what somebody erased did before that does not come back (AD-108)
+      // whose reaction or vote it is; what somebody erased did before that does not come back (AD-113)
       const who = [e.reactorJid, e.vote?.voter, e.vote?.voterAlt];
       const until = await erasedUntil(tx, e.companyId, options.personKeys, who);
       const at = e.vote?.at ?? e.at ?? new Date(0).toISOString();

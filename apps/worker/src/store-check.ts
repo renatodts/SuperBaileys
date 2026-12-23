@@ -41,7 +41,7 @@ export interface StoreCheckOptions {
   realtime: RealtimeSink;
   /** HKDF info `stores/v1`. */
   cipher: AuthCipher;
-  /** Knows who was erased (88-privacy, AD-108). */
+  /** Knows who was erased (93-privacy, AD-113). */
   personKeys?: PersonKeys;
   store: StoreClientOptions;
   prefix?: string | undefined;

@@ -1,4 +1,4 @@
-/** Erasing a person (88-privacy). */
+/** Erasing a person (93-privacy). */
 export const privacy = {
   eraseData: 'Erase data',
   eraseTitle: 'Erase data of {name}',

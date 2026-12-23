@@ -35,7 +35,7 @@ import {
 import { NO_BUYER } from './store-orders.js';
 import { lockContacts } from './store-people.js';
 
-// Erasing a person (88-privacy S1, S2, AD-108): everything the company keeps about them goes, in one
+// Erasing a person (93-privacy S1, S2, AD-113): everything the company keeps about them goes, in one
 // transaction; the audit log keeps what was done, when and by whom. A new place that stores something of a
 // person is erased here: `test/erasure.test.ts` looks for them in every column of the database.
 // Locks, in this order: the erasures of the company, its contacts, its deal fields, the conversations by id,

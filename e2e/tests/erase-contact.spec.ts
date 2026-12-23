@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 88-privacy criteria 1 and 2 in the browser: the dialog says what goes, waits for the word, and the
+// 93-privacy criteria 1 and 2 in the browser: the dialog says what goes, waits for the word, and the
 // contact is gone. The rules are covered in `packages/db/test/erasure.test.ts`.
 
 const CSRF = { 'x-sb-csrf': '1' };

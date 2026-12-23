@@ -1,4 +1,4 @@
-// 88-privacy S1 to S3 (AD-108): erasing a person, what the audit log keeps, and that they stay erased.
+// 93-privacy S1 to S3 (AD-113): erasing a person, what the audit log keeps, and that they stay erased.
 
 import { randomUUID } from 'node:crypto';
 import type { StoreOrder } from '@superbaileys/store/contract';

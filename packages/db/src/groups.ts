@@ -122,7 +122,7 @@ async function upsertParticipants(
 }
 
 /**
- * The members somebody may be told about (88-privacy criterion 11): one who was erased is left out until
+ * The members somebody may be told about (93-privacy criterion 11): one who was erased is left out until
  * they write in the group, which makes them a member here again.
  */
 async function withoutErased(

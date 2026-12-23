@@ -1,6 +1,6 @@
 import type { MessageKey, Translate } from './i18n';
 
-// Erasing a person (88-privacy): what the dialog says, and the log of who was erased.
+// Erasing a person (93-privacy): what the dialog says, and the log of who was erased.
 
 export interface ErasurePreview {
   name: string | null;

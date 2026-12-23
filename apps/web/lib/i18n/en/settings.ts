@@ -18,6 +18,7 @@ export const settings = {
   limits: 'Limits',
   accounts: 'Accounts',
   ai: 'AI',
+  agencies: 'Agencies',
   allCompanies: 'All companies',
   nPeople: '{n, plural, one {# person} other {# people}}',
   nCompanies: '{n, plural, one {# company} other {# companies}}',

@@ -24,7 +24,15 @@ import type { StoreRouteContext } from './store-routes.js';
 export const SALE_READS_PER_MINUTE = 60;
 export const SALE_RETRIES_PER_MINUTE = 20;
 
-const sendBody = z.object({ clientMessageId: z.string().uuid() }).strict();
+/** The conversation on screen, when the sale is shown beside one (88-chat-sales-panel criterion 13). */
+const beside = z.object({ conversationId: z.string().uuid().optional() });
+const sendBody = beside.extend({ clientMessageId: z.string().uuid() }).strict();
+
+function besideOf(value: unknown): string | undefined {
+  const r = beside.safeParse(value ?? {});
+  if (!r.success) throw new InboxError(400, 'invalid_request');
+  return r.data.conversationId;
+}
 
 export function registerSaleRoutes(
   app: FastifyInstance,
@@ -41,7 +49,7 @@ export function registerSaleRoutes(
     '/deals/:id/sale',
     authed(async (req, _reply, auth) =>
       scoped(auth, async (tx) => ({
-        sale: await dealSale(tx, auth.actor, cipher, idParam(req)),
+        sale: await dealSale(tx, auth.actor, cipher, idParam(req), besideOf(req.query)),
       })),
     ),
   );
@@ -50,6 +58,7 @@ export function registerSaleRoutes(
     '/deals/:id/sale/refresh',
     authed(async (req, _reply, auth) => {
       const dealId = idParam(req);
+      const conversationId = besideOf(req.body);
       const store = await scoped(auth, (tx) => saleToRefresh(tx, auth.actor, cipher, dealId));
       if (store) {
         await limit('sale', store.companyId, SALE_READS_PER_MINUTE);
@@ -68,7 +77,9 @@ export function registerSaleRoutes(
           applySaleAnswer(tx, cipher, { dealId, sent: null, sale: r.sale, askedAt }),
         );
       }
-      const sale = await scoped(auth, (tx) => dealSale(tx, auth.actor, cipher, dealId));
+      const sale = await scoped(auth, (tx) =>
+        dealSale(tx, auth.actor, cipher, dealId, conversationId),
+      );
       // the store had a newer version: ours goes above it and out again
       if (store && sale?.status === 'sending') c.hint();
       return { sale };
@@ -108,9 +119,9 @@ export function registerSaleRoutes(
       const body = sendBody.safeParse(req.body);
       if (!body.success) throw new InboxError(400, 'invalid_request');
       const id = idParam(req);
-      const { clientMessageId } = body.data;
+      const { clientMessageId, conversationId } = body.data;
       const r = await scoped(auth, (tx) =>
-        sendSaleLink(tx, auth.actor, cipher, id, clientMessageId),
+        sendSaleLink(tx, auth.actor, cipher, id, clientMessageId, conversationId),
       );
       // after the commit: a crash here leaves the message pending, and the same request queues it
       if (r.send) {

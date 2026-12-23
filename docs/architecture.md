@@ -295,7 +295,7 @@ erDiagram
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state lives in Redis under `builder:turn:<id>`.
-- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-108).
+- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113).
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
 
@@ -342,6 +342,6 @@ Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
 
 Domains of companies and agencies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
-still encrypted, to a Caddy (`infra/coolify/edge.yml`; on a plain Docker host the compose profile
+still encrypted, to a Caddy (`infra/coolify/edge.yml`, in dev `edge.dev.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
 then forwards to web. Setup: [agency domain](self-hosting.md#agency-domain-white-label).

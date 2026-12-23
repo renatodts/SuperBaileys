@@ -125,6 +125,7 @@ export const sale = {
   sendLink: 'Send on WhatsApp',
   sendingLink: 'Sending…',
   sendTo: 'To {name}',
+  noWhatsapp: 'This contact has no number on WhatsApp: copy the link and send it another way.',
   noConversation: 'This contact has no conversation yet: copy the link and send it yourself.',
   sentBy: 'Sent by {who} on {time}.',
   openConversation: 'Open the conversation',

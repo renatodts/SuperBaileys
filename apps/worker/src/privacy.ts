@@ -15,7 +15,7 @@ import {
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 
-// Files whose rows were erased (88-privacy criterion 13, AD-108). The database says which are due; each is
+// Files whose rows were erased (93-privacy criterion 13, AD-113). The database says which are due; each is
 // deleted twice, an hour apart. Logs company ids and counts: a key names a contact or a message.
 
 export interface PrivacyOptions {

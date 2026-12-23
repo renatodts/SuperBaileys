@@ -8,7 +8,7 @@ import { useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
 import { errorOf } from '../tags';
 
-/** "Erase data" on the contact's page (88-privacy criteria 1, 2): what goes, and the word that confirms. */
+/** "Erase data" on the contact's page (93-privacy criteria 1, 2): what goes, and the word that confirms. */
 export function EraseContact({ contactId }: { contactId: string }) {
   const tr = useT();
   const [open, setOpen] = useState(false);

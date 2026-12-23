@@ -5,7 +5,7 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { CrmRouteContext } from './crm-routes.js';
 
-// Erasing a person (88-privacy S1, AD-108). Rules live in `@superbaileys/db` erasure.ts. Logs hold ids and
+// Erasing a person (93-privacy S1, AD-113). Rules live in `@superbaileys/db` erasure.ts. Logs hold ids and
 // counts only.
 
 export interface PrivacyRouteContext extends CrmRouteContext {

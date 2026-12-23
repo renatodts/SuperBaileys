@@ -15,7 +15,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
-// 88-privacy S1 through the api: who may erase, what the request must say, and what leaves Redis.
+// 93-privacy S1 through the api: who may erase, what the request must say, and what leaves Redis.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const run = randomBytes(3).toString('hex');

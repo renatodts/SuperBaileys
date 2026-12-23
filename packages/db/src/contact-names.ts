@@ -173,7 +173,7 @@ function byId(entries: WaContactName[]): WaContactName[] {
   return [...out.values()];
 }
 
-/** Nobody who was erased is stored again while they are not a contact (88-privacy criterion 11). */
+/** Nobody who was erased is stored again while they are not a contact (93-privacy criterion 11). */
 async function withoutErased(
   tx: Tx,
   companyId: string,

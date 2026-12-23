@@ -292,7 +292,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     definitions,
     canManage,
     canDelete,
-    /** More than the contact is stored of them, so only an erasure takes it all (88-privacy 1). */
+    /** More than the contact is stored of them, so only an erasure takes it all (93-privacy 1). */
     canErase: canManage && (!canDelete || (await isElsewhere(tx, c))),
     conversations: convs.map(
       (r): ContactConversation => ({
@@ -1547,7 +1547,7 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
     .where(eq(conversations.contactId, id))
     .returning({ id: conversations.id });
   await tx.delete(contacts).where(eq(contacts.id, id));
-  // the log keeps that somebody was deleted, not who (88-privacy criterion 9, AD-108)
+  // the log keeps that somebody was deleted, not who (93-privacy criterion 9, AD-113)
   await recordErasure(tx, actor, {
     agencyId: c.agencyId,
     companyId: c.companyId,

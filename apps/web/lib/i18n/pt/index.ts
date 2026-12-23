@@ -5,6 +5,7 @@ import { auth } from './auth';
 import { bots } from './bots';
 import { builder } from './builder';
 import { chat } from './chat';
+import { chatPanel } from './chat-panel';
 import { common } from './common';
 import { connections } from './connections';
 import { contacts } from './contacts';
@@ -49,6 +50,7 @@ export const pt = {
   bots,
   builder,
   chat,
+  chatPanel,
   common,
   connections,
   contacts,

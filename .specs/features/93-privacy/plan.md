@@ -1,4 +1,4 @@
-# 88-privacy
+# 93-privacy
 
 What the LGPD (Brazil) and the GDPR (Europe) ask of a system like this one, built: erase a person, give a person their data, keep nothing
 longer than the company chose, register the requests, and say who receives data. Then documents and the README, which claim only that.
@@ -227,7 +227,7 @@ What an erasure does with each place:
 | Contact data       | yes      | the whole plan                                                              |
 | Logs               | yes      | ids and counts                                                              |
 | Paid service       | no       |                                                                             |
-| Decisions          | yes      | AD-108                                                                      |
+| Decisions          | yes      | AD-113                                                                      |
 
 ## Out of scope
 
@@ -251,7 +251,7 @@ What an erasure does with each place:
 ## Checks
 
 **Docs check (A):** user guide, architecture (queue, data model), decisions, side-effects, the AGENTS files of db, shared, worker, api and web -
-"Erase data", the `privacy` queue, two tables, AD-108 and the "Contact data" row added; the store's contract stays true.
+"Erase data", the `privacy` queue, two tables, AD-113 and the "Contact data" row added; the store's contract stays true.
 **Side effects check (A):** audit sentence, tenant isolation, access, error texts, queue, realtime, migration, screen, copy, contact data, logs,
 decisions - the RLS check had to learn that `erasures` is append only; the button for who has only orders or groups was missing (fixed).
 

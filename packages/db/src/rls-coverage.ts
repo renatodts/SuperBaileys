@@ -1,7 +1,7 @@
 import type postgres from 'postgres';
 import { APP_ROLE } from './roles.js';
 
-/** Tables the runtime role may only read and append to (AD-025, AD-108). */
+/** Tables the runtime role may only read and append to (AD-025, AD-113). */
 export const APPEND_ONLY = ['audit_log', 'erasures'];
 
 /**

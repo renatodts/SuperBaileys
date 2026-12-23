@@ -7,30 +7,22 @@ import { ConversationBot } from '../bots/conversation-bot';
 import { AiAutofillSwitch, BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { dialogOpen } from '../keys';
-import { ContactDeals } from '../sales/deals';
-import { Icon } from '../visual';
 import { FieldsEditor } from './fields';
 import { TagEditor } from './tags';
 
 /**
- * The contact beside a conversation (08-crm S6, criteria 47-49): tags and fields without leaving
- * the inbox; a full-width drawer on narrow screens. Text only, never HTML (criterion 49a).
+ * The Contact tab beside a conversation (08-crm S6, criteria 47-49): tags and fields without leaving
+ * the inbox. Text only, never HTML (criterion 49a).
  */
-export function ContactPanel({
+export function ContactTab({
   contactId,
-  userId,
   conversationId,
   conversationBot,
-  onClose,
 }: {
   contactId: string;
-  /** The person at the panel. */
-  userId: string;
   conversationId?: string;
-  /** The bot options of the chat's conversation (12-bot-resolve S2); absent on the contact page. */
+  /** The bot options of the chat's conversation (12-bot-resolve S2). */
   conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
-  onClose: () => void;
 }) {
   const tr = useT();
   const [contact, setContact] = useState<ContactDetail | null>(null);
@@ -58,24 +50,8 @@ export function ContactPanel({
     () => void load(),
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // a dialog opened from here (a new deal) closes itself, and may ask first (84-new-deal-form 13)
-      if (e.key === 'Escape' && !dialogOpen()) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
-    <aside className="contact-panel" aria-label={tr('common.contact')}>
-      <header>
-        <h2>{tr('common.contact')}</h2>
-        <button type="button" className="icon-button" onClick={onClose}>
-          <Icon name="close" size={18} />
-          <span className="sr">{tr('common.close')}</span>
-        </button>
-      </header>
+    <>
       {failed && (
         <p className="error" role="alert">
           {tr('contacts.couldntLoadTheContact')}{' '}
@@ -131,25 +107,11 @@ export function ContactPanel({
               onSaved={() => void load()}
             />
           </section>
-          <section aria-label={tr('contacts.contactsDeals')}>
-            <h3>{tr('common.deals')}</h3>
-            <ContactDeals
-              userId={userId}
-              contact={{
-                id: contact.id,
-                name: contact.name,
-                customerName: contact.customerName,
-                phone: contact.phone,
-                companyId: contact.company.id,
-              }}
-              {...(conversationId ? { conversationId } : {})}
-            />
-          </section>
-          <a className="button" href={`/contacts/${contact.id}`}>
+          <a className="button" href={`/contacts/${contact.id}`} target="_blank" rel="noopener">
             {tr('contacts.seeContact')}
           </a>
         </>
       )}
-    </aside>
+    </>
   );
 }

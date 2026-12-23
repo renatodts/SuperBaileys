@@ -84,7 +84,6 @@ export const inbox: Record<keyof typeof en, string> = {
   aAndBAreViewing: '{a} e {b} estão vendo',
   aBAndNamesMoreAre: '{a}, {b} e mais {names} estão vendo',
   unreadcountUnread: '{unreadCount} não lidas',
-  dealsDealscountOpen: 'Negócios: {dealsCount} abertos',
   inServiceWithValue: 'Em atendimento por {value}',
   queueQueue: ' · Fila {queue}',
   blockedYouCanLeaveAnInternal: '{blocked}. Você pode deixar uma nota interna.',

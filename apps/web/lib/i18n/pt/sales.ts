@@ -101,9 +101,6 @@ export const sales: Record<keyof typeof en, string> = {
   makePTheDefaultPipelineDeals:
     'Tornar "{p}" o funil padrão? Os negócios ficam onde estão. Bots sem funil escolhido passam a usar este.',
   deleteP: 'Excluir {p}',
-  dealsCountOpen: 'Negócios: {count} abertos',
-  dealsOfPerson: 'Negócios de {person}',
-  stageOfD: 'Etapa de {d}',
   moveD: 'Mover {d}',
   nameOfTheStageS: 'Nome da etapa {s}',
   deleteTheStageSItIs: 'Excluir a etapa "{s}"? Só é possível sem negócios nela.',
@@ -119,7 +116,6 @@ export const sales: Record<keyof typeof en, string> = {
   owner2: 'Responsável',
   expectedCloseDate2: 'Previsão de fechamento',
   noContactsFound: 'Nenhum contato encontrado.',
-  noDealsYet: 'Nenhum negócio ainda.',
   seeAllInThePipeline: 'Ver todos no funil',
   sales: 'Vendas',
   theCompanysDealsStageByStage: 'Os negócios da empresa, etapa por etapa.',

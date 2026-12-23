@@ -376,7 +376,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         contact: s('contact') || tr('accounts.aContact'),
         number: s('number'),
       });
-    // 88-privacy
+    // 93-privacy
     case 'contact.erase':
       return tr('privacy.whoErased', { who });
     case 'contact.create':
