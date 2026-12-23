@@ -1474,8 +1474,8 @@ export interface WebhookVar {
 
 /**
  * An address another system calls to start a flow (51-http-integrations door 3). The secret of the
- * address is stored as a SHA-256 hash; the sender's signature secret is sealed under HKDF info
- * `bot_webhooks/v1`, AAD `bot_webhooks:<id>:sign_secret`. Tenant keys in the migration.
+ * address is checked against its SHA-256 hash and kept sealed to be shown again (AD-123); it and the
+ * sender's signature secret are sealed under HKDF info `bot_webhooks/v1`, each with its own AAD. Tenant keys in the migration.
  */
 export const botWebhooks = pgTable(
   'bot_webhooks',
@@ -1488,6 +1488,8 @@ export const botWebhooks = pgTable(
     name: text('name').notNull(),
     active: boolean('active').notNull().default(true),
     secretHash: bytea('secret_hash').notNull(),
+    /** The same secret, sealed, to show the address again; null on one made before 105. */
+    secret: bytea('secret'),
     signHeader: text('sign_header'),
     signSecret: bytea('sign_secret'),
     phonePath: text('phone_path').notNull(),

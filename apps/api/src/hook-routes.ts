@@ -11,6 +11,7 @@ import {
   rotateWebhook,
   updateWebhook,
   type WebhookRefusal,
+  webhookSecret,
 } from '@superbaileys/db';
 import { enqueueBotHook } from '@superbaileys/shared';
 import type { FastifyInstance } from 'fastify';
@@ -95,10 +96,20 @@ export function registerHookRoutes(app: FastifyInstance, c: HookRouteContext): v
     }),
   );
 
+  app.get(
+    '/bot-webhooks/:id/address',
+    authed(async (req, reply, auth) => {
+      const address = await scoped(auth, (tx) =>
+        webhookSecret(tx, auth.actor, cipher, idParam(req)),
+      );
+      return reply.header('cache-control', 'no-store').send(address);
+    }),
+  );
+
   app.post(
     '/bot-webhooks/:id/rotate',
     authed(async (req, reply, auth) => {
-      const item = await scoped(auth, (tx) => rotateWebhook(tx, auth.actor, idParam(req)));
+      const item = await scoped(auth, (tx) => rotateWebhook(tx, auth.actor, cipher, idParam(req)));
       return reply.header('cache-control', 'no-store').send(item);
     }),
   );
@@ -141,6 +152,7 @@ export function registerHookRoutes(app: FastifyInstance, c: HookRouteContext): v
         }
         const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
         const r = await receiveWebhook(db, cipher, tenant, id, {
+          secret,
           body,
           header: (name) => {
             const v = req.headers[name.toLowerCase()];
