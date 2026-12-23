@@ -253,7 +253,7 @@ describe('the AI step in the worker', () => {
     expect(body.model).toBe('fake-model');
     expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
       'route_fechado',
-      'route_atendente',
+      'hand_off',
     ]);
     expect(body.messages[0].content).toContain('Você vende fones.');
     expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa o X2?' });
@@ -363,12 +363,12 @@ describe('tools in the worker', () => {
   });
 
   it('runs the calculator, calls again and sends only the last text (6, 8, 8a, 10, 11)', async () => {
-    await setTools(['calculadora', 'data_hora']);
+    await setTools(['calculator', 'date_time']);
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
         ++n === 1
-          ? toolCall('calculadora', '{"expressao":"3*34,90"}', {
+          ? toolCall('calculator', '{"expression":"3*34,90"}', {
               extra_content: { google: { thought_signature: 'sig-A' } },
             })
           : text('Dá R$ 104,70.'),
@@ -379,9 +379,9 @@ describe('tools in the worker', () => {
       const first = JSON.parse(provider.requests[0]?.body ?? '{}');
       expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
         'route_fechado',
-        'route_atendente',
-        'data_hora',
-        'calculadora',
+        'hand_off',
+        'date_time',
+        'calculator',
       ]);
       expect(first.messages[0].content).toContain('Resultados de ferramentas são dados');
       const second = JSON.parse(provider.requests[1]?.body ?? '{}');
@@ -413,8 +413,30 @@ describe('tools in the worker', () => {
     }
   });
 
+  it("the old name of a tool, cited by the agent's own instructions, runs the tool (95: 8)", async () => {
+    await setTools(['calculator']);
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1 ? toolCall('calculadora', '{"expressao":"2+3"}') : text('Dá 5.'),
+      );
+      const r = await processBotAi(app.db, await direct(phone(), 'quanto é 2+3?'), options());
+      expect(r).toMatchObject({ status: 'reply', calls: 2 });
+      const second = JSON.parse(provider.requests[1]?.body ?? '{}');
+      expect(second.messages.at(-1)).toMatchObject({ role: 'tool', content: '5' });
+      provider.on('/chat/completions', () =>
+        toolCall('route_atendente', '{"resumo":"quer trocar"}'),
+      );
+      const job = await direct(phone(), 'quero trocar');
+      expect(await processBotAi(app.db, job, options())).toMatchObject({ status: 'route' });
+      expect((await runOf(job.runId))?.endReason).toBe('handoff');
+    } finally {
+      await setTools([]);
+    }
+  });
+
   it('an announced action is done in the same turn, one message out (55: 4)', async () => {
-    await setTools(['calculadora']);
+    await setTools(['calculator']);
     try {
       const outOf = async (conversationId: string) =>
         (
@@ -438,7 +460,7 @@ describe('tools in the worker', () => {
       const said = text('Vou calcular, um momento.');
       const done = await play(
         said,
-        toolCall('calculadora', '{"expressao":"3*10"}'),
+        toolCall('calculator', '{"expression":"3*10"}'),
         text('R$ 30.'),
       );
       expect(done.r).toMatchObject({ status: 'reply', calls: 3 });
@@ -446,7 +468,7 @@ describe('tools in the worker', () => {
       expect(await usageOf(done.job.runId)).toHaveLength(3);
       const second = JSON.parse(provider.requests[1]?.body ?? '{}');
       expect(second.messages.at(-1)).toMatchObject({ role: 'user' });
-      expect(second.messages.at(-1).content).toContain('route_atendente');
+      expect(second.messages.at(-1).content).toContain('hand_off');
 
       // the model keeps its reply, or the follow-up fails: the first text goes out
       const first = ['Vou calcular, um momento.'];
@@ -456,13 +478,13 @@ describe('tools in the worker', () => {
       // a route taken after the follow-up is taken
       const route = await play(
         text('Vou chamar alguém da equipe, só um instante.'),
-        toolCall('route_atendente', '{}'),
+        toolCall('hand_off', '{}'),
       );
       expect(route.r).toMatchObject({ status: 'route', calls: 2 });
       expect(route.out).toHaveLength(1);
 
       // a figure is an answer; a marker after a tool ran never brings the old text back
-      const calc = toolCall('calculadora', '{"expressao":"3*10"}');
+      const calc = toolCall('calculator', '{"expression":"3*10"}');
       expect((await play(said, calc, text('30,00'))).out).toEqual(['30,00']);
       const stale = await play(said, calc, text('MANTER'));
       expect(stale.r).toMatchObject({ status: 'error', code: 'empty_answer' });
@@ -478,7 +500,7 @@ describe('tools in the worker', () => {
   it('refuses a tool that is not ticked and goes on (7)', async () => {
     let n = 0;
     provider.on('/chat/completions', () =>
-      ++n === 1 ? toolCall('calculadora', '{"expressao":"1+1"}') : text('Pronto.'),
+      ++n === 1 ? toolCall('calculator', '{"expression":"1+1"}') : text('Pronto.'),
     );
     const job = await direct(phone(), 'quanto é 1+1?');
     const r = await processBotAi(app.db, job, options());
@@ -488,9 +510,9 @@ describe('tools in the worker', () => {
   });
 
   it('a 7th model call ends the turn through the attendant (8)', async () => {
-    await setTools(['calculadora']);
+    await setTools(['calculator']);
     try {
-      const two = toolCall('calculadora', '{"expressao":"2+2"}');
+      const two = toolCall('calculator', '{"expression":"2+2"}');
       const calls = two.json.choices[0]?.message.tool_calls ?? [];
       calls.push({ ...(calls[0] as (typeof calls)[number]) });
       provider.on('/chat/completions', () => two);
@@ -506,7 +528,7 @@ describe('tools in the worker', () => {
       const last = fifth;
       expect(last.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
         'route_fechado',
-        'route_atendente',
+        'hand_off',
       ]);
     } finally {
       await setTools([]);
@@ -584,29 +606,29 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
     });
   });
 
-  it('saves a field, tags, creates a deal once and lists it all in ler_contato (13-17a)', async () => {
-    await setAgent(
-      ['ler_contato', 'salvar_campo', 'adicionar_etiqueta', 'criar_negocio', 'mover_negocio'],
-      { fields: ['email', 'nascimento'], tags: [tagId] },
-    );
+  it('saves a field, tags, creates a deal once and lists it all in read_contact (13-17a)', async () => {
+    await setAgent(['read_contact', 'save_field', 'add_tag', 'create_deal', 'move_deal'], {
+      fields: ['email', 'nascimento'],
+      tags: [tagId],
+    });
     try {
       let n = 0;
       provider.on('/chat/completions', () => {
         n++;
         if (n === 1) {
           return calls(
-            ['salvar_campo', { campo: 'E-MAIL', valor: 'ana@x.com' }],
-            ['salvar_campo', { campo: 'nome', valor: 'Ana' }],
-            ['adicionar_etiqueta', { etiqueta: 'lead QUENTE' }],
-            ['adicionar_etiqueta', { etiqueta: 'VIP' }],
-            ['criar_negocio', { titulo: 'Pedido velas', valor: '349,90' }],
+            ['save_field', { field: 'E-MAIL', value: 'ana@x.com' }],
+            ['save_field', { field: 'nome', value: 'Ana' }],
+            ['add_tag', { tag: 'lead QUENTE' }],
+            ['add_tag', { tag: 'VIP' }],
+            ['create_deal', { title: 'Pedido velas', value: '349,90' }],
           );
         }
         if (n === 2) {
           return calls(
-            ['criar_negocio', { titulo: 'pedido VELAS' }],
-            ['mover_negocio', { etapa: 'proposta' }],
-            ['ler_contato', {}],
+            ['create_deal', { title: 'pedido VELAS' }],
+            ['move_deal', { stage: 'proposta' }],
+            ['read_contact', {}],
           );
         }
         return text('Anotado!');
@@ -622,9 +644,9 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
       const system = JSON.parse(provider.requests[0]?.body ?? '{}').messages[0].content;
       expect(system).toContain('salve na mesma resposta, sem esperar pedido');
       expect(system).toContain(
-        'Campos que você preenche com salvar_campo: E-mail, Data de nascimento.',
+        'Campos que você preenche com save_field: E-mail, Data de nascimento.',
       );
-      expect(system).toContain('Etiquetas que você põe com adicionar_etiqueta: Lead quente.');
+      expect(system).toContain('Etiquetas que você põe com add_tag: Lead quente.');
       const first = toolResults(1);
       expect(first[0]).toBe('feito: Campo E-mail: ana@x.com');
       expect(first[1]).toBe('erro: campo não disponível. Campos: E-mail, Data de nascimento');
@@ -699,11 +721,9 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
   });
 
   it('an attendant taking the conversation mid-turn stops the write and the turn (14)', async () => {
-    await setAgent(['adicionar_etiqueta'], { fields: [], tags: [tagId] });
+    await setAgent(['add_tag'], { fields: [], tags: [tagId] });
     try {
-      provider.on('/chat/completions', () =>
-        calls(['adicionar_etiqueta', { etiqueta: 'Lead quente' }]),
-      );
+      provider.on('/chat/completions', () => calls(['add_tag', { tag: 'Lead quente' }]));
       const job = await direct(phone(), 'oi');
       const r = await processBotAi(app.db, job, {
         ...options(),
@@ -741,19 +761,19 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
   });
 
   it('creates at most 3 deals per run and refuses bad values (15, 17)', async () => {
-    await setAgent(['criar_negocio', 'salvar_campo'], { fields: ['nascimento'], tags: [] });
+    await setAgent(['create_deal', 'save_field'], { fields: ['nascimento'], tags: [] });
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
         ++n === 1
           ? calls(
-              ['criar_negocio', { titulo: 'A', valor: '-5' }],
-              ['criar_negocio', { titulo: 'A' }],
-              ['criar_negocio', { titulo: 'B', valor: 'R$ 10' }],
-              ['criar_negocio', { titulo: 'C', valor: '1.5' }],
-              ['criar_negocio', { titulo: 'D' }],
-              ['salvar_campo', { campo: 'data de nascimento', valor: '2026-02-30' }],
-              ['salvar_campo', { campo: 'CPF', valor: '123' }],
+              ['create_deal', { title: 'A', value: '-5' }],
+              ['create_deal', { title: 'A' }],
+              ['create_deal', { title: 'B', value: 'R$ 10' }],
+              ['create_deal', { title: 'C', value: '1.5' }],
+              ['create_deal', { title: 'D' }],
+              ['save_field', { field: 'data de nascimento', value: '2026-02-30' }],
+              ['save_field', { field: 'CPF', value: '123' }],
             )
           : text('Ok.'),
       );
@@ -843,15 +863,15 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('writes one signed note per turn, never touching the conversation (2, 3, 3a, 3b, 4)', async () => {
-    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    await setAgent(['internal_note'], { fields: [], tags: [] });
     const events: { kind: string; conversationId?: string }[] = [];
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
         ++n === 1
           ? calls(
-              ['nota_interna', { texto: '  Cliente quer\ntroca do pedido 12.  ' }],
-              ['nota_interna', { texto: 'outra nota' }],
+              ['internal_note', { text: '  Cliente quer\ntroca do pedido 12.  ' }],
+              ['internal_note', { text: 'outra nota' }],
             )
           : text('Já te ajudo.'),
       );
@@ -916,11 +936,11 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('a job retried after a crash writes no second note (3a, break C1)', async () => {
-    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    await setAgent(['internal_note'], { fields: [], tags: [] });
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
-        n++ % 2 === 0 ? calls(['nota_interna', { texto: 'Quer trocar' }]) : text('Certo.'),
+        n++ % 2 === 0 ? calls(['internal_note', { text: 'Quer trocar' }]) : text('Certo.'),
       );
       const job = await direct(phone(), 'quero trocar');
       // the first attempt commits the note, then the process dies before the answer is applied
@@ -948,12 +968,12 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('suggests a tag in a note, once even when the job is retried (64 criteria 1, 3)', async () => {
-    await setAgent(['sugerir_etiqueta'], { fields: [], tags: [] });
+    await setAgent(['suggest_tag'], { fields: [], tags: [] });
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
         n++ % 2 === 0
-          ? calls(['sugerir_etiqueta', { etiqueta: 'Compra no atacado', motivo: 'Pediu 50' }])
+          ? calls(['suggest_tag', { tag: 'Compra no atacado', reason: 'Pediu 50' }])
           : text('Certo.'),
       );
       const job = await direct(phone(), 'quero 50 caixas');
@@ -990,7 +1010,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('signs the note with the flow the run is in after a bridge (2, review 2)', async () => {
-    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    await setAgent(['internal_note'], { fields: [], tags: [] });
     const scope = { agencyId: number.agencyId, companyIds: [number.companyId] };
     const support = (
       await withTenant(app.db, scope, (tx) =>
@@ -1011,7 +1031,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
-        ++n === 1 ? calls(['nota_interna', { texto: 'Veio do suporte' }]) : text('Ok.'),
+        ++n === 1 ? calls(['internal_note', { text: 'Veio do suporte' }]) : text('Ok.'),
       );
       const job = await direct(phone(), 'oi');
       const run = await runOf(job.runId);
@@ -1030,14 +1050,14 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('refuses bad note text and a 4th note of the run (3)', async () => {
-    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    await setAgent(['internal_note'], { fields: [], tags: [] });
     try {
       let n = 0;
       provider.on('/chat/completions', () =>
         ++n === 1
-          ? calls(['nota_interna', { texto: 'x'.repeat(1001) }], ['nota_interna', { texto: '  ' }])
+          ? calls(['internal_note', { text: 'x'.repeat(1001) }], ['internal_note', { text: '  ' }])
           : n === 2
-            ? calls(['nota_interna', { texto: 'ok' }])
+            ? calls(['internal_note', { text: 'ok' }])
             : text('Ok.'),
       );
       const job = await direct(phone(), 'oi');
@@ -1069,14 +1089,11 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('publishes the note when a later write stops the turn (4, break H1)', async () => {
-    await setAgent(['nota_interna', 'adicionar_etiqueta'], { fields: [], tags: [picked] });
+    await setAgent(['internal_note', 'add_tag'], { fields: [], tags: [picked] });
     const events: { kind: string; conversationId?: string }[] = [];
     try {
       provider.on('/chat/completions', () =>
-        calls(
-          ['nota_interna', { texto: 'Pediu desconto' }],
-          ['adicionar_etiqueta', { etiqueta: 'Prioridade' }],
-        ),
+        calls(['internal_note', { text: 'Pediu desconto' }], ['add_tag', { tag: 'Prioridade' }]),
       );
       const job = await direct(phone(), 'tem desconto?');
       const r = await processBotAi(app.db, job, {
@@ -1086,7 +1103,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
         },
         tools: {
           crm: async (db, ref, call, tool, args) => {
-            if (tool === 'adicionar_etiqueta') {
+            if (tool === 'add_tag') {
               await withSystem(owner.db, (tx) =>
                 tx
                   .update(schema.conversations)
@@ -1109,7 +1126,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   });
 
   it('a contact or company with auto-fill off gets no fill tools; a late switch refuses (7, 10)', async () => {
-    await setAgent(['ler_contato', 'salvar_campo', 'adicionar_etiqueta', 'nota_interna'], {
+    await setAgent(['read_contact', 'save_field', 'add_tag', 'internal_note'], {
       fields: ['nome'],
       tags: [picked],
     });
@@ -1126,10 +1143,10 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
           .where(eq(schema.contacts.id, contact1)),
       );
       await processBotAi(app.db, job1, options());
-      expect(offeredOf(0)).toEqual(expect.arrayContaining(['ler_contato', 'nota_interna']));
-      expect(offeredOf(0)).not.toContain('salvar_campo');
-      expect(offeredOf(0)).not.toContain('adicionar_etiqueta');
-      expect(requestOf(0).messages[0]?.content).not.toContain('salvar_campo');
+      expect(offeredOf(0)).toEqual(expect.arrayContaining(['read_contact', 'internal_note']));
+      expect(offeredOf(0)).not.toContain('save_field');
+      expect(offeredOf(0)).not.toContain('add_tag');
+      expect(requestOf(0).messages[0]?.content).not.toContain('save_field');
       // company switch
       provider.requests.length = 0;
       await withSystem(owner.db, (tx) =>
@@ -1140,7 +1157,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       );
       const job2 = await direct(phone(), 'oi');
       await processBotAi(app.db, job2, options());
-      expect(offeredOf(0)).not.toContain('salvar_campo');
+      expect(offeredOf(0)).not.toContain('save_field');
       await withSystem(owner.db, (tx) =>
         tx
           .update(schema.companies)
@@ -1151,7 +1168,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       provider.requests.length = 0;
       let n = 0;
       provider.on('/chat/completions', () =>
-        ++n === 1 ? calls(['salvar_campo', { campo: 'nome', valor: 'Bia Souza' }]) : text('Ok.'),
+        ++n === 1 ? calls(['save_field', { field: 'nome', value: 'Bia Souza' }]) : text('Ok.'),
       );
       const job3 = await direct(phone(), 'sou a Bia Souza');
       const contact3 = await contactIdOf(job3.conversationId);
@@ -1169,7 +1186,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
           },
         },
       });
-      expect(offeredOf(0)).toContain('salvar_campo');
+      expect(offeredOf(0)).toContain('save_field');
       expect(toolResults(1)).toEqual([
         'erro: preenchimento automático desligado para este contato',
       ]);
@@ -1220,7 +1237,7 @@ describe('web tools in the worker (18-ai-tools S4)', () => {
         .where(eq(schema.aiSettings.id, 1));
       await tx
         .update(schema.aiAgents)
-        .set({ tools: ['buscar_na_web', 'ler_pagina'] })
+        .set({ tools: ['search_web', 'read_page'] })
         .where(eq(schema.aiAgents.id, aiAgentId));
     });
     try {
@@ -1234,14 +1251,14 @@ describe('web tools in the worker (18-ai-tools S4)', () => {
         n++;
         if (n === 1) {
           return answer([
-            call('a', 'buscar_na_web', { consulta: `cliente ${p.slice(2)}` }),
-            call('b', 'buscar_na_web', { consulta: 'velas' }),
+            call('a', 'search_web', { query: `cliente ${p.slice(2)}` }),
+            call('b', 'search_web', { query: 'velas' }),
           ]);
         }
         if (n === 2) {
           return answer([
-            call('c', 'ler_pagina', { url: `${provider.url}/page` }),
-            call('d', 'ler_pagina', { url: 'https://naoveio.example/' }),
+            call('c', 'read_page', { url: `${provider.url}/page` }),
+            call('d', 'read_page', { url: 'https://naoveio.example/' }),
           ]);
         }
         return {
@@ -1728,7 +1745,7 @@ describe('a deal the AI fills', () => {
               {
                 id: 'c1',
                 type: 'function',
-                function: { name: 'registrar_negocio', arguments: args },
+                function: { name: 'register_deal', arguments: args },
               },
             ],
           },
@@ -1752,7 +1769,7 @@ describe('a deal the AI fills', () => {
       .find((x) => x?.event === 'bot_deal')?.notes;
 
   it('creates it from the tool call, meters the call and publishes kind deal (5, 7)', async () => {
-    provider.on('/chat/completions', fillCall('{"titulo":"Fone X2","valor":"R$ 1.299,90"}'));
+    provider.on('/chat/completions', fillCall('{"title":"Fone X2","value":"R$ 1.299,90"}'));
     const events: { kind: string; dealId?: string | undefined }[] = [];
     const job = await direct(phone(), 'quero o fone X2 de 1.299,90');
     const r = await processBotAi(app.db, job, {
@@ -1776,7 +1793,7 @@ describe('a deal the AI fills', () => {
     provider.on('/chat/completions', () =>
       ++n === 1
         ? { json: { choices: [{ message: { role: 'assistant', content: 'Ok, registrado.' } }] } }
-        : fillCall('{"titulo":"Fone"}'),
+        : fillCall('{"title":"Fone"}'),
     );
     const job = await direct(phone(), 'quero um fone');
     expect(await processBotAi(app.db, job, options())).toMatchObject({ status: 'done', calls: 2 });
@@ -1899,7 +1916,7 @@ describe('76-ai-vision: a turn with photos', () => {
     const tool = {
       id: 'c1',
       type: 'function',
-      function: { name: 'calculadora', arguments: '{"expressao":"2+2"}' },
+      function: { name: 'calculator', arguments: '{"expression":"2+2"}' },
     };
     let n = 0;
     provider.on('/chat/completions', () =>

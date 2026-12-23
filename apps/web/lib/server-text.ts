@@ -20,34 +20,34 @@ const byCode = (
 // ------------------------------------------------------------------ tools
 
 const TOOL: Record<string, MessageKey> = {
-  ler_contato: 'server.readContact',
-  salvar_campo: 'server.saveField',
-  adicionar_etiqueta: 'server.addTag',
-  remover_etiqueta: 'server.removeTag',
-  criar_negocio: 'server.createDeal',
-  mover_negocio: 'server.moveDeal',
-  nota_interna: 'server.internalNote',
-  sugerir_etiqueta: 'server.suggestTag',
-  data_hora: 'server.dateTime',
-  calculadora: 'server.calculator',
-  ler_pagina: 'server.readPage',
-  buscar_na_base: 'server.searchKnowledge',
-  buscar_na_web: 'server.searchWeb',
+  read_contact: 'server.readContact',
+  save_field: 'server.saveField',
+  add_tag: 'server.addTag',
+  remove_tag: 'server.removeTag',
+  create_deal: 'server.createDeal',
+  move_deal: 'server.moveDeal',
+  internal_note: 'server.internalNote',
+  suggest_tag: 'server.suggestTag',
+  date_time: 'server.dateTime',
+  calculator: 'server.calculator',
+  read_page: 'server.readPage',
+  search_knowledge: 'server.searchKnowledge',
+  search_web: 'server.searchWeb',
 };
 const ABOUT: Record<string, MessageKey> = {
-  ler_contato: 'server.readContactAbout',
-  salvar_campo: 'server.saveFieldAbout',
-  adicionar_etiqueta: 'server.addTagAbout',
-  remover_etiqueta: 'server.removeTagAbout',
-  criar_negocio: 'server.createDealAbout',
-  mover_negocio: 'server.moveDealAbout',
-  nota_interna: 'server.internalNoteAbout',
-  sugerir_etiqueta: 'server.suggestTagAbout',
-  data_hora: 'server.dateTimeAbout',
-  calculadora: 'server.calculatorAbout',
-  ler_pagina: 'server.readPageAbout',
-  buscar_na_base: 'server.searchKnowledgeAbout',
-  buscar_na_web: 'server.searchWebAbout',
+  read_contact: 'server.readContactAbout',
+  save_field: 'server.saveFieldAbout',
+  add_tag: 'server.addTagAbout',
+  remove_tag: 'server.removeTagAbout',
+  create_deal: 'server.createDealAbout',
+  move_deal: 'server.moveDealAbout',
+  internal_note: 'server.internalNoteAbout',
+  suggest_tag: 'server.suggestTagAbout',
+  date_time: 'server.dateTimeAbout',
+  calculator: 'server.calculatorAbout',
+  read_page: 'server.readPageAbout',
+  search_knowledge: 'server.searchKnowledgeAbout',
+  search_web: 'server.searchWebAbout',
 };
 export const toolName = (tr: Translate, t: { id: string; label?: string }) =>
   byCode(tr, TOOL, t.id, t.label ?? t.id);
@@ -73,42 +73,42 @@ export function simulatedResult(
 ): string {
   const a = t.args;
   if (!a) return tr('server.nothingRun');
-  const pipeline = a.funil ? tr('server.inPipeline', { pipeline: a.funil }) : '';
+  const pipeline = a.pipeline ? tr('server.inPipeline', { pipeline: a.pipeline }) : '';
   const data = [
-    ...(a.responsavel ? [tr('server.dealOwner', { owner: a.responsavel })] : []),
-    ...(a.previsao ? [tr('server.dealCloseOn', { date: a.previsao })] : []),
+    ...(a.owner ? [tr('server.dealOwner', { owner: a.owner })] : []),
+    ...(a.close_on ? [tr('server.dealCloseOn', { date: a.close_on })] : []),
     ...Object.entries(a).flatMap(([k, v]) =>
-      k.startsWith('campo_') ? [`${k.slice('campo_'.length)} ${v}`] : [],
+      k.startsWith('field_') ? [`${k.slice('field_'.length)} ${v}`] : [],
     ),
   ].join(', ');
   const filled = data ? tr('server.withDealData', { data }) : '';
   const would = () => {
     switch (t.name) {
-      case 'salvar_campo':
-        return tr('server.wouldSaveField', { field: a.campo, value: a.valor });
-      case 'adicionar_etiqueta':
-        return tr('server.wouldAddTag', { tag: a.etiqueta });
-      case 'remover_etiqueta':
-        return tr('server.wouldRemoveTag', { tag: a.etiqueta });
-      case 'criar_negocio':
+      case 'save_field':
+        return tr('server.wouldSaveField', { field: a.field, value: a.value });
+      case 'add_tag':
+        return tr('server.wouldAddTag', { tag: a.tag });
+      case 'remove_tag':
+        return tr('server.wouldRemoveTag', { tag: a.tag });
+      case 'create_deal':
         return `${tr('server.wouldCreateDeal', {
-          title: a.titulo,
-          value: a.valor ? ` (R$ ${a.valor})` : '',
+          title: a.title,
+          value: a.value ? ` (R$ ${a.value})` : '',
           pipeline,
         })}${filled}`;
-      case 'mover_negocio':
-        return a.etapa
-          ? `${tr('server.wouldMoveDeal', { deal: a.negocio, stage: a.etapa, pipeline })}${filled}`
-          : tr('server.wouldFillDeal', { deal: a.negocio, data });
-      case 'sugerir_etiqueta':
-        return tr('server.wouldSuggestTag', { tag: a.etiqueta });
-      case 'nota_interna':
-        return tr('server.wouldWriteNote', { text: a.texto });
+      case 'move_deal':
+        return a.stage
+          ? `${tr('server.wouldMoveDeal', { deal: a.deal, stage: a.stage, pipeline })}${filled}`
+          : tr('server.wouldFillDeal', { deal: a.deal, data });
+      case 'suggest_tag':
+        return tr('server.wouldSuggestTag', { tag: a.tag });
+      case 'internal_note':
+        return tr('server.wouldWriteNote', { text: a.text });
       default:
         return null;
     }
   };
-  if (t.name === 'ler_contato') return tr('server.sampleContact');
+  if (t.name === 'read_contact') return tr('server.sampleContact');
   const text = would();
   return text ? tr('server.nothingSaved', { would: text }) : t.result;
 }

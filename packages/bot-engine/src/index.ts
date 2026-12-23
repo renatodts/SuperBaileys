@@ -12,5 +12,6 @@ export * from './mcp-tools.js';
 export * from './photos.js';
 export * from './run.js';
 export * from './text.js';
+export * from './tool-names.js';
 export * from './tools.js';
 export * from './web-tools.js';

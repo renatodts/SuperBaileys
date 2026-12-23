@@ -30,7 +30,7 @@ const STORED = new Set([
   'lib/server-text.ts: Nome',
 ]);
 
-/** A message key, or a name of the code such as `ler_contato`. */
+/** A message key, or a name of the code such as `read_contact`. */
 const isCode = (t: string) =>
   t.startsWith('https://') ||
   /^\w+(_\w+)+$/.test(t) ||

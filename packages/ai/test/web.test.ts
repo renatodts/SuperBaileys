@@ -57,7 +57,7 @@ const send =
     r.end(body);
   };
 
-describe('ler_pagina', () => {
+describe('read_page', () => {
   it('reads the title and text without scripts and styles (26)', async () => {
     routes.set(
       '/p',
@@ -144,7 +144,7 @@ describe('ler_pagina', () => {
   });
 });
 
-describe('buscar_na_web', () => {
+describe('search_web', () => {
   it('asks Tavily for 5 basic results with the key in the header only (31)', async () => {
     routes.set(
       '/tavily',

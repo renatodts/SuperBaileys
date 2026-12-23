@@ -85,7 +85,7 @@ export type Unavailable = 'disabled' | 'no_search_provider' | 'hidden';
 /** Why a tool is not offered right now, or null (criteria 1, 29, 31). */
 export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | null {
   if (isDefaultTool(id) && s.disabledTools.includes(id)) return 'disabled';
-  if (id === 'buscar_na_web') {
+  if (id === 'search_web') {
     if (!s.searchProvider) return 'no_search_provider';
     if (s.searchProvider === 'tavily' && !s.searchKey) return 'no_search_provider';
     if (s.searchProvider === 'searxng' && !s.searchUrl) return 'no_search_provider';
@@ -453,7 +453,7 @@ export type SearchConfig =
 
 /** The provider a search call may use, the key decrypted; null when none is usable. */
 export function searchConfigOf(s: AiSettingsRow, cipher: AuthCipher): SearchConfig | null {
-  if (s.disabledTools.includes('buscar_na_web')) return null;
+  if (s.disabledTools.includes('search_web')) return null;
   if (s.searchProvider === 'searxng' && s.searchUrl) {
     return { provider: 'searxng', url: s.searchUrl };
   }

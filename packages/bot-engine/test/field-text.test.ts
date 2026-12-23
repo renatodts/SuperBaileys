@@ -73,7 +73,7 @@ describe('in a flow', () => {
 
 it('the AI reads what each field accepts under the list of fields', () => {
   const part = memoryPart(
-    crmMemoryOf(['salvar_campo'], { fields: ['Plano'], tags: [], formats: ['Plano: "A", "B"'] }),
+    crmMemoryOf(['save_field'], { fields: ['Plano'], tags: [], formats: ['Plano: "A", "B"'] }),
   );
-  expect(part).toContain('salvar_campo: Plano.\n  - Plano: "A", "B"');
+  expect(part).toContain('save_field: Plano.\n  - Plano: "A", "B"');
 });

@@ -201,8 +201,8 @@ export const picksOf = (picks: readonly string[]) => ({
 export function dataOfArgs(picks: readonly string[], args: Record<string, string>) {
   const data: DealData = {};
   const refused: string[] = [];
-  const owner = args.responsavel?.trim();
-  const day = args.previsao?.trim();
+  const owner = args.owner?.trim();
+  const day = args.close_on?.trim();
   if (owner) {
     if (picks.includes(OWNER_PICK)) data.owner = { name: owner };
     else refused.push('responsável');

@@ -17,7 +17,7 @@ import {
 } from '../src/builder.js';
 import { checkFlow, type Flow } from '../src/flow.js';
 
-// 50-bot-builder: reading a `propor` call, the prompt and the preview (criteria 6-11).
+// 50-bot-builder: reading a `propose` call, the prompt and the preview (criteria 6-11).
 
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CONN = u(900);
@@ -40,7 +40,7 @@ const agentOf = (name: string, over: Partial<AgentSettings> = {}): AgentSettings
   instructions: `Você é ${name}.`,
   temperature: null,
   maxTokens: 2000,
-  tools: ['data_hora'],
+  tools: ['date_time'],
   crm: { fields: [], tags: [] },
   skillIds: [],
   mcpTools: [],
@@ -90,9 +90,9 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
     ],
     models: [{ connectionId: CONN, connection: 'OpenAI', model: 'gpt-x' }],
     tools: [
-      { id: 'data_hora', label: 'Data e hora', about: 'Informa a data.' },
-      { id: 'buscar_na_base', label: 'Buscar na base', about: 'Procura.' },
-      { id: 'buscar_na_web', label: 'Busca na web', about: 'Pesquisa.', reason: 'sem provedor' },
+      { id: 'date_time', label: 'Data e hora', about: 'Informa a data.' },
+      { id: 'search_knowledge', label: 'Buscar na base', about: 'Procura.' },
+      { id: 'search_web', label: 'Busca na web', about: 'Pesquisa.', reason: 'sem provedor' },
     ],
     skills: [{ id: u(31), name: 'Trocas', when: 'trocas' }],
     mcp: [],
@@ -121,18 +121,18 @@ const bad = (r: ReturnType<typeof merge>): string => {
 };
 
 const router = {
-  resumo: 'Um bot de vendas.',
-  agentes: [{ alvo: 'novo:vendas', nome: 'Vendedora', instrucoes: 'Venda.' }],
-  fluxos: [
+  summary: 'Um bot de vendas.',
+  agents: [{ target: 'new:vendas', name: 'Vendedora', instructions: 'Venda.' }],
+  flows: [
     {
-      alvo: 'novo:bot',
-      nome: 'Bot de velas',
-      inicio: 'ia',
-      passos: [
+      target: 'new:bot',
+      name: 'Bot de velas',
+      start: 'ia',
+      steps: [
         {
           id: 'ia',
           type: 'ai',
-          agentId: 'novo:vendas',
+          agentId: 'new:vendas',
           goal: 'Atender',
           opening: null,
           extra: 'x',
@@ -155,8 +155,8 @@ describe('mergeProposal (criterion 7)', () => {
   it('links a new agent and a new flow of the same call, dropping nulls and extras', () => {
     const d = ok(merge(router));
     expect(d.items.map((i) => [i.kind, i.alias, i.isNew, i.base])).toEqual([
-      ['agent', 'novo:vendas', true, null],
-      ['flow', 'novo:bot', true, null],
+      ['agent', 'new:vendas', true, null],
+      ['flow', 'new:bot', true, null],
     ]);
     const [agent, flow] = d.items;
     const f = flow?.kind === 'flow' ? flow.patch.flow : undefined;
@@ -182,12 +182,12 @@ describe('mergeProposal (criterion 7)', () => {
     const d2 = ok(
       merge(
         {
-          resumo: 'r2',
-          fluxos: [
+          summary: 'r2',
+          flows: [
             {
-              alvo: 'novo:bot',
-              passos: [{ id: 'fim', type: 'end', text: 'Tchau' }],
-              remover: ['suporte'],
+              target: 'new:bot',
+              steps: [{ id: 'fim', type: 'end', text: 'Tchau' }],
+              remove: ['suporte'],
             },
           ],
         },
@@ -197,19 +197,19 @@ describe('mergeProposal (criterion 7)', () => {
     const f = d2.items.find((i) => i.kind === 'flow');
     expect(f?.id).toBe(d1.items[1]?.id);
     expect(f?.kind === 'flow' && Object.keys(f.patch.flow?.steps ?? {})).toEqual(['ia', 'fim']);
-    const d3 = ok(merge({ resumo: 'r', descartar: ['novo:bot'] }, d2));
-    expect(d3.items.map((i) => i.alias)).toEqual(['novo:vendas']);
+    const d3 = ok(merge({ summary: 'r', discard: ['new:bot'] }, d2));
+    expect(d3.items.map((i) => i.alias)).toEqual(['new:vendas']);
   });
 
   it('keeps stored values that would change without showing', () => {
     const d = ok(
       merge({
-        resumo: 'x',
-        fluxos: [
+        summary: 'x',
+        flows: [
           {
-            alvo: 'F1',
-            entrada: { mode: 'always', hours: { '1': ['08:00-18:00'] } },
-            simularAtendente: { on: false, minSeconds: 9 },
+            target: 'F1',
+            entry: { mode: 'always', hours: { '1': ['08:00-18:00'] } },
+            simulateAttendant: { on: false, minSeconds: 9 },
           },
         ],
       }),
@@ -225,23 +225,23 @@ describe('mergeProposal (criterion 7)', () => {
     const e = bad(
       merge(
         {
-          resumo: 'x',
-          agentes: [{ alvo: 'A1', ferramentas: { adicionar: ['buscar_na_web', 'voar'] } }],
-          fluxos: [
+          summary: 'x',
+          agents: [{ target: 'A1', tools: { add: ['search_web', 'voar'] } }],
+          flows: [
             {
-              alvo: 'F1',
-              passos: [
+              target: 'F1',
+              steps: [
                 { id: 't', type: 'tag', tagId: 'T9' },
                 { id: 'q', type: 'question', text: 'Qual?', save: { to: 'field', key: 'cpf' } },
               ],
             },
-            { alvo: 'F9' },
+            { target: 'F9' },
           ],
         },
         before,
       ),
     );
-    expect(e).toContain('"buscar_na_web" indisponível');
+    expect(e).toContain('"search_web" indisponível');
     expect(e).toContain('"voar" não existe');
     expect(e).toContain('etiqueta "T9" não existe');
     expect(e).toContain('campo "cpf" não existe');
@@ -250,23 +250,23 @@ describe('mergeProposal (criterion 7)', () => {
   });
 
   it('refuses a name in use and a cut answer', () => {
-    expect(bad(merge({ resumo: 'x', agentes: [{ alvo: 'novo:l', nome: ' lia ' }] }))).toContain(
+    expect(bad(merge({ summary: 'x', agents: [{ target: 'new:l', name: ' lia ' }] }))).toContain(
       'já está em uso',
     );
     const v = builderView(catalog(), null, emptyDraft());
-    const r = mergeProposal(v, emptyDraft(), '{"resumo":"x","fluxos":[{"al', deps);
+    const r = mergeProposal(v, emptyDraft(), '{"summary":"x","flows":[{"al', deps);
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.errors[0]).toContain('continua');
+    expect(!r.ok && r.errors[0]).toContain('more');
   });
 
   it('keeps a stored pick the agency hid when a list changes', () => {
-    const d = ok(merge({ resumo: 'x', agentes: [{ alvo: 'A1', skills: { adicionar: ['S1'] } }] }));
+    const d = ok(merge({ summary: 'x', agents: [{ target: 'A1', skills: { add: ['S1'] } }] }));
     expect(d.items[0]?.patch).toEqual({ skillIds: [u(39), u(31)] });
   });
 
   it('waits for the steps of a new flow only while `continua`', () => {
-    const args = { resumo: 'x', fluxos: [{ alvo: 'novo:b', nome: 'B' }] };
-    expect(merge({ ...args, continua: true })).toMatchObject({ ok: true, more: true });
+    const args = { summary: 'x', flows: [{ target: 'new:b', name: 'B' }] };
+    expect(merge({ ...args, more: true })).toMatchObject({ ok: true, more: true });
     expect(bad(merge(args))).toContain('faltam os passos');
   });
 });
@@ -281,7 +281,7 @@ describe('the prompt (criterion 6)', () => {
     expect(text).toContain('F1 "Vendas"');
     expect(text).toContain('Página aberta: fluxo F1');
     // the full agent the page's flow uses
-    expect(text).toContain('"instrucoes":"Você é Lia."');
+    expect(text).toContain('"instructions":"Você é Lia."');
     expect(text).toContain('INDISPONÍVEL: sem provedor');
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
@@ -306,7 +306,7 @@ describe('the prompt (criterion 6)', () => {
 
   it('shows an item with the draft applied', () => {
     const cat = catalog();
-    const d = ok(merge({ resumo: 'x', agentes: [{ alvo: 'A1', instrucoes: 'Formal.' }] }));
+    const d = ok(merge({ summary: 'x', agents: [{ target: 'A1', instructions: 'Formal.' }] }));
     const v = builderView(cat, null, d);
     expect(itemForModel(v, d, 'a1')).toContain('Formal.');
     expect(itemForModel(v, d, 'Z9')).toBeNull();
@@ -315,10 +315,10 @@ describe('the prompt (criterion 6)', () => {
 
 describe('readQuestion (criterion 10)', () => {
   it('needs a question and 2 choices, and keeps 6', () => {
-    expect(readQuestion('{"pergunta":"Qual?","opcoes":["a"]}')).toBeNull();
+    expect(readQuestion('{"question":"Qual?","options":["a"]}')).toBeNull();
     expect(readQuestion('nope')).toBeNull();
     const q = readQuestion(
-      JSON.stringify({ pergunta: 'Qual?', opcoes: ['a', 'b', 'a', 'c', 'd', 'e', 'f', 'g'] }),
+      JSON.stringify({ question: 'Qual?', options: ['a', 'b', 'a', 'c', 'd', 'e', 'f', 'g'] }),
     );
     expect(q?.choices).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
@@ -328,20 +328,20 @@ describe('the preview (criterion 11)', () => {
   it('shows current and new text, lists by name, and steps with what they say', () => {
     const d = ok(
       merge({
-        resumo: 'x',
-        faltando: ['Etiqueta “Atacado”: crie em Contatos › Etiquetas.'],
-        agentes: [
+        summary: 'x',
+        missing: ['Etiqueta “Atacado”: crie em Contatos › Etiquetas.'],
+        agents: [
           {
-            alvo: 'A1',
-            instrucoes: 'Seja formal.',
-            ferramentas: { adicionar: ['buscar_na_base'], remover: ['data_hora'] },
+            target: 'A1',
+            instructions: 'Seja formal.',
+            tools: { add: ['search_knowledge'], remove: ['date_time'] },
           },
         ],
-        fluxos: [
+        flows: [
           {
-            alvo: 'F1',
-            passos: [{ id: 'oi', type: 'message', text: 'Bom dia', next: 'ia' }],
-            maxMensagens: 30,
+            target: 'F1',
+            steps: [{ id: 'oi', type: 'message', text: 'Bom dia', next: 'ia' }],
+            maxMessages: 30,
           },
         ],
       }),
@@ -353,8 +353,8 @@ describe('the preview (criterion 11)', () => {
     expect(agent?.lists).toEqual([
       {
         field: 'tools',
-        added: [{ code: 'tool', values: { id: 'buscar_na_base' } }],
-        removed: [{ code: 'tool', values: { id: 'data_hora' } }],
+        added: [{ code: 'tool', values: { id: 'search_knowledge' } }],
+        removed: [{ code: 'tool', values: { id: 'date_time' } }],
       },
     ]);
     expect(flow?.settings).toEqual([{ field: 'maxMessages', before: '20', after: '30' }]);
@@ -373,7 +373,7 @@ describe('the preview (criterion 11)', () => {
   });
 
   it('warns about other flows of a changed agent', () => {
-    const d = ok(merge({ resumo: 'x', agentes: [{ alvo: 'A1', instrucoes: 'Formal.' }] }));
+    const d = ok(merge({ summary: 'x', agents: [{ target: 'A1', instructions: 'Formal.' }] }));
     expect(builderPreview(catalog(), d).warnings).toEqual([
       { code: 'alsoUsedIn', values: { name: 'Lia', flows: ['Vendas'] } },
     ]);
@@ -384,7 +384,7 @@ describe('the preview (criterion 11)', () => {
     (cat.flows[0] as { active: boolean }).active = true;
     // stored: Vendas (active) -> Lia
     const a = ok(
-      merge({ resumo: 'x', agentes: [{ alvo: 'A1', instrucoes: 'F' }] }, undefined, cat),
+      merge({ summary: 'x', agents: [{ target: 'A1', instructions: 'F' }] }, undefined, cat),
     );
     expect(builderPreview(cat, a).warnings).toContainEqual({
       code: 'agentIsLive',
@@ -394,10 +394,10 @@ describe('the preview (criterion 11)', () => {
     const d = ok(
       merge(
         {
-          resumo: 'x',
-          fluxos: [
-            { alvo: 'novo:n', nome: 'Novo', passos: [{ id: 'fim', type: 'handoff' }] },
-            { alvo: 'F1', passos: [{ id: 'oi', type: 'bridge', flowId: 'novo:n' }] },
+          summary: 'x',
+          flows: [
+            { target: 'new:n', name: 'Novo', steps: [{ id: 'fim', type: 'handoff' }] },
+            { target: 'F1', steps: [{ id: 'oi', type: 'bridge', flowId: 'new:n' }] },
           ],
         },
         undefined,
@@ -413,12 +413,12 @@ describe('the preview (criterion 11)', () => {
 
 describe('the HTTP step (51-http-integrations criterion 33)', () => {
   const call = (over: Record<string, unknown> = {}) => ({
-    resumo: 'Consulta o pedido.',
-    fluxos: [
+    summary: 'Consulta o pedido.',
+    flows: [
       {
-        alvo: 'F1',
-        inicio: 'busca',
-        passos: [
+        target: 'F1',
+        start: 'busca',
+        steps: [
           {
             id: 'busca',
             type: 'http',
@@ -481,12 +481,12 @@ describe('the draft schema (door 3)', () => {
 
 describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
   const bot = (deal: Record<string, unknown>) => ({
-    fluxos: [
+    flows: [
       {
-        alvo: 'novo:bot',
-        nome: 'Bot do funil',
-        inicio: 'neg',
-        passos: [
+        target: 'new:bot',
+        name: 'Bot do funil',
+        start: 'neg',
+        steps: [
           { id: 'neg', type: 'deal', next: 'fim', ...deal },
           { id: 'fim', type: 'end' },
         ],
@@ -515,7 +515,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       agentId: u(11),
       next: 'fim',
     });
-    const seen = itemForModel(builderView(cat, null, draft), draft, 'novo:bot') ?? '';
+    const seen = itemForModel(builderView(cat, null, draft), draft, 'new:bot') ?? '';
     expect(seen).toContain('"id":"E1"');
     expect(seen).toContain('"agentId":"A1"');
     expect(seen).not.toContain(u(81));
@@ -560,7 +560,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       closeOn: { from: 'days', days: 7 },
       fields: [{ key: 'origem', fill: { from: 'ai', about: 'de onde veio' } }],
     });
-    const seen = itemForModel(builderView(cat, null, draft), draft, 'novo:bot') ?? '';
+    const seen = itemForModel(builderView(cat, null, draft), draft, 'new:bot') ?? '';
     expect(seen).toContain('"id":"P1"');
     expect(seen).not.toContain(u(91));
     const lines = builderPreview(cat, draft).items[0]?.steps.find((s) => s.id === 'neg')?.after;
@@ -578,8 +578,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
     expect(bad(merge(bot({ title: 'a', fields: [{ key: 'nada', fill: 'x' }] })))).toContain(
       'campo do negócio "nada" não existe',
     );
-    const picks = (dadosNegocio: string[]) =>
-      merge({ agentes: [{ alvo: 'A1', dadosNegocio }] } as never);
+    const picks = (dealData: string[]) => merge({ agents: [{ target: 'A1', dealData }] } as never);
     expect(bad(picks(['nada']))).toContain('dado do negócio "nada" não existe');
     const draft = ok(picks(['$owner', 'cep']));
     expect(draft.items[0]).toMatchObject({ patch: { crm: { dealFields: ['$owner', 'cep'] } } });
@@ -629,7 +628,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
         values: { stage: { code: 'firstStage' } },
       });
       expect(a.names).toMatchObject({ [u(90)]: 'Renovação' });
-      const seen = itemForModel(builderView(cat, null, a.draft), a.draft, 'novo:bot') ?? '';
+      const seen = itemForModel(builderView(cat, null, a.draft), a.draft, 'new:bot') ?? '';
       expect(seen).toContain('"pipelineId":"V2"');
       expect(seen).not.toContain(u(90));
       const b = made({ stage: { from: 'stage', id: 'E2' }, pipelineId: '' });
@@ -652,7 +651,7 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       const left = (id: number) =>
         catalog({ pipelines: [{ id: u(id), name: 'Renovação', isDefault: true }], stages: [] });
       const seen = (c: BuilderCatalog) =>
-        itemForModel(builderView(c, null, draft), draft, 'novo:bot');
+        itemForModel(builderView(c, null, draft), draft, 'new:bot');
       const text = (c: BuilderCatalog) =>
         builderPreview(c, draft).items[0]?.steps.find((s) => s.id === 'neg')?.after;
       expect(seen(left(90))).not.toContain('pipelineId');
@@ -674,12 +673,12 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
 
 describe('queues (74-flow-queue-step criterion 12)', () => {
   const bot = (over: Record<string, unknown> = {}, queueId: unknown = 'q1') => ({
-    fluxos: [
+    flows: [
       {
-        alvo: 'novo:bot',
-        nome: 'Triagem',
-        inicio: 'ia',
-        passos: [
+        target: 'new:bot',
+        name: 'Triagem',
+        start: 'ia',
+        steps: [
           { id: 'ia', type: 'ai', agentId: 'A1', goal: 'Ajudar', queueId: 'Q1', ...over },
           { id: 'fila', type: 'queue', queueId, text: '' },
         ],
@@ -695,7 +694,7 @@ describe('queues (74-flow-queue-step criterion 12)', () => {
     expect(steps?.ia).toMatchObject({ queueId: u(61) });
     const view = builderView(cat, null, draft);
     expect(builderPrompt(view, null, draft)).toContain('Q1 "Suporte"');
-    const seen = itemForModel(view, draft, 'novo:bot') ?? '';
+    const seen = itemForModel(view, draft, 'new:bot') ?? '';
     expect(seen.match(/"queueId":"Q1"/g)).toHaveLength(2);
     expect(seen).not.toContain(u(61));
     const preview = builderPreview(cat, draft);

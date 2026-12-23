@@ -12,6 +12,7 @@ import {
   type CatalogModel,
   canon,
   checkFlow,
+  currentToolIds,
   type Flow,
   type FlowItem,
   type FlowSettings,
@@ -716,6 +717,8 @@ async function restorable(
   before: Record<string, unknown>,
 ): Promise<{ patch: AiAgentPatch; dropped: DroppedKind[] }> {
   const patch = { ...before } as AiAgentPatch;
+  // kept before the tools were renamed (95-english-terms criterion 6)
+  if (patch.tools) patch.tools = currentToolIds(patch.tools);
   const dropped: DroppedKind[] = [];
   if (patch.skillIds?.length) {
     const own = await tx

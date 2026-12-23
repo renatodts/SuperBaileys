@@ -4,6 +4,7 @@ import {
   answerTurn,
   CUSTOMER_ASKED_TEXT,
   checkFlow,
+  currentToolIds,
   dealStepOf,
   type EndReason,
   emptyState,
@@ -14,6 +15,7 @@ import {
   type RunState,
   startTurn,
   type TurnResult,
+  toolLabel,
   type WeeklyHours,
   wantsHuman,
   withStepQueue,
@@ -23,6 +25,7 @@ import { audit } from './accounts.js';
 import {
   type CrmCall,
   commitCrmCall,
+  currentWrite,
   type DeferredCrm,
   dealTouched,
   lockForWrites,
@@ -1154,17 +1157,20 @@ export async function commitCrm(
   tx: Tx,
   c: Conversation,
   ref: AiTurnRef,
-  call: CrmCall,
-  crm: readonly DeferredCrm[],
+  planned: CrmCall,
+  writes: readonly DeferredCrm[],
   out: BotOutcome,
 ): Promise<string[]> {
+  // a turn planned by the version before has the old names (95-english-terms criterion 4)
+  const call = { ...planned, offered: currentToolIds(planned.offered) };
+  const crm = writes.map(currentWrite);
   const failed: string[] = [];
   await lockForWrites(tx, ref, crm);
   for (const d of crm) {
     const r = await commitCrmCall(tx, ref, call, d);
-    if (!r.ok) failed.push(d.tool);
+    if (!r.ok) failed.push(toolLabel(d.tool));
     else {
-      if (r.leftOut) failed.push(`${d.tool} (${r.leftOut.join(', ')})`);
+      if (r.leftOut) failed.push(`${toolLabel(d.tool)} (${r.leftOut.join(', ')})`);
       if (r.contactChanged && c.contactId) out.contactId = c.contactId;
       const deal = dealTouched(d.tool, r);
       if (deal && c.contactId)

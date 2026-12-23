@@ -253,7 +253,7 @@ const aiTurn = async (out: BotOutcome, choice: unknown) => {
     choice,
   } as Parameters<typeof applyAiTurn>[3]);
 };
-const attendant = { kind: 'atendente', text: 'Vou chamar alguém', summary: null };
+const attendant = { kind: 'attendant', text: 'Vou chamar alguém', summary: null };
 const route = (name: string) => ({ kind: 'route', name, text: '', vars: {}, summary: null });
 const idle = async () => {
   const [c, r] = [await conv(), await runOf()];

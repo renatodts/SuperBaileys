@@ -8,48 +8,48 @@ import { clip } from './text.js';
 // worker's real turn and the api's "Testar" run the same rules. Pure: IO arrives as functions.
 
 export const CRM_TOOLS = [
-  'ler_contato',
-  'salvar_campo',
-  'adicionar_etiqueta',
-  'remover_etiqueta',
-  'criar_negocio',
-  'mover_negocio',
-  'nota_interna',
-  'sugerir_etiqueta',
+  'read_contact',
+  'save_field',
+  'add_tag',
+  'remove_tag',
+  'create_deal',
+  'move_deal',
+  'internal_note',
+  'suggest_tag',
 ] as const;
 export const DEFAULT_TOOLS = [
-  'data_hora',
-  'calculadora',
-  'ler_pagina',
-  'buscar_na_web',
-  'buscar_na_base',
+  'date_time',
+  'calculator',
+  'read_page',
+  'search_web',
+  'search_knowledge',
 ] as const;
 /** The knowledge base search (36-knowledge-base door 2, AD-053): id and argument are stable. */
-export const KNOWLEDGE_TOOL = 'buscar_na_base';
+export const KNOWLEDGE_TOOL = 'search_knowledge';
 export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
 export type CrmTool = (typeof CRM_TOOLS)[number];
 export type DefaultTool = (typeof DEFAULT_TOOLS)[number];
 export type ToolId = (typeof TOOL_IDS)[number];
 /** Offered when the agent has a skill; never stored on the agent (door 2). */
-export const SKILL_TOOL = 'carregar_skill';
+export const SKILL_TOOL = 'load_skill';
 export const WRITE_TOOLS: readonly CrmTool[] = [
-  'salvar_campo',
-  'adicionar_etiqueta',
-  'remover_etiqueta',
-  'criar_negocio',
-  'mover_negocio',
-  'nota_interna',
-  'sugerir_etiqueta',
+  'save_field',
+  'add_tag',
+  'remove_tag',
+  'create_deal',
+  'move_deal',
+  'internal_note',
+  'suggest_tag',
 ];
 /**
  * The tools that fill the contact's record: a contact or company with auto-fill off never gets
  * them offered (34-ai-extra-tools criterion 7, AD-051).
  */
 export const AUTOFILL_TOOLS: readonly CrmTool[] = [
-  'salvar_campo',
-  'adicionar_etiqueta',
-  'remover_etiqueta',
-  'sugerir_etiqueta',
+  'save_field',
+  'add_tag',
+  'remove_tag',
+  'suggest_tag',
 ];
 /** Internal notes one run's AI may write, one per turn (34-ai-extra-tools criteria 3, 3a). */
 export const AI_NOTES_PER_RUN = 3;
@@ -61,7 +61,7 @@ export const SKILL_RESULT_MAX = 20_000;
 export const SKILLS_PER_AGENT = 20;
 /** Committed write actions remembered by the run (criterion 17a). */
 export const ACTIONS_KEPT = 20;
-/** URLs a run's searches returned, readable by `ler_pagina` (criterion 26a). */
+/** URLs a run's searches returned, readable by `read_page` (criterion 26a). */
 export const URLS_KEPT = 50;
 export const EXPRESSION_MAX = 200;
 
@@ -88,7 +88,7 @@ const obj = (properties: Record<string, unknown>, required: string[]) => ({
 const str = (description: string) => ({ type: 'string', description });
 
 export const TOOLS: Record<ToolId, ToolInfo> = {
-  ler_contato: {
+  read_contact: {
     label: 'Ler contato',
     about:
       'Lê o nome, o telefone e os campos e etiquetas escolhidos abaixo do contato da conversa.',
@@ -97,32 +97,32 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Lê os dados do cliente desta conversa no CRM: nome, telefone, campos, etiquetas e negócios abertos. São dados internos: não os repita ao cliente sem necessidade.',
     parameters: obj({}, []),
   },
-  salvar_campo: {
+  save_field: {
     label: 'Salvar campo',
     about: 'Salva um campo escolhido abaixo no contato da conversa (nunca apaga).',
     group: 'crm',
     description:
       'Salva um valor num campo do cliente desta conversa (ex.: campo "E-mail", valor "ana@exemplo.com"). Use "nome" para o nome.',
-    parameters: obj({ campo: str('Nome do campo.'), valor: str('Valor a salvar.') }, [
-      'campo',
-      'valor',
+    parameters: obj({ field: str('Nome do campo.'), value: str('Valor a salvar.') }, [
+      'field',
+      'value',
     ]),
   },
-  adicionar_etiqueta: {
+  add_tag: {
     label: 'Adicionar etiqueta',
     about: 'Põe uma das etiquetas escolhidas abaixo no contato.',
     group: 'crm',
     description: 'Adiciona uma etiqueta existente ao cliente desta conversa.',
-    parameters: obj({ etiqueta: str('Nome da etiqueta.') }, ['etiqueta']),
+    parameters: obj({ tag: str('Nome da etiqueta.') }, ['tag']),
   },
-  remover_etiqueta: {
+  remove_tag: {
     label: 'Remover etiqueta',
     about: 'Tira uma das etiquetas escolhidas abaixo do contato.',
     group: 'crm',
     description: 'Remove uma etiqueta do cliente desta conversa.',
-    parameters: obj({ etiqueta: str('Nome da etiqueta.') }, ['etiqueta']),
+    parameters: obj({ tag: str('Nome da etiqueta.') }, ['tag']),
   },
-  criar_negocio: {
+  create_deal: {
     label: 'Criar negócio',
     about: 'Abre um negócio no funil, na primeira etapa (até 3 por conversa do bot).',
     group: 'crm',
@@ -130,13 +130,13 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Cria um negócio no funil de vendas para o cliente desta conversa, na primeira etapa.',
     parameters: obj(
       {
-        titulo: str('Título do negócio, ex.: "2 velas aromáticas".'),
-        valor: str('Valor em reais, ex.: "349,90". Opcional.'),
+        title: str('Título do negócio, ex.: "2 velas aromáticas".'),
+        value: str('Valor em reais, ex.: "349,90". Opcional.'),
       },
-      ['titulo'],
+      ['title'],
     ),
   },
-  mover_negocio: {
+  move_deal: {
     label: 'Mover negócio',
     about: 'Move um negócio aberto do contato para outra etapa do funil (nunca ganho ou perdido).',
     group: 'crm',
@@ -144,21 +144,21 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Move um negócio aberto do cliente desta conversa para outra etapa do funil, pelo nome da etapa.',
     parameters: obj(
       {
-        etapa: str('Nome da etapa de destino.'),
-        negocio: str('Título do negócio, se o cliente tiver mais de um aberto.'),
+        stage: str('Nome da etapa de destino.'),
+        deal: str('Título do negócio, se o cliente tiver mais de um aberto.'),
       },
-      ['etapa'],
+      ['stage'],
     ),
   },
-  nota_interna: {
+  internal_note: {
     label: 'Nota interna',
     about: 'Escreve uma nota interna na conversa, que só a equipe vê.',
     group: 'crm',
     description:
       'Escreve uma nota interna nesta conversa, que só a equipe vê (o cliente nunca vê). Use para deixar para o atendente um resumo curto do que o cliente precisa ou de algo importante. Nunca copie documentos, números de cartão, senhas ou códigos que o cliente enviou, e nunca prometa nada na nota. No máximo uma nota por resposta.',
-    parameters: obj({ texto: str('O texto da nota.') }, ['texto']),
+    parameters: obj({ text: str('O texto da nota.') }, ['text']),
   },
-  sugerir_etiqueta: {
+  suggest_tag: {
     label: 'Sugerir etiqueta',
     about: 'Sugere etiquetas novas numa nota interna, para a equipe aprovar.',
     group: 'crm',
@@ -166,28 +166,28 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Sugere à equipe uma etiqueta nova para o cliente desta conversa, quando nenhuma etiqueta disponível descreve algo útil sobre ele. A equipe decide se cria. Use uma categoria curta que sirva para vários clientes (ex.: "Quer desconto", "Compra no atacado"), nunca o nome, o telefone, documentos ou outros dados de uma pessoa. É proibido sugerir, no nome ou no motivo, algo sobre saúde, religião, política, etnia, raça ou sexualidade, ou um rótulo ofensivo ou que julgue o cliente. O cliente nunca vê a sugestão.',
     parameters: obj(
       {
-        etiqueta: str('Nome curto da etiqueta, até 40 caracteres.'),
-        motivo: str('Por que ela ajuda a equipe, numa frase curta. Opcional.'),
+        tag: str('Nome curto da etiqueta, até 40 caracteres.'),
+        reason: str('Por que ela ajuda a equipe, numa frase curta. Opcional.'),
       },
-      ['etiqueta'],
+      ['tag'],
     ),
   },
-  data_hora: {
+  date_time: {
     label: 'Data e hora',
     about: 'Informa a data, a hora e o dia da semana no fuso da empresa.',
     group: 'default',
     description: 'Informa a data e a hora atuais no fuso horário da empresa.',
     parameters: obj({}, []),
   },
-  calculadora: {
+  calculator: {
     label: 'Calculadora',
     about: 'Faz contas, como totais, descontos e parcelas.',
     group: 'default',
     description:
       'Calcula uma expressão numérica com + - * / % ^ e parênteses, ex.: "3*34,90". Use sempre que precisar de uma conta.',
-    parameters: obj({ expressao: str('A expressão, ex.: "(2+3)*4".') }, ['expressao']),
+    parameters: obj({ expression: str('A expressão, ex.: "(2+3)*4".') }, ['expression']),
   },
-  ler_pagina: {
+  read_page: {
     label: 'Ler página',
     about: 'Lê o conteúdo de uma página da internet.',
     group: 'default',
@@ -195,23 +195,23 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa (um site citado, como loja.com, vale como https://loja.com) ou que a busca na web encontrou. Para um site que o cliente citou, prefira ler a página a buscar.',
     parameters: obj({ url: str('O endereço completo, com https://.') }, ['url']),
   },
-  buscar_na_base: {
+  search_knowledge: {
     label: 'Buscar na base',
     about: 'Procura nos documentos da Base de conhecimento da empresa.',
     group: 'default',
     description:
       'Procura nos documentos da empresa (políticas, preços, catálogo, perguntas frequentes) e devolve os trechos mais relevantes. Use antes de responder perguntas sobre a empresa, os produtos ou as regras, e responda só com o que os trechos dizem.',
-    parameters: obj({ consulta: str('O que procurar, com as palavras principais da pergunta.') }, [
-      'consulta',
+    parameters: obj({ query: str('O que procurar, com as palavras principais da pergunta.') }, [
+      'query',
     ]),
   },
-  buscar_na_web: {
+  search_web: {
     label: 'Busca na web',
     about: 'Pesquisa na internet para responder o cliente.',
     group: 'default',
     description:
       'Pesquisa na internet e devolve título, endereço e trecho dos 5 primeiros resultados. Nunca inclua dados pessoais do cliente na busca.',
-    parameters: obj({ consulta: str('O que pesquisar.') }, ['consulta']),
+    parameters: obj({ query: str('O que pesquisar.') }, ['query']),
   },
 };
 
@@ -230,7 +230,7 @@ export function toolSpec(id: ToolId): AiToolSpec {
 }
 
 /** The tools that name a funnel when the company has two or more (63-sales-pipelines door 5). */
-export const DEAL_TOOLS: readonly ToolId[] = ['criar_negocio', 'mover_negocio'];
+export const DEAL_TOOLS: readonly ToolId[] = ['create_deal', 'move_deal'];
 
 /**
  * A deal tool with the company's funnels and the data the agent may fill; with a single funnel and
@@ -245,7 +245,7 @@ export function dealToolSpec(
   const base = funnelToolSpec(id, funnels);
   if (Object.keys(props).length === 0) return base;
   const params = base.parameters as { properties: Record<string, unknown>; required: string[] };
-  const moves = id === 'mover_negocio';
+  const moves = id === 'move_deal';
   return {
     ...base,
     description: `${base.description} ${
@@ -271,7 +271,7 @@ function funnelToolSpec(
   const names = funnels.map((f) => f.name);
   const first = funnels.find((f) => f.isDefault)?.name ?? '';
   const about =
-    id === 'criar_negocio'
+    id === 'create_deal'
       ? `Funil do negócio. Sem ele, vai para "${first}".`
       : 'Funil de destino, só para levar o negócio a outro funil. Sem ele, fica no funil em que está.';
   const params = spec.parameters as { properties: Record<string, unknown> };
@@ -280,14 +280,14 @@ function funnelToolSpec(
     description: `${spec.description} Funis da empresa: ${names.join(', ')}.`,
     parameters: {
       ...params,
-      properties: { ...params.properties, funil: { ...str(about), enum: names } },
+      properties: { ...params.properties, pipeline: { ...str(about), enum: names } },
     },
   };
 }
 
-/** `buscar_na_base` with the company's document titles (36-knowledge-base criterion 8). */
+/** `search_knowledge` with the company's document titles (36-knowledge-base criterion 8). */
 export function knowledgeToolSpec(titles: readonly string[]): AiToolSpec {
-  const t = TOOLS.buscar_na_base;
+  const t = TOOLS.search_knowledge;
   return {
     name: KNOWLEDGE_TOOL,
     description: `${t.description} Documentos: ${titles.join(', ')}.`,
@@ -299,7 +299,7 @@ export function skillToolSpec(names: string[]): AiToolSpec {
   return {
     name: SKILL_TOOL,
     description: `Carrega o conteúdo de uma skill. Skills: ${names.join(', ')}.`,
-    parameters: obj({ nome: str('O nome da skill.') }, ['nome']),
+    parameters: obj({ name: str('O nome da skill.') }, ['name']),
   };
 }
 
@@ -447,7 +447,7 @@ export interface SkillRef {
 }
 
 export interface ExecutorDeps {
-  /** Tools offered in this turn (ticked, available); `carregar_skill` is offered with skills. */
+  /** Tools offered in this turn (ticked, available); `load_skill` is offered with skills. */
   offered: ReadonlySet<string>;
   skills: readonly SkillRef[];
   timeZone: string;
@@ -455,7 +455,7 @@ export interface ExecutorDeps {
   crm: (tool: CrmTool, args: Record<string, string>) => Promise<ToolOutcome>;
   readPage: (url: string) => Promise<ToolOutcome>;
   search: (query: string) => Promise<ToolOutcome>;
-  /** `buscar_na_base`: the company's passages for the query (36-knowledge-base criterion 9). */
+  /** `search_knowledge`: the company's passages for the query (36-knowledge-base criterion 9). */
   knowledge?: (query: string) => Promise<ToolOutcome>;
   /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
@@ -476,7 +476,7 @@ export { fold as foldName };
 /** Whether a deal tool's call gives an owner, a date or a field. */
 export const hasDealData = (args: Record<string, string>): boolean =>
   Object.entries(args).some(
-    ([k, v]) => (k === 'responsavel' || k === 'previsao' || k.startsWith(FIELD_ARG)) && v.trim(),
+    ([k, v]) => (k === 'owner' || k === 'close_on' || k.startsWith(FIELD_ARG)) && v.trim(),
   );
 
 /** Arguments as strings, or null when they are not a JSON object or a required one is missing. */
@@ -499,14 +499,14 @@ export function toolArgs(name: string, raw: string): Record<string, string> | nu
   }
   const required =
     name === SKILL_TOOL
-      ? ['nome']
+      ? ['name']
       : isToolId(name)
-        ? name === 'mover_negocio' && hasDealData(out)
+        ? name === 'move_deal' && hasDealData(out)
           ? []
           : ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
         : [];
-  // a blank `valor` reaches salvar_campo, which names the field in its error (criterion 15)
-  const blankOk = name === 'salvar_campo' ? ['valor'] : [];
+  // a blank `value` reaches save_field, which names the field in its error (criterion 15)
+  const blankOk = name === 'save_field' ? ['value'] : [];
   if (required.some((r) => (blankOk.includes(r) ? out[r] === undefined : !out[r]?.trim()))) {
     return null;
   }
@@ -532,7 +532,7 @@ export function createToolExecutor(deps: ExecutorDeps) {
     if (!args) return { content: ERR_ARGS, ok: false };
     let out: ToolOutcome;
     if (name === SKILL_TOOL) {
-      const skill = deps.skills.find((s) => fold(s.name) === fold(args.nome ?? ''));
+      const skill = deps.skills.find((s) => fold(s.name) === fold(args.name ?? ''));
       out = skill
         ? { content: cutResult(skill.content, SKILL_RESULT_MAX), ok: true }
         : {
@@ -541,15 +541,15 @@ export function createToolExecutor(deps: ExecutorDeps) {
           };
       return out;
     }
-    if (name === 'data_hora') out = { content: dateTimeText(deps.now(), deps.timeZone), ok: true };
-    else if (name === 'calculadora') {
-      const r = calculate(args.expressao ?? '');
+    if (name === 'date_time') out = { content: dateTimeText(deps.now(), deps.timeZone), ok: true };
+    else if (name === 'calculator') {
+      const r = calculate(args.expression ?? '');
       out = { content: r, ok: !r.startsWith('erro:') };
-    } else if (name === 'ler_pagina') out = await deps.readPage((args.url ?? '').trim());
-    else if (name === 'buscar_na_web') out = await deps.search((args.consulta ?? '').trim());
+    } else if (name === 'read_page') out = await deps.readPage((args.url ?? '').trim());
+    else if (name === 'search_web') out = await deps.search((args.query ?? '').trim());
     else if (name === KNOWLEDGE_TOOL) {
       if (!deps.knowledge) return { content: ERR_UNAVAILABLE, ok: false };
-      out = await deps.knowledge((args.consulta ?? '').trim());
+      out = await deps.knowledge((args.query ?? '').trim());
     } else if (isCrmTool(name)) out = await deps.crm(name, args);
     else return { content: ERR_UNAVAILABLE, ok: false };
     return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };

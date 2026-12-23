@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
 // 36-knowledge-base through the api: text, PDF and page documents, access, limits, the PDF
-// child process, and "Testar" calling `buscar_na_base` for real, against real Postgres and Redis,
+// child process, and "Testar" calling `search_knowledge` for real, against real Postgres and Redis,
 // a fake provider and a local page server.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -395,7 +395,7 @@ describe('pages (criteria 19, 20)', () => {
   });
 });
 
-describe('Testar runs buscar_na_base for real (criteria 8, 11, 23)', () => {
+describe('Testar runs search_knowledge for real (criteria 8, 11, 23)', () => {
   it('offers the tool, returns passages and calls the provider only for the chat', async () => {
     const bruno = await as('bruno');
     let n = 0;
@@ -413,8 +413,8 @@ describe('Testar runs buscar_na_base for real (criteria 8, 11, 23)', () => {
                         id: 'b1',
                         type: 'function',
                         function: {
-                          name: 'buscar_na_base',
-                          arguments: '{"consulta":"prazo de trocas"}',
+                          name: 'search_knowledge',
+                          arguments: '{"query":"prazo de trocas"}',
                         },
                       },
                     ],
@@ -442,7 +442,7 @@ describe('Testar runs buscar_na_base for real (criteria 8, 11, 23)', () => {
           instructions: 'Você atende.',
           temperature: null,
           maxTokens: 200,
-          tools: ['buscar_na_base'],
+          tools: ['search_knowledge'],
           skillIds: [],
         },
         messages: [{ role: 'user', content: 'qual o prazo de troca?' }],
@@ -454,7 +454,7 @@ describe('Testar runs buscar_na_base for real (criteria 8, 11, 23)', () => {
     expect(res.tools[0].result).toContain('Trecho 1 - Política de trocas');
     const first = JSON.parse(p.requests[0]?.body ?? '{}');
     const spec = first.tools.find(
-      (t: { function: { name: string } }) => t.function.name === 'buscar_na_base',
+      (t: { function: { name: string } }) => t.function.name === 'search_knowledge',
     );
     expect(spec.function.description).toContain('Documentos: Catalogo 2027');
     const second = JSON.parse(p.requests[1]?.body ?? '{}');

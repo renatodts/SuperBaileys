@@ -439,18 +439,18 @@ describe('global servers and hiding (criteria 23-29)', () => {
       inAgency((tx) => setHidden(tx, master(), { mcp: [randomUUID()], skills: [], tools: [] })),
     ).rejects.toMatchObject({ code: 'invalid_hidden' });
     await expect(
-      inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: ['ler_contato'] })),
+      inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: ['read_contact'] })),
     ).rejects.toMatchObject({ code: 'invalid_hidden' });
     const hidden = await inAgency((tx) =>
-      setHidden(tx, master(), { mcp: [g.id], skills: [id.globalSkill], tools: ['buscar_na_web'] }),
+      setHidden(tx, master(), { mcp: [g.id], skills: [id.globalSkill], tools: ['search_web'] }),
     );
-    expect(hidden).toEqual({ mcp: [g.id], skills: [id.globalSkill], tools: ['buscar_na_web'] });
+    expect(hidden).toEqual({ mcp: [g.id], skills: [id.globalSkill], tools: ['search_web'] });
     expect(await inAgency((tx) => getHidden(tx, master()))).toEqual(hidden);
     const tools = await inAgency((tx) => getHiddenTools(tx, master()));
-    expect(tools.find((t) => t.id === 'buscar_na_web')?.hidden).toBe(true);
-    expect(tools.find((t) => t.id === 'calculadora')).toMatchObject({ hidden: false });
-    expect(tools.find((t) => t.id === 'calculadora')?.reason).toBeUndefined();
-    expect(tools.some((t) => t.id === 'ler_contato')).toBe(false);
+    expect(tools.find((t) => t.id === 'search_web')?.hidden).toBe(true);
+    expect(tools.find((t) => t.id === 'calculator')).toMatchObject({ hidden: false });
+    expect(tools.find((t) => t.id === 'calculator')?.reason).toBeUndefined();
+    expect(tools.some((t) => t.id === 'read_contact')).toBe(false);
     list = await inX((tx) => listMcpServers(tx, adminX(), id.x));
     expect(list.globals.find((x) => x.id === g.id)).toBeUndefined();
     const mList = await inAgency((tx) => listMcpServers(tx, master(), id.x));
@@ -560,19 +560,19 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
 
   it('a hidden default tool or global skill is not offered; ticks stay (25, 27)', async () => {
     const skill = { name: 'Global', when: 'sempre', content: 'x', globalId: id.globalSkill };
-    let setup = await inX((tx) => toolSetup(tx, id.x, ['calculadora', 'data_hora'], [skill]));
-    expect(setup.offered).toEqual(['data_hora', 'calculadora', 'carregar_skill']);
+    let setup = await inX((tx) => toolSetup(tx, id.x, ['calculator', 'date_time'], [skill]));
+    expect(setup.offered).toEqual(['date_time', 'calculator', 'load_skill']);
     await inAgency((tx) =>
-      setHidden(tx, master(), { mcp: [], skills: [id.globalSkill], tools: ['calculadora'] }),
+      setHidden(tx, master(), { mcp: [], skills: [id.globalSkill], tools: ['calculator'] }),
     );
     try {
-      setup = await inX((tx) => toolSetup(tx, id.x, ['calculadora', 'data_hora'], [skill]));
-      expect(setup.offered).toEqual(['data_hora']);
+      setup = await inX((tx) => toolSetup(tx, id.x, ['calculator', 'date_time'], [skill]));
+      expect(setup.offered).toEqual(['date_time']);
       expect(setup.skills).toEqual([]);
       const catalog = await inX(async (tx) =>
         toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.agency)).tool),
       );
-      expect(catalog.find((t) => t.id === 'calculadora')).toMatchObject({
+      expect(catalog.find((t) => t.id === 'calculator')).toMatchObject({
         available: false,
         hidden: true,
         reason: 'Escondida pela agência',
@@ -621,9 +621,9 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     const after = await inAgency((tx) => getHidden(tx, master()));
     expect(after.skills).toEqual([]);
     const next = await inAgency((tx) =>
-      setHidden(tx, master(), { ...after, tools: ['calculadora'] }),
+      setHidden(tx, master(), { ...after, tools: ['calculator'] }),
     );
-    expect(next.tools).toEqual(['calculadora']);
+    expect(next.tools).toEqual(['calculator']);
     await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
   });
 });

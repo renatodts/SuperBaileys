@@ -276,7 +276,7 @@ describe('S1: the AI step on a real conversation', () => {
       'route_fechado',
       'route_suporte',
       'route_outra_ia',
-      'route_atendente',
+      'hand_off',
     ]);
     expect(p.call.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa o X2?' });
     expect(p.call.messages[0]?.content).toContain('Seja breve.');
@@ -405,19 +405,24 @@ describe('S1: the AI step on a real conversation', () => {
     expect(note?.text).toContain('produto: X2');
   });
 
-  it('route_atendente hands off with the summary (8)', async () => {
+  it('hand_off hands off with the summary (8)', async () => {
     const ref = await aiTurnFor('quero falar com alguém');
     await applyAiTurn(
       app.db,
       ref,
       { aiAgentName: 'Vendas', stepId: 'vendas' },
       {
-        choice: { kind: 'atendente', text: '', summary: 'pediu uma pessoa' },
+        choice: { kind: 'attendant', text: '', summary: 'pediu uma pessoa' },
       },
     );
     const c = await conv();
     expect(c).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
     expect((await runOf(c.id))?.endReason).toBe('handoff');
+    // the history keeps the route's stored name (95-english-terms 7)
+    const ev = (await timeline(c.id)).find(
+      (m) => (m.payload as { event?: string }).event === 'bot_route',
+    );
+    expect(ev?.payload).toMatchObject({ route: 'atendente' });
   });
 
   it('after maxTurns replies, "Sem decisão" hands off without a call (9)', async () => {

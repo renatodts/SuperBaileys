@@ -978,7 +978,7 @@ export async function simulateAiChoice(
   const ctx = await simContext(tx, input.companyId, prev);
   const turn = aiTurn(flow, prev.run, choice, ctx, aiAgentName);
   const route =
-    choice.kind === 'route' ? choice.name : choice.kind === 'atendente' ? 'atendente' : undefined;
+    choice.kind === 'route' ? choice.name : choice.kind === 'attendant' ? 'atendente' : undefined;
   return finishSim(tx, input, prev, ctx, turn, route);
 }
 
