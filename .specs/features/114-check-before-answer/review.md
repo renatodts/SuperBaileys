@@ -26,3 +26,6 @@ First round: easy to use and organized passed, clear did not. Changed after it:
 - The first answer says that it was not sent, sits on its own background, and its link says hide when open.
 - Every line starts with the outcome, in fewer words. The switch says which answers are read again.
 - The line is closer to its answer, the link has a larger press area on the phone, and a light line separates the switch from the numbers.
+
+Second round, by another fresh reviewer (32 screenshots): one medium finding, the link to the first answer was loose text and small to tap. It is a button now. Also taken in: the reason comes last in each line, the
+switch says that the AI corrects, and the first answer has its label on a line of its own.

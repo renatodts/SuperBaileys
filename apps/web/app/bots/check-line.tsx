@@ -41,7 +41,8 @@ export function CheckLine({ check }: { check: ReplyCheck }) {
             <span className="opened">{tr('ai.checkHideFirstAnswer')}</span>
           </summary>
           <p>
-            <em>{tr('ai.checkNotSent')}</em> {check.first}
+            <em>{tr('ai.checkNotSent')}</em>
+            {check.first}
           </p>
         </details>
       )}
