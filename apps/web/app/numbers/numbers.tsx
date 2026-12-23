@@ -20,6 +20,7 @@ import {
   historyResumeText,
   historyStateText,
 } from '../../lib/history';
+import { severalCompanies } from '../../lib/mode';
 import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
@@ -111,7 +112,7 @@ export function Numbers({ me }: { me: Me }) {
   return (
     <div className="app">
       <TopBar me={me} current="numbers" />
-      <NumbersBanner numbers={numbers} />
+      <NumbersBanner me={me} numbers={numbers} />
       <main className="page numbers">
         <div className="page-title">
           <h1>{tr('numbers.whatsappNumbers')}</h1>
@@ -178,10 +179,12 @@ export function Numbers({ me }: { me: Me }) {
                   }
                 >
                   <dl className="facts">
-                    <div>
-                      <dt>{tr('common.company')}</dt>
-                      <dd>{n.company.name}</dd>
-                    </div>
+                    {severalCompanies(me) && (
+                      <div>
+                        <dt>{tr('common.company')}</dt>
+                        <dd>{n.company.name}</dd>
+                      </div>
+                    )}
                     <div>
                       <dt>{tr('numbers.phone')}</dt>
                       <dd>{n.phone ? `+${n.phone}` : '-'}</dd>
@@ -280,6 +283,7 @@ export function Numbers({ me }: { me: Me }) {
           <NewNumberDialog
             companies={adminCompanies}
             company={addCompany}
+            asksCompany={severalCompanies(me)}
             onCompany={setAddCompany}
             onClose={() => setAdding(false)}
             onAdded={async () => {
@@ -455,12 +459,14 @@ function HistoryBlock({
 function NewNumberDialog({
   companies,
   company,
+  asksCompany,
   onCompany,
   onClose,
   onAdded,
 }: {
   companies: Me['companies'];
   company: string;
+  asksCompany: boolean;
   onCompany: (id: string) => void;
   onClose: () => void;
   onAdded: () => Promise<void>;
@@ -502,21 +508,23 @@ function NewNumberDialog({
         onSubmit={submit}
         aria-label={tr('numbers.newNumber')}
       >
-        <label>
-          {tr('common.company')}
-          <select
-            name="companyId"
-            required
-            value={company}
-            onChange={(e) => onCompany(e.target.value)}
-          >
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {asksCompany && (
+          <label>
+            {tr('common.company')}
+            <select
+              name="companyId"
+              required
+              value={company}
+              onChange={(e) => onCompany(e.target.value)}
+            >
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {tr('numbers.numberNickname')}
           <input name="label" placeholder={tr('common.eGSales')} required maxLength={80} />

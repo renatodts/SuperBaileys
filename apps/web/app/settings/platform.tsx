@@ -12,6 +12,7 @@ import {
   resetNote,
 } from '../../lib/accounts';
 import { api } from '../../lib/client';
+import { severalAgencies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ErrorLine, Pager, useRunner } from '../ui';
 import { Rows, useSettings } from './parts';
@@ -104,7 +105,7 @@ export function Accounts() {
 /** One account: its use in numbers, its access, and a new password (criteria 4 to 6). */
 function Account({ id, onClose }: { id: string; onClose: () => void }) {
   const tr = useT();
-  const { showLink } = useSettings();
+  const { me, showLink } = useSettings();
   const [account, setAccount] = useState<AccountDetails | null>(null);
   const [failed, setFailed] = useState(false);
   const { error, busy, run } = useRunner();
@@ -156,10 +157,13 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
       {account.agencies.length === 0 && <p className="muted">{tr('admin.noAgencyOrCompany')}</p>}
       {account.agencies.map((a) => (
         <section key={a.id} className="account-agency" aria-label={a.name}>
-          <h4>
-            {a.name}
-            {a.status === 'blocked' && <span className="badge warn">{tr('admin.blocked')}</span>}
-          </h4>
+          {/* 91-operation-mode criterion 9: with one agency only, its name says nothing */}
+          {(severalAgencies(me) || a.status === 'blocked') && (
+            <h4>
+              {a.name}
+              {a.status === 'blocked' && <span className="badge warn">{tr('admin.blocked')}</span>}
+            </h4>
+          )}
           <ul>
             {agencyAccess(tr, a).map((line) => (
               <li key={line.id}>

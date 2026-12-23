@@ -1,0 +1,141 @@
+import { expect, type Page, test } from '@playwright/test';
+import { E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
+
+// 91-operation-mode: the setup's cards, and the panel in each mode. A smaller mode takes one active
+// agency, so the test blocks the others while it runs and puts everything back.
+
+const headers = { 'x-sb-csrf': '1' };
+const shot = async (page: Page, name: string) => {
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({
+      path: `${process.env.E2E_SHOTS}/mode-${name}-${test.info().project.name}.png`,
+      fullPage: true,
+    });
+};
+
+test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
+  let sent: Record<string, unknown> | null = null;
+  await page.route('**/api/setup', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { needed: true } });
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 403, json: { error: 'invalid_code' } });
+  });
+  await page.goto('/setup');
+  const modes = page.getByRole('group', { name: 'Como você vai usar?' });
+  await expect(modes.getByRole('radio')).toHaveCount(3);
+  await expect(modes.getByRole('radio', { checked: true })).toHaveCount(0);
+  await shot(page, 'setup-empty');
+  // side by side, or a list on a phone; never wider than the screen
+  const tops = await page
+    .locator('.mode-card')
+    .evaluateAll((l) => new Set(l.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  expect(tops).toBe(test.info().project.name === 'phone' ? 3 : 1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+
+  await modes.getByRole('radio', { name: 'Agências' }).check();
+  await expect(page.getByLabel('Nome da agência')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(modes.getByRole('radio', { name: 'Individual' })).toBeChecked();
+  await page.getByLabel('Nome do seu espaço').fill('Ana');
+  await page.getByLabel('Código de instalação').fill('abc');
+  await page.getByLabel('Seu nome', { exact: true }).fill('Ana');
+  await page.getByLabel('E-mail').fill('ana@x.com');
+  await page.getByLabel('Senha').fill('uma senha bem longa');
+  await shot(page, 'setup');
+  await page.getByRole('button', { name: 'Criar super-admin' }).click();
+  await expect(page.locator('p.error[role="alert"]')).toBeVisible();
+  expect(sent).toMatchObject({ mode: 'individual', companyName: 'Ana', code: 'abc' });
+});
+
+// its own time, also when the test ran out of it: every later spec needs the other agencies
+let restore: (() => Promise<void>) | null = null;
+test.afterEach(async () => {
+  const back = restore;
+  restore = null;
+  await back?.();
+});
+
+test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const send = async (method: 'post' | 'put', path: string, data: object = {}) => {
+    const r = await page.request[method](`/api${path}`, { headers, data });
+    expect(r.ok(), path).toBe(true);
+    return r.json();
+  };
+  await send('post', '/auth/login', { email: E2E_SUPER_EMAIL, password: E2E_PASSWORD });
+  const list: { id: string; status: string }[] = await (
+    await page.request.get('/api/admin/agencies')
+  ).json();
+  const others = list.filter((a) => a.status === 'active');
+  const name = `Modo ${test.info().project.name} ${test.info().retry}`;
+  const { agency } = await send('post', '/admin/agencies', {
+    name,
+    slug: `modo-${test.info().project.name}-${Date.now()}`,
+    masterSelf: true,
+  });
+  await send('post', '/me/agency', { agencyId: agency.id });
+  const tabs = page.locator('.settings-body .tabs button');
+  const main = page.getByRole('main');
+  const save = page.getByRole('button', { name: 'Salvar' });
+  const saved = page.locator('p.ok[role="status"]');
+  restore = async () => {
+    await send('put', '/admin/mode', { mode: 'agencies' });
+    for (const a of others) await send('post', `/admin/agencies/${a.id}/unblock`);
+    await send('post', `/admin/agencies/${agency.id}/block`);
+  };
+
+  await page.goto('/settings/platform?tab=mode');
+  await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Empresas' })).toBeDisabled();
+  await expect(main.getByText(/Há \d+ agências ativas\./)).toHaveCount(2);
+  await shot(page, 'blocked');
+
+  for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
+  await page.reload();
+  await page.getByRole('radio', { name: 'Empresas' }).check();
+  await save.click();
+  await expect(saved).toHaveText('Modo de operação salvo.');
+  await page.goto('/settings/agency');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresas');
+  await expect(tabs).toHaveText(['Empresas', 'Masters', 'Auditoria', 'Dados']);
+  await expect(page.getByRole('button', { name: 'Nova empresa' })).toBeVisible();
+  await shot(page, 'business-companies');
+  await tabs.filter({ hasText: 'Dados' }).click();
+  await expect(page.getByRole('form', { name: `Editar ${name}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova agência' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bloquear' })).toHaveCount(0);
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await shot(page, 'business-details');
+  await save.click();
+  await expect(saved).toHaveText('Salvo.');
+
+  await page.goto('/settings/platform?tab=mode');
+  await page.getByRole('radio', { name: 'Individual' }).check();
+  await save.click();
+  await expect(saved).toHaveText('Modo de operação salvo.');
+  await shot(page, 'individual');
+  await page.goto('/settings/agency');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Empresa');
+  await expect(tabs).toHaveText(['Dados', 'Masters', 'Auditoria']);
+  await page.getByRole('textbox', { name: 'Nome da empresa' }).fill(`${name} nova`);
+  await save.click();
+  await expect(saved).toHaveText('Empresa salva.');
+  await shot(page, 'individual-details');
+  // the agency had the same name and follows
+  const me = await (await page.request.get('/api/me')).json();
+  expect(me.agencies[0].name).toBe(`${name} nova`);
+
+  // one brand, with no picker, until the company has its own
+  await page.goto('/settings/brand');
+  await expect(page.getByLabel('Nome do app')).toBeVisible();
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await shot(page, 'individual-brand');
+  await page.goto('/settings/people');
+  await expect(page.getByRole('table', { name: 'Equipe' })).toBeVisible();
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await page.goto('/numbers');
+  await page.getByRole('button', { name: 'Novo número' }).first().click();
+  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
+});

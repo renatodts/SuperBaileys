@@ -81,6 +81,7 @@ describe('runMigrations (criterion 8)', () => {
       'erasures',
       'file_deletions',
       'http_credentials',
+      'instance_settings',
       'invitations',
       'kb_chunks',
       'kb_documents',
