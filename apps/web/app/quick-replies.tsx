@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/client';
 import { type QuickReply, quickOptions } from '../lib/quick-replies';
@@ -56,9 +57,22 @@ export function QuickReplyList({
   }, [index]);
   if (state === 'loading') {
     return (
-      <p className="quick-state" role="status">
-        {tr('inbox.loadingQuickReplies')}
-      </p>
+      <Skeleton status label={tr('inbox.loadingQuickReplies')}>
+        <div className="mention-list">
+          <Bones n={3}>
+            {(i) => (
+              <div className="quick-bone">
+                <strong>
+                  <Bone w={60 + i * 14} />
+                </strong>{' '}
+                <span className="muted quick-text">
+                  <Bone w={boneWidth(i)} />
+                </span>
+              </div>
+            )}
+          </Bones>
+        </div>
+      </Skeleton>
     );
   }
   if (state === 'failed') {

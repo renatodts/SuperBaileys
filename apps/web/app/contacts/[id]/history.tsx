@@ -1,5 +1,6 @@
 'use client';
 
+import { Skeleton } from '@superbaileys/ui';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import {
@@ -13,6 +14,7 @@ import { timeLabel } from '../../../lib/format';
 import type { TimelineItem } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { Bubble, DayLine } from '../../inbox';
+import { ActivitySkeleton, MessagesSkeleton } from '../../skeletons';
 
 /**
  * The contact's conversations, one per number, and the chosen one's messages read-only
@@ -105,7 +107,11 @@ function ReadOnlyTimeline({
           {tr('contacts.couldntLoadTheMessages')}
         </p>
       )}
-      {!items && !failed && <p className="muted">{tr('contacts.loadingMessages')}</p>}
+      {!items && !failed && (
+        <Skeleton>
+          <MessagesSkeleton />
+        </Skeleton>
+      )}
       {hasMore && (
         <button type="button" onClick={() => void older()} style={{ alignSelf: 'center' }}>
           {tr('contacts.loadEarlier')}
@@ -154,7 +160,7 @@ export function Activity({ contactId, version }: { contactId: string; version: n
     setNext(page.nextCursor);
   }
 
-  if (!items) return <p className="muted">{tr('contacts.loadingActivity')}</p>;
+  if (!items) return <ActivitySkeleton />;
   if (items.length === 0) return <p className="muted">{tr('contacts.noChangesRecorded')}</p>;
   return (
     <>

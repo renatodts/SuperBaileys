@@ -1,10 +1,12 @@
 'use client';
 
+import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { contactName, phoneLabel } from '../../../lib/crm';
 import { type ErasurePreview, erasedLines, erasureNotes, isWord } from '../../../lib/privacy';
 import { useT } from '../../i18n';
+import { FieldBones } from '../../skeletons';
 import { ErrorLine, Modal } from '../../ui';
 import { errorOf } from '../tags';
 
@@ -71,9 +73,22 @@ export function EraseDialog({ contactId, onClose }: { contactId: string; onClose
       }
     >
       {!preview && !error && (
-        <p className="muted" aria-busy="true">
-          {tr('privacy.counting')}
-        </p>
+        <Skeleton label={tr('privacy.counting')}>
+          <div className="erase-form">
+            <Bone w="45%" />
+            <ul>
+              <Bones n={5}>
+                {(i) => (
+                  <li>
+                    <Bone w={boneWidth(i)} />
+                  </li>
+                )}
+              </Bones>
+            </ul>
+            <Bone w="80%" />
+            <FieldBones n={1} />
+          </div>
+        </Skeleton>
       )}
       {preview && (
         <form id="erase-contact" className="erase-form" onSubmit={erase}>

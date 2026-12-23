@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
@@ -8,6 +8,7 @@ import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { useT } from '../i18n';
+import { CardBones, FieldBones } from '../skeletons';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 import { openAgency } from './agency-choice';
 import { useSettings } from './parts';
@@ -147,10 +148,20 @@ export function AgencyDetails() {
             {tr('common.tryAgain')}
           </button>
         </div>
+      ) : list ? (
+        <p className="empty">{tr('admin.noAgenciesYet')}</p>
       ) : (
-        <p className={list ? 'empty' : 'muted'}>
-          {list ? tr('admin.noAgenciesYet') : tr('common.loading')}
-        </p>
+        <Skeleton>
+          <div className="agency-head">
+            <h2>
+              <Bone w={160} />
+            </h2>
+            <Bone w={56} />
+          </div>
+          <CardBones>
+            <FieldBones n={4} />
+          </CardBones>
+        </Skeleton>
       )}
     </>
   );

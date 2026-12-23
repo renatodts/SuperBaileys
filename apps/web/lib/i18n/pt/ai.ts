@@ -99,7 +99,6 @@ export const ai: Record<keyof typeof en, string> = {
     'Conversa com o agente como está na tela, sem salvar. Cada mensagem usa tokens da conexão.',
   thinking: 'Pensando…',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
-  loadingTools: 'Carregando ferramentas…',
   theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
     'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',

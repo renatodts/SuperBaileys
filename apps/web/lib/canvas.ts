@@ -58,6 +58,11 @@ export interface Output {
 }
 
 export const edgeId = (source: string, handle: string) => `${source}:${handle}`;
+/** The block and the output an arrow leaves from. */
+export function edgeStart(id: string): { source: string; handle: string } {
+  const at = id.indexOf(':');
+  return { source: id.slice(0, at), handle: id.slice(at + 1) };
+}
 
 /** The outputs of a step, one per handle, in the order the block lists them (criterion 2). */
 export function outputsOf(tr: Translate, step: Step): Output[] {
@@ -247,7 +252,8 @@ export function freeSpot(
   for (let i = 0; i < 400; i++) {
     const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(tr, flow, k, orphans)));
     if (!hit) return p;
-    p.y = hit[1].y + sizeOf(tr, flow, hit[0], orphans).h + ROW_GAP;
+    // on the grid, so what is added lines up with the rest
+    p.y = Math.ceil((hit[1].y + sizeOf(tr, flow, hit[0], orphans).h + ROW_GAP) / GRID) * GRID;
   }
   return p;
 }
@@ -370,7 +376,7 @@ export function addBlock(
     start: flow.steps[flow.start] ? flow.start : id,
     steps: { ...flow.steps, [id]: blankStep(type) },
   };
-  const p = freeSpot(tr, next, positions, id, at);
+  const p = freeSpot(tr, next, positions, id, snapped(at));
   return { flow: next, positions: { ...positions, [id]: p }, id };
 }
 
@@ -500,3 +506,238 @@ export const stepPalette = (tr: Translate): { type: StepType; label: string }[] 
 ];
 
 export { unreachableSteps };
+
+// The full-page editor (98-flow-editor-full-page): what its gestures and keys do to a flow.
+
+/** What a block does, by its colour and icon: talk, decide, act or hand the conversation on. */
+export type BlockKind = 'talk' | 'decide' | 'act' | 'end';
+
+const KINDS: Record<StepType, BlockKind> = {
+  message: 'talk',
+  question: 'talk',
+  menu: 'talk',
+  ai: 'talk',
+  condition: 'decide',
+  http: 'act',
+  tag: 'act',
+  deal: 'act',
+  handoff: 'end',
+  queue: 'end',
+  end: 'end',
+  bridge: 'end',
+};
+export const kindOf = (type: StepType): BlockKind => KINDS[type];
+export const BLOCK_KINDS: readonly BlockKind[] = ['talk', 'decide', 'act', 'end'];
+
+/** The most steps a flow may have (`STEP_LIMIT` of the bot engine, which checks it on save). */
+export const STEP_LIMIT = 100;
+export const isFull = (flow: Flow, adding = 1) =>
+  Object.keys(flow.steps).length + adding > STEP_LIMIT;
+
+/** Blocks snap to this grid, and an arrow key moves them by one square. */
+export const GRID = 10;
+const snap = (n: number) => Math.round(n / GRID) * GRID;
+export const snapped = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
+
+/** The flow and where its blocks are: what one edit changes and one undo brings back. */
+export interface Board {
+  flow: Flow;
+  positions: Positions;
+}
+
+/** Whether a new block of this type can go on to another one (criterion 11, "+" on an arrow). */
+export const goesOn = (tr: Translate, type: StepType): boolean =>
+  outputsOf(tr, blankStep(type)).length > 0;
+
+/** The palette whose label has every word typed, accents and case aside. */
+export function searchPalette(tr: Translate, text: string): { type: StepType; label: string }[] {
+  const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  return stepPalette(tr).filter((t) => words.every((w) => plain(t.label).includes(w)));
+}
+
+/** A new block where an arrow was dropped, with that arrow leading to it (criterion 11). */
+export function addConnected(
+  tr: Translate,
+  board: Board,
+  source: string,
+  handle: string,
+  type: StepType,
+  at: Point,
+): Board & { id: string } {
+  const added = addBlock(tr, board.flow, board.positions, type, at);
+  return { ...added, flow: connect(added.flow, source, handle, added.id) };
+}
+
+/**
+ * A new block in the middle of an arrow (criterion 11): the arrow goes to it, and its first output
+ * goes on to the old target. On the trigger's arrow the new block becomes the start.
+ */
+export function insertBlock(
+  tr: Translate,
+  board: Board,
+  source: string,
+  handle: string,
+  type: StepType,
+  at: Point,
+): Board & { id: string } {
+  const target =
+    source === TRIGGER_ID
+      ? board.flow.start
+      : outputsOf(tr, board.flow.steps[source] as Step).find((o) => o.handle === handle)?.target;
+  const added = addConnected(tr, board, source, handle, type, at);
+  const first = outputsOf(tr, added.flow.steps[added.id] as Step)[0];
+  if (!first || !target) return added;
+  return { ...added, flow: connect(added.flow, added.id, first.handle, target) };
+}
+
+/** Removes several blocks with their arrows (criterion 14); the trigger always stays. */
+export function removeBlocks(board: Board, ids: readonly string[]): Board {
+  let { flow, positions } = board;
+  for (const id of ids) {
+    if (flow.steps[id]) ({ flow, positions } = removeBlock(flow, positions, id));
+  }
+  return { flow, positions };
+}
+
+/** Moves blocks by the arrow keys (criterion 18). */
+export function moveBlocks(
+  positions: Positions,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+): Positions {
+  const out = { ...positions };
+  for (const id of ids) {
+    const p = Object.hasOwn(positions, id) ? positions[id] : undefined;
+    if (p) out[id] = { x: clamp(p.x + dx), y: clamp(p.y + dy) };
+  }
+  return out;
+}
+
+/** The blocks copied on this board, as they were at the copy. */
+export interface Clip {
+  steps: Record<string, Step>;
+  positions: Positions;
+}
+
+/** The step with each of its links changed by `to`; an empty answer drops the link. */
+function relink(tr: Translate, step: Step, to: (target: string) => string): Step {
+  let out = step;
+  for (const o of outputsOf(tr, step)) {
+    if (o.target && to(o.target) !== o.target) out = setOutput(out, o.handle, to(o.target));
+  }
+  return out;
+}
+
+/** Copies blocks, never the trigger (criterion 13); null when there is none to copy. */
+export function copyBlocks(board: Board, ids: readonly string[]): Clip | null {
+  const clip: Clip = { steps: {}, positions: {} };
+  for (const id of ids) {
+    const step = board.flow.steps[id];
+    if (!step) continue;
+    clip.steps[id] = step;
+    clip.positions[id] = board.positions[id] ?? { x: 0, y: 0 };
+  }
+  return Object.keys(clip.steps).length > 0 ? clip : null;
+}
+
+/**
+ * The copy without its links to steps that left the flow, so a later step that takes one of their
+ * ids is never linked by a paste (criterion 13). Links between the copied blocks stay.
+ */
+export function forgetSteps(tr: Translate, clip: Clip, gone: readonly string[]): Clip {
+  const lost = new Set(gone.filter((id) => !Object.hasOwn(clip.steps, id)));
+  if (lost.size === 0) return clip;
+  return {
+    ...clip,
+    steps: Object.fromEntries(
+      Object.entries(clip.steps).map(([id, s]) => [
+        id,
+        relink(tr, s, (t) => (lost.has(t) ? '' : t)),
+      ]),
+    ),
+  };
+}
+
+/**
+ * Puts a copy on the board with new ids (criterion 13), its top left corner at `at`. A link inside
+ * the copy follows the copy; one to another block stays while that block exists. Null when the flow
+ * would pass its limit of steps.
+ */
+export function pasteBlocks(
+  tr: Translate,
+  board: Board,
+  clip: Clip,
+  at: Point,
+): (Board & { ids: string[] }) | null {
+  const from = Object.keys(clip.steps);
+  if (isFull(board.flow, from.length)) return null;
+  let flow = board.flow;
+  const ids = new Map<string, string>();
+  for (const id of from) {
+    const fresh = newStepId(flow);
+    ids.set(id, fresh);
+    flow = { ...flow, steps: { ...flow.steps, [fresh]: clip.steps[id] as Step } };
+  }
+  const steps = { ...flow.steps };
+  for (const [id, fresh] of ids) {
+    steps[fresh] = relink(
+      tr,
+      clip.steps[id] as Step,
+      (t) => ids.get(t) ?? (board.flow.steps[t] ? t : ''),
+    );
+  }
+  const left = Math.min(...from.map((id) => (clip.positions[id] as Point).x));
+  const top = Math.min(...from.map((id) => (clip.positions[id] as Point).y));
+  const taken = new Set(Object.values(board.positions).map((p) => `${p.x} ${p.y}`));
+  const move = snapped(at);
+  const spot = (id: string): Point => {
+    const p = clip.positions[id] as Point;
+    return { x: clamp(p.x - left + move.x), y: clamp(p.y - top + move.y) };
+  };
+  // pasted twice at one place, the second copy would hide the first
+  const hides = () => from.some((id) => taken.has(`${spot(id).x} ${spot(id).y}`));
+  // at the end of the canvas there is nowhere else to go
+  while (hides() && Math.max(move.x, move.y) < COORD_MAX) {
+    move.x += 3 * GRID;
+    move.y += 3 * GRID;
+  }
+  const positions = { ...board.positions };
+  for (const [id, fresh] of ids) positions[fresh] = spot(id);
+  const start = flow.steps[board.flow.start] ? board.flow.start : (ids.get(from[0] ?? '') ?? '');
+  return { flow: { ...flow, start, steps }, positions, ids: [...ids.values()] };
+}
+
+/** Where a copy made beside its original goes: a little below and to the right of it. */
+export function besideOf(clip: Clip): Point {
+  const all = Object.values(clip.positions);
+  return {
+    x: Math.min(...all.map((p) => p.x)) + 4 * GRID,
+    y: Math.min(...all.map((p) => p.y)) + 4 * GRID,
+  };
+}
+
+/** A box on the screen, in pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * How far the view moves so a block is inside the free part of the canvas (criterion 4): nothing
+ * when it already is, and its top left corner when it is larger than that part.
+ */
+export function moveInto(block: Box, free: Box): Point {
+  const axis = (at: number, size: number, from: number, room: number) => {
+    if (at >= from && at + size <= from + room) return 0;
+    if (at < from || size > room) return from - at;
+    return from + room - (at + size);
+  };
+  return {
+    x: axis(block.x, block.w, free.x, free.w),
+    y: axis(block.y, block.h, free.y, free.h),
+  };
+}

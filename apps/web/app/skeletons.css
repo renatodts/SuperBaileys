@@ -1,0 +1,30 @@
+/* What only the shapes of loading need (102-loading-skeletons); the rest is the real thing's own CSS. */
+.bone-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.panel-bones {
+  display: grid;
+  gap: 14px;
+}
+.deal-bone {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+.quick-bone {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+/* the messages of a conversation end at the box, as they will */
+.timeline-loading {
+  justify-content: flex-end;
+  overflow: hidden;
+}
+.ui-skeleton .ui-switch-text {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}

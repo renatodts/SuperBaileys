@@ -1,44 +1,80 @@
 /* The flow canvas (49-flow-canvas). xyflow's base.css is imported in layout.tsx before this. */
-.cv-host {
-  margin-top: 8px;
+/* what each kind of block is, by its colour: the blocks, their list and the minimap */
+:root {
+  --cv-talk: light-dark(#2b6cb0, #8ec5ff);
+  --cv-decide: light-dark(#7a45b8, #cdaaff);
+  --cv-act: light-dark(#0f766e, #74dccb);
+  --cv-end: light-dark(#a8492a, #ffb596);
+  --cv-trigger: var(--accent);
 }
-.cv-main {
-  display: grid;
-  gap: 10px;
-}
-.cv-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.cv-toolbar button.icon {
-  min-width: 40px;
-  padding-inline: 0;
-  font-size: 18px;
-  line-height: 1;
-}
-.cv-body {
-  display: flex;
-  gap: 12px;
+/* a drawing inside a page or a dialog: only to be read */
+.cv-embed {
+  position: relative;
   min-width: 0;
 }
-.cv-palette {
-  flex: none;
-  width: 190px;
+.cv-toolbar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--solid);
+}
+.cv-toolbar button.icon,
+.fe button.icon {
+  min-width: 36px;
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
 }
 .cv-tiles {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 2px;
 }
 .cv-tile {
   width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
   justify-content: flex-start;
+  gap: 10px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: none;
+  box-shadow: none;
   text-align: left;
+}
+.cv-tile[draggable="true"] {
   cursor: grab;
+}
+.cv-icon {
+  --kind: var(--cv-trigger);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 15%, var(--solid));
+}
+:is(.cv-icon, .cv-block).talk {
+  --kind: var(--cv-talk);
+}
+:is(.cv-icon, .cv-block).decide {
+  --kind: var(--cv-decide);
+}
+:is(.cv-icon, .cv-block).act {
+  --kind: var(--cv-act);
+}
+:is(.cv-icon, .cv-block).end {
+  --kind: var(--cv-end);
 }
 .cv-board {
   position: relative;
@@ -53,28 +89,17 @@
   box-shadow: var(--shine);
   overflow: hidden;
   outline: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.cv-board:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 45%, transparent);
-}
-.cv-empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  padding: 24px;
-  text-align: center;
-  color: var(--muted);
-  pointer-events: none;
-  z-index: 5;
-}
-.cv-board .react-flow__node {
-  cursor: grab;
+/* a selection box would lay a sheet over the blocks that takes their clicks: each one keeps its own */
+.cv-board .react-flow__nodesselection {
+  display: none;
 }
 .cv-block {
+  --kind: var(--cv-trigger);
   background: var(--solid);
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--kind) 34%, var(--line));
   border-radius: 14px;
   box-shadow: var(--shadow);
   font-size: 13px;
@@ -100,11 +125,7 @@
   border-style: dashed;
   border-color: var(--amber);
 }
-.cv-router {
-  border-width: 2px;
-  border-color: color-mix(in srgb, var(--brand) 55%, var(--line));
-}
-.cv-trigger {
+.cv-block.trigger {
   background: var(--tint);
 }
 .cv-head {
@@ -112,10 +133,10 @@
   justify-content: flex-start;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 8px;
   width: 100%;
-  min-height: 40px;
-  padding: 8px 12px 4px;
+  min-height: 42px;
+  padding: 8px 10px 5px;
   border: 0;
   border-radius: 14px 14px 0 0;
   background: transparent;
@@ -186,7 +207,8 @@
   width: 12px;
   height: 12px;
   border: 2px solid var(--solid);
-  background: var(--accent);
+  border-radius: 50%;
+  background: var(--kind);
 }
 .cv-outs li.missing .react-flow__handle {
   background: var(--alert);
@@ -244,20 +266,490 @@
     height: min(62dvh, 560px);
   }
 }
-/* on the page of a flow the board takes what is left of the window (95-ux-review criterion 11) */
-.page.bot-editor .cv-board {
-  height: max(420px, calc(100dvh - 290px));
+/* the "+" and the bin in the middle of an arrow (98-flow-editor-full-page criterion 11) */
+.cv-arrow-button {
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--ink);
+  outline: none;
+  transition: opacity 0.12s;
 }
-.page.bot-editor .cv-palette {
-  max-height: max(420px, calc(100dvh - 290px));
+.react-flow__edge:is(:hover, .selected) .cv-arrow-button {
+  opacity: 1;
+  pointer-events: all;
+}
+.cv-arrow-button circle {
+  fill: var(--solid);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.cv-arrow-button:is(:hover, :focus-visible) circle {
+  fill: var(--tint);
+  stroke-width: 2.5;
+}
+.cv-board .react-flow__edge {
+  cursor: pointer;
+}
+
+/* The page of a flow: the canvas is the window and the rest floats over it
+   (98-flow-editor-full-page, AD-122). */
+.page.fe {
+  --fe-gap: 12px;
+  --fe-panel: 380px;
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  overflow: hidden;
+}
+.fe .builder-host,
+.fe .builder-main {
+  display: contents;
+}
+.fe-stage,
+.fe-flow {
+  position: absolute;
+  inset: 0;
+}
+.fe-stage[inert] {
+  opacity: 0.45;
+}
+.fe-proposal .cv-embed {
+  position: absolute;
+  inset: 0;
+}
+.page.fe .fe-stage .cv-board {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  --xy-background-color-props: transparent;
+  --xy-background-pattern-color-props: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.fe-card {
+  border: 1px solid var(--rim);
+  border-radius: 18px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+}
+.fe-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 6px;
+}
+.page.fe .action-sep {
+  display: block;
+  margin-inline: 5px;
+}
+.page.fe .fe-bar button[aria-pressed="true"].icon,
+.page.fe .fe-bar button[aria-expanded="true"]:not(.ui-menu-button) {
+  background: var(--tint);
+  color: var(--accent);
+}
+.fe-top {
+  position: absolute;
+  z-index: 6;
+  inset: var(--fe-gap) var(--fe-gap) auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fe-gap);
+  /* the canvas is reached between the two bars */
+  pointer-events: none;
+}
+.fe-top > * {
+  pointer-events: auto;
+}
+.fe-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 99px;
+  color: var(--ink);
+}
+.fe-back:hover {
+  background: var(--hover);
+}
+.fe-where h1 {
+  overflow: hidden;
+  max-width: 260px;
+  padding-right: 6px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  text-wrap: nowrap;
+}
+.fe-where .badge,
+.fe-unsaved {
+  flex: none;
+}
+.fe-unsaved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--amber);
+  font-size: 12.5px;
+}
+.fe-unsaved::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.page.fe .fe-where .tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.fe-actions {
+  flex: none;
+}
+.fe-bar button {
+  flex: none;
+  white-space: nowrap;
+}
+.fe-actions .ui-switch {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.fe-group {
+  display: contents;
+}
+.fe-tools {
+  position: absolute;
+  z-index: 5;
+  bottom: var(--fe-gap);
+  left: 50%;
+  max-width: calc(100% - 2 * var(--fe-gap));
+  transform: translateX(-50%);
+  transition: left 0.2s;
+}
+.fe-many {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(var(--fe-gap) + 58px);
+  left: 50%;
+  padding-left: 14px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.page.fe .fe-zoom {
+  min-width: 58px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+.fe-zoom-now {
+  font-variant-numeric: tabular-nums;
+}
+.fe-palette {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--fe-gap) + 60px);
+  left: var(--fe-gap);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 252px;
+  height: fit-content;
+  /* it ends above the tools */
+  max-height: calc(100% - 2 * var(--fe-gap) - 120px);
+  padding: 12px;
+}
+.fe-palette > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.page.fe .fe-palette h2 {
+  margin: 0 0 0 4px;
+  font-size: 15px;
+}
+.cv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.cv-search {
+  position: relative;
+  display: block;
+}
+.cv-search > svg {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--muted);
+}
+.cv-search > input {
+  padding-left: 36px;
+}
+.cv-groups {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  /* room for the focus ring, which the scroll would cut */
+  margin: 0 -4px;
+  padding: 4px;
   overflow-y: auto;
 }
-@media (min-width: 821px) {
-  .page.bot-editor .cv-tile {
-    min-height: 34px;
-    padding-block: 5px;
+.cv-groups h3 {
+  margin: 0 0 2px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cv-picker {
+  position: fixed;
+  inset: auto;
+  width: 252px;
+  max-height: min(460px, calc(100dvh - 16px));
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.cv-picker:popover-open {
+  display: flex;
+}
+.cv-picker .cv-list {
+  flex: 1;
+}
+.fe .side-panel[open]:not(:modal) {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--fe-gap) + 60px);
+  right: var(--fe-gap);
+  bottom: var(--fe-gap);
+  width: var(--fe-panel);
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--fe-gap) - 60px);
+  /* focus lands on the panel by script; the ring is for what Tab reaches */
+  outline: none;
+}
+.fe .side-panel:not(:modal) .side-panel-box {
+  background: var(--solid);
+}
+.fe-empty,
+.fe-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 80px 24px;
+  text-align: center;
+  pointer-events: none;
+}
+.fe-state {
+  color: var(--muted);
+}
+.fe-loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 60px;
+}
+:is(.fe-empty, .fe-state) button {
+  pointer-events: auto;
+}
+.fe-said {
+  position: absolute;
+  z-index: 7;
+  top: calc(var(--fe-gap) + 62px);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(520px, calc(100% - 2 * var(--fe-gap)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.page.fe .fe-said > p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  min-height: 42px;
+  border-radius: 16px;
+  pointer-events: auto;
+}
+.page.fe .fe-said > p:not(:has(button)) {
+  padding-right: 16px;
+}
+.page.fe .fe-said > .error {
+  border: 1px solid currentColor;
+  box-shadow: var(--shadow);
+}
+.fe-said button {
+  flex: none;
+  min-height: 32px;
+}
+.fe-settings {
+  position: absolute;
+  z-index: 4;
+  inset: calc(var(--fe-gap) + 60px) var(--fe-gap) var(--fe-gap);
+  max-width: 900px;
+  margin-inline: auto;
+  padding: 16px;
+  border: 1px solid var(--rim);
+  border-radius: 20px;
+  background: var(--base);
+  box-shadow: var(--lift);
+  overflow-y: auto;
+}
+.fe-settings > :last-child {
+  margin-bottom: 0;
+}
+.fe .react-flow__minimap {
+  right: var(--fe-gap);
+  bottom: var(--fe-gap);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  --xy-minimap-mask-background-color-props: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.fe .react-flow__minimap-node {
+  opacity: 0.75;
+}
+.fe .hand .react-flow__pane {
+  cursor: grab;
+}
+.fe .hand .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.fe .react-flow__pane.selection {
+  cursor: default;
+}
+/* with the hand, an arrow or the end of one is not in the way of the drag */
+.fe .hand :is(.react-flow__edge, .react-flow__handle) {
+  pointer-events: none;
+}
+.fe .react-flow__selection {
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* the builder's preview, at the left of its panel */
+.fe .builder-preview {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--fe-gap) + 60px);
+  left: var(--fe-gap);
+  width: 360px;
+  max-height: calc(100% - 2 * var(--fe-gap) - 60px);
+  padding: 16px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+.fe .side-panel .builder-preview {
+  position: static;
+  width: auto;
+  max-height: none;
+  box-shadow: none;
+}
+.fe .builder-bar {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--fe-gap) + 60px);
+  left: 50%;
+  padding-left: 16px;
+  transform: translateX(-50%);
+  background: var(--solid);
+}
+/* beside a panel on a small window, zoom stays with the wheel, the fingers, and the keys */
+@media (min-width: 821px) and (max-width: 1040px) {
+  .fe-flow.with-panel .fe-less {
+    display: none;
   }
 }
-.page.bot-editor .cv-host {
-  margin-top: 0;
+@media (min-width: 821px) {
+  .fe-flow.with-panel .fe-tools,
+  .fe-flow.with-panel .fe-many {
+    left: calc((100% - var(--fe-panel) - var(--fe-gap)) / 2);
+  }
+  .fe-flow.with-panel .react-flow__minimap {
+    right: calc(var(--fe-panel) + 2 * var(--fe-gap));
+  }
+  .fe-settings.beside {
+    right: calc(var(--fe-panel) + 2 * var(--fe-gap));
+  }
+}
+/* the tools take the middle: the minimap goes above them when both do not fit in the row */
+@media (max-width: 1120px) {
+  .fe .react-flow__minimap {
+    bottom: calc(var(--fe-gap) + 60px);
+  }
+}
+.fe-flow:is(.with-panel, .with-palette) .react-flow__minimap {
+  bottom: calc(var(--fe-gap) + 60px);
+}
+@media (max-width: 1180px) {
+  .fe-tools .fe-word,
+  .fe-actions .fe-word {
+    display: none;
+  }
+  .fe-where h1 {
+    max-width: 180px;
+  }
+}
+@media (max-width: 820px) {
+  .page.fe {
+    --fe-gap: 8px;
+  }
+  .fe-bar {
+    min-height: 58px;
+  }
+  .fe-where {
+    flex: 0 1 auto;
+  }
+  .fe-where h1 {
+    max-width: none;
+  }
+  .fe-unsaved .fe-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fe-unsaved {
+    padding-right: 6px;
+  }
+  .fe .builder-bar {
+    width: max-content;
+    max-width: calc(100% - 2 * var(--fe-gap));
+  }
+  .page.fe .fe-bar button.icon,
+  .page.fe .fe-bar .ui-menu-button,
+  .fe-add {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

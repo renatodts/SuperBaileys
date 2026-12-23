@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
@@ -7,6 +8,7 @@ import { ConversationBot } from '../bots/conversation-bot';
 import { AiAutofillSwitch, BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
+import { FieldBones, SwitchBones } from '../skeletons';
 import { FieldsEditor } from './fields';
 import { TagEditor } from './tags';
 
@@ -63,9 +65,20 @@ export function ContactTab({
         </p>
       )}
       {!contact && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
+        <Skeleton>
+          <div className="panel-bones">
+            <div className="panel-who">
+              <strong>
+                <Bone w={150} />
+              </strong>
+              <Bone w={110} />
+            </div>
+            <SwitchBones n={2} />
+            <Bone w={60} />
+            <Bone kind="field" w="100%" />
+            <FieldBones n={3} />
+          </div>
+        </Skeleton>
       )}
       {contact && (
         <>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
 import { type ReactNode, type RefObject, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   type ClosedSale,
@@ -224,7 +225,6 @@ function SalesLists({
   const markOpen = useMoreFocus(openList, open.deals?.length ?? 0);
   const markClosed = useMoreFocus(closedList, list?.items.length ?? 0);
   const failed = open.failed || closed.failed;
-  const loading = (!open.deals && !open.failed) || (!list && !closed.failed);
   const nothing = open.deals?.length === 0 && list?.items.length === 0;
   return (
     <>
@@ -245,12 +245,8 @@ function SalesLists({
           </button>
         </p>
       )}
-      {loading && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
-      )}
       {nothing && <EmptyState icon="sales" title={tr('chatPanel.nothing')} />}
+      {!open.deals && !open.failed && <SaleRowsSkeleton />}
       {open.deals && open.deals.length > 0 && (
         <section aria-label={tr('sales.open')}>
           <h3>{tr('sales.open')}</h3>
@@ -262,6 +258,7 @@ function SalesLists({
           {open.hasMore && <MoreDeals busy={open.loadingMore} onMore={open.more} mark={markOpen} />}
         </section>
       )}
+      {!list && !closed.failed && <SaleRowsSkeleton />}
       {list && list.items.length > 0 && (
         <section aria-label={tr('chatPanel.history')}>
           <h3>{tr('chatPanel.history')}</h3>
@@ -285,6 +282,38 @@ function SalesLists({
         {tr('sales.seeAllInThePipeline')}
       </a>
     </>
+  );
+}
+
+/** Each section has its own, in its place: one that arrived first is not pushed down by the other. */
+function SaleRowsSkeleton() {
+  return (
+    <Skeleton>
+      <section>
+        <h3>
+          <Bone w={80} />
+        </h3>
+        <ul className="sale-rows">
+          <Bones n={2}>
+            {(i) => (
+              <li>
+                <div className="sale-row">
+                  <span className="sale-row-title">
+                    <Bone w={boneWidth(i)} />
+                  </span>
+                  <span className="sale-row-worth">
+                    <Bone w={60} />
+                  </span>
+                  <span className="sale-row-state">
+                    <Bone w={90} />
+                  </span>
+                </div>
+              </li>
+            )}
+          </Bones>
+        </ul>
+      </section>
+    </Skeleton>
   );
 }
 

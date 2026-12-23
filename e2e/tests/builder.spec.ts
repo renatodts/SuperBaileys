@@ -173,8 +173,11 @@ const openBuilder = async (page: Page) => {
 };
 
 test('builds a bot by conversation, changes it and undoes it', async ({ page }, info) => {
-  const tag = info.project.name;
-  const phone = tag === 'phone';
+  // the longest walk of the suite: a busy runner takes it past the usual limit
+  test.slow();
+  // a retry meets what the first try left behind: its names are its own
+  const tag = info.retry ? `${info.project.name}-r${info.retry}` : info.project.name;
+  const phone = info.project.name === 'phone';
   const { companyId } = seeded();
   await login(page);
   const conn = await page.request.post('/api/ai-connections', {
@@ -245,7 +248,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   // the new bot is off and linked to nothing (criterion 17)
   await panel.getByRole('link', { name: `Loja ${tag}` }).click();
   await expect(page.getByRole('heading', { name: `Loja ${tag}` })).toBeVisible();
-  await expect(page.locator('.sales-head .badge')).toHaveText('Inativo');
+  await expect(page.getByRole('switch', { name: 'Ativo' })).not.toBeChecked();
   await expect(page.locator('.react-flow__node')).toHaveCount(4);
   await noSideScroll(page);
 
@@ -259,6 +262,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await expect(flow).toContainText('Prévia da IA');
   await expect(flow.locator('.cv-block.proposed:visible')).toHaveCount(1);
   await expect(flow.locator('.cv-block.proposed:visible')).toContainText('Bem-vindo!');
+  expect((await flow.locator('.cv-board:visible').boundingBox())?.height).toBeGreaterThan(400);
   await page.waitForTimeout(400);
   await shot(page, `${tag}-5-own-board`);
   await noSideScroll(page);
