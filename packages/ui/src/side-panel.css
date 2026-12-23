@@ -83,6 +83,8 @@
   max-width: none;
   max-height: none;
   display: flex;
+  /* the box slides in from outside: nothing may scroll the panel sideways to it */
+  overflow: clip;
 }
 .side-panel:modal::backdrop {
   background: var(--scrim);

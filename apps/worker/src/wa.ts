@@ -593,7 +593,11 @@ export async function processWaUpdate(
         });
       }
     }
-    if (options.realtime) await options.realtime(conversationEvent(result, 'message'));
+    if (options.realtime) {
+      await options.realtime(conversationEvent(result, 'message'));
+      const { agencyId, companyId, dealId } = result as Changed;
+      if (dealId) await options.realtime({ agencyId, companyId, kind: 'deal', dealId });
+    }
   }
   return e;
 }

@@ -267,7 +267,11 @@ export function NextStep({
         : link('products', tr('dealPage.editProducts'), `/sales/${deal.id}`),
     contact: () => link('contact', tr('dealPage.openContact'), `/contacts/${deal.contact.id}`),
     store: () =>
-      link('store', tr('dealPage.openStorePage'), `/sales/store?companyId=${deal.company.id}`),
+      link(
+        'store',
+        tr('dealPage.openStorePage'),
+        `/settings/sales?tab=store&company=${deal.company.id}`,
+      ),
     order: () => order?.panelUrl && link('order', tr('orders.openInStore'), order.panelUrl, true),
     send: () => {
       const label = sale?.sent && !sale.sent.old ? 'dealPage.sendAgain' : 'sale.sendLink';

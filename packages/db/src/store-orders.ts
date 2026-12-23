@@ -377,6 +377,19 @@ export async function listOrders(
   };
 }
 
+/** `GET /store-orders/:id`: one order, for a screen that has it open (92-sales-tabs criterion 9). */
+export async function readOrder(tx: Tx, actor: Actor, id: string): Promise<OrderView> {
+  const [o] = await tx
+    .select({ companyId: storeOrders.companyId })
+    .from(storeOrders)
+    .where(eq(storeOrders.id, id));
+  if (!o) throw new InboxError(404, 'not_found');
+  assertMember(actor, o.companyId);
+  const [view] = await orderViews(tx, eq(storeOrders.id, id));
+  if (!view) throw new InboxError(404, 'not_found');
+  return view;
+}
+
 /** Orders as the screens show them, newest first. */
 export async function orderViews(
   tx: Tx,
@@ -522,23 +535,4 @@ export async function linkOrder(
   }
   const dealId = await dealIdOf(tx, o.companyId, o.saleId);
   return { ...of, contactId: c.id, before: o.contactId, ...(dealId ? { dealId } : {}) };
-}
-
-// ------------------------------------------------------------------ won and not paid (criteria 23-25)
-
-export type DealPayment = 'unpaid' | 'canceled';
-
-/** The filter of the board over `deals d`. */
-export function paymentSql(payment: DealPayment): SQL {
-  const best = (test: SQL) => sql`exists (select 1 from (
-      select o.status, o.was_paid from store_orders o
-      where ${ofSale(sql`d.id`, sql`d.company_id`)}
-      order by ${saleRank} limit 1
-    ) best where ${test})`;
-  const canceled = sql`best.status = 'canceled' and best.was_paid`;
-  if (payment === 'canceled') return sql`(d.status = 'won' and ${best(canceled)})`;
-  return sql`(d.status = 'won' and d.received_cents is null
-    and exists (select 1 from deal_sales r where r.deal_id = d.id and r.won
-      and coalesce(r.state, '') <> 'ordered')
-    and not ${best(sql`best.status = 'paid' or (${canceled})`)})`;
 }

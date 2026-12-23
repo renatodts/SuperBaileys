@@ -83,7 +83,7 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
   const fieldIds: string[] = [];
   try {
     // a field shows in the form unless it is told not to (14)
-    await page.goto(`/sales/fields?companyId=${companyId}`);
+    await page.goto(`/settings/sales?tab=fields&company=${companyId}`);
     for (const [name, show] of [
       [label, true],
       [`Interno ${project}`, false],
@@ -268,9 +268,17 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     await shot(page, 'place');
     await form.getByRole('button', { name: 'Fechar venda', exact: true }).click();
     await expect(form).toHaveCount(0);
-    const card = page.locator('.kanban .card').filter({ hasText: `Fechado ${project}` });
-    await expect(card).toBeVisible();
-    made.push(((await card.getByRole('link').getAttribute('href')) ?? '').split('/').at(-1) ?? '');
+    // it is on screen, with the closed sales (92-sales-tabs)
+    await expect(page).toHaveURL(/tab=closed/);
+    const sale = page.getByRole('listitem').filter({ hasText: `Fechado ${project}` });
+    await expect(sale).toBeVisible();
+    const of = await call<{ items: { id: string; title: string }[] }>(
+      page,
+      'GET',
+      `/deals?contactId=${contactId}`,
+    );
+    made.push(...of.items.filter((d) => d.title === `Fechado ${project}`).map((d) => d.id));
+    expect(made).toHaveLength(2);
     if (isPhone(page)) await fits(page);
   } finally {
     for (const id of made) await call(page, 'DELETE', `/deals/${id}`);
