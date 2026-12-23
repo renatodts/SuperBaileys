@@ -18,7 +18,7 @@ import {
 import { useT } from '../i18n';
 import { McpServerPanel } from '../mcp-servers';
 import { SkillForm } from '../skill-form';
-import { ConfirmButton, ErrorLine } from '../ui';
+import { ErrorLine, MoreMenu } from '../ui';
 import { Icon } from '../visual';
 import { Rows, useSettings } from './parts';
 
@@ -474,10 +474,17 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
                   <button type="button" onClick={() => void open(s.id)}>
                     {tr('common.edit')}
                   </button>
-                  <ConfirmButton
-                    label={tr('common.delete')}
-                    question={deleteQuestion(tr, s.name, s.agents)}
-                    onConfirm={() => remove(s.id)}
+                  <MoreMenu
+                    name={s.name}
+                    items={[
+                      {
+                        id: 'delete',
+                        label: tr('common.delete'),
+                        danger: true,
+                        question: deleteQuestion(tr, s.name, s.agents),
+                        onSelect: () => remove(s.id),
+                      },
+                    ]}
                   />
                 </td>
               </tr>
