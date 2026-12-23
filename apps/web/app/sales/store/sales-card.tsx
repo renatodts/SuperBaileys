@@ -39,11 +39,14 @@ export function SalesCard({
   const [saved, setSaved] = useState(false);
   const [stopping, setStopping] = useState(false);
 
+  // a sale of the store may make the e-mail field and choose it
+  const chosen = sales.emailField;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `chosen` may be a field made just now
   useEffect(() => {
     api<FieldDef[]>(`/custom-fields?companyId=${companyId}`)
       .then(setFields)
       .catch(() => undefined);
-  }, [companyId]);
+  }, [companyId, chosen]);
 
   const shownPercent = percent ?? String(sales.agentDiscountPercent);
   const shownEmail = email ?? sales.emailField ?? '';
@@ -90,7 +93,11 @@ export function SalesCard({
       setError(tr('sale.invalidPercent'));
       return;
     }
-    const body = { agentDiscountPercent: Number(shownPercent), emailField: shownEmail || null };
+    // only what was edited here: a sale of the store may have chosen the e-mail field meanwhile
+    const body = {
+      ...(percent === null ? {} : { agentDiscountPercent: Number(shownPercent) }),
+      ...(email === null ? {} : { emailField: email || null }),
+    };
     if (await act('rules', rules(body))) {
       setPercent(null);
       setEmail(null);
