@@ -15,6 +15,15 @@
   background: var(--glass);
   border-right: 1px solid var(--line);
 }
+/* the panel beside the chat narrows the list: the company and who has it matter more */
+.list {
+  container: conversations / inline-size;
+}
+@container conversations (max-width: 300px) {
+  .meta .number-name {
+    display: none;
+  }
+}
 .filters {
   display: grid;
   gap: 12px;
@@ -310,10 +319,9 @@
   font-weight: 500;
 }
 .chat > header :where(.actions > button) {
-  cursor: pointer;
-  gap: 6px;
-  color: var(--muted);
-  padding-left: 0;
+  font-size: 13px;
+  padding: 7px 12px;
+  min-height: 34px;
 }
 .timeline {
   flex: 1;

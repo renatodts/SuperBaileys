@@ -15,12 +15,12 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 ## Shared inbox
 
 After [linking a number](self-hosting.md#first-conversation), sign in at `/login` to see live conversations across your assigned companies. Choose **Take ownership**
-or reply to take a conversation. You can transfer it, return it to the queue with **Return to queue**,
+or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
-read status unchanged. The switch shows in every conversation and keeps each agent's last choice.
+read status unchanged. It shows in every conversation and keeps each agent's last choice.
 
 **Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
@@ -66,7 +66,7 @@ transfers the conversation there, and the dialog says that the bot will write to
 - Customers already waiting when you pick the bot get no message; it answers when they write, if
   no person was asked for.
 - When the bot hands over, or a person takes the conversation, it is out: the conversation waits
-  for people, also after **Return to queue**. To let the bot back in, resolve the conversation or
+  for people, also after **Return to the queue**. To let the bot back in, resolve the conversation or
   turn on **Bot in this conversation** in the **Contact** tab of the conversation.
 - While the queue's bot is off, the queue works as if it had none.
 - A bot never sends a customer to itself, and after three answers by queue bots in 24 hours the
@@ -474,7 +474,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   the conversation to a person. If nobody is available the customer waits in the queue and is told
   nothing more, so say what comes next in the block's message. If the queue has its own bot, that one
   goes on with the customer; this one stays out until somebody resolves the conversation, also after
-  **Return to queue**. An **AI chat** block has its own
+  **Return to the queue**. An **AI chat** block has its own
   **Queue for the attendant**, used whenever that chat hands over to a person (the queue's bot does not answer then), and any of its
   routes can lead to a **Transfer to queue** block. If the queue was deleted, the customer still
   waits for a person and the conversation's history says so. In a group the block works too, but

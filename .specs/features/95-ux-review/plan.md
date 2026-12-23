@@ -18,31 +18,31 @@ gets the tour (16).
 
 What was found, worst first:
 
-| Where    | Finding                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bots     | nine sections side by side; company picker, a paragraph and a form stacked above each list; "agent" names both a flow and an AI agent         |
-| Bots     | `/bots/connections` is wider than the page and its right side is cut; the text of a menu option has no room in the step panel                 |
-| Bots     | a flow opens on its settings, with the board below the fold; an AI agent is four long cards in a row                                          |
-| Inbox    | three selects and a switch take half of the conversation list; the header wraps to two lines with two ways to the contact                     |
-| Inbox    | a message of another day shows the day without the hour, and nothing separates the days; two dialogs have no title or close button            |
-| Contacts | "Start conversation" when one exists; the red "Erase data" is the loudest button; a hole in the grid                                          |
-| Sales    | a lost deal shows its next step in green                                                                                                      |
-| Numbers  | numbers with a problem are mixed with the others; the banner repeats the page; every detail has the same weight                               |
-| Sign in  | an unknown password link says "not found, refresh the page", and no bad link shows a way out                                                  |
-| All      | empty lists are one line of loose text; phones and dates are written in different ways; small touch targets                                   |
-| New user | nothing says where to begin                                                                                                                   |
+| Where    | Finding                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Bots     | nine sections side by side; company picker, a paragraph and a form stacked above each list; "agent" names both a flow and an AI agent |
+| Bots     | `/bots/connections` is wider than the page and its right side is cut; the text of a menu option has no room in the step panel         |
+| Bots     | a flow opens on its settings, with the board below the fold; an AI agent is four long cards in a row                                  |
+| Inbox    | three selects and a switch take half of the conversation list; the header wraps to two lines with two ways to the contact             |
+| Inbox    | a message of another day shows the day without the hour, and nothing separates the days; two dialogs have no title or close button    |
+| Contacts | "Start conversation" when one exists; the red "Erase data" is the loudest button; a hole in the grid                                  |
+| Sales    | a lost deal shows its next step in green                                                                                              |
+| Numbers  | numbers with a problem are mixed with the others; the banner repeats the page; every detail has the same weight                       |
+| Sign in  | an unknown password link says "not found, refresh the page", and no bad link shows a way out                                          |
+| All      | empty lists are one line of loose text; phones and dates are written in different ways; small touch targets                           |
+| New user | nothing says where to begin                                                                                                           |
 
 ## Must never
 
-| Must never                                                          | Mechanism                                                                                    | Criterion |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------- |
-| Something that could be done before is gone                         | each control moved is listed with its new place                                              | all       |
-| An old address stops working                                        | no route changes; categories and tabs are drawn over the same addresses                      | 9         |
-| A filter hides conversations without the person knowing             | with the filters closed, each active one is a chip with its name                             | 1         |
-| What was typed is lost when a tab changes                           | the tabs of a flow and of an AI agent stay mounted                                           | 11, 12    |
-| The tour gets in the way of answering a customer                    | only on the inbox with no conversation open, once, and Esc or "Not now" ends it for good     | 15, 16    |
-| The tour points at something that is not there                      | a step whose target is not visible is skipped                                                | 16        |
-| A person sees a first step they may not do                          | the list is only for who manages, and each step follows the rights of its page               | 14        |
+| Must never                                              | Mechanism                                                                                | Criterion |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------- |
+| Something that could be done before is gone             | each control moved is listed with its new place                                          | all       |
+| An old address stops working                            | no route changes; categories and tabs are drawn over the same addresses                  | 9         |
+| A filter hides conversations without the person knowing | with the filters closed, each active one is a chip with its name                         | 1         |
+| What was typed is lost when a tab changes               | the tabs of a flow and of an AI agent stay mounted                                       | 11, 12    |
+| The tour gets in the way of answering a customer        | only on the inbox with no conversation open, once, and Esc or "Not now" ends it for good | 15, 16    |
+| The tour points at something that is not there          | a step whose target is not visible is skipped                                            | 16        |
+| A person sees a first step they may not do              | the list is only for who manages, and each step follows the rights of its page           | 14        |
 
 ## Criteria
 
@@ -63,8 +63,8 @@ What was found, worst first:
 6. **Sales.** The next step of a lost deal is neutral.
 7. **Numbers.** Numbers with a problem come first, keeping their order while a dialog is open; the button follows the state: Connect, Connect again (logged out, blocked,
    code expired) or Stop (running, reconnecting). The banner does not show on this page. The card keeps phone,
-   bot, queue and last activity; "show when the customer is typing" and the history are in "Details".
-8. **Shared.** `EmptyState` (icon, title, one line, one action) in every list with nothing. `phoneText` writes every phone. A bad link of
+   bot, queue and last activity; "show when the customer is typing" and what the sync of the history brought are in "Details"; the card keeps one line of the sync.
+8. **Shared.** `EmptyState` (icon, title, one line, one action) in every list with nothing; a part of a card keeps its line. `phoneText` writes every phone. A bad link of
    invitation or password says so and leads to where a new one is asked. On the phone every button and link of a row is at least 40 px high.
 
 ### S2 - Bots
@@ -95,27 +95,27 @@ What was found, worst first:
 
 ## Behavior that changes
 
-| Change                                                    | Why                                                                       |
-| --------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Mark as read and return to the queue go to "More options" | used seldom; the header fits one line and Resolve is always in one place  |
-| "Start conversation" opens the one that exists            | the api already refused or reused; the button now says what happens       |
-| A flow opens on the board                                 | the board is what people open a flow for                                  |
+| Change                                                    | Why                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Mark as read and return to the queue go to "More options" | used seldom; the header fits one line and Resolve is always in one place |
+| "Start conversation" opens the one that exists            | the api already refused or reused; the button now says what happens      |
+| A flow opens on the board                                 | the board is what people open a flow for                                 |
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                      |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------ |
-| Audit sentence    | no       | a preference of the person, as the others of the profile                                   |
-| Tenant isolation  | yes      | 14: read under RLS                                                                         |
+| Item              | Applies? | Where                                                                                                                                                            |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence    | no       | a preference of the person, as the others of the profile                                                                                                         |
+| Tenant isolation  | yes      | 14: read under RLS                                                                                                                                               |
 | Browser tests     | yes      | queues, crm-tools, ai, ai-tools, ai-extra, transcription, reports, http, knowledge, mcp, number-bot, builder, history, english; seeded people have seen the tour |
-| Access            | yes      | 9, 14                                                                                      |
-| Error texts       | yes      | 8: used or expired link                                                                    |
-| Realtime          | yes      | 14: rereads on `number` and `message`                                                      |
-| Migration         | yes      | 13: one column with a default                                                              |
-| Screen or control | yes      | 1-17                                                                                       |
-| Copy              | yes      | both catalogs; keys of what goes are removed                                               |
-| Contact data      | no       | reads only                                                                                 |
-| Decisions         | yes      | AD-115: Bots in four categories, a flow is never called an agent; AD-116: onboarding saved per user |
+| Access            | yes      | 9, 14                                                                                                                                                            |
+| Error texts       | yes      | 8: used or expired link                                                                                                                                          |
+| Realtime          | yes      | 14: rereads on `number` and `message`                                                                                                                            |
+| Migration         | yes      | 13: one column with a default                                                                                                                                    |
+| Screen or control | yes      | 1-17                                                                                                                                                             |
+| Copy              | yes      | both catalogs; keys of what goes are removed                                                                                                                     |
+| Contact data      | no       | reads only                                                                                                                                                       |
+| Decisions         | yes      | AD-115: Bots in four categories, a flow is never called an agent; AD-116: onboarding saved per user                                                              |
 
 **Side effects check:** to be confirmed at the end.
 

@@ -255,16 +255,6 @@ button.link {
   gap: 8px;
   flex-basis: 100%;
 }
-.resolve-bot {
-  display: grid;
-  gap: 12px;
-  max-width: 360px;
-}
-.resolve-bot .row-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
 
 /* AI connections and agents (13-ai-agents): the Bots tabs, the connections list and its usage table. */
 .tabs a {

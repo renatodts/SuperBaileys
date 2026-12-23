@@ -31,6 +31,10 @@ import { useT } from '../i18n';
 import { EmptyState, ErrorLine, Modal, NoCompany, useRunner } from '../ui';
 import { Icon } from '../visual';
 
+/** It worked before and will not come back by itself: somebody has to connect it. */
+const needsHand = (n: NumberItem) =>
+  !!n.problem || ['logged_out', 'forbidden', 'qr_expired'].includes(n.status);
+
 export function Numbers({ me }: { me: Me }) {
   const tr = useT();
   const { numbers, failed, reload } = useNumbers();
@@ -101,7 +105,7 @@ export function Numbers({ me }: { me: Me }) {
   const order = useRef<string[]>([]);
   if (!busyWithOne || order.current.length === 0) {
     order.current = [...(numbers ?? [])]
-      .sort((a, b) => Number(!!b.problem) - Number(!!a.problem))
+      .sort((a, b) => Number(needsHand(b)) - Number(needsHand(a)))
       .map((n) => n.id);
   }
   const place = (n: NumberItem) => {
@@ -193,10 +197,10 @@ export function Numbers({ me }: { me: Me }) {
                     (n.desiredState !== 'running' ? (
                       <button
                         type="button"
-                        className={n.problem ? 'primary' : undefined}
+                        className={needsHand(n) ? 'primary' : undefined}
                         onClick={() => start(n.id)}
                       >
-                        {n.problem ? tr('numbers.connectAgain') : tr('numbers.connect')}
+                        {needsHand(n) ? tr('numbers.connectAgain') : tr('numbers.connect')}
                       </button>
                     ) : (
                       <button type="button" onClick={() => stop(n.id)}>
