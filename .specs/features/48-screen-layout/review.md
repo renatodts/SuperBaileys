@@ -75,7 +75,7 @@ Running screen: `/tmp/rev48/phone-team-companies.png`.
 | Title "Team", bold, left aligned                                                                                         | same   |
 | Tabs on two rows: "Companies" (selected, white pill), "People", "Invitations" / "Brand", "Audit" in a grey rounded group | same   |
 | White rounded card with the title "Companies" and "Add company" (outlined pill) at top right                             | same   |
-| Company card 1: "Company" small label, "Riviera", green badge "● Main"                                                 | same   |
+| Company card 1: "Company" small label, "Riviera", green badge "● Main"                                                   | same   |
 | "People" label, "1"                                                                                                      | same   |
 | "Rename" and "Archive" outlined pill buttons, left aligned                                                               | same   |
 | Company card 2: "Company", "`Outra Empresa`" without a badge, "People" "1", "Rename", "Archive"                          | same   |
