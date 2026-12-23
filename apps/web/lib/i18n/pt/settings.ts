@@ -20,6 +20,7 @@ export const settings: Record<keyof typeof en, string> = {
   limits: 'Limites',
   accounts: 'Contas',
   ai: 'IA',
+  agencies: 'Agências',
   allCompanies: 'Todas as empresas',
   nPeople: '{n, plural, one {# pessoa} other {# pessoas}}',
   nCompanies: '{n, plural, one {# empresa} other {# empresas}}',

@@ -48,7 +48,6 @@ export const team = {
   logo: 'Logo',
   uploadLogo: 'Upload logo',
   pngJpegOrWebpOfUp: 'PNG, JPEG or WebP of up to 512 KB.',
-  agencyDefault: 'Agency default',
   removeTheCompanyLogo: 'Remove the logo of this company?',
   couldntLoadTheBrand: "Couldn't load the brand. Refresh the page.",
 } as const;
