@@ -1,7 +1,7 @@
 # Monorepo skeleton and local dev infra
 
-**Approved**: 2026-12-20 - product-owner proxy: "Aprovado, pode construir o esqueleto assim e depois partir pro gateway do Baileys." - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** Renato, 2026-12-20: "Sim, pode ser por feature. mantenha elas, no entanto, atualizando o nosso painel de status =)" - each feature runs in its own thread; this one stops after the skeleton lands on main. Built mid-way: api health also checks S3 (added to Surface, criteria 2 and 4).
+**Approved**: 2026-12-20 - product-owner proxy: "Approved, you can build the skeleton like this and then go on to the Baileys gateway." - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Settled mid-build:** Renato, 2026-12-20: "Yes, it can be per feature. keep them, though, updating our status dashboard =)" (translated) - each feature runs in its own thread; this one stops after the skeleton lands on main. Built mid-way: api health also checks S3 (added to Surface, criteria 2 and 4).
 **Review:** sent at d0936f9
 **Fix pass:** done - plan.md reformatted so `pnpm verify` lint is green; production `loadConfig()` now refuses the example Postgres owner password (`POSTGRES_PASSWORD` and the password in `DATABASE_OWNER_URL`), criterion 6 extended and tested; criterion numbers in Must never and test labels aligned (redaction 23, migration race 24). Notes left as notes (see review.md).
 **Break the plan:** round 1 - critical: 1 - C1 app role never wired: added `DATABASE_OWNER_URL`/`APP_DB_PASSWORD`, `ensureAppRole()`, boot check (criterion 20); high: H1 bypass flag dropped for owner-pool `withSystem`, settings transaction-local; H2 company-level RLS (criterion 21); H3 `rls-coverage` test (22); H4 all secrets checked, only web/api published (6, 18); H5 MinIO archived -> SeaweedFS behind S3 API, asked as Q4; H6 migration advisory lock (24); H7 web rendered per request with `API_INTERNAL_URL` (4); H8 local `pnpm verify` is the gate, CI a signal (19, Problem)
@@ -207,7 +207,7 @@ Infra up, api health reports real Postgres and Redis state, web shows it.
 | How the first super-admin is created | env vars `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` on first boot; web wizard later | Q1                                                                  | y          |
 | Node version                         | Node 22+ (engines), images on Node 24 LTS                                         | current LTS lines; Q3                                               | y          |
 | CI provider                          | GitHub Actions (AD-002)                                                           | PR checks before merge and production checks after merge            | y          |
-| Object storage shipped in compose    | SeaweedFS, code speaks S3 only                                                    | MinIO community edition archived; vision allows "S3 (ou MinIO)"; Q4 | y          |
+| Object storage shipped in compose    | SeaweedFS, code speaks S3 only                                                    | MinIO community edition archived; vision allows "S3 (or MinIO)"; Q4 | y          |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -215,11 +215,11 @@ Infra up, api health reports real Postgres and Redis state, web shows it.
 
 Answers given by the product-owner proxy under Renato's standing authorization of 2026-12-20 (AD-001):
 
-- Q1 super-admin bootstrap: "Pode ser por env (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD, mínimo 12 caracteres) no primeiro boot. Isso já resolve o self-hosting agora, e o assistente de instalação da visão entra junto com o login." - criteria 13, 16 / Assumptions / Out of scope
-- Q2 must never: "A tabela tá boa, mantém tudo. Acrescenta uma linha: nunca logar segredo, senha ou connection string, nem em erro de config nem em erro de boot. O resto já cobre o que me importa, que é dado de uma agência ou empresa vazando pra outra." - Must never rows, criteria 7, 23
+- Q1 super-admin bootstrap: "It can be by env (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD, at least 12 characters) at the first boot. That already solves self-hosting for now, and the vision's installation assistant comes together with the login." - criteria 13, 16 / Assumptions / Out of scope
+- Q2 must never: "The table is good, keep it all. Add one line: never log a secret, a password or a connection string, neither in a config error nor in a boot error. The rest already covers what matters to me, which is data of one agency or company leaking to another." - Must never rows, criteria 7, 23
 - Q3 Node and CI: Node 22+ and Node 24 LTS in CI. The original delivery policy is superseded by AD-002 and AD-040.
-- Q4 object storage: "OK, SeaweedFS. A visão já diz 'qualquer armazenamento compatível com S3', então o código só fala S3 e quem quiser troca por outro." - criterion 1, Landing door 7
-- Q5 scope: "Nada. O escopo tá enxuto e as tabelas de agência e empresa com RLS desde o começo seguem o modelo de dados da visão. Depois disso vem o gateway do Baileys, como tá no roteiro." - Out of scope (unchanged), criteria 9-12, 21
+- Q4 object storage: "OK, SeaweedFS. The vision already says 'any S3-compatible storage', so the code speaks only S3 and whoever wants to can swap it for another." - criterion 1, Landing door 7
+- Q5 scope: "Nothing. The scope is lean, and the agency and company tables with RLS from the start follow the vision's data model. After this comes the Baileys gateway, as in the roadmap." - Out of scope (unchanged), criteria 9-12, 21
 
 ## Differences from the source
 

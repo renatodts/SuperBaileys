@@ -31,3 +31,11 @@ Fresh reviewer, 2026-12-23, on the whole diff outside `.specs/`: no critical or 
 | 7   | low      | six quotes differed from the English catalog                                                                                   | corrected                                         |
 | 8   | low      | Portuguese variable names in five tests                                                                                        | renamed                                           |
 | 9   | low      | the guard took `//` in the text of a page for a comment, missed a code span over two lines, and would skip a path with accents | fixed                                             |
+
+## Pull request 3: `.specs/` (criteria 12 and 13)
+
+Fresh reviewer, 2026-12-23, on the whole diff: no decision, number, link, code span or table row lost; 24 findings, all fixed.
+
+- Eleven examples lost their point in English, because the text is data of the product: the handover words, the contact field `nome`, searches with accents. The real text is back, between backticks.
+- Names of seed companies and tags were translated: back to the real names.
+- Glosses inside quotes, two pieces of Portuguese that the guard can't tell from English, six labels that differed from the English catalog, and quotes of Renato without the "(translated)" mark.

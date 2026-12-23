@@ -11,7 +11,7 @@ followed; what it did is on `plan.md` (`**Fix pass:**`).
 | 2   | medium   | a note was signed with the entry flow, not the flow the run is in after a bridge             | fixed: `AiCall.flowName` from `flowOfRun`; worker test with a bridged run           |
 | 3   | medium   | the retry test passed with the dedupe deleted                                                | fixed: the job crashes after the note commits and is processed again; one note      |
 | 4   | low      | with `newTags` the prompt still lists only the picked tags                                   | goes with S4 (`claude/ai-new-tags-wip`)                                             |
-| 5   | low      | the agent "Testar" ignored `newTags`                                                         | goes with S4                                                                        |
+| 5   | low      | the agent "Test" ignored `newTags`                                                           | goes with S4                                                                        |
 | 6   | low      | no realtime event when the company switch changes: an open contact panel shows the old state | note: the panel reads it again when opened; a company-scoped realtime kind is later |
 | 7   | low      | thin asserts for 3b                                                                          | fixed: owner, bot hold and bot off checked too                                      |
 | 8   | low      | `STATE.md` named a `review.md` that did not exist                                            | fixed: this file                                                                    |

@@ -1,17 +1,17 @@
 verified_sha: 0348b9a88ed28c0ee34df85a20beecc1a67132b5
 fix_pass_sha: 3892f4eedd4de85d292041ac3cc703e29dd66a29
 
-# Review: 05-accounts (Contas e acessos)
+# Review: 05-accounts (Accounts and access)
 
 **Verdict: not ready.** Most of the feature works end to end in the running app: first install,
 agencies with limits, block and unblock with paused numbers, companies, invitations, resets,
 profile, and audit. The CLI calls the shared `@superbaileys/db` functions, as the mid-build reply
 asked. Four probes found real problems:
 
-1. A company admin can demote another admin through an "Atendente" invitation. This breaks PO Q6
+1. A company admin can demote another admin through an "Attendant" invitation. This breaks PO Q6
    and a `## Must never` row.
-2. "Empresas" shows 0 people for every company.
-3. "Carregar mais" in the audit log loses rows that share a timestamp at the page boundary.
+2. "Companies" shows 0 people for every company.
+3. "Load more" in the audit log loses rows that share a timestamp at the page boundary.
 4. A `users` limit of 0 makes creating the agency fail.
 
 How this was checked. The work under review is every commit after `526a041`, up to `0348b9a`; the
@@ -40,38 +40,37 @@ against the plan's literal wording instead. Screenshots are in `/tmp/review05/sh
 
 ## Findings
 
-### F1. A company admin can demote another admin by inviting them as "Atendente" (PO Q6, Must never row 3, criterion 22)
+### F1. A company admin can demote another admin by inviting them as "Attendant" (PO Q6, Must never row 3, criterion 22)
 
 - **What's wrong.** `insertInvitation` refuses only an invitation for the _exact_ role the person
   already has (`already_member`). Then `acceptInvitation` upserts the company membership to the
   invited role (`onConflictDoUpdate set role`). So a company admin's `agent` invitation for another
   admin of the same company is accepted (201). Once that admin accepts, they are demoted to
-  Atendente.
-- **Which reply it breaks.** Q6: "Não pode criar, promover, rebaixar nem remover outro admin" and
-  "mexer em quem é admin, recebe 403 `forbidden`". It also breaks the Must never row "A company admin
+  Attendant.
+- **Which reply it breaks.** Q6: "They can't create, promote, demote or remove another admin" and
+  "touch who is an admin, gets 403 `forbidden`". It also breaks the Must never row "A company admin
   creates, promotes, demotes or removes another admin".
 - **Probe (`/tmp/review05/walk6.cjs`).**
-  1. Bia, admin of Loja Centro, sent `POST /api/account/invitations
+  1. Bia, admin of `Loja Centro`, sent `POST /api/account/invitations
      {email:"admin2@ex.com", role:"agent", companyId:<Loja Centro>}`. Duda (admin2@ex.com) was
      already admin there. Answer: **201** with a token.
-  2. Duda, logged in, opened the link ("Papel: Atendente … Aceitar convite") and sent
+  2. Duda, logged in, opened the link ("Role: Attendant … Accept invitation") and sent
      `POST /invitations/<token>/accept`. Answer: 200.
   3. Duda's `GET /me` then returned `companies: [{name:"Loja Centro", role:"agent"}]` and
      `canManageTeam: false`.
 - The same path lets a master's role in a company be changed by an admin's invitation. It only
   takes effect when the invitee accepts.
 
-### F2. "Empresas" shows 0 people for every company (criterion 17, "with its member count")
+### F2. "Companies" shows 0 people for every company (criterion 17, "with its member count")
 
 - **What's wrong.** `listCompanies` counts with
   `(select count(*)::int from company_members cm where cm.company_id = ${companies.id})`. The
   outer column seems to render unqualified inside the subquery, so it matches against `cm.id`.
-- **Probe (`/tmp/review05/walk5.cjs`, `walk6.cjs`).** The database held 2 memberships in Loja
-  Centro, which later became 3, per `select … from company_members`. Yet `GET /api/account/companies`
+- **Probe (`/tmp/review05/walk5.cjs`, `walk6.cjs`).** The database held 2 memberships in `Loja Centro`, which later became 3, per `select … from company_members`. Yet `GET /api/account/companies`
   answered `{"name":"Loja Centro", …, "members": 0}`, both for the master and for the admin. The
-  "Empresas" table showed "Loja Centro 0" and "Loja Sul 0".
+  "Companies" table showed "`Loja Centro` 0" and "`Loja Sul` 0".
 
-### F3. The audit log's "Carregar mais" skips rows at a page boundary (criteria 32, 33)
+### F3. The audit log's "Load more" skips rows at a page boundary (criteria 32, 33)
 
 - **What's wrong.** The cursor is `createdAt.toISOString()|id`, which keeps milliseconds only, and
   `created_at` has microseconds. On the next page, `created_at < cursor` and
@@ -80,7 +79,7 @@ against the plan's literal wording instead. Screenshots are in `/tmp/review05/sh
 - **When it happens.** Rows written in one transaction share `now()`: for example
   `agency.created` + `invitation.created`, or `company.*` + its release lines. Whenever such a pair
   straddles a 50-row page, one row disappears from both the master's and the super-admin's
-  "Auditoria".
+  "Audit".
 - **Probe (`/tmp/review05/probe-cursor.cjs`, throwaway database).**
   - Setup: 49 instance rows inserted at `2027-01-01 12:00:01.5+n s`, plus 2 rows ("Pair1",
     "Pair2") both at `2027-01-01 12:00:00.123456+00`.
@@ -109,7 +108,7 @@ No `differs` rows: there is no capture to inventory.
   company of the same agency answers 404 `not_found`, because RLS hides that company. The 403
   branch in `createInvitation` can never be reached.
 - An invitation into a blocked agency, or into an archived company, can still be accepted. The
-  account and membership are created, and the invitee then lands on "Sem acesso".
+  account and membership are created, and the invitee then lands on "No access".
 - `POST /me/password` adds to the login throttle on a wrong current password but never checks it.
   Guessing the current password through it is unlimited.
 - Plan "Changes underneath" says the pino redaction list gains `token` and `code`. `token` was
@@ -124,9 +123,8 @@ No `differs` rows: there is no capture to inventory.
   SUPERADMIN_EMAIL…" next to the new `first-install` line.
 - The setup-code throttle keys on the first `x-forwarded-for` entry, which the client controls.
   This existing pattern is harmless here given the 20-character code.
-- In the super-admin "Pessoas" lookup, roles show as raw codes: "Agência Alfa (agent); Beta
-  (master)".
-- An error message on the Equipe page (e.g. "Limite de usuários atingido") stays visible after
+- In the super-admin "People" lookup, roles show as raw codes: "Alfa agency (agent); Beta (master)".
+- An error message on the Team page (e.g. "User limit reached") stays visible after
   switching tabs.
 - `revokeInvitation` on an accepted or revoked invitation answers 410 `used`, which is not in the
   Surface table (204/404/403).
@@ -134,14 +132,14 @@ No `differs` rows: there is no capture to inventory.
 - Checked and matching:
   - Setup:
     - the code is logged once;
-    - a wrong code shows "Código de instalação incorreto";
+    - a wrong code shows "Wrong installation code";
     - `/setup` redirects to `/login` once set up, and `POST /setup` then answers 409;
-    - the login page shows the "Primeira instalação?" link only while needed.
+    - the login page shows the "First installation?" link only while needed.
   - Agency creation:
     - the slug is prefilled;
-    - "Este identificador já está em uso";
-    - the invite link is shown once, with "Copiar link" and the 7-day note;
-    - usage shows "0 / 1" and "0 / sem limite".
+    - "This identifier is already in use";
+    - the invite link is shown once, with "Copy link" and the 7-day note;
+    - usage shows "0 / 1" and "0 / no limit".
   - Limits:
     - companies limit message;
     - users limit message (2 users + 1 pending at limit 3 → 422);
@@ -149,20 +147,20 @@ No `differs` rows: there is no capture to inventory.
       message).
   - Block, unblock, archive, unarchive:
     - block and unblock flip `wa_numbers_to_run()` 1→0→1 with the key row kept;
-    - the master sees "Você ainda não tem acesso…";
+    - the master sees "You don't have access yet…";
     - archive and unarchive behave the same way;
     - the confirmation texts match the plan word for word.
   - Invitations:
     - the invite page shows agency, company, the role in Portuguese and a read-only e-mail;
     - new-account accept lands on `/`;
-    - reuse → 410 `used` and the "Este convite expirou…" page;
+    - reuse → 410 `used` and the "This invitation has expired…" page;
     - unknown → 404;
-    - expired → 410 `expired`, listed as "Expirado", and "Gerar novo link" works;
-    - existing account: "Você já tem uma conta. Entre para aceitar." → login → back to the invite →
-      "Aceitar convite";
-    - wrong account → 403 `wrong_account` with "Este convite é para …".
+    - expired → 410 `expired`, listed as "Expired", and "Generate new link" works;
+    - existing account: "You already have an account. Sign in to accept." → login → back to the invite →
+      "Accept invitation";
+    - wrong account → 403 `wrong_account` with "This invitation is for …".
   - Company admin:
-    - only "Pessoas" and "Convites" tabs, and the role picker offers only "Atendente";
+    - only "People" and "Invitations" tabs, and the role picker offers only "Attendant";
     - `admin`/`master` invite → 403;
     - PUT role → 403;
     - remove another admin → 403;
@@ -172,11 +170,11 @@ No `differs` rows: there is no capture to inventory.
     - reset → 403.
   - An agent gets 403 on `/account/*` and is sent home from `/team`.
   - Master management:
-    - last master → "A agência precisa de pelo menos um master.";
-    - "Essa pessoa já tem esse acesso.".
+    - last master → "The agency needs at least one master.";
+    - "This person already has this access.".
   - Resets:
     - a master's reset of a user who is also in agency Beta → 403, also with Beta blocked;
-    - reset page → `/login?reset=1` with "Senha alterada…";
+    - reset page → `/login?reset=1` with "Password changed…";
     - all of the user's sessions and their other reset links are ended.
   - Profile:
     - opens from the name in the top bar;
@@ -186,15 +184,14 @@ No `differs` rows: there is no capture to inventory.
   - Audit:
     - `user.login` is written under the agency, or as an instance row for the super-admin;
     - the runtime role holds only SELECT and INSERT on `audit_log`;
-    - "Carregar mais" pages 50 rows (apart from F3).
+    - "Load more" pages 50 rows (apart from F3).
   - Super-admin:
     - sees no conversations or numbers, and `/` sends them to `/admin`;
     - a non-super-admin gets 403 on `/admin/*`.
   - The web proxy forwards PATCH, PUT and DELETE.
-- Mid-build reply ("a CLI usa esse que a API tbm vai usar"): matches. Every CLI command goes through
+- Mid-build reply ("the CLI uses the same one the API will use too" (translated)): matches. Every CLI command goes through
   `insertAgency`, `insertCompany`, `createUser`, `setUserPassword`, `upsertCompanyMember` and
-  `insertAgencyMaster`, the same functions the api routes call. Audit rows are written as "CLI do
-  operador".
+  `insertAgencyMaster`, the same functions the api routes call. Audit rows are written as "operator CLI".
 - Not probed, with no suspicion found in the code: concurrent limit requests and concurrent accepts
   (`FOR UPDATE` on the agency and invitation rows), and release of a removed member's conversations
   (it mirrors `releaseConversation`).

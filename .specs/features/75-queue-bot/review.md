@@ -22,20 +22,20 @@ merge, worker wiring, panel and docs were read, not run apart from what the case
    criterion 6). `botOnEnter` in `packages/db/src/bot.ts` starts the run with an empty input and never reads what the customer
    wrote since the entry. `botOnInbound` drops that message in three cases: the bot answers after some minutes (`if (entry)
    return none()`), it answers outside hours and it is still inside them, or the message came in WhatsApp's offline batch.
-   - Probe: Triage sends the customer to Sales; they write "atendente", a handoff word of the Sales bot; then the entry is due.
-   - Result: after 10 min, **"Qual produto?"**; at the end of the business hours, **"Qual produto?"**; with the message
-     delivered as `offline` and a bot that always answers, **"Qual produto?"** at the next sweep. After a person's transfer,
-     "quero um atendente" followed by "por favor", the same.
-   - Expected: what the number's bot does today. The same words before its timer give "Certo, vou chamar um atendente.", because
+   - Probe: Triage sends the customer to Sales; they write `atendente`, a handoff word of the Sales bot; then the entry is due.
+   - Result: after 10 min, **"Which product?"**; at the end of the business hours, **"Which product?"**; with the message
+     delivered as `offline` and a bot that always answers, **"Which product?"** at the next sweep. After a person's transfer,
+     "I want an attendant" followed by "please", the same.
+   - Expected: what the number's bot does today. The same words before its timer give "Right, I'll call an attendant.", because
      `botOnTimeout` reads every customer message since the trigger (33-bot-fixes-reports criterion 2). Here, every one since
      `queue_bot_at`, whichever came last; or the entry becomes a hold when the word arrives.
-   - No test covers it: the after-minutes one only writes "oi?".
+   - No test covers it: the after-minutes one only writes "hi?".
 
 2. **Low. A `bot.enter` job that was already queued ignores the 24 h limit** (`## Must never` row 5; criterion 5). The limit is
    only in `queueEntriesDue` (`packages/db/src/queue-bot.ts`); `botOnEnter` checks that the entry is due, not that it is late.
    It needs the worker to stop between the sweep queueing the job and the job running, or during its retries.
    - Probe: the job of a fresh entry runs 30 h later.
-   - Result: **"Qual produto?"** is sent, while the sweep at that same moment finds nothing due. Expected: nothing until they write.
+   - Result: **"Which product?"** is sent, while the sweep at that same moment finds nothing due. Expected: nothing until they write.
 
 3. **Low. The transfer dialog promises a bot where none will answer** (criteria 12, 13; the condition on what the dialog says).
    `apps/web/app/inbox.tsx` shows `queueBotText` for every queue whose bot is on, whatever the conversation is. A group can be
@@ -55,7 +55,7 @@ merge, worker wiring, panel and docs were read, not run apart from what the case
 5. **Low. A flow reached through "continue in another flow" is started again by its own transfer** (criterion 10). `entryAfterRun`
    compares the queue's bot with `run.agentId`, the flow the run started with, not the one it is in (`state.flowId`).
    - Probe: Triage continues in Seller; Seller asks, then transfers to Sales, whose bot is Seller.
-   - Result: "Qual produto?", "Um momento", then **"Qual produto?"** again by itself; the second transfer stops it.
+   - Result: "Which product?", "One moment", then **"Which product?"** again by itself; the second transfer stops it.
    - Expected: the customer goes to the people at the first transfer, as when Seller runs directly. Never endless.
 
 ## Notes

@@ -30,14 +30,14 @@ The condition was "fails when a queue name ... does not appear in `docs/architec
 
 ### Screen captures
 
-There are none. The plan cites no capture and the folder holds no `captures/`, so there are no inventory tables. The only screen change is Auditoria's text. Its sentences come from `auditSentence`, a pure function, which I checked against the `detail` each writer stores (Notes). I did not start the app.
+There are none. The plan cites no capture and the folder holds no `captures/`, so there are no inventory tables. The only screen change is Audit's text. Its sentences come from `auditSentence`, a pure function, which I checked against the `detail` each writer stores (Notes). I did not start the app.
 
 ## Notes
 
 - **Criterion 3, probe passed:** I copied `apps/web/AGENTS.md` to `/tmp/review19/nextprobe/` and ran Next 16's own `writeAgentFiles`, `writeAgentUpgradeFiles` and `removeAgentFeedbackFiles` on it. All returned `unchanged`, and `cmp` with the committed file gave IDENTICAL.
 - **Criterion 24, verified by a read-only `db_list` of the dashboard `backlog` collection:**
   - All 9 `-> backlog/<id>` ids exist.
-  - 8 are `ideia` items from "Fábrica" whose notes contain the STATE.md text word for word.
+  - 8 are `ideia` items from "Factory" whose notes contain the STATE.md text word for word.
   - `lgpd` already existed (`na_fila`, Product owner), so it was absorbed rather than added.
 - **Must never "Decisions/Progress row lost or changed": held.** With whitespace normalised, the old and new STATE.md differ only by:
   - the AD-039 row;
@@ -55,9 +55,9 @@ There are none. The plan cites no capture and the folder holds no `captures/`, s
   - `apps/api/AGENTS.md` adds a "How a route looks" section between rules and tests, and `packages/db/AGENTS.md` adds "How to change it".
   - `packages/channel` and `packages/ui` have no "Entry files" section. They are placeholders, and both say so and where the real code lives.
 - **Audit sentences vs stored `detail`:** checked for all 26 new cases against their writers in `packages/db/src/{deals,bot-agents,ai,ai-skills,ai-tools}.ts`. Every key the sentence reads is stored. `contact.bot` reads `to` (= `botDisabled`) the right way round.
-- **Auditoria deal sentences reuse `dealActivityText`, as Q2 and criterion 22 require.** Outside the deal's own screen they lose their object:
-  - "Renato moveu de Novo para Proposta" and "Renato excluiu o negócio" do not name the deal, though `detail.title` is stored for create and delete.
-- `bot_agent.update` with `detail.active` (activate or deactivate) still reads "alterou o bot X". `ai_settings.update` ignores `detail.changed` and `provider`.
+- **Audit deal sentences reuse `dealActivityText`, as Q2 and criterion 22 require.** Outside the deal's own screen they lose their object:
+  - "Renato moved from New to Proposal" and "Renato deleted the deal" do not name the deal, though `detail.title` is stored for create and delete.
+- `bot_agent.update` with `detail.active` (activate or deactivate) still reads "changed the bot X". `ai_settings.update` ignores `detail.changed` and `provider`.
 - **Guard regex in `audit-sentences.test.ts`:**
   - It stops at the first `,`, so `action: f(a, b) ? 'x.y' : 'x.z'` would be missed.
   - It reads only single-quoted actions (Biome enforces single quotes).
@@ -74,6 +74,6 @@ There are none. The plan cites no capture and the folder holds no `captures/`, s
   - the queue producer and consumer table against the `new Queue`/`new Worker` sites.
 - **Pattern catalog (condition 1, criterion 30):** it appears in commit `e47b2d8`, before `docs/patterns/*` in `8d14745`. Pattern text follows the `doc in` rows. `link only` items are routed by AD id.
 - Every symbol, file and copy source named in `docs/patterns/{backend,testing,web}.md` exists: `findRlsGaps`, `realtimeEventSchema`, `publishRealtime`, `createSecretCipher`, `listAudit`, `InboxError`, `authed`/`scoped`, `useRealtime`, `uploadFile`, `requireMe`, `ApiError`, `0021_ai_tools_rls.sql`, `TEST_APP_PASSWORD`, `fileParallelism: false`, `--passWithNoTests` for the placeholders.
-- The request's "tooltip em atalhos principais" stays in `.specs/ui-guidelines.md` `## Tooltips` ("main buttons of a screen", `Tip` with keycaps). `docs/patterns/web.md` links to it and does not copy it, as the Ingest "Não duplicar" asks.
+- The request's "tooltip on the main shortcuts" stays in `.specs/ui-guidelines.md` `## Tooltips` ("main buttons of a screen", `Tip` with keycaps). `docs/patterns/web.md` links to it and does not copy it, as the Ingest "Don't duplicate" asks.
 - **Side-effects checklist (request item 6, criteria 18-19):** it holds every required row, the "how to use" steps (preventive and corrective) and the "Recurring review findings" list. This plan carries `## Side effects` plus both lines (criterion 21).
 - **Criterion 8 limit:** the coverage check reads only folders with a `package.json`, so a new folder without one under `apps/` or `packages/` would escape. None exists.

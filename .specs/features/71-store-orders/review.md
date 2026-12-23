@@ -17,8 +17,7 @@ spec at 1280x800 and 390x844 with the simulated store, run after the author's e2
 1. **Medium - An order that arrives while the admin fills in the store page can erase what was typed.** (criterion 22)
    `apps/web/app/sales/store/store.tsx:73` now reads the page again on each `order` event and each reconnection, and
    `:107` removes the whole form when a read fails. Before this feature nothing read it in the background.
-   Probe: a secret typed, an order sent, that one read aborted. The form left the screen (0 forms); after "Tentar de
-   novo" the field was empty. Same at both sizes. A reconnection after an api restart takes the same path.
+   Probe: a secret typed, an order sent, that one read aborted. The form left the screen (0 forms); after "Try again" the field was empty. Same at both sizes. A reconnection after an api restart takes the same path.
    Fix: once a store was read, a failed background read keeps the form (show the error above it, or nothing). `load`
    also has no ticket, so an older answer can replace a newer one: add one, as `useOrders` has.
 
@@ -35,14 +34,13 @@ spec at 1280x800 and 390x844 with the simulated store, run after the author's e2
 3. **Low - After a merge the card says that this order created the contact, when it did not.** (criterion 18)
    `packages/db/src/contact-merge.ts:429` moves the orders and keeps `contact_via = 'created'`.
    Probe: a contact made by an order, joined into an older one that stays. The older contact's order has
-   `via: created` ("O contato foi criado por este pedido") and its `source` is null, so its page does not say "Veio da
-   loja": the two contradict each other.
+   `via: created` ("The contact was created by this order") and its `source` is null, so its page does not say "Came from the store": the two contradict each other.
    Fix: in the merge, turn `created` into `contact` (which says nothing on screen) for the moved orders when the contact that stays has no `source`.
 
 4. **Low - "Without contact (n)" shows the number of another company.** (criterion 20)
    `apps/web/app/sales/orders/company-orders.tsx:30`: in the render after the company changes, `page` is still the old
    one, and its count is saved under the new id. Probe: count 1 in one company, change to the other with its read
-   failing: "Sem contato (1)" stayed beside "Não foi possível carregar os pedidos." Normally it lasts until the read ends.
+   failing: "No contact (1)" stayed beside "Couldn't load the orders." Normally it lasts until the read ends.
    Fix: keep with the page the company it was read for, and take the count only when they match.
 
 5. **Low - Two odd values still break the promise that only what identifies an order may refuse it.** (criterion 7)
@@ -54,9 +52,8 @@ spec at 1280x800 and 390x844 with the simulated store, run after the author's e2
    Fix: accept years 1 to 9999 in UTC (400 for `createdAt`, null for the others); an address too long becomes null.
 
 6. **Low - The reason for the wrong environment does not tell the admin what is wrong.** (criterion 6)
-   `apps/web/lib/i18n/pt/orders.ts` and `en/orders.ts`, `refusedEnvironment`: "uma loja de teste não funciona aqui, ou só
-   ela funciona" states both cases and picks none. The store page already has a clear sentence for the same thing
-   (`i18n/*/store.ts`: "um painel de teste só conecta a uma loja de teste, e um painel real só a uma loja real").
+   `apps/web/lib/i18n/pt/orders.ts` and `en/orders.ts`, `refusedEnvironment`: "a test store does not work here, or only it works" states both cases and picks none. The store page already has a clear sentence for the same thing
+   (`i18n/*/store.ts`: "a test panel only connects to a test store, and a real panel only to a real store").
    Fix: use those words.
 
 7. **Low - When the first read of the orders fails, the conversation, the contact and the deal show nothing.**

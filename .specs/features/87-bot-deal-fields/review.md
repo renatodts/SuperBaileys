@@ -18,7 +18,7 @@ Reply Q6: "names of people go to the AI only where the owner is left to it, pick
 fields, never their values". `filledText` (`packages/db/src/bot-deal-data.ts`) writes the owner's name and the date into the run's action line, and
 `dealActionText` gives that line to every later AI turn of the run, in the system prompt and in `ler_contato`.
 
-- Probe: a flow with a Deal block (owner = the fixed person Rui Sá, close date in 7 days, nothing left to the AI), then a "Chat com IA" whose agent
+- Probe: a flow with a Deal block (owner = the fixed person `Rui Sá`, close date in 7 days, nothing left to the AI), then a "AI chat" whose agent
   has `ler_contato` and `criar_negocio` and no deal data picked. `prepareAiTurn`, then `ler_contato`.
 - Returned: both the prompt and `ler_contato` hold `- Negócio criado: Pedido de Bia (funil Funil de vendas, etapa Novo). Dados: responsável Rui Sá, previsão 2026-12-29`.
 - Expected: the line says at most that the owner and the date were filled.
@@ -40,7 +40,7 @@ Criterion 12: `ler_contato` shows the picked data, and "the web search SHALL ref
 picks that begin with `$`, so only deal fields are guarded.
 
 - Probe: agent with owner, close date and CEP picked; a deal with owner Rui Sampaio, date 2026-12-31 and CEP 01310-100; the list `prepareAiTurn` builds, given to `leaksContact`.
-- Returned: the list is `["01310-100"]`. "quem é Rui Sampaio" and "eventos em 2026-12-31" pass; "frete 01310-100" is refused.
+- Returned: the list is `["01310-100"]`. "who is Rui Sampaio" and "events on 2026-12-31" pass; "freight 01310-100" is refused.
 
 ## Notes
 
