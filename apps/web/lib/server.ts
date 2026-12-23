@@ -5,6 +5,7 @@ import { type Brand, brandOrDefault, DEFAULT_BRAND } from './brand';
 import { translator } from './i18n';
 import { CURRENCY_COOKIE, pickCurrency } from './i18n/currency';
 import { LOCALE_COOKIE, type Locale, pickLocale } from './i18n/locale';
+import { pickTheme, THEME_COOKIE } from './theme';
 import type { Me } from './types';
 
 /** `GET /me` of this request, read once for the page and its language; null when nobody is signed in. */
@@ -81,6 +82,9 @@ export const loadLocale = cache(async () => {
   const currency = pickCurrency(me?.currency, jar.get(CURRENCY_COOKIE)?.value);
   return { locale, saved, currency };
 });
+
+/** Server-side: the theme chosen on this device (AD-127). */
+export const loadTheme = async () => pickTheme((await cookies()).get(THEME_COOKIE)?.value);
 
 /** Server-side `useT()`: the texts of this request's language. */
 export const getT = async () => {
