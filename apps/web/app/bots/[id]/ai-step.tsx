@@ -6,7 +6,7 @@ import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../..
 import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { Hint, MoreMenu } from '../../ui';
-import { NoVariables, VariableField } from './variable-field';
+import { NoVariables, VariableField } from '../../variable-field';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
 type BridgeStep = Extract<Step, { type: 'bridge' }>;
