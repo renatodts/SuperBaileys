@@ -13,13 +13,13 @@ flow, and a flow cannot gain a variable that nothing fills.
 
 ## Must never
 
-| Must never                                                    | Mechanism                                                                                                                              | Criterion |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A bot in production stops because of this rule                | the rule runs only when a flow is saved; `checkFlow`, which every run calls, does not change                                           | 6         |
-| An old flow can no longer be edited                           | the save refuses only a name the stored flow did not already miss in that same step                                                    | 7         |
-| A variable another bot or a webhook gives is called missing   | the api reads the flows that lead to this one, through any number of bridges, and the webhooks of all of them                          | 5         |
-| Another company's variable names are shown                    | flows, webhooks and fields are read by the flow's company, under the caller's tenant                                                   | 5         |
-| What is typed is changed or lost by the highlight             | the field stays a native `textarea` or `input` with its plain text; the marks are a layer behind it                                    | 1         |
+| Must never                                                  | Mechanism                                                                                                     | Criterion |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------- |
+| A bot in production stops because of this rule              | the rule runs only when a flow is saved; `checkFlow`, which every run calls, does not change                  | 6         |
+| An old flow can no longer be edited                         | the save refuses only a name the stored flow did not already miss in that same step                           | 7         |
+| A variable another bot or a webhook gives is called missing | the api reads the flows that lead to this one, through any number of bridges, and the webhooks of all of them | 5         |
+| Another company's variable names are shown                  | flows, webhooks and fields are read by the flow's company, under the caller's tenant                          | 5         |
+| What is typed is changed or lost by the highlight           | the field stays a native `textarea` or `input` with its plain text; the marks are a layer behind it           | 1         |
 
 ## Shape
 
@@ -42,9 +42,9 @@ group or when the field is gone; it is accepted and not listed. A step no path r
 
 ## Landing
 
-| One-way door | Literal shape                                                                       | Alternative rejected                                                      |
-| ------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1. Problem   | 422 `invalid_flow` with `{stepId, code: 'unknown_variable'}`                        | a rule inside `checkFlow`: running bots with an old mistake would stop    |
+| One-way door | Literal shape                                                | Alternative rejected                                                   |
+| ------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| 1. Problem   | 422 `invalid_flow` with `{stepId, code: 'unknown_variable'}` | a rule inside `checkFlow`: running bots with an old mistake would stop |
 
 The stored flow does not change.
 
@@ -82,15 +82,15 @@ renaming a variable everywhere it is used.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                       |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------- |
-| Error texts       | yes      | `problemTexts` in both catalogs; `problemForModel` for the builder                           |
-| Tenant isolation  | yes      | 5                                                                                           |
-| Screen or control | yes      | 1 to 4, 8 to 10 at both sizes; the panel is a modal sheet on a phone                        |
-| Copy              | yes      | both catalogs                                                                               |
-| Dependency        | yes      | web gains the workspace package `bot-engine`, only its file without imports; Docker image    |
-| Decisions         | yes      | one AD                                                                                      |
-| Migration, queue, realtime, audit, contact data | no | nothing stored changes                                                      |
+| Item                                            | Applies? | Where                                                                                     |
+| ----------------------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| Error texts                                     | yes      | `problemTexts` in both catalogs; `problemForModel` for the builder                        |
+| Tenant isolation                                | yes      | 5                                                                                         |
+| Screen or control                               | yes      | 1 to 4, 8 to 10 at both sizes; the panel is a modal sheet on a phone                      |
+| Copy                                            | yes      | both catalogs                                                                             |
+| Dependency                                      | yes      | web gains the workspace package `bot-engine`, only its file without imports; Docker image |
+| Decisions                                       | yes      | one AD                                                                                    |
+| Migration, queue, realtime, audit, contact data | no       | nothing stored changes                                                                    |
 
 ## Tests
 
@@ -113,6 +113,15 @@ Approved by proxy under Renato's standing authorization of 2026-12-20, by a fres
 builder, the builder's baseline, a field's key as a variable, bridges in a circle, what a bridge really carries, own webhooks, what counts as a
 variable, Esc, the keyboard of a phone, the builder's board without alerts, the button outside the label. On invalid names the two
 disagreed: refused, except in an HTTP step.
+
+**Side effects check:** 2026-12-23, each item of the table walked: texts in both catalogs, reads by company, both sizes in a browser, one AD; the
+web image copies the whole workspace, so the new dependency needs nothing there.
+
+**Docs check:** 2026-12-23, AD-118 in `STATE.md` and `docs/decisions.md`, the `AGENTS.md` of bot-engine, db and web, `ui-guidelines.md`, the user guide.
+
+**Review:** 2026-12-23, a fresh agent: no high, two medium, six low; in `review.md`.
+
+**Fix pass:** 2026-12-23, all eight fixed, with tests for the two medium ones.
 
 ## Sources
 

@@ -68,6 +68,12 @@ describe('the place in the text', () => {
     expect(slotAt('Oi {{nome}}!', 11)).toBeNull();
     expect(slotAt('{"a": {', 7)).toBeNull();
   });
+  it('leaves the text and the JSON braces after the cursor alone', () => {
+    expect(slotAt('{"n":"{{"}}', 8, true)?.to).toBe(8);
+    expect(slotAt('{"n":{{}}', 7, true)?.to).toBe(7);
+    expect(slotAt('{{ x, "b": 1}}', 2)?.to).toBe(2);
+    expect(slotAt('{{no me}}', 3)).toEqual({ from: 0, to: 3, query: 'n' });
+  });
   it('is the whole variable the cursor was put in', () => {
     expect(slotToSwap('Oi {{nome}}!', 6)).toEqual({ from: 3, to: 11, query: '' });
     expect(slotToSwap('Oi {{nome}}!', 3)).toBeNull();

@@ -76,6 +76,8 @@ interface BlockData extends Record<string, unknown> {
   /** The variables the step can use; absent: none is called missing. */
   known?: ReadonlySet<string> | undefined;
   loose?: boolean;
+  /** The line is not a text that takes variables. */
+  plain?: boolean;
   outputs: Output[];
   router: boolean;
   isStart: boolean;
@@ -133,7 +135,11 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
       </span>
       {data.preview && (
         <p className="cv-preview">
-          <VariableText text={data.preview} known={data.known} loose={data.loose} />
+          {data.plain ? (
+            data.preview
+          ) : (
+            <VariableText text={data.preview} known={data.known} loose={data.loose} />
+          )}
         </p>
       )}
       {data.unreachable && <p className="cv-warn">{tr('flow.noBlockLeadsToThisOne')}</p>}
@@ -384,6 +390,7 @@ function Board({
               : previewOf(tr, step, stableNames),
           known: known?.get(id),
           loose: step.type === 'http',
+          plain: ['condition', 'tag', 'bridge', 'ai'].includes(step.type),
           outputs: outputsOf(tr, step),
           router: step.type === 'ai',
           isStart: flow.start === id,

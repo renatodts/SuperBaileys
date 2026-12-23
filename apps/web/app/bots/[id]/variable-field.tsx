@@ -190,6 +190,9 @@ export function VariableField({
     const el = field.current;
     if (!el || !slot) return;
     const text = `{{${name}}}`;
+    // the browser would write only the part that fits
+    if (value.length - (slot.to - slot.from) + text.length > (box.maxLength ?? Infinity))
+      return show(null);
     el.focus();
     el.setSelectionRange(slot.from, slot.to);
     // typed by the browser, so undo gives the text back; it fires the box's own change
@@ -236,7 +239,7 @@ export function VariableField({
     onChange: (e: { target: HTMLTextAreaElement | HTMLInputElement }) => {
       const { value: v, selectionStart } = e.target;
       onChange(v);
-      show(slotAt(v, selectionStart ?? v.length));
+      show(slotAt(v, selectionStart ?? v.length, loose));
     },
     onScroll: follow,
     onSelect: follow,
@@ -305,6 +308,7 @@ export function VariableField({
       {missing.length > 0 && (
         <p id={`${id}-missing`} className="var-missing" role="status">
           {tr('flow.variablesNotAvailable', { names: missing.join(', '), n: missing.length })}
+          <span className="var-swap"> {tr('flow.clickToSwap', { n: missing.length })}</span>
         </p>
       )}
       {open && (

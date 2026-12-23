@@ -6,6 +6,7 @@ import {
   knownVariables,
   NAME_VARIABLE,
   type Outside,
+  runVariables,
   type SavedVariable,
   savedVariables,
   splitVariables,
@@ -36,6 +37,8 @@ export interface VariableChoice {
 /** What a step's texts can use, ready for `VariableField`. */
 export interface StepVariables {
   choices: VariableChoice[];
+  /** What a condition may look at. */
+  service: VariableChoice[];
   /** Absent while the contact's fields are being read: nothing is called missing. */
   known?: ReadonlySet<string> | undefined;
   /** The ones a condition may look at. */
@@ -82,10 +85,7 @@ export function serviceChoices(
     })),
   ];
   return list
-    .filter(
-      (v, i) =>
-        v.name && v.name !== NAME_VARIABLE && list.findIndex((x) => x.name === v.name) === i,
-    )
+    .filter((v, i) => v.name && list.findIndex((x) => x.name === v.name) === i)
     .map((v) => ({ ...v, label: v.name, group: 'service' }));
 }
 
@@ -97,7 +97,8 @@ export function stepChoices(
   outside: Outside,
   fields: FieldDef[],
 ): VariableChoice[] {
-  const service = serviceChoices(tr, flow, stepId, outside);
+  // in a text `{{nome}}` is always the contact's name, whatever a step saved
+  const service = serviceChoices(tr, flow, stepId, outside).filter((v) => v.name !== NAME_VARIABLE);
   // what this service saved comes first: a contact may have dozens of fields
   return [
     ...service,
@@ -119,8 +120,9 @@ export function stepVariables(
 ): StepVariables {
   return {
     choices: stepChoices(tr, flow, stepId, outside, fields),
+    service: serviceChoices(tr, flow, stepId, outside),
     known: known?.get(stepId),
-    run: known && knownVariables(flow, outside, []).get(stepId),
+    run: known && runVariables(flow, outside).get(stepId),
   };
 }
 
@@ -139,11 +141,15 @@ export interface Slot {
   query: string;
 }
 
-/** The variable being typed at the cursor: from its braces to the cursor, or to its end. */
-export function slotAt(text: string, caret: number): Slot | null {
+/**
+ * The variable being typed at the cursor: from its braces to the cursor, or to its end when only the
+ * rest of a name is left. `loose`: with no name yet, braces after the cursor are the JSON's own.
+ */
+export function slotAt(text: string, caret: number, loose = false): Slot | null {
   const before = /\{\{([^{}\n]*)$/.exec(text.slice(0, caret));
   if (!before) return null;
-  const after = /^[^{}\n]*\}\}/.exec(text.slice(caret));
+  const rest = /^([a-z0-9_]*)[ \t]*\}\}/i.exec(text.slice(caret));
+  const after = loose && !before[1] && !rest?.[1] ? null : rest;
   return {
     from: before.index,
     to: caret + (after?.[0].length ?? 0),

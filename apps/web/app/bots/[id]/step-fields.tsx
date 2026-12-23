@@ -108,7 +108,7 @@ export function StepFields({
   readOnly?: boolean;
 }) {
   const tr = useT();
-  const service = variables.choices.filter((v) => v.group === 'service');
+  const { service } = variables;
   const key = step.type === 'condition' ? step.when.key : undefined;
   const text = (
     label: string,
@@ -420,6 +420,7 @@ export function StepFields({
                         onChange({ ...step, when: { ...step.when, value: e.target.value } })
                       }
                     />
+                    <NoVariables text={step.when.value ?? ''} />
                   </label>
                 )}
               </>
