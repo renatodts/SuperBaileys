@@ -663,6 +663,15 @@ describe('undo', () => {
 });
 
 describe('tools renamed since (95-english-terms)', () => {
+  // no default on: what an agent has is what it forces
+  beforeAll(async () => {
+    await owner.db.execute(sql`insert into ai_settings (id, disabled_tools)
+      values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base}')
+      on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
+  });
+  afterAll(async () => {
+    await owner.db.execute(sql`update ai_settings set disabled_tools = '{}'`);
+  });
   const atRest = async (agentId: string) => {
     const [row] = await owner.db.execute<{ tools: string[] }>(
       sql`select tools from ai_agents where id = ${agentId}`,
@@ -679,8 +688,8 @@ describe('tools renamed since (95-english-terms)', () => {
   it('rows keep the old ids through apply, edit and undo, and read as the new ones (2, 5, 6)', async () => {
     const d = await withTools(['calculator', 'date_time']);
     const { agent } = idsOf(d);
-    expect(await atRest(agent)).toEqual(['calculadora', 'data_hora']);
-    expect((await agentRow(agent))?.tools).toEqual(['calculator', 'date_time']);
+    expect(await atRest(agent)).toEqual(['data_hora', 'calculadora']);
+    expect((await agentRow(agent))?.tools).toEqual(['date_time', 'calculator']);
     await inX((tx) => updateAiAgent(tx, actor, agent, { tools: ['read_page'] }));
     expect(await atRest(agent)).toEqual(['ler_pagina']);
 
@@ -702,18 +711,59 @@ describe('tools renamed since (95-english-terms)', () => {
     expect((await agentRow(agent))?.tools).toEqual(['calculator', 'date_time']);
   });
 
-  it('a draft from before that keeps a tool switched off since is not refused (3)', async () => {
+  it('a draft from before that keeps a tool hidden since is not refused (3)', async () => {
     const d = await withTools(['calculator']);
     const old = await changeOf(d, {}, { tools: ['calculadora', 'data_hora'] });
     await owner.db.execute(
-      sql`insert into ai_settings (id, disabled_tools) values (1, '{calculadora}')
-          on conflict (id) do update set disabled_tools = excluded.disabled_tools`,
+      sql`insert into agency_ai_hidden (agency_id, kind, ref)
+          values (${id.agency}, 'tool', 'calculadora')`,
     );
     try {
       const draft = builderDraftSchema.parse(old) as BuilderDraft;
       await apply(draft);
-      expect((await agentRow(idsOf(d).agent))?.tools).toEqual(['calculator', 'date_time']);
+      expect((await agentRow(idsOf(d).agent))?.tools).toEqual(['date_time', 'calculator']);
       expect(await refused(withTools(['calculator']))).toMatchObject({ code: 'invalid_tools' });
+    } finally {
+      await owner.db.execute(sql`delete from agency_ai_hidden`);
+    }
+  });
+});
+
+describe('tools that follow the global default (96-global-tool-defaults criterion 6)', () => {
+  const choiceOf = async (agentId: string) => {
+    const row = await agentRow(agentId);
+    return { tools: row?.tools, toolsOff: row?.toolsOff };
+  };
+
+  it('are forced only where a proposal changes them, and undo brings the choice back', async () => {
+    const d = newBot();
+    await apply(d);
+    const { agent } = idsOf(d);
+    // a new agent follows everything
+    expect(await choiceOf(agent)).toEqual({ tools: [], toolsOff: [] });
+    const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
+    const shown = cat.agents.find((a) => a.id === agent)?.settings.tools ?? [];
+    expect(shown).toContain('calculator');
+    expect(shown).not.toContain('read_contact');
+
+    await inX((tx) => updateAiAgent(tx, actor, agent, { toolsOff: ['date_time'] }));
+    const wanted = [...shown.filter((t) => t !== 'calculator'), 'read_contact'];
+    const { applyId } = await apply(await changeOf(d, {}, { tools: wanted }));
+    // date_time is on again as the default is, so it follows it
+    expect(await choiceOf(agent)).toEqual({ tools: ['read_contact'], toolsOff: ['calculator'] });
+    await inX((tx) => undoApply(tx, actor, applyId));
+    expect(await choiceOf(agent)).toEqual({ tools: [], toolsOff: ['date_time'] });
+
+    // a default changed between the proposal and the apply is not the proposal's change
+    const late = await changeOf(d, {}, { tools: [...wanted, 'calculator', 'internal_note'] });
+    Object.assign(late.items[1] as object, { defaultTools: cat.defaultTools });
+    await owner.db.execute(sql`update ai_settings set disabled_tools = '{ler_pagina}'`);
+    try {
+      await apply(late);
+      expect(await choiceOf(agent)).toEqual({
+        tools: ['read_contact', 'internal_note'],
+        toolsOff: [],
+      });
     } finally {
       await owner.db.execute(sql`update ai_settings set disabled_tools = '{}'`);
     }

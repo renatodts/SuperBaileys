@@ -104,6 +104,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
 - AD-038 - AI agent tools (CRM, default tools) and skills; Platform › AI
 - AD-115 - English names of the agents' tools and their arguments; the database keeps the old ids until a later version, `tool-names.ts` maps both ways
+- AD-120 - Tools of an AI agent follow the installation's default until forced on or off; `resolveTools` is the only reading
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
 - AD-051 - AI extra tools: signed internal notes (`internal_note`), auto-fill switches per contact and company
 - AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items

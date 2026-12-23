@@ -160,6 +160,7 @@ const agentPatch = z
     temperature: z.number().nullable().optional(),
     maxTokens: z.number().optional(),
     tools: z.array(z.string().max(100)).max(100).transform(currentToolIds).optional(),
+    toolsOff: z.array(z.string().max(100)).max(100).transform(currentToolIds).optional(),
     crm: z
       .object({
         fields: z.array(z.string().max(200)).max(500),
@@ -185,6 +186,7 @@ const testBody = z
         temperature: z.number().nullable(),
         maxTokens: z.number(),
         tools: z.array(z.string().max(100)).max(100).transform(currentToolIds).default([]),
+        toolsOff: z.array(z.string().max(100)).max(100).transform(currentToolIds).default([]),
         dealFields: z.array(z.string().max(200)).max(500).default([]),
         skillIds: z.array(z.string().max(100)).max(100).default([]),
         mcpTools: z.array(mcpPick).max(200).default([]),
@@ -501,11 +503,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           }
           const ids = await checkAgentTools(tx, body.companyId, {
             tools: body.agent.tools,
+            toolsOff: body.agent.toolsOff,
             crm: { fields: [], tags: [], dealFields: [] },
             skillIds: body.agent.skillIds,
           });
           const skills = await skillsByIds(tx, body.companyId, ids);
-          const setup = await toolSetup(tx, body.companyId, body.agent.tools, skills, {
+          const setup = await toolSetup(tx, body.companyId, body.agent, skills, {
             dealFields: body.agent.dealFields,
           });
           // the draft's ticks as they are on screen; hidden or gone ones drop out (criterion 20)

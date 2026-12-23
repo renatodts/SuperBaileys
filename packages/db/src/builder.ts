@@ -12,6 +12,7 @@ import {
   type CatalogModel,
   canon,
   checkFlow,
+  chooseTools,
   currentToolIds,
   type Flow,
   type FlowItem,
@@ -19,6 +20,7 @@ import {
   mcpKey,
   type Problem,
   problemForModel,
+  resolveTools,
   type Step,
 } from '@superbaileys/bot-engine';
 import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
@@ -35,7 +37,16 @@ import {
 } from './ai.js';
 import { agentMcpPicks, agentMcpView, listMcpServers, readHidden } from './ai-mcp.js';
 import { listSkills } from './ai-skills.js';
-import { agentCrmOf, agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-tools.js';
+import {
+  type AiSettingsRow,
+  agentCrmOf,
+  agentSkillIds,
+  forcedOff,
+  globalTools,
+  NAME_FIELD,
+  readAiSettings,
+  toolCatalog,
+} from './ai-tools.js';
 import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
 import { realPicks } from './bot-deal-data.js';
 import { flowVariableProblems } from './bot-variables.js';
@@ -101,7 +112,12 @@ const flowSettings = (r: FlowRow): FlowSettings => ({
   handoffKeywords: r.handoffKeywords,
 });
 
-async function agentSettings(tx: Tx, r: AgentRow): Promise<AgentSettings> {
+/** `tools` is what the agent really has on: the builder reads and proposes that (AD-120). */
+async function agentSettings(
+  tx: Tx,
+  r: AgentRow,
+  defaults: ReadonlySet<string>,
+): Promise<AgentSettings> {
   return {
     name: r.name,
     connectionId: r.connectionId,
@@ -109,7 +125,7 @@ async function agentSettings(tx: Tx, r: AgentRow): Promise<AgentSettings> {
     instructions: r.instructions,
     temperature: r.temperature === null ? null : Number(r.temperature),
     maxTokens: r.maxTokens,
-    tools: r.tools,
+    tools: resolveTools(r, defaults),
     crm: agentCrmOf(r.crm),
     skillIds: await agentSkillIds(tx, r.id),
     mcpTools: await agentMcpPicks(tx, r.id),
@@ -217,13 +233,15 @@ export async function builderCatalog(
     layout: r.layout ?? null,
     settings: flowSettings(r),
   }));
+  const settings = await readAiSettings(tx);
+  const defaults = globalTools(settings);
   const agents: CatalogAgent[] = [];
   for (const r of agentRows) {
     agents.push({
       id: r.id,
       name: r.name,
       updatedAt: r.updatedAt.toISOString(),
-      settings: await agentSettings(tx, r),
+      settings: await agentSettings(tx, r, defaults),
     });
   }
   const hidden = await readHidden(tx, a.agencyId);
@@ -274,7 +292,7 @@ export async function builderCatalog(
     flows,
     agents,
     models: await builderModels(tx, a, cfg, companyId),
-    tools: toolCatalog(await readAiSettings(tx), hidden.tool)
+    tools: toolCatalog(settings, hidden.tool)
       // a default tool the agency hid is not offered at all; one that lacks setup says why
       .filter((t) => !t.hidden)
       .map((t) => ({
@@ -283,6 +301,7 @@ export async function builderCatalog(
         about: t.about,
         ...(t.reason ? { reason: t.reason } : {}),
       })),
+    defaultTools: [...defaults],
     skills: [
       ...skills.skills.map((s) => ({ id: s.id, name: s.name, when: s.when })),
       ...skills.global
@@ -479,17 +498,19 @@ async function assertAddedPicks(
   tx: Tx,
   a: AiActor,
   patch: AgentItem['patch'],
+  had: readonly string[],
   stored: AgentSettings | null,
+  settings: AiSettingsRow,
 ): Promise<void> {
   const hidden = await readHidden(tx, a.agencyId);
   const added = (patch.skillIds ?? []).filter((s) => !stored?.skillIds.includes(s));
   if (added.some((s) => hidden.skill.has(s))) throw new InboxError(400, 'invalid_skills');
   const offered = new Set<string>(
-    toolCatalog(await readAiSettings(tx), hidden.tool)
+    toolCatalog(settings, hidden.tool)
       .filter((t) => t.available)
       .map((t) => t.id),
   );
-  const tools = (patch.tools ?? []).filter((t) => !stored?.tools.includes(t));
+  const tools = (patch.tools ?? []).filter((t) => !had.includes(t));
   if (tools.some((t) => !offered.has(t))) throw new InboxError(400, 'invalid_tools');
 }
 
@@ -546,16 +567,27 @@ async function storeDraft(
   const flowItems = draft.items.filter((i): i is FlowItem => i.kind === 'flow');
   const label = (i: BuilderItem) => rowOf(i)?.name ?? i.patch.name ?? '';
 
+  const aiInstance = await readAiSettings(tx);
   // AI agents first, then every new flow, then the flows' content: names resolve in any order
   for (const i of agentItems) {
     await named(label(i), async () => {
       const row = rows.agents.get(i.id);
-      const stored = row ? await agentSettings(tx, row) : null;
-      await assertAddedPicks(tx, a, i.patch, stored);
-      before.set(i.id, stored ? previous(stored, i.patch) : null);
+      // the defaults the proposal was made with: one changed since is not the draft's change
+      const defaults = i.defaultTools ? new Set(i.defaultTools) : globalTools(aiInstance);
+      const stored = row ? await agentSettings(tx, row, defaults) : null;
+      await assertAddedPicks(tx, a, i.patch, stored?.tools ?? [...defaults], stored, aiInstance);
+      const choice = { tools: row?.tools ?? [], toolsOff: row ? forcedOff(row) : [] };
+      // the undo brings the agent's own choice back, not what it had on
+      before.set(
+        i.id,
+        stored ? { ...previous(stored, i.patch), ...(i.patch.tools ? choice : {}) } : null,
+      );
       if (i.isNew)
         await createAiAgent(tx, a, { companyId, name: i.patch.name as string, id: i.id });
-      await updateAiAgent(tx, a, i.id, definedOnly(i.patch) as AiAgentPatch);
+      await updateAiAgent(tx, a, i.id, {
+        ...(definedOnly(i.patch) as AiAgentPatch),
+        ...(i.patch.tools ? chooseTools(i.patch.tools, choice, defaults) : {}),
+      });
     });
   }
   for (const i of flowItems) {
@@ -728,6 +760,12 @@ async function restorable(
   const patch = { ...before } as AiAgentPatch;
   // kept before the tools were renamed (95-english-terms criterion 6)
   if (patch.tools) patch.tools = currentToolIds(patch.tools);
+  // kept before a tool could follow the default: one that is off by default was off then too (AD-120)
+  if (patch.tools && !patch.toolsOff) {
+    const { disabledTools } = await readAiSettings(tx);
+    patch.tools = patch.tools.filter((t) => !disabledTools.includes(t));
+    patch.toolsOff = [];
+  }
   const dropped: DroppedKind[] = [];
   if (patch.skillIds?.length) {
     const own = await tx
