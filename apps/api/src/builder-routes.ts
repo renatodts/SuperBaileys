@@ -106,11 +106,11 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       conn: used.conn,
       cat,
       progress,
-      // the name only, as below: the proposal stands and says it was not checked
+      // the name only, as below: what was made stands, and says it was not checked
       failed: (err) =>
         app.log.error(
           { companyId, error: err instanceof Error ? err.name : 'unknown' },
-          'builder check failed',
+          'builder agent failed',
         ),
       trial: async (draft) => {
         const refusal = await scoped(auth, (tx) => tryDraft(tx, a, companyId, draft));

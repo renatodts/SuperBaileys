@@ -9,6 +9,8 @@ import {
   type BuilderFocus,
   type BuilderState,
   builderErrorText,
+  type Check,
+  checkText,
   choicesActive,
   emptySession,
   greetings,
@@ -21,6 +23,8 @@ import {
   noModelText,
   type Preview,
   type PreviewItem,
+  type Progress,
+  progressText,
   proposalLight,
   readSession,
   resumed,
@@ -186,20 +190,26 @@ export function BuilderHost(props: BuilderHostProps) {
   }, [open]);
 
   const turnId = s?.turnId ?? null;
+  const [progress, setProgress] = useState<{ turnId: string; steps: Progress[] } | null>(null);
+  const steps = progress?.turnId === turnId ? progress?.steps : undefined;
   useEffect(() => {
     if (!turnId) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const r = await api<{ status: 'running' } | { status: 'done'; result: TurnResult }>(
-          `/bot-builder/turns/${turnId}`,
-        );
+        const r = await api<
+          { status: 'running'; progress?: Progress[] } | { status: 'done'; result: TurnResult }
+        >(`/bot-builder/turns/${turnId}`);
         if (!live) return;
         if (r.status === 'done') {
           update((x) => (x.turnId === turnId ? withResult(tr, x, r.result) : x));
           return;
         }
+        const next = r.progress ?? [];
+        setProgress((p) =>
+          p?.turnId === turnId && p.steps.length === next.length ? p : { turnId, steps: next },
+        );
       } catch (err) {
         if (!live) return;
         // gone: the api restarted (criterion 5); anything else is a hiccup of the network
@@ -225,7 +235,7 @@ export function BuilderHost(props: BuilderHostProps) {
     changed.current?.();
   }, [current]);
 
-  const count = (s?.lines.length ?? 0) + (turnId ? 1 : 0);
+  const count = (s?.lines.length ?? 0) + (turnId ? Math.max(1, steps?.length ?? 0) : 0);
   useEffect(() => {
     // the conversation's own scroll only: the page and the sheet stay where the person left them
     const list = end.current?.parentElement;
@@ -359,6 +369,7 @@ export function BuilderHost(props: BuilderHostProps) {
   const preview = s?.preview ? (
     <PreviewCard
       preview={s.preview}
+      missing={(s.draft?.missing.length ?? 0) > 0}
       canApply={hasProposal(s) && !blocked}
       onApply={() => void applyNow()}
       canDiscard={!turnId && !busy}
@@ -394,7 +405,7 @@ export function BuilderHost(props: BuilderHostProps) {
               onRetry={retry}
             />
           ))}
-          {turnId && <p className="tline system">{tr('builder.thinking')}</p>}
+          {turnId && <Working steps={steps?.length ? steps : [{ code: 'working' }]} />}
           <div ref={end} />
         </div>
         {open && sheet && preview}
@@ -536,12 +547,80 @@ function Bubble({
           ))}
         </div>
       )}
+      {line.check && <CheckLine check={line.check} />}
       {line.retry && canRetry && (
         <div className="builder-choices">
           <button type="button" onClick={onRetry}>
             {tr('common.tryAgain')}
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** What the turn is doing: finished steps with a mark, the current one moving. */
+function Working({ steps }: { steps: Progress[] }) {
+  const tr = useT();
+  return (
+    <ul className="builder-progress">
+      {steps.map((p, i) => {
+        const current = i === steps.length - 1;
+        return (
+          // the list only grows at its end
+          <li key={`${i.toString()}-${p.code}`} className={current ? 'current' : undefined}>
+            <span>{!current && <Icon name="tick" size={14} />}</span>
+            {progressText(tr, p)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const Mark = ({ ok }: { ok: boolean }) => (
+  <span className={ok ? 'good' : 'warn'}>
+    <Icon name={ok ? 'tick' : 'alert'} size={16} />
+  </span>
+);
+
+/** One line on how the check ended; what was checked waits behind it (104-builder-review). */
+function CheckLine({ check }: { check: Check }) {
+  const tr = useT();
+  const ok = check.status === 'ok';
+  return (
+    <div className="builder-check">
+      <p className="builder-mark">
+        <Mark ok={ok} />
+        <span>{checkText(tr, check)}</span>
+      </p>
+      {check.requests.length > 0 && (
+        <details>
+          <summary>
+            {tr('builder.seeWhatWasChecked')}
+            <Icon name="down" size={14} />
+          </summary>
+          <ul>
+            {check.requests.map((r, i) => {
+              const done = r.state === 'done';
+              return (
+                // the list never changes, and the reader may word two requests the same
+                <li key={`${i.toString()}-${r.text}`} className="builder-mark">
+                  <Mark ok={done} />
+                  <span>
+                    {done && <span className="sr">{tr('builder.requestDone')} </span>}
+                    {done
+                      ? r.text
+                      : tr(
+                          r.state === 'missing' ? 'builder.requestMissing' : 'builder.requestLeft',
+                          { text: r.text },
+                        )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
       )}
     </div>
   );
@@ -577,6 +656,7 @@ function NewConversation({
 /** "Preview of the changes" (criterion 11): what the api computed, never the model's words alone. */
 function PreviewCard({
   preview,
+  missing,
   canApply,
   canDiscard,
   onApply,
@@ -584,6 +664,8 @@ function PreviewCard({
   onShow,
 }: {
   preview: Preview;
+  /** The account lacks something the proposal needs. */
+  missing: boolean;
   canApply: boolean;
   canDiscard: boolean;
   onApply: () => void;
@@ -594,21 +676,30 @@ function PreviewCard({
   return (
     <section className="builder-preview" aria-label={tr('builder.previewOfTheChanges')}>
       <h2>{tr('builder.previewOfTheChanges')}</h2>
+      {preview.warnings.length > 0 && (
+        <section className="builder-warnings" aria-label={tr('builder.warnings')}>
+          <h3>{tr('builder.warnings')}</h3>
+          <ul>
+            {preview.warnings
+              .map((w) => proposalText(tr, w))
+              .map((w) => (
+                <li key={w} className="builder-mark">
+                  <Mark ok={false} />
+                  <span>{w}</span>
+                </li>
+              ))}
+          </ul>
+          <p className="muted">
+            {tr(missing ? 'builder.warningsHintMissing' : 'builder.warningsHint')}
+          </p>
+        </section>
+      )}
       <ul className="builder-items">
         {preview.items.map((i) => (
           <li key={i.id}>
             <PreviewRow item={i} onShow={onShow} />
           </li>
         ))}
-        {preview.warnings
-          .map((w) => proposalText(tr, w))
-          .map((w) => (
-            <li key={w} className="builder-warning">
-              <span aria-hidden="true">⚠</span>{' '}
-              <span className="sr">{tr('builder.attention')} </span>
-              {w}
-            </li>
-          ))}
       </ul>
       <div className="row-actions">
         {preview.items.length > 0 && (

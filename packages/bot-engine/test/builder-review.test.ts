@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import {
+  type BuilderCatalog,
+  type BuilderDraft,
+  builderView,
+  draftFaults,
+} from '../src/builder.js';
 import { endlessIn, flowPaths, unreachableIn } from '../src/builder-checks.js';
-import { ownPart, readParts, readVerdict } from '../src/builder-review.js';
+import { ownPart, readParts, readVerdict, reviewPoints } from '../src/builder-review.js';
 import type { Flow, Step } from '../src/flow.js';
 import { startTurn } from '../src/run.js';
 
@@ -99,6 +105,52 @@ describe('reading a verdict (criterion 1)', () => {
     expect(read({ requests: [], problems: [] })).toBeNull();
     expect(read({ problems: [] })).toBeNull();
     expect(readVerdict('{"requests": [')).toBeNull();
+  });
+});
+
+describe('what a check leaves (criteria 2, 3)', () => {
+  const loose = flow('a', { a: say(), b: say() });
+  const cat = {
+    company: 'P',
+    timezone: 'America/Sao_Paulo',
+    flows: [{ id: 'f1', name: 'Loja', active: false, settings: { flow: loose } }],
+    ...Object.fromEntries(
+      'agents models tools defaultTools skills mcp fields tags pipelines stages dealFields people queues documents numbers credentials'
+        .split(' ')
+        .map((k) => [k, []]),
+    ),
+    hiddenNames: {},
+  } as unknown as BuilderCatalog;
+  const draft = (steps: Record<string, Step>, missing: string[] = []) =>
+    ({
+      summary: '',
+      missing,
+      items: [
+        { kind: 'flow', id: 'f1', isNew: false, patch: { flow: flow('a', steps) } },
+        { kind: 'agent', id: 'g1', alias: 'new:v', isNew: true, patch: { name: 'V' } },
+      ],
+    }) as unknown as BuilderDraft;
+
+  it('blames the proposal only for what the stored flow did not have', () => {
+    const faults = draftFaults(cat, draft({ ...loose.steps, c: say() }));
+    expect(faults.map((f) => [f.code, f.steps])).toEqual([
+      ['unreachable', ['c']],
+      ['unusedAgent', undefined],
+    ]);
+  });
+
+  it('takes "the account lacks it" only when the person is told, and counts what does not fit', () => {
+    const verdict = { requests: [{ text: 'VIP', state: 'missing' as const }], problems: [] };
+    const points = (missing: string[], v: Parameters<typeof reviewPoints>[2]) => {
+      const d = draft(loose.steps, missing);
+      return reviewPoints(builderView(cat, null, d), d, v).open;
+    };
+    expect(points(['Etiqueta VIP'], verdict)).toEqual([]);
+    expect(points([], verdict)).toEqual(['Não ficou pronto: VIP']);
+    const ten = Array.from({ length: 10 }, (_, i) => ({ what: `p${i}`, fix: '', serious: true }));
+    const open = points([], { requests: [], problems: ten });
+    expect(open).toHaveLength(8);
+    expect(open.at(-1)).toContain('3');
   });
 });
 

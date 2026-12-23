@@ -255,7 +255,8 @@ function Canvas({
   roomNow.current = room;
 
   const fit = useCallback(
-    (ids?: string[]) => {
+    (ids?: string[], ms = 200) => {
+      if (!wrap.current?.clientWidth) return;
       const r = roomNow.current;
       void rf.fitView({
         padding: {
@@ -265,7 +266,7 @@ function Canvas({
           right: `${r.right + ROOM.edge}px`,
         },
         maxZoom: 1,
-        duration: soft(200),
+        duration: soft(ms),
         ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}),
       });
     },
@@ -279,7 +280,9 @@ function Canvas({
       clearTimeout(later);
       // after xyflow read the new size
       later = setTimeout(() => {
-        if (untouched.current && el.clientWidth > 0) fit();
+        // at once: a move that starts while the builder's proposal takes the place of this board
+        // reads a width of 0, and its NaN takes the page down
+        if (untouched.current) fit(undefined, 0);
       }, 60);
     });
     seen.observe(el);
@@ -294,7 +297,7 @@ function Canvas({
     (id: string) => {
       const el = wrap.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
       const all = wrap.current?.getBoundingClientRect();
-      if (!el || !all) return;
+      if (!el || !all?.width) return;
       const r = el.getBoundingClientRect();
       const free = roomNow.current;
       const map = wrap.current?.querySelector('.react-flow__minimap')?.getBoundingClientRect();

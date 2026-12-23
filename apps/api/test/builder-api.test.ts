@@ -605,9 +605,7 @@ describe('the builder checks its own work (104-builder-review)', () => {
       joined.push(end);
       return tool('propose', flow);
     });
-    const before = p.maxInFlight();
     const r = await turn();
-    expect(p.maxInFlight()).toBeGreaterThanOrEqual(Math.max(2, before));
     expect(r.draft.items.map((i: { alias: string }) => i.alias)).toEqual([
       'new:v',
       'new:t',

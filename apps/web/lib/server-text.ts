@@ -180,6 +180,7 @@ export function skippedReason(tr: Translate, s: SkippedRow): string {
 
 const REPLY: Record<string, MessageKey> = {
   no_proposal: 'server.noProposal',
+  agents_only: 'server.agentsOnly',
   ready: 'server.proposalReady',
 };
 export const builderReply = (tr: Translate, r: { reply?: string; replyCode?: string }) =>

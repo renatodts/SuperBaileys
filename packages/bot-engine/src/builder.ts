@@ -1944,15 +1944,20 @@ export interface DraftFault {
 /** What is wrong with a proposal and needs no model to see; only what it brings (104 criterion 2). */
 export function draftFaults(cat: BuilderCatalog, draft: BuilderDraft): DraftFault[] {
   const out: DraftFault[] = [];
-  const add = (code: DraftFault['code'], id: string, after: string[], before: string[]) => {
-    const steps = after.filter((s) => !before.includes(s));
-    if (steps.length > 0) out.push({ code, kind: 'flow', id, steps });
+  /** Only the steps the stored flow did not have in the same trouble. */
+  const add = (f: DraftFault, now: string[], before: string[]) => {
+    const steps = now.filter((s) => !before.includes(s));
+    if (steps.length > 0) out.push({ ...f, steps });
   };
-  for (const i of draft.items) {
-    if (i.kind !== 'flow' || !i.patch.flow) continue;
-    const was = cat.flows.find((f) => f.id === i.id)?.settings.flow;
-    add('unreachable', i.id, unreachableIn(i.patch.flow), was ? unreachableIn(was) : []);
-    add('endless', i.id, endlessIn(i.patch.flow), was ? endlessIn(was) : []);
+  for (const { kind, id, patch } of draft.items) {
+    if (kind !== 'flow' || !patch.flow) continue;
+    const was = cat.flows.find((f) => f.id === id)?.settings.flow;
+    add(
+      { code: 'unreachable', kind, id },
+      unreachableIn(patch.flow),
+      was ? unreachableIn(was) : [],
+    );
+    add({ code: 'endless', kind, id }, endlessIn(patch.flow), was ? endlessIn(was) : []);
   }
   if (draft.items.some((i) => i.kind === 'flow' && i.patch.flow)) {
     const used = new Set(

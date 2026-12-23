@@ -29,6 +29,96 @@
   margin-top: 8px;
   white-space: normal;
 }
+/* 104-builder-review: what a running turn is doing, and how the check of a proposal ended */
+.builder-progress {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.builder-progress li {
+  display: flex;
+  gap: 8px;
+}
+.builder-progress li > span {
+  flex: none;
+  width: 14px;
+  color: var(--accent);
+}
+.builder-progress .current {
+  color: var(--ink);
+}
+.builder-progress .current > span::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: builder-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes builder-pulse {
+  to {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .builder-progress .current > span::before {
+    animation: none;
+  }
+}
+.builder-check {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  white-space: normal;
+}
+.builder-check details ul,
+.builder-warnings ul {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.tline .builder-check summary {
+  color: var(--accent);
+}
+.builder-check summary svg {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.builder-check details[open] summary svg {
+  transform: rotate(180deg);
+}
+/* a mark and its text: lines that wrap stay under the text */
+.builder-mark {
+  display: flex;
+  gap: 8px;
+}
+.builder-mark > :first-child {
+  flex: none;
+  line-height: 0;
+  padding-top: 3px;
+}
+.builder-mark .good {
+  color: var(--accent);
+}
+.builder-mark .warn {
+  color: var(--amber);
+}
+.builder-warnings {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
+}
 .builder-links {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -68,14 +158,18 @@
   border: 2px solid var(--accent);
   background: var(--glass);
 }
-.builder-preview h2,
-.builder-preview > .muted {
+.builder-preview h2 {
   margin: 0;
 }
 .builder-preview h3 {
   margin: 8px 0 2px;
   font-size: 13px;
   color: var(--muted);
+}
+.builder-preview .builder-warnings h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--amber);
 }
 .builder-items,
 .builder-changes {
@@ -136,11 +230,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.builder-warning {
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--tint);
-}
 .builder-bar {
   display: flex;
   flex-wrap: wrap;
@@ -157,4 +246,13 @@
 /* the AI agent page's tester goes under the settings while the builder takes the side */
 .builder-on .flow-layout {
   grid-template-columns: minmax(0, 1fr);
+}
+/* over the page's own space between paragraphs (settings.css) */
+.page .builder-check p:not(.empty),
+.page .builder-preview > .muted:not(.empty) {
+  margin: 0;
+}
+.page .builder-warnings p:not(.empty) {
+  margin: 8px 0 0;
+  font-size: 13px;
 }
