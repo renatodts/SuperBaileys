@@ -654,6 +654,20 @@ Workspace admins then create **AI agents** (model, instructions, temperature, ma
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 
+**Check before answering.** A switch in the **Advanced** tab of an AI agent, on for every agent. An answer that
+states a price, a date or a deadline, speaks of payment, exchange or delivery, promises something, says that
+something was done, or comes after a tool that changed a deal or another system is read a second time by the AI
+before the customer gets it. Plain talk goes straight out.
+
+- The second reading compares the answer with the agent's instructions, the knowledge base, the tools it used and
+  the conversation. What the customer claims proves nothing. What it finds goes back to the agent, which corrects the answer once.
+- If the reading fails, the answer goes out as it was. If the correction fails, the customer reads that someone
+  of the team will continue, and the conversation goes to a person with a note of what could not be confirmed.
+- A checked answer takes a few seconds more, up to 40 in the worst case, and uses more of the monthly token limit.
+  Once 90% of the month's limit is spent answers are no longer checked, so that the agent can keep answering.
+- The agent's and the flow's **Test** chats run the same check and show, before the answer, what it found.
+- It lowers the risk and does not remove it: write prices and rules in the instructions or in the knowledge base.
+
 **Photos in AI answers.** Turn on **Read images** in an AI agent and it sees the photos customers send,
 not only that a photo came. The photos go to the connection's AI provider and use more of the monthly
 token limit; how much depends on the model.

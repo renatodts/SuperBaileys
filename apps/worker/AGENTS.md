@@ -35,6 +35,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-032, AD-033, AD-036, AD-038, AD-052, AD-066, AD-070, AD-073 - bot entry, runs, AI turns, tools, MCP, HTTP and deal steps
 - AD-046 - transcription: 2 in flight per company, a timeout retried once, an AI turn waits for a pending audio
 - AD-096 - photos of an AI turn: read outside any transaction, never logged; one that is not ready keeps its marker
+- AD-133 - the check of an AI answer: its calls are rows of source `check`, outside the caps of calls; the job returns its status and counts, never its texts
 - AD-056 - Mistral transcriptions are converted to MP3 first; a refusal logs the HTTP status and the provider's redacted message (at most 200 characters)
 - Index and full text: [decisions](../../docs/decisions.md)
 

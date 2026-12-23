@@ -250,7 +250,7 @@ button.link {
   padding: 4px 10px;
 }
 /* 114-check-before-answer criterion 10: what the check of the answer did, before it */
-.tline.check {
+.tline.checked {
   align-self: flex-start;
   font-size: 0.85em;
   color: var(--muted);
@@ -259,12 +259,12 @@ button.link {
   padding: 4px 10px;
   white-space: normal;
 }
-.tline.check ul {
+.tline.checked ul {
   margin: 4px 0;
   padding-left: 18px;
   color: var(--ink);
 }
-.tline.check details p {
+.tline.checked details p {
   margin: 4px 0 0;
   white-space: pre-wrap;
 }

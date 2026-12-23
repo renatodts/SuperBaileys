@@ -16,7 +16,7 @@ import { useT } from '../../../i18n';
 import { CheckLine } from '../../check-line';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'tool' | 'check';
+  who: 'bot' | 'customer' | 'system' | 'tool' | 'checked';
   text: string;
   check?: ReplyCheck;
   meta?: string;
@@ -99,7 +99,7 @@ export function AiTester({
         setLines((l) => [
           ...l,
           ...used,
-          ...(r.check ? [{ who: 'check' as const, text: '', check: r.check }] : []),
+          ...(r.check ? [{ who: 'checked' as const, text: '', check: r.check }] : []),
           {
             who: r.reply.trim() ? 'bot' : 'system',
             text: reply,

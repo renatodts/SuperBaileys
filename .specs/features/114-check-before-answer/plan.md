@@ -100,7 +100,9 @@ When this ships, an answer that carries risk is read by a second reader before i
 
 ## Changes from the review of the plan
 
-Not built yet: Renato asked on 2026-12-23 to confirm the plan and the place of the switch first (criterion 9 follows the answer).
+Renato asked to confirm the plan before the build, and on 2026-12-23 at 20:38 UTC confirmed it and picked the agent's Advanced tab for the switch (criterion 9).
+
+**Approved by proxy under Renato's standing authorization of 2026-12-20**, and by Renato as above.
 
 **Product-owner proxy, 2026-12-23:** APPROVE WITH CONDITIONS. Q1 to Q5: yes. **Break the plan:** a fresh agent, no critical, five high. Both are taken here and win over the text above:
 

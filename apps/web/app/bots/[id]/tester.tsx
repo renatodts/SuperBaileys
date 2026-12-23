@@ -23,7 +23,7 @@ import { useT } from '../../i18n';
 import { CheckLine } from '../check-line';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'check';
+  who: 'bot' | 'customer' | 'system' | 'checked';
   text: string;
   /** What the AI's check of its answer did (114-check-before-answer criterion 10). */
   check?: ReplyCheck;
@@ -163,7 +163,7 @@ export function Tester({
     const before: Line[] = [
       ...all,
       ...toolLines,
-      ...(r.ai.check ? [{ who: 'check' as const, text: '', check: r.ai.check }] : []),
+      ...(r.ai.check ? [{ who: 'checked' as const, text: '', check: r.ai.check }] : []),
       ...(r.route
         ? [{ who: 'system' as const, text: tr('flow.aiChoseTheRouteRoute', { route: r.route }) }]
         : []),
