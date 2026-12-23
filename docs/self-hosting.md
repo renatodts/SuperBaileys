@@ -20,8 +20,8 @@ Install SuperBaileys, connect a test number and manage access for yourself or a 
 
 Install a **version**, `vX.Y.Z`: it went through every test and runs in the project's own production. The branch `main` is
 code in development: it can break, and it can change the database in a way that no version reads yet. Pick a
-version under [Releases](https://github.com/renatodts/SuperBaileys/releases); while that page is empty, the first one,
-`v0.1.0`, is not out yet. What each one changes is also in the [changelog](../CHANGELOG.md).
+version under [Releases](https://github.com/renatodts/SuperBaileys/releases); the first one is `v0.1.0`.
+What each one changes is also in the [changelog](../CHANGELOG.md).
 
 A number that starts with 0, `v0.Y.Z`, means beta: a new Y may have breaking changes, a new Z only fixes. Read the notes
 before each update, even a small one. `v1.0.0` will be the first stable version.
