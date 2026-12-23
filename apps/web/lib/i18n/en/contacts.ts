@@ -229,7 +229,7 @@ export const contacts = {
   theyArentTheSamePerson: "They aren't the same person",
   thereAreMoreDuplicatesTheyShow:
     'There are more duplicates. They show up here as you resolve these.',
-  doneForAiAgentsToUse: '{done} For AI agents to use the tag, turn it on in',
+  doneForAiAgentsToUse: '{done} For AI agents to use the tag, turn it on in the agent.',
   thereAreTooManyOpenSuggestions:
     'There are too many open suggestions. Apply or dismiss some to get new ones.',
   noSuggestedTags: 'No suggested tags.',

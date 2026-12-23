@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { safeNext } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
@@ -11,12 +12,13 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [setupNeeded, setSetupNeeded] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // 05-accounts criteria 8, 26, 30: first-install link, back to an invite, after a reset.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('reset') === '1') {
-      setNotice(tr('auth.passwordChangedSignInWithThe'));
+      toast.success(tr('auth.passwordChangedSignInWithThe'));
+      // reading the page again does not change the password again
+      window.history.replaceState(null, '', '/login');
     }
     api<{ needed: boolean }>('/setup')
       .then((r) => setSetupNeeded(r.needed))
@@ -54,11 +56,6 @@ export default function LoginPage() {
       <form onSubmit={submit}>
         <BrandMark size="login" />
         <h1>{tr('auth.signIn')}</h1>
-        {notice && (
-          <p className="ok" role="status">
-            {notice}
-          </p>
-        )}
         <label>
           {tr('common.email')}
           <input name="email" type="email" autoComplete="username" required />

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Card, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Bones, Card, Skeleton, Switch, toast, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
@@ -806,8 +806,8 @@ function HistorySyncDialog({
   onDone: () => void;
 }) {
   const tr = useT();
+  const warn = useToast('warning');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -816,16 +816,19 @@ function HistorySyncDialog({
     const data = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
+    warn(null);
     try {
       const r = await api<{ queued: number }>(`/numbers/${number.id}/history-sync`, {
         method: 'POST',
         body: { days: Number(data.get('days')), conversations: Number(data.get('conversations')) },
       });
-      setResult(
-        r.queued === 0
-          ? tr('numbers.noConversationsToSync')
-          : tr('numbers.queuedConversationInTheSyncQueue', { queued: r.queued }),
-      );
+      if (r.queued === 0) {
+        // the period or the amount may still be changed
+        warn(tr('numbers.noConversationsToSync'));
+        return;
+      }
+      toast.success(tr('numbers.queuedConversationInTheSyncQueue', { queued: r.queued }));
+      onDone();
     } catch (err) {
       setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     } finally {
@@ -855,12 +858,11 @@ function HistorySyncDialog({
             {error}
           </p>
         )}
-        {result && <p role="status">{result}</p>}
         <div className="actions">
           <button type="button" onClick={onDone}>
             {tr('common.close')}
           </button>
-          <button className="primary" type="submit" disabled={busy || !!result}>
+          <button className="primary" type="submit" disabled={busy}>
             {tr('numbers.sync')}
           </button>
         </div>

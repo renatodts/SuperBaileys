@@ -1,6 +1,6 @@
 'use client';
 
-import { Modal, Switch } from '@superbaileys/ui';
+import { Modal, Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import type { AiAgentItem } from '../../../lib/ai';
 import { api } from '../../../lib/client';
@@ -26,8 +26,8 @@ export function AgentSettings({
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setError = useToast('error');
+  const setNotice = useToast('success');
 
   useEffect(() => {
     let live = true;
@@ -56,7 +56,7 @@ export function AgentSettings({
       setEnabled(r.enabled);
       setNotice(tr('common.saved'));
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('ai.aiAutofill') }));
     } finally {
       setBusy(false);
     }
@@ -86,16 +86,6 @@ export function AgentSettings({
             disabled={enabled === null}
             onChange={(next) => void toggle(next)}
           />
-          {notice && (
-            <span className="notice" role="status">
-              {notice}
-            </span>
-          )}
-          {error && (
-            <span className="error" role="alert">
-              {error}
-            </span>
-          )}
           {enabled !== null && agents && agents.length > 0 && (
             <section className="tool-group" aria-label={tr('ai.whoFills')}>
               <h3>{tr('ai.whoFills')}</h3>

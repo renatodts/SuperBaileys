@@ -257,14 +257,18 @@ Traefik 3.8 and Coolify 4.7.13.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin who is a master still sets domains by hand); live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears (a super-admin still sets [domains by hand](#domains-by-hand)); live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
-without the TXT proof, in the Multiple workspaces mode.
+A super-admin registers, changes and removes the domain of any agency too: **Manage domain** in **Settings → Agency → Details** opens it.
+While registration is on, that asks for the same records as everyone's.
+
+A host belongs to one agency or company. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
+register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an agency's registration
+in its **Manage domain**; a company's is cancelled by its admin or a master of its agency.
 
 ### Domains by hand
 
@@ -273,10 +277,10 @@ without the TXT proof, in the Multiple workspaces mode.
 
 For each domain, the operator:
 
-1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
+1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency, or **Manage domain** in
+   **Settings → Agency → Details** for any agency: pick the
    company or the agency, enter the host only (no `https://`, no path) and save. This works
-   while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
-   **Settings → Agency → (the agency) → Details → Custom domain**, always, in the Multiple workspaces mode.
+   while `CUSTOM_DOMAIN_TARGET` is empty.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
