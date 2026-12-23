@@ -112,7 +112,7 @@ export async function completeSetup(
       const slug = await freeSlug(tx, slugOf(companyName));
       const a = await insertAgency(tx, actor, { name: companyName, slug, isDefault: true });
       agencyId = a.id;
-      companyId = (await insertCompany(tx, actor, a.id, companyName, { isDefault: true })).id;
+      companyId = (await insertCompany(tx, actor, a.id, companyName)).id;
     }
     await insertAgencyMaster(tx, actor, agencyId, u.id);
     if (companyId) await upsertCompanyMember(tx, actor, { companyId, userId: u.id, role: 'admin' });
