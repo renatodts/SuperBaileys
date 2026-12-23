@@ -39,8 +39,8 @@ export const queues = {
   couldntLoadTheQuickReplies: "Couldn't load the quick replies.",
   noQuickRepliesYet: 'No quick replies yet.',
   shortcut: 'Shortcut',
-  useNomeForTheCustomersName:
-    "Use {{nome}} for the customer's name and {{atendente}} for the name of whoever is answering.",
+  typeBracesForAVariable: 'Type {{ to use the name of the contact or of whoever is answering.',
+  attendantsName: 'Name of whoever is answering',
   botAnswersUntil: 'The bot {bot} will answer the customer until someone takes over.',
   botAnswersOffHours:
     'The bot {bot} will answer the customer outside business hours, until someone takes over.',
