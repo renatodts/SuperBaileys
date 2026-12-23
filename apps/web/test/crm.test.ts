@@ -271,7 +271,7 @@ describe('suggested and similar tags (64-tag-suggestions)', () => {
     );
   });
 
-  it('says what waits for a decision (113-tags-one-tab 2)', () => {
+  it('says what waits for a decision (114-tags-one-tab 2)', () => {
     const text = (names: number, pairs: number) =>
       reviewText(pt, { names: Array(names).fill(0), pairs: Array(pairs).fill(0) });
     expect(text(0, 0)).toBeNull();

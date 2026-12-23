@@ -292,7 +292,7 @@ export const contactCount = (tr: Translate, n: number) =>
 /** At most this many pairs come from the api: there may be more. */
 const PAIRS_MAX = 100;
 
-/** What waits for a decision, in one line; null when nothing does (113-tags-one-tab). */
+/** What waits for a decision, in one line; null when nothing does (114-tags-one-tab). */
 export function reviewText(
   tr: Translate,
   s: { names: readonly unknown[]; pairs: readonly unknown[] },

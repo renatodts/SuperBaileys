@@ -125,7 +125,7 @@ export function TagEditor({
 
 /**
  * The "Tags" tab (criteria 14-17), with the suggestions that wait for a decision in one notice over the
- * list (113-tags-one-tab): company admins and masters only.
+ * list (114-tags-one-tab): company admins and masters only.
  */
 export function TagsAdmin({
   companies,

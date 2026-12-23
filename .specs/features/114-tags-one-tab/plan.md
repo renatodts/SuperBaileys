@@ -1,4 +1,4 @@
-# 113-tags-one-tab
+# 114-tags-one-tab
 
 Renato, 2026-12-23 20:53 UTC, with a screenshot of the tabs of **Contacts**: can **Tags** and **Suggested tags** be one tab?
 
@@ -15,7 +15,8 @@ limit of the api read "100+" (2).
 **Docs check:** `docs/user-guide.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md` - the first two changed
 
 **Review:** fresh sub-agent, 2026-12-23 - 2 medium, 4 low, all fixed. Visual review: clear and easy to use passed; a failed read was a red box
-inside the notice, now one line as in the contacts list.
+inside the notice, now one line as in the contacts list. A second look passed it; the pale
+Cancel button it doubted was a picture taken while the theme changed, and is right in a new one.
 
 ## Problem
 
