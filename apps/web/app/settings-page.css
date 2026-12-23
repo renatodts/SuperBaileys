@@ -301,6 +301,56 @@ button.danger-quiet {
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }
 
+/* an account of the platform: where it works, and its numbers */
+.page .account :is(h3, h4) {
+  margin: 0;
+}
+.page .account h3 {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.account h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.account-agency {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account ul,
+.account dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account li,
+.account dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.account li > :last-child,
+.account dd {
+  flex: none;
+  margin: 0;
+  text-align: right;
+}
+.account li .badge {
+  margin-left: 8px;
+}
+.account dt {
+  color: var(--muted);
+}
+.account dd {
+  font-weight: 600;
+}
+
 /* a select and the button that applies it */
 .with-button {
   display: flex;

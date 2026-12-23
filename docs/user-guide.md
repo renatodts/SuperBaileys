@@ -155,7 +155,13 @@ or PNG, as a photo) on the next press.
 
 People, Service, Sales, and Brand and domain show one company at a time, picked at the top. In People a
 master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
-**Details** and adds one with **New agency**; its companies, masters and audit log show when they are also its master. Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
+**Details** and adds one with **New agency**; its companies, masters and audit log show when they are also its master.
+
+In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their agencies and
+companies, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
+conversations or the contacts of a company.
+
+Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
 
 ## Brand and domain of a company
 
