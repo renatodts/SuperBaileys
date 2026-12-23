@@ -9,7 +9,10 @@ set -euo pipefail
 
 parent() { awk '/^PPid:/ { print $2 }' "/proc/$1/status" 2> /dev/null || true; }
 mine=$$
-while [ "$(parent "$mine")" != 1 ]; do mine=$(parent "$mine"); done
+while up=$(parent "$mine"); [ "$up" != 1 ]; do
+  [ "${up:-0}" != 0 ] || { echo "not started by a job: nothing was ended" >&2; exit 1; }
+  mine=$up
+done
 
 for _ in 1 2 3 4 5; do
   found=
