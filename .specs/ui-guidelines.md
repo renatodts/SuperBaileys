@@ -61,7 +61,7 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 2. A screen has the title, the company when it is of one, the tabs with the main action at their end,
    and one card or one list. No paragraph over a list: details go in a `Hint` next to the field.
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
-   dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person or an agency.
+   dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person.
 4. The tab and the company stay in the address.
 
 ## Components
