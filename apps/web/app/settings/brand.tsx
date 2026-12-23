@@ -1,11 +1,13 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_BRAND, type Brand as Look } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
 import { severalAgencies } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
+import { FieldBones } from '../skeletons';
 import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
 import { Icon } from '../visual';
 import { DomainCard } from './domain-card';
@@ -52,7 +54,29 @@ export function Brand() {
     return failed ? (
       <ErrorLine error={tr('team.couldntLoadTheBrand')} />
     ) : (
-      <p className="muted">{tr('common.loading')}</p>
+      <Skeleton>
+        <div className="ui-card">
+          <div className="brand-columns">
+            <div className="settings-form">
+              <FieldBones n={2} />
+              <div className="field">
+                <Bone w={40} />
+                <div className="row-actions">
+                  <Bone kind="button" w={130} />
+                </div>
+                <Bone w="80%" />
+              </div>
+            </div>
+            <div className="brand-preview">
+              <Bone w={50} />
+              <Bone kind="block" w="100%" h={230} />
+            </div>
+          </div>
+          <div className="row-actions">
+            <Bone kind="button" w={90} />
+          </div>
+        </div>
+      </Skeleton>
     );
   }
   return <BrandForm base={base} settings={settings} onChange={setSettings} reload={load} />;

@@ -186,7 +186,6 @@ export const contacts = {
   theCompanyHasNoTagsYet: 'The company has no tags yet.',
   createTag: 'Create tag',
   tagName: 'Tag name',
-  loadingTags: 'Loading tags…',
   noTagsYet: 'No tags yet.',
   color: 'Color',
   theCompanyHasNoCustomFields: 'The company has no custom fields yet.',
@@ -194,7 +193,6 @@ export const contacts = {
   createField: 'Create field',
   fieldName: 'Field name',
   key: 'Key',
-  loadingFields: 'Loading fields…',
   noFieldsYet: 'No fields yet.',
   order: 'Order',
   field: 'Field',
@@ -219,7 +217,6 @@ export const contacts = {
     "Recognized columns: nome (name), telefone (phone; or celular, whatsapp), etiquetas (tags) and the company's fields. {foreignhint}",
   phone: 'Phone',
   openContact: 'Open contact',
-  loadingContacts: 'Loading contacts…',
   comparing: 'Comparing…',
   whichContactStays: 'Which contact stays?',
   staysContactname: 'Stays: <b>{contactName}</b>,',
@@ -234,7 +231,6 @@ export const contacts = {
   thereAreMoreDuplicatesTheyShow:
     'There are more duplicates. They show up here as you resolve these.',
   doneForAiAgentsToUse: '{done} For AI agents to use the tag, turn it on in',
-  loadingSuggestions: 'Loading suggestions…',
   thereAreTooManyOpenSuggestions:
     'There are too many open suggestions. Apply or dismiss some to get new ones.',
   noSuggestedTags: 'No suggested tags.',
@@ -260,10 +256,8 @@ export const contacts = {
   noConversationsYet: 'No conversations yet.',
   openInTheInbox: 'Open in the inbox',
   couldntLoadTheMessages: "Couldn't load the messages.",
-  loadingMessages: 'Loading messages…',
   loadEarlier: 'Load earlier',
   noMessages: 'No messages.',
-  loadingActivity: 'Loading activity…',
   noChangesRecorded: 'No changes recorded.',
   thisNumberComesFromWhatsappYou:
     'This number comes from WhatsApp: you can only add or remove the 9.',
@@ -272,7 +266,6 @@ export const contacts = {
   connectOneOfTheCompanysNumbers:
     "Connect one of the company's numbers in <a>WhatsApp numbers</a> to start the conversation.",
   companyNumber: 'Company WhatsApp number',
-  loadingContact: 'Loading contact…',
   conversationsAndDeals:
     '{conversations, plural, one {# conversation} other {# conversations}}, {deals, plural, one {# deal} other {# deals}}',
   contactCount: '{count} {n, plural, one {contact} other {contacts}}',

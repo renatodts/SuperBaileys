@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Bone, Card, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import {
@@ -88,7 +88,15 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
     );
 
   if (!view)
-    return error ? <ErrorLine error={error} /> : <p className="muted">{tr('common.loading')}</p>;
+    return error ? (
+      <ErrorLine error={error} />
+    ) : (
+      <Skeleton>
+        <p className="empty">
+          <Bone w={260} />
+        </p>
+      </Skeleton>
+    );
   const { live, claim, byHand = false } = view;
   const canEdit = view.enabled || byHand;
   const register = live ? tr('domains.changeDomain') : tr('domains.registerDomain');

@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Bone, Bones, Card, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -116,9 +116,32 @@ export function SuggestedTags({
         </p>
       )}
       {!data && !error && (
-        <p className="muted" aria-busy="true">
-          {tr('contacts.loadingSuggestions')}
-        </p>
+        <Skeleton>
+          <Bones n={2}>
+            {() => (
+              <Card title={<Bone w={130} />} description={<Bone w="60%" />}>
+                <ul className="history-list suggestion-list">
+                  <Bones n={2}>
+                    {(i) => (
+                      <li>
+                        <div className="suggestion-name">
+                          <strong>
+                            <Bone w={90 + i * 40} />
+                          </strong>
+                          <Bone w={70} />
+                        </div>
+                        <div className="row-actions">
+                          <Bone kind="button" w={86} />
+                          <Bone kind="button" w={110} />
+                        </div>
+                      </li>
+                    )}
+                  </Bones>
+                </ul>
+              </Card>
+            )}
+          </Bones>
+        </Skeleton>
       )}
       {data && (
         <>

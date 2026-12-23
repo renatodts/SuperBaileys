@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Skeleton } from '@superbaileys/ui';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
@@ -18,6 +18,7 @@ import {
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
+import { DealBones } from '../skeletons';
 import { EmptyState } from '../ui';
 import { Icon } from '../visual';
 import { useFunnels } from './funnels';
@@ -175,7 +176,7 @@ export function MoreDeals({
           void onMore();
         }}
       >
-        {busy ? tr('common.loading') : tr('common.loadMore')}
+        {tr('common.loadMore')}
       </button>
     </p>
   );
@@ -220,9 +221,11 @@ export function ContactDeals({
           </p>
         )}
         {!deals && !failed && (
-          <p className="muted" aria-busy="true">
-            {tr('common.loading')}
-          </p>
+          <Skeleton>
+            <ul className="deal-list">
+              <DealBones n={3} />
+            </ul>
+          </Skeleton>
         )}
         {deals && deals.length === 0 && <EmptyState icon="sales" title={tr('sales.noDeals')} />}
         {deals && deals.length > 0 && (

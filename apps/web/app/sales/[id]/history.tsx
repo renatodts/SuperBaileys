@@ -5,6 +5,7 @@ import { api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
 import { type DealActivity, dealActivityText } from '../../../lib/sales';
 import { useT } from '../../i18n';
+import { ActivitySkeleton } from '../../skeletons';
 
 /** Everything that happened to the deal, the latest first (09-sales criterion 22). */
 export function History({ dealId, version }: { dealId: string; version: number }) {
@@ -34,7 +35,7 @@ export function History({ dealId, version }: { dealId: string; version: number }
   }
 
   if (failed) return <p className="error">{tr('sales.couldntLoadTheHistory')}</p>;
-  if (!items) return <p className="muted">{tr('common.loading')}</p>;
+  if (!items) return <ActivitySkeleton />;
   if (items.length === 0) return <p className="empty">{tr('sales.nothingYet')}</p>;
   return (
     <>

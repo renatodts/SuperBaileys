@@ -35,7 +35,6 @@ export const connections = {
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} of {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
     "Choose the default tools that the AI agents of the agency's companies can use.",
-  loadingTools: 'Loading tools…',
   theAgencysAiProvidersWithThe:
     "The agency's AI providers, with the agency's key. The AI agents of every company choose one of these connections.",
   provider: 'Provider',
