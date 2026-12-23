@@ -11,7 +11,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,6 +39,10 @@ beforeAll(async () => {
   p = await startFakeProvider();
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
+  // an agent here has only the tools it forces on: the global default is off (AD-120)
+  await owner.db.execute(sql`insert into ai_settings (id, disabled_tools)
+      values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base}')
+      on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {

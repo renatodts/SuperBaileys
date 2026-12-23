@@ -1,6 +1,7 @@
 import type { connections as en } from '../en/connections';
 
 export const connections: Record<keyof typeof en, string> = {
+  globalDefaultState: 'Padrão global: {state}',
   defaultToolsOfTheAgency: 'Ferramentas padrão da agência',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
   unreadableKeyEnterItAgain: 'Chave ilegível, informe de novo',
