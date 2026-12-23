@@ -182,7 +182,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     // the address there was before leads to the closed sales (92-sales-tabs)
     await page.goto(`/sales/orders?companyId=${companyId}`);
     await expect(page).toHaveURL(/\/sales\?tab=closed/);
-    const closed = page.getByRole('list', { name: 'Vendas fechadas' });
+    const closed = page.getByRole('list', { name: 'Ganhos' });
     const sale = (n: number) =>
       closed.getByRole('listitem').filter({ hasText: new RegExp(`Pedido ${n}(?!\\d)`) });
     await page.getByRole('button', { name: /^Sem contato · [1-9]\d*$/ }).click();
@@ -251,7 +251,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await picker.getByRole('button', { name: `Adicionar ${mug?.name}` }).click();
     await picker.getByRole('button', { name: 'Salvar' }).click();
     await expect(picker).toHaveCount(0);
-    await page.getByRole('button', { name: 'Fechar venda e gerar link' }).click();
+    await page.getByRole('button', { name: 'Marcar como ganho e gerar link' }).click();
     const section = page.getByRole('region', { name: 'Próximo passo' });
     await expect(
       section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),

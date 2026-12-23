@@ -54,12 +54,12 @@ export const sale = {
   termsChanged: 'Someone changed these amounts. Check them and save again.',
   noProducts: 'The deal has no products any more.',
   closedDeal: 'The deal is lost. Reopen it to change it.',
-  ordered: 'The order is paid: the sale can no longer be changed here.',
+  ordered: 'The sale already has an order in the store and can no longer be changed here.',
   productsOfOtherStore:
     '{name} was picked from the previous store. Take it out and pick the products again.',
   // before winning
-  winTitle: 'Check before closing',
-  winAnyway: 'Close anyway',
+  winTitle: 'Check before marking as won',
+  winAnyway: 'Mark anyway',
   goBack: 'Go back',
   winPrice: '{name}: {from} here and {to} in the store, which charges its own price.',
   winGone: '{name} is no longer in the store.',
@@ -74,7 +74,8 @@ export const sale = {
   closeLink: "The customer's purchase link stops working.",
   closeReceived:
     'Money was marked as received: if the sale does not go on, somebody must return it.',
-  closeOrdered: 'The order is paid and stays in the store: canceling it is done there.',
+  closeOrdered: 'The order is paid and goes on in the store. To cancel it, use the store.',
+  closeEnding: "The order's cancellation goes on in the store.",
   // the store section of the deal
   sendingLost: 'Telling the store that the sale was canceled…',
   waiting: 'The store does not know the latest change yet. {reason} Next try on {time}.',
@@ -83,7 +84,7 @@ export const sale = {
   lastAnswer: 'Last answer of the store, on {time}:',
   tryAgain: 'Try again',
   notSentBefore:
-    'This sale was closed before the sending was turned on. To send it to the store, reopen it and close it again.',
+    'This deal was won before the sending was turned on. To send it to the store, reopen it and mark it as won again.',
   couldntLoad: "Couldn't load the state of the sale in the store.",
   couldntRefresh: "Couldn't read the sale in the store now. {reason}",
   asOf: 'State of {time}.',

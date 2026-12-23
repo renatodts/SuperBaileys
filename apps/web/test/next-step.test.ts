@@ -49,6 +49,8 @@ const sale = (over: Partial<DealSale> = {}): DealSale => ({
   orderNumber: null,
   itemsCents: 1000,
   link: null,
+  hadLink: false,
+  returned: false,
   answeredAt: '2026-12-22T12:00:00.000Z',
   can: { renew: false, retry: false, refresh: true },
   to: chat,
@@ -146,12 +148,15 @@ describe('the one highlighted button (4)', () => {
     ['paying', won, sale({ link: LINK, state: 'paying' }), null, null],
     ['a change waits for the payment', won, sale({ state: 'paying', pending: true }), null, null],
     ['paid', won, sale({ state: 'ordered', orderNumber: '12' }), order(), null],
+    ['paid, being canceled', won, sale({ state: 'ordered' }), order({ canceling: true }), 'order'],
+    ['paid and canceled', won, sale({ state: 'ordered', returned: true }), null, 'lose'],
     ['canceled there', won, sale({ state: 'canceled' }), null, null],
     ['an unknown state', won, sale({ state: 'new_word' }), null, null],
   ] as const)('%s', (_, d, s, o, primary) => {
     const got = step(d, s, o);
     expect(got.primary).toBe(primary);
-    if (primary) expect(got.actions).toContain(primary);
+    // that one is on the order's card (111-deal-actions criterion 10)
+    if (primary && primary !== 'order') expect(got.actions).toContain(primary);
   });
 
   it('never offers what the api refuses, and keeps the rest as plain buttons', () => {
@@ -170,11 +175,72 @@ describe('the one highlighted button (4)', () => {
   });
 });
 
+describe('a deal that is open again, by its earlier sale (111-deal-actions 2, 3)', () => {
+  const open = deal('open');
+  const before = (over: Partial<DealSale> = {}) => sale({ won: false, state: 'canceled', ...over });
+  const paid = before({ state: 'ordered', orderNumber: '12' });
+  const linked = before({ hadLink: true });
+  const bare = deal('open', { products: products({ items: [] }) });
+  const off = deal('open', { products: products({ sending: false }) });
+  const never = deal('open', { products: products({ hasSale: false }) });
+  const canceling = order({ canceling: true });
+  const T = {
+    open: 'Em negociação',
+    paid: 'Pedido 12: Pago',
+    ending: 'Pedido 12: Em cancelamento',
+  };
+  it.each([
+    ['never sold', never, null, null, T.open, 'close', ['close', 'lose'], 'closeWithLink'],
+    ['the sale could not be read', open, null, null, T.open, 'close', ['close', 'lose'], 'close'],
+    ['never had a link', open, before(), null, T.open, 'close', ['close', 'lose'], 'closeWithLink'],
+    ['a link not paid', open, linked, null, T.open, 'close', ['close', 'lose'], 'backToLink'],
+    [
+      'being paid',
+      open,
+      { ...linked, state: 'paying' },
+      null,
+      T.open,
+      'close',
+      ['close', 'lose'],
+      'backToLink',
+    ],
+    ['a link, products gone', bare, linked, null, T.open, 'close', ['close', 'lose'], 'close'],
+    ['a link, sending off', off, linked, null, T.open, 'close', ['close', 'lose'], 'close'],
+    ['paid', open, paid, order(), T.paid, 'close', ['close', 'lose'], 'backToSale'],
+    ['paid, sending off', off, paid, order(), T.paid, 'close', ['close', 'lose'], 'backToSale'],
+    ['being canceled', open, paid, canceling, T.ending, 'order', ['lose'], null],
+    [
+      'being canceled, no address',
+      open,
+      paid,
+      { ...canceling, panelUrl: null },
+      T.ending,
+      'lose',
+      ['lose'],
+      null,
+    ],
+    [
+      'given back',
+      open,
+      { ...paid, returned: true },
+      order({ status: 'canceled' }),
+      'Pedido 12: Cancelado',
+      'lose',
+      ['lose'],
+      null,
+    ],
+  ] as const)('%s', (_, d, s, o, title, primary, actions, close) => {
+    const got = step(d, s, o);
+    expect(got).toMatchObject({ title, primary, actions });
+    if (close) expect(got.close.split('.')[1]).toBe(close);
+  });
+});
+
 describe('the title and the way (3)', () => {
   it('names the situation', () => {
     const title = (s: DealSale | null, o: Order | null = null) => step(won, s, o).title;
     expect(step(deal('open'), null).title).toBe('Em negociação');
-    expect(title(null)).toBe('Venda fechada');
+    expect(title(null)).toBe('Negócio ganho');
     expect(title(sale({ link: LINK }))).toBe('Link pronto');
     expect(title(sale({ link: LINK, sent }))).toBe('Aguardando pagamento');
     expect(title(sale({ state: 'paying' }))).toBe('O cliente está pagando');
@@ -199,7 +265,7 @@ describe('the title and the way (3)', () => {
     expect(step(won, sale({ state: 'canceled' })).progress).toBeNull();
     // a won deal left without products: the store is told that the sale ended
     expect(step(won, sale({ won: false, status: 'sending' }))).toMatchObject({
-      title: 'Venda fechada',
+      title: 'Negócio ganho',
       progress: null,
     });
     expect(step(won, null).progress).toBeNull();

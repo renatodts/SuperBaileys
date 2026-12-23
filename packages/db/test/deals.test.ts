@@ -137,7 +137,7 @@ describe('rules', () => {
     expect(canTransition('open', 'lost')).toBe(true);
     expect(canTransition('won', 'open')).toBe(true);
     expect(canTransition('lost', 'open')).toBe(true);
-    expect(canTransition('won', 'lost')).toBe(false);
+    expect(canTransition('won', 'lost')).toBe(true);
     expect(canTransition('lost', 'won')).toBe(false);
     expect(canTransition('open', 'open')).toBe(false);
     expect(canTransition('won', 'won')).toBe(false);

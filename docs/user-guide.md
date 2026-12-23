@@ -251,7 +251,7 @@ stage (or focus the handle, press Space and use the arrow keys); new deals start
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
 
-**Closed sales** lists all that the workspace sold: the deals your team closed and, with an
+**Won** lists all that the workspace sold: the deals your team closed and, with an
 [online store](#products-of-your-online-store), what was bought straight on its site. At the top is what was paid this month, by the
 team and on the site; a sale made outside the store counts there on the day it was closed. The filters above the list show how many sales
 are in each situation, such as those whose link was not sent yet. **See details**, or a click anywhere on the row, opens the sale over the list, with its next step or its order.
@@ -265,18 +265,18 @@ conversation to the next. What you typed in a new deal waits for you in its conv
 **New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
 with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
 shipping or money received, and fill in the workspace's own fields. The title, funnel, stage, owner and date
-come filled in, on one line that opens to change them. The form ends in one of two ways:
+come filled in, on one line that opens to change them.
 
-- **Save in the pipeline** keeps the deal open.
-- **Close sale** creates it already won. With products, and the store taking sales, the button also gets the
-  purchase link, which shows in the same place, ready to send. Nothing is sent by itself.
+- **Save in the pipeline**, the main button, keeps the deal open.
+- The arrow beside it has **Mark as won**, for what is already sold. With products, and the store taking sales, it also
+  gets the purchase link, which shows in the same place, ready to send. Nothing is sent by itself.
 
 If the store does not answer, the form asks only for the value and says why.
 
 The **deal page** starts with what the deal is worth. Under it, a box says how the sale is and highlights the one
 next step: close the sale, send the link, renew it, or fix what is wrong. When it is with the customer or the store,
 nothing is highlighted. An open deal is also moved or marked as lost there; **More options** reopens a won
-deal or deletes one. **Data** holds the title, value, owner, expected date and the workspace's fields, all changed
+deal, marks it as lost or deletes one. **Data** holds the title, value, owner, expected date and the workspace's fields, all changed
 in one **Edit**.
 
 A workspace with more than one sales process can have up to 10 funnels, each with its own stages.
@@ -317,6 +317,9 @@ sent; reopen one and close it again to send it.
 - An expired link has **Renew link**: the address stays the same, and the prices are updated.
 - A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or
   deleting the deal makes the link stop working, so the page asks first.
+- A reopened deal says what the store still has. A link that was not paid is only paused: **Mark as won with the same link**
+  makes the same address work again. An order that was paid goes on in the store, and **Mark as won again** only closes
+  the deal again. After an order is canceled in the store, mark the deal as lost; to sell again, create another deal.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
   **Try again** on the deal, or in **Sales** under **Settings → Sales → Store**, sends it.
 
@@ -348,9 +351,9 @@ if one was refused, why.
   deal that was sold show them too.
 - An order finds its contact by the sale, the phone or the e-mail. When nobody matches, a contact is created and
   says **Came from the store**. **Change contact** corrects a wrong one.
-- **Sales → Closed sales** has all of them. Those without a valid phone wait in **Without contact** until
+- **Sales → Won** has all of them. Those without a valid phone wait in **Without contact** until
   somebody chooses one.
-- An order never changes a deal or sends a message. **Closed sales** has filters for what waits for payment, what is
+- An order never changes a deal or sends a message. **Won** has filters for what waits for payment, what is
   paid and what was **Paid and canceled**.
 - Once a day the panel checks the orders with the store and brings what is missing or old, including the orders from
   before the connection, which come when the store is turned on. **Settings → Sales → Store** says when the last check was and how

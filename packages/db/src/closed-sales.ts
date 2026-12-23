@@ -10,6 +10,7 @@ import {
   ofSale,
   orderViews,
   saleRank,
+  saleReturned,
 } from './store-orders.js';
 import { escapeLike } from './text.js';
 
@@ -62,7 +63,7 @@ const SALE = sql`
   select
     case
       when x.settled and r.code is not null then d.status = 'won'
-      when x.settled or (r.quiet_version = r.version and x.code is null) then r.problem is not null
+      when x.settled or (r.quiet_version = r.version and x.code is null) then x.problem is not null
       when not (s.active and s.sending) then d.status = 'won'
       else r.next_at is null
     end as trouble,
@@ -73,7 +74,10 @@ const SALE = sql`
   join stores s on s.id = r.store_id and r.started_at >= s.site_since
   cross join lateral (select r.settled_version >= r.version as settled,
     coalesce(r.code, case when r.settled_version < r.version and s.hold_until > now()
-      then s.hold_code end) as code) x
+      then s.hold_code end) as code,
+    -- as dealSale tells it: with its order given back, a sale that does not match it is no trouble
+    case when r.problem = 'changed_after_order' and ${saleReturned(sql`d.id`, sql`d.company_id`)}
+      then null else r.problem end as problem) x
   where r.deal_id = d.id and (r.won or r.tried_at is not null)`;
 
 /** `GET /contacts/:id/sales`. */

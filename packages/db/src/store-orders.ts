@@ -368,6 +368,19 @@ export const ofSale = (deal: SQL, company: SQL) => sql`
   and o.received_at >= coalesce(
     (select r.started_at from deal_sales r where r.deal_id = ${deal}), '-infinity')`;
 
+/**
+ * The order of a deal's sale was canceled after it was paid, and no money is left to give back: nothing is
+ * open between them any more (111-deal-actions criterion 9). Money received outside the store is given back
+ * by hand, so only the store's word closes it. The store may stop naming the order by then.
+ */
+export const saleReturned = (deal: SQL, company: SQL) => sql`exists (
+  select 1 from deal_sales q join store_orders o on ${ofSale(deal, company)}
+  where q.deal_id = ${deal} and q.state in ('ordered', 'canceled')
+    and (o.number::text = q.order_number or (q.order_number is null and q.state = 'canceled'))
+    and o.status = 'canceled' and o.was_paid
+    and coalesce(o.data -> 'refund' ->> 'state', case when jsonb_typeof(o.data -> 'refund') = 'object'
+      or o.data ->> 'payment' = 'outside' then 'unknown' else 'done' end) = 'done')`;
+
 /** What the order that speaks for a sale says of its money; null when none arrived (79-store-sales). */
 export async function saleOrderState(
   tx: Tx,
