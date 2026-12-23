@@ -1,4 +1,5 @@
 import type { Locale } from './i18n/locale';
+import type { Mode } from './mode';
 import type { Special } from './special';
 
 export interface Me {
@@ -22,6 +23,8 @@ export interface Me {
     /** 65-i18n-web criterion 3; null follows the browser. */
     locale?: Locale | null;
   };
+  /** The operation mode of the installation (91-operation-mode); read it with `modeOf`. */
+  mode?: Mode;
 }
 
 /** "Ao resolver" (12-bot-resolve criterion 5). */
