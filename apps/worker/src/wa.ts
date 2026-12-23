@@ -559,6 +559,8 @@ export async function processWaUpdate(
   options: {
     realtime?: RealtimeSink;
     isLastAttempt?: boolean;
+    /** Knows who was erased (88-privacy, AD-108). */
+    personKeys?: PersonKeys | undefined;
     /** 27-audio-transcription criterion 3: where to queue the transcript of a stored audio. */
     transcribe?: { connection: ConnectionOptions; prefix?: string | undefined };
   } = {},
@@ -586,7 +588,8 @@ export async function processWaUpdate(
           requestedBy: e.media.askedAt,
         })
       : null;
-  const result = change === 'media' ? mediaResult : await applyMessageUpdate(db, { ...e, change });
+  const result =
+    change === 'media' ? mediaResult : await applyMessageUpdate(db, { ...e, change }, options);
   if (result === 'missing') {
     if (!options.isLastAttempt) throw new MessageNotStoredYet();
   } else if (result) {
@@ -712,6 +715,7 @@ export function startWaWorkers(
         processWaUpdate(db, job.data, {
           realtime,
           isLastAttempt: lastAttempt(job),
+          personKeys: options.personKeys,
           transcribe: { connection: redis, prefix: options.prefix },
         }),
       { ...common, concurrency: 1 },

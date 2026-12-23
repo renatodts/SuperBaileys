@@ -1556,7 +1556,8 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
     contactIds: [id, ...old.map((o) => o.id)],
     conversationIds: empty.map((v) => v.id),
     phones: c.phone ? phoneVariants(c.phone) : [],
-    names: [c.name, c.savedName, c.pushName].flatMap((n) => (n?.trim() ? [n] : [])),
+    // by their ids and phone only: nobody asked for older deals named after them to be looked for
+    names: [],
   });
   await audit(tx, actor, {
     agencyId: c.agencyId,

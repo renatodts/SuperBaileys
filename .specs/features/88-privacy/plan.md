@@ -254,3 +254,17 @@ What an erasure does with each place:
 "Erase data", the `privacy` queue, two tables, AD-108 and the "Contact data" row added; the store's contract stays true.
 **Side effects check (A):** audit sentence, tenant isolation, access, error texts, queue, realtime, migration, screen, copy, contact data, logs,
 decisions - the RLS check had to learn that `erasures` is append only; the button for who has only orders or groups was missing (fixed).
+
+**Review (A), fresh reviewer, one fix pass:** 9 findings (2 high, 4 medium, 3 low), all fixed, each with a test unless said:
+
+1. An admin could blank older rows of deals by naming a contact after them, and a living namesake lost theirs. A name now reaches a row only
+   when no living contact has it and the contact had it before the row was written; "Delete contact" looks for no names.
+2. The search in groups ran with every other message of the instance waiting (6 s in a company with 500,000 group messages in one group). It
+   runs before the locks; under them only what was written meanwhile is read (2.3 s there, measured by hand; most of it a scan for new rows).
+3. The rewrite of others' group messages lost a file stored at the same moment. The rows are locked.
+4. Contact cards kept the name and phone. They lose the person's card, in groups and in the conversations of others.
+5. A file uploaded while its customer was erased stayed in storage. The api deletes it (no test: it needs the exact moment).
+6. A reaction or vote that arrived late put the number back. It is dropped.
+7. "Delete contact" was offered while an order without a contact held the phone. The same search as the erasure's decides.
+8. A picture stored after the api stopped waiting was left. Its key is always in the list of files.
+9. Group conversations are locked before their messages, as everywhere else (no test: a deadlock was not reproduced).

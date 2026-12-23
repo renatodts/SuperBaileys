@@ -57,7 +57,13 @@ import {
 } from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import { contactsByWaIds, movedTo } from './merged.js';
-import { erasedUntil, type PersonKeys, withoutMentions } from './person-keys.js';
+import {
+  cardIds,
+  erasedUntil,
+  type PersonKeys,
+  withoutCards,
+  withoutMentions,
+} from './person-keys.js';
 import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
@@ -532,7 +538,9 @@ async function withoutErased(
       : [e.sender?.jid, e.sender?.altJid]
     : [e.chatJid, e.fromMe && !options.history ? null : e.chatJidAlt];
   const named = isGroup ? [...(e.mentions ?? []), e.quotedParticipant] : [];
-  const until = await erasedUntil(tx, e.companyId, options.personKeys, [...of, ...named]);
+  const cards =
+    e.special?.type === 'contacts' ? e.special.contacts.flatMap((c) => cardIds(c.phones)) : [];
+  const until = await erasedUntil(tx, e.companyId, options.personKeys, [...of, ...named, ...cards]);
   if (until.size === 0) return e;
   const at = e.timestamp * 1000;
   const gone = new Set(
@@ -547,6 +555,7 @@ async function withoutErased(
     mentions: e.mentions?.filter((v) => !gone.has(v)),
     quotedParticipant:
       e.quotedParticipant && gone.has(e.quotedParticipant) ? undefined : e.quotedParticipant,
+    ...withoutCards(e.special, gone),
   };
 }
 
@@ -739,6 +748,8 @@ export interface MessageUpdate extends InboxTenant {
   /** `edited`: the new structure; absent when the edited message has none. */
   special?: WaSpecial | undefined;
   vote?: PollVoteInput | undefined;
+  /** When the gateway saw it. */
+  at?: string | undefined;
 }
 
 /** Status order; `failed` only ever replaces `pending` (criterion 20). */
@@ -764,8 +775,16 @@ function advanceTo(target: Exclude<MessageStatus, 'pending' | 'failed'>) {
 export async function applyMessageUpdate(
   appDb: Db,
   e: MessageUpdate,
+  options: { personKeys?: PersonKeys | undefined } = {},
 ): Promise<Changed | 'missing' | null> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
+    if (['edited', 'deleted', 'reaction', 'poll_vote'].includes(e.change)) {
+      // whose reaction or vote it is; what somebody erased did before that does not come back (AD-108)
+      const who = [e.reactorJid, e.vote?.voter, e.vote?.voterAlt];
+      const until = await erasedUntil(tx, e.companyId, options.personKeys, who);
+      const at = e.vote?.at ?? e.at ?? new Date(0).toISOString();
+      if ([...until.values()].some((erasedAt) => new Date(at) <= erasedAt)) return null;
+    }
     const done = (rows: { conversationId: string }[]): Changed | null =>
       rows[0]
         ? { agencyId: e.agencyId, companyId: e.companyId, conversationId: rows[0].conversationId }

@@ -88,7 +88,8 @@ CREATE FUNCTION anonymize_audit(
     v_contacts uuid[];
     v_deals uuid[];
     v_conversations uuid[];
-    v_names text[] := ARRAY(SELECT lower(btrim(n)) FROM unnest(p_names) n WHERE length(btrim(n)) > 1);
+    v_names text[];
+    v_since timestamptz[];
     v_rows integer;
     v_pairs integer;
   BEGIN
@@ -110,6 +111,20 @@ CREATE FUNCTION anonymize_audit(
       WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.target_type = 'contact'
         AND a.action <> 'contact.not_duplicate' AND a.detail ->> 'phone' = ANY (p_phones)
         AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = a.target_id));
+    -- a name finds older rows only when no living contact has it, and only rows written after the contact got
+    -- it: a name typed later must not reach what was done before
+    SELECT array_agg(s.n), array_agg(s.since) INTO v_names, v_since FROM (
+      SELECT n, coalesce((
+        SELECT max(a.created_at) FROM audit_log a
+        WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.target_type = 'contact'
+          AND a.target_id = ANY (v_contacts)
+          AND ((a.action = 'contact.create' AND lower(btrim(a.detail ->> 'name')) = n)
+            OR (a.action IN ('contact.update', 'contact.import') AND EXISTS (
+              SELECT 1 FROM jsonb_path_query(a.detail, 'lax $.changes[*].to') t
+              WHERE lower(btrim(t #>> '{}')) = n)))), '-infinity') AS since
+      FROM (SELECT DISTINCT lower(btrim(x)) AS n FROM unnest(p_names) x WHERE length(btrim(x)) > 1) typed
+      WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.company_id = p_company
+        AND n IN (lower(btrim(c.name)), lower(btrim(c.saved_name)), lower(btrim(c.push_name))))) s;
     v_deals := p_deals || ARRAY(
       SELECT DISTINCT a.target_id FROM audit_log a
       WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.target_type = 'deal'
@@ -119,12 +134,15 @@ CREATE FUNCTION anonymize_audit(
           OR (NOT a.detail ? 'contactId' AND (
             EXISTS (SELECT 1 FROM unnest(p_phones) p WHERE strpos(a.detail ->> 'title', p) > 0)
             -- a first name alone is many people's: only a title that is just that
-            OR EXISTS (SELECT 1 FROM unnest(v_names) n WHERE lower(btrim(a.detail ->> 'title')) = n
-              OR (n ~ '\s' AND strpos(lower(a.detail ->> 'title'), n) > 0))))));
+            OR EXISTS (SELECT 1 FROM unnest(v_names, v_since) s(n, since) WHERE a.created_at >= s.since
+              AND (lower(btrim(a.detail ->> 'title')) = n
+                OR (n ~ '\s' AND strpos(lower(a.detail ->> 'title'), n) > 0)))))));
     v_conversations := p_conversations || ARRAY(
       SELECT DISTINCT a.target_id FROM audit_log a
       WHERE a.agency_id = v_agency AND a.company_id = p_company AND a.action = 'conversation.start'
-        AND (a.detail ->> 'contact' = ANY (p_phones) OR lower(btrim(a.detail ->> 'contact')) = ANY (v_names))
+        AND (a.detail ->> 'contact' = ANY (p_phones) OR EXISTS (
+          SELECT 1 FROM unnest(v_names, v_since) s(n, since)
+          WHERE a.created_at >= s.since AND lower(btrim(a.detail ->> 'contact')) = n))
         AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.id = a.target_id)
         AND NOT EXISTS (SELECT 1 FROM merged_records m WHERE m.old_id = a.target_id));
 
