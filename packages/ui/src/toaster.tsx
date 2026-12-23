@@ -54,12 +54,12 @@ function front(): HTMLElement {
 export interface ToasterProps {
   /** Selectors of the headers the toasts stay under, of a dialog and of the page; the first one on screen counts. */
   headers?: string;
-  /** Selector of the part of the page they are centred in, beside a side rail; without it, the window. */
+  /** Selectors of the part of the page they are centred in, the narrowest first; without it, the window. */
   within?: string;
 }
 
 /**
- * Draws the toasts (104-toasts, AD-123); once, in the root layout. They live in one box in the top
+ * Draws the toasts (106-toasts, AD-125); once, in the root layout. They live in one box in the top
  * layer (`popover`), which goes into the modal dialog in front and back to the page, so it is never
  * inert, hidden or removed with a dialog. Styles: `@superbaileys/ui/toast.css`.
  */
@@ -135,8 +135,11 @@ export function Toaster({ headers, within }: ToasterProps) {
         : [];
       box.style.top = `${toastTop(shown, window.innerHeight)}px`;
       const area =
-        within && host === document.body
-          ? document.querySelector(within)?.getBoundingClientRect()
+        host === document.body
+          ? within
+              ?.split(',')
+              .map((q) => document.querySelector(q)?.getBoundingClientRect())
+              .find((rect) => rect?.width)
           : undefined;
       box.style.left = area ? `${area.left}px` : '';
       box.style.width = area ? `${area.width}px` : '';

@@ -74,7 +74,7 @@ export function EmptyState({
 
 /**
  * Copies a value and says so in itself for two seconds, always as wide as the longer of its two words
- * (104-toasts); what could not be copied is said in a toast.
+ * (106-toasts); what could not be copied is said in a toast.
  */
 export function CopyButton({
   value,

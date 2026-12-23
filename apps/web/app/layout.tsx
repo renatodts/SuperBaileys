@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <BrandProvider brand={brand}>{children}</BrandProvider>
           <Toaster
             headers=".modal-head, .side-panel-head, .chat-panel > header, .contact-panel > header, .chat > header, .topbar"
-            within="main"
+            within=".chat-main, main"
           />
         </I18nProvider>
       </body>

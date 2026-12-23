@@ -63,7 +63,7 @@ export function seeded(): Seeded {
   return JSON.parse(raw) as Seeded;
 }
 
-/** What an action answered, in a toast over the page (104-toasts, AD-123). */
+/** What an action answered, in a toast over the page (106-toasts, AD-125). */
 export const toastSaying = (page: Page, text: string | RegExp) =>
   page.locator('.toast').filter({ hasText: text });
 

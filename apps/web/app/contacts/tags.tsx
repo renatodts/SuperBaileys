@@ -42,10 +42,15 @@ export function useTags(companyId: string | null) {
   return { tags, reload: load };
 }
 
-export function errorOf(tr: Translate, err: unknown): string {
-  return err instanceof ApiError
-    ? crmErrorText(tr, err.code, err.body)
-    : crmErrorText(tr, undefined);
+/** `deleting`: what was being deleted, named when there is nothing better to say than that it failed. */
+export function errorOf(tr: Translate, err: unknown, deleting?: string): string {
+  const text =
+    err instanceof ApiError
+      ? crmErrorText(tr, err.code, err.body)
+      : crmErrorText(tr, undefined);
+  return deleting && text === crmErrorText(tr, undefined)
+    ? tr('common.couldntDeleteWhat', { what: deleting })
+    : text;
 }
 
 /** A contact's tags with remove buttons and a picker of the company's other tags (criterion 18). */
@@ -127,7 +132,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   }
 
   /** `form`: the error goes beside the form being filled; else, in a toast. */
-  async function run(fn: () => Promise<unknown>, form = false) {
+  async function run(fn: () => Promise<unknown>, form = false, deleting?: string) {
     setError(null);
     refuse(null);
     try {
@@ -135,7 +140,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
       await reload();
       return true;
     } catch (err) {
-      (form ? setError : refuse)(errorOf(tr, err));
+      (form ? setError : refuse)(errorOf(tr, err, deleting));
       return false;
     }
   }
@@ -305,7 +310,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                                 contacts: t.contacts,
                               }),
                               onSelect: () =>
-                                void run(() => api(`/tags/${t.id}`, { method: 'DELETE' })),
+                                void run(() => api(`/tags/${t.id}`, { method: 'DELETE' }), false, t.name),
                             },
                           ]}
                         />
