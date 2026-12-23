@@ -7,6 +7,7 @@ import { CURRENCY_COOKIE, pickCurrency } from './i18n/currency';
 import { LOCALE_COOKIE, type Locale, pickLocale } from './i18n/locale';
 import { pickTheme, THEME_COOKIE } from './theme';
 import type { Me } from './types';
+import { UNKNOWN_VERSION, type VersionInfo } from './version';
 
 /** `GET /me` of this request, read once for the page and its language; null when nobody is signed in. */
 const fetchMe = cache(async (): Promise<Response | null> => {
@@ -43,6 +44,30 @@ export async function requireMe(back?: string): Promise<Me> {
   if (!res.ok) throw new Error(`api answered ${res.status}`);
   // a copy: the layout reads the same answer for the language
   return (await res.clone().json()) as Me;
+}
+
+/**
+ * Server-side: what the api knows of the installed version and of newer ones, for the super-admin
+ * (107-version-notice). Only the installed version when the api fails or takes more than 5 s.
+ */
+export async function loadVersion(): Promise<VersionInfo> {
+  const unknown = { ...UNKNOWN_VERSION, current: process.env.APP_VERSION || null };
+  try {
+    const cookie = (await cookies()).get('sb_session');
+    const host = hostHeader(await headers());
+    const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3001';
+    const res = await fetch(`${api}/admin/version`, {
+      headers: {
+        ...(cookie ? { cookie: `sb_session=${cookie.value}` } : {}),
+        ...(host ? { 'x-forwarded-host': host } : {}),
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? ((await res.json()) as VersionInfo) : unknown;
+  } catch {
+    return unknown;
+  }
 }
 
 /** How long the language waits for the api before it goes by the browser (criterion 6). */

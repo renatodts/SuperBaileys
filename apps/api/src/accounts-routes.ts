@@ -83,6 +83,7 @@ import {
   takePasswordChangeAttempt,
 } from './session.js';
 import { checkSetupCode, recordSetupFailure, SETUP_KEY, setupThrottled } from './setup.js';
+import { createUpdates, type VersionInfo } from './updates.js';
 
 // Accounts and access (05-accounts): first install, super-admin, team management, invitations,
 // resets and profile. Rules live in `@superbaileys/db` accounts.ts; these handlers pick the
@@ -98,6 +99,8 @@ export interface AccountsRouteContext {
   ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
   publish: (e: RealtimeEvent) => Promise<unknown>;
   meOf: (auth: Auth) => Promise<Record<string, unknown>>;
+  /** Tests only: what is known of new versions, without asking GitHub. */
+  updates?: () => Promise<VersionInfo>;
 }
 
 const uuid = z.string().uuid();
@@ -377,6 +380,18 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         return currencyOf(tx);
       });
     }),
+  );
+
+  // 107-version-notice criterion 1
+  const updates =
+    c.updates ??
+    createUpdates({
+      redis,
+      onFailure: (reason) => app.log.info({ reason }, 'new versions could not be read'),
+    });
+  app.get(
+    '/admin/version',
+    superAdmin(async () => updates()),
   );
 
   // ---------------------------------------------------------------- team (S4)

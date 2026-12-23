@@ -15,6 +15,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - `src/realtime.ts` - `GET /events` SSE hub fed by Redis `rt:events`
 - `src/ai-tools-exec.ts`, `src/ai-web-io.ts` - the editor's Test chat runs the same AI tools as the worker
 - `src/ai-mcp-test.ts` - MCP tools in Test: read-only company tools for real, the rest simulated (AD-052)
+- `src/updates.ts` - the newest published version and what breaks on the way to it, read from GitHub and kept an hour in Redis (AD-126)
 - `src/ffmpeg.ts` - voice note, audio, video and sticker conversion
 - `src/pdf-text.ts` + `src/pdf-text.mjs` - PDF text in a child process under `ulimit -d` (AD-053); the `.mjs` is copied to `dist/` by tsup
 - `src/cli/` - `accounts.ts`, `wa.ts` (owner connection, same `@superbaileys/db` functions as routes)

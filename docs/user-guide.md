@@ -182,6 +182,10 @@ People, Service, Sales, and Brand and domain show one company at a time, picked 
 master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
 **Details** and adds one with **New agency**, beside the picker; its companies, masters and audit log show when they are also its master.
 
+When a newer version of SuperBaileys is published, the super-admin sees a dot on **Platform** and, inside it, a notice with that version, a
+link to what changed, a link to how to update and, when there are any, the breaking changes to read first. With no update, the installed
+version is at the end of the page.
+
 In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their agencies and
 companies, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a company.
