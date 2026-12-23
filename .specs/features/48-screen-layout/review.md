@@ -75,7 +75,7 @@ Running screen: `/tmp/rev48/phone-team-companies.png`.
 | Title "Team", bold, left aligned                                                                                         | same   |
 | Tabs on two rows: "Companies" (selected, white pill), "People", "Invitations" / "Brand", "Audit" in a grey rounded group | same   |
 | White rounded card with the title "Companies" and "Add company" (outlined pill) at top right                             | same   |
-| Company card 1: "Company" small label, "Romantize", green badge "● Main"                                                 | same   |
+| Company card 1: "Company" small label, "Riviera", green badge "● Main"                                                 | same   |
 | "People" label, "1"                                                                                                      | same   |
 | "Rename" and "Archive" outlined pill buttons, left aligned                                                               | same   |
 | Company card 2: "Company", "`Outra Empresa`" without a badge, "People" "1", "Rename", "Archive"                          | same   |
@@ -104,10 +104,10 @@ No `differs` rows.
 
 ## Notes
 
-- Probes that passed. `/me` companies carry `isDefault` (Romantize true, `Outra Empresa` false).
-  On a fresh browser, Bots opens on the default (Romantize). After "`Outra Empresa`" is picked on
+- Probes that passed. `/me` companies carry `isDefault` (Riviera true, `Outra Empresa` false).
+  On a fresh browser, Bots opens on the default (Riviera). After "`Outra Empresa`" is picked on
   Bots, the key `sb:company:<userId>` holds it, and Sales and Transcription open on it.
-  `/sales?companyId=<Romantize>` opens on Romantize: the link comes first. With `localStorage`
+  `/sales?companyId=<Riviera>` opens on Riviera: the link comes first. With `localStorage`
   throwing on access, Bots opens on the default with no page error, and picking still works.
   Criteria 11 and 12 hold.
 - Transcription with `GET /api/ai-connections` stubbed to `[]`: the master sees "No AI connections yet." and "Add connection" (link to `/bots/connections`). Admin `ana@` sees "Ask a master to create an AI connection.". In both cases there is no form and no "Save".

@@ -546,6 +546,7 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 - The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
   `web-coolify` match every host, so a second app with them would take production's webhooks. Its
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
+  One host on another domain goes in the app's build variable `DEV_EXTRA_HOST` instead of the Dockerfile.
 - `superbaileys-dev-api` and `superbaileys-dev-worker` have `STORE_MODE=test`: its companies connect only to
   [test stores](store-contract.md#test-stores), and production only to real ones.
 - [Domains from the panel](#domains-from-the-panel) have their own TLS edge there, `superbaileys-dev-edge`

@@ -50,7 +50,7 @@ part touches money, stock, deal positions or the api. The findings are small scr
 | Card "Companies" title                                | below the button, own row, y≈293            | same row as the button, top-aligned at y≈261, about 8 px above the button's centre | differs |
 | "Add company" button                                  | right, y≈269                                | right, y≈269                                                                       | same    |
 | Card height / bottom edge                             | bottom y≈735                                | bottom y≈705 (30 px shorter, from the title row)                                   | differs |
-| Company card "Romantize" + "Primary" badge            | label "Company", name, green badge with dot | identical, 30 px higher                                                            | same    |
+| Company card "Riviera" + "Primary" badge            | label "Company", name, green badge with dot | identical, 30 px higher                                                            | same    |
 | "People" / "1"                                        | label and value                             | identical                                                                          | same    |
 | "Rename" / "Archive" buttons                          | pill buttons, left                          | identical                                                                          | same    |
 | Company card `Outra Empresa`                          | as above, no badge                          | identical                                                                          | same    |

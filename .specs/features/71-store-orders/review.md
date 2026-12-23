@@ -72,7 +72,7 @@ spec at 1280x800 and 390x844 with the simulated store, run after the author's e2
   `customer.whatsapp` must carry it: `48999990000` is read as a Polish number and makes that contact. One line there
   would help the next store.
 - No real store's name or rule is in the code of this diff. The company in the e2e seed was already called
-  "Romantize" before it.
+  "Riviera" before it.
 - The Traefik route of `Dockerfile` for `/api/hooks/` only hides a secret address from the access log; the address of the
   store carries none, so it needs no route of its own.
 - Not checked: a real store, a real phone, the behavior under a long import other than by the existing api test.

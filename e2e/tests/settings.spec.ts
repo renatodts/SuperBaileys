@@ -81,18 +81,18 @@ test("a master changes a person's roles in the panel, and links show at the top 
   const panel = page.getByRole('dialog', { name: `Editar Bia ${info.project.name}` });
   await panel.getByLabel('Papel em Outra Empresa').selectOption({ label: 'Admin da empresa' });
   await expect(row).toContainText('Admin da empresa');
-  await panel.getByLabel('Adicionar a empresa').selectOption({ label: 'Romantize' });
+  await panel.getByLabel('Adicionar a empresa').selectOption({ label: 'Riviera' });
   await panel.getByRole('button', { name: 'Adicionar', exact: true }).click();
-  await expect(panel.getByLabel('Papel em Romantize')).toHaveValue('agent');
+  await expect(panel.getByLabel('Papel em Riviera')).toHaveValue('agent');
   await expect(row).toContainText('2 empresas');
   await check(page, 'person');
-  for (const c of ['Romantize', 'Outra Empresa']) {
+  for (const c of ['Riviera', 'Outra Empresa']) {
     await panel.getByLabel(`Papel em ${c}`).selectOption({ label: 'Sem acesso' });
     await page
       .getByRole('dialog', { name: 'Remover da empresa' })
       .getByRole('button', { name: 'Remover' })
       .click();
-    if (c === 'Romantize') await expect(panel.getByLabel(`Papel em ${c}`)).toHaveCount(0);
+    if (c === 'Riviera') await expect(panel.getByLabel(`Papel em ${c}`)).toHaveCount(0);
   }
   await expect(row).toHaveCount(0);
 });
