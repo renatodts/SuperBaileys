@@ -1,4 +1,4 @@
-// 88-privacy criterion 13: the sweep deletes the files of who was erased, twice, and tries again.
+// 93-privacy criterion 13: the sweep deletes the files of who was erased, twice, and tries again.
 
 import { createDb, type DbHandle, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';

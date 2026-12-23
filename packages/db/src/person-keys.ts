@@ -5,7 +5,7 @@ import type { Tx } from './client.js';
 import { phoneVariants } from './phone.js';
 import { erasures } from './schema.js';
 
-// How the system knows that somebody was erased without keeping who (88-privacy doors 1 and 2, AD-108):
+// How the system knows that somebody was erased without keeping who (93-privacy doors 1 and 2, AD-113):
 // keyed hashes of their WhatsApp ids and e-mails. A plain hash of a phone is guessed in minutes, so the key
 // comes from APP_SECRET and is never in the database. A new APP_SECRET forgets every erasure.
 

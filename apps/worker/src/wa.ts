@@ -506,7 +506,7 @@ export interface MediaOptions {
   prefix?: string | undefined;
   /** `WA_MEDIA_MAX_MB` (criterion 4). */
   maxMb?: number;
-  /** Knows who was erased (88-privacy, AD-108). */
+  /** Knows who was erased (93-privacy, AD-113). */
   personKeys?: PersonKeys | undefined;
 }
 
@@ -559,7 +559,7 @@ export async function processWaUpdate(
   options: {
     realtime?: RealtimeSink;
     isLastAttempt?: boolean;
-    /** Knows who was erased (88-privacy, AD-108). */
+    /** Knows who was erased (93-privacy, AD-113). */
     personKeys?: PersonKeys | undefined;
     /** 27-audio-transcription criterion 3: where to queue the transcript of a stored audio. */
     transcribe?: { connection: ConnectionOptions; prefix?: string | undefined };

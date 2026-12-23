@@ -2,7 +2,6 @@ import type { orders as en } from '../en/orders';
 
 export const orders: Record<keyof typeof en, string> = {
   orders: 'Pedidos',
-  ordersActive: 'Pedidos: {n} em andamento',
   storeOrders: 'Pedidos da loja',
   about: 'O que os clientes da empresa compraram na loja virtual.',
   noOrders: 'Nenhum pedido ainda.',

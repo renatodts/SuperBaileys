@@ -210,10 +210,10 @@ test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ 
   const second = await post(page, '/pipelines', { companyId: s.companyId, name: 'Renovação' });
   try {
     await page.goto(`/?c=${s.conversationId}`);
-    await chatAction(page, /^Negócios/);
-    const dialog = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
-    await dialog.getByRole('button', { name: 'Novo negócio' }).click();
-    const form = page.getByRole('dialog', { name: 'Novo negócio' });
+    await chatAction(page, /^Vendas/);
+    const panel = page.getByRole('complementary', { name: 'Vendas' });
+    await panel.getByRole('button', { name: 'Novo negócio' }).click();
+    const form = panel;
     // from the chat it starts in the default funnel
     await form.getByText(/^Funil de vendas · .* · sem previsão$/).click();
     const funnel = form.getByRole('combobox', { name: 'Funil' });
@@ -222,13 +222,14 @@ test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ 
     await form.getByLabel('Título').fill(tag);
     await form.getByLabel('Responsável').selectOption({ label: 'Sem responsável' });
     await form.getByRole('button', { name: 'Salvar no funil' }).click();
-    const row = dialog.locator('.chat-deal-list li').filter({ hasText: tag });
-    await expect(row.getByText('Renovação', { exact: true })).toBeVisible();
-    await expect(row.getByText('Sem responsável')).toBeVisible();
-    const stage = row.getByLabel(`Etapa de ${tag}`);
-    await expect(stage.locator('optgroup')).toHaveCount(2);
+    const row = panel.getByRole('button', { name: tag });
+    await expect(row).toContainText('Renovação · ');
+    await row.click();
+    await expect(panel.locator('.deal-head-facts')).toContainText('Sem responsável');
+    await expect(panel.getByRole('combobox', { name: 'Etapa' }).locator('optgroup')).toHaveCount(2);
+    await panel.getByRole('button', { name: 'Voltar para as vendas' }).click();
     // the newest open deal is listed first: the link opens its funnel
-    const link = dialog.getByRole('link', { name: 'Ver todos no funil' });
+    const link = panel.getByRole('link', { name: 'Ver todos no funil' });
     await expect(link).toHaveAttribute('href', new RegExp(`pipeline=${second.id}`));
     await page.goto((await link.getAttribute('href')) as string);
     await expect(page.getByRole('region', { name: 'Renovação' })).toBeVisible();

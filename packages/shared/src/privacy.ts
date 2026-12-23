@@ -2,7 +2,7 @@ import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 import { WA_QUEUES, waSendQueueName } from './wa.js';
 
-// Work left by an erasure (88-privacy doors 3 and 4, AD-108): files to delete from storage. Which files
+// Work left by an erasure (93-privacy doors 3 and 4, AD-113): files to delete from storage. Which files
 // are due is in the database (`file_deletions`); a job only says "look now".
 
 export const PRIVACY_QUEUE = 'privacy';

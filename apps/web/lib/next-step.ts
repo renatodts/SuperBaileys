@@ -105,7 +105,10 @@ function primaryOf(deal: StepDeal, sale: DealSale | null, order: Order | null): 
 }
 
 const canSend = (sale: DealSale) =>
-  sale.link !== null && sale.to.conversationId !== null && sale.to.heldBy === null;
+  sale.link !== null &&
+  !sale.to.noWhatsapp &&
+  sale.to.conversationId !== null &&
+  sale.to.heldBy === null;
 
 function wonTitle(tr: Translate, sale: DealSale, order: Order | null) {
   const say = (title: string, alert = false) => ({ title, alert });

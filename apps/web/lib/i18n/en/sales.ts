@@ -100,9 +100,6 @@ export const sales = {
   makePTheDefaultPipelineDeals:
     'Make "{p}" the default pipeline? Deals stay where they are. Bots without a chosen pipeline start using this one.',
   deleteP: 'Delete {p}',
-  dealsCountOpen: 'Deals: {count} open',
-  dealsOfPerson: 'Deals of {person}',
-  stageOfD: 'Stage of {d}',
   moveD: 'Move {d}',
   nameOfTheStageS: 'Name of the stage {s}',
   deleteTheStageSItIs: 'Delete the stage "{s}"? It is only possible when it has no deals.',
@@ -118,7 +115,6 @@ export const sales = {
   owner2: 'Owner',
   expectedCloseDate2: 'Expected close date',
   noContactsFound: 'No contacts found.',
-  noDealsYet: 'No deals yet.',
   seeAllInThePipeline: 'See all in the pipeline',
   sales: 'Sales',
   theCompanysDealsStageByStage: "The company's deals, stage by stage.",

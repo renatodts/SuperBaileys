@@ -244,7 +244,7 @@ runMain(logger, async () => {
     }
   });
 
-  // Files of who was erased (88-privacy): counts and company ids only. Without storage they wait.
+  // Files of who was erased (93-privacy): counts and company ids only. Without storage they wait.
   const privacyWorker = stored
     ? await startPrivacyWorker(db.db, {
         redis,

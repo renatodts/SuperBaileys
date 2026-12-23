@@ -144,7 +144,7 @@ export interface InboxDeps {
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
   domains?: { targetHost: string; net?: DomainNet };
-  /** Knows who was erased, and marks who is (88-privacy); absent in tests that do not need it. */
+  /** Knows who was erased, and marks who is (93-privacy); absent in tests that do not need it. */
   personKeys?: PersonKeys;
   /** Online stores (69-store-products): HKDF info `stores/v1`, `STORE_MODE`, `STORE_SIM_HOSTS`. */
   store?: {

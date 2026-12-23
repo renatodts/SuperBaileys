@@ -739,7 +739,7 @@ export const mergedRecords = pgTable(
 );
 
 /**
- * A contact that was erased (88-privacy door 1, AD-108): that it happened, when and by whom, with counts and
+ * A contact that was erased (93-privacy door 1, AD-113): that it happened, when and by whom, with counts and
  * without the person. The runtime role can only add and read.
  */
 export const erasures = pgTable(
@@ -771,7 +771,7 @@ export const erasures = pgTable(
   ],
 );
 
-/** Files whose row is gone (88-privacy door 4): the worker deletes each twice, an hour apart. */
+/** Files whose row is gone (93-privacy door 4): the worker deletes each twice, an hour apart. */
 export const fileDeletions = pgTable(
   'file_deletions',
   {
@@ -1270,7 +1270,7 @@ export const storeOrders = pgTable(
     saleId: text('sale_id'),
     /** Null: never linked (`contact_via` null too), or its contact was deleted. */
     contactId: uuid('contact_id'),
-    /** `contact`, `sale`, `phone`, `email`, `created`, `person`, or `erased`: its buyer was (AD-108). */
+    /** `contact`, `sale`, `phone`, `email`, `created`, `person`, or `erased`: its buyer was (AD-113). */
     contactVia: text('contact_via'),
     status: text('status').notNull(),
     withdrawalAskedAt: timestamp('withdrawal_asked_at', { withTimezone: true }),

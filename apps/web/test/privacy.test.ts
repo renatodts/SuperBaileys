@@ -4,7 +4,7 @@ import { activityText } from '../lib/crm';
 import { erasedLines, erasureNotes, isWord } from '../lib/privacy';
 import { en, pt } from './tr';
 
-// 88-privacy criteria 2 and 8: what the dialog says will go, and the log of who was erased.
+// 93-privacy criteria 2 and 8: what the dialog says will go, and the log of who was erased.
 
 const none = {
   conversations: 0,

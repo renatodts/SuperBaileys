@@ -83,7 +83,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
-- AD-108 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox
+- AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simular atendente"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
@@ -135,6 +135,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-104 - A person's new deal is one save (products, terms, fields, won) with a `requestId` unique in the company; the store is read before the transaction; the browser never chooses the deal's id
 - AD-105 - One next step of a deal, decided only in `lib/next-step.ts`; products and terms of a deal change in one save, so the store never hears of half of it
 - AD-107 - Bots and AI fill a deal's owner, close date and fields: one reading of them (`readDealData`), an agent's picks in `crm.dealFields`, nothing overwritten unread; the worker announces the flow keys it reads before the api stores them
+- AD-108 - One panel beside a conversation, Contact and Sales; an order stands on its own unless it speaks for a closed deal of the contact; a link sent there goes to the conversation on screen
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

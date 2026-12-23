@@ -68,7 +68,7 @@ export interface ContactDetail extends ContactItem {
   definitions: FieldDef[];
   canManage: boolean;
   canDelete: boolean;
-  /** "Erase data" takes the place of "Delete contact" (88-privacy criterion 1). */
+  /** "Erase data" takes the place of "Delete contact" (93-privacy criterion 1). */
   canErase: boolean;
   /** The phone is the number WhatsApp shows (60-contact-merge criterion 19). */
   phoneOfWhatsApp: boolean;

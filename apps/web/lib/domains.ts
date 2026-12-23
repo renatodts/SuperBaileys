@@ -13,6 +13,8 @@ export interface DomainRecord {
 }
 export interface DomainView {
   enabled: boolean;
+  /** Registration is off and this person, the super-admin, sets the domain directly. */
+  byHand?: boolean;
   live: {
     domain: string;
     status: DomainStatus;

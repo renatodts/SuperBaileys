@@ -114,6 +114,33 @@ test('follows a replacement until it is live (criteria 7, 16, 17)', async ({ pag
   await expect(card.getByText('painel.antigo.com.br')).toHaveCount(0);
 });
 
+test('off: the super-admin sets and removes it by hand', async ({ page }) => {
+  const off = { enabled: false, byHand: true, claim: null };
+  const live = { domain: 'painel.x.com.br', status: 'active', problems: [], checkedAt: null };
+  let answer: object = { ...off, live: null };
+  await page.route('**/api/account/companies/*/domain**', async (route) => {
+    const method = route.request().method();
+    if (method === 'PUT') answer = { ...off, live };
+    if (method === 'DELETE') answer = { ...off, live: null };
+    await route.fulfill({ json: answer });
+  });
+  const card = await openCard(page);
+  await card.getByRole('button', { name: 'Cadastrar domínio' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar domínio' });
+  await expect(dialog.getByText(/Vale assim que você salvar/)).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Domínio' }).fill('painel.x.com.br');
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(card.getByRole('link', { name: 'painel.x.com.br' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Trocar domínio' })).toBeVisible();
+  await card.getByRole('button', { name: 'Remover domínio' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Remover/ })
+    .click();
+  await expect(card.getByText('Nenhum domínio cadastrado.')).toBeVisible();
+});
+
 test('off: the domain is read-only (criterion 2)', async ({ page }) => {
   await page.route('**/api/account/companies/*/domain**', (route) =>
     route.fulfill({ json: { enabled: false, live: null, claim: null } }),

@@ -412,6 +412,12 @@ describe('the panel', () => {
     const loose = await ana('GET', `/store-orders?companyId=${id.x}&unlinked=1`);
     expect(loose.body.items).toMatchObject([{ contact: null, buyer: { name: 'Zé' } }]);
     expect((await yuri('GET', `/store-orders?companyId=${id.x}`)).status).toBe(404);
+    // 88-chat-sales-panel 1
+    const sales = `/contacts/${id.contact}/sales`;
+    expect((await ana('GET', `${sales}?page=1`)).body).toMatchObject({ page: 1, pageSize: 20 });
+    expect((await ana('GET', `${sales}?page=0`)).status).toBe(400);
+    expect((await yuri('GET', sales)).status).toBe(404);
+    expect((await app.inject({ method: 'GET', url: sales })).statusCode).toBe(401);
     expect((await ana('GET', '/store-orders')).status).toBe(400);
 
     // chosen by hand: both contacts hear of it (13)

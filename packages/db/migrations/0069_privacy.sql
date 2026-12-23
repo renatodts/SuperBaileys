@@ -25,7 +25,7 @@ CREATE INDEX "erasures_contact_idx" ON "erasures" USING btree ("contact_id");-->
 CREATE INDEX "erasures_keys_idx" ON "erasures" USING gin ("person_keys");--> statement-breakpoint
 CREATE INDEX "file_deletions_due_idx" ON "file_deletions" USING btree ("company_id","due_at");
 --> statement-breakpoint
--- Hand-written from here (88-privacy, AD-108): tenant isolation (AD-003), ranges, and the only writer of rows
+-- Hand-written from here (93-privacy, AD-113): tenant isolation (AD-003), ranges, and the only writer of rows
 -- that are already in the audit log. What the runtime role may do with `erasures` is in `roles.ts`.
 ALTER TABLE "erasures" ADD CONSTRAINT "erasures_kind_check" CHECK (
   "kind" IN ('request', 'delete', 'retention') AND ("kind" = 'request' OR "person_keys" = '{}')
