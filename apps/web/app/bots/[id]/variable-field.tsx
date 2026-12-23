@@ -152,6 +152,7 @@ export function VariableField({
   useLayoutEffect(() => {
     follow();
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `follow` and `place` read only refs
   useEffect(() => {
     const el = field.current;
     if (!el) return;
@@ -167,6 +168,7 @@ export function VariableField({
     place();
     el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `follow` and `place` read only refs
   useEffect(() => {
     if (!open) return;
     const move = (e: Event) => {

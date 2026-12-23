@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, Modal, SidePanel } from '@superbaileys/ui';
+import { Modal, SidePanel } from '@superbaileys/ui';
 import {
   type Connection,
   type Edge,
@@ -58,6 +58,7 @@ import {
 import { shortcut } from '../../../lib/shortcuts';
 import { useT } from '../../i18n';
 import { Tip } from '../../keys';
+import { MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { VariableText } from './variable-field';
 
@@ -726,13 +727,12 @@ function Board({
           panel?.kind === 'step' &&
           flow.steps[panel.id] &&
           onRemoveStep && (
-            <Menu
-              label={tr('flow.blockOptions')}
+            <MoreMenu
+              name={title}
               items={[
                 {
                   id: 'remove',
                   label: tr('flow.remove'),
-                  icon: <Icon name="trash" size={18} />,
                   danger: true,
                   onSelect: () => onRemoveStep(panel.id),
                 },

@@ -114,7 +114,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
         start: 'ia',
         steps: {
           ia: { type: 'ai', agentId: ai.id, goal: 'Descobrir a cor da camiseta', routes: [] },
-          fim: { type: 'end', text: 'Pedido anotado: {{produto}}.' },
+          fim: { type: 'end', text: 'Pedido anotado.' },
         },
       },
     },
@@ -149,6 +149,12 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   await expect(step.getByRole('group', { name: 'Rota 2' })).toHaveCount(0);
   await route.getByRole('combobox', { name: 'Vai para' }).selectOption('fim');
   await step.getByRole('button', { name: 'Fechar' }).click();
+  // only now something fills the variable (96-flow-variables)
+  await page.getByRole('button', { name: /^Encerrar · fim/ }).click();
+  const end = page.getByRole('dialog', { name: 'Encerrar · fim' });
+  await end.getByRole('textbox').fill('Pedido anotado: {{produto}}.');
+  await expect(end.locator('mark:not(.bad)')).toHaveText('{{produto}}');
+  await end.getByRole('button', { name: 'Fechar' }).click();
   // the route is now an arrow from the router block
   await expect(page.locator('.react-flow__edge[data-id="ia:route:0"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();

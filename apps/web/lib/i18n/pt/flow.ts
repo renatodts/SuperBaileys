@@ -264,5 +264,4 @@ export const flow: Record<keyof typeof en, string> = {
   variablesDontWorkHere: 'Variáveis não funcionam neste campo.',
   variableGone: '{name} (não disponível)',
   chooseVariable: 'Escolha uma variável',
-  blockOptions: 'Mais opções do bloco',
 };
