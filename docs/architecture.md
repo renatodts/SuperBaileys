@@ -308,7 +308,7 @@ erDiagram
 Pull requests to any branch run [lightweight checks](patterns/testing.md#running-tests).
 The `ci` workflow runs after a merge into `main`, which updates the dev environment, and on a version
 tag `vX.Y.Z`, the only way into production (AD-085). A release candidate `vX.Y.Z-rc.N` only gets images. A manual run on `main` deploys dev again.
-All of it runs on the [self-hosted runner](self-hosted-runner.md) when its variables are set (AD-091).
+All of it runs on GitHub's machines (AD-091). A private copy can use a [self-hosted runner](self-hosted-runner.md).
 
 ```mermaid
 flowchart LR
