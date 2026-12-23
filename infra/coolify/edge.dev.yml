@@ -1,0 +1,40 @@
+# TLS edge of the dev environment (AD-085), beside production's (edge.yml) on the same server and
+# Traefik. It gets only hosts whose first label ends in `-dev` (`shop-dev.example.com`) and that no
+# other router has; every other unknown host stays with production's edge. Production's own apps do
+# not change. Deploy it by hand only. docs/self-hosting.md, "Dev environment".
+# Coolify needs "Preserve repository during deployment" on, for the mounted Caddyfile.
+services:
+  edge:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    volumes:
+      - ./infra/edge/Caddyfile.behind-proxy:/etc/caddy/Caddyfile:ro
+      - edgedata:/data
+    networks: [superbaileys-dev]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=superbaileys-dev
+      # above production's catch-alls (priority 1), below every router with a Host of its own
+      - traefik.http.routers.superbaileys-dev-edge.entrypoints=http
+      - traefik.http.routers.superbaileys-dev-edge.rule=HostRegexp(`^[a-z0-9-]*-dev[.].+`)
+      - traefik.http.routers.superbaileys-dev-edge.priority=2
+      - traefik.http.routers.superbaileys-dev-edge.service=superbaileys-dev-edge
+      - traefik.http.services.superbaileys-dev-edge.loadbalancer.server.port=80
+      - traefik.tcp.routers.superbaileys-dev-edge.entrypoints=https
+      - traefik.tcp.routers.superbaileys-dev-edge.rule=HostSNIRegexp(`^[a-z0-9-]*-dev[.].+`)
+      - traefik.tcp.routers.superbaileys-dev-edge.priority=2
+      - traefik.tcp.routers.superbaileys-dev-edge.tls.passthrough=true
+      - traefik.tcp.routers.superbaileys-dev-edge.service=superbaileys-dev-edge
+      - traefik.tcp.services.superbaileys-dev-edge.loadbalancer.server.port=443
+      - traefik.tcp.services.superbaileys-dev-edge.loadbalancer.proxyprotocol.version=2
+volumes:
+  edgedata: {}
+networks:
+  superbaileys-dev:
+    external: true
