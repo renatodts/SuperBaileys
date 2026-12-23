@@ -513,18 +513,18 @@ export async function clearLogo(
 }
 
 /**
- * Writes the domain of an agency or of a company; false when another one holds it. The unique index
- * decides inside a table and the trigger `panel_domain_unique` between the two (AD-100).
+ * Writes the domain or the registration of an agency or of a company; false when another one holds
+ * the host. The trigger `panel_domain_unique` decides over both tables (AD-100, AD-123).
  */
-export async function writePanelDomain(
+export async function writePanelHost(
   tx: Tx,
   pin: PanelPin,
-  domain: string | null,
+  change: { domain: string | null } | { domainSetup: unknown },
 ): Promise<boolean> {
   try {
     // A nested transaction: postgres.js fails the outer one on any error inside it, even a caught
     // one, unless it happened in its own savepoint.
-    await tx.transaction((sp) => writePanel(sp, pin, { domain }));
+    await tx.transaction((sp) => writePanel(sp, pin, change));
     return true;
   } catch (err) {
     if (
@@ -554,7 +554,7 @@ export async function setAgencyDomain(
     throw new InboxError(422, 'domain_in_use');
   }
   if ((a.domain ?? null) === domain) return;
-  if (!(await writePanelDomain(tx, { agencyId: id, companyId: null }, domain)))
+  if (!(await writePanelHost(tx, { agencyId: id, companyId: null }, { domain })))
     throw new InboxError(409, 'domain_taken');
   // The operator vouches for this host, so a pending claim of the same one is settled.
   await tx

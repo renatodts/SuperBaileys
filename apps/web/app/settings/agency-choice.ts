@@ -32,7 +32,7 @@ export function useAgencyChoice(
   me: Me,
   enabled: boolean,
   wanted: string | null,
-): AgencyChoice & { id: string | null; foreign: boolean } {
+): AgencyChoice & { foreign: boolean } {
   const [all, setAll] = useState<Agency[] | null>(null);
   const list = useMemo(() => all && agenciesShown(me, all), [me, all]);
   const [failed, setFailed] = useState(false);

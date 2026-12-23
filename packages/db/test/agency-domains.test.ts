@@ -46,7 +46,12 @@ async function err(p: Promise<unknown>): Promise<string> {
   }
   return 'ok';
 }
-const claim = (m: Manager, domain: string, token: string, extra: { requestHost?: string } = {}) =>
+const claim = (
+  m: Manager,
+  domain: string,
+  token: string,
+  extra: { requestHost?: string; now?: Date } = {},
+) =>
   as(m, (tx) =>
     claimDomain(tx, m, null, {
       domain,
@@ -232,9 +237,16 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     await golive(mB, 'lua.example.org', 'b');
     expect(await err(claim(mA, 'LUA.example.org', 'a'))).toBe('409 domain_taken');
     const of = { domain: 'race.example.org', token: 'a' };
+    const byOperator = () =>
+      sys((tx) => setAgencyDomain(tx, SUPER, mB.agencyId, of.domain, 'app.example.com'));
     await claim(mA, of.domain, of.token);
-    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('a')));
-    await sys((tx) => setAgencyDomain(tx, SUPER, mB.agencyId, of.domain, 'app.example.com'));
+    expect(await err(byOperator())).toBe('409 domain_taken');
+    await as(mA, (tx) => removeDomain(tx, mA, null, of.domain, 'app.example.com'));
+    // a registration left for over a week no longer keeps the host
+    const old = new Date(Date.now() - 8 * 24 * 3600_000);
+    await claim(mA, of.domain, of.token, { now: old });
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('a'), old));
+    await byOperator();
     await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect(await view(mA)).toMatchObject({
       live: null,
@@ -252,6 +264,31 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       agencyId: mB.agencyId,
       companyId: null,
     });
+  });
+  it('a registration holds the host for a week; whoever proves it first has it', async () => {
+    await reset();
+    const D = 'espera.example.org';
+    await claim(mA, D, 'a');
+    expect(await err(claim(mB, 'ESPERA.example.org.', 'b'))).toBe('409 domain_taken');
+    // two at once: the database lets one through
+    const both = await Promise.all([
+      err(claim(mA, 'junto.example.org', 'a')),
+      err(claim(mB, 'junto.example.org', 'b')),
+    ]);
+    expect(both.sort()).toEqual(['409 domain_taken', 'ok']);
+
+    await reset();
+    await claim(mA, D, 'a', { now: new Date(Date.now() - 8 * 24 * 3600_000) });
+    await claim(mB, D, 'b');
+    // the first one may still prove itself, and then the second learns that it is taken
+    const a = { domain: D, token: 'a' };
+    const b = { domain: D, token: 'b' };
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, a, good('a')));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, a, 'ok'));
+    expect((await view(mA)).live?.domain).toBe(D);
+    await as(mB, (tx) => recordClaimDns(tx, mB, null, b, good('b')));
+    await as(mB, (tx) => recordClaimHttps(tx, mB, null, b, 'ok'));
+    expect((await view(mB)).claim?.problems).toEqual(['taken']);
   });
   it('the host in use, the target and a non-master', async () => {
     await reset();
