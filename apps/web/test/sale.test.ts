@@ -280,7 +280,7 @@ describe('the store page (2, 4, 28)', () => {
       hold: { until: '2026-12-22T12:00:00.000Z', code: 'unauthorized' },
     };
     const [hold, waiting, givenUp] = queueLines(pt, q);
-    expect(hold?.text).toContain('segredo do que enviamos');
+    expect(hold?.text).toContain('segredo do webhook de saída');
     expect(waiting?.text).toBe('2 vendas esperando para ser enviadas.');
     expect(givenUp?.text).toBe('1 venda parada depois de 3 dias de falhas.');
     expect(stopQuestion(pt, q)).toContain('Ainda há 3 vendas esperando.');
