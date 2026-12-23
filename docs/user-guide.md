@@ -245,10 +245,11 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-**Suggested tags** (a tab of **Contacts**, for workspace admins and masters) keeps the tags tidy. An AI
+The **Tags** tab of **Contacts** (for workspace admins and masters) also helps to keep the tags tidy: a notice over the
+list says what waits for a decision, and **Review** opens it. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
-links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
-(change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
+links the contact to the name it suggests. **Review** shows each new name with its contacts; apply it
+(change the name or pick a color first) to put the tag on all of them, or discard it. It also
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
