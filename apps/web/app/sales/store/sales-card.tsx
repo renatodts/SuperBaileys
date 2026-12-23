@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { FieldDef } from '../../../lib/crm';
@@ -36,7 +36,8 @@ export function SalesCard({
   const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const refuse = useToast('error');
+  const say = useToast('success');
   const [stopping, setStopping] = useState(false);
 
   // a sale of the store may make the e-mail field and choose it
@@ -61,13 +62,15 @@ export function SalesCard({
     if (busy) return false;
     setBusy(what);
     setError(null);
-    setSaved(false);
+    refuse(null);
+    say(null);
     let done = false;
     try {
       await run();
       done = true;
     } catch (err) {
-      setError(
+      // beside the form when it is about the form
+      (what === 'rules' ? setError : refuse)(
         err instanceof ApiError
           ? storeErrorText(tr, err.code, err.body)
           : storeErrorText(tr, undefined),
@@ -101,7 +104,7 @@ export function SalesCard({
     if (await act('rules', rules(body))) {
       setPercent(null);
       setEmail(null);
-      setSaved(true);
+      say(tr('common.saved'));
     }
   }
 
@@ -180,18 +183,13 @@ export function SalesCard({
           </select>
           {choices.length === 1 && <Hint id="sale-email-help">{tr('sale.noEmailFields')}</Hint>}
         </label>
+        <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy !== null || !dirty}>
             {busy === 'rules' ? tr('common.saving') : tr('common.save')}
           </button>
-          {saved && !dirty && (
-            <span className="muted" role="status">
-              {tr('common.saved')}
-            </span>
-          )}
         </div>
       </form>
-      <ErrorLine error={error} />
       {stopping && (
         <Modal
           label={tr('sale.sendOffTitle')}

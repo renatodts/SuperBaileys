@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -7,7 +8,6 @@ import { type OrdersStatus, receivingText, refusedText } from '../../../lib/orde
 import { type StoreView, storeErrorText } from '../../../lib/store';
 import { type CheckStatus, checkLine } from '../../../lib/store-events';
 import { useT } from '../../i18n';
-import { ErrorLine } from '../../ui';
 import { StoreAddress } from './address';
 
 /**
@@ -30,7 +30,7 @@ export function OrdersCard({
   const tr = useT();
   const state = receivingText(tr, store);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const checked = check && checkLine(tr, check);
 
   async function checkNow() {
@@ -72,7 +72,6 @@ export function OrdersCard({
           </button>
         </div>
       )}
-      <ErrorLine error={error} />
       <StoreAddress
         id="orders-address-help"
         path={`/api/stores/${store.id}/events`}

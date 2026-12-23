@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { contactName } from '../../../lib/crm';
@@ -11,7 +12,6 @@ import {
   type StoreContacts,
 } from '../../../lib/store-contacts';
 import { useT } from '../../i18n';
-import { ErrorLine } from '../../ui';
 import { StoreAddress } from './address';
 
 /** Who the store knows, and how it reads what changed (72-store-contacts criteria 12, 19). */
@@ -26,7 +26,7 @@ export function ContactsCard({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const lines = contacts ? contactLines(tr, store, contacts) : [];
   const refused = contacts ? refusedContactsText(tr, contacts) : '';
   const reading = readingText(tr, store, contacts?.readAt ?? null);
@@ -74,7 +74,6 @@ export function ContactsCard({
           </button>
         </div>
       )}
-      <ErrorLine error={error} />
       <p className={reading.ok ? 'sale-muted' : 'sale-alert'}>{reading.text}</p>
       <StoreAddress
         id="changes-address-help"
