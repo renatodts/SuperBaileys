@@ -19,7 +19,7 @@ disagree, the code is the fact: fix the doc, and if the code is wrong, that is a
 ## Doc map
 
 Re-read only the docs whose rows match the paths in your diff.
-Keep the [README](../README.md) focused on what individuals, businesses and agencies can do.
+Keep the [README](../README.md) focused on what people can do with it.
 Put commands, implementation details and decision references in the relevant guides.
 
 | Changed path                                                | Re-read and update                                                                                                 |

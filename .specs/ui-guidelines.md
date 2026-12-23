@@ -257,3 +257,7 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
 - A WhatsApp number is always called that in full, in both languages, never just "Number": alone it
   reads as a figure. The short form is fine right after the full one, in the same title or sentence
   (Renato, 2026-12-23).
+- The operation modes are called Personal, Team and Multiple workspaces. The panel is described by what it organizes
+  (conversations, contacts, people), never by the kind of customer it is for. Agency and Company become Organization and
+  Workspace on screen in a later change of their own; until then keep the current words, and never mix both.
+  Only screen texts change: ids, addresses and the database keep their names (Renato, 2026-12-23).
