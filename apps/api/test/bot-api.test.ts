@@ -173,7 +173,7 @@ describe('bot agents through the api', () => {
       canManage: true,
       entry: { mode: 'always' },
     });
-    expect(got.flow.start).toBe('boas-vindas');
+    expect(got.flow.start).toBe('ia');
     expect(got).toMatchObject({ numbers: [], groups: [] });
     // attendants read the list without manage rights (criterion 1)
     const list = (await ana.get('/bot-agents')).json();
@@ -182,6 +182,17 @@ describe('bot agents through the api', () => {
       tx.select().from(schema.auditLog).where(eq(schema.auditLog.targetId, agentId)),
     );
     expect(audit.map((a) => a.action)).toEqual(['bot_agent.create']);
+    // no AI agent in this company, so the starter flow waits for one (112-ai-starter-flow); the tests
+    // below need a flow that can be saved and turned on
+    const steps = {
+      oi: { type: 'message', text: 'Obrigado por entrar em contato.', next: 'menu' },
+      menu: { type: 'menu', text: 'Escolha', options: [{ label: 'Falar', next: 'fim' }] },
+      fim: { type: 'handoff', text: 'Certo, já vou chamar um atendente.' },
+    };
+    const saved = await bruno.patch(`/bot-agents/${agentId}`, {
+      flow: { version: 2, start: 'oi', steps },
+    });
+    expect(saved.statusCode).toBe(200);
   });
 
   it('refuses an invalid flow with its problems and an unknown key (4)', async () => {

@@ -20,6 +20,7 @@ import {
   httpTurn,
   isValidTimeZone,
   type Outside,
+  onlyAgentsToChoose,
   type Problem,
   pickPlace,
   type RunContext,
@@ -196,6 +197,16 @@ export async function listAgents(
   };
 }
 
+/** The AI agent a new flow starts with: the company's only one; with several the person chooses. */
+async function onlyAiAgent(tx: Tx, companyId: string): Promise<string | undefined> {
+  const found = await tx
+    .select({ id: aiAgents.id })
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId))
+    .limit(2);
+  return found.length === 1 ? found[0]?.id : undefined;
+}
+
 /** `POST /bot-agents` (criterion 2): inactive, with the starter flow. */
 export async function createAgent(
   tx: Tx,
@@ -224,7 +235,7 @@ export async function createAgent(
       agencyId: co.agencyId,
       companyId: co.id,
       name,
-      flow: starterFlow(),
+      flow: starterFlow(await onlyAiAgent(tx, co.id)),
     })
     .returning({ id: botAgents.id });
   if (!row) throw new Error('agent not stored');
@@ -307,7 +318,7 @@ export async function flowRefProblems(
   const steps = Object.entries(flow.steps);
   const agentIds = [
     ...new Set(
-      steps.flatMap(([, s]) => (s.type === 'ai' || s.type === 'deal' ? (s.agentId ?? []) : [])),
+      steps.flatMap(([, s]) => (s.type === 'ai' || s.type === 'deal' ? s.agentId || [] : [])),
     ),
   ];
   const flowIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'bridge' ? [s.flowId] : [])))];
@@ -427,6 +438,21 @@ export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: st
   ).length;
 }
 
+/** Another flow of the company continues in this one. */
+async function hasBridgeTo(tx: Tx, companyId: string, flowId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: botAgents.id, flow: botAgents.flow })
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId));
+  return rows.some(
+    (r) =>
+      r.id !== flowId &&
+      Object.values((r.flow as Flow).steps ?? {}).some(
+        (s) => s.type === 'bridge' && s.flowId === flowId,
+      ),
+  );
+}
+
 function cleanKeywords(raw: string[]): string[] {
   if (raw.length > KEYWORDS_MAX) throw new InboxError(400, 'invalid_request');
   const out: string[] = [];
@@ -446,8 +472,15 @@ export async function updateAgent(
   actor: Actor,
   id: string,
   patch: AgentPatch,
-  /** The builder looks at the variables once, after all its flows are stored. */
-  { checkVariables = true }: { checkVariables?: boolean } = {},
+  {
+    checkVariables = true,
+    agentsToChoose = false,
+  }: {
+    /** The builder looks at the variables once, after all its flows are stored. */
+    checkVariables?: boolean;
+    /** The builder's undo brings back a flow whose AI agent was never chosen, if it stays off. */
+    agentsToChoose?: boolean;
+  } = {},
 ): Promise<AgentChanged> {
   const a = await loadAgent(tx, id, true);
   assertCanManage(actor, a.companyId);
@@ -462,14 +495,18 @@ export async function updateAgent(
   }
   if (patch.flow !== undefined) {
     const checked = checkFlow(patch.flow);
-    if (!checked.ok) invalidFlow(checked.problems);
-    const refs = await flowRefProblems(tx, a.companyId, a.id, checked.flow);
+    // a bridge runs its target even while that is off
+    const mayWait =
+      agentsToChoose && !(patch.active ?? a.active) && !(await hasBridgeTo(tx, a.companyId, a.id));
+    const waits = (problems: Problem[]) =>
+      mayWait && onlyAgentsToChoose(patch.flow as Flow, problems);
+    if (!checked.ok && !waits(checked.problems)) invalidFlow(checked.problems);
+    const flow = checked.ok ? checked.flow : (patch.flow as Flow);
+    const refs = await flowRefProblems(tx, a.companyId, a.id, flow);
     if (checkVariables)
-      refs.push(
-        ...(await flowVariableProblems(tx, a.companyId, a.id, checked.flow, a.flow as Flow)),
-      );
-    if (refs.length > 0) invalidFlow(refs);
-    set.flow = { ...checked.flow, version: FLOW_VERSION };
+      refs.push(...(await flowVariableProblems(tx, a.companyId, a.id, flow, a.flow as Flow)));
+    if (refs.length > 0 && !waits(refs)) invalidFlow(refs);
+    set.flow = { ...flow, version: FLOW_VERSION };
     set.flowVersion = a.flowVersion + 1;
     changed.push('flow');
   }

@@ -48,6 +48,24 @@ const queue = (name: string) => {
   return q;
 };
 
+const MENU = {
+  version: 2,
+  start: 'boas-vindas',
+  steps: {
+    'boas-vindas': {
+      type: 'message',
+      text: 'Olá, {{nome}}! Obrigado por entrar em contato.',
+      next: 'menu',
+    },
+    menu: {
+      type: 'menu',
+      text: 'Como podemos ajudar? Responda com o número da opção.',
+      options: [{ label: 'Falar com atendente', next: 'atendente' }],
+    },
+    atendente: { type: 'handoff', text: 'Certo, já vou chamar um atendente.' },
+  },
+};
+
 async function waitFor(check: () => Promise<boolean>, ms = 8000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -83,7 +101,7 @@ beforeAll(async () => {
   const { id } = await withTenant(app.db, scope, (tx) =>
     createAgent(tx, actor, { companyId, name: 'Atende' }),
   );
-  await withTenant(app.db, scope, (tx) => updateAgent(tx, actor, id, { active: true }));
+  await withTenant(app.db, scope, (tx) => updateAgent(tx, actor, id, { flow: MENU, active: true }));
   setSimulate = (on) =>
     withTenant(app.db, scope, (tx) =>
       updateAgent(tx, actor, id, { simulate: { on, minSeconds: 1, maxSeconds: 1 } }),

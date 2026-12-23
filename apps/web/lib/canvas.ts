@@ -163,7 +163,8 @@ export function stepSize(
 ): { w: number; h: number } {
   const step = flow.steps[id] as Step;
   const size = blockSize(tr, step);
-  const lines = (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0);
+  const lines =
+    (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0) + (lacksAgent(step) ? 1 : 0);
   return { w: size.w, h: size.h + lines * LINE_H };
 }
 
@@ -468,6 +469,29 @@ function conditionText(
 /** Outputs that must point somewhere and do not ("Choose where it goes", criterion 1). */
 export function missingOutputs(tr: Translate, step: Step): boolean {
   return outputsOf(tr, step).some((o) => o.required && !o.target);
+}
+
+/** An "AI chat" with no AI agent chosen, as a new flow may start: it is said before any save. */
+export const lacksAgent = (step: Step): boolean => step.type === 'ai' && !step.agentId;
+
+/** What to do about it; `noAiAgents`: the workspace has none to choose. */
+export const agentToChoose = (tr: Translate, noAiAgents: boolean): string =>
+  noAiAgents ? tr('flow.createAnAiAgentFirst') : tr('bots.chooseOneOfThisCompanysAi');
+
+/** The problems a block shows: the api's, in words, and what is still to choose on it, once each. */
+export function blockProblems(
+  tr: Translate,
+  step: Step,
+  fromApi: readonly string[],
+  noAiAgents: boolean,
+): string[] {
+  const choose = agentToChoose(tr, false);
+  return [
+    ...(lacksAgent(step)
+      ? [...fromApi.filter((t) => t !== choose), agentToChoose(tr, noAiAgents)]
+      : fromApi),
+    ...(missingOutputs(tr, step) ? [tr('flow.chooseWhereItGoes2')] : []),
+  ];
 }
 
 /** The arrow is a bridge to another agent or flow: drawn dashed (criterion 2). */

@@ -484,7 +484,11 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
       return {
         ...step,
         agentId:
-          v.aliases.agents.get(step.agentId) ?? newAliases(draft, 'agent').get(step.agentId) ?? '?',
+          step.agentId === ''
+            ? 'não escolhido'
+            : (v.aliases.agents.get(step.agentId) ??
+              newAliases(draft, 'agent').get(step.agentId) ??
+              '?'),
         ...(step.queueId ? { queueId: aliasOr(v.aliases.queues, step.queueId) } : {}),
       };
     case 'queue':
@@ -1542,7 +1546,7 @@ export function problemForModel(p: Problem): string {
       'o Chat com IA precisa de um objetivo (até 2000 caracteres) e maxTurns de 1 a 50',
     invalid_route:
       'rota inválida: nome em minúsculas sem acento (até 30), único, diferente de "atendente"; "when" de até 300 caracteres; até 10 rotas com até 5 campos',
-    missing_agent: 'o agente de IA não existe',
+    missing_agent: 'escolha um agente de IA que existe',
     missing_flow: 'o fluxo de destino não existe ou é o próprio fluxo',
     missing_tag: 'a etiqueta não existe',
     missing_field: 'o campo não existe',
@@ -1675,7 +1679,7 @@ export function stepText(step: Step, n: NameBook): PreviewText[] {
       return [line('text', { text: n.tag(step.tagId) }, step.next)];
     case 'ai':
       return [
-        line('agent', { agent: n.agent(step.agentId) }),
+        ...(step.agentId ? [line('agent', { agent: n.agent(step.agentId) })] : []),
         line('goal', { goal: step.goal }),
         ...(step.opening ? [line('opening', { text: step.opening })] : []),
         ...step.routes.map((r) =>

@@ -4,7 +4,14 @@ import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteAiAgent } from '../src/ai.js';
 import { botOnInbound } from '../src/bot.js';
-import { createAgent, setContactAi, setNumberBot, updateAgent } from '../src/bot-agents.js';
+import {
+  createAgent,
+  deleteAgent,
+  getAgent,
+  setContactAi,
+  setNumberBot,
+  updateAgent,
+} from '../src/bot-agents.js';
 import {
   AI_CALLS_PER_RUN,
   type AiTurnRef,
@@ -730,6 +737,44 @@ describe('S2: bridges and references', () => {
     expect(
       await bad({ version: 2, start: 'b', steps: { b: { type: 'bridge', flowId: randomUUID() } } }),
     ).toEqual([{ stepId: 'b', code: 'missing_flow' }]);
+  });
+
+  it('a new flow has the only AI agent of its company, or waits for one (112-ai-starter-flow 2, 3)', async () => {
+    const make = async (name: string) => {
+      const made = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name }));
+      const flow = (await inX((tx) => getAgent(tx, actor, made.id))).flow;
+      return { id: made.id, agentId: (flow.steps[flow.start] as { agentId?: string }).agentId };
+    };
+    const one = await make('Com IA');
+    expect(one.agentId).toBe(id.ai);
+    await inX((tx) => updateAgent(tx, actor, one.id, { active: true }));
+
+    const [second] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(aiAgents)
+        .values({
+          agencyId: id.agency,
+          companyId: id.x,
+          name: 'Segunda',
+          connectionId: id.conn,
+          model: 'm1',
+        })
+        .returning(),
+    );
+    const several = await make('Sem escolha');
+    expect(several.agentId).toBe('');
+    // it cannot go live, nor be saved as it is
+    const flow = (await inX((tx) => getAgent(tx, actor, several.id))).flow;
+    for (const patch of [{ active: true }, { flow }]) {
+      const problems = await inX((tx) => updateAgent(tx, actor, several.id, patch)).catch(
+        (e) => e.detail?.problems,
+      );
+      expect(problems).toEqual([{ stepId: 'ia', code: 'missing_agent' }]);
+    }
+    await withSystem(owner.db, (tx) =>
+      tx.delete(aiAgents).where(eq(aiAgents.id, second?.id as string)),
+    );
+    for (const f of [one, several]) await inX((tx) => deleteAgent(tx, actor, f.id));
   });
 
   it('a v1 flow saves as v2 and runs unchanged (3)', async () => {

@@ -473,6 +473,9 @@ and **Reports**. A flow opens on its board, over the whole window; its name, whe
 is used are in the **Settings** tab, and deleting it is in **More options**.
 
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
+  A new flow starts with an **AI chat** that answers the customer and passes the conversation to a person. It
+  has the workspace's AI agent when there is only one; otherwise its block asks for one, and the flow is
+  saved and turned on only after you choose it.
   Each flow opens as a board of blocks and arrows (AD-063) that fills the window, with the tools
   floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
