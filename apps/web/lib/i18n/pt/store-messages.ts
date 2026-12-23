@@ -13,7 +13,7 @@ export const storeMessages: Record<keyof typeof en, string> = {
   testNumbersHint:
     'Um em cada linha. Este é um painel de testes: só estes números recebem o que a loja pede.',
   invalidNumbers: 'Confira os números de teste: um telefone válido em cada linha, até 50.',
-  invalidNumber: 'Este número não é mais do espaço. Escolha outro.',
+  invalidNumber: 'Este número não é mais do workspace. Escolha outro.',
   tell: 'Avisar a loja do que aconteceu com cada mensagem',
   tellHint:
     'Ligue só quando quem cuida da loja disser que ela já recebe este aviso. Só as mensagens pedidas depois disso são avisadas.',

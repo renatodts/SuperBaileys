@@ -274,7 +274,7 @@ describe('suggested and similar tags (64-tag-suggestions)', () => {
     expect(suggestionErrorText(pt, 'not_found')).toBe('Esta sugestão já foi resolvida.');
     expect(suggestionErrorText(pt, 'tags_changed')).toContain('Tente de novo');
     expect(suggestionErrorText(pt, 'limit_reached')).toBe(
-      'Limite de 100 etiquetas por espaço atingido.',
+      'Limite de 100 etiquetas por workspace atingido.',
     );
   });
 });

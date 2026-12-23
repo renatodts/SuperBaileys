@@ -33,7 +33,7 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
   await dialog.getByRole('button', { name: 'Criar organização' }).click();
   await expect(agencyPicker(page).locator('option:checked')).toHaveText(name);
   const tabs = page.locator('.settings-body .tabs button');
-  await expect(tabs).toHaveText(['Dados', 'Espaços', 'Masters', 'Auditoria']);
+  await expect(tabs).toHaveText(['Dados', 'Workspaces', 'Masters', 'Auditoria']);
   await tabs.filter({ hasText: 'Masters' }).click();
   await expect(page.getByRole('table', { name: 'Masters' }).getByRole('row')).toHaveCount(2);
   // the button stays beside the picker in every tab, in one line at both sizes

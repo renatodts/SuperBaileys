@@ -159,25 +159,26 @@ The commands, the addresses and the database call them `agency` and `company`.
    you the organization master and workspace admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Organization** (**Workspaces** in the Team mode)
+3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Organization** (called **Workspaces** in a new installation)
    when you need to keep groups of conversations and contacts separate.
 
 How you will use it is the **operation mode**, and the panel shows only what it needs:
 
-| Mode                | For                                                   | Shows                                             |
-| ------------------- | ----------------------------------------------------- | ------------------------------------------------- |
-| Personal            | one person                                            | one workspace, one brand                          |
-| Team                | people who answer together, in one or more workspaces | the list of workspaces                            |
-| Multiple workspaces | several organizations, each with its own workspaces   | workspaces and organizations, as before the modes |
+| Mode                   | For                                                      | Shows                                             |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------- |
+| Personal               | one person                                               | one workspace, one brand                          |
+| Workspaces             | one or more workspaces, each with its own people         | the list of workspaces                            |
+| Multiple organizations | several organizations, only in installations that use it | workspaces and organizations, as before the modes |
 
 The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. A smaller
 mode needs a single active organization and, for Personal, a single active workspace: archive or block the others first.
-Installations older than the modes start as Multiple workspaces, and so do those that skip the setup page.
+The setup page offers Personal and Workspaces. Installations older than the modes start as Multiple organizations, and so do
+those that skip the setup page. That mode is offered only while it is in use: after a change to another one, it no longer shows.
 
 The setup page also asks for the **currency** of the platform, changed later in the same place. Installations older than this choice
 work in reais.
 
-In the Multiple workspaces mode, to add another organization, choose **Settings → Organization → New organization**. Invite
+In the Multiple organizations mode, to add another organization, choose **Settings → Organization → New organization**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first

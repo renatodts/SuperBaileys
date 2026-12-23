@@ -17,7 +17,7 @@ const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 // the top bar has an agency picker of its own
 const place = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: /^(Espaço|Organização)$/ });
+  page.getByRole('main').getByRole('combobox', { name: /^(Workspace|Organização)$/ });
 const agencies = (page: Page) => place(page).locator('optgroup[label="Organizações"] option');
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
@@ -27,7 +27,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
 }, info) => {
   await login(page, E2E_MASTER_EMAIL);
   await openBrand(page);
-  await expect(place(page).locator('optgroup[label="Espaços"] option')).toHaveCount(2);
+  await expect(place(page).locator('optgroup[label="Workspaces"] option')).toHaveCount(2);
   const agency = (await agencies(page).first().textContent()) ?? '';
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveAttribute('placeholder', 'SuperBaileys');

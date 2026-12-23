@@ -18,7 +18,7 @@ export const transcription: Record<keyof typeof en, string> = {
   theProviderRefusedTheAudio: 'O provedor recusou o áudio.',
   thisAudioIsAlreadyBeingTranscribed: 'Este áudio já está sendo transcrito.',
   thisAudioHasAlreadyBeenTranscribed: 'Este áudio já foi transcrito.',
-  audioTranscriptionIsOffForThis: 'A transcrição de áudio está desligada para este espaço.',
+  audioTranscriptionIsOffForThis: 'A transcrição de áudio está desligada para este workspace.',
   onlyAudioCanBeTranscribed: 'Só áudios podem ser transcritos.',
   downloadTheAudioBeforeTranscribingIt: 'Baixe o áudio antes de transcrever.',
   audioTooLongToTranscribeOver:
@@ -39,6 +39,6 @@ export const transcription: Record<keyof typeof en, string> = {
   thisProviderDoesntOfferAudioTranscription:
     'Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM ou um servidor compatível.',
   theCompanysAudioIsSentTo:
-    'Os áudios do espaço são enviados ao provedor da conexão escolhida para virar texto.',
+    'Os áudios do workspace são enviados ao provedor da conexão escolhida para virar texto.',
   usedThisMonthMinutesusedOfLimitminutes: 'Usados este mês: {minutesUsed} de {limitMinutes} min',
 };

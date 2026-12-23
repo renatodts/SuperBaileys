@@ -49,12 +49,12 @@ describe('connection_in_use text', () => {
       'Em uso por 2 agentes. Troque a conexão antes de excluir.',
     );
     expect(inUseText(pt, { agents: 0, transcriptions: 1 })).toBe(
-      'Em uso pela transcrição de áudio de 1 espaço. Troque a conexão antes de excluir.',
+      'Em uso pela transcrição de áudio de 1 workspace. Troque a conexão antes de excluir.',
     );
   });
   it('an archived company says what to do', () => {
     expect(aiErrorText(pt, 'connection_in_use', { agents: 1, hidden: true }, 'connection')).toBe(
-      'Ainda em uso num espaço arquivado. Desarquive o espaço, troque a conexão dele e tente de novo.',
+      'Ainda em uso num workspace arquivado. Desarquive o workspace, troque a conexão dele e tente de novo.',
     );
   });
 });

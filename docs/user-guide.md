@@ -170,9 +170,10 @@ or PNG, as a photo) on the next press.
 | Organization     | workspaces, masters and the audit log                            | masters; the super-admin too  |
 | Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → General** how the installation is used: Personal, Team or Multiple workspaces.
-Team has **Workspaces** in place of Organization, and Personal has **Workspace**, with no pickers of workspaces or
-organizations ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Multiple workspaces.
+The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. An installation that already
+uses Multiple organizations sees that one too. In the Workspaces mode the Organization category is called **Workspaces**. In Personal it is
+called **Workspace**, and there are no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page
+describes Multiple organizations, which has everything.
 
 **Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields

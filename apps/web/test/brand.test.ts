@@ -60,7 +60,7 @@ describe('brand helpers (06-white-label)', () => {
 
   it('has wording for the new error codes and audit rows (criteria 4, 10, 16)', () => {
     expect(accountErrorText(pt, 'domain_taken')).toBe(
-      'Este domínio já está em uso ou em cadastro por uma organização ou espaço. Remova-o de lá primeiro ou fale com o administrador da instância.',
+      'Este domínio já está em uso ou em cadastro por uma organização ou workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
     );
     expect(accountErrorText(pt, 'domain_in_use')).toBe('Você está usando este domínio agora.');
     expect(accountErrorText(pt, 'invalid_domain')).toBe('Domínio inválido.');
@@ -85,12 +85,12 @@ describe('brand helpers (06-white-label)', () => {
     // 80-company-brand: the company by name
     const company = (action: string, detail: Record<string, unknown>) =>
       auditSentence(pt, { ...row, action, detail: { company: 'Loja', ...detail } });
-    expect(company('company.branding_updated', {})).toBe('Ana alterou a marca do espaço Loja');
+    expect(company('company.branding_updated', {})).toBe('Ana alterou a marca do workspace Loja');
     expect(company('company.domain_set', { to: 'x.com' })).toBe(
-      'Ana definiu o domínio próprio do espaço Loja: x.com',
+      'Ana definiu o domínio próprio do workspace Loja: x.com',
     );
     expect(company('company.domain_set', { to: null })).toBe(
-      'Ana removeu o domínio próprio do espaço Loja',
+      'Ana removeu o domínio próprio do workspace Loja',
     );
   });
 });
