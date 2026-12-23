@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, inboxFilter, seeded } from '../fixtures.js';
+import {
+  chatAction,
+  E2E_EMAIL,
+  E2E_PASSWORD,
+  inboxFilter,
+  moreOption,
+  seeded,
+} from '../fixtures.js';
 
 // 58-inbox-queues in the browser: queues in Settings, a number's queue, the inbox filter, moving a
 // conversation, and the switch of round-robin. The round-robin itself runs in the worker, which
@@ -86,7 +93,7 @@ test('an admin creates, edits and deletes a queue; a number feeds it (1, 3, 4)',
   await page.goto('/settings/service?tab=queues');
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: `Editar ${name}` }).click();
-  await edit.getByRole('button', { name: 'Excluir' }).click();
+  await moreOption(edit, 'Excluir');
   await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();
   await expect(row).toHaveCount(0);
   await page.goto('/numbers');
@@ -217,10 +224,7 @@ test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion
       .getByRole('row', { name: new RegExp(queue) })
       .getByRole('button', { name: `Editar ${queue}` })
       .click();
-    await page
-      .getByRole('dialog', { name: `Editar ${queue}` })
-      .getByRole('button', { name: 'Excluir' })
-      .click();
+    await moreOption(page.getByRole('dialog', { name: `Editar ${queue}` }), 'Excluir');
     const ask = page.getByRole('dialog', { name: 'Excluir', exact: true });
     await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Fila ${tag}.`);
     await page.screenshot({ path: info.outputPath('flow-queue-delete.png') });

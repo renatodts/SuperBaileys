@@ -18,7 +18,7 @@ import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
+import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea, useBotCompany } from '../area';
 
@@ -246,10 +246,17 @@ export function CredentialsPage({ me }: { me: Me }) {
                       >
                         {tr('common.edit')}
                       </button>
-                      <ConfirmButton
-                        label={tr('common.delete')}
-                        question={tr('credentials.deleteC', { c: c.name })}
-                        onConfirm={() => remove(c.id)}
+                      <MoreMenu
+                        name={c.name}
+                        items={[
+                          {
+                            id: 'delete',
+                            label: tr('common.delete'),
+                            danger: true,
+                            question: tr('credentials.deleteC', { c: c.name }),
+                            onSelect: () => remove(c.id),
+                          },
+                        ]}
                       />
                     </div>
                   </div>

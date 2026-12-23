@@ -13,7 +13,7 @@ import {
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { EmptyState, NoCompany, Pager, Tabs } from '../ui';
+import { EmptyState, NoCompany, Pager, Sep, Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
@@ -156,6 +156,7 @@ function ContactList({
     <section aria-label={tr('contacts.contactList')}>
       <div className="row-actions contact-actions">
         <NewContactButton companies={me.companies} userId={me.user.id} />
+        {managed.length > 0 && <Sep />}
         {/* Criterion 32: agents never see the import. */}
         {managed.length > 0 && <ImportButton companies={managed} userId={me.user.id} />}
         {managed.length > 0 && (

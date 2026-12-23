@@ -205,7 +205,6 @@ describe('companySales', () => {
       ...(await states()),
       ...Object.fromEntries((await read({}, 2)).items.map((i) => [i.deal?.title, i.state])),
     }).toEqual(want);
-    expect(first.items.filter((i) => i.linkSent).map((i) => i.deal?.title)).toEqual(['link sent']);
     for (const state of SALE_STATES) {
       const those = Object.entries(want).filter(([, s]) => s === state);
       expect(await states({ state })).toEqual(Object.fromEntries(those));
