@@ -7,7 +7,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 ## Entry files
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
-- `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.queueId` is the queue the conversation waits in if the run ends now, `withStepQueue` reads it again from the flow (AD-094); `state.queueBot` marks that the `queue` step chose it, so that queue's bot may start (AD-095)
+- `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.queueId` is the queue the conversation waits in if the run ends now, `withStepQueue` reads it again from the flow (AD-094); `state.queueBot` marks that the `queue` step chose it, so that queue's bot may start (AD-095); `state.loop` finds a flow going round: a message is said once and the AI then waits for the customer (AD-136)
 - `src/trace.ts` - what "Test" records of each step, and hiding secrets in it by name and by value (AD-135). The web imports it: keep it free of runtime imports
 - `src/currency.ts` - the currencies, as customers and models write and read them (AD-121); the panel's list is `apps/web/lib/i18n/currency.ts`
 - `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)

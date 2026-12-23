@@ -42,6 +42,11 @@ export interface RunState {
   bridges?: number;
   /** While on an `ai` step: AI replies in this visit, AI turns since the last customer message. */
   ai?: { turns: number; chain: number };
+  /**
+   * Since the last customer message: the `ai` steps the run got to and what its message steps said,
+   * to tell a flow going round (117-flow-loops criterion 1).
+   */
+  loop?: { seen: string[]; said: string[] };
   /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
   aiQueued?: number;
   /** Committed tool writes of the run, shown to later AI turns (18-ai-tools criterion 17a). */
@@ -279,9 +284,19 @@ function clean(raw: string): string {
  * Runs from `fromId` until a step waits for an answer, the flow ends, or `STEPS_PER_TURN` steps
  * ran (a loop). Mutates `ctx` with the run's own writes so later steps see them.
  */
-function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, out: TurnResult) {
+function runFrom(
+  flow: Flow,
+  fromId: string,
+  state: RunState,
+  ctx: RunContext,
+  out: TurnResult,
+  /** Something came that the AI has not seen: a call's answer, a filled deal, a text before a bridge. */
+  news = false,
+) {
   let id: string | undefined = fromId;
   let ran = 0;
+  /** A message step had nothing new to say. */
+  let repeated = false;
   while (id !== undefined) {
     const step: Step | undefined = flow.steps[id];
     if (!step) {
@@ -304,12 +319,15 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
     const note = (why: TraceWhy, via = v.via) =>
       traceStep(flow, at, state, ctx, why, { sent: out.texts.slice(said), via, seen });
     switch (step.type) {
-      case 'message':
-        out.texts.push(render(step.text, ctx, state.vars));
+      case 'message': {
+        const text = render(step.text, ctx, state.vars);
+        if (firstTime(state, 'said', `${id}:${textKey(text)}`)) out.texts.push(text);
+        else repeated = true;
         if (step.next) v.via = 'next';
-        note({ code: 'next' }, 'next');
+        note({ code: out.texts.length > said ? 'next' : 'said_before' }, 'next');
         id = step.next;
         break;
+      }
       case 'menu':
         out.texts.push(menuText(step, ctx, state.vars));
         note({ code: 'asked' });
@@ -369,15 +387,19 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         out.end = { reason: 'end', resolve: step.resolve === true };
         state.stepId = null;
         return;
-      case 'ai':
+      case 'ai': {
         state.stepId = id;
         state.retries = 0;
+        const again = !firstTime(state, 'seen', id);
         state.ai = { turns: 0, chain: state.ai?.chain ?? 0 };
         setQueue(state, step.queueId);
         if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
-        else out.awaitAi = true;
-        note({ code: out.awaitAi ? 'pending' : 'asked' });
+        // going round with nothing new for the customer nor for the AI: it waits for them
+        else if (!(again && repeated && !news && out.texts.length === 0)) out.awaitAi = true;
+        if (out.awaitAi) note({ code: 'pending' });
+        else note({ code: step.opening?.trim() ? 'asked' : 'loop_wait' });
         return;
+      }
       case 'http':
         note({ code: 'pending' });
         state.stepId = id;
@@ -417,6 +439,34 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
   state.stepId = null;
 }
 
+const loopOf = (state: RunState) => state.loop ?? { seen: [], said: [] };
+
+/** Notes a step in `state.loop`; false when it was there since the last customer message. */
+function firstTime(state: RunState, list: 'seen' | 'said', key: string): boolean {
+  const known = loopOf(state);
+  const own = `${state.flowId ?? ''}:${key}`;
+  if (known[list].includes(own)) return false;
+  state.loop = { ...known, [list]: [...known[list], own] };
+  return true;
+}
+
+/** A short key for a text (FNV-1a), so the run's state keeps no copy of what was said. */
+function textKey(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * The customer wrote and no step answers it yet (a call, a fill or a planned message is due): what
+ * comes next is not a loop, and the AI must read them (117-flow-loops criterion 4). As at an
+ * answer, the AI turns in a row start again.
+ */
+export function heard(state: RunState): RunState {
+  const { loop: _loop, ...rest } = state;
+  return rest.ai ? { ...rest, ai: { ...rest.ai, chain: 0 } } : rest;
+}
+
 function setQueue(state: RunState, queueId: string | undefined): void {
   if (queueId) state.queueId = queueId;
   else delete state.queueId;
@@ -440,16 +490,23 @@ const copy = (s: RunState): RunState => ({
   vars: { ...s.vars },
   answers: [...s.answers],
   ...(s.ai ? { ai: { ...s.ai } } : {}),
+  ...(s.loop ? { loop: { seen: [...s.loop.seen], said: [...s.loop.said] } } : {}),
 });
 
 /**
  * The first turn of a run: from `start` (criterion 7). With `carry`, a bridge continues in
  * `flow` keeping the run's variables, answers and counters (16-ai-step criterion 28).
  */
-export function startTurn(flow: Flow, ctx: RunContext, carry?: RunState): TurnResult {
+export function startTurn(
+  flow: Flow,
+  ctx: RunContext,
+  carry?: RunState,
+  /** The turn already said something before the bridge. */
+  news = false,
+): TurnResult {
   const state = carry ? { ...copy(carry), stepId: null, retries: 0 } : emptyState();
   const out: TurnResult = { texts: [], effects: [], state };
-  runFrom(flow, flow.start, state, ctx, out);
+  runFrom(flow, flow.start, state, ctx, out, news);
   return out;
 }
 
@@ -463,7 +520,9 @@ export function answerTurn(
   const state = withStepQueue(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
+  delete state.loop;
   if (step?.type === 'ai') {
+    firstTime(state, 'seen', state.stepId as string);
     // the AI answers it (criterion 12); a customer message restarts the chain (criterion 20)
     state.ai = { turns: state.ai?.turns ?? 0, chain: 0 };
     out.awaitAi = true;
@@ -743,7 +802,7 @@ export function httpTurn(
     state.stepId = null;
     return out;
   }
-  runFrom(flow, to, state, ctx, out);
+  runFrom(flow, to, state, ctx, out, true);
   // the AI chain survives a call, so AI and HTTP steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;
@@ -787,7 +846,7 @@ export function dealTurn(
     state.stepId = null;
     return out;
   }
-  runFrom(flow, step.next, state, ctx, out);
+  runFrom(flow, step.next, state, ctx, out, true);
   // the AI chain survives a fill, so AI and deal steps in a circle stay bounded
   if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;

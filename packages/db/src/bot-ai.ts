@@ -70,7 +70,7 @@ import {
   simulationOf,
   stateNow,
 } from './bot.js';
-import { type SimInput, type SimState, simFlow, simSecrets } from './bot-agents.js';
+import { AI_CHAIN_MAX, type SimInput, type SimState, simFlow, simSecrets } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
 import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
@@ -109,8 +109,6 @@ export const PHOTO_BUDGET_SHARE = 0.9;
 export const PHOTO_WAIT_MS = 30_000;
 /** A larger file keeps its marker (76-ai-vision criterion 5). */
 export const PHOTO_MAX_BYTES = 16 * 1024 * 1024;
-/** AI turns in a row with no customer message (criterion 20). */
-export const AI_CHAIN_MAX = 5;
 /** `ai_usage` rows older than this are deleted on write (criterion 23). */
 export const AI_USAGE_KEEP_DAYS = 90;
 
@@ -865,6 +863,8 @@ export async function prepareSimAi(
 ): Promise<
   | (AiCall & { asked: SimAsked })
   | { exhausted: true; aiAgentName: string }
+  /** The AI acted too many times in a row: the run ends as a loop (117-flow-loops criterion 6). */
+  | { looped: true; aiAgentName: string }
   /** A "Deal" step: the call that fills it, or why there is none (57 criterion 13). */
   | { fill: FillCall; asked: SimAsked }
   | { noFill: string; aiAgentName: string }
@@ -892,6 +892,9 @@ export async function prepareSimAi(
   // "Maximum AI answers" reached: "No decision", without a call, as the real run does
   if ((input.state.run.ai?.turns ?? 0) >= maxTurnsOf(step)) {
     return { exhausted: true, aiAgentName: aiAgent.name };
+  }
+  if ((input.state.run.ai?.chain ?? 0) >= AI_CHAIN_MAX) {
+    return { looped: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
   const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {

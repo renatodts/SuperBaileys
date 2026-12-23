@@ -86,7 +86,7 @@ export const flow: Record<keyof typeof en, string> = {
   startOver: 'Recomeçar',
   startTest: 'Começar teste',
   customersAnswer: 'Resposta do cliente',
-  botServiceEnded: 'O bot encerrou',
+  botServiceEnded: 'Bot encerrado',
   answerAsTheCustomer: 'Responda como o cliente',
   agentTurnedOn: 'Fluxo ativado.',
   agentTurnedOff: 'Fluxo desativado.',
@@ -123,6 +123,9 @@ export const flow: Record<keyof typeof en, string> = {
     'Excluir o fluxo {agent}? Isso não pode ser desfeito.{deletedWithFlow}',
   start2: 'Início',
   noBlockLeadsToThisOne: 'Nenhum bloco leva a este.',
+  loopMayNotWait: 'Repete sem esperar o cliente.',
+  loopMayNotWaitHelp:
+    'Este trecho do fluxo pode se repetir sem esperar o cliente. Inclua nele uma pergunta, um menu ou um Chat com IA.',
   tidyUp: 'Organizar',
   aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA neste workspace. Crie um em',
   createAnAiAgentFirst: 'Crie um agente de IA primeiro.',

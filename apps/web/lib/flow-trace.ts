@@ -29,8 +29,8 @@ export interface TraceItem {
   deal?: SimDeal;
   /** Why the AI or the call gave nothing, in words. */
   failed?: string;
-  /** It waits for the person who tests, or was stopped by the limit of AI turns in a row. */
-  held?: 'choice' | 'chain';
+  /** It waits for the person who tests. */
+  held?: 'choice';
   /** It ran before the flow was edited: no box, its block may be another one now. */
   old?: true;
 }
@@ -98,6 +98,7 @@ const BAD = new Set([
   'no_option',
   'refused',
   'ai_limit',
+  'ai_chain',
   'http_limit',
   'bridge_limit',
   'bridge_broken',
@@ -107,13 +108,12 @@ const BAD = new Set([
 
 export function toneOf(i: TraceItem): TraceTone {
   const { why } = i.step;
-  if (i.failed || i.held === 'chain' || i.step.unsent || BAD.has(why.code)) return 'bad';
+  if (i.failed || i.step.unsent || BAD.has(why.code)) return 'bad';
   if (why.code === 'http' && !why.ok) return 'bad';
-  if (why.code === 'asked' || i.held) return 'wait';
+  if (why.code === 'asked' || why.code === 'loop_wait' || i.held) return 'wait';
   return isRunning(i) ? 'run' : 'done';
 }
 
-const AI_CHAIN_MAX = 5;
 const tagName = (tr: Translate, names: BlockNames, id: string | undefined) =>
   names.tags[id ?? ''] ?? tr('flow.tagNotFound');
 const whatOf = (tr: Translate, source: string, key: string | undefined) =>
@@ -133,11 +133,16 @@ export function traceLine(
   const { why, type } = i.step;
   if (i.failed) return tr(type === 'http' ? 'trace.whyHttpFailed' : 'trace.lineAiFailed');
   if (i.held === 'choice') return tr('trace.lineYourChoice');
-  if (i.held === 'chain') return tr('trace.lineHalted', { max: AI_CHAIN_MAX });
   if (i.step.unsent) return tr('trace.lineUnsent');
   switch (why.code) {
     case 'next':
       return tr('trace.lineSent');
+    case 'said_before':
+      return tr('trace.lineSaidBefore');
+    case 'loop_wait':
+      return tr('trace.lineLoopWait');
+    case 'ai_chain':
+      return tr('trace.lineHalted', { max: why.max });
     case 'asked':
       return tr(type === 'ai' ? 'trace.lineAskedAi' : 'trace.lineAsked');
     case 'pending':
@@ -214,6 +219,10 @@ export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string
   switch (why.code) {
     case 'asked':
       return [tr('trace.whyWaits')];
+    case 'said_before':
+      return [tr('trace.whySaidBefore')];
+    case 'loop_wait':
+      return [tr('trace.whyLoopWait'), tr('trace.whyWaits')];
     case 'option':
       return [tr('trace.whyOption', { answer: why.answer, option: why.option })];
     case 'no_option':
@@ -276,6 +285,7 @@ export function traceWhy(tr: Translate, i: TraceItem, names: BlockNames): string
       return i.deal ? [simDealText(tr, i.deal)] : [];
     case 'keyword':
       return [tr('trace.whyKeyword', { answer: why.answer, keyword: why.keyword })];
+    case 'ai_chain':
     case 'loop':
       return [tr('trace.whyLoop')];
     case 'next':

@@ -121,6 +121,33 @@ describe('trace of a turn', () => {
     expect(t[3]?.outs[0]).toEqual({ via: 'route:0', label: 'pagar', when: 'quer pagar', to: 'h' });
   });
 
+  it('a loop back says that it repeats nothing and waits', () => {
+    const t: StepTrace[] = [];
+    const round = {
+      version: 2,
+      start: 'm',
+      steps: {
+        m: { type: 'message', text: 'Oi', next: 'ia' },
+        ia: {
+          type: 'ai',
+          agentId: AGENT,
+          goal: 'Vender',
+          routes: [{ name: 'volta', when: 'sempre', next: 'm' }],
+        },
+      },
+    } as Flow;
+    const s = startTurn(round, ctx(t)).state;
+    const back = { kind: 'route', name: 'volta', text: '', vars: {}, summary: null } as const;
+    aiTurn(round, s, back, ctx(t), 'Bia');
+    expect(t.map((e) => [e.id, e.why.code])).toEqual([
+      ['m', 'next'],
+      ['ia', 'pending'],
+      ['ia', 'ai_route'],
+      ['m', 'said_before'],
+      ['ia', 'loop_wait'],
+    ]);
+  });
+
   it('records nothing for a real run', () => {
     const c = ctx();
     startTurn(flow, c);

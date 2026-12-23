@@ -46,6 +46,11 @@ export const trace = {
   lineAiFailed: 'The AI did not answer',
   whyRetry: 'Send another message to try again.',
   chooseAbove: 'Choose an option above',
+  lineSaidBefore: 'Did not repeat the message',
+  lineLoopWait: 'Waits for the customer',
+  whySaidBefore:
+    'The customer already got this message since they last wrote, so it was not sent again.',
+  whyLoopWait: 'The flow came back to this step with nothing new for the AI.',
   why: 'Why',
   whyOneWay: 'This step has only one way out.',
   whyWaits: 'The flow goes on when the customer answers.',

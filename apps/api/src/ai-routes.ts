@@ -58,6 +58,7 @@ import {
   simSecrets,
   simulateAiChoice,
   simulateDealFill,
+  simulateLoopEnd,
   skillsByIds,
   type Tx,
   toolCatalog,
@@ -654,6 +655,11 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         const sim = await scoped(auth, (tx) =>
           simulateAiChoice(tx, auth.actor, body, { kind: 'no_decision' }, call.aiAgentName),
         );
+        const ai = { agentName: call.aiAgentName, promptTokens: 0, completionTokens: 0 };
+        return { ok: true, ...sim, ai: { ...ai, durationMs: 0 } };
+      }
+      if ('looped' in call) {
+        const sim = await scoped(auth, (tx) => simulateLoopEnd(tx, auth.actor, body));
         const ai = { agentName: call.aiAgentName, promptTokens: 0, completionTokens: 0 };
         return { ok: true, ...sim, ai: { ...ai, durationMs: 0 } };
       }

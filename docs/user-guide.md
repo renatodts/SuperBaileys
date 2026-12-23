@@ -507,6 +507,11 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Loops:** a flow may go back to an earlier block. If it goes round without the customer writing, the same text of a
+  message block is sent only once, and the next **AI chat** that already acted waits for their answer. An AI that comes back
+  after a new message or an HTTP request goes on at once, with its tools. A loop with no question, menu or AI chat is
+  marked on the board: it stops after 10 blocks and a person takes over. "Test" stops at the same limits as a real
+  conversation and says so.
 - **Variables** in a block's texts are highlighted, in the panel and on the board. Type `{{` or press the
   button inside the text box to pick one: the list has only what that block can use (what came before
   it in the flow, webhooks, the contact). Click a highlighted variable to swap it. One that nothing

@@ -82,6 +82,14 @@ export const simState = z
         })
         .strict()
         .optional(),
+      // 117-flow-loops criterion 1
+      loop: z
+        .object({
+          seen: z.array(z.string().max(100)).max(200),
+          said: z.array(z.string().max(100)).max(200),
+        })
+        .strict()
+        .optional(),
       // 18-ai-tools criteria 17a, 26a
       aiActions: z.array(z.string().max(300)).max(20).optional(),
       aiUrls: z.array(z.string().max(2000)).max(50).optional(),

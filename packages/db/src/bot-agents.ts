@@ -969,7 +969,12 @@ async function finishSim(
     }
     bridges.push(row.name);
     const from = trace.length;
-    const next = startTurn(checked.flow, ctx, { ...result.state, flowId: row.id, bridges: n });
+    const next = startTurn(
+      checked.flow,
+      ctx,
+      { ...result.state, flowId: row.id, bridges: n },
+      result.texts.length > 0,
+    );
     traceIn(trace, from, { id: row.id, name: row.name });
     result = {
       ...next,
@@ -1095,6 +1100,30 @@ export async function simulateAiChoice(
   const route =
     choice.kind === 'route' ? choice.name : choice.kind === 'attendant' ? 'atendente' : undefined;
   return finishSim(tx, input, prev, ctx, turn, route);
+}
+
+/** AI turns in a row with no customer message (criterion 20). */
+export const AI_CHAIN_MAX = 5;
+
+/** "Test" at the limit of AI turns in a row: it ends as the real run does (117-flow-loops criterion 6). */
+export async function simulateLoopEnd(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const ctx = await simContext(tx, input.companyId, input.state);
+  const { run } = input.state;
+  if (run.stepId) {
+    const flow = await simFlow(tx, input, input.state);
+    traceStep(flow, run.stepId, run, ctx, { code: 'ai_chain', max: AI_CHAIN_MAX });
+  }
+  return finishSim(tx, input, input.state, ctx, {
+    texts: [],
+    effects: [],
+    state: { ...input.state.run, stepId: null },
+    end: { reason: 'loop', resolve: false },
+  });
 }
 
 /**

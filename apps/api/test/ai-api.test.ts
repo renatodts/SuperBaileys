@@ -861,6 +861,31 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(p.requests).toHaveLength(0);
     expect(two).toMatchObject({ ok: true, replies: ['Sem decisão'], ended: { reason: 'end' } });
   });
+  it('"Test" ends as a loop at 5 AI turns in a row, without a model call (117-flow-loops 6)', async () => {
+    const yuri = await as('yuri');
+    const agentId = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Volta' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'vendas',
+      steps: { vendas: { type: 'ai', agentId, goal: 'Vender', routes: [] } },
+    };
+    const { state } = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    p.requests.length = 0;
+    const end = await yuri.post('/bot-agents/simulate-ai', {
+      companyId: id.y,
+      flow,
+      // the state as the api answered it, `loop` included
+      state: { ...state, run: { ...state.run, ai: { turns: 0, chain: 5 } } },
+      transcript: [{ role: 'customer', text: 'oi' }],
+    });
+    expect(p.requests).toHaveLength(0);
+    expect(end.json()).toMatchObject({
+      ok: true,
+      replies: [],
+      ended: { reason: 'loop' },
+      trace: [{ why: { code: 'ai_chain', max: 5 } }],
+    });
+  });
 });
 
 describe('57-flow-deal-step: "Test" at a deal step (13)', () => {

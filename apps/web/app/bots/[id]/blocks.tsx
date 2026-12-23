@@ -31,6 +31,7 @@ import {
   type Highlight,
   isBridgeArrow,
   kindOf,
+  loopsWithoutWait,
   type Output,
   outputsOf,
   type Point,
@@ -86,6 +87,8 @@ export interface BlockData extends Record<string, unknown> {
   outputs: Output[];
   isStart: boolean;
   unreachable: boolean;
+  /** In a loop that may never wait for the customer. */
+  endless: boolean;
   problems: string[];
   lit: boolean;
   proposed: boolean;
@@ -173,6 +176,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         </p>
       )}
       {data.unreachable && <p className="cv-warn">{tr('flow.noBlockLeadsToThisOne')}</p>}
+      {data.endless && <p className="cv-warn">{tr('flow.loopMayNotWait')}</p>}
       {data.problems.map((p) => (
         <p key={p} className="cv-problem">
           {p}
@@ -379,6 +383,7 @@ export function useBlocks({
   const traced = useStable(trace);
   return useMemo(() => {
     const orphans = new Set(unreachableSteps(flow));
+    const loops = new Set(loopsWithoutWait(flow));
     const lit = new Set(light?.nodes ?? []);
     const changed = new Set(proposed?.nodes ?? []);
     const byStep = new Map<string, string[]>();
@@ -414,6 +419,7 @@ export function useBlocks({
           outputs: [],
           isStart: false,
           unreachable: false,
+          endless: false,
           problems:
             startMissing && Object.keys(flow.steps).length > 0
               ? [problemTexts(tr).missing_start ?? 'missing_start']
@@ -457,6 +463,7 @@ export function useBlocks({
           outputs: outputsOf(tr, step),
           isStart: flow.start === id,
           unreachable: orphans.has(id),
+          endless: loops.has(id),
           problems: own,
           lit: lit.has(id),
           proposed: changed.has(id),

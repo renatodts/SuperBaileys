@@ -38,8 +38,8 @@ interface Line {
   call?: SimHttpCall;
 }
 
-/** AI turns in a row without the customer stop at 5, as in the real run. */
-const AI_CHAIN_MAX = 5;
+/** The api ends the test at the real run's limits; this only stops an older api that does not. */
+const AI_CALLS_MAX = 10;
 
 function CallAnswer({ call }: { call: SimHttpCall }) {
   const tr = useT();
@@ -236,11 +236,10 @@ export function Tester({
           return;
         }
         now = await httpTurn(sent, now.lines, now.at, true);
-      } else if (now.at.awaitingAi && ai < AI_CHAIN_MAX) {
+      } else if (now.at.awaitingAi && ai < AI_CALLS_MAX) {
         ai++;
         now = await aiTurn(sent, now.lines, now.at);
       } else {
-        if (now.at.awaitingAi) keep(sent, onWaiting(rows.current, { held: 'chain' }));
         return;
       }
     }

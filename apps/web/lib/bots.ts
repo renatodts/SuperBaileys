@@ -584,34 +584,63 @@ export function cleanFlow(flow: Flow): Flow {
   return { ...flow, version: 2, steps };
 }
 
+/** The steps an output of this one leads to. */
+function targetsOf(step: Step): string[] {
+  switch (step.type) {
+    case 'message':
+    case 'question':
+    case 'tag':
+    case 'deal':
+      return step.next ? [step.next] : [];
+    case 'menu':
+      return step.options.map((o) => o.next);
+    case 'condition':
+      return [step.yes, step.no];
+    case 'http':
+      return [step.next, step.error].filter((t): t is string => !!t);
+    case 'ai':
+      return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
+    default:
+      return [];
+  }
+}
+
+/** The steps where a run stops for the customer (an AI chat too, once the flow goes round, AD-136). */
+const waits = (s: Step): boolean => s.type === 'menu' || s.type === 'question' || s.type === 'ai';
+
+/**
+ * Steps of a loop with no step that waits for the customer (117-flow-loops criterion 7): only the
+ * engine's limit stops it. A condition or a call may be its way out, so it is a warning.
+ */
+export function loopsWithoutWait(flow: Flow): string[] {
+  const next = (id: string): string[] => {
+    const step = flow.steps[id];
+    return step && !waits(step) ? targetsOf(step) : [];
+  };
+  const comesBack = (id: string): boolean => {
+    const seen = new Set<string>();
+    const stack = next(id);
+    while (stack.length > 0) {
+      const at = stack.pop() as string;
+      if (at === id) return true;
+      if (seen.has(at)) continue;
+      seen.add(at);
+      stack.push(...next(at));
+    }
+    return false;
+  };
+  return Object.keys(flow.steps).filter(comesBack);
+}
+
 /** Steps no path from the start reaches: saved, but shown with a warning (criterion 4). */
 export function unreachableSteps(flow: Flow): string[] {
-  const targets = (step: Step): string[] => {
-    switch (step.type) {
-      case 'message':
-      case 'question':
-      case 'tag':
-      case 'deal':
-        return step.next ? [step.next] : [];
-      case 'menu':
-        return step.options.map((o) => o.next);
-      case 'condition':
-        return [step.yes, step.no];
-      case 'http':
-        return [step.next, step.error].filter((t): t is string => !!t);
-      case 'ai':
-        return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
-      default:
-        return [];
-    }
-  };
   const seen = new Set<string>();
   const stack = [flow.start];
   while (stack.length > 0) {
     const id = stack.pop() as string;
     if (seen.has(id) || !flow.steps[id]) continue;
     seen.add(id);
-    stack.push(...targets(flow.steps[id] as Step));
+    stack.push(...targetsOf(flow.steps[id] as Step));
   }
   return Object.keys(flow.steps).filter((id) => !seen.has(id));
 }

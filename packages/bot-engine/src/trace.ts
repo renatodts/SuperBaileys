@@ -31,8 +31,12 @@ interface Refused {
 export type TraceWhy =
   /** One way out: it did its work and went on. */
   | { code: 'next' }
+  /** A message the customer already got since they last wrote: it is not sent again. */
+  | { code: 'said_before' }
   /** Waits for the customer. */
   | { code: 'asked' }
+  /** The flow came back to this AI step with nothing new, so it waits for the customer. */
+  | { code: 'loop_wait' }
   /** Waits for the AI or for the other system. */
   | { code: 'pending' }
   | { code: 'option'; answer: string; option: string }
@@ -58,6 +62,8 @@ export type TraceWhy =
   /** Its answers in this step ran out, so the AI was not asked. */
   | { code: 'ai_limit'; max: number }
   | { code: 'http'; ok: boolean }
+  /** Too many AI turns in a row without the customer. */
+  | { code: 'ai_chain'; max: number }
   /** The run's calls ran out. */
   | { code: 'http_limit' }
   /** `ai`: the AI looked for the data; `note` says why it found none. */

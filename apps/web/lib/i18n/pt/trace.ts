@@ -48,6 +48,11 @@ export const trace: Record<keyof typeof en, string> = {
   lineAiFailed: 'A IA não respondeu',
   whyRetry: 'Envie outra mensagem para tentar de novo.',
   chooseAbove: 'Escolha uma opção acima',
+  lineSaidBefore: 'Não repetiu a mensagem',
+  lineLoopWait: 'Espera o cliente',
+  whySaidBefore:
+    'O cliente já recebeu esta mensagem desde a última vez que escreveu, por isso ela não foi enviada de novo.',
+  whyLoopWait: 'O fluxo voltou a esta etapa sem nada novo para a IA.',
   why: 'Por quê',
   whyOneWay: 'Esta etapa só tem uma saída.',
   whyWaits: 'O fluxo segue quando o cliente responder.',
