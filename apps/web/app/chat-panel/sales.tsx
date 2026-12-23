@@ -64,6 +64,16 @@ export function SalesTab({
   const box = useRef<HTMLDivElement | null>(null);
   useViewFocus(box, view);
 
+  // an order is shown as it is now: one that left the list, to its deal or to a page not read, is not
+  const order =
+    view.at === 'order'
+      ? closed.list?.items.find((i) => i.kind === 'order' && i.id === view.order.id)?.order
+      : null;
+  const gone = view.at === 'order' && !!closed.list && !order;
+  useEffect(() => {
+    if (gone) drafts.show(conversationId, { at: 'list' });
+  }, [gone, drafts, conversationId]);
+
   // a deal made here is in the lists even when nobody tells
   const seen = useRef(saved);
   const reload = () => {
@@ -115,11 +125,7 @@ export function SalesTab({
         <>
           <Top title={tr('chatPanel.sitePurchase')} onBack={back} />
           <OrderCard
-            order={
-              // as it is now, while it is on the list
-              closed.list?.items.find((i) => i.kind === 'order' && i.id === view.order.id)?.order ??
-              view.order
-            }
+            order={order ?? view.order}
             companyId={companyId}
             onLinked={() => {
               back();
@@ -177,7 +183,7 @@ function PanelDeal({
   return (
     <>
       {view.existed && <p role="status">{tr('newDeal.existed')}</p>}
-      {view.won && deal?.status === 'open' && (
+      {view.existed && view.won && deal?.status === 'open' && (
         <p className="product-mark">{tr('newDeal.notClosed')}</p>
       )}
       <DealNotice read={read} />

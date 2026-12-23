@@ -111,3 +111,10 @@ S1 (1-4), S2 (5-8), S3 (9-15), then docs and e2e.
 
 Sales in two tabs and settings (stage 5). The contact's page keeps its two cards. The mark of a payment inside the messages,
 drawn on board 1, is a follow-up: the panel says "paid" live, and Renato is told.
+
+**Side effects check:** done, the table above; no migration, no new event, no new audit action.
+
+**Docs check:** user guide, `apps/web/AGENTS.md`, `packages/db/AGENTS.md`, `e2e/AGENTS.md`, `docs/development.md`,
+`docs/decisions.md`, UI guidelines and STATE (AD-108) updated.
+
+**Review:** [review.md](review.md), 2 medium and 5 low findings, all fixed but one accepted.

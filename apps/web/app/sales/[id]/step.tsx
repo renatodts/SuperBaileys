@@ -32,7 +32,16 @@ const SAME_MS = 3000;
  * (70-store-sale-link criterion 24). Outside the box, which goes away and comes back beside a
  * conversation (87-chat-sales-panel criterion 13).
  */
-const lastSent = new Map<string, { id: string; link: string | null; sentAt: number | null }>();
+const lastSent = new Map<
+  string,
+  {
+    id: string;
+    link: string | null;
+    sentAt: number | null;
+    /** The send the sale told of before this one: another since then means that this one left. */
+    before: string | null;
+  }
+>();
 
 const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? saleErrorText(tr, err.code, err.body) : saleErrorText(tr, undefined);
@@ -193,11 +202,13 @@ export function NextStep({
 
   async function send() {
     const link = sale?.link ?? null;
+    const told = sale?.sent?.at ?? null;
     const key = `${deal.id} ${conversationId ?? ''}`;
     const last = lastSent.get(key);
     const again =
-      last?.link === link && (last.sentAt === null || Date.now() - last.sentAt < SAME_MS);
-    const now = again ? last : { id: randomId(), link, sentAt: null };
+      last?.link === link &&
+      (last.sentAt === null ? last.before === told : Date.now() - last.sentAt < SAME_MS);
+    const now = again ? last : { id: randomId(), link, sentAt: null, before: told };
     lastSent.set(key, now);
     const body = { clientMessageId: now.id, ...(conversationId ? { conversationId } : {}) };
     if (await act('send', body)) now.sentAt ??= Date.now();
