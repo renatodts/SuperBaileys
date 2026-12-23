@@ -45,9 +45,7 @@ export function useTags(companyId: string | null) {
 /** `deleting`: what was being deleted, named when there is nothing better to say than that it failed. */
 export function errorOf(tr: Translate, err: unknown, deleting?: string): string {
   const text =
-    err instanceof ApiError
-      ? crmErrorText(tr, err.code, err.body)
-      : crmErrorText(tr, undefined);
+    err instanceof ApiError ? crmErrorText(tr, err.code, err.body) : crmErrorText(tr, undefined);
   return deleting && text === crmErrorText(tr, undefined)
     ? tr('common.couldntDeleteWhat', { what: deleting })
     : text;
@@ -292,7 +290,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                     <td>
                       <span className={`chip tag-${t.color}`}>{t.name}</span>
                     </td>
-                    <td>{t.contacts}</td>
+                    <td data-label={tr('contacts.contacts')}>{t.contacts}</td>
                     <td>
                       <span className="row-actions">
                         <button type="button" onClick={() => edit(t.id)}>
@@ -310,7 +308,11 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                                 contacts: t.contacts,
                               }),
                               onSelect: () =>
-                                void run(() => api(`/tags/${t.id}`, { method: 'DELETE' }), false, t.name),
+                                void run(
+                                  () => api(`/tags/${t.id}`, { method: 'DELETE' }),
+                                  false,
+                                  t.name,
+                                ),
                             },
                           ]}
                         />

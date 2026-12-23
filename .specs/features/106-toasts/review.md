@@ -4,14 +4,14 @@
 
 ## Code
 
-| Finding                                                                                          | Outcome                                                                                       |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Finding                                                                                            | Outcome                                                                                        |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | The box is a popover that stays open, so the flow editor thought a menu was open and lost its keys | fixed: its check leaves `.toasts` out; the browser tests of the editor failed before, pass now |
-| The error of a form being edited (a tag, a field) went to a toast, away from the form             | fixed: it is beside the form again                                                            |
-| An error that arrived after its screen was left was shown over the next one                       | fixed: it is ignored                                                                          |
-| The clock could stay stopped when the box left from under the pointer or the focus                | fixed: one reason for each hold; not proven apart in a browser                                |
-| Closing a toast could leave the focus nowhere                                                    | fixed: it goes to what is in front; not proven apart in a browser                             |
-| An old error stayed on the sales board, on a copy button and on suggested tags                    | fixed: it leaves when the action is tried again or the company changes                        |
+| The error of a form being edited (a tag, a field) went to a toast, away from the form              | fixed: it is beside the form again                                                             |
+| An error that arrived after its screen was left was shown over the next one                        | fixed: it is ignored                                                                           |
+| The clock could stay stopped when the box left from under the pointer or the focus                 | fixed: one reason for each hold; not proven apart in a browser                                 |
+| Closing a toast could leave the focus nowhere                                                      | fixed: it goes to what is in front; not proven apart in a browser                              |
+| An old error stayed on the sales board, on a copy button and on suggested tags                     | fixed: it leaves when the action is tried again or the company changes                         |
 
 ## Screenshots (desktop and phone, light and dark)
 
