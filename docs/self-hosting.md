@@ -642,7 +642,7 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 Versions are `vX.Y.Z`. In beta, X is 0: Y for features and for breaking changes, Z for fixes alone. `v1.0.0` is for when the
 project is stable; from then on breaking changes take a new X. They are always listed in the [changelog](../CHANGELOG.md).
 
-The changelog is where the notes of a version are written (AD-127), and its section becomes the text of the GitHub Release.
+The changelog is where the notes of a version are written (AD-129), and its section becomes the text of the GitHub Release.
 A section has any of `### Breaking changes`, `### Added`, `### Changed` and `### Fixed`, each a list. A breaking
 change is one that asks something from who runs or uses an install, or that changes what already works without anybody
 choosing it; say what to do. The next version is called `## Unreleased: vX.Y.Z`. Other pull requests do not
@@ -655,7 +655,8 @@ has what the next version will contain.
 1. Try the change in dev and check that the `ci` run of the commit on `main` is green.
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
-   or renamed only when the version already in production no longer uses it.
+   or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
+   it, compare with the commit production runs, `e2c958fad13cfca4ebf2d8616b57bd07633711c5`.
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
@@ -672,6 +673,7 @@ A red run means production may still be on the previous version, or partly updat
 and rerun the failed jobs, or fix and release the next patch.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
-so an older tag is refused. Never delete the tag of a published version. In an emergency use Coolify's **Rollback** on the affected app, only when no
+so an older tag is refused. Never delete the tag of a published version. The first `v1.0.0` was the one exception: a clone
+that still has it needs `git tag -d v1.0.0`, and `git push --tags` from there would publish it again and start a deploy. In an emergency use Coolify's **Rollback** on the affected app, only when no
 migration of the bad version removed something the old code needs; the version shown then stays that of
 the bad one until the next release (or change `APP_VERSION` on the app).

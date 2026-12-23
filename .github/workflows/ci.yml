@@ -262,7 +262,7 @@ jobs:
             docker image rm -f "$PREFIX$app:$VERSION" "superbaileys-build:$app" || true
           done
 
-  # The GitHub Release of a version, with its section of CHANGELOG.md (AD-127). It exists only when production
+  # The GitHub Release of a version, with its section of CHANGELOG.md (AD-129). It exists only when production
   # runs the version and its images can be pulled: installs read the Releases to say that there is a new one.
   release:
     needs: [deploy-production, images]
