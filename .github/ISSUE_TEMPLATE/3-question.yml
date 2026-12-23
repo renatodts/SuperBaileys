@@ -18,5 +18,5 @@ body:
     id: version
     attributes:
       label: Version
-      description: At the end of Settings → Platform, if it matters for the question.
+      description: If it matters for the question. The platform administrator sees it at the end of Settings → Platform.
       placeholder: v1.0.0

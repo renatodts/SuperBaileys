@@ -17,7 +17,8 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 > **SuperBaileys is in beta. Do not use it in production yet.**
 >
 > This is a new project under active development. You may find bugs, and a new version can change
-> how something works. Try it with test data first, and keep backups.
+> how something works. Version numbers such as 1.0 do not mean it is stable yet.
+> Try it with test data first, and keep backups.
 >
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
 > See [Support and feedback](#support-and-feedback).

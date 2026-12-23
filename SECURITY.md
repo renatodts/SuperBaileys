@@ -22,7 +22,7 @@ version with the fix is available. This is a small project, so there is no guara
 
 ## Supported versions
 
-During the beta, only the [latest version](https://github.com/renatodts/SuperBaileys/releases) receives security fixes.
+During the beta, only the [latest version](https://github.com/renatodts/SuperBaileys/tags) receives security fixes.
 
 ## Problems in other projects
 
