@@ -145,7 +145,7 @@ export function DealBody({
   deal: DealDetail;
   version: number;
   severalCompanies?: boolean;
-  /** In a panel beside a conversation or a list (92-sales-tabs criterion 9). */
+  /** In a panel beside a conversation or over a list (92-sales-tabs criterion 9). */
   beside?: boolean;
   /** The conversation the deal is shown beside (88-chat-sales-panel criterion 12). */
   conversationId?: string;

@@ -8,7 +8,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `SortableList` (`src/sortable.tsx`): a list or table body reordered by a handle (pointer drag,
   touch, keyboard), one move in flight, `onMove(id, after)`; rules in `src/sort.ts`
 - `SidePanel` (`src/side-panel.tsx`): a panel docked on the right of a `.side-panel-host` above
-  820 px and a modal sheet at 820 px or less, the same `<dialog>` and state across the switch
+  820 px and a modal sheet at 820 px or less, the same `<dialog>` and state across the
+  switch; `over` makes it the modal sheet at every size
 - `SectionNav` (`src/section-nav.tsx`): a side list of a page's sections above 820 px, one
   sideways-scrolling row at 820 px or less
 - `Card`, `CardSection` (`src/card.tsx`): a titled region with a description and actions

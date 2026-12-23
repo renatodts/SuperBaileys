@@ -95,7 +95,6 @@ export const sales = {
   movingTitleStageStagePositionIndex: 'Moving {title}. Stage {stage}, position {index} of {count}.',
   makePTheDefaultPipelineDeals:
     'Make "{p}" the default pipeline? Deals stay where they are. Bots without a chosen pipeline start using this one.',
-  deleteP: 'Delete {p}',
   moveD: 'Move {d}',
   nameOfTheStageS: 'Name of the stage {s}',
   deleteTheStageSItIs: 'Delete the stage "{s}"? It is only possible when it has no deals.',

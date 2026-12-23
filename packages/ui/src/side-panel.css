@@ -76,7 +76,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-/* sheet: a modal panel from the right on a phone */
+/* sheet: a modal panel from the right on a phone, or at every size with `over` */
 .side-panel:modal {
   position: fixed;
   inset: 0 0 0 auto;
@@ -93,7 +93,7 @@
 }
 .side-panel:modal .side-panel-box {
   border-radius: var(--radius) 0 0 var(--radius);
-  background: color-mix(in srgb, var(--solid) 96%, transparent);
+  background: var(--solid);
   padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
     calc(16px + env(safe-area-inset-bottom)) 16px;
 }
