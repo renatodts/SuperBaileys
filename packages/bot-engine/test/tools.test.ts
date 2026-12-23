@@ -178,7 +178,9 @@ describe('links and privacy (26a, 39)', () => {
 
   it('counts a bare domain as a link, never an e-mail or a price (Renato 2026-12-21)', async () => {
     const { linkAllowed } = await import('../src/tools.js');
-    expect(linksIn('Acesse o site da riviera.example.com')).toEqual(['https://riviera.example.com']);
+    expect(linksIn('Acesse o site da riviera.example.com')).toEqual([
+      'https://riviera.example.com',
+    ]);
     expect(linksIn('veja www.Loja.com.br/velas?c=1, e me diga')).toEqual([
       'https://www.Loja.com.br/velas?c=1',
     ]);
