@@ -480,8 +480,12 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   floating over it (AD-122). **Add block** opens the list: click a block or drag it to its place. Drag an
   output's handle to the next block, or drop it on an empty spot to pick what comes next; the plus on
   an arrow puts a block in the middle of it. Select a block to edit it in the side panel, and
-  "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
-  the blocks and arrows the test conversation passed.
+  "Tidy up" lays the board out again. Block positions are saved with the flow.
+  - **Test** talks to the flow as a customer would, and nothing reaches WhatsApp. It lights the blocks and arrows
+    the conversation passed, and puts a small box over each block with what happened there. Select a box, or open
+    the **Trace** tab, to see each step in order: why the flow took that way, the other ways it had, what
+    the step knew at that moment, and what the AI or the HTTP call received and answered. Passwords, keys and
+    tokens show as dots.
   - To move around: the wheel or two fingers, Space or the middle button and drag, the **Hand**, or the
     minimap. Ctrl (⌘ on a Mac) and the wheel zoom; Shift + 1 shows the whole flow.
   - To work on several blocks: drag a box around them or Shift + click, then move, duplicate, copy or

@@ -5,7 +5,7 @@ export const trace = {
   traceEmptyText: 'Start the test to see what each step did and why.',
   traceStale: 'The flow changed after this test. Start over to see its new path.',
   traceOpenEntry: 'See in the trace: {text}',
-  customerWrote: 'Customer',
+  customerWrote: 'Customer: “{said}”',
   inTheFlow: 'In the flow {name}',
   lineSent: 'Sent the message',
   lineUnsent: 'Not sent: message limit',
@@ -80,5 +80,4 @@ export const trace = {
   aiGoal: 'Goal of the step',
   toolsUsed: 'Tools used',
   spent: 'Used',
-  wayEnds: 'ends the flow',
 } as const;

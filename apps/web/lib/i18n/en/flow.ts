@@ -190,7 +190,6 @@ export const flow = {
   seeResponse: 'See response',
   simulatesTheFlowAsItIs: 'Simulates the flow as it is on screen. The customer receives nothing.',
   theFlowHasProblems: 'The flow has problems:',
-  pathShown: 'Path: {shown}',
   seeInTheFlow: 'See in the flow',
   thisRequestCanChangeDataIn:
     'This request can change data in the other system. How do you want to test it?',

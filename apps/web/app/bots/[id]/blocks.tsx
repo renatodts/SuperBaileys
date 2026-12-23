@@ -427,6 +427,9 @@ export function useBlocks({
         },
       },
     ];
+    const byHeight = Object.keys(traced ?? {})
+      .filter((id) => flow.steps[id])
+      .sort((a, b) => at(a).y - at(b).y);
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
       const own = blockProblems(tr, step, byStep.get(id) ?? [], noAiAgents);
@@ -462,8 +465,8 @@ export function useBlocks({
           trace: traced?.[id],
           onTrace,
         },
-        // the box is over the block, and must not go under the one above it
-        ...(traced?.[id] ? { zIndex: 1 } : {}),
+        // the box is over the block, and must not go under the one above it, traced or not
+        ...(traced?.[id] ? { zIndex: 1 + byHeight.indexOf(id) } : {}),
       });
     }
     return nodes;

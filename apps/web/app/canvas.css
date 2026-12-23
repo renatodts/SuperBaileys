@@ -247,20 +247,6 @@
 .cv-tester .tester > header h2 {
   display: none;
 }
-.tester-trail {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.tester-trail .show-flow {
-  margin-left: 8px;
-}
-@media (min-width: 821px) {
-  .tester-trail .show-flow {
-    display: none;
-  }
-}
 @media (max-width: 820px) {
   .cv-board {
     height: min(62dvh, 560px);
@@ -811,7 +797,7 @@
     background: color-mix(in srgb, var(--tone) 65%, transparent);
   }
 }
-.trace-stale {
+.page .trace-stale {
   margin: 0 0 10px;
   color: var(--amber);
   font-size: 13px;
@@ -834,10 +820,7 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.trace-said .muted {
-  font-weight: 400;
-}
-.trace-flow {
+.page .trace-flow {
   margin: 10px 2px 0;
   color: var(--muted);
   font-size: 12px;
@@ -891,16 +874,16 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.trace-details :is(h4, p) {
+.page .trace-details :is(h4, p) {
   margin: 0;
 }
-.trace-details h4 {
+.page .trace-details h4 {
   margin-bottom: 4px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
-.trace-details section p + p {
+.page .trace-details section p + p {
   margin-top: 6px;
 }
 .trace-sent,
@@ -927,8 +910,9 @@
   border: 0;
   background: none;
   box-shadow: none;
+  filter: none;
+  color: var(--ink);
   font-weight: 600;
-  cursor: pointer;
   list-style: none;
 }
 .trace-more[open] > summary {
@@ -969,4 +953,19 @@
 }
 .trace-show {
   justify-self: start;
+}
+
+.tester-tabs {
+  flex: none;
+  margin-top: 10px;
+}
+.tester-tabs button {
+  min-height: 34px;
+}
+.tester-trace {
+  min-height: 160px;
+  padding-block: 10px;
+}
+:is(.tester-trace, .tester-lines)[hidden] {
+  display: none;
 }

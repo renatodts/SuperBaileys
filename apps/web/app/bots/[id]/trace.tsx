@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { toolLineText } from '../../../lib/ai';
 import { type Flow, httpCallText, type StepType } from '../../../lib/bots';
 import type { BlockNames } from '../../../lib/canvas';
+import { numberText } from '../../../lib/dates';
 import {
   isItem,
   otherWays,
@@ -16,7 +17,6 @@ import {
   traceLine,
   traceWhy,
 } from '../../../lib/flow-trace';
-import { numberText } from '../../../lib/i18n';
 import { useT } from '../../i18n';
 import { EmptyState } from '../../ui';
 import { Icon } from '../../visual';
@@ -112,7 +112,8 @@ function Details({
                 <strong>{outLabel(tr, o)}</strong>
                 {o.when && <span>{o.when}</span>}
                 <span className="muted">
-                  → {o.to ? stepName(tr, o.to, typeOf(o.to)) : tr('trace.wayEnds')}
+                  →{' '}
+                  {o.to ? stepName(tr, o.to, typeOf(o.to)) : tr('flow.endOfTheFlowAttendantTakes')}
                 </span>
               </li>
             ))}
@@ -196,7 +197,9 @@ export function Trace({ rows, stale, open, onOpen, ...shared }: TraceProps) {
     list.current?.querySelector(`[data-n="${open}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [open]);
   if (rows.length === 0)
-    return <EmptyState icon="list" title={tr('trace.traceEmpty')} text={tr('trace.traceEmptyText')} />;
+    return (
+      <EmptyState icon="list" title={tr('trace.traceEmpty')} text={tr('trace.traceEmptyText')} />
+    );
   let inFlow: string | undefined;
   return (
     <>
@@ -206,7 +209,7 @@ export function Trace({ rows, stale, open, onOpen, ...shared }: TraceProps) {
           if (!isItem(r))
             return (
               <li key={`said-${i.toString()}`} className="trace-said">
-                <span className="muted">{tr('trace.customerWrote')}</span> {r.said}
+                {tr('trace.customerWrote', { said: r.said })}
               </li>
             );
           const shown = open === r.n;

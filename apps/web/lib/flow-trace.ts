@@ -83,7 +83,7 @@ export function onWaiting(
 ): TraceRow[] {
   const last = rows.at(-1);
   if (!last || !isItem(last) || last.step.why.code !== 'pending') return [...rows];
-  const { held: _held, ...item } = last;
+  const { held: _held, failed: _failed, ...item } = last;
   return [...rows.slice(0, -1), { ...item, ...change }];
 }
 

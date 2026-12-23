@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
@@ -16,10 +16,12 @@ import {
   type SimResult,
   type SimState,
 } from '../../../lib/bots';
-import type { Visit } from '../../../lib/canvas';
+import type { BlockNames, Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 import { simDealText } from '../../../lib/deal-step';
+import { addTurn, onWaiting, type TraceRow } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
+import { Trace } from './trace';
 
 interface Line {
   who: 'bot' | 'customer' | 'system';
@@ -60,7 +62,11 @@ export function Tester({
   keywords,
   onTurn,
   onProblems,
-  onShowFlow,
+  onShowStep,
+  onTrace,
+  asked = null,
+  names,
+  fieldLabels,
 }: {
   companyId: string;
   flow: Flow;
@@ -69,8 +75,14 @@ export function Tester({
   /** Each turn's path on the board (49-flow-canvas criterion 11); `first` starts a new test. */
   onTurn?: (path: Visit[], state: SimState, first: boolean) => void;
   onProblems?: (problems: Problem[]) => void;
-  /** At 820 px or less: close the sheet to see the lit path. */
-  onShowFlow?: () => void;
+  /** Brings a block of the board into view. */
+  onShowStep: (id: string) => void;
+  /** What each step did, for the boxes over the blocks (116-flow-test-trace). */
+  onTrace?: (rows: readonly TraceRow[]) => void;
+  /** An entry of the trace to open, asked by its box; a new `seq` asks again. */
+  asked?: { n: number; seq: number } | null;
+  names: BlockNames;
+  fieldLabels: Readonly<Record<string, string>>;
 }) {
   const tr = useT();
   const [lines, setLines] = useState<Line[]>([]);
@@ -81,12 +93,27 @@ export function Tester({
   const [busy, setBusy] = useState(false);
   /** A call that may change data waits for the person's choice. */
   const [asking, setAsking] = useState<{ sent: Flow; lines: Line[]; at: SimResult } | null>(null);
-  /** The steps walked, for the flow they were walked in: an edit hides them (review 4). */
-  const [trail, setTrail] = useState<{ flow: Flow; ids: string[] }>({ flow, ids: [] });
-  const shown = trail.flow === flow ? trail.ids : [];
+  const [tab, setTab] = useState<'chat' | 'trace'>('chat');
+  /** The entry of the trace that is open. */
+  const [open, setOpen] = useState<number | null>(null);
+  const [trace, setTrace] = useState<{ flow: Flow; rows: TraceRow[] }>({ flow, rows: [] });
+  /** The same rows, for a turn that goes on before the next draw. */
+  const rows = useRef<TraceRow[]>([]);
+  useEffect(() => {
+    if (!asked) return;
+    setTab('trace');
+    setOpen(asked.n);
+  }, [asked]);
   const flowNow = useRef(flow);
   flowNow.current = flow;
   const ended = state?.ended === true;
+
+  function keep(sent: Flow, next: TraceRow[]) {
+    rows.current = next;
+    setTrace({ flow: sent, rows: next });
+    // boxes of a flow edited meanwhile would sit on the wrong blocks
+    if (flowNow.current === sent) onTrace?.(next);
+  }
 
   const endLine = (r: SimResult): Line[] =>
     r.ended
@@ -155,6 +182,7 @@ export function Tester({
           ? aiFailureText(tr, r)
           : aiErrorText(tr, r.code);
       setLines([...all, ...toolLines, { who: 'system', text }]);
+      keep(sent, onWaiting(rows.current, { failed: text, ...(r.ai ? { ai: r.ai } : {}) }));
       return null;
     }
     const before: Line[] = [
@@ -164,6 +192,7 @@ export function Tester({
         ? [{ who: 'system' as const, text: tr('flow.aiChoseTheRouteRoute', { route: r.route }) }]
         : []),
     ];
+    keep(sent, addTurn(rows.current, r, { ai: r.ai }));
     return { lines: show(sent, before, r), at: r as SimResult };
   }
 
@@ -177,6 +206,7 @@ export function Tester({
       ...all,
       { who: 'system', text: httpCallText(tr, r.call), call: r.call },
     ];
+    keep(sent, addTurn(rows.current, r, { call: r.call }));
     return { lines: show(sent, before, r), at: r as SimResult };
   }
 
@@ -189,26 +219,34 @@ export function Tester({
         ai = 0;
         if (now.at.awaitingHttp.method !== 'GET') {
           setAsking({ sent, ...now });
+          keep(sent, onWaiting(rows.current, { held: 'choice' }));
           return;
         }
         now = await httpTurn(sent, now.lines, now.at, true);
       } else if (now.at.awaitingAi && ai < AI_CHAIN_MAX) {
         ai++;
         now = await aiTurn(sent, now.lines, now.at);
-      } else return;
+      } else {
+        if (now.at.awaitingAi) keep(sent, onWaiting(rows.current, { held: 'chain' }));
+        return;
+      }
     }
   }
 
-  const failed = (err: unknown) => {
+  const failed = (sent: Flow, err: unknown) => {
     const code = err instanceof ApiError ? err.code : undefined;
+    const tell = (text: string) => {
+      setError(text);
+      keep(sent, onWaiting(rows.current, { failed: text }));
+    };
     if (err instanceof ApiError && code === 'invalid_flow') {
       const found = (err.body.problems as Problem[] | undefined) ?? [];
       setProblems(found);
       onProblems?.(found);
     } else if (code === 'test_rate_limited') {
-      setError(tr('flow.tooManyTestsInARow'));
-    } else if (err instanceof ApiError && err.status === 429) setError(aiErrorText(tr, code));
-    else setError(botErrorText(tr, code));
+      tell(tr('flow.tooManyTestsInARow'));
+    } else if (err instanceof ApiError && err.status === 429) tell(aiErrorText(tr, code));
+    else tell(botErrorText(tr, code));
   };
 
   async function answerAsk(send: boolean) {
@@ -216,26 +254,22 @@ export function Tester({
     const { sent, lines: all, at } = asking;
     setBusy(true);
     setError(null);
+    keep(sent, onWaiting(rows.current, {}));
     try {
       const now = await httpTurn(sent, all, at, send);
       setAsking(null);
       await goOn(sent, now.lines, now.at);
     } catch (err) {
-      failed(err);
+      failed(sent, err);
     } finally {
       setBusy(false);
     }
   }
 
-  /** Adds a turn's path to the trail and the board (an old api answers no path). */
+  /** Lights a turn's path on the board (an old api answers no path). */
   function follow(sent: Flow, path: Visit[], s: SimState, first: boolean) {
     // an answer for a flow edited meanwhile would light the wrong blocks
     if (flowNow.current !== sent) return;
-    setTrail((t) => {
-      const next = first || t.flow !== sent ? [] : [...t.ids];
-      for (const v of path) if (next[next.length - 1] !== v.id) next.push(v.id);
-      return { flow: sent, ids: next };
-    });
     onTurn?.(path, s, first);
   }
 
@@ -267,11 +301,20 @@ export function Tester({
       setLines(all);
       setState(r.state);
       follow(sent, r.path ?? [], r.state, input === undefined);
+      if (input === undefined) setOpen(null);
+      keep(
+        sent,
+        addTurn(
+          input === undefined ? [] : rows.current,
+          r,
+          input === undefined ? {} : { said: input },
+        ),
+      );
       // a flow the api accepted has no problems left on the board (review 5)
       if (input === undefined) onProblems?.([]);
       await goOn(sent, all, r);
     } catch (err) {
-      failed(err);
+      failed(sent, err);
     } finally {
       setBusy(false);
     }
@@ -312,37 +355,47 @@ export function Tester({
           {error}
         </p>
       )}
-      {shown.length > 0 && (
-        <p className="tester-trail">
-          {tr('flow.pathShown', { shown: shown.join(' → ') })}
-          {onShowFlow && (
-            <button type="button" className="link show-flow" onClick={onShowFlow}>
-              {tr('flow.seeInTheFlow')}
-            </button>
-          )}
-        </p>
-      )}
-      <div className="tester-lines" aria-live="polite">
+      {/* a filter that looks like tabs: nothing is loaded by it, so nothing is held (AD-119) */}
+      <div className="tabs tester-tabs">
+        {(['chat', 'trace'] as const).map((t) => (
+          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+            {tr(t === 'chat' ? 'trace.conversation' : 'trace.trace')}
+          </button>
+        ))}
+      </div>
+      <div className="tester-lines" aria-live="polite" hidden={tab !== 'chat'}>
         {lines.map((l, i) => (
           <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
             {l.text}
             {l.call && <CallAnswer call={l.call} />}
           </div>
         ))}
-        {asking && (
-          <fieldset className="tester-ask">
-            <legend>{tr('flow.thisRequestCanChangeDataIn')}</legend>
-            <div className="row-actions">
-              <button type="button" disabled={busy} onClick={() => void answerAsk(false)}>
-                {tr('flow.simulateResponse')}
-              </button>
-              <button type="button" disabled={busy} onClick={() => void answerAsk(true)}>
-                {tr('flow.sendForReal')}
-              </button>
-            </div>
-          </fieldset>
-        )}
       </div>
+      <div className="tester-trace" hidden={tab !== 'trace'}>
+        <Trace
+          rows={trace.rows}
+          flow={flow}
+          stale={trace.flow !== flow && trace.rows.length > 0}
+          names={names}
+          fieldLabels={fieldLabels}
+          open={open}
+          onOpen={setOpen}
+          onShowStep={onShowStep}
+        />
+      </div>
+      {asking && (
+        <fieldset className="tester-ask">
+          <legend>{tr('flow.thisRequestCanChangeDataIn')}</legend>
+          <div className="row-actions">
+            <button type="button" disabled={busy} onClick={() => void answerAsk(false)}>
+              {tr('flow.simulateResponse')}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void answerAsk(true)}>
+              {tr('flow.sendForReal')}
+            </button>
+          </div>
+        </fieldset>
+      )}
       <form onSubmit={send} className="tester-input">
         <input
           aria-label={tr('flow.customersAnswer')}

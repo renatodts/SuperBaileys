@@ -1,7 +1,7 @@
 # Trace of a flow while it is tested
 
-**Approved**: pending
-**Break the plan:** pending
+**Approved**: Approved by proxy under Renato's standing authorization of 2026-12-20 (product-owner sub-agent, 2026-12-23), with conditions, all written below
+**Break the plan:** 13 findings, 2026-12-23: 1 critical (a secret kept under a harmless name was shown: hidden by value too), 6 high, 5 medium, 1 low; all in the criteria and "Decided by the proxy"
 
 ## Problem
 
@@ -30,8 +30,10 @@ trace to see what the step had, what it answered and why it took that output.
   bridge carry that flow's name. `simulate-ai` also answers `ai.asked`: model, instructions, goal and how many
   messages the model received, and for searches and pages read the start of what they returned
   (2,000 characters). Nothing is stored or logged.
-- **Secrets**: `maskSecrets` in `src/trace.ts`. The value of a variable or field whose name reads as a secret (token,
-  password, secret, key, authorization, in English or Portuguese) is dots in the trace; so are such keys in the
+- **Secrets**: `maskSecrets` in `src/trace.ts`, by name and by value. The value of a variable or field whose name reads
+  as a secret (token, password, secret, key, authorization, in English or Portuguese) is dots in the trace, and so
+  is that same value wherever else it shows: a text sent, a reason, a tool's answer. A variable read from a secret
+  key of a call's answer counts as secret under any name (`secretVars` in the test's state). Such keys are dots in the
   shown start of a call's answer. Credentials of the vault, headers, bodies and full addresses of calls are not in the trace:
   only the method and the site, as today. A skill's text is not shown (global ones may be hidden from this person): only its name, as today.
 - **Web**: `apps/web/lib/flow-trace.ts` (pure): adds a turn to the list, joins what the call or the AI told, the
@@ -63,6 +65,16 @@ trace to see what the step had, what it answered and why it took that output.
 10. An older api (no `trace`) shows an empty Trace, never an error. Works at 1280x800 and 390x844, light and dark.
 
 The line "Path: a → b" leaves the Conversation: the Trace replaces it.
+
+## Decided by the proxy
+
+- The AI details show the agent's own instructions, closed at first, never the prompt the engine assembles.
+- In sight: number, block, one line; a failure looks different. Inside an entry "Why" is open and the rest closed.
+- A box is never wider than its block, and is not hidden by the block above it.
+- An AI, call or deal step is one entry that goes from waiting to done; a menu or a question has two (asked, answered).
+- The message box, Start over, errors and the question of a call that may change data are in sight in both tabs.
+- Only waits for the AI and for calls are live: the other steps of a turn arrive together, and no text of the
+  product promises a step by step animation.
 
 ## Out of scope
 

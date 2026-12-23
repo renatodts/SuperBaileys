@@ -25,6 +25,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
 - `app/bots/[id]/editor.tsx` - the flow editor, a page without `TopBar` (it calls `usePanelPresence()` itself): the canvas and the bars that float over it (AD-122). `board.tsx` - its canvas (`@xyflow/react`, AD-063): gestures, keys, menus, copy and paste; `blocks.tsx` - the blocks and arrows; `palette.tsx` - the list of blocks; `canvas.tsx` - the read-only drawing of the builder's previews. Rules in `lib/canvas.ts`, undo in `lib/flow-history.ts`, keys in `lib/shortcuts.ts` (`editorShortcut`)
+- `app/bots/[id]/tester.tsx`, `trace.tsx` - "Test" of a flow, with the tabs Conversation and Trace; the words of each reason and the box over each block come from `lib/flow-trace.ts` (AD-133)
 - `app/bots/[id]/variable-field.tsx` - every text of a step that takes variables: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065), the steps of a turn and how its check ended (AD-130); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)

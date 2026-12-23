@@ -7,7 +7,7 @@ export const trace: Record<keyof typeof en, string> = {
   traceEmptyText: 'Comece o teste para ver o que cada etapa fez e por quê.',
   traceStale: 'O fluxo mudou depois deste teste. Recomece para ver o novo caminho.',
   traceOpenEntry: 'Ver no rastreio: {text}',
-  customerWrote: 'Cliente',
+  customerWrote: 'Cliente: “{said}”',
   inTheFlow: 'No fluxo {name}',
   lineSent: 'Enviou a mensagem',
   lineUnsent: 'Não enviou: limite de mensagens',
@@ -83,5 +83,4 @@ export const trace: Record<keyof typeof en, string> = {
   aiGoal: 'Objetivo da etapa',
   toolsUsed: 'Ferramentas usadas',
   spent: 'Consumo',
-  wayEnds: 'termina o fluxo',
 };
