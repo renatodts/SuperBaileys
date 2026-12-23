@@ -6,6 +6,7 @@ import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
 import { assertMember } from './contacts.js';
 import { currentSale, saleValue } from './deal-terms.js';
+import { checkConversation } from './deals.js';
 import {
   type Actor,
   canAct,
@@ -571,6 +572,8 @@ export interface DealSaleView {
     conversationId: string | null;
     /** Somebody else answers that conversation, so this person cannot send the link (85-deal-page). */
     heldBy: string | null;
+    /** The contact has no address on WhatsApp, so nothing can be sent there (88-chat-sales-panel). */
+    noWhatsapp: boolean;
   };
   /** Who sent the link last; `store` when it was somebody in the store's panel (81-store-link-sent). */
   sent: {
@@ -616,8 +619,12 @@ const expired = (r: SaleRow) =>
   r.problem === 'link_expired' &&
   r.orderNumber === null;
 
-/** The one-to-one conversation of the deal, or the contact's latest one (criterion 24). */
-async function conversationOf(tx: Tx, d: typeof deals.$inferSelect) {
+/**
+ * The conversation the person has on screen, which must be of the deal's contact; without one, that of
+ * the deal, or the contact's latest (criterion 24).
+ */
+async function conversationOf(tx: Tx, d: typeof deals.$inferSelect, asked?: string) {
+  if (asked) await checkConversation(tx, d.contactId, asked);
   const rows = await tx
     .select({
       id: conversations.id,
@@ -628,7 +635,7 @@ async function conversationOf(tx: Tx, d: typeof deals.$inferSelect) {
     .from(conversations)
     .where(eq(conversations.contactId, d.contactId))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
-  return rows.find((r) => r.id === d.conversationId) ?? rows[0] ?? null;
+  return rows.find((r) => r.id === (asked ?? d.conversationId)) ?? rows[0] ?? null;
 }
 
 /** `data.items.2.variantId` -> the third product. */
@@ -696,6 +703,7 @@ export async function dealSale(
   actor: Actor,
   cipher: AuthCipher,
   dealId: string,
+  conversationId?: string,
 ): Promise<DealSaleView | null> {
   const d = await dealOf(tx, actor, dealId);
   const r = await currentSale(tx, dealId);
@@ -711,7 +719,7 @@ export async function dealSale(
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, d.contactId));
   const sent = await lastSend(tx, d);
   const news = Math.max(r.renewedAt?.getTime() ?? 0, d.closedAt?.getTime() ?? 0);
-  const chat = await conversationOf(tx, d);
+  const chat = await conversationOf(tx, d, conversationId);
   const role = actor.roleIn(d.companyId);
   const held = !!chat && !!role && !canAct(chat, actor.id, role).reply;
   const asked = await tx
@@ -771,6 +779,7 @@ export async function dealSale(
       phone: c?.phone ?? null,
       conversationId: chat?.id ?? null,
       heldBy: held && chat ? ((await ownerName(tx, chat.ownerUserId)) ?? '') : null,
+      noWhatsapp: !(c?.jid ?? c?.lid),
     },
     sent: sent && { ...sent, old: Date.parse(sent.at) < news },
   };
@@ -867,6 +876,7 @@ export async function sendSaleLink(
   cipher: AuthCipher,
   dealId: string,
   clientMessageId: string,
+  asked?: string,
 ): Promise<PostResult & { conversationId: string }> {
   const d = await dealOf(tx, actor, dealId);
   const [before] = await tx
@@ -876,7 +886,7 @@ export async function sendSaleLink(
   const r = await currentSale(tx, dealId);
   const link = r && d.status === 'won' && usable(r) && r.link && openLink(cipher, dealId, r.link);
   if (!link) throw new InboxError(409, 'no_link');
-  const conversationId = before?.conversationId ?? (await conversationOf(tx, d))?.id;
+  const conversationId = before?.conversationId ?? (await conversationOf(tx, d, asked))?.id;
   if (!conversationId) throw new InboxError(409, 'no_conversation');
   const post = await postMessage(tx, conversationId, actor, {
     text: saleLinkText(link),

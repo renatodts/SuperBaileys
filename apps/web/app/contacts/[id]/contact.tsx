@@ -151,7 +151,6 @@ function ContactBody({
               companyId: contact.company.id,
             }}
             onCreated={reload}
-            card
           />
         </div>
       </div>

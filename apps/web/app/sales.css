@@ -448,86 +448,11 @@ fieldset.status-filter {
   color: white;
   background: var(--action);
 }
-.chat-deals {
-  display: grid;
-  gap: 14px;
-  min-height: 0;
-}
-.modal:has(.chat-deals) {
-  width: min(520px, 94vw);
-  max-height: min(680px, 90dvh);
-  overflow: auto;
-}
-.chat-deals > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.chat-deals :where(h2) {
-  margin: 0;
-  font-size: 1.1rem;
-}
-.chat-deal-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.chat-deal-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: center;
-  padding: 10px 12px;
-  background: var(--solid);
-  border: 1px solid var(--rim);
-  border-radius: 14px;
-  box-shadow: var(--shine);
-}
-.chat-deal-list .deal-title {
-  font-weight: 600;
-  color: inherit;
-  overflow-wrap: anywhere;
-}
-.chat-deal-list .deal-meta {
-  grid-column: 1;
-}
-.chat-deal-list select,
-.chat-deal-list li > .chip {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  justify-self: end;
-  max-width: 180px;
-}
 /* "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2) */
 .more-deals {
   margin: 0;
   display: flex;
   justify-content: center;
-}
-.chat-deals .row-actions {
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-@media (max-width: 820px) {
-  .chat-deals-word {
-    display: none;
-  }
-}
-@media (max-width: 480px) {
-  .chat-deal-list li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .chat-deal-list select,
-  .chat-deal-list li > .chip {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
-    max-width: 100%;
-  }
 }
 
 /* The store's products on a deal, and the store page (69-store-products) */
@@ -698,23 +623,6 @@ fieldset.status-filter {
   max-width: 820px;
   margin-top: 16px;
 }
-/* over the messages, where the contact panel also opens */
-.chat > .side-panel[open]:not(:modal) {
-  position: absolute;
-  z-index: 5;
-  inset: 0 0 0 auto;
-  width: min(400px, 100%);
-  height: auto;
-  max-height: none;
-}
-.chat > .side-panel:not(:modal) .side-panel-box {
-  border-radius: 0;
-  background: var(--solid);
-}
-.chat .side-panel-body {
-  align-content: start;
-}
-
 /* What went to the store and came from it (73-store-check) */
 .store-event-list {
   list-style: none;
@@ -843,4 +751,101 @@ fieldset.status-filter {
   .new-deal-buttons {
     flex-direction: column-reverse;
   }
+}
+
+/* The Sales tab beside a conversation (88-chat-sales-panel): one column, whatever the window */
+.panel-sales {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.panel-sales p {
+  margin: 0;
+}
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-top h2:focus {
+  outline: none;
+}
+.panel-all {
+  justify-self: start;
+  font-size: 14px;
+}
+.sale-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sale-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.sale-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+.sale-row:hover {
+  background: var(--hover);
+}
+.sale-row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sale-row-worth {
+  white-space: nowrap;
+}
+.sale-row-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sale-row.quiet :is(.sale-row-title, .sale-row-worth) {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sale-row-state .order-good {
+  color: var(--success);
+}
+.sale-row-state .order-bad {
+  color: var(--alert);
+}
+.panel-sales :is(.deal-grid, .new-deal-grid) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel-sales .deal-grid {
+  gap: 14px;
+}
+.panel-sales .deal-head {
+  flex-wrap: wrap;
+}
+.panel-sales .ui-card {
+  margin: 0;
+}
+.panel-sales .new-deal-buttons {
+  flex-wrap: wrap;
+}
+.panel-foot {
+  position: sticky;
+  bottom: -20px;
+  z-index: 1;
+  margin: 0 -18px -20px;
+  padding: 12px 18px 16px;
+  background: var(--solid);
+  border-top: 1px solid var(--line);
 }

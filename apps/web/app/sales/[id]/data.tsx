@@ -22,7 +22,15 @@ import { ErrorLine, Hint, Modal } from '../../ui';
 import { StageOptions } from '../funnels';
 
 /** The deal's own data: read here, changed in one dialog (85-deal-page criterion 9). */
-export function DataCard({ deal, reload }: { deal: DealDetail; reload: () => void }) {
+export function DataCard({
+  deal,
+  newTab = false,
+  reload,
+}: {
+  deal: DealDetail;
+  newTab?: boolean;
+  reload: () => void;
+}) {
   const tr = useT();
   const [editing, setEditing] = useState(false);
   const closed = deal.status !== 'open';
@@ -78,7 +86,12 @@ export function DataCard({ deal, reload }: { deal: DealDetail; reload: () => voi
       </dl>
       {deal.canManage && deal.definitions.length === 0 && (
         <p>
-          <a href={`/sales/fields?companyId=${deal.company.id}`}>{tr('sales.createDealFields')}</a>
+          <a
+            href={`/sales/fields?companyId=${deal.company.id}`}
+            {...(newTab ? { target: '_blank', rel: 'noopener' } : {})}
+          >
+            {tr('sales.createDealFields')}
+          </a>
         </p>
       )}
       {editing && (

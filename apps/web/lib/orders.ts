@@ -60,16 +60,13 @@ export const hasMoreOrders = (p: OrderPage): boolean => p.page * p.pageSize < p.
 export const storeName = (tr: Translate, page: Pick<OrderPage, 'store'> | null): string =>
   page?.store?.name ?? tr('store.store');
 
-export const ordersCountLabel = (tr: Translate, active: number): string =>
-  active ? tr('orders.ordersActive', { n: active }) : tr('orders.orders');
-
 // ------------------------------------------------------------------ one order
 
 /** Never what every object has, like "constructor": the words come from the store. */
 const known = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
 
-type Tone = 'good' | 'bad' | 'plain';
+export type Tone = 'good' | 'bad' | 'plain';
 
 const STATUS: Record<string, [MessageKey, Tone]> = {
   awaiting_payment: ['orders.awaitingPayment', 'plain'],

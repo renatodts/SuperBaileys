@@ -5,7 +5,7 @@ import {
   type SimStore,
   startSimStore,
 } from '@superbaileys/store/sim';
-import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 84-new-deal-form: the one form of a new deal against the simulated store, at 1280x800 and 390x844.
 // Each test leaves the store off: other specs expect none.
@@ -278,7 +278,7 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
   }
 });
 
-test('from the conversation: leaving asks, a save is not left, and the sale opens apart (11, 13)', async ({
+test('on a contact: leaving asks, a save is not left, and the sale opens apart (11, 13)', async ({
   page,
 }) => {
   await login(page);
@@ -286,10 +286,8 @@ test('from the conversation: leaving asks, a save is not left, and the sale open
   const off = await storeOn(page, s.companyId);
   let id = '';
   try {
-    await page.goto(`/?c=${s.conversationId}`);
-    await chatAction(page, 'Contato');
-    const panel = page.getByRole('complementary', { name: 'Contato' });
-    await panel.getByRole('button', { name: 'Novo negócio' }).click();
+    await page.goto(`/contacts/${s.contactId}`);
+    await page.getByRole('button', { name: 'Novo negócio' }).click();
     const form = page.getByRole('dialog', { name: 'Novo negócio' });
     await form.getByRole('button', { name: `Adicionar ${MUG}` }).click();
     // Esc asks, Esc again goes back to the form, however many times
@@ -321,7 +319,7 @@ test('from the conversation: leaving asks, a save is not left, and the sale open
     const sold = page.getByRole('dialog', { name: 'Venda fechada' });
     await expect(sold.getByLabel('Link de compra')).toHaveValue(/\/venda\//);
     await expect(sold.getByRole('button', { name: 'Enviar no WhatsApp' })).toBeVisible();
-    // the chat and its draft stay
+    // the page under it stays
     await expect(sold.getByRole('link', { name: 'Abrir o negócio' })).toHaveAttribute(
       'target',
       '_blank',

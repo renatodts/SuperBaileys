@@ -107,26 +107,32 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await fits(page);
     await shot('store', true);
 
-    // the conversation: nothing until an order arrives, then by itself, beside the draft (15, 16, 22)
+    // the conversation: an order that arrives counts by itself with the open deal, beside the draft (15, 16, 22)
     await page.goto(`/?c=${conversation.id}`);
     const chat = page.getByRole('region', { name: 'Conversa', exact: true });
     const box = chat.getByRole('textbox', { name: 'Mensagem' });
     await box.fill('rascunho');
-    if (!isPhone(page)) await expect(chat.getByRole('button', { name: /^Pedidos/ })).toHaveCount(0);
+    if (!isPhone(page)) {
+      await expect(chat.getByRole('button', { name: 'Vendas: 1 em andamento' })).toBeVisible();
+    }
     await tell(first);
     if (!isPhone(page)) {
-      await expect(chat.getByRole('button', { name: 'Pedidos: 1 em andamento' })).toBeVisible();
+      await expect(chat.getByRole('button', { name: 'Vendas: 2 em andamento' })).toBeVisible();
     } else {
       await expect(async () => {
         await chat.getByRole('button', { name: 'Mais opções' }).click();
-        const item = page.getByRole('menuitem', { name: 'Pedidos: 1 em andamento' });
+        const item = page.getByRole('menuitem', { name: 'Vendas: 2 em andamento' });
         const seen = await item.isVisible();
         await page.keyboard.press('Escape');
         expect(seen).toBe(true);
       }).toPass();
     }
-    await chatAction(page, 'Pedidos: 1 em andamento');
-    const panel = page.getByRole('dialog', { name: 'Loja Simulada' });
+    await chatAction(page, 'Vendas: 2 em andamento');
+    const panel = page.getByRole('complementary', { name: 'Vendas' });
+    const row = panel.getByRole('button', { name: `Compra pelo site, pedido ${first.number}` });
+    await expect(row).toContainText('Aguardando pagamento');
+    await shot('list');
+    await row.click();
     const order = panel.getByRole('article', { name: `Pedido ${first.number}` });
     await expect(order.getByText('Aguardando pagamento')).toBeVisible();
     await expect(order.getByText('Teste')).toBeVisible();

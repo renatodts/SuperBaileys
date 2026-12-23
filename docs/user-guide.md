@@ -66,7 +66,7 @@ transfers the conversation there, and the dialog says that the bot will write to
   no person was asked for.
 - When the bot hands over, or a person takes the conversation, it is out: the conversation waits
   for people, also after **Return to queue**. To let the bot back in, resolve the conversation or
-  turn on **Bot in this conversation** in the contact panel.
+  turn on **Bot in this conversation** in the **Contact** tab of the conversation.
 - While the queue's bot is off, the queue works as if it had none.
 - A bot never sends a customer to itself, and after three answers by queue bots in 24 hours the
   next transfer by a bot waits for a person; the conversation's history says so.
@@ -212,6 +212,12 @@ stage (or focus the handle, press Space and use the arrow keys); new deals start
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
 
+In a conversation, **Contact** and **Sales** open a panel beside the messages, and on a phone they are in **More options**.
+**Sales** has **New deal**, the open deals and the history of what the contact bought, from your team or on the site of
+your store; the number on its button is how much is in progress. A deal opens there with its next step, so a sale is
+made, closed, sent and followed without leaving the conversation. On a wide screen the panel stays open from one
+conversation to the next. What you typed in a new deal waits for you in its conversation until you close the page.
+
 **New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
 with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
 shipping or money received, and fill in the company's own fields. The title, funnel, stage, owner and date
@@ -292,9 +298,9 @@ With the store on and its sending secret saved, every order of the store arrives
 directly on its site. **Sales → Store** shows the address to give the store, when the last order arrived and,
 if one was refused, why.
 
-- A conversation whose contact has orders shows **Orders**, with how many are in progress (on a phone, in
-  **More options**). It opens the orders beside the messages: products, total, payment, delivery, tracking and
-  **Open in the store**. The contact's page and the deal that was sold show them too.
+- The conversation shows them in **Sales**, beside the messages: products, total, payment, delivery, tracking and
+  **Open in the store**. The order of a deal is in the deal, and shows its state there. The contact's page and the
+  deal that was sold show them too.
 - An order finds its contact by the sale, the phone or the e-mail. When nobody matches, a contact is created and
   says **Came from the store**. **Change contact** corrects a wrong one.
 - **Sales → Store orders** lists all of them. Those without a valid phone wait in **Without contact** until
@@ -379,7 +385,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   the blocks and arrows the test conversation passed.
   A company admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and choose the one bot of each number on the Numbers page. A handoff leaves a private summary for the team.
-  Disable bots for a contact or just the current chat in the contact panel.
+  Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
@@ -469,7 +475,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   The **Internal note** tool lets an agent leave the team a note in the chat, signed with the AI
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
-  and tags that the AI fills or suggests on its own can be switched off for one contact in the contact panel, or for a
+  and tags that the AI fills or suggests on its own can be switched off for one contact in the **Contact** tab, or for a
   whole company on the AI agents tab; the bot keeps answering either way. With a deal tool on,
   **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
   each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
