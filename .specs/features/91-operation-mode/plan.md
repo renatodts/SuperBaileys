@@ -66,7 +66,7 @@ and agency already hide with one item; the screens that create and list them do 
    usable by keyboard, side by side at 1280 px and stacked at 390 px; the name field SHALL ask for the workspace (individual), the
    company (business) or the agency (agencies)
 8. WHEN the super-admin opens Settings › Platform › Operation mode THEN the same cards SHALL show the current mode; a mode that does not
-   fit is disabled and says how many active agencies or companies there are; saving shows the panel in the new mode without signing in again
+   fit cannot be picked and says on its card what it needs and how many active agencies or companies there are; saving shows the panel in the new mode without signing in again
 9. WHILE the mode is `business` THE panel SHALL show the category Agency as Companies, with Companies, Masters, Audit log and, for the
    super-admin, Details (name and limits); no picker of agency, "New agency", Block, domain field or agency in the platform's audit log.
    Unblock stays for a blocked agency; the domain field and the master link stay for a super-admin who is not a master of it
@@ -80,6 +80,10 @@ and agency already hide with one item; the screens that create and list them do 
 12. WHILE the mode is not `agencies` THE invitation to a company SHALL name only the company, the phone menu SHALL name the only company,
     and Brand and domain and the person panel SHALL not say "agency" on their own controls
 13. WHILE the mode is `agencies` THE panel SHALL be as before this feature, plus the new tab
+14. WHEN the super-admin presses the card of a mode that does not fit, or reaches it by keyboard, THEN the page SHALL say below the cards
+    why, what to do, that nothing is deleted, and link to where it is done; the current mode stays
+    picked. Somebody who is not a master of the agency is told whom to ask about its companies, with no link. (Renato, 2026-12-23, after
+    using it: a press on a blocked mode has to say why it cannot be changed)
 
 ## One-way doors
 

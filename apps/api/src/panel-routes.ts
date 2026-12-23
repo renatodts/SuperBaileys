@@ -16,7 +16,7 @@ import type { Auth } from './session.js';
 
 export const PANEL_BASES = ['/account', '/account/companies/:id'] as const;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Authed = <T>(
   fn: (req: FastifyRequest, reply: FastifyReply, auth: Auth) => Promise<T>,

@@ -1,13 +1,13 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Card, Switch, useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { canWork } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, useRunner } from '../ui';
-import { useNotice, useSettings } from './parts';
+import { useSettings } from './parts';
 
 // My profile (05-accounts criterion 31; 82-settings-page criterion 17).
 
@@ -15,7 +15,7 @@ import { useNotice, useSettings } from './parts';
 export function Details() {
   const tr = useT();
   const { me, setMe } = useSettings();
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
   const saved = me.preferences?.locale ?? '';
 
@@ -32,17 +32,15 @@ export function Details() {
       return null;
     });
     // 65-i18n-web criterion 3: the page is drawn again, so the server's part follows the choice too
+    if (r === undefined) return;
+    setNotice(tr('common.saved'));
     if (r === null) window.location.reload();
-    else if (r) {
-      setMe(r);
-      setNotice(tr('common.saved'));
-    }
+    else setMe(r);
   }
 
   return (
     <>
       <form className="ui-card" onSubmit={save} aria-label={tr('settings.details')}>
-        {notice}
         <div className="settings-fields">
           <label>
             {tr('profile.displayName')}
@@ -94,7 +92,7 @@ export function Signature() {
   const { me, setMe } = useSettings();
   const prefs = me.preferences;
   const [signature, setSignature] = useState(prefs?.signature ?? '');
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
 
   async function save(body: { signMessages?: boolean; signature?: string | null }) {
@@ -110,7 +108,6 @@ export function Signature() {
 
   return (
     <section className="ui-card" aria-label={tr('settings.signature')}>
-      {notice}
       <Switch
         label={tr('profile.signMyMessages')}
         description={tr('profile.theCustomerSeesWhoIsAnswering')}
@@ -157,7 +154,7 @@ export function Signature() {
 
 export function Password() {
   const tr = useT();
-  const [notice, setNotice] = useNotice();
+  const setNotice = useToast('success');
   const { error, busy, run } = useRunner();
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -183,7 +180,6 @@ export function Password() {
 
   return (
     <form className="ui-card" onSubmit={save} aria-label={tr('common.password')}>
-      {notice}
       <div className="settings-fields">
         <label>
           {tr('profile.currentPassword')}

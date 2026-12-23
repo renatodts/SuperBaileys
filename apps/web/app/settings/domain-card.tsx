@@ -14,7 +14,7 @@ import {
   needsCheck,
 } from '../../lib/domains';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
+import { ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
 import { TabAction } from './parts';
 
 const CHECK_EVERY_MS = 15_000;
@@ -124,21 +124,33 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           title={claim.domain}
           className="domain-card"
           description={domainNextStep(tr, claim.status) ?? undefined}
-          actions={<StatusBadge status={claim.status} />}
+          actions={
+            <>
+              <StatusBadge status={claim.status} />
+              <MoreMenu
+                name={claim.domain}
+                items={[
+                  {
+                    id: 'cancel',
+                    label: tr('domains.cancelRegistration'),
+                    danger: true,
+                    question: tr('domains.cancelTheRegistrationOfDomainTo', {
+                      domain: claim.domain,
+                    }),
+                    confirmLabel: tr('domains.yesCancel'),
+                    onSelect: async () => {
+                      await remove(claim.domain);
+                    },
+                  },
+                ]}
+              />
+            </>
+          }
         >
           <Problems problems={claim.problems} found={claim.found} />
           <Records records={claim.records} root={claim.root} />
           <div className="row-actions">
             <CheckButton checking={checking} onCheck={check} />
-            <ConfirmButton
-              className="quiet"
-              label={tr('domains.cancelRegistration')}
-              question={tr('domains.cancelTheRegistrationOfDomainTo', { domain: claim.domain })}
-              confirmLabel={tr('domains.yesCancel')}
-              onConfirm={async () => {
-                await remove(claim.domain);
-              }}
-            />
           </div>
         </Card>
       )}
@@ -151,24 +163,37 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
           }
           label={live.domain}
           className="domain-card"
-          actions={<StatusBadge status={live.status} />}
+          actions={
+            <>
+              <StatusBadge status={live.status} />
+              {canEdit && (
+                <MoreMenu
+                  name={live.domain}
+                  items={[
+                    {
+                      id: 'remove',
+                      label: tr('domains.removeDomain'),
+                      danger: true,
+                      question: tr('domains.removeDomainItStopsOpeningYour', {
+                        domain: live.domain,
+                      }),
+                      onSelect: async () => {
+                        await remove(live.domain);
+                      },
+                    },
+                  ]}
+                />
+              )}
+            </>
+          }
         >
           <Problems problems={live.problems} />
-          {canEdit ? (
+          {canEdit && live.status !== 'active' && (
             <div className="row-actions">
-              {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
-              <ConfirmButton
-                className="danger"
-                label={tr('domains.removeDomain')}
-                question={tr('domains.removeDomainItStopsOpeningYour', { domain: live.domain })}
-                onConfirm={async () => {
-                  await remove(live.domain);
-                }}
-              />
+              <CheckButton checking={checking} onCheck={check} />
             </div>
-          ) : (
-            <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>
           )}
+          {!canEdit && <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>}
         </Card>
       )}
       {adding && (
@@ -353,6 +378,7 @@ function AddDomain({
             {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourcompany')}
           </span>
         </label>
+        <ErrorLine error={error} />
         {looksLikeRoot(domain) && (
           <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>
         )}
@@ -363,7 +389,6 @@ function AddDomain({
               : tr('domains.currentKeepsWorkingUntilTheNew', { current })}
           </p>
         )}
-        <ErrorLine error={error} />
       </form>
     </Modal>
   );
