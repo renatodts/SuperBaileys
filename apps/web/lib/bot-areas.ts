@@ -24,8 +24,7 @@ export interface BotArea {
 
 /**
  * The categories of Bots with their tabs (95-ux-review criterion 9, AD-116). Company admins and
- * masters open them all, but the AI connections and the default tools belong to the agency: only
- * masters.
+ * masters open them all, but the AI connections belong to the agency: only masters.
  */
 export function botAreas(tr: Translate, me: Pick<Me, 'isMaster'>): BotArea[] {
   const area = (id: BotArea['id'], label: string, tabs: BotArea['tabs']): BotArea => ({
@@ -40,9 +39,7 @@ export function botAreas(tr: Translate, me: Pick<Me, 'isMaster'>): BotArea[] {
       { id: 'agents', label: tr('bots.agents'), href: '/bots/ai' },
       { id: 'skills', label: tr('bots.skills'), href: '/bots/skills' },
       { id: 'knowledge', label: tr('bots.knowledgeBase'), href: '/bots/knowledge' },
-      ...(me.isMaster
-        ? [{ id: 'tools' as const, label: tr('common.defaultTools'), href: '/bots/tools' }]
-        : []),
+      { id: 'tools', label: tr('common.defaultTools'), href: '/bots/tools' },
     ]),
     area('integrations', tr('bots.integrations'), [
       ...(me.isMaster

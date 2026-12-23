@@ -21,7 +21,7 @@ import { ToolBones } from '../../../skeletons';
 import { GlobalList, type GlobalListItem } from './global-list';
 
 // "MCP tools" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
-// and each global server the agency did not hide, its tools as checkboxes. Rules stay in the api.
+// and each global server the workspace did not hide, its tools as checkboxes. Rules stay in the api.
 
 export function AgentMcpTools({
   companyId,
@@ -50,7 +50,7 @@ export function AgentMcpTools({
   const servers = lists
     ? [
         ...lists.items.map((s) => ({ ...s, global: false })),
-        // one the agency hid is not listed; a tick on it shows below, to be taken out
+        // one the workspace hid is not listed; a tick on it shows below, to be taken out
         ...lists.globals.filter((s) => !s.hidden).map((s) => ({ ...s, global: true })),
       ]
     : [];

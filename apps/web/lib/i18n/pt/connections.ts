@@ -2,7 +2,7 @@ import type { connections as en } from '../en/connections';
 
 export const connections: Record<keyof typeof en, string> = {
   globalDefaultState: 'Padrão global: {state}',
-  defaultToolsOfTheAgency: 'Ferramentas padrão da organização',
+  defaultToolsOfTheWorkspace: 'Ferramentas padrão do workspace',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
   unreadableKeyEnterItAgain: 'Chave ilegível, informe de novo',
   noKey: 'Sem chave',
@@ -35,7 +35,7 @@ export const connections: Record<keyof typeof en, string> = {
   formattokensOfFormattokens2: '{formatTokens} de {formatTokens2}',
   minutesusedOfAudiolimitminutesMin: '{minutesUsed} de {audioLimitMinutes} min',
   chooseTheDefaultToolsThatThe:
-    'Desligue uma ferramenta para que nenhum agente dos workspaces da organização possa usá-la.',
+    'Desligue uma ferramenta para que nenhum agente deste workspace possa usá-la.',
   theAgencysAiProvidersWithThe:
     'Provedores de IA da organização, com a chave da organização. Os agentes de IA de todos os workspaces escolhem uma destas conexões.',
   provider: 'Provedor',

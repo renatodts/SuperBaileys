@@ -194,7 +194,7 @@ export function McpStatus({ server }: { server: McpServer }) {
   return (
     <span className={server.status === 'ok' ? 'muted' : 'mcp-status warn'}>
       {text ?? tr('mcp.toolsToolS', { tools: server.tools.length })}
-      {at ? ` · ${at}` : ''}
+      {at ? ` · ${tr('mcp.checkedAt', { at })}` : ''}
     </span>
   );
 }

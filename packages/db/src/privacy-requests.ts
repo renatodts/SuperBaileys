@@ -369,11 +369,7 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     .from(aiTranscription)
     .innerJoin(aiConnections, eq(aiConnections.id, aiTranscription.connectionId))
     .where(and(eq(aiTranscription.companyId, companyId), eq(aiTranscription.enabled, true)));
-  const [company] = await tx
-    .select({ agencyId: companies.agencyId })
-    .from(companies)
-    .where(eq(companies.id, companyId));
-  const hidden = await readHidden(tx, company?.agencyId as string);
+  const hidden = await readHidden(tx, companyId);
   const servers = await tx
     .select({
       globalId: aiAgentMcpTools.globalServerId,

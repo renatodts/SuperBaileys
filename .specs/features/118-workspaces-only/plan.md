@@ -12,7 +12,7 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 **Build started:** 2026-12-23 on `main` at bb1398d6 (features 112 to 117 and migration 0079 in). What they brought that uses the old names
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
-**Progress:** S0 built, see [S0](#s0-what-was-built).
+**Progress:** S0 on `main` (pull request 184). S1 goes in two: hidden items, then connections. See the notes at the end.
 
 ## Request
 
@@ -275,3 +275,13 @@ ids. It still needs Renato's yes, and S7 works without it.
   check, the check uses this branch's grants, a pause between tries, the pin tested in the migrator. Not taken: a test of the three
   tries, which would wait 10 s in each run; tried by hand (a table held 12 s, the boot went on).
 - The seed of the rehearsal comes in with S1, whose migration is the first to use it.
+
+## S1, hidden AI items, what was built
+
+- `workspace_ai_hidden` (migration 0080), changed by the admins of each workspace at `/companies/:id/ai-hidden`. Its policy goes through
+  `companies`: a master's scope is `*`, and `app_company_visible` alone would show other organizations.
+- Triggers bring over what v0.1.0 changes in `agency_ai_hidden`, give a new workspace what its organization hid, and forget a global item
+  that is deleted. A save in v0.1.0 writes the whole list, so it hides again what a workspace had shown: only after going back.
+- The global skills and MCP servers of a workspace are rows with one switch, as the default tools.
+- **Review** (fresh agent): 3 medium, 3 low, all taken but the one above. **Visual review:** three rounds, the last with the three passing.
+- `pnpm compat:check`: 2,214 tests, one failure, expected: the exact list of tables.

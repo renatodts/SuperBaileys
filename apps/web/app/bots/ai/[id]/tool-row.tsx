@@ -14,14 +14,11 @@ import { useT } from '../../../i18n';
 export function ToolRow({
   tool,
   state,
-  isMaster,
   companyOff,
   onForce,
 }: {
   tool: ToolItem;
   state: { on: boolean; follows: boolean };
-  /** Masters get a link to where the agency hid the tool. */
-  isMaster: boolean;
   /** The company switched off what this tool does ("AI autofill"): it is on and does nothing. */
   companyOff: boolean;
   /** `null` gives the tool back to the global default. */
@@ -47,7 +44,7 @@ export function ToolRow({
   const reason = !tool.available && (
     <>
       {toolReason(tr, tool)}
-      {tool.hidden && isMaster && (
+      {tool.hidden && (
         <>
           {' · '}
           <a href="/bots/tools">{tr('ai.showInDefaultTools')}</a>

@@ -244,7 +244,7 @@ export async function builderCatalog(
       settings: await agentSettings(tx, r, defaults),
     });
   }
-  const hidden = await readHidden(tx, a.agencyId);
+  const hidden = await readHidden(tx, companyId);
   const skills = await listSkills(tx, a, companyId);
   const mcp = await listMcpServers(tx, a, companyId);
   const pickNames: Record<string, string> = {};
@@ -293,7 +293,7 @@ export async function builderCatalog(
     agents,
     models: await builderModels(tx, a, cfg, companyId),
     tools: toolCatalog(settings, hidden.tool)
-      // a default tool the agency hid is not offered at all; one that lacks setup says why
+      // a default tool the workspace hid is not offered at all; one that lacks setup says why
       .filter((t) => !t.hidden)
       .map((t) => ({
         id: t.id,
@@ -493,16 +493,16 @@ export async function assertFlowTags(tx: Tx, flowId: string, raw: unknown): Prom
   if (problems.length > 0) throw new InboxError(422, 'invalid_flow', { problems });
 }
 
-/** A pick the agency hid or that is not set up cannot be added (criterion 7); a stored one stays. */
+/** A pick the workspace hid or that is not set up cannot be added (criterion 7); a stored one stays. */
 async function assertAddedPicks(
   tx: Tx,
-  a: AiActor,
+  companyId: string,
   patch: AgentItem['patch'],
   had: readonly string[],
   stored: AgentSettings | null,
   settings: AiSettingsRow,
 ): Promise<void> {
-  const hidden = await readHidden(tx, a.agencyId);
+  const hidden = await readHidden(tx, companyId);
   const added = (patch.skillIds ?? []).filter((s) => !stored?.skillIds.includes(s));
   if (added.some((s) => hidden.skill.has(s))) throw new InboxError(400, 'invalid_skills');
   const offered = new Set<string>(
@@ -575,7 +575,14 @@ async function storeDraft(
       // the defaults the proposal was made with: one changed since is not the draft's change
       const defaults = i.defaultTools ? new Set(i.defaultTools) : globalTools(aiInstance);
       const stored = row ? await agentSettings(tx, row, defaults) : null;
-      await assertAddedPicks(tx, a, i.patch, stored?.tools ?? [...defaults], stored, aiInstance);
+      await assertAddedPicks(
+        tx,
+        companyId,
+        i.patch,
+        stored?.tools ?? [...defaults],
+        stored,
+        aiInstance,
+      );
       const choice = { tools: row?.tools ?? [], toolsOff: row ? forcedOff(row) : [] };
       // the undo brings the agent's own choice back, not what it had on
       before.set(

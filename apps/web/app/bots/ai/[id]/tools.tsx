@@ -35,7 +35,7 @@ interface SkillOption {
   id: string;
   name: string;
   when: string;
-  /** Hidden by the agency; only masters receive it. */
+  /** Hidden by the workspace. */
   hidden?: boolean;
 }
 
@@ -54,13 +54,10 @@ const toggle = (list: string[], id: string, on: boolean) =>
 
 export function AgentTools({
   companyId,
-  isMaster,
   value,
   onChange,
 }: {
   companyId: string;
-  /** Masters get a link to the agency's default tools panel (38 criterion 4). */
-  isMaster: boolean;
   value: ToolChoice;
   onChange: (v: ToolChoice) => void;
 }) {
@@ -115,7 +112,7 @@ export function AgentTools({
   const usesFields = FIELD_TOOLS.some((t) => ticks.has(t));
   const usesTags = TAG_TOOLS.some((t) => ticks.has(t));
   const globalSkills = skills.global.filter((s) => !s.hidden);
-  // in the agent, but hidden by the agency since: listed only to be taken out
+  // in the agent, but hidden by the workspace since: listed only to be taken out
   const hiddenSkills = skills.global.filter((s) => s.hidden && value.skillIds.includes(s.id));
   const ticked = new Set(value.skillIds);
   const crmOn = CRM_TOOL_IDS.some((t) => ticks.has(t));
@@ -166,7 +163,6 @@ export function AgentTools({
                     key={t.id}
                     tool={t}
                     state={toolState(value, t)}
-                    isMaster={isMaster}
                     companyOff={!autofill && AUTOFILL_TOOL_IDS.includes(t.id)}
                     onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
                   />

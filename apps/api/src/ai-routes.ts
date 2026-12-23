@@ -436,7 +436,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       return scoped(auth, async (tx) =>
-        toolCatalog(await readAiSettings(tx), (await readHidden(tx, a.agencyId)).tool),
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, companyId)).tool),
       );
     }),
   );

@@ -36,7 +36,7 @@ export function McpPage({ me }: { me: Me }) {
     void load();
   }, [load]);
 
-  // criterion 25: a master hides a global server for every company of the agency
+  // criterion 25: an admin hides a global server in the workspace
   // 48-screen-layout criterion 3: one save at a time; the switch shows the server's value
   const [hiding, setHiding] = useState<string | null>(null);
   async function setHiddenServer(id: string, hide: boolean) {
@@ -44,7 +44,7 @@ export function McpPage({ me }: { me: Me }) {
     setError(null);
     setHiding(id);
     try {
-      await setHiddenItem(api, 'mcp', id, hide);
+      await setHiddenItem(api, companyId, 'mcp', id, hide);
       await load();
     } catch (err) {
       setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
@@ -87,42 +87,44 @@ export function McpPage({ me }: { me: Me }) {
             onAdding={setAdding}
           />
           {lists.globals.length > 0 && (
-            <>
+            <section className="bot-box offered" aria-label={tr('mcp.globalMcpServers')}>
               <h2>{tr('mcp.globalMcpServers')}</h2>
-              <ul className="mcp-list" aria-label={tr('mcp.globalMcpServers')}>
+              <p className="muted">{tr('mcp.fromThePlatform')}</p>
+              <div className="tool-list">
                 {lists.globals.map((s) => (
-                  <li key={s.id} className="mcp-item">
-                    <div className="mcp-head">
-                      <div>
-                        <strong>{s.name}</strong>
-                        <McpStatus server={s} />
-                        {s.hidden && <span className="muted">{tr('mcp.hiddenByTheAgency')}</span>}
-                      </div>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          aria-expanded={open === s.id}
-                          onClick={() => setOpen(open === s.id ? null : s.id)}
-                        >
-                          {open === s.id
-                            ? tr('mcp.hideTools')
-                            : tr('mcp.toolsTools', { tools: s.tools.length })}
-                        </button>
-                        {lists.canHide && (
-                          <Switch
-                            label={tr('mcp.showToTheAgency')}
-                            checked={!s.hidden}
-                            busy={hiding === s.id}
-                            onChange={(on) => void setHiddenServer(s.id, !on)}
-                          />
-                        )}
-                      </div>
-                    </div>
+                  <div key={s.id}>
+                    <Switch
+                      className="tool-row"
+                      label={<b>{s.name}</b>}
+                      description={
+                        // off, whether it connects says nothing about the switch
+                        s.hidden ? (
+                          tr('mcp.toolsToolS', { tools: s.tools.length })
+                        ) : (
+                          <McpStatus server={s} />
+                        )
+                      }
+                      checked={!s.hidden}
+                      busy={hiding === s.id}
+                      onChange={(on) => void setHiddenServer(s.id, !on)}
+                    />
+                    {s.tools.length > 0 && (
+                      <button
+                        type="button"
+                        className="link"
+                        aria-expanded={open === s.id}
+                        onClick={() => setOpen(open === s.id ? null : s.id)}
+                      >
+                        {open === s.id
+                          ? tr('mcp.hideTools')
+                          : tr('mcp.toolsTools', { tools: s.tools.length })}
+                      </button>
+                    )}
                     {open === s.id && <McpToolList server={s} />}
-                  </li>
+                  </div>
                 ))}
-              </ul>
-            </>
+              </div>
+            </section>
           )}
         </>
       )}

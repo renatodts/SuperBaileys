@@ -740,6 +740,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoDeletedTheGlobalMcpServer', { who, name: s('name') });
     case 'agency_ai_hidden.update':
       return tr('accounts.whoChangedWhatTheAgencyHides', { who });
+    case 'workspace_ai_hidden.update':
+      return tr('accounts.whoChangedWhatTheWorkspaceHides', { who });
     case 'ai_settings.update':
       return tr('accounts.whoChangedTheInstallationsAiSettings', { who });
     default:

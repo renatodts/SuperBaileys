@@ -15,7 +15,8 @@ export const skills = {
   skill: 'Skill',
   agents: 'Agents',
   globalSkills: 'Global skills',
-  showToTheAgency: 'Show to the organization',
+  fromThePlatform:
+    'These come from the platform. Turn one off so that no agent of this workspace can use it.',
   deleteTheSkillNameItIs:
     'Delete the skill {name}? It is removed from {agents} {agents, plural, one {agent} other {agents}}.',
   nCharacters: '{n} characters',
@@ -23,8 +24,7 @@ export const skills = {
   content: 'Content',
   acceptsMarkdown: 'Accepts Markdown.',
   couldntLoadTheSkills: "Couldn't load the skills.",
-  noSkillsYet: 'No skills yet.',
-  hiddenByTheAgency: '· Hidden by the organization',
+  noSkillsYet: 'This workspace has no skills of its own yet.',
   whatASkillIs:
     'A long instruction the AI agent reads only when it needs to, like the exchange policy.',
 } as const;

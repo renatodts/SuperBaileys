@@ -6,8 +6,8 @@ export const APPEND_ONLY = ['audit_log', 'erasures'];
 
 /**
  * Lists every way the public schema breaks the tenant isolation rules of AD-003:
- * a table with `agency_id` must have row level security enabled and forced, at least one
- * policy, and DML granted to the runtime role; a table with `company_id` must also have
+ * a table with `agency_id` or `workspace_id` must have row level security enabled and forced, at least one
+ * policy, and DML granted to the runtime role; one with `company_id` or `workspace_id` must also have
  * policies that call `app_company_visible`. Returns an empty list when the schema is safe.
  */
 export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
@@ -15,14 +15,14 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
     select c.relname as table, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
       exists (
         select 1 from information_schema.columns k
-        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'company_id'
+        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('company_id', 'workspace_id')
       ) as "hasCompany"
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
       and exists (
         select 1 from information_schema.columns k
-        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'agency_id'
+        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('agency_id', 'workspace_id')
       )
     order by c.relname
   `;
@@ -43,7 +43,7 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
           (p.check ?? '').includes('app_company_visible'),
       )
     ) {
-      gaps.push(`${t.table}: has company_id but no policy checks app_company_visible`);
+      gaps.push(`${t.table}: has a company but no policy checks app_company_visible`);
     }
     const [g] = await sql<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }[]>`
       select has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'SELECT') as sel,

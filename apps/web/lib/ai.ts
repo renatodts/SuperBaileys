@@ -111,7 +111,7 @@ export interface ToolItem {
   globalOn: boolean;
   reason?: string;
   reasonCode?: string;
-  /** Hidden by the agency (35-mcp-servers criterion 25). */
+  /** Hidden by the workspace (35-mcp-servers criterion 25). */
   hidden?: boolean;
 }
 

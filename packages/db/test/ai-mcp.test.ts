@@ -431,36 +431,43 @@ describe('global servers and hiding (criteria 23-29)', () => {
     expect(seen).toBeDefined();
     expect(seen?.url).toBeUndefined();
     expect(seen?.headers).toBeUndefined();
-    // only masters change what is hidden
     await expect(
-      inX((tx) => setHidden(tx, adminX(), { mcp: [g.id], skills: [], tools: [] })),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      inAgency((tx) => setHidden(tx, master(), { mcp: [randomUUID()], skills: [], tools: [] })),
+      inAgency((tx) =>
+        setHidden(tx, master(), id.x, { mcp: [randomUUID()], skills: [], tools: [] }),
+      ),
     ).rejects.toMatchObject({ code: 'invalid_hidden' });
     await expect(
-      inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: ['read_contact'] })),
+      inAgency((tx) =>
+        setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: ['read_contact'] }),
+      ),
     ).rejects.toMatchObject({ code: 'invalid_hidden' });
     const hidden = await inAgency((tx) =>
-      setHidden(tx, master(), { mcp: [g.id], skills: [id.globalSkill], tools: ['search_web'] }),
+      setHidden(tx, master(), id.x, {
+        mcp: [g.id],
+        skills: [id.globalSkill],
+        tools: ['search_web'],
+      }),
     );
     expect(hidden).toEqual({ mcp: [g.id], skills: [id.globalSkill], tools: ['search_web'] });
-    expect(await inAgency((tx) => getHidden(tx, master()))).toEqual(hidden);
-    const tools = await inAgency((tx) => getHiddenTools(tx, master()));
+    expect(await inAgency((tx) => getHidden(tx, master(), id.x))).toEqual(hidden);
+    const tools = await inAgency((tx) => getHiddenTools(tx, master(), id.x));
     expect(tools.find((t) => t.id === 'search_web')?.hidden).toBe(true);
     expect(tools.find((t) => t.id === 'calculator')).toMatchObject({ hidden: false });
     expect(tools.find((t) => t.id === 'calculator')?.reason).toBeUndefined();
     expect(tools.some((t) => t.id === 'read_contact')).toBe(false);
     list = await inX((tx) => listMcpServers(tx, adminX(), id.x));
-    expect(list.globals.find((x) => x.id === g.id)).toBeUndefined();
-    const mList = await inAgency((tx) => listMcpServers(tx, master(), id.x));
-    expect(mList.globals.find((x) => x.id === g.id)?.hidden).toBe(true);
-    // another agency is not affected
+    expect(list.globals.find((x) => x.id === g.id)?.hidden).toBe(true);
+    // its own admin changes it; another workspace is not affected and not seen, even by who sees all
+    expect(await inX((tx) => setHidden(tx, adminX(), id.x, hidden))).toEqual(hidden);
+    const seenByZ = await withTenant(app.db, { agencyId: id.other, companyIds: '*' }, (tx) =>
+      readHidden(tx, id.x),
+    );
+    expect(seenByZ.mcp.size).toBe(0);
     const other = await withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
-      readHidden(tx, id.other),
+      readHidden(tx, id.z),
     );
     expect(other.mcp.size).toBe(0);
-    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
+    await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
     await sys((tx) => deleteGlobalMcp(tx, sa, g.id));
   });
 });
@@ -534,12 +541,12 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     expect(target?.headers[0]?.value).toBe('Bearer abc-secret-wxyz');
 
     // hidden global: not offered, picks kept, shown why
-    await inAgency((tx) => setHidden(tx, master(), { mcp: [g.id], skills: [], tools: [] }));
+    await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [g.id], skills: [], tools: [] }));
     setup = await inX((tx) => mcpSetup(tx, agent, picks));
     expect(setup.entries.map((e) => e.tool)).toEqual(['consultar', 'reservar']);
     const view = await inX((tx) => agentMcpView(tx, agent, picks));
     expect(view[2]).toMatchObject({ available: false, reasonCode: 'hidden' });
-    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
+    await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
     expect((await inX((tx) => mcpSetup(tx, agent, picks))).entries).toHaveLength(3);
 
     // a tool the server no longer lists stays picked but is not offered
@@ -577,28 +584,24 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     let setup = await inX((tx) => toolSetup(tx, id.x, only, [skill]));
     expect(setup.offered).toEqual(['date_time', 'calculator', 'load_skill']);
     await inAgency((tx) =>
-      setHidden(tx, master(), { mcp: [], skills: [id.globalSkill], tools: ['calculator'] }),
+      setHidden(tx, master(), id.x, { mcp: [], skills: [id.globalSkill], tools: ['calculator'] }),
     );
     try {
       setup = await inX((tx) => toolSetup(tx, id.x, only, [skill]));
       expect(setup.offered).toEqual(['date_time']);
       expect(setup.skills).toEqual([]);
       const catalog = await inX(async (tx) =>
-        toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.agency)).tool),
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.x)).tool),
       );
       expect(catalog.find((t) => t.id === 'calculator')).toMatchObject({
         available: false,
         hidden: true,
-        reason: 'Escondida pela agência',
+        reason: 'Escondida neste workspace',
       });
-      // admins no longer see the hidden global skill; masters see it marked
       const forAdmin = await inX((tx) => listSkills(tx, adminX(), id.x));
-      expect(forAdmin.global.map((g) => g.id)).not.toContain(id.globalSkill);
-      const forMaster = await inAgency((tx) => listSkills(tx, master(), id.x));
-      expect(forMaster.global.find((g) => g.id === id.globalSkill)?.hidden).toBe(true);
-      expect(forMaster.canHide).toBe(true);
+      expect(forAdmin.global.find((g) => g.id === id.globalSkill)?.hidden).toBe(true);
     } finally {
-      await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
+      await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
     }
   });
 
@@ -626,18 +629,18 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       tx.insert(aiGlobalSkills).values({ name: 'Some', when: 'x', content: 'y' }).returning(),
     );
     const sid = gs?.id as string;
-    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [sid], tools: [] }));
+    await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [sid], tools: [] }));
     const rows = await sys((tx) =>
-      tx.select().from(auditLog).where(eq(auditLog.action, 'agency_ai_hidden.update')),
+      tx.select().from(auditLog).where(eq(auditLog.action, 'workspace_ai_hidden.update')),
     );
     expect(rows.at(-1)?.detail).toEqual({ mcp: [], skills: [sid], tools: [] });
     await sys((tx) => deleteGlobalSkill(tx, { id: null, name: 'S' }, sid));
-    const after = await inAgency((tx) => getHidden(tx, master()));
+    const after = await inAgency((tx) => getHidden(tx, master(), id.x));
     expect(after.skills).toEqual([]);
     const next = await inAgency((tx) =>
-      setHidden(tx, master(), { ...after, tools: ['calculator'] }),
+      setHidden(tx, master(), id.x, { ...after, tools: ['calculator'] }),
     );
     expect(next.tools).toEqual(['calculator']);
-    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
+    await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
   });
 });

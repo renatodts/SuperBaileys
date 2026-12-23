@@ -199,6 +199,7 @@ export const accounts = {
   whoChangedTheGlobalMcpServer: '{who} changed the global MCP server {name}',
   whoDeletedTheGlobalMcpServer: '{who} deleted the global MCP server {name}',
   whoChangedWhatTheAgencyHides: '{who} changed what the organization hides from AI agents',
+  whoChangedWhatTheWorkspaceHides: '{who} changed what the workspace hides from AI agents',
   whoChangedTheInstallationsAiSettings: "{who} changed the installation's AI settings",
   withTheBot: '{text}, with the bot {bot}',
   withNoBot: '{text}, with no bot',

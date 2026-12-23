@@ -1902,7 +1902,7 @@ export const aiAgentMcpTools = pgTable(
   ],
 );
 
-/** Global items an agency hid from its agents (criteria 25-29): `mcp`, `skill` or `tool`. */
+/** What an agency hid. Read and written only by the version before; a trigger brings it to `workspaceAiHidden`. */
 export const agencyAiHidden = pgTable(
   'agency_ai_hidden',
   {
@@ -1915,6 +1915,21 @@ export const agencyAiHidden = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.agencyId, t.kind, t.ref] })],
+);
+
+/** Global items a workspace hid from its agents (118-workspaces-only): `mcp`, `skill` or `tool`. */
+export const workspaceAiHidden = pgTable(
+  'workspace_ai_hidden',
+  {
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    /** The id of a server or a skill, or of a tool. */
+    ref: toolId('ref').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.kind, t.ref] })],
 );
 
 /** The instance's AI settings, one row `id = 1` (criteria 28-36); written by the super-admin only. */
