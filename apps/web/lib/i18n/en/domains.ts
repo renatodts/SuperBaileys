@@ -5,7 +5,7 @@ export const domains = {
   error: 'Error',
   weCouldntLookUpTheDns: "We couldn't look up the DNS right now. We will try again in a moment.",
   thisDomainIsAlreadyInUse:
-    'This domain is already in use by an agency or a company. Remove it there first, or talk to the instance administrator.',
+    'This domain is already in use or being registered by an agency or a company. Remove it there first, or talk to the instance administrator.',
   weHaventFoundTheTxtRecord: "We haven't found the TXT record yet.",
   theTxtRecordExistsButWith: 'The TXT record exists, but with another value. Copy the value again.',
   theDomainDoesntPointAnywhereYet:

@@ -34,6 +34,8 @@ export interface AgencyChoice {
   /** Always null since 106-toasts: `setNotice` says it in a toast. */
   notice: { id: string; text: string } | null;
   setNotice: (notice: { id: string; text: string } | null) => void;
+  /** The agency on screen, known before the list is read. */
+  id: string | null;
   picked: Agency | null;
   reload: () => Promise<void>;
   /** Shows an agency; one the person works in (`own`; asked of the api when true) also becomes the active one of the panel. */
@@ -52,6 +54,8 @@ export interface SettingsView {
   reloadCompanies: () => Promise<void>;
   agencyDomain: string | null;
   agencies: AgencyChoice;
+  /** Opens another tab of the category. */
+  openTab: (id: string) => void;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */
