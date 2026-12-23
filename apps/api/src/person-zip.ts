@@ -41,7 +41,7 @@ export async function* personEntries(
   source: FileSource | null,
   maxBytes = PERSON_FILES_MAX_BYTES,
 ): AsyncGenerator<ZipEntry> {
-  const leftOut: { file: string; why: 'missing' | 'too_large' }[] = [];
+  const leftOut: { file: string; why: 'missing' | 'too_large' | 'too_many' }[] = [];
   let bytes = 0;
   let files = 0;
   const pages = async function* () {
@@ -55,7 +55,9 @@ export async function* personEntries(
       return { path: f.path, packed: true, chunks: found.body };
     }
     found?.drop();
-    leftOut.push({ file: f.path, why: found === null || !source ? 'missing' : 'too_large' });
+    const why =
+      found === null || !source ? 'missing' : files >= FILES_MAX ? 'too_many' : 'too_large';
+    leftOut.push({ file: f.path, why });
     return null;
   };
   if (plan.photoKey) {

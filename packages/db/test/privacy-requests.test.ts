@@ -27,11 +27,15 @@ import {
   aiConnections,
   auditLog,
   botAgents,
+  botRuns,
   companies,
   contacts,
   customFields,
   messages,
   privacyRequests,
+  storeOrders,
+  waGroupParticipants,
+  waGroups,
   waNumbers,
 } from '../src/schema.js';
 import { type Fixture, startFixture } from './store-fixture.js';
@@ -279,7 +283,106 @@ describe('the copy (14, 15)', () => {
     }
     // a message that left the person before its page was read is not theirs to have
     await f.asOwner((tx) => tx.delete(messages).where(eq(messages.text, 'I want one')));
-    expect((await f.inX((tx) => personMessages(tx, plan, 0))).items).toHaveLength(3);
+    await expect(f.inX((tx) => personMessages(tx, plan, 0))).rejects.toMatchObject({
+      code: 'contact_changed',
+    });
+  });
+
+  it('has places, votes, reactions, groups and answers to a bot, of the person only', async () => {
+    await said(JID, {
+      kind: 'location',
+      location: { latitude: -27.5, longitude: -48.5 },
+    });
+    const card = (name: string, phone: string) => ({ name, phones: [phone] });
+    await said(JID, {
+      kind: 'contact',
+      text: 'Joana: +5511911112222',
+      special: {
+        type: 'contacts',
+        contacts: [card('Joana', '+5511911112222'), card('Ana', `+${PHONE}`)],
+      },
+    });
+    await said(GROUP, { sender: { jid: OTHER, pushName: 'Joana' }, text: 'words of Joana' });
+    const [c] = await f.asOwner((tx) => tx.select().from(contacts).where(eq(contacts.jid, JID)));
+    await f.asOwner(async (tx) => {
+      const [place] = await tx.select().from(messages).where(eq(messages.kind, 'location'));
+      const cast = {
+        reactions: { [JID]: 'heart', [OTHER]: 'joanas', me: 'thumb' },
+        votes: {
+          [JID]: { options: ['Blue'], at: '2026-01-01T00:00:00.000Z' },
+          [OTHER]: { options: ['Red'], at: '2026-01-01T00:00:00.000Z' },
+        },
+      };
+      await tx
+        .update(messages)
+        .set({ payload: sql`${messages.payload} || ${JSON.stringify(cast)}::jsonb` })
+        .where(eq(messages.text, 'words of Joana'));
+      const [group] = await tx.select().from(waGroups);
+      const of = { agencyId: f.id.agency, companyId: f.id.x };
+      await tx
+        .insert(waGroupParticipants)
+        .values({ ...of, groupId: group?.id as string, jid: JID });
+      await tx.insert(botRuns).values({
+        ...of,
+        conversationId: place?.conversationId as string,
+        agentName: 'Bot',
+        flowVersion: 1,
+        state: { vars: { token: 'hidden' }, answers: [{ question: 'Size?', answer: 'M' }] },
+      });
+    });
+    const plan = await f.inX((tx) => planPersonData(tx, f.admin, c?.id as string));
+    const { items } = await f.inX((tx) => personMessages(tx, plan, 0));
+    expect(items).toMatchObject([
+      { conversation: 1, location: { latitude: -27.5, longitude: -48.5 } },
+      { text: null, details: { contacts: [{ name: 'Ana' }], others: 1 } },
+    ]);
+    expect(plan.head).toMatchObject({
+      groups: [{}],
+      groupReactions: [
+        {
+          reactions: [{ from: 'person', emoji: 'heart' }],
+          vote: { options: ['Blue'] },
+        },
+      ],
+      botAnswers: [{ question: 'Size?', answer: 'M' }],
+    });
+    const all = JSON.stringify([plan.head, items]);
+    for (const word of ['Joana', '5511911112222', 'joanas', 'thumb', 'Red', 'hidden']) {
+      expect(all).not.toContain(word);
+    }
+  });
+
+  it("has the store's orders field by field, and the buyer only when it is them", async () => {
+    const id = await f.contact({ name: 'Ana Lima', phone: PHONE });
+    const order = (number: number, whatsapp: string) => ({
+      agencyId: f.id.agency,
+      companyId: f.id.x,
+      storeId: f.id.store,
+      origin: 'shop',
+      number,
+      version: 1,
+      status: 'paid',
+      contactId: id,
+      contactVia: 'person',
+      wasPaid: true,
+      orderedAt: new Date(),
+      data: {
+        items: [{ name: 'Mug', quantity: 1 }],
+        totalCents: 100,
+        panelUrl: 'https://store.test/admin/1',
+        customer: { name: 'Buyer', whatsapp, email: null },
+      },
+    });
+    await f.asOwner((tx) =>
+      tx.insert(storeOrders).values([order(1, PHONE), order(2, '5511911112222')]),
+    );
+    const { head } = await f.inX((tx) => planPersonData(tx, f.admin, id));
+    const orders = head.orders as { number: number; customer?: object }[];
+    expect(orders.map((o) => [o.number, !!o.customer]).sort()).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(JSON.stringify(orders)).not.toContain('store.test');
   });
 
   it('is in the log, and its row loses the person with an erasure', async () => {

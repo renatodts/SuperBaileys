@@ -272,3 +272,14 @@ decisions - the RLS check had to learn that `erasures` is append only; the butto
 **Docs check (B):** user guide (copy, Privacy tab, the Service row), architecture (data model), AD-113, the AGENTS files of db, api and web.
 **Side effects check (B):** audit sentence, tenant isolation, access, error texts, migration, screen, copy, dependency (`fflate`), contact data,
 logs, decisions - the browser test found that "today" was refused where the day is ahead of the company's (fixed).
+
+**Review (B), fresh reviewer, one fix pass:** 13 findings (4 medium, 9 low), all fixed:
+
+1. The copy had no places, votes or reactions. It has the person's own, also those left on messages of others in groups.
+2. Joining or erasing the contact during a download gave a ZIP with a part missing that looked whole. The download fails.
+3. Orders were copied as the store sent them, with the address of its panel and a buyer who may be somebody else. Fields are named one by one.
+4. Groups where the person never wrote and answers to bots were missing. Added; a bot's variables and a waiting webhook are left out, as the code says.
+5. The list of who receives data had tools the agency hid, and lacked the pages an AI opens. It asks the rules that a turn uses.
+6. Contact cards showed other people. Only the person's own card stays, the others are counted.
+7. Smaller: the closing day in UTC, an error that stayed on the requests, a failure to register the copy that nobody saw, a year 0000, the wrong
+   reason for a file past the limit of files, ids of ours in the file.

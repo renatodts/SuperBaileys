@@ -1,4 +1,5 @@
 import { phoneLabel } from './crm';
+import { dateText } from './dates';
 import type { MessageKey, Translate } from './i18n';
 import { dayLabel } from './sales';
 
@@ -99,7 +100,7 @@ export interface PrivacyDetails {
 }
 
 export interface Recipient {
-  kind: 'ai' | 'transcription' | 'web_search' | 'mcp' | 'http' | 'store';
+  kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
   name: string;
   host: string | null;
 }
@@ -157,6 +158,7 @@ export const RECIPIENT_KEYS: Record<Recipient['kind'], MessageKey> = {
   ai: 'privacy.receivesAi',
   transcription: 'privacy.receivesTranscription',
   web_search: 'privacy.receivesWebSearch',
+  web_page: 'privacy.receivesWebPage',
   mcp: 'privacy.receivesMcp',
   http: 'privacy.receivesHttp',
   store: 'privacy.receivesStore',
@@ -172,7 +174,7 @@ export function requestState(tr: Translate, r: PrivacyRequest): string {
   if (r.outcome)
     return tr('privacy.closedOn', {
       outcome: tr(OUTCOME_KEYS[r.outcome]),
-      date: dayLabel(tr, (r.closedAt ?? r.receivedOn).slice(0, 10)),
+      date: r.closedAt ? dateText(tr, r.closedAt) : dayLabel(tr, r.receivedOn),
     });
   return tr(r.late ? 'privacy.late' : 'privacy.answerBy', { date: dayLabel(tr, r.dueOn) });
 }
