@@ -795,7 +795,7 @@ export interface AiAgentDetail {
   temperature: number | null;
   maxTokens: number;
   /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
-  /** Tools forced on and off; one in neither follows the installation's default (AD-118). */
+  /** Tools forced on and off; one in neither follows the installation's default (AD-120). */
   tools: string[];
   toolsOff: string[];
   crm: AgentCrm;
@@ -1012,7 +1012,7 @@ export async function updateAiAgent(
     (k) => (patch as Record<string, unknown>)[k] !== undefined,
   );
   const toolsIn = {
-    // a request with one of the lists takes its tools out of the other (a panel from before AD-118)
+    // a request with one of the lists takes its tools out of the other (a panel from before AD-120)
     tools: patch.tools ?? row.tools.filter((t) => !patch.toolsOff?.includes(t)),
     toolsOff: patch.toolsOff ?? forcedOff(row).filter((t) => !patch.tools?.includes(t)),
     // picks that still exist; a request may only add ones that do (review 1)

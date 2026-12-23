@@ -72,7 +72,7 @@ A global default for skills and MCP tools (the request asks for a list there); h
 | Migration       | two additive columns, one data change        | doors 1, 2 |
 | Screen, Copy    | both catalogs, both sizes                    | 7, 8, 9    |
 | Contact data    | recipients list                              | 5          |
-| Docs, Decisions | AD-118, amends AD-038 and AD-051; user guide |            |
+| Docs, Decisions | AD-120, amends AD-038 and AD-051; user guide |            |
 
 ## Slices
 

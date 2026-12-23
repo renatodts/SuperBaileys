@@ -49,6 +49,7 @@ import {
 } from './ai-tools.js';
 import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
 import { realPicks } from './bot-deal-data.js';
+import { flowVariableProblems } from './bot-variables.js';
 import type { Tx } from './client.js';
 import { dealFieldRows } from './deals.js';
 import { optionsOf } from './field-values.js';
@@ -111,7 +112,7 @@ const flowSettings = (r: FlowRow): FlowSettings => ({
   handoffKeywords: r.handoffKeywords,
 });
 
-/** `tools` is what the agent really has on: the builder reads and proposes that (AD-118). */
+/** `tools` is what the agent really has on: the builder reads and proposes that (AD-120). */
 async function agentSettings(
   tx: Tx,
   r: AgentRow,
@@ -615,8 +616,16 @@ async function storeDraft(
             }
           : null,
       );
-      await updateAgent(tx, a, i.id, definedOnly(i.patch) as AgentPatch);
+      await updateAgent(tx, a, i.id, definedOnly(i.patch) as AgentPatch, { checkVariables: false });
     });
+  }
+  // only now, since the flows may bring variables to each other (96-flow-variables)
+  for (const i of flowItems) {
+    const flow = i.patch.flow ? checkFlow(i.patch.flow) : null;
+    if (!flow?.ok) continue;
+    const stored = (rows.flows.get(i.id)?.flow as Flow | undefined) ?? null;
+    const problems = await flowVariableProblems(tx, companyId, i.id, flow.flow, stored);
+    if (problems.length > 0) throw refuse(422, 'invalid_flow', label(i), { problems });
   }
   const after = await lockItems(tx, companyId, draft.items);
   return [...agentItems, ...flowItems].map((i) => {
@@ -751,7 +760,7 @@ async function restorable(
   const patch = { ...before } as AiAgentPatch;
   // kept before the tools were renamed (95-english-terms criterion 6)
   if (patch.tools) patch.tools = currentToolIds(patch.tools);
-  // kept before a tool could follow the default: one that is off by default was off then too (AD-118)
+  // kept before a tool could follow the default: one that is off by default was off then too (AD-120)
   if (patch.tools && !patch.toolsOff) {
     const { disabledTools } = await readAiSettings(tx);
     patch.tools = patch.tools.filter((t) => !disabledTools.includes(t));
@@ -914,10 +923,14 @@ async function undoStored(
       layout?: FlowLayout | null;
     };
     await restore(i, () =>
-      updateAgent(tx, a, i.id, {
-        ...(before as AgentPatch),
-        ...(layout !== undefined ? { layout } : {}),
-      }),
+      updateAgent(
+        tx,
+        a,
+        i.id,
+        { ...(before as AgentPatch), ...(layout !== undefined ? { layout } : {}) },
+        // what was stored before comes back whole, also with a variable nothing fills
+        { checkVariables: false },
+      ),
     );
   }
 

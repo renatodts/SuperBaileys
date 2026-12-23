@@ -7,7 +7,7 @@ import { toolAbout, toolName, toolReason } from '../../../../lib/server-text';
 import { useT } from '../../../i18n';
 
 /**
- * A tool of the agent (AD-118). While it follows the global default it only says what that is, with
+ * A tool of the agent (AD-120). While it follows the global default it only says what that is, with
  * "Edit"; forced on or off, it is a switch with "Use default".
  */
 export function ToolRow({

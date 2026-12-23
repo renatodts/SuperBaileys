@@ -83,7 +83,7 @@ export interface AiAgentDetail {
   temperature: number | null;
   maxTokens: number;
   /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
-  /** Forced on, forced off; a tool in neither follows the global default (AD-118). */
+  /** Forced on, forced off; a tool in neither follows the global default (AD-120). */
   tools: string[];
   toolsOff: string[];
   crm: { fields: string[]; tags: string[]; dealFields: string[] };
@@ -115,7 +115,7 @@ export interface ToolForce {
   toolsOff: string[];
 }
 
-/** What a tool of the agent is now, and if that comes from the global default (AD-118). */
+/** What a tool of the agent is now, and if that comes from the global default (AD-120). */
 export function toolState(c: ToolForce, t: Pick<ToolItem, 'id' | 'globalOn'>) {
   const on = c.tools.includes(t.id);
   const follows = !on && !c.toolsOff.includes(t.id);

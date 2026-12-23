@@ -1,6 +1,7 @@
 // Bot by flow (11-bot) browser-side types and presentation helpers. Rules stay in the api; these
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
+import type { Outside } from '@superbaileys/bot-engine/variables';
 import type { ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
 import type { Translate } from './i18n';
@@ -146,6 +147,8 @@ export interface AgentDetail extends AgentItem {
   layout: { v: 1; nodes: Record<string, { x: number; y: number }> } | null;
   /** Groups this flow answers (54-number-bot criterion 8). */
   groups: { conversationId: string; name: string | null }[];
+  /** Variables that are there when the flow starts (96-flow-variables); absent from an old api. */
+  outside?: Outside;
   canManage: boolean;
 }
 
@@ -376,6 +379,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   missing_pipeline: tr('bots.chooseAPipelineThatExists'),
   missing_queue: tr('bots.chooseAQueueThatExists'),
   missing_owner: tr('bots.chooseAPersonOfThisCompany'),
+  unknown_variable: tr('bots.unknownVariable'),
 });
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
