@@ -1,6 +1,6 @@
-# Testes E2E no CI
+# E2E tests in CI
 
-**Approved**: 2026-12-21 - product-owner proxy: "APROVO, com condições: 1. Criar um critério para a falha da checagem do sha. Se `git ls-remote` falhar ou vier vazio quando `EXPECTED_SHA` estiver definido, o script sai com `::error::` e não enfileira nada. Teste: `EXPECTED_SHA` definido e remote inacessível dá erro e nenhum deploy. 2. Declarar `permissions: contents: read` no job `e2e` e colocar isso no critério 4. 3. Somar a linha \"e2e nunca chama serviço externo real\" à tabela Must never, apontando para o critério 4 ou um novo. 4. Na fatia S2, provar o bloqueio de verdade antes do merge: dispatch na branch com um teste que falha de propósito, confirmar que sobe o artefato `e2e-results`, e depois reverter o teste. 5. Atualizar as seções Answers e Assumptions do plano com estas respostas." (Approved by proxy under Renato's standing authorization of 2026-12-20)
+**Approved**: 2026-12-21 - product-owner proxy: "I APPROVE, with conditions: 1. Create a criterion for the failure of the sha check. If `git ls-remote` fails or comes back empty when `EXPECTED_SHA` is set, the script exits with `::error::` and enqueues nothing. Test: `EXPECTED_SHA` set and an unreachable remote gives an error and no deploy. 2. Declare `permissions: contents: read` in the `e2e` job and put that in criterion 4. 3. Add the line \"e2e never calls a real external service\" to the Must never table, pointing to criterion 4 or a new one. 4. In slice S2, prove the block for real before the merge: dispatch on the branch with a test that fails on purpose, confirm that the `e2e-results` artifact is uploaded, and then revert the test. 5. Update the plan's Answers and Assumptions sections with these answers." (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** builder's calls: the proof run (criterion 10) found `actions/upload-artifact@v4` skips the dot folder `e2e/.results`, so the step sets `include-hidden-files: true`; it also found a real flaky test (keys.spec.ts "Enter sends and the cursor stays", desktop, passed on retry), noted as the Backlog idea `e2eflaky-enter`; full commit pinning noted as Backlog idea `deploysha`
 **Side effects check:** all 18 rows walked against `db12e7b..HEAD` - applied: deploy (needs and sha gate), docs, decisions (AD-040 + index line), dependency (CI actions `actions/cache@v4`, `actions/upload-artifact@v4`, no package); no audit, table, route, error text, queue, realtime, env var of the apps, migration, screen, copy, WhatsApp, contact data, log line or paid service touched - gap found and fixed: root `AGENTS.md` commands and README `pnpm verify` line now name `pnpm ci:check`
 **Docs check:** re-read `e2e/AGENTS.md`, `docs/patterns/testing.md`, `docs/architecture.md#production-deploy`, README tests and `## Continuous deployment (Coolify)`, root `AGENTS.md` Commands, `docs/side-effects.md`, `docs/decisions.md` - all updated for AD-040; `pnpm docs:check` green
@@ -18,7 +18,7 @@ and `docs/side-effects.md` marks the screen row "by hand until it runs in CI". S
 a screen gesture (sending a voice note, the deals dialog, focus and shortcuts, the AI screens)
 passes CI and reaches production. Who pays: Renato's agencies, who meet the broken screen first,
 and the next feature threads (WhatsApp groups touches the gateway, inbox and bots), which lose their
-safety net. Evidence: the backlog item "Testes E2E no CI" (Ingest 2026-12-20) and the Chat v2
+safety net. Evidence: the backlog item "E2E tests in CI" (Ingest 2026-12-20) and the Chat v2
 review note "run `pnpm e2e` in CI"; no incident is recorded.
 
 When this ships, every push to `main` runs the browser tests on GitHub, a red browser test stops
@@ -188,12 +188,12 @@ The project says the truth about where the browser tests run.
 
 ## Answers
 
-- Q1 job layout: "Aprovo job `e2e` separado, em paralelo com `verify`, e `deploy` precisa dos dois. O pedido era 'antes do deploy'. 'No job verify' descrevia o meio, não a regra. Registrar como AD-040 e na linha de Differences from the source." - criteria 1, 3 / AD-040 / Differences
-- Q2 retries: "Sim, 1 retry no CI. Se um teste só passar no retry, o job passa, mas com aviso `Flaky browser tests: <n>` e os títulos no resumo. Se falhar duas vezes, o deploy fica bloqueado." - criterion 5
-- Q3 artifacts: "Sim. Subir `e2e/.results` só quando falhar, guardar por 7 dias, e só com dados do seed falso." - criteria 4, 6
-- Q4 minutes: "Aceito. Não é serviço pago novo, é o plano do GitHub que já existe. Não vou escalar. Se a cota acabar, o CI para e o deploy não acontece, então não vira cobrança silenciosa. Mesmo assim, anotar o custo extra por push nas Assumptions." - Assumptions
-- Q5 must never: "O job e2e nunca fala com WhatsApp, provedor de IA ou serviço externo de verdade. Usa só o provedor fake e não inicia worker nem wa-gateway (AD-031)." / "Se a checagem do sha falhar, o deploy não sai. Se `git ls-remote` der erro, `deploy.sh` não enfileira nada e termina com erro. Nunca fazer deploy 'por via das dúvidas'." / "O job e2e roda com `permissions: contents: read`, nada além disso." - Must never, criteria 3b, 4
-- Q6 tested commit: "Aceito o critério 3a. Se a run B mais nova falhar, a produção fica na versão anterior, e isso é o certo. Fixar o commit em cada deploy do Coolify vai para o Backlog como ideia." - criterion 3a / Out of scope
+- Q1 job layout: "I approve a separate `e2e` job, in parallel with `verify`, and `deploy` needs both. The request was 'before the deploy'. 'In the verify job' described the means, not the rule. Record it as AD-040 and in the Differences from the source line." - criteria 1, 3 / AD-040 / Differences
+- Q2 retries: "Yes, 1 retry in CI. If a test only passes on the retry, the job passes, but with the warning `Flaky browser tests: <n>` and the titles in the summary. If it fails twice, the deploy is blocked." - criterion 5
+- Q3 artifacts: "Yes. Upload `e2e/.results` only on failure, keep it for 7 days, and only with data of the fake seed." - criteria 4, 6
+- Q4 minutes: "Accepted. It is not a new paid service, it is the GitHub plan that already exists. I won't escalate. If the quota runs out, CI stops and the deploy does not happen, so it does not turn into a silent charge. Even so, note the extra cost per push in the Assumptions." - Assumptions
+- Q5 must never: "The e2e job never talks to WhatsApp, an AI provider or a real external service. It uses only the fake provider and starts neither worker nor wa-gateway (AD-031)." / "If the sha check fails, the deploy does not go out. If `git ls-remote` errors, `deploy.sh` enqueues nothing and ends with an error. Never deploy 'just in case'." / "The e2e job runs with `permissions: contents: read`, nothing beyond that." - Must never, criteria 3b, 4
+- Q6 tested commit: "I accept criterion 3a. If the newer run B fails, production stays on the previous version, and that is right. Pinning the commit in each Coolify deploy goes to the Backlog as an idea." - criterion 3a / Out of scope
 
 ## Differences from the source
 
@@ -203,4 +203,4 @@ The project says the truth about where the browser tests run.
 
 ## Sources
 
-- Dashboard Backlog item `e2eci` "Testes E2E no CI" (Ingest 2026-12-20) - binding - scope: `pnpm e2e` in CI before deploy, build cache, failure artifacts (trace/screenshot)
+- Dashboard Backlog item `e2eci` "E2E tests in CI" (Ingest 2026-12-20) - binding - scope: `pnpm e2e` in CI before deploy, build cache, failure artifacts (trace/screenshot)

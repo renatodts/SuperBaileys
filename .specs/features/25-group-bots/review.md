@@ -22,16 +22,16 @@ How it was checked:
 
 `.specs/features/25-group-bots/captures/` does not exist, and the plan cites no capture. There was nothing to inventory. The panel seen in the browser was checked against the wording of criterion 26 instead:
 
-| Criterion 26 item                                                                  | 1280x800                                                                                    | 390x844                                                           |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| "Bot no grupo" section in the group panel                                          | same (between description and Participantes)                                                | same                                                              |
-| Flow picker, "Nenhum" by default                                                   | same                                                                                        | same                                                              |
-| Keywords field                                                                     | same ("Palavras-chave (opcional)", placeholder "preço, horário")                            | same                                                              |
-| "Todos" / "Só estes participantes" / "Todos menos estes" with participants to tick | same (list shows only when the mode is not Todos)                                           | same                                                              |
-| Note that the flow does not read or save CRM data                                  | same                                                                                        | same                                                              |
-| "Salvar"; "Salvo." only after 200; api error text otherwise                        | same (keyword "a" → "Revise o bot do grupo: até 10 palavras-chave, de 2 a 40 letras cada.") | same                                                              |
-| Fits the window                                                                    | same (section 323 px wide; page scrollWidth 1280)                                           | same (section 336 px wide; scrollWidth 390, no horizontal scroll) |
-| Read-only flow name for a member without the right                                 | not seen in browser; code renders `groupBotLine`                                            | not seen                                                          |
+| Criterion 26 item                                                                          | 1280x800                                                                                       | 390x844                                                           |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| "Bot in the group" section in the group panel                                              | same (between description and Participants)                                                    | same                                                              |
+| Flow picker, "None" by default                                                             | same                                                                                           | same                                                              |
+| Keywords field                                                                             | same ("Keywords (optional)", placeholder "price, hours")                                       | same                                                              |
+| "Everyone" / "Only these participants" / "Everyone except these" with participants to tick | same (list shows only when the mode is not All)                                                | same                                                              |
+| Note that the flow does not read or save CRM data                                          | same                                                                                           | same                                                              |
+| "Save"; "Saved." only after 200; api error text otherwise                                  | same (keyword "a" → "Check the group's bot: up to 10 keywords, with 2 to 40 characters each.") | same                                                              |
+| Fits the window                                                                            | same (section 323 px wide; page scrollWidth 1280)                                              | same (section 336 px wide; scrollWidth 390, no horizontal scroll) |
+| Read-only flow name for a member without the right                                         | not seen in browser; code renders `groupBotLine`                                               | not seen                                                          |
 
 ## Findings
 
@@ -50,7 +50,7 @@ Criterion 19 S3 says the group is resolved only if, among other things, "the run
 
 Probe (db test, fresh database):
 
-- Input: flow `q` (question "Qual o pedido?", save to var) → `fim` (`type: 'end'`, no text). Ana sends `@loja`, and the bot asks. Ana sends `12345`.
+- Input: flow `q` (question "What is the order?", save to var) → `fim` (`type: 'end'`, no text). Ana sends `@loja`, and the bot asks. Ana sends `12345`.
 - Returned: `{"sends":0,"status":"resolved","end":"end"}`. The expected status is `waiting`.
 
 ### F3. The 2 h human window is not counted from the group's `bot_since` (criterion 16)
@@ -69,8 +69,8 @@ Probe (db test, fresh database):
 - `messagesLeft` (20 bot messages an hour) also counts failed or cancelled bot messages. That is conservative, and only a note.
 - Loop guard: a person who sends three quick split messages within 3 s of a bot message would end the run as `loop` with the hold. This is unlikely with human reading time. Not probed.
 - `setGroupBot` locks `wa_groups` and then the conversation (via `saveGroupBot`). `groupOnInbound` locks the conversation and only reads `wa_groups` without a lock, so I saw no deadlock. The lock order is still the reverse of the inbound path. Note only.
-- The panel's explanatory line says the bot answers "quando mencionarem o número" and does not mention keywords. Minor copy.
-- An inactive flow can be picked (it is shown as "(desligado)"). It then never answers, because the entry rule requires `active`. This matches criterion 3, but nothing in the panel warns about it.
+- The panel's explanatory line says the bot answers "when the number is mentioned" and does not mention keywords. Minor copy.
+- An inactive flow can be picked (it is shown as "(off)"). It then never answers, because the entry rule requires `active`. This matches criterion 3, but nothing in the panel warns about it.
 - The HTTP 400 check runs before the 404 and 403 checks, so a member without the right who sends a malformed body gets 400 rather than 403. Not wrong per the Surface table.
 - `.specs/STATE.md` says 25-group-bots was "delivered through a pull request" and that `review.md` records its gates. No PR exists from this branch yet (no push was done).
 - AD-044, the README group-bot paragraph and real-phone step 9 (criterion 28), and the audit sentence `group.bot` are present. No new log line carries text (criterion 23 S4): neither the db nor the api diff adds a log line, and the worker is unchanged.

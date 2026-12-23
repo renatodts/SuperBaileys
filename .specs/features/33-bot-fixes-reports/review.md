@@ -27,23 +27,22 @@ is not a product bug, but it turns CI red.
    The criterion 2 wording ("the newest customer message") allows this, but the Must never row and
    the Q1 reply do not.
    - Probe: copy of `packages/db/test/bot.test.ts` with an extra test, run from `/tmp/probe33` against
-     a throwaway database. Agent `entry: after_minutes 5`. Customer sends "quero falar com um
-     atendente", then "oi". Then `botOnTimeout` runs for the first message's timeout.
+     a throwaway database. Agent `entry: after_minutes 5`. Customer sends "I want to talk to an attendant", then "hi". Then `botOnTimeout` runs for the first message's timeout.
    - Returned: first message sends `[]` and schedules the timeout; second message sends `[]`. The
      timeout sends `["Olá, Bia!\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim"]`. The run is
      active (`endReason: null`, `messagesSent: 1`) and the conversation is
      `{status: open, owner: bot, hold: false}`.
-2. **"Agrupar por" and the company picker do nothing under a custom period, so the table shows
+2. **"Group by" and the company picker do nothing under a custom period, so the table shows
    numbers for a grouping (or company) the filters no longer name.** This breaks criterion 19 ("WHEN
-   the admin picks ... 'Agrupar por' ... and the company ... THEN the page SHALL reload the report").
+   the admin picks ... 'Group by' ... and the company ... THEN the page SHALL reload the report").
    In `reports.tsx` the reload effect is `if (preset !== 'custom') void load(...)`. Under
-   "Personalizado" only "Aplicar" reloads.
+   "Custom" only "Apply" reloads.
    - Probe: a scratch Playwright spec run with `pnpm e2e --config /tmp/probe33/pw/pw.config.ts`
-     against the e2e stack and its seed, at 1280x800 and 390x844. Steps: open Relatórios, pick
-     Riviera, pick Período "Personalizado", then pick Agrupar por "Fluxo final".
+     against the e2e stack and its seed, at 1280x800 and 390x844. Steps: open Reports, pick
+     Riviera, pick Period "Custom", then pick Group by "Final flow".
    - Returned, on both sizes: no `/bot-reports` request after either pick (`reqs []`). The select
      reads `end`, but the table still shows the `by=start` numbers: `Triagem 7 3 2 1 1 0 0 43%`,
-     `Vendas 1 0 0 1 0 0 0 0%`, `Total 8`. With `by=end` the e2e expects Triagem 6 and Vendas 50%.
+     `Vendas 1 0 0 1 0 0 0 0%`, `Total 8`. With `by=end` the e2e expects Triagem 6 and Sales 50%.
 
 ## Captures
 
@@ -52,23 +51,22 @@ There are no capture inventories. I checked the screens against criteria 18-21 a
 stack at 1280x800 and 390x844 (screenshots in `/tmp/probe33/shots`):
 
 - Tabs, filters, period line ("Riviera: 15/12/2026 a 21/12/2026 (America/Sao_Paulo)"), columns
-  and "% concluídas" all appear as criterion 18 asks. "Ver motivos" sits under the flow name, as the
+  and "% completed" all appear as criterion 18 asks. "See reasons" sits under the flow name, as the
   plan settled mid-build.
 - At 390 px the table becomes one card per flow instead of the sideways scroll criterion 21 asks
   for. The plan header records this as "Settled mid-build". The PO proxy approved the plan before
   that line was added, and the plan shows no separate approval for it.
-- The editor field "Voltar a atender depois de (horas)" shows 12 by default. A 0 shows "Informe de 1
-  a 168 horas, em número inteiro." and keeps the field. A 6 saves: on both sizes the PATCH returned
+- The editor field "Answer again after (hours)" shows 12 by default. A 0 shows "Enter 1 to 168 hours, as a whole number." and keeps the field. A 6 saves: on both sizes the PATCH returned
   200 and `reentryHours` read back as 6.
 
 ## Notes
 
 - **The e2e `tests/reports.spec.ts` fails on the phone project in 2 of 2 runs** (`Expected: 6,
   Received: 12`). The app is right. `getByText('Salvo.')` is a case-insensitive substring match and
-  already matches "Simula o fluxo como está na tela. Nada é enviado nem salvo.", so the test reads
+  already matches "Simulates the flow as it is on the screen. Nothing is sent or saved.", so the test reads
   the agent before the PATCH lands. The probe logged the same element after the 422. CI will be red
   until the locator is exact.
-- Request, "decisão do Renato no spec" (12 h window): Renato did not decide it. The PO proxy did,
+- Request, "Renato's decision in the spec" (12 h window): Renato did not decide it. The PO proxy did,
   under the standing authorization, and the plan says Renato must be told at delivery. That still
   needs doing.
 - Request, WhatsApp Business auto-replies: the real-phone test was not run (sandbox). It is left
@@ -77,15 +75,15 @@ stack at 1280x800 and 390x844 (screenshots in `/tmp/probe33/shots`):
 - `.specs/STATE.md` line about bot phase 2 still lists the five 11-bot review notes as open.
 - The Q4 reply's claim holds: with a 12 h window counted after `bot_since`, at most 2 runs start in
   a rolling 24 h, so the brake of 3 blocks nothing allowed today.
-- `by=end`: each deleted final flow gets its own row, all named "Fluxo excluído". They share the
-  React key `name:Fluxo excluído`, so "Ver motivos" opens all of them at once. Two deleted entry
+- `by=end`: each deleted final flow gets its own row, all named "Deleted flow". They share the
+  React key `name:Fluxo excluído`, so "See reasons" opens all of them at once. Two deleted entry
   agents with the same stored name merge into one row.
-- A user who manages no company gets "Carregando…" forever on Relatórios (`companyId` empty, `load`
+- A user who manages no company gets "Loading…" forever on Reports (`companyId` empty, `load`
   returns early with `loading` still true).
 - While a report reloads over an existing one, the only loading signal is `aria-busy`. Nothing
   visible changes.
-- The preset labels read "Últimos 7/30/90 dias"; criterion 19 names them "7 dias", "30 dias",
-  "90 dias".
+- The preset labels read "Last 7/30/90 days"; criterion 19 names them "7 days", "30 days",
+  "90 days".
 - `capTurn` still replaces `customer_asked`/`end` with `limit` when the turn's texts go past the
   limit, or when a group's hourly cap cuts them. This is as before the change.
 - `endRun` now returns `false` for an already-ended run. Its callers that write afterwards (the

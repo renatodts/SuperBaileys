@@ -14,7 +14,7 @@ Checked by reading the whole diff against the request, criteria, answers and `##
 - Where: `idsAreLoose` and `dropLooseIds` in `packages/db/src/start-conversation.ts`; `updateContact` and `deleteContact` in `packages/db/src/contacts.ts`.
 - Why: both lock the contact, check that no message exists, then delete its conversations. `postMessage` locks the conversation, not the contact. An uncommitted message is invisible to the check; the delete then waits for the conversation's lock and, once the message commits, removes the conversation and the message by cascade.
 - Effect: the api queues the send after its commit, so the text goes to the typed (possibly wrong) number while the panel keeps no conversation and no message. The edit or delete should have been refused, because a message exists.
-- Probe: contact with phone `5511987654321`, conversation started with a stubbed lookup answer. `postMessage` ("Bom dia") in a transaction held open 700 ms; meanwhile `updateContact` with phone `11 91111-2222`, and in a second run `deleteContact`.
+- Probe: contact with phone `5511987654321`, conversation started with a stubbed lookup answer. `postMessage` ("Good morning") in a transaction held open 700 ms; meanwhile `updateContact` with phone `11 91111-2222`, and in a second run `deleteContact`.
 - Returned, both runs: `postMessage` succeeded with a send to `551187654321@s.whatsapp.net`; the edit or delete answered done; afterwards 0 messages and 0 conversations.
 - Likelihood: low. The real window is the length of one `postMessage` transaction; the probe widened it. An incoming customer message does not have the problem: the same probe with `ingestInboundTx` made the edit wait and answer `phone_of_whatsapp`, with the message kept.
 - Direction: lock the contact's conversations before checking for messages, in the order the inbox and the merge use (conversations, then contact).
@@ -34,7 +34,7 @@ Read in the code, not probed:
 - Correcting the phone also deletes the empty conversation, but the audit row names only the phone change.
 - Photo stored by the gateway after the api stopped waiting (30 s): the object stays in S3 with `photo_key` null, so deleting the contact does not remove it. Relevant to the LGPD item.
 - The LGPD backlog item is outside the repository, so whether the photo was added to it was not verified.
-- The contact page disables "Iniciar conversa" when no number is connected, even if a conversation exists that the api would open; the page's conversation list still leads to it.
+- The contact page disables "Start conversation" when no number is connected, even if a conversation exists that the api would open; the page's conversation list still leads to it.
 - Two contacts already holding one number in both ninth-digit forms are two rows in the export; the import keeps the first and reports the second as repeated.
 - Two people editing one field with several choices: the last save replaces the whole list, as for every other field type.
 - Money fields refuse negative amounts; the spec does not say either way.

@@ -18,7 +18,7 @@ there. The builder's rules say when to propose but do not forbid announcing and 
 nothing in the code notices it. The AI chat step of the bots and both test chats run the same loop,
 so a customer can get "I'll check, one moment" and then nothing until they write again.
 
-Renato approved fixing both and shipping it (2026-12-21 21:40 UTC, "Pode sim, com o TLC Spec Lean").
+Renato approved fixing both and shipping it (2026-12-21 21:40 UTC, "Yes, go ahead, with TLC Spec Lean" (translated)).
 When this ships, a turn that announces an action without doing it gets one more model call, in the
 same turn, that asks the model to do it, ask, or give a complete answer.
 
@@ -135,7 +135,7 @@ None - no route, table, env var, queue or screen changes.
 
 ## Answers
 
-- Renato, 2026-12-21 21:40 UTC: "Pode sim, com o TLC Spec Lean" to the proposal of fixing the builder (one follow-up per message) and the bots (prompt rule plus a check before sending), and putting it live (criteria 1-7)
+- Renato, 2026-12-21 21:40 UTC: "Yes, go ahead, with TLC Spec Lean" (translated) to the proposal of fixing the builder (one follow-up per message) and the bots (prompt rule plus a check before sending), and putting it live (criteria 1-7)
 - PO proxy, 2026-12-21: "APPROVE with conditions" (criteria 3-7): silent tools do not block the follow-up (4); only a question after the announcement exempts it (5; the review pass widened it to a real question anywhere, greetings and closings aside); team promises go to the attendant (5); a handoff may be announced together with its route (4, 7); the final text reads as the only message (5); the builder proposes only when asked and keeps a plain answer (3); a promise may still go out when the follow-up fails (4); after the deploy, Renato repeats his builder case and one bot case with a real model
 
 ## Differences from the source

@@ -7,8 +7,8 @@ Scope: every commit after `ec5152c` (`1779cea`, `e01559b`, `0dae950`); the worki
 uncommitted changes.
 
 **Verdict: not ready - 2 findings.** Most of the request works in the running app: the cursor stays
-in the box after Enter and after "Responder", Alt+R / Enter / Esc record, send and cancel a voice
-note, Alt+↑/↓ change conversation, the tooltips show keycaps, "?" opens "Atalhos de teclado", and
+in the box after Enter and after "Reply", Alt+R / Enter / Esc record, send and cancel a voice
+note, Alt+↑/↓ change conversation, the tooltips show keycaps, "?" opens "Keyboard shortcuts", and
 `.specs/ui-guidelines.md` + AD-037 hold the guideline. Two things break: (1) text typed right after
 Enter can be lost for good when that send fails after the server stored it, which is a `## Must
 never` row, and (2) opening someone else's conversation on a desktop does not focus the box, which
@@ -27,7 +27,7 @@ as each probe below says.
 
 The plan has no `captures/` directory, and its "Differences from the source" says "no binding
 capture; the request is text only", so there are no capture tables. I looked at the running screens
-anyway (mic tooltip, "Cancelar resposta" tooltip, the "Atalhos de teclado" dialog at 1280x800, and
+anyway (mic tooltip, "Cancel reply" tooltip, the "Keyboard shortcuts" dialog at 1280x800, and
 the conversation at 390x844). Nothing looked broken: tooltips sit above their control inside the
 window, and the dialog lists the three groups with keycaps.
 
@@ -46,31 +46,30 @@ window, and the dialog lists the three groups with keycaps.
      first `POST /api/conversations/<id>/messages` to the server (real status 202, body
      `{"text":"probe-ok","clientMessageId":"3ece57ac-…"}`), then answered the page with 502 after
      1.5 s. Typed `probe-ok`, Enter, then typed ` probe-bom-dia`.
-   - Result: after the failure the box held `"probe-ok probe-bom-dia"` and the page showed "Algo
-     deu errado. Tente de novo.". After Enter the box was `""`, and the server's outgoing messages
+   - Result: after the failure the box held `"probe-ok probe-bom-dia"` and the page showed "Something went wrong. Try again.". After Enter the box was `""`, and the server's outgoing messages
      containing "probe" were `["probe-ok"]`. `probe-bom-dia` was lost.
    - Before this change the box was disabled during the send, so this path did not exist for text
      typed after Enter. Editing the text after a failure and retrying had the same old weakness.
 2. **Criterion 4 / Q2: opening someone else's conversation on a desktop does not focus the box.**
    The criterion says "desktop, someone else's conversation → focused (notes are allowed)", and Q2
-   says "no desktop o cursor vai para a caixa". `focusOnOpen` is called with
+   says "on desktop the cursor goes to the box". `focusOnOpen` is called with
    `boxEnabled: !boxDisabled`, and the textarea stays `disabled` while `!noteMode && !can.reply`.
-   So in a conversation another person handles, the cursor goes nowhere until "Nota interna" is
+   So in a conversation another person handles, the cursor goes nowhere until "Internal note" is
    ticked.
    - Probe ("P2"): `page.route` stubbed `GET /api/conversations/<id>` with `canAct.reply=false`
-     (placeholder "Outra pessoa está atendendo…").
+     (placeholder "Somebody else is answering…").
    - Result at 1280x800: `{"disabled":true,"focused":false,"active":"BODY","fine":true}`.
 
 ## Notes
 
 - Esc cancels a pending reply from anywhere criterion 18 allows (list, timeline, body, composer), not only "in the message box" as criterion 9 says.
-- The "Nota interna" tooltip reads "Nota interna: só a equipe vê", and criterion 10 lists "Nota interna".
-- While recording, the primary button's tooltip reads "Enviar áudio" with Enter. Criterion 10 lists "Enviar" Enter.
-- A successful send runs `setReplyTo(null)`, which also clears a "Responder" picked on another bubble while the send was running.
+- The "Internal note" tooltip reads "Internal note: only the team sees it", and criterion 10 lists "Internal note".
+- While recording, the primary button's tooltip reads "Send audio" with Enter. Criterion 10 lists "Send" Enter.
+- A successful send runs `setReplyTo(null)`, which also clears a "Reply" picked on another bubble while the send was running.
 - `remainingText`: if the person deletes the sent text during the send and retypes exactly the same text, the box is emptied on success.
-- The "Atalhos de teclado" button is hidden under `(hover: none)` (`inbox.css`), so on a phone the dialog cannot be opened. Criterion 15 does not name devices.
-- Holding Enter on the focused "Enviar" while recording: auto-repeat clicks the button natively. The `event.repeat` guard covers only dispatched shortcuts. Focus moves back to the box quickly, so I saw no double send; this is a note only.
-- A refused microphone: focus returned to the box and "Microfone indisponível" was shown, as the plan's state diagram says. I saw this in the scratch run, which was not a probe.
+- The "Keyboard shortcuts" button is hidden under `(hover: none)` (`inbox.css`), so on a phone the dialog cannot be opened. Criterion 15 does not name devices.
+- Holding Enter on the focused "Send" while recording: auto-repeat clicks the button natively. The `event.repeat` guard covers only dispatched shortcuts. Focus moves back to the box quickly, so I saw no double send; this is a note only.
+- A refused microphone: focus returned to the box and "Microphone unavailable" was shown, as the plan's state diagram says. I saw this in the scratch run, which was not a probe.
 - `focusBox` keeps a pending request when the textarea is not mounted, and applies it on a later render. I found no screen that leaves the composer unmounted, so this is a note only.
 - `.specs/STATE.md` had no "plan template note". The build added a line at the top of Decisions ("Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037)"), which meets criterion 20's intent.
 - Guideline: the user-facing text is in Portuguese, the "never changes who receives a message or who owns a conversation without a recorded product decision" rule is there (rule 6), and today's shortcuts are listed. Criterion 20 and approval condition 2 are met.

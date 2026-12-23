@@ -234,7 +234,7 @@ None left open.
 
 ## Answers
 
-Renato, comments of 2026-12-22 on the discovery document, "Aprovado" on each of its nine decisions. For this stage: 1
+Renato, comments of 2026-12-22 on the discovery document, "Approved" on each of its nine decisions. For this stage: 1
 (only who has a won deal or an order in the store), 2 (a buyer nobody knew becomes a contact, which is then told), 5 (old
 contacts of decision 1 yes; old sales never, not even in the reading of changes), 8 (the e-mail is a chosen field).
 

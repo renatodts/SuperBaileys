@@ -1,10 +1,10 @@
 # Screen migration to the new layout
 
-**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 (criterion 21 replaces the Q5 default in the plan, experience doc and prototype; one opening-hours error string "Use o formato 08:00-18:00." and "Editar campos"; ChipsInput separators per field in experience.md; phone contact page and desktop Numbers prototypes before part 2; 390x844 captures of Team › Companies and Admin › Agencies close finding 10 or get compact rows in part 2; S10 numbering) - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 (criterion 21 replaces the Q5 default in the plan, experience doc and prototype; one opening-hours error string "Use the format 08:00-18:00." and "Edit fields"; ChipsInput separators per field in experience.md; phone contact page and desktop Numbers prototypes before part 2; 390x844 captures of Team › Companies and Admin › Agencies close finding 10 or get compact rows in part 2; S10 numbering) - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** part 1 sent at 336cc84 (review.md); part 2 sent at 6d93e94 (slices S5-S8, review-part2.md); part 3 sent at e2a7501 (slice S9, review-part3.md)
-**Fix pass:** part 1 done - F1 "Marcar como lida" is busy while it saves (one PATCH, goes back on failure); F2 a ChipsInput whose focus moves to a button makes its chip in the capture phase of that click, so the reflow no longer swallows "Criar campo"; both in e2e `tests/controls.spec.ts`. Notes not fixed (listed in review.md); part 2 done - F1 a click outside "Mais opções" gives focus back to its button (and the menu skips disabled items); F2, F3 the card title rule is scoped to the contact and number cards, so Team and Admin match their captures again; also the phone contact page puts Atendimento and Etiquetas before Campos, and the phone "Resolver" keeps its tick; part 3 done - F1 focus leaving a picked card puts it back and focus is pulled back only once per move; F2, F3 every position write locks the stage before any deal row; F4 a board load or "Carregar mais" waits for a move in flight; F5 Esc and a refused key drop give focus back to the handle; F6 the position counts the whole stage; F7 e2e for a failed drag across stages and leaving a pick, worker test for the AI tools on top; F8 side-effects note corrected. Notes not fixed (listed in review-part3.md)
-**Break the plan:** round 1 - critical: 0 - high: 5 - H1 the AI tools `criar_negocio` / `mover_negocio` (packages/db/src/ai-crm.ts) write deals directly and would skip positions: both now use the same `topPosition` helper (criteria 25, 27, Changes underneath); H2 the Sales link from the chat carries `?companyId=` and the remembered company would override it: the company in the link comes first (criterion 11); H3 the phone chat header dropped "Assumir"/"Reabrir" and "Marcar como lida": the primary action of today stays visible and every other allowed action, the read switch included, goes in the menu (criterion 21); H4 select options may hold commas ("Campinas, SP"): `ChipsInput` takes its separators per field and select options split on line breaks only (criteria 4, 5, 10); H5 Android keyboards send no comma keydown: chips split on the input's value, not on key events (criterion 4); scope gap: help texts and shortcuts reviewed per screen (criterion 39, experience.md); also `/me` companies gain `isDefault` (Surface, criterion 11) and the checkbox grep reads only `.tsx`
+**Fix pass:** part 1 done - F1 "Mark as read" is busy while it saves (one PATCH, goes back on failure); F2 a ChipsInput whose focus moves to a button makes its chip in the capture phase of that click, so the reflow no longer swallows "Create field"; both in e2e `tests/controls.spec.ts`. Notes not fixed (listed in review.md); part 2 done - F1 a click outside "More options" gives focus back to its button (and the menu skips disabled items); F2, F3 the card title rule is scoped to the contact and number cards, so Team and Admin match their captures again; also the phone contact page puts Service and Tags before Fields, and the phone "Resolve" keeps its tick; part 3 done - F1 focus leaving a picked card puts it back and focus is pulled back only once per move; F2, F3 every position write locks the stage before any deal row; F4 a board load or "Load more" waits for a move in flight; F5 Esc and a refused key drop give focus back to the handle; F6 the position counts the whole stage; F7 e2e for a failed drag across stages and leaving a pick, worker test for the AI tools on top; F8 side-effects note corrected. Notes not fixed (listed in review-part3.md)
+**Break the plan:** round 1 - critical: 0 - high: 5 - H1 the AI tools `criar_negocio` / `mover_negocio` (packages/db/src/ai-crm.ts) write deals directly and would skip positions: both now use the same `topPosition` helper (criteria 25, 27, Changes underneath); H2 the Sales link from the chat carries `?companyId=` and the remembered company would override it: the company in the link comes first (criterion 11); H3 the phone chat header dropped "Take"/"Reopen" and "Mark as read": the primary action of today stays visible and every other allowed action, the read switch included, goes in the menu (criterion 21); H4 select options may hold commas ("Campinas, SP"): `ChipsInput` takes its separators per field and select options split on line breaks only (criteria 4, 5, 10); H5 Android keyboards send no comma keydown: chips split on the input's value, not on key events (criterion 4); scope gap: help texts and shortcuts reviewed per screen (criterion 39, experience.md); also `/me` companies gain `isDefault` (Surface, criterion 11) and the checkbox grep reads only `.tsx`
 
 ## Problem
 
@@ -16,13 +16,13 @@ at 1280x800 and 390x844 (2026-12-21, on `9587f88`) show what a person pays for t
 - Pages that pick a company (Contacts › Tags and Fields, Sales, Numbers, every Bots tab) open on
   the first company in alphabetical order, often an empty one, so the page says "nothing yet"
   while the person's own company has data (finding 7; reproduced: Sales and every Bots tab open on
-  "Outra Empresa" for the e2e master).
+  `Outra Empresa` for the e2e master).
 - The contact page stacks bare headings on the page background (finding 8); a number's row on
   Numbers is ~120 px tall because its history column holds a heading, a badge, three lines of
   counters and two buttons, and on a phone one number takes the whole screen (findings 9, 10);
   the "add" forms of Numbers and Contacts › Fields sit above the list the person came to see
   (finding 11); on a phone the Sales filters take half the screen before the first column
-  (finding 12); the Transcription tab shows a disabled form with a visible "Salvar" when there is
+  (finding 12); the Transcription tab shows a disabled form with a visible "Save" when there is
   no AI connection (finding 13); on a phone the conversation header wraps five actions into two
   rows above the messages (finding 14).
 - On/off options are bare browser checkboxes (25 of them across inbox, contacts, sales, bots,
@@ -32,7 +32,7 @@ at 1280x800 and 390x844 (2026-12-21, on `9587f88`) show what a person pays for t
 - Sales cards follow the last change time: nobody can put the most important deal of a stage on
   top, and a card jumps to the top whenever anyone edits it.
 
-Evidence: Renato's backlog item "Novo layout das telas" (dashboard Backlog, id
+Evidence: Renato's backlog item "New screen layout" (dashboard Backlog, id
 `xr5eair2j20e25ajspim`): computer-vision review of the visual experience, sort-order components
 (drag and drop), cards that are a pile of texts and sections, more sidebars, drawers and modals;
 its ingest notes add the screen-by-screen review of every tab, button, input and help text, a
@@ -113,15 +113,15 @@ States: none - a deal's status transitions are unchanged; position is an order k
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                                                                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain      | the order of deals in a stage meant "last change first", now means "manual position, new deals first" - read by `getBoard`, `listDeals` (stage pages), the board screen                                                                                                                                                   |
-| stored data | migration backfills `position` per stage from today's order (`updated_at desc, id desc` -> 0, 1, 2, ...), so no board changes order on the day it ships                                                                                                                                                                   |
-| shared code | `packages/db/src/ai-crm.ts` `criar_negocio` and `mover_negocio` insert and move deals directly: both set the position with `topPosition` (criteria 25, 27)                                                                                                                                                                |
-| shared code | `/me` (`apps/api/src/routes.ts`) companies gain `isDefault` (additive); readers: `apps/web/lib/types.ts` `Me`, the company pickers (criterion 11)                                                                                                                                                                         |
-| shared code | `listDeals` ordering for a contact (`contactId`) stays "open first, then newest change" (the chat deals dialog, contact page) - criterion 32; `createDeal` sets the top position; `updateDeal` gains `after`                                                                                                              |
-| shared code | `BotSwitch`, `AiAutofillSwitch`, `ConversationBot`, `AutofillToggle`, `TagEditor`, `FieldsAdmin`, `parseKeywords` (lib/bots.ts and lib/groups.ts), `parseFields`, `parseRanges` callers: each moves to `Switch` / `ChipsInput`; the parse rules stay and are reused by the chips validators                               |
-| shared code | every `useState(companies[0]?.id ?? '')` company picker (bots list, AI agents, skills, knowledge, MCPs, reports, transcription, contacts fields, tags, import, numbers) and Sales' `initialCompany(companies, wantedCompany)` (link first, chat's `funnelHref`, "Limpar"): each uses `useCompanyChoice` - criteria 11, 12 |
+| Front       | What changes                                                                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| domain      | the order of deals in a stage meant "last change first", now means "manual position, new deals first" - read by `getBoard`, `listDeals` (stage pages), the board screen                                                                                                                                                  |
+| stored data | migration backfills `position` per stage from today's order (`updated_at desc, id desc` -> 0, 1, 2, ...), so no board changes order on the day it ships                                                                                                                                                                  |
+| shared code | `packages/db/src/ai-crm.ts` `criar_negocio` and `mover_negocio` insert and move deals directly: both set the position with `topPosition` (criteria 25, 27)                                                                                                                                                               |
+| shared code | `/me` (`apps/api/src/routes.ts`) companies gain `isDefault` (additive); readers: `apps/web/lib/types.ts` `Me`, the company pickers (criterion 11)                                                                                                                                                                        |
+| shared code | `listDeals` ordering for a contact (`contactId`) stays "open first, then newest change" (the chat deals dialog, contact page) - criterion 32; `createDeal` sets the top position; `updateDeal` gains `after`                                                                                                             |
+| shared code | `BotSwitch`, `AiAutofillSwitch`, `ConversationBot`, `AutofillToggle`, `TagEditor`, `FieldsAdmin`, `parseKeywords` (lib/bots.ts and lib/groups.ts), `parseFields`, `parseRanges` callers: each moves to `Switch` / `ChipsInput`; the parse rules stay and are reused by the chips validators                              |
+| shared code | every `useState(companies[0]?.id ?? '')` company picker (bots list, AI agents, skills, knowledge, MCPs, reports, transcription, contacts fields, tags, import, numbers) and Sales' `initialCompany(companies, wantedCompany)` (link first, chat's `funnelHref`, "Clear"): each uses `useCompanyChoice` - criteria 11, 12 |
 
 ## Surface
 
@@ -157,15 +157,15 @@ States: none - a deal's status transitions are unchanged; position is an order k
 | Decisions         | yes      | AD-062 (switch, chips, menu, company memory), AD-064 (deal order)                               |
 | Deploy            | yes      | after each merge                                                                                |
 
-**Side effects check (part 1, S1-S4 and the S10 rows for AD-062):** Tenant isolation - `GET /me` reads `is_default` inside `withTenant`, no new table; Access - no new route; Screen or control - every converted screen e2e green at both sizes (104 passed), screenshots checked; Copy - "Marque" became "Ligue" on Skills and MCPs (switches), new strings from `experience.md` only; Docs and Decisions - AD-062 written; Deploy - after the merge. Migration, Realtime, Audit: none in part 1.
+**Side effects check (part 1, S1-S4 and the S10 rows for AD-062):** Tenant isolation - `GET /me` reads `is_default` inside `withTenant`, no new table; Access - no new route; Screen or control - every converted screen e2e green at both sizes (104 passed), screenshots checked; Copy - "Tick" became "Turn on" on Skills and MCPs (switches), new strings from `experience.md` only; Docs and Decisions - AD-062 written; Deploy - after the merge. Migration, Realtime, Audit: none in part 1.
 
 **Docs check (part 1):** re-read `.specs/ui-guidelines.md` Components (items 6-9 added), `packages/ui/AGENTS.md` (Switch, ChipsInput, Menu, chips tests), `docs/decisions.md` and `.specs/STATE.md` (AD-062), `apps/web/AGENTS.md` and README (no checkbox or company picker rule to change).
 
-**Side effects check (part 2, S5-S8):** Tenant isolation and Access - no api change; Screen or control - contact page, Numbers, Contacts › Fields and Tags, Sales filters and the phone chat header, e2e green at both sizes (117 passed, phone header actions through `chatAction` in `e2e/fixtures.ts`), screenshots checked; Copy - "Pedidos na última hora: n de m" without the button cap, the card line "Histórico: <state> · <n conversas>", "Filtros · n", "Mais opções", "Novo número", "Novo campo", "Nova etiqueta" from `experience.md`; Realtime, Migration, Audit: none.
+**Side effects check (part 2, S5-S8):** Tenant isolation and Access - no api change; Screen or control - contact page, Numbers, Contacts › Fields and Tags, Sales filters and the phone chat header, e2e green at both sizes (117 passed, phone header actions through `chatAction` in `e2e/fixtures.ts`), screenshots checked; Copy - "Requests in the last hour: n of m" without the button cap, the card line "History: <state> · <n conversations>", "Filters · n", "More options", "New number", "New field", "New tag" from `experience.md`; Realtime, Migration, Audit: none.
 
-**Docs check (part 2):** re-read `.specs/ui-guidelines.md` Components (item 10 added: create in a dialog, cards, phone header menu and filters panel), `docs/self-hosting.md` history paragraph (the Numbers card line and "Detalhes"), `docs/architecture.md` (still true), `e2e/AGENTS.md` (spec list).
+**Docs check (part 2):** re-read `.specs/ui-guidelines.md` Components (item 10 added: create in a dialog, cards, phone header menu and filters panel), `docs/self-hosting.md` history paragraph (the Numbers card line and "Details"), `docs/architecture.md` (still true), `e2e/AGENTS.md` (spec list).
 
-**Side effects check (part 3, S9):** Tenant isolation - the sibling and stage reads run inside `withTenant`, another company's deal answers 409 like a missing one (api test); Access - `PATCH /deals/:id` keeps its sales permission check; Migration - 0040 adds `deals.position`, a backfill that rewrites every deal row once to keep today's order, and a plain `CREATE INDEX` that blocks writes to `deals` while it builds (seconds at today's sizes, during the deploy's migration step); Realtime - a same-stage move publishes `deal`, the board defers its refetch while a card is held; Audit - `deal.move` only on a stage change; Screen - Sales board with handles, e2e `board.spec.ts` at both sizes (mouse, finger, keys, refused move); Copy - "Mover <título>", the pick and move announcements, "Movimento cancelado.", the two error strings from `experience.md`; Deploy - after the merge.
+**Side effects check (part 3, S9):** Tenant isolation - the sibling and stage reads run inside `withTenant`, another company's deal answers 409 like a missing one (api test); Access - `PATCH /deals/:id` keeps its sales permission check; Migration - 0040 adds `deals.position`, a backfill that rewrites every deal row once to keep today's order, and a plain `CREATE INDEX` that blocks writes to `deals` while it builds (seconds at today's sizes, during the deploy's migration step); Realtime - a same-stage move publishes `deal`, the board defers its refetch while a card is held; Audit - `deal.move` only on a stage change; Screen - Sales board with handles, e2e `board.spec.ts` at both sizes (mouse, finger, keys, refused move); Copy - "Move <title>", the pick and move announcements, "Move canceled.", the two error strings from `experience.md`; Deploy - after the merge.
 
 **Docs check (part 3):** `.specs/ui-guidelines.md` Components item 11 (board drag), `docs/decisions.md` and `.specs/STATE.md` (AD-064; AD-063 was taken by 49-flow-canvas), README and `docs/user-guide.md` Sales (cards ordered by hand), `docs/architecture.md` (data model unchanged in shape), `e2e/AGENTS.md` (spec list).
 
@@ -186,9 +186,7 @@ Every on/off option is a switch.
    accessible state SHALL be `aria-checked` true or false
 3. IF the api refuses a switch that saves on toggle THEN the switch SHALL show the value before
    the click and the error line beside it, and while the request runs it SHALL be `aria-busy`
-   and ignore a second toggle ("Não usar bot", "IA não altera este contato", "Bot nesta
-   conversa", "Preenchimento automático pela IA", "Ativo", "Mostrar para a agência", Conexões de
-   IA default tools, "Marcar como lida")
+   and ignore a second toggle ("Don't use bot", "AI doesn't change this contact", "Bot in this conversation", "AI autofill", "Active", "Show to the agency", AI connections default tools, "Mark as read")
 
 ### S2: chips for lists (P1, part 1)
 
@@ -205,12 +203,12 @@ Typed lists become chips; picked lists keep database ids.
    - "a, b,, c" -> a, b, c; "A" when "a" exists -> not added (case-insensitive, trimmed, inner
      spaces collapsed); "Campinas, SP" in select options (line break only) -> one chip
 6. WHEN the box is empty and the person presses Backspace THEN the last chip SHALL be removed;
-   each chip SHALL have a remove button named "Remover <label>"
+   each chip SHALL have a remove button named "Remove <label>"
 7. WHEN the field loses focus with text in the box THEN that text SHALL become a chip before any
    save reads the list
 8. IF a validator refuses a piece THEN the chip SHALL be marked invalid with the field's error
    line under it and the form's save SHALL stay refused with that line
-   - opening hours "13h às 18h" -> invalid, "Use o formato 08:00-18:00."; "08:00-12:00" -> valid
+   - opening hours "13:00 to 18:00" -> invalid, "Use the format 08:00-18:00."; "08:00-12:00" -> valid
 9. WHERE a `ChipsInput` has `suggestions` (`{id, label}`) THEN typing SHALL filter them, ↑/↓ and
    Enter SHALL pick one, and the chip SHALL carry its `id`; WHERE it is `restricted` THEN text that
    matches no suggestion SHALL not become a chip
@@ -224,10 +222,10 @@ Typed lists become chips; picked lists keep database ids.
 **Acceptance Criteria**
 
 11. WHEN a page with a company picker opens THEN it SHALL select, in order: the company named in
-    the page's link (`?companyId=`, as the chat's "Ver no funil" sends) if it is in the list; else
+    the page's link (`?companyId=`, as the chat's "See in the funnel" sends) if it is in the list; else
     the company the person last picked on any such page if in the list; else the agency's default
     company (`isDefault`, AD-060, now on `/me` companies) if in the list; else the first
-    - remembered "Riviera", list [Outra, Riviera] -> Riviera; link X and remembered Y ->
+    - remembered "Riviera", list [`Outra`, Riviera] -> Riviera; link X and remembered Y ->
       X; remembered id not in list, default "Riviera" -> Riviera; nothing remembered, no
       default -> first
 12. WHEN a person changes the company on a page with a picker THEN the page SHALL remember it
@@ -239,49 +237,49 @@ Typed lists become chips; picked lists keep database ids.
 ### S4: transcription without a connection (P2, part 1)
 
 13. WHILE the company's agency has no AI connection THEN the Transcription card SHALL show only an
-    empty state ("Nenhuma conexão de IA ainda." and, for masters, the link "Adicionar conexão" to
-    Bots › Conexões de IA; for others "Peça a um master para criar uma conexão de IA.") and no form
-    or "Salvar"
+    empty state ("No AI connections yet." and, for masters, the link "Add connection" to
+    Bots › AI connections; for others "Ask a master to create an AI connection.") and no form
+    or "Save"
 
 ### S5: contact page in cards (P1, part 2)
 
-14. WHEN a person opens a contact THEN the page SHALL show the `Card`s "Atendimento" (the two
-    switches), "Etiquetas" (chips), "Campos" (with "Editar campos" in the card header), "Negócios"
-    ("Novo negócio" in the card header), "Conversas" and "Atividade", and "Excluir contato" last;
-    above 820 px "Atendimento", "Etiquetas" and "Negócios" SHALL sit in a column beside "Campos";
+14. WHEN a person opens a contact THEN the page SHALL show the `Card`s "Service" (the two
+    switches), "Tags" (chips), "Fields" (with "Edit fields" in the card header), "Deals"
+    ("New deal" in the card header), "Conversations" and "Activity", and "Delete contact" last;
+    above 820 px "Service", "Tags" and "Deals" SHALL sit in a column beside "Fields";
     at 820 px or less one column
 
 ### S6: numbers in cards (P1, part 2)
 
 15. WHEN a person opens Numbers THEN each number SHALL be a `Card` with its nickname and status
-    badge in the header, a facts row (Empresa, Telefone, Bot, Última atividade) and its actions;
-    the history SHALL be one line ("Histórico: <state> · <n conversas>") with a "Detalhes" button
-16. WHEN a person uses "Detalhes" THEN a `Modal` titled "Sincronização do histórico" SHALL show
-    the counters and "Sincronizar histórico recente" as today's block does, and focus SHALL return
-    to "Detalhes" on close
-17. WHEN a person with the right uses "Novo número" THEN a `Modal` SHALL ask Empresa (remembered,
-    criterion 11) and Apelido do número and add it with "Adicionar número"; the page SHALL no
+    badge in the header, a facts row (Company, Phone, Bot, Last activity) and its actions;
+    the history SHALL be one line ("History: <state> · <n conversations>") with a "Details" button
+16. WHEN a person uses "Details" THEN a `Modal` titled "History sync" SHALL show
+    the counters and "Sync recent history" as today's block does, and focus SHALL return
+    to "Details" on close
+17. WHEN a person with the right uses "New number" THEN a `Modal` SHALL ask Company (remembered,
+    criterion 11) and Number nickname and add it with "Add number"; the page SHALL no
     longer show the add form above the list; IF the api refuses THEN the dialog SHALL stay open
     with the error
 
 ### S7: create in a dialog on Contacts (P2, part 2)
 
-18. WHEN an admin uses "Novo campo" on Contacts › Fields THEN a `Modal` SHALL ask the name, the
-    type and, for a select, the options (chips) and create it with "Criar campo"; the form above
+18. WHEN an admin uses "New field" on Contacts › Fields THEN a `Modal` SHALL ask the name, the
+    type and, for a select, the options (chips) and create it with "Create field"; the form above
     the list SHALL be gone; editing stays in the side panel
-19. WHEN an admin uses "Nova etiqueta" on Contacts › Tags THEN a `Modal` SHALL ask the name and
+19. WHEN an admin uses "New tag" on Contacts › Tags THEN a `Modal` SHALL ask the name and
     colour and create it; the inline form above the list SHALL be gone
 
 ### S8: Sales filters and chat header on a phone (P1, part 2)
 
 20. WHILE the window is 820 px wide or less THEN Sales SHALL show the search box and one button
-    "Filtros" (with " · <n>" when n filters differ from the default) on one row; WHEN tapped THEN
-    a `SidePanel` SHALL hold Empresa, the status buttons and the "Meus negócios" switch, and each
+    "Filters" (with " · <n>" when n filters differ from the default) on one row; WHEN tapped THEN
+    a `SidePanel` SHALL hold Company, the status buttons and the "My deals" switch, and each
     change SHALL apply at once; above 820 px the filter row SHALL stay as today with the switch
 21. WHILE the window is 820 px wide or less THEN the conversation header SHALL show back, the
-    contact, today's primary action ("Assumir" or "Reabrir" when allowed, else "Resolver") and a
-    "Mais opções" `Menu` holding every other allowed action in today's order (Negócios, Contato,
-    Transferir, Devolver, Resolver when not primary) and "Marcar como lida" as a switch item
+    contact, today's primary action ("Take" or "Reopen" when allowed, else "Resolve") and a
+    "More options" `Menu` holding every other allowed action in today's order (Deals, Contact,
+    Transfer, Return, Resolve when not primary) and "Mark as read" as a switch item
     (`menuitemcheckbox`); nothing the header offers today SHALL be missing; above 820 px it SHALL
     stay as today
 22. WHEN a person opens a `Menu` THEN focus SHALL go to its first item, ↑/↓ SHALL move, Enter
@@ -312,12 +310,12 @@ Typed lists become chips; picked lists keep database ids.
     person's open board SHALL show the new order after its refetch
 34. WHEN a person drags a card by its handle (mouse or finger) THEN a placeholder SHALL show where
     it lands in any column, and on drop the card SHALL stay there while the api answers; IF the
-    api refuses THEN the card SHALL go back with "Não foi possível mover o negócio." (409
-    `order_changed`: "A ordem mudou. Tente de novo." and the board refetches)
+    api refuses THEN the card SHALL go back with "The deal couldn't be moved." (409
+    `order_changed`: "The order changed. Try again." and the board refetches)
 35. WHEN a person focuses a card's handle and presses Space or Enter THEN the card SHALL be picked;
     ↑/↓ SHALL move it in its column, ←/→ to the same index of the previous or next column (clamped),
     Space or Enter SHALL drop (one PATCH), Esc SHALL put it back; a live region SHALL announce
-    "Movendo <título>. Etapa <etapa>, posição i de n." without gendered words
+    "Moving <title>. Stage <stage>, position i of n." without gendered words
 36. WHEN a drag nears the board's left or right edge THEN the board SHALL scroll sideways, and the
     column's list SHALL scroll near its top and bottom edges (48 px, `autoScrollStep`)
 37. The board drag SHALL work at 1280x800 and 390x844 (e2e: mouse, finger via CDP, keyboard)
@@ -343,15 +341,15 @@ Typed lists become chips; picked lists keep database ids.
 
 ## Assumptions
 
-| Assumption                           | Chosen default                                                                                                                                                      | Rationale                                                                                        | Confirmed? |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------- |
-| Q1 which checkboxes become switches  | all of them, picks from a list included (tools, numbers linked to a flow, group participants)                                                                       | one control for on/off makes the panel consistent and the grep test simple                       | y          |
-| Q2 where the company is remembered   | one choice per user in the browser, shared by every page with a picker                                                                                              | the person usually works in one company at a time; server storage adds a table for a convenience | y          |
-| Q3 audit of a reorder inside a stage | no audit row; stage change keeps `deal.move`                                                                                                                        | a reorder is not a change of the deal; rows would flood the deal's activity                      | y          |
-| Q4 where a new deal lands            | top of its stage                                                                                                                                                    | matches today's "newest first" feel and the board's first visible slot                           | y          |
-| Q5 phone chat header                 | today's primary action stays visible ("Assumir"/"Reabrir" when allowed, else "Resolver"); every other action and "Marcar como lida" in "Mais opções" (criterion 21) | PO proxy: taking an unassigned conversation is the main inbox action                             | y          |
-| Q6 restricted chips for tags         | contact tags and AI agent tags/fields pick only existing items; creating a tag stays on Contacts › Tags                                                             | creating tags from a contact page is a new capability not asked                                  | y          |
-| Q7 three pull requests               | part 1 (S1-S4, S10 part), part 2 (S5-S8), part 3 (S9), each merged before the next starts                                                                           | smaller reviews; each part ships value alone                                                     | y          |
+| Assumption                           | Chosen default                                                                                                                                              | Rationale                                                                                        | Confirmed? |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------- |
+| Q1 which checkboxes become switches  | all of them, picks from a list included (tools, numbers linked to a flow, group participants)                                                               | one control for on/off makes the panel consistent and the grep test simple                       | y          |
+| Q2 where the company is remembered   | one choice per user in the browser, shared by every page with a picker                                                                                      | the person usually works in one company at a time; server storage adds a table for a convenience | y          |
+| Q3 audit of a reorder inside a stage | no audit row; stage change keeps `deal.move`                                                                                                                | a reorder is not a change of the deal; rows would flood the deal's activity                      | y          |
+| Q4 where a new deal lands            | top of its stage                                                                                                                                            | matches today's "newest first" feel and the board's first visible slot                           | y          |
+| Q5 phone chat header                 | today's primary action stays visible ("Take"/"Reopen" when allowed, else "Resolve"); every other action and "Mark as read" in "More options" (criterion 21) | PO proxy: taking an unassigned conversation is the main inbox action                             | y          |
+| Q6 restricted chips for tags         | contact tags and AI agent tags/fields pick only existing items; creating a tag stays on Contacts › Tags                                                     | creating tags from a contact page is a new capability not asked                                  | y          |
+| Q7 three pull requests               | part 1 (S1-S4, S10 part), part 2 (S5-S8), part 3 (S9), each merged before the next starts                                                                   | smaller reviews; each part ships value alone                                                     | y          |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -361,7 +359,7 @@ Typed lists become chips; picked lists keep database ids.
 - Q2 where the company is remembered: "Accept the default. One choice per user, kept in the browser and shared by every page with a picker. [...] The link's `?companyId=` still comes first (criterion 11)." - criteria 11, 12
 - Q3 audit of a reorder: "Accept the default. A reorder inside a stage writes no audit row; a stage change keeps `deal.move`." - criterion 29
 - Q4 where a new deal lands: "Accept the default. A new deal goes to the top of its stage, for people and for `criar_negocio`." - criterion 25
-- Q5 phone chat header: "Different decision. Use criterion 21 as written [...] the header shows today's primary action: "Assumir" or "Reabrir" when allowed, otherwise "Resolver". "Mais opções" holds every other allowed action in today's order, plus "Marcar como lida" as a switch item." - criterion 21
+- Q5 phone chat header: "Different decision. Use criterion 21 as written [...] the header shows today's primary action: "Take" or "Reopen" when allowed, otherwise "Resolve". "More options" holds every other allowed action in today's order, plus "Mark as read" as a switch item." - criterion 21
 - Q6 restricted chips: "Accept the default. Contact tags and AI agent tags/fields only pick existing items; tags are still created on Contacts › Tags." - criterion 10
 - Q7 three pull requests: "Accept the default. Three PRs, each merged before the next starts." - Assumptions
 
@@ -372,7 +370,7 @@ the prototypes in `experience.md` are proposals approved with this plan)
 
 ## Sources
 
-- Backlog item "Novo layout das telas" (`xr5eair2j20e25ajspim`) - binding - scope
+- Backlog item "New screen layout" (`xr5eair2j20e25ajspim`) - binding - scope
 - `.specs/features/41-base-components/audit.md` findings 7-14 - binding - problems per screen
 - `experience.md` and https://claude.ai/artifact/J6aoeTC1roE2CgKzZmsTfU - proposal - layout per
   screen, approved with this plan

@@ -5,7 +5,7 @@ fix_pass_sha: ae0c14fb2d6e6f93fe4f76be9b40f6292acdcc35
 
 **Verdict: changes needed.** Most of the feature works end to end: login, the tenant-scoped list, live
 updates over SSE through the web proxy, take/reply/transfer/release/resolve, notes, the quoted send,
-statuses that only move forward (a `read` followed by `delivered` stays "Lida"), edit/delete/reaction,
+statuses that only move forward (a `read` followed by `delivered` stays "Read"), edit/delete/reaction,
 the numbers page with the QR, the accounts CLI, the boot retry, and the edit-carrier drop. Two probes
 confirmed real problems: a reply that quotes a long customer message gets stuck forever, and an agency
 master still sees an archived company's conversations.
@@ -21,27 +21,26 @@ I used Playwright at 1280x800 and 390x844, curl through the web proxy, and the C
 `.specs/features/03-inbox/captures/` does not exist, and the plan says "Differences from the source:
 None - no capture binds". The only image, `screens/inbox-desktop.png`, is a screenshot the builder took
 of the app (`/tmp/fx/shot.cjs`), not a design. So there are no capture tables. I brought the running app
-to the same state (Ana, "Resolvidas", Maria Souza, 1280x800): it draws the same thing, with one
-"Reabrir" action. I also checked the 390 px layout: list, then the conversation full screen with
-"← Conversas", and no horizontal scroll (scrollWidth 390).
+to the same state (Ana, "Resolved", Maria Souza, 1280x800): it draws the same thing, with one
+"Reopen" action. I also checked the 390 px layout: list, then the conversation full screen with
+"← Conversations", and no horizontal scroll (scrollWidth 390).
 
 ## Findings
 
 1. **A reply that quotes a customer message longer than 4096 characters is never sent and stays
-   "Enviando" forever. The conversation is taken anyway.** `postMessage` (packages/db/src/inbox.ts
+   "Sending" forever. The conversation is taken anyway.** `postMessage` (packages/db/src/inbox.ts
    ~742) copies the quoted message's full text into `quoted.text`. Inbound text has no length limit
    (`waInboundSchema.text: z.string()`), but `waSendSchema.quoted.text` is `.max(4096)`. `enqueueSend`
    runs after the commit, its zod check throws, and the error handler answers 400. By then the take, the
    history line and the `pending` row are already committed. A repost of the same `clientMessageId`
-   tries again and fails the same way, so nothing is ever queued. The agent sees "A mensagem precisa ter
-   entre 1 e 4096 caracteres." although their own text is 16 characters. Breaks criterion 16 and
+   tries again and fails the same way, so nothing is ever queued. The agent sees "The message needs between 1 and 4096 characters." although their own text is 16 characters. Breaks criterion 16 and
    criterion 19 (repost re-queues a pending row).
    - Probe: injected `in X 5511900000077 Longo LONG-1 text <5000 × "a">`. As Ana, posted
      `{"text":"Resposta citando","clientMessageId":<uuid>,"quotedMessageId":<that message>}` twice to
      `/api/conversations/<id>/messages`.
    - Returned `{"error":"invalid_request"} HTTP 400` both times. Timeline: `in text`,
-     `internal event` (Ana assumiu), `out text pending "Resposta citando"`. No `bull:wa-send-<number>`
-     key exists in Redis. The list shows the conversation owned by Ana with preview "Resposta citando".
+     `internal event` (Ana took it), `out text pending "Resposta citando"`. No `bull:wa-send-<number>`
+     key exists in Redis. The list shows the conversation owned by Ana with preview "Reply quoting".
 2. **An agency master sees an archived company's conversations and messages.** `loadAccess` lists only
    active companies in `/me`, but it gives a master `ctx.companyIds = '*'`, and `app_company_visible`
    then lets every company of the agency through, archived ones included. `GET /conversations` and
@@ -50,7 +49,7 @@ to the same state (Ana, "Resolvidas", Maria Souza, 1280x800): it draws the same 
    passes `'*'`, so a master gets that company's realtime events. This breaks criterion 4 ("master of X
    -> every active company of X") and the Must never row "an archived company ... keeps using the
    panel".
-   - Probe, on the throwaway copy: made carla a master of Agência Demo and set Oficina do Zé to
+   - Probe, on the throwaway copy: made carla a master of `Agência Demo` and set `Oficina do Zé` to
      `archived`. Logged in as carla.
    - `/me` companies = `['Padaria Pão Quente']`, `isMaster: true`.
    - `GET /api/conversations?view=all` returned `Oficina do Zé Zeca` and `Oficina do Zé Carlos`.
@@ -71,17 +70,17 @@ No `differs` rows: there are no captures (see above).
   - criterion 12: a live inbound moved Ricardo to the top without a reload.
   - criterion 13: empty and error states, using browser stubs (`page.route`) returning 500 and then
     empty.
-  - criterion 14: redirects to `/login`, "E-mail ou senha incorretos.", "Sair".
+  - criterion 14: redirects to `/login`, "Incorrect email or password.", "Sign out".
   - criteria 16-18: pending shown at once; the quoted job carries `{id, fromMe:false, text}`; reply-take
     plus history line; 409 `not_owner` with nothing queued.
-  - criterion 20: sent → read → delivered stays "Lida".
-  - criterion 21: an edit gives "editada" and the new text; a reaction shows 👍 1; an update for an
+  - criterion 20: sent → read → delivered stays "Read".
+  - criterion 21: an edit gives "edited" and the new text; a reaction shows 👍 1; an update for an
     unknown id is retried.
   - criteria 25-31: as Ana on a conversation Bruno owns, take 409, transfer/release/resolve 403, note
     202; views and the company filter behave.
   - criteria 32-34: an agent gets 403 on start/stop/qr and POST /numbers; for an admin, add creates the
-    number `stopped`, "Conectar" sets running and bumps the version, the QR SVG refreshes every 3 s
-    until "Conectado!", and "Parar" sets stopped.
+    number `stopped`, "Connect" sets running and bumps the version, the QR SVG refreshes every 3 s
+    until "Connected!", and "Stop" sets stopped.
   - criteria 36-37: the CLI exit codes and messages.
   - criterion 40: the worker logged "database not ready, retrying" once, then ran.
 - No message text appeared in the worker or api logs while I tested (criterion 24).
@@ -91,16 +90,16 @@ No `differs` rows: there are no captures (see above).
 - A late `sent` (with its `clientMessageId`) turns a `failed` message into `sent`: `advanceTo` ranks
   `failed` as 0. That is arguably the truth, but the plan only draws `pending -> failed`.
 - A quote of a deleted message still sends the original text to WhatsApp as the quote. The panel shows
-  "Mensagem apagada" in its place.
+  "Deleted message" in its place.
 - In the timeline, the quote shows the quoted message's current (edited) text, not the text the
   customer saw quoted.
-- "responder" is offered on own pending messages. Quoting one is silently dropped, because the message
+- "reply" is offered on own pending messages. Quoting one is silently dropped, because the message
   has no `wa_message_id` yet.
 - An edit of a media caption rewrites the list preview as plain text without the kind label
   (`previewOf({kind:'text'})`).
 - A worker `realtime` publish failure after the commit makes the job retry. The retry is a no-op
   (idempotent), so that event is never sent; the panel catches up on the next event or reconnect.
-- At 390 px the top bar wraps "Sair" onto a second line. It still works.
-- The banner flags Balcão (desired running, status idle) while the numbers page shows it as "Parado",
-  which reads oddly next to "está desconectado". This rule (`isProblemNumber`) predates the feature.
+- At 390 px the top bar wraps "Sign out" onto a second line. It still works.
+- The banner flags `Balcão` (desired running, status idle) while the numbers page shows it as "Stopped",
+  which reads oddly next to "is disconnected". This rule (`isProblemNumber`) predates the feature.
 - `.gitignore` now covers `apps/web/AGENTS.md`, as the coordinator asked.

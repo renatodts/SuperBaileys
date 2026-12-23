@@ -10,24 +10,23 @@
 
 ## Problem
 
-With "Simular atendente" (43-bot-typing, AD-059) a turn's texts are stored planned and leave
+With "Simulate an attendant" (43-bot-typing, AD-059) a turn's texts are stored planned and leave
 seconds later through `bot.say` jobs, but everything else of the turn is applied at once in
 `applyTurn` / `applyAiTurn` (packages/db/src/bot.ts, bot-ai.ts): the run moves to the next step,
 flow effects (tags, fields) are written, a route or handoff ends the run, and the AI step's CRM
-tools (`salvar_campo`, etiquetas, negócio, `nota_interna`, packages/db/src/ai-crm.ts) and MCP
+tools (`salvar_campo`, tags, deal, `nota_interna`, packages/db/src/ai-crm.ts) and MCP
 writes ran during the model loop (apps/worker/src/bot-ai.ts). Renato saw it in production on
-2026-12-21: the AI chose a route, wrote the "Resumo do bot" note and handed off to a person while
-its last reply was still waiting; the customer then wrote again ("tipo pedir pra um robô sabe")
+2026-12-21: the AI chose a route, wrote the "Bot summary" note and handed off to a person while
+its last reply was still waiting; the customer then wrote again ("like asking a robot, you know" (translated))
 and the bot could not take it into account.
 
 Renato asked (thread, 2026-12-21 21:48-21:51 UTC):
 
 1. A customer message that arrives while the bot's reply is still waiting strikes that reply,
-   shows it as "Reavaliado", and the bot thinks again with the new information.
-2. "As ações do bot só podem ser tomadas após o envio da mensagem, após o timer, pois o timer pode
-   cancelar ações pendentes": a turn's actions take effect only once its messages are sent; a
+   shows it as "Reconsidered", and the bot thinks again with the new information.
+2. "The bot's actions may only be taken after the message is sent, after the timer, since the timer can cancel pending actions" (translated): a turn's actions take effect only once its messages are sent; a
    cancelled reply cancels its pending actions.
-3. MCP actions: an option per tool, an execution mode ("na hora" or "depois do envio").
+3. MCP actions: an option per tool, an execution mode ("at once" or "after the send").
 
 ## Must never
 
@@ -39,7 +38,7 @@ Renato asked (thread, 2026-12-21 21:48-21:51 UTC):
 | A re-evaluated message reaches the customer                                                                                                                                                 | re-evaluation fails the turn's still-`pending` planned messages (status `failed`, `bot_reevaluated`) under the conversation lock; the send step acts only on `pending` rows (existing guard)                    |
 | The AI reads its own struck reply as said                                                                                                                                                   | `contextOf` skips bot messages failed `bot_cancelled`, `bot_reevaluated` or `bot_expired` (closes the 43 review note "AI context reads failed planned messages") (db test)                                      |
 | A deferred CRM write is lost silently                                                                                                                                                       | a deferred call that fails at commit is listed in the `bot_tools` history event as failed (code only) (db test)                                                                                                 |
-| An existing agent changes behaviour                                                                                                                                                         | with "Simular atendente" off nothing is planned, so `applyTurn` commits at once exactly as today; MCP tools default to "na hora" (existing rows keep today's behaviour) (db test)                               |
+| An existing agent changes behaviour                                                                                                                                                         | with "Simulate an attendant" off nothing is planned, so `applyTurn` commits at once exactly as today; MCP tools default to "at once" (existing rows keep today's behaviour) (db test)                           |
 | A re-evaluation loop burns the AI budget                                                                                                                                                    | at most 3 re-evaluations per run turn chain; the 4th customer message while planned waits as today (43 criterion 6b) (db test)                                                                                  |
 | Logs carry message text or tool arguments                                                                                                                                                   | new log lines carry ids and codes only (AD-006)                                                                                                                                                                 |
 
@@ -51,7 +50,7 @@ honest: store the planned texts (`payload.botSay.last: true` on the turn's last 
 `run.turn`, add `messagesSent`, clear `aiQueued`, schedule `bot.idle` from the last `dueAt`. What
 waits in `pending`: the next step state (`next`), flow effects (tags, fields), history events
 (route, end), the run end (handoff, route to a person, limit, loop), the AI step's CRM writes
-(including `nota_interna`, the "Resumo do bot" note) and `after_send` MCP writes. Without a plan
+(including `nota_interna`, the "Bot summary" note) and `after_send` MCP writes. Without a plan
 `applyTurn` applies everything at once (today). `applyTurn` never plans over an existing
 `pending` (it commits nothing and returns none, logged code `pending_busy`).
 
@@ -62,7 +61,7 @@ transaction: claim `queued`, apply `pending` when the run is active and `run.tur
 worker queues the send (idempotent `clientMessageId`) and then delivers the outcome
 (`deliverBot`: idle/AI schedule, contact realtime, the `bot.mcp` job). A retry that finds
 `queued` re-returns the send only. A CRM write that fails at commit is listed failed in
-`bot_tools` and adds an internal note "Ação do bot não aplicada: <tool>" (code only).
+`bot_tools` and adds an internal note "Bot action not applied: <tool>" (code only).
 
 **Dropping.** `dropPending(tx, conversationId)` runs wherever planned messages fail: `cancelSays`
 (person took, moved or answered; bot or agent off), `bot_expired`, re-evaluation, and every
@@ -83,8 +82,8 @@ run replays the turn's earlier deferred CRM calls and then this one inside one s
 back, so validation, caps and the model's answer are as if applied; the call is added to the
 turn's deferred list. Read tools (knowledge, pages, search) run at once. MCP: read-only tools run
 at once; a write tool with `run_mode = 'now'` runs at once (its ledger entry is listed to the
-model on a re-run: "Já executado nesta conversa: <server>: <tool>"); `after_send` is answered
-"agendado: será executado quando a resposta for enviada" and runs in the `bot.mcp` job with its
+model on a re-run: "Already run in this conversation: <server>: <tool>"); `after_send` is answered
+"scheduled: it will run when the answer is sent" and runs in the `bot.mcp` job with its
 own ledger keyed by `turnId` (checks company and contact, not the run).
 
 **Context.** `contextOf` and `groupContextRows` skip bot messages failed `bot_cancelled`,
@@ -94,10 +93,7 @@ own ledger keyed by `turnId` (checks company and contact, not the run).
 rows) then `alter ... set default 'after_send'`, CHECK (`now`, `after_send`). Pending and the cap
 live in `bot_runs.state`; `last` in `messages.payload.botSay`.
 
-**Screens.** Inbox bubble of a `bot_reevaluated` message: text struck through, line "Reavaliado ·
-cliente escreveu antes do envio". AI agent page, MCP write tool: select "Executar: Na hora /
-Depois do envio", help "Depois do envio: só acontece se a resposta for enviada. Na hora: acontece
-mesmo se a resposta for reavaliada. Vale com Simular atendente ligado."
+**Screens.** Inbox bubble of a `bot_reevaluated` message: text struck through, line "Reconsidered · the customer wrote before it was sent". AI agent page, MCP write tool: select "Run: At once / After the send", help "After the send: it only happens if the answer is sent. At once: it happens even if the answer is evaluated again. Applies with Simulate an attendant on."
 
 ## Side effects
 
@@ -158,7 +154,7 @@ contact data (none new).
 ### S4: the attendant sees it (P1)
 
 14. WHEN a message is `bot_reevaluated` THEN the inbox SHALL show it struck through with
-    "Reavaliado · cliente escreveu antes do envio" (desktop and phone, e2e).
+    "Reconsidered · the customer wrote before it was sent" (desktop and phone, e2e).
 15. WHEN an MCP write tool is listed on the AI agent page THEN it SHALL offer the run mode select
     with its help text.
 
@@ -172,4 +168,4 @@ actions when simulation is off (nothing to wait for).
 - Q1 (PO proxy): existing MCP rows stay `now`; new rows default to `after_send`.
 - Q2 (PO proxy): 3, reset at each commit, code logged at the cap.
 - Q3 (PO proxy): yes, `aiStep` follows the turn's origin.
-- Q4 (PO proxy): "Reavaliado · cliente escreveu antes do envio"; select "Executar: Na hora / Depois do envio".
+- Q4 (PO proxy): "Reconsidered · the customer wrote before it was sent"; select "Run: At once / After the send".

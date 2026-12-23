@@ -20,10 +20,9 @@ Checked and found correct (no finding):
   ±100000, pruned against `set.flow ?? a.flow`. A bad layout gives 400 before any write. Tenant
   scope comes from `loadAgent` + `assertCanManage`.
 - `visited`: pushed after the missing-step and loop checks. Answer, route and no-decision entries
-  lead the list. Retries, replies, "Atendente" and keywords add nothing. `path` is taken from
+  lead the list. Retries, replies, "Attendant" and keywords add nothing. `path` is taken from
   `first` before the bridge loop, and only when `prev.run.flowId` is absent.
-- `SidePanel` keeps the dialog mounted, so the tester survives the panel closing and "Ver no
-  fluxo". Read-only users get disabled fieldsets, no palette, no "Organizar", no "Testar" and no
+- `SidePanel` keeps the dialog mounted, so the tester survives the panel closing and "See in the flow". Read-only users get disabled fieldsets, no palette, no "Tidy up", no "Test" and no
   Delete.
 
 ## Findings
@@ -59,21 +58,21 @@ Checked and found correct (no finding):
 3. **medium** – `apps/web/lib/canvas.ts:116` (`blockSize`, criterion 4 "no two blocks
    overlapping").
    - The size counts the head and the output rows only. The rendered block adds one line (~21 px)
-     each for "Nenhum bloco leva a este.", for "Escolha para onde vai" and for every api problem.
-     A wrapped head (id + "Início" + "Aguardando" on a 240 px block) adds height too.
+     each for "No block leads to this one.", for "Choose where it goes" and for every api problem.
+     A wrapped head (id + "Start" + "Waiting" on a 240 px block) adds height too.
    - `ROW_GAP` (36) absorbs one extra line, not two. Every block in the unreachable column shows
-     the warning, and a fresh menu or condition there also shows "Escolha para onde vai". So it
+     the warning, and a fresh menu or condition there also shows "Choose where it goes". So it
      overlaps the block below.
-   - `autoLayout`, "Organizar" and `freeSpot` (adding at the centre) all rely on this size.
+   - `autoLayout`, "Tidy up" and `freeSpot` (adding at the centre) all rely on this size.
      The unit test only checks the computed rectangles, so it passes.
 
    _Fix:_ pass the extra rows to `blockSize` (unreachable, missing outputs, problem count; the
    board knows them). Or use xyflow's `measured` size when present (`rf.getNodes()`) for
-   "Organizar" and `addBlock`. Or give those lines a fixed height and count them.
+   "Tidy up" and `addBlock`. Or give those lines a fixed height and count them.
 
 4. **low** – `apps/web/app/bots/[id]/tester.tsx` (`follow`) and `editor.tsx` (`setFlow`)
    (criterion 11).
-   - A flow edit clears the board's light and `testState`, but not the tester's "Caminho:" trail.
+   - A flow edit clears the board's light and `testState`, but not the tester's "Path:" trail.
      The trail keeps the old ids and later turns are appended to it, while the board shows only
      the new ones.
    - An answer that was in flight during the edit lights its path on the edited draft.
@@ -84,7 +83,7 @@ Checked and found correct (no finding):
 5. **low** – `tester.tsx` (catch block) / `editor.tsx` (`onProblems={setProblems}`).
    `invalid_flow` problems from a test replace the editor's problems. A later successful test
    turn never clears them, so blocks stay marked until a save or an edit of that block.
-   _Fix:_ call `onProblems?.([])` after a successful first turn ("Começar teste"/"Recomeçar").
+   _Fix:_ call `onProblems?.([])` after a successful first turn ("Start test"/"Start over").
 
 6. **low** – `e2e/tests/canvas.spec.ts:126-134` (criterion 15 not fully met).
    - There is no 100-step flow test ("opens and drags without errors").
@@ -96,7 +95,7 @@ Checked and found correct (no finding):
    are no `pageerror` events.
 
 7. **low** – `editor.tsx` (`save`) vs criterion 13 / AD-063 ("a layout-only change does not bump
-   `flow_version`"). The web always sends `flow`, so "move a block, Salvar" still bumps
+   `flow_version`"). The web always sends `flow`, so "move a block, Save" still bumps
    `flow_version` and audits `flow` + `layout`. The engine is unaffected (`flowVersion` is only
    recorded on new runs), but the audit and AD-063 read as if moving blocks were a layout-only
    change.
@@ -118,24 +117,24 @@ Checked and found correct (no finding):
    reserved ids.
 
 9. **low** – `canvas.tsx:258` (criterion 5 "Tab SHALL reach the blocks start first"). The trigger
-   comes first in `nodes`, so Tab reaches "Gatilho" before the start block. This is fine if the
+   comes first in `nodes`, so Tab reaches "Trigger" before the start block. This is fine if the
    trigger counts as part of the start; otherwise put the start node first.
 
 10. **low** – docs (criterion 16).
     - `.specs/STATE.md` AD-035 item (6) still says "positions stored in the flow JSON". It
       contradicts AD-063 and should be marked superseded by AD-063 for that part.
-    - The backlog idea "Passo de fluxo 'Criar negócio'" belongs in the external dashboard
+    - The backlog idea "Flow step 'Create deal'" belongs in the external dashboard
       Backlog, so it cannot be checked from this repo. Confirm it was added.
 
 ## Fix pass (2026-12-21)
 
 1. Fixed: a block header focused by keyboard (`:focus-visible`) undoes the clipped pane's scroll and pans to the block at the current zoom (`reveal` in canvas.tsx).
 2. Fixed: `names`, the test light and the Builder proposal are kept by value (`useStable`), so the board memo reruns only on real changes; `autoLayout` runs only when a position is missing; a block being dragged keeps its live position through a sync.
-3. Fixed: `stepSize` counts the "Nenhum bloco leva a este." and "Escolha para onde vai" lines, the row gap is 44, and "Organizar" uses the measured heights from the board.
+3. Fixed: `stepSize` counts the "No block leads to this one." and "Choose where it goes" lines, the row gap is 44, and "Tidy up" uses the measured heights from the board.
 4. Fixed: the tester's trail belongs to the flow it was walked in (hidden after an edit), and an answer for a flow edited meanwhile lights nothing.
 5. Fixed: a first test turn the api accepts clears the problems shown on the blocks.
 6. Fixed in part: the e2e checks every reloaded block is drawn at its stored position. A 100-step flow stays covered by the unit tests (autoLayout, layoutOf caps), not by e2e.
-7. Fixed: "Salvar" sends `flow` only when it differs from the loaded or last saved flow, so a move-only save leaves `flow_version` and the flow audit alone.
+7. Fixed: "Save" sends `flow` only when it differs from the loaded or last saved flow, so a move-only save leaves `flow_version` and the flow audit alone.
 8. Fixed: `checkFlow` refuses step ids that name an Object.prototype member; `checkLayout` builds `nodes` with `Object.fromEntries`; web and db `sameLayout`/`positionsFor` use `Object.hasOwn`.
-9. Kept: the trigger is the board's start, so Tab reaching "Gatilho" first is intended.
-10. Fixed: STATE.md AD-035 item (6) now points to `bot_agents.layout` (AD-063). The backlog idea `passo-criar-negocio` exists in the dashboard backlog (state ideia).
+9. Kept: the trigger is the board's start, so Tab reaching "Trigger" first is intended.
+10. Fixed: STATE.md AD-035 item (6) now points to `bot_agents.layout` (AD-063). The backlog idea `passo-criar-negocio` exists in the dashboard backlog (state `ideia`).

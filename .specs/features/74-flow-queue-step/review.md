@@ -4,7 +4,7 @@ fix_pass_sha: 9ad54892b70f3dd1c93d1cf3bb7203aaae41f0f5
 # Review of 74-flow-queue-step
 
 **Verdict: needs a fix pass: one medium problem and four low ones. No customer is lost and no other company's queue is used.** The step, the
-AI chat's queue, the hold, the groups, "Testar", the builder and the deletion warning do what the request asks. What fails is
+AI chat's queue, the hold, the groups, "Test", the builder and the deletion warning do what the request asks. What fails is
 which queue is used when the flow was edited during an AI chat, and three rarer paths that end a run with the wrong queue.
 
 How it was checked: the request, the 14 criteria, the answers and every `## Must never` row read against the code, with every

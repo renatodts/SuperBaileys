@@ -39,7 +39,7 @@ changed.
      `['disconnected', 'connecting', 'connecting']`.
    - The trigger in real use is a Redis stall of more than about 10 s (one renewal) while a
      session is starting, for example a Redis restart during gateway boot.
-2. **The Q5 go-live smoke test cannot be checked as written. This breaks the quoted reply "mandar e receber um texto".**
+2. **The Q5 go-live smoke test cannot be checked as written. This breaks the quoted reply "send and receive a text".**
    README step 2 says "the worker log shows `wa-inbound` processed and `pnpm wa list` shows the
    number with a recent message". `formatRow` (`apps/api/src/cli/wa-commands.ts:117-126`) prints
    id, status, desired state, phone, `seen=` and label, but never `last_message_at`. The worker
@@ -72,7 +72,7 @@ changed.
 
 ## Notes
 
-- The status dashboard ("mantenha elas ... atualizando o nosso painel de status"), and Q5's condition that it shows the real-phone gate as pending, are outside the repository and could not be checked here. They are the coordinator's step.
+- The status dashboard ("keep them ... updating our status dashboard" (translated)), and Q5's condition that it shows the real-phone gate as pending, are outside the repository and could not be checked here. They are the coordinator's step.
 - `GatewayManager.pass` overwrites `held.desiredVersion` with the latest version on every pass (`manager.ts:250`). A `wa connect` that a pass reads just before a 401/403/440/qr_expired is then undone by the park, which criterion 17 says must not happen. The window is narrow and no probe was run.
 - `logout()` and the 401 path wipe the keys (`wipeAuthKeys`, outside the write chain) before `finish()` destroys the socket. A `creds.update` or `keys.set` that Baileys issues in between could re-insert rows after the wipe. This was not probed, because it needs a real socket.
 - In `logout()` on an open socket, a send job that the closing worker moves to `delayed` after `failWaitingSends` took its snapshot survives. That job later fails `expired`, not `logged_out`.

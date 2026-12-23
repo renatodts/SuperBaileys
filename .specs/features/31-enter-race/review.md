@@ -23,7 +23,7 @@ Runs:
 
 ## Findings
 
-1. **A file is uploaded twice when Enter (or "Enviar") is pressed during the timeline refresh
+1. **A file is uploaded twice when Enter (or "Send") is pressed during the timeline refresh
    after the upload.** Breaks the Must never row "A press sends text the agent did not send, or the
    same text twice" and Q2 ("without ever sending something the agent did not send"). Cause:
    `sendFile` now ends `busy`/`sending` in `finally` and then `await refresh()` before returning,

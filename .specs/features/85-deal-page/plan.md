@@ -17,7 +17,7 @@ the sale of board 1). It follows 84-new-deal-form (AD-104), 70-store-sale-link (
 5. A lost deal with money to return, or changed after its order, still says so; the button is there only with the order's address.
 6. A link renewed, or of a deal closed again, is news to the customer: sending is highlighted again, the time of the last send stays.
 7. Somebody else answers the conversation: "Copy link" is highlighted, and the box says who sends it.
-8. A conflict of products or of amounts refreshes both; "Data" compares with the values of when it opened.
+8. A conflict of products or of amounts refreshes both; "Date" compares with the values of when it opened.
 
 Losing is a plain button in the box, as in the approved screen; reopening a won deal and deleting are in "More options".
 
@@ -95,7 +95,7 @@ What is highlighted, in this order:
 8. Header: title, contact, owner, since when, company when the person has several, state, late, and the value in large type.
 9. "Products and amounts" has the products, discount, shipping, total and money received, and one button that opens one dialog for
    all of it, with only what this person may change. Without a store and products the card is not there.
-   "Data" shows the company's fields, expected date, owner, pipeline, and when and why it closed; "Edit" opens one dialog with title, value
+   "Date" shows the company's fields, expected date, owner, pipeline, and when and why it closed; "Edit" opens one dialog with title, value
    (when there are no products), owner, date, stage of a closed deal and the fields, in one save. An error names the field.
    A live refresh never changes what is being typed; closing a dialog with something changed asks first.
 10. The page works at 1280x800 and 390x844, in both languages, without sideways scroll.

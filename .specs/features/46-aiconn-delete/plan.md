@@ -17,14 +17,14 @@ switched-off row keeps its `connection_id` (the column is `NOT NULL`, FK `ON DEL
 27-audio-transcription door 1). The transcription tab has no way to clear the choice either: the
 connection select always holds a value. So a connection picked once, for example one whose
 provider later refused the key, can never be removed. The refusal message also names only counts
-("Usada por 2 agente(s)"), not which agents or companies to change. Who pays: every agency master
+("Used by 2 agent(s)"), not which agents or companies to change. Who pays: every agency master
 cleaning up connections.
 
 When this ships, a master deletes a connection that is only named by switched-off transcription
 settings: those settings are cleared in the same transaction. When something live still uses it
 (an AI agent, or a company whose transcription is on), the
 panel names those agents and companies so the master knows what to change. A company admin can
-also clear the connection on the transcription tab ("Nenhuma") while transcription is off.
+also clear the connection on the transcription tab ("None") while transcription is off.
 
 ## Must never
 
@@ -57,16 +57,15 @@ queue, env var or dependency.
    `enabled: false` deletes the company's row (one audit row `{ enabled: false, connection: null, cleared: true }`);
    `enabled: true` without a connection keeps `connection_required`
 3. Transcription tab (`apps/web/app/bots/transcription/settings.tsx`) - the connection select gets a
-   first option "Nenhuma"; choosing it unticks "Transcrever áudios"; ticking the box with "Nenhuma"
-   picks the first connection. Loading a company with no row shows "Nenhuma" when transcription
+   first option "None"; choosing it unticks "Transcribe audio"; ticking the box with "None"
+   picks the first connection. Loading a company with no row shows "None" when transcription
    was never set (today it pre-selects the first connection; the box is off, so nothing changes on save
    unless the admin saves, which then stores nothing)
 4. Connections tab (`apps/web/app/bots/connections/connections.tsx`, `aiErrorText` in
    `apps/web/lib/ai.ts`) - the 409 text lists what holds the connection, e.g.
-   "Em uso pelos agentes Vendas (Loja A) e Suporte (Loja B) e pela transcrição de áudio de Loja C.
-   Troque a conexão antes de excluir."; more than the listed names ends with "e mais N"
+   "In use by the agents Sales (Store A) and Suporte (Store B) and by the audio transcription of Store C. Change the connection before deleting."; more than the listed names ends with "and N more"
 5. Audit sentence (`apps/web/lib/accounts.ts`) - `transcription.update` with `cleared` reads
-   "<who> limpou a conexão da transcrição de áudio"
+   "<who> cleared the connection of the audio transcription"
 
 **Changes underneath**
 
@@ -92,13 +91,13 @@ queue, env var or dependency.
    outside it SHALL answer 409 `connection_in_use` with `hidden: true`.
 6. WHEN a transcription job for a company whose setting was cleared runs THEN it SHALL fail as
    `transcription_off` (unchanged behaviour, now tested for a missing row).
-7. WHEN a company admin saves the transcription tab with "Nenhuma" and the box off THEN the row
+7. WHEN a company admin saves the transcription tab with "None" and the box off THEN the row
    SHALL be deleted, `GET` SHALL answer `enabled: false, connectionId: null`, and one audit row
-   with `cleared: true` SHALL be written; saving "Nenhuma" again SHALL write nothing.
-8. WHEN the box is ticked with "Nenhuma" the panel SHALL pick the first connection; the api keeps
+   with `cleared: true` SHALL be written; saving "None" again SHALL write nothing.
+8. WHEN the box is ticked with "None" the panel SHALL pick the first connection; the api keeps
    refusing `enabled: true` without a connection (`connection_required`).
 9. The connections tab SHALL show the 409 as a sentence naming the agents (with their company) and
-   the companies, ending "Troque a conexão antes de excluir."; with `hidden` it SHALL say the
+   the companies, ending "Change the connection before deleting."; with `hidden` it SHALL say the
    connection is still used in an archived company.
 10. Regression: after switching transcription off, deleting the connection succeeds (Renato's case).
 
@@ -116,8 +115,8 @@ A paragraph line so Biome keeps the numbering.
 | Audit sentence    | yes      | `transcription.update` `cleared` (Shape 5), `apps/web/test/audit-sentences.test.ts`                              |
 | Access            | yes      | unchanged roles; names only from the caller's scope (criterion 5); api test with two companies                   |
 | Error texts       | yes      | richer `connection_in_use` text (criterion 9); no new code                                                       |
-| Screen or control | yes      | "Nenhuma" option on the transcription tab (criterion 7, 8); e2e not needed beyond unit tests                     |
-| Copy              | yes      | Portuguese, same words as the panel ("conexão", "agente", "transcrição de áudio")                                |
+| Screen or control | yes      | "None" option on the transcription tab (criterion 7, 8); e2e not needed beyond unit tests                        |
+| Copy              | yes      | Portuguese, same words as the panel ("connection", "agent", "audio transcription")                               |
 | Migration         | no       | no schema change                                                                                                 |
 | Queue or job      | no       | job behaviour unchanged (criterion 6)                                                                            |
 | Realtime          | no       | screens reload after their own action                                                                            |
@@ -134,4 +133,4 @@ A paragraph line so Biome keeps the numbering.
   keeps switched-off transcription rows (3, 4).
 - `apps/api/test/ai-api.test.ts`: the 409 body over HTTP (agents names; existing test updated).
 - `apps/web/test/ai.test.ts` (or nearest): `aiErrorText('connection_in_use', ...)` sentences,
-  including "e mais N" and `hidden` (9); `apps/web/test/audit-sentences.test.ts` for `cleared`.
+  including "and N more" and `hidden` (9); `apps/web/test/audit-sentences.test.ts` for `cleared`.

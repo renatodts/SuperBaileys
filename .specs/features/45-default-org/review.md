@@ -27,13 +27,11 @@ Captures: none for this feature (plan: "no binding capture"), so there are no in
 ## Findings
 
 1. **Condition 3 of the Answers is broken: new success lines outside the approved list.** The
-   PO reply says "Success lines use only the strings listed above". The list is "Agência criada.",
-   "Agência salva.", "Empresa criada." and "Empresa renomeada.". The build adds "Agência
-   bloqueada." and "Agência desbloqueada." (`admin.tsx`, `EditAgency` → `onStatus`), and "Empresa
-   arquivada." and "Empresa desarquivada." (`team.tsx`, `Companies.act`). None of these existed at
+   PO reply says "Success lines use only the strings listed above". The list is "Agency created.",
+   "Agency saved.", "Company created." and "Company renamed.". The build adds "Agency blocked." and "Agency unblocked." (`admin.tsx`, `EditAgency` → `onStatus`), and "Company archived." and "Company unarchived." (`team.tsx`, `Companies.act`). None of these existed at
    72478ac.
    Probe: Playwright as mara on `/team`, `POST /api/account/companies/*/archive` stubbed to 200,
-   "Arquivar" on "Outra Empresa", then confirm. The `p.ok[role="status"]` line read
+   "Archive" on "`Outra Empresa`", then confirm. The `p.ok[role="status"]` line read
    `Empresa arquivada.`.
 2. **The README states that setup joins CLI-made agencies, but on a fresh install it creates a
    second agency.** README (Accounts and access): "If agencies were created with the CLI before
@@ -47,17 +45,17 @@ Captures: none for this feature (plan: "no binding capture"), so there are no in
    Probe: fresh migrated database, then `insertAgency(tx, cli, {name:'Cliente', slug:'cliente'})`
    with one company, then `completeSetup({… companyName:'Minha'})`. It returned
    `{"status":"created","agencies":[{"name":"Cliente","d":false},{"name":"Minha","d":true}],"masters":1}`.
-3. **Criterion 16 fails for "Bloquear"/"Desbloquear" in the agency side panel: the error is not
+3. **Criterion 16 fails for "Block"/"Unblock" in the agency side panel: the error is not
    inside the dialog.** `onStatus` runs through the `Agencies` runner, so its error goes to the
    page's `ErrorLine` and its success to the page's status line. The panel shows nothing.
    - At 390x844 the panel is a modal sheet over the page, so the error is hidden behind it and
      the person sees no feedback at all.
    - At 1280x800 the error appears above the page content, not in the panel.
 
-   Probe: Playwright as sara, `/admin` → "Editar" → "Bloquear" → confirm, with
+   Probe: Playwright as sara, `/admin` → "Edit" → "Block" → confirm, with
    `POST …/block` stubbed to 500. Result: page `p.error` count 1, panel `p.error` count 0, panel
    still open. Screenshot `phone-admin-block-error.png` shows only the sheet;
-   `desktop-admin-block-error.png` shows "Algo deu errado. Tente de novo." above the card,
+   `desktop-admin-block-error.png` shows "Something went wrong. Try again." above the card,
    outside the panel.
 
 ## Notes
@@ -66,29 +64,28 @@ Captures: none for this feature (plan: "no binding capture"), so there are no in
   `limits.users: 0`, then `completeSetup` returned `created` with 1 master. `masterSelf` refuses
   in the same case (criterion 8). The CLI `master add` path skips the limit too, and the spec
   sets no rule for the join.
-- `/setup` still says "Crie a conta de super-admin desta instalação" and the button reads "Criar
-  super-admin", although setup now also creates the agency and company. This is copy only, and
+- `/setup` still says "Create the super-admin account of this installation" and the button reads "Create super admin", although setup now also creates the agency and company. This is copy only, and
   the spec did not ask for a change.
-- "Gerar link de master" in the side panel puts the one-time link on the page. At 390x844 it sits
+- "Generate master link" in the side panel puts the one-time link on the page. At 390x844 it sits
   behind the sheet until the panel is closed, the same placement as finding 3.
-- Pessoas hides company names whenever there is one active company. `/account/members` still
+- People hides company names whenever there is one active company. `/account/members` still
   returns memberships in archived companies, so a person in one active and one archived company
   shows two unlabelled role selects. Read from code only; not probed.
-- In "Nova agência", checking "Eu serei o master desta agência" unmounts the e-mail input, so an
+- In "New agency", checking "I will be the master of this agency" unmounts the e-mail input, so an
   e-mail already typed is lost if the box is unchecked again (criterion 16 "keep what was
   typed", minor).
-- In the one-agency card there is no "Principal" badge. That matches criterion 9, where the
+- In the one-agency card there is no "Primary" badge. That matches criterion 9, where the
   badge is only in the list.
 - After creating an agency with `masterSelf`, the top bar's agency list is not refreshed until
   the next page load.
-- At 1280x800, opening the side panel scrolls the page so the "Administração da plataforma"
+- At 1280x800, opening the side panel scrolls the page so the "Platform administration"
   heading leaves the view (screenshot `desktop-admin-block-error.png`). This is cosmetic.
 - Checked and fine: migration 0038 is additive, with UPDATE only when exactly one agency (and
   one company in it). The partial unique indexes match door 1. `freeSlug` and `slugOf` respect
   the 60-character cap. A blank `companyName` is refused before any write (zod `trim().min(1)`
   and `completeSetup`). `masterSelf` with `limit_reached` rolls back inside `withSystem`. The
   e-mail field is never pre-filled and the checkbox starts unchecked. The busy label reads
-  "Criando…". A refused create keeps the modal open with "Este identificador já está em uso"
+  "Creating…". A refused create keeps the modal open with "This identifier is already in use"
   inside it. The invite modal shows no company select when there is one company to choose. The
   secondary add buttons are plain (not `primary`).
 - `pnpm verify` in this checkout ended `EXIT 0` before any probe ran.

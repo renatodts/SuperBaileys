@@ -1,6 +1,6 @@
-# Read receipts: the customer sees blue ticks only when the person handling the conversation chose "Marcar como lida"
+# Read receipts: the customer sees blue ticks only when the person handling the conversation chose "Mark as read"
 
-**Approved**: 2026-12-20 - product-owner proxy: "APROVO: sob as condições de que (1) a seção Must never ganhe a linha \"o recibo nunca coloca o número online / não envia presença\", com mecanismo (`markOnlineOnConnect: false` mantido; o worker de leitura só chama `readMessages`) e um critério com teste no FakeSocket; (2) o critério 3/4 e a tabela Assumptions digam explicitamente que o dono marca qualquer que seja o papel (master/admin atribuído inclusive) e que olhar sem ser dono nunca marca; (3) um 503 em `/read` não pode mostrar erro em toda atualização nem gerar novas chamadas fora dos gatilhos do critério 16; (4) as respostas Q1–Q8 sejam registradas na seção Answers do plan.md e as linhas de Assumptions passem a \"Confirmed? y (PO proxy)\"" - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-20 - product-owner proxy: "I APPROVE: under the conditions that (1) the Must never section gains the line \"the receipt never puts the number online / sends no presence\", with a mechanism (`markOnlineOnConnect: false` kept; the read worker only calls `readMessages`) and a criterion with a FakeSocket test; (2) criterion 3/4 and the Assumptions table say explicitly that the owner marks whatever their role (an assigned master/admin included) and that looking without being the owner never marks; (3) a 503 in `/read` can't show an error at every refresh nor cause new calls outside the triggers of criterion 16; (4) the answers Q1–Q8 are recorded in the Answers section of plan.md and the Assumptions lines become \"Confirmed? y (PO proxy)\"" - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** sent at 8523412
 **Fix pass:** done - finding 1: after a failed `/read` the panel pauses live-refresh calls for 5 s (`READ_RETRY_PAUSE_MS`), so the refresh its own realtime event causes no longer calls `/read` again; opening, the tab turning visible and checking the box still call it (criterion 16a; checked in the browser with a 503 stubbed after the real call: 2 calls, both from the dev StrictMode double mount, was 3). Notes not fixed (listed in review.md): duplicate receipts from two parallel calls or a late queue after the 5 s timeout are accepted as harmless pending the README step 6 check
@@ -15,13 +15,10 @@ unread count (`markRead` in `packages/db/src/inbox.ts`). So the customer's messa
 grey ticks forever, even while an attendant is answering them: the customer cannot tell that
 someone saw the message, and the business has no way to show it. Renato does not want the opposite
 either: messages turning blue just because somebody glanced at the inbox, or because a reply went
-out. Evidence: the repository at `15e5725` (2026-12-20); Renato, 2026-12-20: "as mensagens não
-ficam como lidas? somente quando está atribuída a alguém, e caso a pessoa deixe marcado um
-\"Marque como lida\". Claro, se responder, também marca - pq mostra que leu" and then "na vdd,
-ignora a parte de responder marcar... melhor deixar um checkbox".
+out. Evidence: the repository at `15e5725` (2026-12-20); Renato, 2026-12-20: "don't the messages become read? only when it is assigned to someone, and if the person leaves \"Mark as read\" ticked. Of course, if they reply, it marks too - because it shows they read it" (translated) and then "actually, ignore the part about replying marking... better to leave a checkbox" (translated).
 
 (Since 2026-12-21 the switch shows in every conversation: criterion 15.)
-When this ships, the attendant who has a conversation assigned to them sees a "Marcar como lida"
+When this ships, the attendant who has a conversation assigned to them sees a "Mark as read"
 checkbox in the conversation. While it is checked and they have the conversation open on screen,
 the customer's messages in it turn blue on the customer's phone. Nobody else's viewing marks
 anything, a waiting (unassigned) conversation is never marked, and a reply alone never marks.
@@ -61,7 +58,7 @@ gateway only turns a job into `readMessages`, tested with the FakeSocket harness
 only when the conversation counts as on screen (a pure function with a unit test).
 
 1. worker `ingestInbound` (exists, changes) - stores the chat id WhatsApp delivered the message on as `messages.payload.chatJid` (door 1)
-2. attendant -> `apps/web` conversation (exists, changes) - shows the "Marcar como lida" switch (criteria 14, 15); toggling it calls `PATCH /me/preferences` (new), which writes `users.mark_read_on_whatsapp` (door 1)
+2. attendant -> `apps/web` conversation (exists, changes) - shows the "Mark as read" switch (criteria 14, 15); toggling it calls `PATCH /me/preferences` (new), which writes `users.mark_read_on_whatsapp` (door 1)
 3. `apps/web` conversation (exists, changes) - while the conversation is on screen (tab visible) it calls `POST /conversations/:id/read` when the panel count or the WhatsApp count (`whatsappUnread`, new on `GET /conversations/:id`) is above 0, on open, on each refresh and when the box is checked
 4. `apps/api` `POST /conversations/:id/read` (exists, changes) - zeroes the panel count as today; then `collectReadReceipts` (new) returns the newest 100 inbound messages of the conversation with a WhatsApp id and a `chatJid` and no `wa_read_sent_at`, only when the caller owns the open conversation and has the preference on
 5. `apps/api` (changes) - queues one `wa.message.read` on `wa-read-<numberId>` (door 2) with those keys, then `stampReadReceipts` sets `wa_read_sent_at` (door 1)
@@ -131,7 +128,7 @@ stateDiagram-v2
 
 ### S1: the owner with the box checked marks a conversation read on WhatsApp (P1)
 
-An attendant assigned to a conversation checks "Marcar como lida"; the gateway sends a read receipt
+An attendant assigned to a conversation checks "Mark as read"; the gateway sends a read receipt
 for the customer's messages in it.
 
 **Acceptance Criteria**
@@ -158,7 +155,7 @@ for the customer's messages in it.
 
 13a. WHEN the gateway processes a `wa.message.read` job THEN it SHALL call only `readMessages` on the socket (no presence update, no other call), and the socket SHALL keep `markOnlineOnConnect: false`
 
-14. WHEN the owner opens the conversation in `/` THEN the screen SHALL show, in the conversation header, a checkbox labelled "Marcar como lida" reflecting `preferences.markReadOnWhatsApp`; WHEN they check it THEN the panel SHALL save it (`PATCH /me/preferences`) and call `POST /conversations/:id/read` at once; WHEN they uncheck it THEN no further receipts SHALL go out (messages already marked stay read on WhatsApp)
+14. WHEN the owner opens the conversation in `/` THEN the screen SHALL show, in the conversation header, a checkbox labelled "Mark as read" reflecting `preferences.markReadOnWhatsApp`; WHEN they check it THEN the panel SHALL save it (`PATCH /me/preferences`) and call `POST /conversations/:id/read` at once; WHEN they uncheck it THEN no further receipts SHALL go out (messages already marked stay read on WhatsApp)
 15. IF the conversation is not assigned to the viewer THEN the screen SHALL still show the switch, with a hint that it applies to the conversations they handle; turning it on there SHALL send no receipt (changed 2026-12-21: Renato could not find the switch on a conversation the bot held; option chosen and approved by proxy under Renato's standing authorization of 2026-12-20)
 16. WHILE the conversation is open on screen and the browser tab is visible, the panel SHALL call `POST /conversations/:id/read` when the panel count or `whatsappUnread` is above 0 (on open, on each live refresh, and when the tab becomes visible again); WHILE the tab is hidden it SHALL NOT call it
     - tab hidden, a customer message arrives → no call; tab shown again → one call
@@ -176,42 +173,42 @@ Criterion 16a follows 16 (PO proxy condition 3).
 
 16a. IF `POST /conversations/:id/read` fails (`503 queue_unavailable` or a network error) THEN the panel SHALL NOT show an error line for it and SHALL NOT call it again until the next trigger of criterion 16 (open, a live refresh caused by another event, the tab becoming visible, the box checked)
 
-18. IF saving the preference fails THEN the checkbox SHALL return to its previous state and the conversation SHALL show the error line "Não foi possível salvar. Tente de novo."
+18. IF saving the preference fails THEN the checkbox SHALL return to its previous state and the conversation SHALL show the error line "Couldn't save. Try again."
 19. The README real-phone check SHALL gain a step 6: with the box checked, open a conversation of the test number whose customer message is unread; the other phone shows blue ticks within a minute; uncheck it, receive another message, open the conversation: the ticks stay grey
 
 ## Out of scope
 
-| Excluded                                                                   | Why                                                                                  |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Marking read on reply                                                      | Renato: "na vdd, ignora a parte de responder marcar... melhor deixar um checkbox"    |
-| Marking read for messages stored before this feature                       | they have no stored chat id (door 1 alternative rejected); nothing to recover        |
-| Reading the business's WhatsApp privacy setting or showing it in the panel | Baileys already falls back to `read-self`; a panel line about it is a new capability |
-| Marking unread on WhatsApp when the box is unchecked                       | WhatsApp has no "unread" receipt for the customer                                    |
-| The bot marking read                                                       | the bot feature decides it                                                           |
-| Typing / "online" presence                                                 | Inbox v2 backlog                                                                     |
+| Excluded                                                                   | Why                                                                                                   |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Marking read on reply                                                      | Renato: "actually, ignore the part about replying marking... better to leave a checkbox" (translated) |
+| Marking read for messages stored before this feature                       | they have no stored chat id (door 1 alternative rejected); nothing to recover                         |
+| Reading the business's WhatsApp privacy setting or showing it in the panel | Baileys already falls back to `read-self`; a panel line about it is a new capability                  |
+| Marking unread on WhatsApp when the box is unchecked                       | WhatsApp has no "unread" receipt for the customer                                                     |
+| The bot marking read                                                       | the bot feature decides it                                                                            |
+| Typing / "online" presence                                                 | Inbox v2 backlog                                                                                      |
 
 ## Assumptions
 
-| Assumption                                               | Chosen default                                           | Rationale                                                               | Confirmed?   |
-| -------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- | ------------ |
-| Where the choice lives                                   | per person, remembered across conversations and sessions | "caso a pessoa deixe marcado"                                           | y (PO proxy) |
-| Default of the box                                       | unchecked                                                | Renato asked that nothing turns blue unless chosen                      | y (PO proxy) |
-| Who marks (any role; viewing without owning never marks) | only the person the conversation is assigned to          | "somente quando está atribuída a alguém, e caso a pessoa deixe marcado" | y (PO proxy) |
-| What counts as reading                                   | the conversation open on screen with the tab visible     | mirrors WhatsApp Web                                                    | y (PO proxy) |
-| Messages received before the assignment                  | marked too when the owner opens it                       | the owner reads the whole conversation                                  | y (PO proxy) |
+| Assumption                                               | Chosen default                                           | Rationale                                                                              | Confirmed?   |
+| -------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------ |
+| Where the choice lives                                   | per person, remembered across conversations and sessions | "if the person leaves it ticked" (translated)                                          | y (PO proxy) |
+| Default of the box                                       | unchecked                                                | Renato asked that nothing turns blue unless chosen                                     | y (PO proxy) |
+| Who marks (any role; viewing without owning never marks) | only the person the conversation is assigned to          | "only when it is assigned to someone, and if the person leaves it ticked" (translated) | y (PO proxy) |
+| What counts as reading                                   | the conversation open on screen with the tab visible     | mirrors WhatsApp Web                                                                   | y (PO proxy) |
+| Messages received before the assignment                  | marked too when the owner opens it                       | the owner reads the whole conversation                                                 | y (PO proxy) |
 
 **Open questions:** none - all resolved or logged above; Q7 stays `blocks go-live` (README step 6, criterion 19, run by Renato), not a merge blocker since the feature starts off for everyone.
 
 ## Answers
 
-- Q1 where the choice lives: "Aceito. A escolha fica por pessoa e vale para todas as conversas e sessões: ela marca uma vez e o sistema lembra." - criteria 2, 14; Assumptions
-- Q2 default: "Aceito. A caixa começa desmarcada para todo mundo, inclusive para quem já existe." - criterion 2; Assumptions
-- Q3 who marks: "Aceito, com uma precisão. Só marca quem tem a conversa atribuída a si (status open, dono = essa pessoa), seja qual for o papel: um master ou admin que for o dono também marca. Quem só está vendo a conversa nunca marca, nem conversa aguardando/sem dono ou com o bot. A caixa aparece só para o dono." - criteria 3, 4, 15, 17; Assumptions
-- Q4 what counts as reading: "Aceito. Conta como leitura a conversa aberta na tela com a aba visível, como no WhatsApp Web. As mensagens que chegam enquanto ela está aberta e visível são marcadas na hora." - criterion 16
-- Q5 messages before the assignment: "Aceito. Quando o dono abre a conversa com a caixa marcada, as mensagens recebidas antes da atribuição também são marcadas (até 100 por vez, as mais novas primeiro)." - criterion 3; Assumptions
-- Q6 must never: "Aceito a tabela \"Must never\" e acrescento uma linha: o recibo de leitura nunca pode deixar o número \"online\" no WhatsApp. `markOnlineOnConnect` continua false e não sai nenhum `sendPresenceUpdate('available')` [...] Um teste com o FakeSocket deve garantir que o job chama só `readMessages`." - Must never; criterion 13a
-- Q7 go-live: "Aceito. Entra um passo 6 no teste com celular real do README, que Renato roda como o teste de go-live que já existe. Ele não bloqueia o merge, porque o recurso vem desligado (caixa desmarcada para todos), mas bloqueia o go-live com cliente." - criterion 19
-- Q8 label: "Aceito o rótulo \"Marcar como lida\"." - criterion 14
+- Q1 where the choice lives: "Accepted. The choice is per person and applies to every conversation and session: they tick it once and the system remembers." - criteria 2, 14; Assumptions
+- Q2 default: "Accepted. The box starts unticked for everyone, including who already exists." - criterion 2; Assumptions
+- Q3 who marks: "Accepted, with one precision. Only who has the conversation assigned to them marks (status open, owner = that person), whatever their role: a master or admin who is the owner also marks. Who is only looking at the conversation never marks, nor does a waiting/ownerless one or one with the bot. The box appears only to the owner." - criteria 3, 4, 15, 17; Assumptions
+- Q4 what counts as reading: "Accepted. The conversation open on the screen with the tab visible counts as reading, as in WhatsApp Web. The messages that arrive while it is open and visible are marked at once." - criterion 16
+- Q5 messages before the assignment: "Accepted. When the owner opens the conversation with the box ticked, the messages received before the assignment are marked too (up to 100 at a time, the newest first)." - criterion 3; Assumptions
+- Q6 must never: "I accept the table \"Must never\" and I add a line: the read receipt can never leave the number \"online\" on WhatsApp. `markOnlineOnConnect` stays false and no `sendPresenceUpdate('available')` goes out [...] A FakeSocket test must guarantee that the job calls only `readMessages`." - Must never; criterion 13a
+- Q7 go-live: "Accepted. A step 6 enters the README's real-phone test, which Renato runs like the go-live test that already exists. It does not block the merge, because the feature comes off (box unticked for everyone), but it blocks the go-live with a customer." - criterion 19
+- Q8 label: "I accept the label \"Mark as read\"." - criterion 14
 
 ## Differences from the source
 

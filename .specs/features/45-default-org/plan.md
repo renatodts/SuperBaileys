@@ -4,9 +4,9 @@
 **Settled mid-build:** none
 **Review:** sent at 1754a77
 **Fix pass:** done - F1 block/unblock and archive/unarchive no longer show success lines outside the four the PO listed (the status badge shows the result); F2 README now says setup joins a default agency only on an upgraded install with exactly one agency, never a CLI-made one (the break H1 line's "agencies made by the CLI" case creates a new default agency, as criterion 5's example says); F3 block/unblock run in the side panel with its own error line and the status badge beside the buttons, so a refusal shows inside the panel at both sizes (e2e test); notes left open in `review.md`
-**Side effects check:** all 18 rows walked against `72478ac..HEAD` - applied: audit sentence (no new action; setup and `masterSelf` write existing `agency.created`, `company.created`, `master.added`, `member.role_changed`, already in `auditSentence`), tenant isolation (two columns on tenant tables, no new table; `findRlsGaps` stays empty in the db suite), access (setup and `masterSelf` write real member rows; `user_access` unchanged; api tests), migration (0038 additive, old release ignores the columns), screen and control (setup, Admin, Equipe at 1280x800 and 390x844, `e2e/tests/accounts.spec.ts`), copy (PO-approved strings only), docs, decisions (AD-060), deploy (after merge); not applicable: error texts (no new code), queue, realtime, env var, dependency, WhatsApp behaviour, contact data, logs, paid service - gaps found and fixed: obsolete `form[aria-label="Nova agência"]` CSS removed (it laid out the new dialog form in three columns); 05 api tests asserted that the super-admin has no agency after setup (claims changed with criteria 4, 7)
+**Side effects check:** all 18 rows walked against `72478ac..HEAD` - applied: audit sentence (no new action; setup and `masterSelf` write existing `agency.created`, `company.created`, `master.added`, `member.role_changed`, already in `auditSentence`), tenant isolation (two columns on tenant tables, no new table; `findRlsGaps` stays empty in the db suite), access (setup and `masterSelf` write real member rows; `user_access` unchanged; api tests), migration (0038 additive, old release ignores the columns), screen and control (setup, Admin, Team at 1280x800 and 390x844, `e2e/tests/accounts.spec.ts`), copy (PO-approved strings only), docs, decisions (AD-060), deploy (after merge); not applicable: error texts (no new code), queue, realtime, env var, dependency, WhatsApp behaviour, contact data, logs, paid service - gaps found and fixed: obsolete `form[aria-label="Nova agência"]` CSS removed (it laid out the new dialog form in three columns); 05 api tests asserted that the super-admin has no agency after setup (claims changed with criteria 4, 7)
 **Docs check:** re-read README (First conversation, Accounts and access), `docs/decisions.md`, `.specs/STATE.md`, `packages/db/AGENTS.md`, `apps/api/AGENTS.md`, `apps/web/AGENTS.md`, `e2e/AGENTS.md` - updated README (setup creates the default agency and company and opens the inbox, self-master on agency creation, the CLI-before-setup case, default first with a main badge), STATE and decisions (AD-060), e2e AGENTS (accounts spec); `pnpm docs:check` green
-**Break the plan:** round 1 - critical: 1 - C1 the migration can mark a client's agency as default (README tells operators to create a client agency first), so refusing to block or archive a default would take away the operator's control: the refusals are dropped (the planned refusal criteria removed; the flag only orders, labels and pre-selects); H1 an install with agencies but no super-admin (CLI `agency add` before setup) would hit the unique index or `slug_taken` with a 500: setup now joins an existing default agency (and its default company) instead of creating, and picks a free slug when it creates (criteria 1, 5); H2 a pre-filled own e-mail made the super-admin master of every client agency by default and used a client seat: self-master is now an explicit unchecked option "Eu serei o master desta agência", its seat counting is stated (criterion 8, Assumptions Q3); H3 white-label: the main host's public pages keep the installation brand; tying them to the default agency's brand is a question for the PO (Q5)
+**Break the plan:** round 1 - critical: 1 - C1 the migration can mark a client's agency as default (README tells operators to create a client agency first), so refusing to block or archive a default would take away the operator's control: the refusals are dropped (the planned refusal criteria removed; the flag only orders, labels and pre-selects); H1 an install with agencies but no super-admin (CLI `agency add` before setup) would hit the unique index or `slug_taken` with a 500: setup now joins an existing default agency (and its default company) instead of creating, and picks a free slug when it creates (criteria 1, 5); H2 a pre-filled own e-mail made the super-admin master of every client agency by default and used a client seat: self-master is now an explicit unchecked option "I will be the master of this agency", its seat counting is stated (criterion 8, Assumptions Q3); H3 white-label: the main host's public pages keep the installation brand; tying them to the default agency's brand is a question for the PO (Q5)
 
 ## Problem
 
@@ -14,8 +14,8 @@ A fresh install creates only the super-admin. To work in the inbox the super-adm
 agency, type an e-mail for its first master, open the one-time invitation link and accept it for
 their own account, then create a company: four steps that exist only because the model has two
 tenant levels. Most installs are one agency with one or a few companies, yet every account screen
-shows both levels in full: the super-admin's "Agências" tab is a table even with one agency,
-"Equipe" shows a company table and company names on every person even with one company, and every
+shows both levels in full: the super-admin's "Agencies" tab is a table even with one agency,
+"Team" shows a company table and company names on every person even with one company, and every
 create, edit and rename form opens inline inside the same table row, so feedback (saved, refused,
 busy) appears far from the control that caused it.
 
@@ -98,7 +98,7 @@ flowchart LR
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | domain      | "default agency" / "default company" are new terms: the installation's own agency and its first company. Nobody branches on them today                                                                                                                                                                                                                                                                                                                                                                                             |
 | stored data | migration 0038 adds `agencies.is_default`, `companies.is_default` (both `not null default false`) and marks the only agency, and its only company, when exactly one exists                                                                                                                                                                                                                                                                                                                                                         |
-| readers     | `/admin` Agências tab, `/team` Empresas and Pessoas tabs and the invite form read `isDefault` and the counts; `GET /me` unchanged; the top bar's agency select and the work screens' company filters already hide with one item (unchanged, criterion 11 names them)                                                                                                                                                                                                                                                               |
+| readers     | `/admin` Agencies tab, `/team` Companies and People tabs and the invite form read `isDefault` and the counts; `GET /me` unchanged; the top bar's agency select and the work screens' company filters already hide with one item (unchanged, criterion 11 names them)                                                                                                                                                                                                                                                               |
 | shared code | `completeSetup` gains `companyName` - callers (`grep -rn completeSetup`): `apps/api/src/accounts-routes.ts`, `packages/db/test/accounts.test.ts` (both updated). `createAgency` result `invitation` becomes nullable - callers: `apps/api/src/accounts-routes.ts`, `apps/web/app/admin/admin.tsx` (`grep -rn createAgency`; the CLI uses `insertAgency`, unchanged) - each handled in S2. `AgencyItem` and `CompanyItem` gain `isDefault` - readers: admin.tsx, team.tsx. `bootstrapSuperAdmin` (env path) unchanged: Out of scope |
 
 ```mermaid
@@ -154,7 +154,7 @@ A fresh install's super-admin works in the inbox right after setup.
    company or membership behind (e.g. the agency insert throws)
 4. WHEN setup succeeds THEN the system SHALL answer 201 with a `Me` whose `activeAgencyId` is the
    default agency and `companies` holds the default company, and the `/setup` page SHALL go to `/`
-   (the inbox); the page asks "Nome da sua empresa" (required, max 80) besides the existing fields
+   (the inbox); the page asks "Your company's name" (required, max 80) besides the existing fields
    - `companyName` empty or only spaces → 400 `invalid_request`, nothing created
 
 5. IF a default agency already exists when setup runs THEN the system SHALL create no agency or
@@ -189,17 +189,16 @@ Each level appears only when there is more than one.
 
 **Acceptance Criteria**
 
-9. WHILE `GET /admin/agencies` returns exactly one agency the Agências tab SHALL show it as one
-   `Card` (name, domain, status, usage against limits, "Editar") with a secondary "Adicionar
-   agência" button, and no table; WITH two or more it SHALL show the list with a "Principal"
-   badge on the default agency and "Adicionar agência" in the header
-10. WHILE the master's agency has exactly one company (any status) the Empresas tab SHALL show it
-    as one `Card` (name, people count, "Renomear", "Arquivar")
-    with a secondary "Adicionar empresa" button, and no table; WITH two or more, the list with a
-    "Principal" badge on the default company
+9. WHILE `GET /admin/agencies` returns exactly one agency the Agencies tab SHALL show it as one
+   `Card` (name, domain, status, usage against limits, "Edit") with a secondary "Add agency" button, and no table; WITH two or more it SHALL show the list with a "Primary"
+   badge on the default agency and "Add agency" in the header
+10. WHILE the master's agency has exactly one company (any status) the Companies tab SHALL show it
+    as one `Card` (name, people count, "Rename", "Archive")
+    with a secondary "Add company" button, and no table; WITH two or more, the list with a
+    "Primary" badge on the default company
 11. WHILE the caller may invite into exactly one active company the invite form SHALL hide the
-    company select and send that company; the Pessoas tab SHALL show each person's role without
-    the company name when the agency has one active company, and hide "Adicionar a empresa" for a
+    company select and send that company; the People tab SHALL show each person's role without
+    the company name when the agency has one active company, and hide "Add to company" for a
     person already in every active company; the top bar agency select (one agency) and the work
     screens' company filters (one company) stay hidden as today
     - layout decisions come from `accountsLayout({agencies, companies})` in `lib/accounts.ts`,
@@ -209,25 +208,22 @@ Each level appears only when there is more than one.
 
 **Acceptance Criteria**
 
-12. WHEN the super-admin uses "Adicionar agência" THEN the system SHALL open a `Modal` "Nova
-    agência" with name, identifier, master e-mail (empty), an unchecked "Eu serei o master desta
-    agência" option that hides the e-mail field and drops its `required` when checked, and limits;
+12. WHEN the super-admin uses "Add agency" THEN the system SHALL open a `Modal` "New agency" with name, identifier, master e-mail (empty), an unchecked "I will be the master of this agency" option that hides the e-mail field and drops its `required` when checked, and limits;
     no helper text explains seats or invitations;
-    on success it SHALL close and show "Agência criada." (`role="status"`) and, when an invitation
+    on success it SHALL close and show "Agency created." (`role="status"`) and, when an invitation
     was made, the one-time link; on an error the modal SHALL stay open with the error inside it and
-    the button reading "Criando…" while the call runs
-13. WHEN the super-admin uses "Editar" on an agency THEN the system SHALL open a `SidePanel`
+    the button reading "Creating…" while the call runs
+13. WHEN the super-admin uses "Edit" on an agency THEN the system SHALL open a `SidePanel`
     titled with the agency name holding the edit form (name, limits, domain) and the master link
-    form; "Salvar" SHALL close it and show "Agência salva."; "Bloquear"/"Desbloquear" stay in the
+    form; "Save" SHALL close it and show "Agency saved."; "Block"/"Unblock" stay in the
     panel behind the existing confirmation
-14. WHEN a master uses "Adicionar empresa" THEN the system SHALL open a `Modal` "Nova empresa"
-    with the name; on success close and show "Empresa criada."
-15. WHEN a master uses "Renomear" on a company THEN the system SHALL open a `Modal` "Renomear
-    empresa" with the name filled; on success close and show "Empresa renomeada."
+14. WHEN a master uses "Add company" THEN the system SHALL open a `Modal` "New company"
+    with the name; on success close and show "Company created."
+15. WHEN a master uses "Rename" on a company THEN the system SHALL open a `Modal` "Rename company" with the name filled; on success close and show "Company renamed."
 16. IF any of these calls fails THEN the dialog SHALL stay open, keep what was typed and show the
     `accountErrorText` line inside it; the page's success line SHALL not appear
-17. WHEN the person invites someone ("Convidar pessoa") THEN the system SHALL open a `Modal`
-    "Convidar pessoa" instead of the inline details form; on success close it and show the
+17. WHEN the person invites someone ("Invite person") THEN the system SHALL open a `Modal`
+    "Invite person" instead of the inline details form; on success close it and show the
     one-time link as today
 
 ## Side effects
@@ -239,7 +235,7 @@ Each level appears only when there is more than one.
 | Access                                                                           | yes - setup and self-master write member rows                                         | criteria 1, 5, 8                                   |
 | Error texts                                                                      | no new code                                                                           | -                                                  |
 | Migration                                                                        | yes - 0038 additive, old release ignores the columns                                  | criterion 6                                        |
-| Screen or control                                                                | yes - setup, Admin, Equipe at 1280x800 and 390x844                                    | S3, S4, e2e                                        |
+| Screen or control                                                                | yes - setup, Admin, Team at 1280x800 and 390x844                                      | S3, S4, e2e                                        |
 | Copy                                                                             | yes                                                                                   | criteria 4, 9-17                                   |
 | Docs                                                                             | yes - README first install, accounts sections                                         | docs check                                         |
 | Decisions                                                                        | yes - AD for default flags and self-master                                            | STATE                                              |
@@ -255,29 +251,29 @@ Each level appears only when there is more than one.
 | Changing a default (marking another agency or company as default)                 | no screen needs it; the flag only orders, labels and pre-selects                                                                                        |
 | Blocking or archiving refusals for defaults                                       | break C1: the migration may mark a client agency                                                                                                        |
 | Deleting agencies or companies                                                    | not in the model today                                                                                                                                  |
-| Changing tenant isolation, roles or invitations                                   | backlog "Não fazer"                                                                                                                                     |
+| Changing tenant isolation, roles or invitations                                   | backlog "Don't do"                                                                                                                                      |
 | A toast component                                                                 | backlog forbids new UI components; a `role="status"` line is used                                                                                       |
 
 ## Assumptions
 
 | Assumption                            | Chosen default                                                                                                                                                                       | Rationale                                                                                       | Confirmed? |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ---------- |
-| One name for both defaults            | setup asks "Nome da sua empresa" and uses it for the agency and the company                                                                                                          | one question at first install; the agency can be renamed in Admin                               | y          |
-| What the default flag does            | orders first, shows "Principal", pre-selects in forms; no refusal (break C1)                                                                                                         | the migration may mark a client's agency                                                        | y          |
-| Self as master on agency creation     | an unchecked option "Eu serei o master desta agência"; the master row counts as a user seat                                                                                          | Renato's complaint is inviting himself; a client agency still gets its own master by invitation | y          |
-| Brand on the main host's public pages | unchanged: login, setup and invitation pages on the main host keep the installation brand; the default agency starts with no branding of its own, so it shows the installation brand | the request's dependency reads "a agência padrão usa a marca da instalação"                     | y          |
+| One name for both defaults            | setup asks "Your company's name" and uses it for the agency and the company                                                                                                          | one question at first install; the agency can be renamed in Admin                               | y          |
+| What the default flag does            | orders first, shows "Primary", pre-selects in forms; no refusal (break C1)                                                                                                           | the migration may mark a client's agency                                                        | y          |
+| Self as master on agency creation     | an unchecked option "I will be the master of this agency"; the master row counts as a user seat                                                                                      | Renato's complaint is inviting himself; a client agency still gets its own master by invitation | y          |
+| Brand on the main host's public pages | unchanged: login, setup and invitation pages on the main host keep the installation brand; the default agency starts with no branding of its own, so it shows the installation brand | the request's dependency reads "the default agency uses the installation's brand"               | y          |
 | After setup, go to the inbox          | `/` instead of `/admin`                                                                                                                                                              | the super-admin now can work                                                                    | y          |
 
 **Open questions:** none - all answered by the product-owner proxy (see Answers).
 
 ## Answers
 
-- Q1 one name for both defaults: "Confirmed. Setup asks once (\"Nome da sua empresa\") and uses that name for the agency and the company." - criterion 1, Assumptions
-- Q2 what the default flag does: "Confirmed. It only puts the default first, shows the \"Principal\" badge and pre-selects it in forms. It refuses nothing." - criteria 7, 9, 10, 11, Out of scope
+- Q1 one name for both defaults: "Confirmed. Setup asks once (\"Your company's name\") and uses that name for the agency and the company." - criterion 1, Assumptions
+- Q2 what the default flag does: "Confirmed. It only puts the default first, shows the \"Primary\" badge and pre-selects it in forms. It refuses nothing." - criteria 7, 9, 10, 11, Out of scope
 - Q3 self as master: "Confirmed. It is an unchecked option, the e-mail field is never pre-filled, and the master row counts as a seat." - criteria 8, 12
 - Q4 brand on the main host's public pages: "Confirmed. They stay unchanged, and the default agency has no branding of its own, so it shows the installation brand." - Assumptions
 - Q5 after setup, go to the inbox: "Confirmed. `/setup` goes to `/`, the inbox." - criterion 4
-- Conditions: "1. No helper text or description that explains rules [...] 2. [...] secondary, low-emphasis buttons [...] 3. Success lines use only the strings listed above. Errors use the existing `accountErrorText` texts [...] 4. When \"Eu serei o master desta agência\" is checked, the hidden e-mail field is also no longer required [...] 5. The README first-install section describes the new flow [...] 6. Only the existing 41-base-components components are used" - criteria 4, 8, 9, 10, 12, 16; Docs check
+- Conditions: "1. No helper text or description that explains rules [...] 2. [...] secondary, low-emphasis buttons [...] 3. Success lines use only the strings listed above. Errors use the existing `accountErrorText` texts [...] 4. When \"I will be this agency's master\" is checked, the hidden e-mail field is also no longer required [...] 5. The README first-install section describes the new flow [...] 6. Only the existing 41-base-components components are used" - criteria 4, 8, 9, 10, 12, 16; Docs check
 
 ## Differences from the source
 
@@ -285,5 +281,5 @@ None - no binding capture; the source is Renato's backlog text
 
 ## Sources
 
-- Backlog item `gikkw70lzi90cxabsf8c` (dashboard Backlog, read 2026-12-21) - binding text - scope (a)-(d), "Não fazer"
+- Backlog item `gikkw70lzi90cxabsf8c` (dashboard Backlog, read 2026-12-21) - binding text - scope (a)-(d), "Don't do"
 - AD-024, AD-048, AD-057, 05-accounts Must never (super-admin enters an agency only through membership) - constraints

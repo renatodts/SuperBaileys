@@ -7,11 +7,11 @@ fix_pass_sha: 3504cd003076716fb539073d42fa7ff635fe274b
 
 Both parts of the request are built and work. (1) The badge shows the server's `openTotal`, which
 uses the same scope and filters as `total`. The chat dialog and the contact panel list all 55 deals
-of a 52 open + 3 won contact through "Carregar mais", and a realtime change reloads every page
+of a 52 open + 3 won contact through "Load more", and a realtime change reloads every page
 shown. (2) `sendFile` takes its own id from `SendIds` and never reads the text route's id, and a
 text retry keeps its id. I found nothing wrong with money, deal data or send ids, and no `## Must
 never` row is broken on any path I read. There is one finding, about the screen: pressing
-"Carregar mais" drops keyboard focus to `<body>`, in the dialog and in the panel, at both sizes.
+"Load more" drops keyboard focus to `<body>`, in the dialog and in the panel, at both sizes.
 That breaks the "works with the keyboard" clause of Q1 and the focus rule that approval
 condition 4 asked to be checked. Fix it before merge.
 
@@ -27,12 +27,12 @@ and the last code commit is older than that (a3d5b4d changes only docs).
 
 ## Findings
 
-1. **"Carregar mais" drops keyboard focus to the page body (Q1 "works with the keyboard";
+1. **"Load more" drops keyboard focus to the page body (Q1 "works with the keyboard";
    ui-guidelines Focus 1 "after an action, focus goes to where the work continues"; approval
    condition 4).** `MoreDeals` sets `disabled={busy}` on the focused button. The disabled button
    loses focus, and when every deal is listed the button unmounts.
    - Probe: `/tmp/review32/tests/look.spec.ts`, desktop and phone projects. Steps: focus the last
-     deal row, press Tab, which lands on "Carregar mais" with a 3px focus ring. Hold page 2 open
+     deal row, press Tab, which lands on "Load more" with a 3px focus ring. Hold page 2 open
      with `page.route`, then press Enter.
    - Result (dialog): `document.activeElement` while busy = `BODY`, and after load = `BODY`.
    - Result (contact panel): after load = `BODY`.
@@ -43,23 +43,23 @@ No capture exists for this feature (`captures/` is empty), so there are no captu
 and no `differs` rows. The table below records the screen check that approval condition 4 asked
 for. All rows are `same` except focus after the press.
 
-| Thing checked (1280x800 and 390x844)           | Result                                                                                                                      |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Badge text for 52 open + 3 won                 | same: "52" (aria-label "Negócios: 52 abertos", asserted by the repo e2e)                                                    |
-| "Carregar mais" in the dialog, 50 of 55 listed | same: shown, centered under the list, 14px below the last row, 22px above "Novo negócio" / "Ver todos no funil"             |
-| Button look                                    | same: the default pill button (36px high, 7px 15px padding, radius 99px, `--rim` border), like "Ver todos no funil"         |
-| Focus ring when tabbed to                      | same: 3px solid `#3274a0`, offset 2px (`:focus-visible` from base.css)                                                      |
-| State while the request runs                   | same: disabled, `aria-busy="true"`, text "Carregando…", greyed                                                              |
-| Focus after the press                          | differs: moves to `<body>` (Finding 1)                                                                                      |
-| After all 55 listed                            | same: button gone, 55 rows, last row "Ganho"                                                                                |
-| Contact panel                                  | same: shown, left-aligned under the list, 10px gaps, above "Novo negócio"; the phone panel (390 wide) fits with no overflow |
+| Thing checked (1280x800 and 390x844)       | Result                                                                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Badge text for 52 open + 3 won             | same: "52" (aria-label "Deals: 52 open", asserted by the repo e2e)                                                       |
+| "Load more" in the dialog, 50 of 55 listed | same: shown, centered under the list, 14px below the last row, 22px above "New deal" / "See all in the pipeline"         |
+| Button look                                | same: the default pill button (36px high, 7px 15px padding, radius 99px, `--rim` border), like "See all in the pipeline" |
+| Focus ring when tabbed to                  | same: 3px solid `#3274a0`, offset 2px (`:focus-visible` from base.css)                                                   |
+| State while the request runs               | same: disabled, `aria-busy="true"`, text "Loading…", greyed                                                              |
+| Focus after the press                      | differs: moves to `<body>` (Finding 1)                                                                                   |
+| After all 55 listed                        | same: button gone, 55 rows, last row "Won"                                                                               |
+| Contact panel                              | same: shown, left-aligned under the list, 10px gaps, above "New deal"; the phone panel (390 wide) fits with no overflow  |
 
 ## Notes
 
 - `mergeDealPages` keeps a duplicated deal at its _later_ place. If a deal shows on page 1 and on page 2 within one load (it moved while the n requests were in flight), it is listed at its page-2 position, not in server order (criterion 3 says "in the server order").
 - Parallel offset fetches inside one load can, in theory, skip a deal that moved from page 1 to page 2 between the two requests. The realtime `deal` event the change emits starts a newer load, which replaces that answer, so I did not probe it.
-- "Carregar mais" is centered in the dialog (`.more-deals` flex, full width) but left-aligned in the contact panel (`.contact-deals` uses `justify-items: start`, so the `<p>` shrinks to fit the button). The two screens differ, and neither is wrong under ui-guidelines.
-- The other "Carregar mais" buttons (history, board, audit, deal page, inbox) are never disabled while loading. The new one is, as approval condition 4 asked, so it is the only one that loses focus.
+- "Load more" is centered in the dialog (`.more-deals` flex, full width) but left-aligned in the contact panel (`.contact-deals` uses `justify-items: start`, so the `<p>` shrinks to fit the button). The two screens differ, and neither is wrong under ui-guidelines.
+- The other "Load more" buttons (history, board, audit, deal page, inbox) are never disabled while loading. The new one is, as approval condition 4 asked, so it is the only one that loses focus.
 - An attachment that failed with a 5xx, then is removed and picked again from disk, is a new `File` object and gets a new id. That matches criterion 6 ("the same `Blob` object") but can still duplicate if the api had stored the first upload.
 - A voice note that fails is not kept, so its kept id (`fileDone(blob, true)`) is never reused. This is harmless, and the voice note is lost as before this change.
 - `keepIdAfter` treats any error without a numeric `status` as a network error and keeps the id. That matches the old behaviour, where any non-`ApiError` kept `clientId`.
