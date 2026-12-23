@@ -432,6 +432,8 @@ describe('who receives data (27)', () => {
     const list = await f.inX((tx) => recipientsOf(tx, f.id.x));
     expect(list.filter((r) => r.kind !== 'store')).toEqual([
       { kind: 'ai', name: 'Main', host: 'api.openai.com' },
+      // both agents read pages through the global default (96-global-tool-defaults criterion 5)
+      { kind: 'web_page', name: '', host: null },
       { kind: 'http', name: '', host: 'erp.test' },
       { kind: 'http', name: '', host: null },
     ]);

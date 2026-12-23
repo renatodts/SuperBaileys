@@ -561,6 +561,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   tools for selected contact fields and tags, deal creation and movement (in any of the company's
   funnels, by name), time, calculations,
   page retrieval and web search. Skills load company or global instructions on demand.
+  Each tool shows **Enabled** or **Disabled** and follows the installation's global default until someone
+  presses **Edit** and turns it on or off for that agent; **Use default** gives it back. Global skills and
+  global MCP servers appear as a list to read; **Edit** shows their switches.
   The **Internal note** tool lets an agent leave the team a note in the chat, signed with the AI
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
@@ -584,7 +587,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   best passages) in real conversations, groups included, and in the test chat. Anything in the base can
   be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
   provider while documents are stored or searched.
-- **Settings → Platform → AI** lets the super-admin control default tools and search limits. Web search stays
+- **Settings → Platform → AI** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
+  start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per company and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`

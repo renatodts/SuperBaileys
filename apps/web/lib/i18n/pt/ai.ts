@@ -104,7 +104,6 @@ export const ai: Record<keyof typeof en, string> = {
   theAiDoesntReadDealValues:
     'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',
-  global: 'global',
   couldntLoadTheAiAgent: 'Não foi possível carregar o agente de IA.',
   duplicate: 'Duplicar',
   instructions: 'Instruções',
@@ -130,5 +129,16 @@ export const ai: Record<keyof typeof en, string> = {
   whatAnAiAgentDoes:
     'Um agente de IA conversa com o cliente seguindo as suas instruções, dentro de um fluxo.',
   advanced: 'Avançado',
+  usingTheGlobalDefault: 'Usando o padrão global',
+  useDefault: 'Usar padrão',
+  useDefaultName: 'Usar padrão: {name}',
+  editName: 'Editar {name}',
+  enabled: 'Habilitado',
+  disabled: 'Desabilitado',
+  globalSkills: 'Skills globais',
+  inUse: 'Em uso',
+  available: 'Disponível',
+  done: 'Concluir',
+  doneName: 'Concluir {name}',
   showInDefaultTools: 'Mostrar em Ferramentas padrão',
 };
