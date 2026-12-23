@@ -107,6 +107,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { fromClosedService } from './service-border.js';
 import { isPhoneOnly } from './special.js';
 import { withTenant } from './tenant.js';
 
@@ -294,6 +295,9 @@ export type BotEvent =
       queueGone?: true;
       /** The queue has a bot, which stays out: too many bots already (75-queue-bot 11). */
       queueBotLimit?: true;
+      /** This end resolved the conversation, and whose goodbye may be stored after it (AD-134). */
+      resolvedAt?: string;
+      botRunId?: string;
     }
   | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
@@ -458,6 +462,7 @@ export async function endRun(
     reason,
     ...(queue === 'gone' ? { queueGone: true } : queue ? { queueName: queue.name } : {}),
     ...(entry === 'limit' ? { queueBotLimit: true } : {}),
+    ...(resolve ? { resolvedAt: now.toISOString(), botRunId: run.id } : {}),
   });
   if (reason === 'human') return true;
   await tx
@@ -2142,6 +2147,8 @@ export async function botOnTimeout(
     if (await activeRun(tx, c.id)) return none();
     const [trigger] = await tx.select().from(messages).where(eq(messages.id, ref.messageId));
     if (!trigger || trigger.conversationId !== c.id) return none();
+    // of a service resolved since: the message that reopened it has its own timer (AD-134)
+    if (await fromClosedService(tx, trigger)) return none();
     const [human] = await tx
       .select({ id: messages.id })
       .from(messages)

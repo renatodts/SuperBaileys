@@ -84,7 +84,7 @@ export const bots: Record<keyof typeof en, string> = {
   noActiveBotOnThisNumber: 'Nenhum bot ativo neste número.',
   theContactIsMarkedAsDont: 'O bot está desligado para este contato.',
   anAttendantHasThisConversation: 'O bot espera enquanto um atendente está com a conversa.',
-  ask: 'Perguntar',
+  ask: 'Perguntar toda vez',
   alwaysTurnTheBotOn: 'Sempre ligar o bot',
   alwaysTurnTheBotOff: 'Sempre desligar o bot',
   theFlowHasProblemsSeeThe: 'O fluxo tem problemas: veja os passos marcados.',
@@ -113,7 +113,6 @@ export const bots: Record<keyof typeof en, string> = {
   whatSimulatedResponse: '{what}: resposta simulada',
   whatStatusInDurationmsMs: '{what}: {status} em {durationMs} ms',
   afterMinutesMinWithoutAHuman: 'Após {minutes} min sem resposta humana',
-  whenResolving: 'Ao resolver',
   couldntLoadTheBots: 'Não foi possível carregar os bots.',
   queueBotLimit:
     '{reason}. Os bots das filas já atenderam 3 vezes em 24 horas, então uma pessoa precisa atender',

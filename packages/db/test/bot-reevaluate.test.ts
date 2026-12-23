@@ -456,7 +456,7 @@ describe('S2: a customer message re-evaluates a planned AI reply (6-9)', () => {
     expect(s.stepId).toBe('vendas');
     expect((await runOf(c.id))?.endedAt).toBeNull();
     // the AI does not read its struck reply (9)
-    const ctx = await inX((tx) => contextOf(tx, c.id));
+    const ctx = await inX((tx) => contextOf(tx, c.id, { startedAt: new Date() }));
     expect(ctx.map((m) => m.text)).not.toContain('Fechado!');
     expect(ctx.map((m) => m.text)).toContain('espera, mudei de ideia');
     const p = await prepareAiTurn(app.db, cipher, refOf(out.schedule.ai as never));
@@ -472,7 +472,7 @@ describe('S2: a customer message re-evaluates a planned AI reply (6-9)', () => {
       timestamp: Math.floor(Date.now() / 1000) + 1,
     });
     const c = await conv();
-    const ctx = await inX((tx) => contextOf(tx, c.id));
+    const ctx = await inX((tx) => contextOf(tx, c.id, { startedAt: new Date() }));
     expect(ctx.slice(-2).map((m) => m.text)).toEqual(['Obrigado pelo contato!', 'oi']);
   });
 

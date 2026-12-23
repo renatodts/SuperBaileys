@@ -320,14 +320,6 @@ button.link {
   color: var(--amber);
 }
 
-.bot-pref {
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-basis: 100%;
-}
-
 /* AI connections and agents (13-ai-agents): the Bots tabs, the connections list and its usage table. */
 .tabs a {
   display: inline-flex;
