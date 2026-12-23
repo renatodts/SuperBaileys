@@ -17,3 +17,4 @@ Two fresh reviewers on 2026-12-23: one of the code (diff at 30d31763, with `Chat
 - Must fix - in a low window the builder left the messages less room than its controls. Fixed: "New conversation" went to the menu of the title and the box has one line there.
 - Taken - "Send" of the flow test is off with an empty box, "Start test" is the main button.
 - Left - the title row of the flow test (its tabs come with the tracing of the test) and "Apply" always in sight (warnings are read first).
+- Looked at again by a third fresh reviewer after the fixes: clear, easy to use and organized all pass, nothing left to fix.
