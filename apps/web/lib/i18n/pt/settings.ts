@@ -44,6 +44,8 @@ export const settings: Record<keyof typeof en, string> = {
   pickAColor: 'Escolher cor',
   changeLogo: 'Trocar logo',
   preview: 'Prévia',
+  previewQuestion: 'Oi! Tem na cor azul?',
+  previewAnswer: 'Tem sim! Já te mando uma foto.',
   useTheAgencysBrand: 'Usar a marca da agência',
   useTheAgencysBrandAsk:
     'Usar a marca da agência? O nome, a cor e o logo desta empresa são removidos.',

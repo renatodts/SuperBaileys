@@ -373,7 +373,7 @@ button.danger-quiet {
   flex: none;
 }
 
-/* Brand: the fields beside the sign-in page as it will look */
+/* Brand: the fields beside a small panel as it will look */
 .brand-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
@@ -385,12 +385,22 @@ button.danger-quiet {
 }
 .brand-preview {
   display: grid;
-  gap: 12px;
-  align-content: center;
+  gap: 6px;
+  align-content: start;
   min-width: 0;
-  min-height: 230px;
   margin: 0;
-  padding: 24px 28px;
+}
+.brand-preview figcaption {
+  font-size: 13px;
+  color: var(--muted);
+}
+.mini-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+  min-height: 230px;
+  padding: 10px;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: linear-gradient(
@@ -398,14 +408,61 @@ button.danger-quiet {
     var(--base),
     color-mix(in srgb, var(--brand) 18%, var(--base))
   );
+  font-size: 13px;
+  cursor: default;
 }
-.brand-preview i {
-  height: 34px;
-  border: 1px solid var(--line);
+.mini-rail {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-width: 0;
+}
+.mini-rail .brand {
+  gap: 8px;
+  padding: 4px 4px 10px;
+  font-size: 14px;
+}
+.mini-rail .brand img,
+.mini-rail .emblem {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.mini-rail > span:not(.brand) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
   border-radius: 10px;
+}
+.mini-rail > .mini-current {
+  background: var(--sheet);
+  color: var(--accent);
+}
+.mini-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   background: var(--sheet);
 }
-.brand-preview .button {
+.mini-chat p {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--solid);
+}
+.mini-chat .mini-out {
+  align-self: flex-end;
+  background: var(--tint);
+}
+.mini-chat .button {
+  align-self: flex-end;
+  margin-top: auto;
   cursor: default;
 }
 
