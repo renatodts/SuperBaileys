@@ -231,7 +231,7 @@ export function Inbox({ me }: { me: Me }) {
   // the person opens another (59-inbox-media-v2 criterion 21).
   const [outbox] = useState(() => new Outbox<TimelineItem>(outboxDeps(tr)));
   const drafts = useSyncExternalStore(outbox.subscribe, outbox.list, () => NO_DRAFTS);
-  // new deals being filled in and saved, per conversation (87-chat-sales-panel criterion 9)
+  // new deals being filled in and saved, per conversation (88-chat-sales-panel criterion 9)
   const [dealDrafts] = useState(newDealDrafts);
   const stopped = drafts.filter((d) => d.unseen && d.id !== selected);
   useEffect(() => {
@@ -696,7 +696,7 @@ function Chat({
   const presence = useChatPresence(id);
   const [groupOpen, setGroupOpen] = useState(false);
   const closeGroup = useCallback(() => setGroupOpen(false), []);
-  // beside the messages the panel is as the person left it; over them it starts closed (87 criterion 7)
+  // beside the messages the panel is as the person left it; over them it starts closed (88 criterion 7)
   const docked = useDocked();
   const [panel, setPanel] = useState<PanelTab | null>(() =>
     docked ? readPanel(window.localStorage, me.user.id) : null,

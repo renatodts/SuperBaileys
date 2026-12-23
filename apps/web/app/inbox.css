@@ -787,7 +787,7 @@ button.link {
   border-color: var(--action);
 }
 
-/* 87-chat-sales-panel: the panel of a conversation, beside the messages from 1200 px (DOCKED_MEDIA in
+/* 88-chat-sales-panel: the panel of a conversation, beside the messages from 1200 px (DOCKED_MEDIA in
    lib/chat-panel.ts), over them when narrower, the whole of the conversation on a phone. */
 .chat-body {
   position: relative;

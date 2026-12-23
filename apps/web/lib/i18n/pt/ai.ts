@@ -108,7 +108,7 @@ export const ai: Record<keyof typeof en, string> = {
   showInAiConnections: 'Mostrar em Conexões de IA',
   theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
-    'A IA não lê valores de negócios, não apaga dados e não marca negócios como ganhos ou perdidos.',
+    'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',
   global: 'global',
   couldntLoadTheAiAgent: 'Não foi possível carregar o agente de IA.',
@@ -130,4 +130,8 @@ export const ai: Record<keyof typeof en, string> = {
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. <a>Marcar em Conexões de IA</a>',
   thisModelIsntMarkedAdmin:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Quem marca os modelos é a agência, na conexão de IA.',
+  dealData: 'Dados do negócio',
+  searchDealData: 'Buscar',
+  dealOwner: 'Responsável',
+  dealCloseOn: 'Previsão de fechamento',
 };

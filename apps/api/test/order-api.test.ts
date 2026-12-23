@@ -412,7 +412,7 @@ describe('the panel', () => {
     const loose = await ana('GET', `/store-orders?companyId=${id.x}&unlinked=1`);
     expect(loose.body.items).toMatchObject([{ contact: null, buyer: { name: 'Zé' } }]);
     expect((await yuri('GET', `/store-orders?companyId=${id.x}`)).status).toBe(404);
-    // 87-chat-sales-panel 1
+    // 88-chat-sales-panel 1
     const sales = `/contacts/${id.contact}/sales`;
     expect((await ana('GET', `${sales}?page=1`)).body).toMatchObject({ page: 1, pageSize: 20 });
     expect((await ana('GET', `${sales}?page=0`)).status).toBe(400);

@@ -121,4 +121,6 @@ export const bots = {
   noAgentsYet: 'No agents yet.',
   queueBotLimit:
     '{reason}. Queue bots already answered 3 times in 24 hours, so a person must answer',
+  chooseAPersonOfThisCompany: 'Choose a person of this company.',
+  updatingTryAgain: 'The system is being updated. Try again in a minute.',
 } as const;

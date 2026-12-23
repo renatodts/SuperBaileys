@@ -7,7 +7,7 @@ import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();
 
-/** The Contact tab, which a wide screen keeps open from one visit to the next (87-chat-sales-panel 7). */
+/** The Contact tab, which a wide screen keeps open from one visit to the next (88-chat-sales-panel 7). */
 async function openContact(page: Page) {
   const panel = page.getByRole('complementary', { name: 'Contato' });
   await expect(page.locator('.chat > header')).toBeVisible();

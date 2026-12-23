@@ -24,7 +24,7 @@ import type { StoreRouteContext } from './store-routes.js';
 export const SALE_READS_PER_MINUTE = 60;
 export const SALE_RETRIES_PER_MINUTE = 20;
 
-/** The conversation on screen, when the sale is shown beside one (87-chat-sales-panel criterion 13). */
+/** The conversation on screen, when the sale is shown beside one (88-chat-sales-panel criterion 13). */
 const beside = z.object({ conversationId: z.string().uuid().optional() });
 const sendBody = beside.extend({ clientMessageId: z.string().uuid() }).strict();
 

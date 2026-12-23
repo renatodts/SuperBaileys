@@ -107,7 +107,7 @@ export function registerOrderRoutes(
     }),
   );
 
-  // what a contact bought: the deals that ended and the orders in one list (87-chat-sales-panel)
+  // what a contact bought: the deals that ended and the orders in one list (88-chat-sales-panel)
   app.get(
     '/contacts/:id/sales',
     authed(async (req, _reply, auth) => {

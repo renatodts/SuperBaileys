@@ -200,6 +200,45 @@ describe('bot agents through the api', () => {
     ).toBe(403);
   });
 
+  it('stores a deal step with an owner only while the worker reads it (87-bot-deal-fields 3, 17)', async () => {
+    const bruno = await as('bruno');
+    const key = 'flow:reads:deal-data';
+    const before = await redis.get(key);
+    const flow = (deal: object) => ({
+      flow: {
+        version: 2,
+        start: 'd',
+        steps: { d: { type: 'deal', title: { from: 'text', text: 'Pedido' }, ...deal } },
+      },
+    });
+    const url = `/bot-agents/${agentId}`;
+    const stored = (await bruno.get(url)).json().flow;
+    try {
+      await redis.del(key);
+      const late = await bruno.patch(url, flow({ closeOn: { from: 'days', days: 7 } }));
+      expect([late.statusCode, late.json()]).toEqual([503, { error: 'updating' }]);
+      expect((await bruno.get(url)).json().flow).toEqual(stored);
+      // one without the new keys saves as always
+      expect((await bruno.patch(url, flow({}))).statusCode).toBe(200);
+      await redis.set(key, '1', 'EX', 90);
+      expect(
+        (await bruno.patch(url, flow({ closeOn: { from: 'days', days: 7 } }))).statusCode,
+      ).toBe(200);
+      const bad = await bruno.patch(
+        url,
+        flow({ fields: [{ key: 'nada', fill: { from: 'text', text: 'x' } }] }),
+      );
+      expect([bad.statusCode, bad.json()]).toEqual([
+        422,
+        { error: 'invalid_flow', problems: [{ stepId: 'd', code: 'missing_field' }] },
+      ]);
+    } finally {
+      if (before) await redis.set(key, before, 'EX', 90);
+      else await redis.del(key);
+      expect((await bruno.patch(url, { flow: stored })).statusCode).toBe(200);
+    }
+  });
+
   it('activates and sets entry hours (5, 32)', async () => {
     const bruno = await as('bruno');
     expect((await bruno.patch(`/bot-agents/${agentId}`, { active: true })).statusCode).toBe(200);

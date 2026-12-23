@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DealDrafts, hasTyped, NOTHING_TYPED } from '../lib/deal-drafts';
 
-// 87-chat-sales-panel criteria 9, 10: a new deal outlives the form it is typed in.
+// 88-chat-sales-panel criteria 9, 10: a new deal outlives the form it is typed in.
 
 function setup() {
   const answers: { ok: (id: string) => void; no: (err: unknown) => void }[] = [];

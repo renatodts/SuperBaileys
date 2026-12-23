@@ -1,4 +1,4 @@
-# 87-chat-sales-panel
+# 88-chat-sales-panel
 
 The conversation gets one side panel with two tabs, Contact and Sales, in place of a dialog of deals, a panel of orders and a panel of
 the contact. A sale is made, closed and its link sent in it. Stage 4 of the sales redesign Renato approved on 2026-12-22 20:45 UTC

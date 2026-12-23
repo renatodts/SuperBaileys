@@ -141,7 +141,7 @@ export function DealBody({
   deal: DealDetail;
   version: number;
   severalCompanies?: boolean;
-  /** The conversation the deal is shown beside (87-chat-sales-panel criterion 12). */
+  /** The conversation the deal is shown beside (88-chat-sales-panel criterion 12). */
   conversationId?: string;
   reload: () => void;
 }) {

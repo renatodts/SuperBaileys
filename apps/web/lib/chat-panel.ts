@@ -3,7 +3,7 @@ import type { Translate } from './i18n';
 import { orderState, type StoreOrder, type Tone } from './orders';
 import { dealStatusLabels } from './sales';
 
-// The panel beside a conversation (87-chat-sales-panel): what the browser remembers of it, and the words
+// The panel beside a conversation (88-chat-sales-panel): what the browser remembers of it, and the words
 // of what a contact bought.
 
 export type PanelTab = 'contact' | 'sales';

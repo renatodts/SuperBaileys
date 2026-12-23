@@ -1072,7 +1072,7 @@ describe('the link to the customer (S4)', () => {
     expect((await view())?.to).toMatchObject({ name: 'Other', conversationId: null });
   });
 
-  it('goes to the conversation on screen, only when it is of the contact (87-chat-sales-panel 13)', async () => {
+  it('goes to the conversation on screen, only when it is of the contact (88-chat-sales-panel 13)', async () => {
     await sold();
     await asOwner((tx) => tx.update(contacts).set({ jid: '554899990000@s.whatsapp.net' }));
     const older = await conversation({ lastMessageAt: new Date(Date.now() - 60_000) });
@@ -1103,7 +1103,7 @@ describe('the link to the customer (S4)', () => {
     expect(await sent()).toHaveLength(1);
   });
 
-  it('says that a contact has no address on WhatsApp (87-chat-sales-panel 13)', async () => {
+  it('says that a contact has no address on WhatsApp (88-chat-sales-panel 13)', async () => {
     await sold();
     await conversation();
     await asOwner((tx) => tx.update(contacts).set({ jid: null, lid: null }));

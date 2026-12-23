@@ -68,6 +68,10 @@ export type Step =
       pipelineId?: string;
       /** Absent = the funnel's first stage. */
       stage?: { from: 'stage'; id: string } | DealFill;
+      /** Absent = nobody, no date, no field (87-bot-deal-fields door 1). */
+      owner?: { from: 'user'; id: string } | DealFill;
+      closeOn?: { from: 'days'; days: number } | DealFill;
+      fields?: { key: string; fill: DealFill }[];
       /** Fills the fields left to the AI. */
       agentId?: string;
       next?: string;
@@ -371,6 +375,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   missing_stage: tr('bots.chooseAPipelineStageThatExists'),
   missing_pipeline: tr('bots.chooseAPipelineThatExists'),
   missing_queue: tr('bots.chooseAQueueThatExists'),
+  missing_owner: tr('bots.chooseAPersonOfThisCompany'),
 });
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
@@ -631,6 +636,8 @@ export function entrySummary(tr: Translate, e: AgentEntry): string {
 
 export function botErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
+    case 'updating':
+      return tr('bots.updatingTryAgain');
     case 'invalid_flow':
       return tr('bots.theFlowHasProblemsSeeThe');
     case 'invalid_reentry':

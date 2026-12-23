@@ -5,7 +5,7 @@ import { type Actor, InboxError } from './inbox.js';
 import { contacts, storeOrders } from './schema.js';
 import { goingOn, type OrderView, ofSale, orderViews, saleRank } from './store-orders.js';
 
-// What a contact bought (87-chat-sales-panel, AD-108): the deals that ended and the orders of the store
+// What a contact bought (88-chat-sales-panel, AD-108): the deals that ended and the orders of the store
 // in one list. An order stands on its own unless it is the one that speaks for a closed deal of the list.
 
 export const SALES_PAGE = 20;

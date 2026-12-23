@@ -9,7 +9,7 @@ import {
 } from '@superbaileys/store/sim';
 import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 87-chat-sales-panel: a sale made, closed, sent and paid beside the conversation, and how the panel keeps
+// 88-chat-sales-panel: a sale made, closed, sent and paid beside the conversation, and how the panel keeps
 // its place, at 1280x800 and 390x844. Each test leaves the store off and deletes its deals.
 
 const CSRF = { 'x-sb-csrf': '1' };

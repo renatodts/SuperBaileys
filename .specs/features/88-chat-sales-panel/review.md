@@ -1,4 +1,4 @@
-# Review of 87-chat-sales-panel
+# Review of 88-chat-sales-panel
 
 **Review:** a fresh reviewer agent, 2026-12-23, over the whole diff. No high finding, 2 medium, 5 low. One fix pass.
 

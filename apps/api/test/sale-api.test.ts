@@ -419,7 +419,7 @@ describe('won deals in the store', () => {
       expect(queued.map((j) => j.data.clientMessageId)).toEqual([clientMessageId]);
       expect(queued[0]?.data.text).toBe(sent[0]?.text);
       expect((await sale()).sent).toMatchObject({ by: 'Ana', conversationId: c?.id });
-      // beside a conversation, all three name it (87-chat-sales-panel 13)
+      // beside a conversation, all three name it (88-chat-sales-panel 13)
       const beside = `/deals/${dealId}/sale?conversationId=`;
       expect((await ana('GET', beside + c?.id)).body.sale.to.conversationId).toBe(c?.id);
       expect((await ana('GET', beside + id.contact)).body.error).toBe('invalid_conversation');
