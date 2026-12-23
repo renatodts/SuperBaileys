@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
 import {
   E2E_EMAIL,
+  E2E_FIRST_TIME_EMAIL,
   E2E_MASTER_EMAIL,
   E2E_NEW_MASTER_EMAIL,
   E2E_PASSWORD,
@@ -18,6 +19,9 @@ if (!url) throw new Error('DATABASE_OWNER_URL is required');
 const owner = createDb(url, { max: 2 });
 try {
   const hash = await hashPassword(E2E_PASSWORD);
+  // who already knows the panel: no welcome over the screens of the other tests (AD-117)
+  const seen = new Date().toISOString();
+  const onboarding = { tour: seen, steps: seen };
   const ids = await withSystem(owner.db, async (tx) => {
     const [agency] = await tx
       .insert(schema.agencies)
@@ -35,17 +39,21 @@ try {
     if (!main || !other) throw new Error('seed');
     const [ana] = await tx
       .insert(schema.users)
-      .values({ name: 'Ana', email: E2E_EMAIL, passwordHash: hash })
+      .values({ name: 'Ana', email: E2E_EMAIL, passwordHash: hash, onboarding })
       .returning();
     if (!ana) throw new Error('seed');
     const [mara] = await tx
       .insert(schema.users)
-      .values({ name: 'Mara', email: E2E_MASTER_EMAIL, passwordHash: hash })
+      .values({ name: 'Mara', email: E2E_MASTER_EMAIL, passwordHash: hash, onboarding })
       .returning();
     if (!mara) throw new Error('seed');
-    await tx
-      .insert(schema.users)
-      .values({ name: 'Sara', email: E2E_SUPER_EMAIL, passwordHash: hash, isSuperAdmin: true });
+    await tx.insert(schema.users).values({
+      name: 'Sara',
+      email: E2E_SUPER_EMAIL,
+      passwordHash: hash,
+      onboarding,
+      isSuperAdmin: true,
+    });
     await tx.insert(schema.agencyMembers).values({ agencyId: agency.id, userId: mara.id });
     // an agency just created, with a master and no company
     const [empty] = await tx
@@ -54,10 +62,23 @@ try {
       .returning();
     const [nina] = await tx
       .insert(schema.users)
-      .values({ name: 'Nina', email: E2E_NEW_MASTER_EMAIL, passwordHash: hash })
+      .values({ name: 'Nina', email: E2E_NEW_MASTER_EMAIL, passwordHash: hash, onboarding })
       .returning();
     if (!empty || !nina) throw new Error('seed');
     await tx.insert(schema.agencyMembers).values({ agencyId: empty.id, userId: nina.id });
+    const [first] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'Agência Estreia', slug: 'e2e-estreia' })
+      .returning();
+    const [duda] = await tx
+      .insert(schema.users)
+      .values({ name: 'Duda', email: E2E_FIRST_TIME_EMAIL, passwordHash: hash })
+      .returning();
+    if (!first || !duda) throw new Error('seed');
+    await tx.insert(schema.agencyMembers).values({ agencyId: first.id, userId: duda.id });
+    await tx
+      .insert(schema.companies)
+      .values({ agencyId: first.id, name: 'Estreia', isDefault: true });
     await tx.insert(schema.companyMembers).values([
       { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
       { agencyId: agency.id, companyId: other.id, userId: ana.id, role: 'admin' },

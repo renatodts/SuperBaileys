@@ -18,6 +18,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
   rules shared with chips (`listMove` in `src/chips.ts`)
+- `Tour` (`src/tour.tsx`): a light over the real screen and a card for each step (AD-117); where the
+  card goes and which step is shown are pure rules in `src/tour-place.ts`
 - `UiTextProvider` (`src/text.tsx`): the few words the components say, English unless the app gives
   its own (`apps/web/app/i18n.tsx` does, AD-084)
 
@@ -36,13 +38,14 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 ## How to test it
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
-  `test/sort.test.ts`, `test/chips.test.ts`)
+  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`)
 - In a browser: `pnpm e2e tests/drawer.spec.ts` (drawer, on the phone) and
   `pnpm e2e tests/board.spec.ts` (sorting); look at the side panel and the section nav by hand
 
 ## Do not
 
-- Do not put a gesture threshold or rule in the component: it belongs in `swipe.ts`, `sort.ts` or `chips.ts`,
+- Do not put a gesture threshold or rule in the component: it belongs in `swipe.ts`, `sort.ts`, `chips.ts` or
+  `tour-place.ts`,
   with a test
 - Do not send a reorder as a position: `SortableList` reports the sibling it now follows (`after`),
   and the api answers 409 `order_changed` when that sibling is gone (AD-057)

@@ -6,4 +6,9 @@ export const ui = {
   position: 'Position {at} of {count}.',
   moveCanceled: 'Move canceled.',
   listChanged: 'The list changed. Move canceled.',
+  tourCount: '{at} of {count}',
+  tourBack: 'Back',
+  tourNext: 'Next',
+  tourSkip: 'Skip',
+  tourDone: 'Done',
 } as const;

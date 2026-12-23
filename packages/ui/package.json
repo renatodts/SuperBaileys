@@ -13,7 +13,8 @@
     "./card.css": "./src/card.css",
     "./switch.css": "./src/switch.css",
     "./chips.css": "./src/chips.css",
-    "./menu.css": "./src/menu.css"
+    "./menu.css": "./src/menu.css",
+    "./tour.css": "./src/tour.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

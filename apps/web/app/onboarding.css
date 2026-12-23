@@ -1,0 +1,225 @@
+/* Welcome and first steps (95-ux-review criteria 14, 15); the tour is in @superbaileys/ui. */
+.hello {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+.hello h2 {
+  font-size: 24px;
+}
+.hello p {
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 15px;
+}
+.hello .primary {
+  margin-top: 6px;
+  min-width: 220px;
+}
+.hello-scene {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 20% 0%, var(--tint), transparent 75%), var(--hover);
+}
+.hello-scene span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  color: var(--accent);
+  animation: hello-in 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+}
+.hello-scene i {
+  height: 7px;
+  width: 74px;
+  border-radius: 7px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.hello-in {
+  justify-self: start;
+}
+.hello-in i + i {
+  width: 34px;
+}
+.hello-scene .hello-in {
+  border-bottom-left-radius: 4px;
+  color: var(--muted);
+}
+.hello-scene .hello-bot,
+.hello-scene .hello-out {
+  justify-self: end;
+  border-bottom-right-radius: 4px;
+}
+.hello-scene .hello-bot {
+  background: var(--tint);
+  animation-delay: 0.45s;
+}
+.hello-scene .hello-out {
+  color: #fff;
+  background: var(--action);
+  animation-delay: 0.9s;
+}
+@keyframes hello-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+  }
+}
+
+.first-steps {
+  width: min(400px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.first-steps > header,
+.first-steps > summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+.first-steps strong {
+  font-size: 16px;
+}
+.first-steps progress {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line);
+  color: var(--accent);
+}
+.first-steps progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.first-steps progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 6px;
+  transition: inline-size 0.5s ease;
+}
+.first-steps progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.first-steps ol {
+  list-style: none;
+  margin: 0 -8px;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.first-steps li > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.first-steps li > a:hover,
+.first-steps li.next > * {
+  background: var(--hover);
+}
+.first-steps li > a > svg {
+  flex: none;
+  color: var(--muted);
+}
+.step-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+}
+.first-steps .next .step-mark {
+  border-color: var(--accent);
+}
+.first-steps .done .step-mark {
+  border-color: transparent;
+  background: var(--action);
+  color: #fff;
+}
+.step-words {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.step-words b {
+  font-weight: 600;
+}
+.step-words small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.first-steps .done b {
+  color: var(--muted);
+  font-weight: 500;
+}
+.first-steps > .link {
+  justify-self: start;
+}
+/* over the list on a phone it is one line until it is opened */
+.list > .first-steps {
+  width: auto;
+  margin: 10px 12px 2px;
+  padding: 12px 14px;
+}
+.list > .first-steps > summary {
+  list-style: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  filter: none;
+}
+.list > .first-steps > summary:active {
+  transform: none;
+}
+.list > .first-steps[open] {
+  flex: none;
+  max-height: 55%;
+  overflow-y: auto;
+}
+.list > .first-steps[open] > summary {
+  margin-bottom: 10px;
+}
+.list > .first-steps > summary::-webkit-details-marker {
+  display: none;
+}
+.placeholder:has(.first-steps) {
+  justify-content: safe center;
+}
+.placeholder:has(.first-steps) .glass-chat,
+.placeholder:has(.first-steps) .welcome {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hello-scene span {
+    animation: none;
+  }
+  .first-steps progress::-webkit-progress-value {
+    transition: none;
+  }
+}

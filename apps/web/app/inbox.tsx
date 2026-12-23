@@ -143,6 +143,7 @@ import { GroupPanel } from './group-panel';
 import { useT } from './i18n';
 import { InboxFilters, type ListFilter } from './inbox-filters';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
+import { FirstStepsCard, InboxTour, useOnboarding, Welcome } from './onboarding';
 import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
 import { PollDialog } from './poll-dialog';
@@ -215,10 +216,21 @@ export function Inbox({ me }: { me: Me }) {
   const [listError, setListError] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   // `/?c=<id>` opens that conversation (08-crm criterion 29), e.g. from a contact's history.
+  // The welcome waits for the address: it never covers a conversation someone came to open.
+  const onboarding = useOnboarding(me);
+  const startTour = onboarding.start;
+  const [arrived, setArrived] = useState(false);
   useEffect(() => {
-    const c = new URLSearchParams(window.location.search).get('c');
+    const query = new URLSearchParams(window.location.search);
+    const c = query.get('c');
     if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
-  }, []);
+    else if (query.has('tour')) {
+      // asked from the profile; a reload does not start it again
+      window.history.replaceState(null, '', window.location.pathname);
+      startTour();
+    }
+    setArrived(true);
+  }, [startTour]);
   // The open conversation was joined into another one (60-contact-merge criterion 11): the unsent
   // text goes along.
   const draft = useRef<{ id: string; text: string; note: boolean } | null>(null);
@@ -319,6 +331,7 @@ export function Inbox({ me }: { me: Me }) {
     }
   }
 
+  const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filters: ListFilter[] = [];
   if (me.companies.length > 1) {
@@ -475,7 +488,7 @@ export function Inbox({ me }: { me: Me }) {
         </div>
       ))}
       <div className={`inbox${selected ? ' has-chat' : ''}`}>
-        <section className="list" aria-label={tr('common.conversations')}>
+        <section className="list" aria-label={tr('common.conversations')} data-tour="conversations">
           <div className="filters">
             <InboxFilters
               title={<h1>{tr('common.conversations')}</h1>}
@@ -511,6 +524,9 @@ export function Inbox({ me }: { me: Me }) {
               </div>
             )}
           </div>
+          {phone && onboarding.steps && (
+            <FirstStepsCard steps={onboarding.steps} onClose={onboarding.endSteps} />
+          )}
           {lacksCompany(me) ? (
             <NoCompany />
           ) : listError ? (
@@ -624,8 +640,11 @@ export function Inbox({ me }: { me: Me }) {
             onChanged={() => void loadList()}
           />
         ) : (
-          <section className="chat placeholder">
+          <section className="chat placeholder" data-tour="chat">
             <QuietScene />
+            {!phone && onboarding.steps && (
+              <FirstStepsCard steps={onboarding.steps} onClose={onboarding.endSteps} />
+            )}
             <div className="welcome">
               <h2>
                 {items?.length === 0
@@ -642,6 +661,10 @@ export function Inbox({ me }: { me: Me }) {
         )}
       </div>
       {help && <ShortcutsDialog onClose={closeHelp} />}
+      {arrived && !selected && onboarding.welcome && (
+        <Welcome onStart={onboarding.start} onClose={onboarding.end} />
+      )}
+      {onboarding.touring && <InboxTour me={me} onClose={onboarding.end} />}
     </div>
   );
 }

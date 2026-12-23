@@ -512,6 +512,13 @@
       "when": 1797992539861,
       "tag": "0072_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797998860577,
+      "tag": "0073_outgoing_paper_doll",
+      "breakpoints": true
     }
   ]
 }

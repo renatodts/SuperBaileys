@@ -94,6 +94,11 @@ export const users = pgTable(
     receiving: boolean('receiving').notNull().default(true),
     /** The panel's language (65-i18n-web door 1, AD-084); null follows the browser. */
     locale: text('locale', { enum: ['en', 'pt-BR'] }),
+    /** What of the panel's welcome this person already ended (95-ux-review door 1): `onboarding.ts`. */
+    onboarding: jsonb('onboarding')
+      .$type<{ tour?: string; steps?: string }>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

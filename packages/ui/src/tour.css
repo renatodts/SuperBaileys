@@ -1,0 +1,118 @@
+/* Tour of the real screen (95-ux-review criterion 16). Tokens come from apps/web/app/base.css. */
+.tour {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: clip;
+}
+/* the ring belongs to its buttons */
+.tour:focus-visible {
+  outline: none;
+}
+.tour::backdrop {
+  background: transparent;
+}
+/* the light is a hole: its shadow is what darkens the page */
+.tour-light {
+  position: absolute;
+  border-radius: 16px;
+  outline: 2px solid color-mix(in srgb, var(--brand) 70%, var(--solid));
+  outline-offset: 0;
+  box-shadow: 0 0 0 200vmax var(--dusk);
+  transition: all 0.36s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.tour-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 70%, var(--solid));
+  animation: tour-ring 1.9s ease-out infinite;
+}
+.tour-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  box-shadow: var(--lift);
+  transition:
+    left 0.36s cubic-bezier(0.3, 0.9, 0.3, 1),
+    top 0.36s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.tour-words {
+  display: grid;
+  gap: 6px;
+  animation: tour-words 0.3s ease-out;
+}
+.tour-words h2 {
+  font-size: 18px;
+}
+.tour-words p {
+  color: var(--muted);
+}
+.tour-dots {
+  display: flex;
+  gap: 4px;
+}
+.tour-dots i {
+  flex: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  transition: background 0.3s;
+}
+.tour-dots i.on {
+  background: var(--accent);
+}
+.tour-card footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tour-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tour-go {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+@keyframes tour-ring {
+  70%,
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@keyframes tour-words {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-light,
+  .tour-card,
+  .tour-dots i {
+    transition: none;
+  }
+  .tour-light::after,
+  .tour-words {
+    animation: none;
+  }
+}
