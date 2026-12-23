@@ -139,7 +139,7 @@ All of them come from `@superbaileys/ui`.
    which a switch draws by itself. A row that gets crowded moves its lesser actions into this menu.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
-10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
+10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that sits
     beside the list or picker of that same thing (New agency, next to the picker of agencies), which
     opens a `FormDialog` (`apps/web/app/form-dialog.tsx`: first field in focus, error over the
     buttons, asks before losing what was typed); no add form above the list. Settings and facts of one item are a `Card`;
