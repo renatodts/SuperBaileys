@@ -22,3 +22,14 @@
 | Beside an open contact panel the toast covered part of the list and panel   | fixed: centred over the messages                               |
 | On a phone the form of a tag was 100 px wide and its error was out of sight | fixed: full width, the error before the buttons                |
 | An error not closed covers the top of the messages, or the contact's name   | accepted: it is closed with one press and must not leave alone |
+
+## S3, first part: AI agents, MCP servers, installation AI, currency (2026-12-23, fresh reviewer)
+
+No high finding.
+
+| Finding                                                                                         | Outcome                                                                                 |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| The warning that a header was dropped named no server and gave nothing to do                    | fixed: it names the server and carries "Edit"                                           |
+| Copying or deleting an agent, global skills and hiding a global server still answered in a line | fixed: toasts                                                                           |
+| Tests could read the "Saved." of another action                                                 | fixed: `toastSaying` compares the whole text, and one test waits for its own answer     |
+| The warning leaves when another dialog opens                                                    | accepted: the rule of criterion 5; the server itself then answers that the key is wrong |

@@ -142,7 +142,12 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
+  // the "Saved." of the agent may still be there: this one is the connection's
+  const stored = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && r.url().includes('/api/ai-connections/'),
+  );
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
+  expect((await stored).ok()).toBe(true);
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await page.goto(agentUrl);
   await openTab('Ferramentas');

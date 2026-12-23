@@ -241,11 +241,15 @@ export function McpServerPanel({
     close();
     setOpen(saved.id);
     const dropped = saved.headersDropped ?? [];
-    warn(
-      dropped.length > 0
-        ? tr('mcp.theAddressChangedToAnotherSite', { dropped: dropped.join(', ') })
-        : null,
-    );
+    if (dropped.length > 0)
+      warn(
+        tr('mcp.theAddressChangedToAnotherSite', { name: saved.name, dropped: dropped.join(', ') }),
+        {
+          label: tr('common.edit'),
+          onPress: () => setChanging({ id: saved.id, draft: draftOf(saved) }),
+        },
+      );
+    else warn(null);
     await onChanged();
   }
 
