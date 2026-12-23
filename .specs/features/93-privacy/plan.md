@@ -199,9 +199,9 @@ What an erasure does with each place:
 
 ### S8 - Operator and documents (C)
 
-31. `pnpm accounts erase-company` deletes an archived company with everything, files included, after typing its slug or name; it refuses an active one
+31. `pnpm accounts company erase` deletes an archived company with everything, files included, after typing its name; it refuses an active one
     and leaves one instance row in the audit log.
-    `pnpm accounts erase-user` deletes a person's account through the existing removals (last admin and last master refused, chats released); the audit log keeps the name of who acted.
+    `pnpm accounts user erase` deletes a person's account through the existing removals (last admin and last master refused, chats released); the audit log keeps the name of who acted.
 32. `docs/privacy.md`: each duty, the article, the feature and the file that does it, what it does not do (WhatsApp's copies, backups, providers,
     session keys), and what the operator owes. Also: a restored backup
     brings people back, so erasures are repeated; a new `APP_SECRET` forgets them; names typed in notes about others or in documents are not found.
@@ -283,3 +283,8 @@ logs, decisions - the browser test found that "today" was refused where the day 
 6. Contact cards showed other people. Only the person's own card stays, the others are counted.
 7. Smaller: the closing day in UTC, an error that stayed on the requests, a failure to register the copy that nobody saw, a year 0000, the wrong
    reason for a file past the limit of files, ids of ours in the file.
+
+**Docs check (C):** user guide (new section Privacy), self-hosting (erasing a company or an account), architecture (data model), AD-113, docs map, README,
+the AGENTS files of db, worker and web - new: `docs/privacy.md` and its two models. The contact's page text moved out of "CRM and sales".
+**Side effects check (C):** audit sentence, tenant isolation, access, error texts, queue, migration, screen, copy, logs, contact data, decisions - a company
+with deals could not be deleted (a deal holds its contact and stage), found by the test that looks for a row in every table.
