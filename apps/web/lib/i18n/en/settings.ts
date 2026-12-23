@@ -62,5 +62,5 @@ export const settings = {
   on: 'On',
   off: 'Off',
   nSkills: '{n, plural, one {# skill} other {# skills}}',
-  nServers: '{n, plural, one {# server} other {# servers}}',
+  nServers: '{n, plural, one {# MCP server} other {# MCP servers}}',
 } as const;

@@ -101,7 +101,6 @@ export const ai = {
   theAiDoesntReadDealValues:
     "The AI doesn't read the deal's value, doesn't delete data and doesn't mark deals as won or lost.",
   noSkillsYetCreateOneIn: 'No skills yet. Create one in the <a>Skills</a> tab.',
-  global: 'global',
   couldntLoadTheAiAgent: "Couldn't load the AI agent.",
   duplicate: 'Duplicate',
   instructions: 'Instructions',
@@ -127,4 +126,15 @@ export const ai = {
   whatAnAiAgentDoes: 'An AI agent talks to customers with its own instructions, inside a flow.',
   advanced: 'Advanced',
   showInDefaultTools: 'Show in Default tools',
+  usingTheGlobalDefault: 'Using the global default',
+  useDefault: 'Use default',
+  useDefaultName: 'Use default: {name}',
+  editName: 'Edit {name}',
+  enabled: 'Enabled',
+  disabled: 'Disabled',
+  globalSkills: 'Global skills',
+  inUse: 'In use',
+  available: 'Available',
+  done: 'Done',
+  doneName: 'Done with {name}',
 } as const;

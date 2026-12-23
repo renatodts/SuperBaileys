@@ -9,7 +9,7 @@ describe('MCP texts', () => {
     expect(mcpStatusText(pt, 'ok')).toBeNull();
     expect(mcpStatusText(pt, null)).toBe('Ferramentas ainda não descobertas.');
     expect(mcpStatusText(pt, 'never')).toContain('descubra de novo');
-    expect(mcpStatusText(pt, 'mcp_http_502')).toBe('O servidor respondeu 502.');
+    expect(mcpStatusText(pt, 'mcp_http_502')).toBe('O servidor MCP respondeu 502.');
     for (const c of [
       'mcp_unauthorized',
       'mcp_timeout',
