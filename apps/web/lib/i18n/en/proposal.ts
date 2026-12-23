@@ -77,4 +77,11 @@ export const proposal = {
   fields: 'Fields',
   tags: 'Tags',
   droppedFrom: '{name}: {kinds}',
+  dealOwner: 'Owner: {name}',
+  dealCloseOn: 'Expected close: {when}',
+  inDays: 'in {count} days',
+  dealField: '{name}: {text}',
+  pickOwner: 'Owner',
+  pickCloseOn: 'Expected close',
+  dealFields: 'Deal data',
 } as const;

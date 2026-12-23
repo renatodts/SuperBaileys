@@ -133,6 +133,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-101 - `linkSentAt` of a sale is written by a trigger when the message with `payload.sale` leaves; `quiet_version` keeps the store's answer good meanwhile
 - AD-104 - A person's new deal is one save (products, terms, fields, won) with a `requestId` unique in the company; the store is read before the transaction; the browser never chooses the deal's id
 - AD-105 - One next step of a deal, decided only in `lib/next-step.ts`; products and terms of a deal change in one save, so the store never hears of half of it
+- AD-107 - Bots and AI fill a deal's owner, close date and fields: one reading of them (`readDealData`), an agent's picks in `crm.dealFields`, nothing overwritten unread; the worker announces the flow keys it reads before the api stores them
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage
