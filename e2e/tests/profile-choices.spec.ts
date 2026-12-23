@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
-// 113-read-in-profile: what a person chose for all their conversations is in My profile, and only there.
+// 114-read-in-profile: what a person chose for all their conversations is in My profile, and only there.
 
 const headers = { 'x-sb-csrf': '1' };
 const s = seeded();
