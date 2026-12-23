@@ -42,6 +42,8 @@ export const settings = {
   pickAColor: 'Pick a color',
   changeLogo: 'Change logo',
   preview: 'Preview',
+  previewQuestion: 'Hi! Do you have it in blue?',
+  previewAnswer: "We do! I'll send you a photo.",
   useTheAgencysBrand: "Use the agency's brand",
   useTheAgencysBrandAsk: "Use the agency's brand? This company's name, color and logo are removed.",
   nOfMax: '{n} of {max}',
