@@ -214,6 +214,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `store-send`             | apps/worker (scheduler, every 10 s), apps/api (hint)                | apps/worker (concurrency 1)   |
 | `store-check`            | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `tag-similar`            | apps/worker (scheduler, once a day)                                 | apps/worker (concurrency 1)   |
+| `privacy`                | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 
 ## Data model
@@ -263,6 +264,8 @@ erDiagram
   stores ||--o{ store_orders : "tells its orders"
   contacts |o--o{ store_orders : bought
   companies ||--o{ store_events : "sent to and came from its store"
+  companies ||--o{ erasures : "erased people, by keyed hash"
+  companies ||--o{ file_deletions : "files to delete from S3"
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"
@@ -292,6 +295,7 @@ erDiagram
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state lives in Redis under `builder:turn:<id>`.
+- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-108).
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
 

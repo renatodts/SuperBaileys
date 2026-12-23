@@ -28,6 +28,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/[id]/step.tsx` - the one next step of a deal, with its sale in the store and the link; also in the dialog after a new deal. What it highlights is decided only in `lib/next-step.ts` (AD-105); texts of the sale in `lib/sale.ts` (AD-089). `data.tsx` - the deal's data and fields
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and `/sales/orders`; texts in `lib/orders.ts` (AD-090)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
+- `app/contacts/[id]/erase.tsx` - erasing a person; its texts and the sentences of erased audit rows in `lib/privacy.ts` (AD-108)
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its texts, which take `tr` first;
   `nav.ts` is the one list of main navigation items

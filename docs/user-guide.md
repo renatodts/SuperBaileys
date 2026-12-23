@@ -198,6 +198,18 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
+**Erase data** on the contact's page is for when a person asks the company to delete what it keeps
+about them. Company admins and masters see it. The dialog counts what will go: the contact,
+conversations, messages (those written in groups too), files and deals, the won ones as well. It
+cannot be undone, so save first what the law makes you keep. After it:
+
+- the audit log still says what was done, when and by whom, without who the contact was;
+- orders of the online store stay in the list, without the data of who bought;
+- old messages and orders that arrive later, by WhatsApp's history or the store, are not stored
+  again; if the person writes again, a new contact starts from there;
+- WhatsApp keeps its own copy on the phones, and an online store or AI provider that received data
+  keeps theirs: ask each of them.
+
 **Suggested tags** (a tab of **Contacts**, for company admins and masters) keeps the tags tidy. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
 links the contact to the name it suggests. The tab shows each new name with its contacts; apply it

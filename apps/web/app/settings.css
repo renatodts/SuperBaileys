@@ -648,11 +648,14 @@
 .list-filter {
   margin: 0 0 14px;
 }
+.erase-form,
 .merge-pick,
 .merge-result {
   display: grid;
   gap: 10px;
 }
+.modal .erase-form p,
+.modal .erase-form ul,
 .modal .merge-result p,
 .modal .merge-result ul {
   margin: 0;
