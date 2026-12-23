@@ -53,7 +53,6 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   service: {
     queues: () => <InCompany>{(id) => <QueuesAdmin companyId={id} />}</InCompany>,
     'quick-replies': () => <InCompany>{(id) => <QuickRepliesAdmin companyId={id} />}</InCompany>,
-    privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
   },
   sales: {
     pipelines: () => <InCompany>{(id) => <Pipelines companyId={id} />}</InCompany>,
@@ -61,6 +60,9 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     store: () => <InCompany>{(id) => <StoreSettings companyId={id} />}</InCompany>,
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
+  privacy: {
+    privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
+  },
   agency: {
     [AGENCY_DETAILS]: () => (
       <>
@@ -270,6 +272,8 @@ export function Settings({
   // until the page is in the browser no company is known, and nothing is asked for the wrong one
   const ready = !asking && (!section.company || place !== '' || managed.length === 0);
   const alone = sections.length === 1;
+  // one tab with the category's own name would only repeat the title: its action goes beside it
+  const noTabs = section.tabs.length === 1 && section.tabs[0]?.id === section.id;
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">
@@ -332,12 +336,15 @@ export function Settings({
                   {severalAgencies(me) && <NewAgencyButton />}
                 </div>
               )}
+              {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             <ErrorLine error={switching.error} />
-            <div className="settings-tabs">
-              <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
-              <div className="settings-action" ref={setSlot} />
-            </div>
+            {!noTabs && (
+              <div className="settings-tabs">
+                <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
+                <div className="settings-action" ref={setSlot} />
+              </div>
+            )}
             {link && (
               <OnceLink
                 url={link.url}

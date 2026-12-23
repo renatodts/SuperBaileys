@@ -159,9 +159,10 @@ or PNG, as a photo) on the next press.
 | ---------------- | ---------------------------------------------------------------- | ----------------------------- |
 | My profile       | name, language, signature, password                              | everybody, also by their name |
 | People           | the team and the invitations                                     | masters and company admins    |
-| Service          | queues, quick replies and privacy                                | masters and company admins    |
+| Service          | queues and quick replies                                         | masters and company admins    |
 | Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
 | Brand and domain | the look of the panel and its own address                        | masters and company admins    |
+| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and company admins    |
 | Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
 | Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
 
@@ -430,7 +431,7 @@ fields, conversations with the files, deals, orders and who else received the da
 Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out. Contact cards they sent are
 counted, not shown, because they are of other people. If the contact is joined to another or erased meanwhile, the download fails: try again.
 
-**Settings → Service → Privacy** (company admins and masters) keeps what the law asks about these requests:
+**Settings → Privacy** (company admins and masters) keeps what the law asks about these requests:
 
 - **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
   one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
