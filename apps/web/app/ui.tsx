@@ -80,10 +80,13 @@ export function CopyButton({
   value,
   label,
   className,
+  failed,
 }: {
   value: string;
   label: string;
-  className?: string;
+  className?: string | undefined;
+  /** What to say when it could not be copied, where the value can also be selected by hand. */
+  failed?: string;
 }) {
   const tr = useT();
   const [copied, setCopied] = useState(false);
@@ -104,7 +107,7 @@ export function CopyButton({
           await navigator.clipboard.writeText(value);
           setCopied(true);
         } catch {
-          refuse(tr('chat.couldntCopy'));
+          refuse(failed ?? tr('chat.couldntCopy'));
         }
       }}
     >

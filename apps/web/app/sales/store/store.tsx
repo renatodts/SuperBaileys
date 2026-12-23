@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Card, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -250,7 +250,7 @@ function ConnectionForm({
   const [secrets, setSecrets] = useState(NO_SECRETS);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const dirty =
     address.trim() !== (store?.baseUrl ?? '') || STORE_SECRETS.some((k) => secrets[k] !== '');
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
@@ -260,7 +260,7 @@ function ConnectionForm({
     if (busy) return;
     setBusy(true);
     setSaveError(null);
-    setSaved(false);
+    say(null);
     try {
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
@@ -268,7 +268,7 @@ function ConnectionForm({
         : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
       setTyped(null);
       setSecrets(NO_SECRETS);
-      setSaved(true);
+      say(tr('common.saved'));
       onSaved(view);
     } catch (err) {
       setSaveError(errorOf(tr, err));
@@ -314,11 +314,6 @@ function ConnectionForm({
         <button type="submit" className="primary" disabled={busy || !dirty}>
           {busy ? tr('common.saving') : tr('common.save')}
         </button>
-        {saved && !dirty && (
-          <span className="muted" role="status">
-            {tr('common.saved')}
-          </span>
-        )}
       </div>
     </form>
   );
@@ -340,7 +335,7 @@ function Connection({
   const tr = useT();
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [stateError, setStateError] = useState<string | null>(null);
+  const setStateError = useToast('error');
   const [tested, setTested] = useState<StoreTest | null>(null);
   const changed = useCallback(
     (d: boolean) => {
@@ -403,7 +398,6 @@ function Connection({
         disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
         onChange={(active) => void turn(active)}
       />
-      <ErrorLine error={stateError} />
       <div className="row-actions">
         <button type="button" disabled={busy !== null || dirty} onClick={() => void test()}>
           {busy === 'test' ? tr('store.testing') : tr('store.test')}

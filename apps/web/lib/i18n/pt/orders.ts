@@ -64,6 +64,5 @@ export const orders: Record<keyof typeof en, string> = {
   address: 'URL do webhook de entrada',
   addressHint: 'Informe na loja, junto com o segredo do webhook de entrada.',
   copy: 'Copiar',
-  copied: 'Copiado.',
   copyFailed: 'Não foi possível copiar. Selecione a URL e copie.',
 };
