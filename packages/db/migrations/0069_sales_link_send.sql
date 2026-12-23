@@ -1,1 +1,0 @@
-CREATE INDEX "audit_log_link_send_idx" ON "audit_log" USING btree ("target_id","created_at" DESC NULLS LAST) WHERE action = 'deal.link_send';
