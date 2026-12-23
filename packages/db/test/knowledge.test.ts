@@ -388,8 +388,12 @@ describe('search_knowledge (criteria 8-13)', () => {
     expect(await inX((tx) => searchKnowledge(tx, id.y, 'conteúdo'))).toBe(NO_PASSAGE);
   });
 
-  it('is offered only when ticked and the company has documents, naming titles', async () => {
-    const x = await inX((tx) => toolSetup(tx, id.x, ['search_knowledge'], []));
+  it('is offered only when on and the company has documents, naming titles', async () => {
+    const choice = {
+      tools: ['search_knowledge'],
+      toolsOff: ['date_time', 'calculator', 'read_page'],
+    };
+    const x = await inX((tx) => toolSetup(tx, id.x, choice, []));
     expect(x.offered).toEqual(['search_knowledge']);
     expect(x.specs[0]?.description).toContain('Documentos: Catálogo 2027, Entrega, Garantia 0');
     const titles = await inX((tx) => knowledgeTitles(tx, id.x));
@@ -402,7 +406,7 @@ describe('search_knowledge (criteria 8-13)', () => {
       return co?.id as string;
     });
     const empty = await withTenant(app.db, { agencyId: id.agency, companyIds: [emptyCo] }, (tx) =>
-      toolSetup(tx, emptyCo, ['search_knowledge', 'date_time'], []),
+      toolSetup(tx, emptyCo, { ...choice, toolsOff: ['calculator', 'read_page'] }, []),
     );
     expect(empty.offered).toEqual(['date_time']);
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, Switch } from '@superbaileys/ui';
+import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AgentTab,
@@ -19,7 +19,7 @@ import type { Translate } from '../../../../lib/i18n';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { rich, useT } from '../../../i18n';
-import { ConfirmDialog, ErrorLine, Hint, Tabs } from '../../../ui';
+import { ErrorLine, Hint, MoreMenu, Tabs } from '../../../ui';
 import { Icon } from '../../../visual';
 import { BuilderButton, BuilderHost } from '../../builder';
 import { AgentMcpTools } from './mcp';
@@ -49,6 +49,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   readImages: a.readImages,
   choice: {
     tools: a.tools,
+    toolsOff: a.toolsOff,
     crm: a.crm,
     skillIds: a.skillIds,
     mcpTools: a.mcpTools.map((t) => ({
@@ -100,7 +101,6 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [busy, setBusy] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [tab, setTab] = useState<AgentTab>('instructions');
-  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(() => {
     return Promise.all([
@@ -195,6 +195,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           temperature: body.temperature,
           maxTokens: body.maxTokens,
           tools: draft.choice.tools,
+          toolsOff: draft.choice.toolsOff,
           crm: draft.choice.crm,
           skillIds: draft.choice.skillIds,
           mcpTools: draft.choice.mcpTools,
@@ -270,18 +271,16 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
               {tr('common.save')}
             </button>
-            <Menu
-              label={tr('inbox.moreOptions')}
+            <MoreMenu
+              name={agent.name}
               items={[
-                {
-                  id: 'duplicate',
-                  label: tr('ai.duplicate'),
-                  onSelect: () => void duplicate(),
-                },
+                { id: 'duplicate', label: tr('ai.duplicate'), onSelect: duplicate },
                 {
                   id: 'delete',
                   label: tr('common.delete'),
-                  onSelect: () => setDeleting(true),
+                  danger: true,
+                  question: tr('ai.deleteTheAgentAgent', { agent: agent.name }),
+                  onSelect: remove,
                 },
               ]}
             />
@@ -303,15 +302,6 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             return load();
           }}
         >
-          {deleting && (
-            <ConfirmDialog
-              label={tr('common.delete')}
-              question={tr('ai.deleteTheAgentAgent', { agent: agent.name })}
-              confirmLabel={tr('common.delete')}
-              onConfirm={remove}
-              onClose={() => setDeleting(false)}
-            />
-          )}
           <ErrorLine error={error} />
           {notice && (
             <p className="notice" role="status">
@@ -461,6 +451,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       temperature: checked.temperature,
                       maxTokens: checked.maxTokens,
                       tools: draft.choice.tools,
+                      toolsOff: draft.choice.toolsOff,
                       dealFields: draft.choice.crm.dealFields,
                       skillIds: draft.choice.skillIds,
                       mcpTools: draft.choice.mcpTools,

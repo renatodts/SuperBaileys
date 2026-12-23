@@ -1,4 +1,5 @@
 export const connections = {
+  globalDefaultState: 'Global default: {state}',
   defaultToolsOfTheAgency: 'Default tools of the agency',
   couldntLoadTheTools: "Couldn't load the tools.",
   unreadableKeyEnterItAgain: 'Unreadable key, enter it again',
