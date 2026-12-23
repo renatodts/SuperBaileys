@@ -18,6 +18,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
+- `app/theme.tsx` - the theme of the device, picked in the account menu of `TopBar`; rules in `lib/theme.ts` (AD-127)
 - `app/skeletons.tsx` - the shapes of loading several screens share (AD-119)
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
