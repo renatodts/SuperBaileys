@@ -16,7 +16,7 @@ import { useBrand } from '../brand';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { OnceLink, Tabs } from '../ui';
+import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails } from './agency';
 import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
@@ -148,13 +148,16 @@ export function Settings({
     section?.company === 'agency' && !pinned
       ? me.agencies.filter((a) => a.isMaster && a.id !== me.activeAgencyId)
       : [];
+  const switching = useRunner();
   const [leaving, setLeaving] = useState(false);
   const options = [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
 
   async function choose(id: string) {
     if (otherAgencies.some((a) => a.id === id)) {
       setLeaving(true);
-      return openAgencyBrand(id, tab).catch(() => setLeaving(false));
+      const ok = await switching.run(() => openAgencyBrand(id, tab).then(() => true));
+      if (!ok) setLeaving(false);
+      return;
     }
     setOnExtra(id === extra?.id);
     if (id !== extra?.id) setChosen(id);
@@ -263,6 +266,7 @@ export function Settings({
                 </label>
               )}
             </div>
+            <ErrorLine error={switching.error} />
             <div className="settings-tabs">
               <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
               <div className="settings-action" ref={setSlot} />

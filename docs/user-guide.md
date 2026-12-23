@@ -160,7 +160,8 @@ master can also pick **All companies**. In Agency the super-admin picks the agen
 
 A master or a company admin gives each company its own look in **Settings → Brand and domain**: app name, main
 colour and logo. What you leave unset follows the agency's brand, which only masters edit: pick it
-under **Agencies** in the same list. People who work in a single company see its brand after they sign in;
+under **Agencies** in the same list. Picking another agency there opens it in the whole panel, as the list in the
+top bar does; on a custom domain only that domain's agency is listed. People who work in a single company see its brand after they sign in;
 masters and people of several companies see the agency's. Invitations show the company's brand.
 
 When the installation offers it (ask who runs it), the **Domain** tab registers the company's own address, such as
