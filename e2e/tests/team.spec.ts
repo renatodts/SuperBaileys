@@ -40,12 +40,82 @@ test('an admin sees their own step-down controls; the last admin is refused (cri
   await expect(own).toContainText('Admin da empresa');
 });
 
-test('the super-admin lookup shows role labels, not codes (criterion 16)', async ({ page }) => {
+test('the super-admin finds an account and sees where it works, in words (90)', async ({
+  page,
+}) => {
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/settings/platform?tab=accounts');
-  const form = page.getByRole('form', { name: 'Buscar pessoa' });
-  await form.getByLabel('E-mail').fill(E2E_EMAIL);
-  await form.getByRole('button', { name: 'Buscar' }).click();
-  await expect(page.getByText(/\(Admin da empresa\)/)).toBeVisible();
-  await expect(page.getByText(/\((admin|agent|master)\b/)).toHaveCount(0);
+  const table = page.getByRole('table', { name: 'Contas' });
+  await expect(table.getByRole('row').filter({ hasText: E2E_SUPER_EMAIL })).toContainText(
+    'Super-admin',
+  );
+  const search = page.getByRole('searchbox', { name: 'Buscar contas' });
+  await search.fill('ninguém tem este nome');
+  await expect(page.getByText('Nenhuma conta encontrada.')).toBeVisible();
+  await search.fill(E2E_EMAIL.toUpperCase());
+  await expect(search).toBeFocused();
+  // the header and the one account
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(page.getByText('Mostrando 1-1 de 1')).toBeVisible();
+  await expect(table).toContainText('Admin da empresa');
+  await table.getByRole('button', { name: 'Abrir Ana' }).click();
+  const panel = page.getByRole('dialog', { name: 'Ana' });
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Romantize' })).toContainText(
+    'Admin da empresa',
+  );
+  await expect(panel.getByText('Mensagens enviadas em 30 dias')).toBeVisible();
+  await expect(panel.getByText(/^(admin|agent|master)$/)).toHaveCount(0);
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({
+      path: `${process.env.E2E_SHOTS}/account-${page.viewportSize()?.width}.png`,
+    });
+  // the link shows on the page, so the panel gets out of its way
+  await panel.getByRole('button', { name: 'Gerar link de nova senha' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('.once code').first()).toContainText('/reset/');
+  await expect(page.locator('.once')).toContainText('Ana: ');
+});
+
+test('accounts: a failed read tries again, and a late answer is dropped (90)', async ({ page }) => {
+  await login(page, E2E_SUPER_EMAIL);
+  const list = '**/api/admin/accounts?**';
+  const one = /\/api\/admin\/accounts\/[0-9a-f-]+$/;
+  await page.route(list, (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/settings/platform?tab=accounts');
+  await expect(page.getByText('Não foi possível carregar a lista.')).toBeVisible();
+  await page.unroute(list);
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  const table = page.getByRole('table', { name: 'Contas' });
+  await expect(table.getByRole('row').filter({ hasText: E2E_SUPER_EMAIL })).toBeVisible();
+
+  // the answer of the first search arrives after the second one's
+  let release = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  const slow = (url: URL) => url.searchParams.get('q') === E2E_SUPER_EMAIL;
+  await page.route(slow, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const search = page.getByRole('searchbox', { name: 'Buscar contas' });
+  const asked = page.waitForRequest((r) => slow(new URL(r.url())));
+  await search.fill(E2E_SUPER_EMAIL);
+  await asked;
+  await search.fill(E2E_EMAIL);
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText(E2E_EMAIL);
+  const late = page.waitForResponse((r) => slow(new URL(r.url())));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
+  await expect(table).toContainText(E2E_EMAIL);
+
+  await page.route(one, (route) => route.fulfill({ status: 500, json: {} }));
+  await table.getByRole('button', { name: 'Abrir Ana' }).click();
+  const panel = page.getByRole('dialog', { name: 'Ana' });
+  await expect(panel.getByRole('alert')).toContainText('Não foi possível carregar a conta.');
+  await page.unroute(one);
+  await panel.getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(panel.getByText('Último login')).toBeVisible();
 });
