@@ -204,6 +204,11 @@ export function Trace({ rows, stale, open, onOpen, asked, ...shared }: TraceProp
     if (open === null) return;
     list.current?.querySelector(`[data-n="${open}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [open, asked]);
+  // with no entry open, the last step stays in sight while the test goes on
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only new rows move the list
+  useEffect(() => {
+    if (open === null) list.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  }, [rows.length]);
   if (rows.length === 0)
     return (
       <EmptyState icon="list" title={tr('trace.traceEmpty')} text={tr('trace.traceEmptyText')} />

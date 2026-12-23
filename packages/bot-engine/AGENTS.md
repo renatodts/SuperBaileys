@@ -8,7 +8,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
 - `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.queueId` is the queue the conversation waits in if the run ends now, `withStepQueue` reads it again from the flow (AD-094); `state.queueBot` marks that the `queue` step chose it, so that queue's bot may start (AD-095)
-- `src/trace.ts` - what "Test" records of each step, and hiding secrets in it by name and by value (AD-133). The web imports it: keep it free of runtime imports
+- `src/trace.ts` - what "Test" records of each step, and hiding secrets in it by name and by value (AD-135). The web imports it: keep it free of runtime imports
 - `src/currency.ts` - the currencies, as customers and models write and read them (AD-121); the panel's list is `apps/web/lib/i18n/currency.ts`
 - `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)
 - `src/variables.ts` - the variables in a flow's texts, what each step can use and which are missing (AD-118). The web imports it: keep it free of runtime imports
@@ -32,7 +32,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - AD-036 - flow JSON v2 (`ai`, `bridge`), routes as tools, limits per turn
 - AD-038 - tool ids and limits; AD-051 - `internal_note`, `AUTOFILL_TOOLS`; AD-053 - `search_knowledge`; AD-083 - `suggest_tag` only suggests
 - AD-041 - route names, tool labels and descriptions the model reads are product text: keep them
-- AD-133 - a new step type or output records its reason in `run.ts`, as a code
+- AD-135 - a new step type or output records its reason in `run.ts`, as a code
 - AD-115 - tool ids and arguments are English; the database still has the old ids
 - Index and full text: [decisions](../../docs/decisions.md)
 

@@ -99,6 +99,6 @@ boxes (1 to 7, 10). 4. Docs, e2e path extended, visual review.
 | Docs              | yes      | user guide, bot-engine and web AGENTS.md, changelog if it has an open section |
 | Decisions         | yes      | one AD: reasons are recorded by the engine, only in "Test"               |
 
-**Side effects check:** access (the name of a bridged flow is read only after its workspace is checked), screen, copy (both catalogs), logs (none new), docs, decisions (AD-133) - no gap left
-**Docs check:** user-guide.md, bot-engine and web AGENTS.md, STATE.md and decisions.md (AD-133) changed; architecture.md, ui-guidelines.md and db and api AGENTS.md re-read, still true
+**Side effects check:** access (the name of a bridged flow is read only after its workspace is checked), screen, copy (both catalogs), logs (none new), docs, decisions (AD-135) - no gap left
+**Docs check:** user-guide.md, bot-engine and web AGENTS.md, STATE.md and decisions.md (AD-135) changed; architecture.md, ui-guidelines.md and db and api AGENTS.md re-read, still true
 **Review:** fresh reviewer, 2026-12-23 - 2 high (secrets written with escapes, cut or inside an object kept by a call), 5 medium, 7 low; one fix pass closed all

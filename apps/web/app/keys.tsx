@@ -193,9 +193,9 @@ export function placeOf(el: Element | null): Place {
   if (el.closest('.composer')) return 'composer';
   const field = el.matches('input, select, textarea, [contenteditable="true"]');
   if (el.closest('.inbox > .list')) return field ? 'other' : 'list';
-  if (el.closest('.chat .timeline')) return field ? 'other' : 'timeline';
-  // the conversation's own section, when nothing inside it has focus
-  if (el.matches('.chat')) return 'body';
+  // the conversation's own section or its messages, when nothing inside them has focus
+  if (el.matches('.chat, .chat .chat-scroll-view')) return 'body';
+  if (el.closest('.chat .chat-scroll')) return field ? 'other' : 'timeline';
   return 'other';
 }
 

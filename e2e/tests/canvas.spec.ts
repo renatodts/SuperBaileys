@@ -191,7 +191,11 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
     await expect(blocks).toHaveCount(6);
     await expect(page.getByText('Não salvo')).toHaveCount(0);
 
-    // an arrow dropped on nothing asks which block goes there
+    // an arrow dropped on nothing asks which block goes there; the test's panel lies over that spot
+    await page
+      .getByRole('dialog', { name: 'Testar' })
+      .getByRole('button', { name: 'Fechar' })
+      .click();
     const out = await node(page, 'passo-1').locator('.react-flow__handle.source').boundingBox();
     if (!out) throw new Error('no box');
     await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);

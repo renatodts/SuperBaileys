@@ -29,6 +29,10 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
+The conversation follows new messages by itself. If you scroll up to read older ones it stays where you are, and a button shows
+**New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
+work the same way.
+
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read on WhatsApp** (More options) enabled. Replying alone leaves the
 read status unchanged. It shows in every conversation and keeps each agent's last choice.

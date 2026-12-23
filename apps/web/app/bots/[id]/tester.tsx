@@ -1,5 +1,6 @@
 'use client';
 
+import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
 import { useEffect, useRef, useState } from 'react';
 import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
@@ -124,6 +125,8 @@ export function Tester({
     // boxes of a flow edited meanwhile would sit on the wrong blocks
     if (flowNow.current === sent) onTrace?.(next);
   }
+  const chat = useRef<ChatScrollHandle>(null);
+  const box = useRef<HTMLInputElement>(null);
 
   const endLine = (r: SimResult): Line[] =>
     r.ended
@@ -262,6 +265,7 @@ export function Tester({
   async function answerAsk(send: boolean) {
     if (!asking) return;
     const { sent, lines: all, at } = asking;
+    chat.current?.toEnd();
     setBusy(true);
     setError(null);
     keep(sent, onWaiting(rows.current, {}));
@@ -285,6 +289,7 @@ export function Tester({
 
   async function step(input?: string) {
     const sent = flow;
+    chat.current?.toEnd();
     setBusy(true);
     setError(null);
     setProblems([]);
@@ -336,7 +341,7 @@ export function Tester({
 
   function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !state || ended || asking) return;
+    if (!text.trim() || !state || ended || asking || busy) return;
     const t = text;
     setText('');
     void step(t);
@@ -346,11 +351,15 @@ export function Tester({
     <aside className="tester" aria-label={tr('common.test')}>
       <header>
         <h2>{tr('common.test')}</h2>
-        <button type="button" disabled={busy} onClick={() => void step()}>
+        <button
+          type="button"
+          className={state ? undefined : 'primary'}
+          disabled={busy}
+          onClick={() => void step()}
+        >
           {state ? tr('flow.startOver') : tr('flow.startTest')}
         </button>
       </header>
-      <p className="muted">{tr('flow.simulatesTheFlowAsItIs')}</p>
       {problems.length > 0 && (
         <div className="error" role="alert">
           {tr('flow.theFlowHasProblems')}
@@ -377,14 +386,24 @@ export function Tester({
           </button>
         ))}
       </div>
-      <div className="tester-lines" aria-live="polite" hidden={tab !== 'chat'}>
+      <ChatScroll
+        className="tester-lines"
+        hidden={tab !== 'chat'}
+        aria-live="polite"
+        chat={chat}
+        newest={lines.length}
+        onJump={() => box.current?.focus()}
+      >
+        {lines.length === 0 && (
+          <p className="muted tester-intro">{tr('flow.simulatesTheFlowAsItIs')}</p>
+        )}
         {lines.map((l, i) => (
           <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
             {l.text}
             {l.call && <CallAnswer call={l.call} />}
           </div>
         ))}
-      </div>
+      </ChatScroll>
       {/* the conversation says its own news; here, the last step does */}
       <p className="sr" role="status">
         {tab === 'trace' && last && isItem(last) ? traceLine(tr, last, names, flow) : ''}
@@ -417,13 +436,14 @@ export function Tester({
       )}
       <form onSubmit={send} className="tester-input">
         <input
+          ref={box}
           aria-label={tr('flow.customersAnswer')}
           value={text}
           placeholder={ended ? tr('flow.botServiceEnded') : tr('flow.answerAsTheCustomer')}
-          disabled={!state || ended || busy || !!asking}
+          disabled={!state || ended || !!asking}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" disabled={!state || ended || busy || !!asking}>
+        <button type="submit" disabled={!state || ended || busy || !!asking || !text.trim()}>
           {tr('common.send')}
         </button>
       </form>

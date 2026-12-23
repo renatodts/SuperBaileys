@@ -236,8 +236,17 @@
   stroke: color-mix(in srgb, var(--ink) 45%, transparent);
   fill: color-mix(in srgb, var(--ink) 45%, transparent);
 }
+.cv-tester:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .cv-tester .tester {
   position: static;
+  flex: 1;
+  height: auto;
+  min-height: 0;
   max-height: none;
   padding: 0;
   border: 0;
@@ -530,6 +539,9 @@
   max-height: calc(100% - 2 * var(--fe-gap) - 60px);
   /* focus lands on the panel by script; the ring is for what Tab reaches */
   outline: none;
+}
+.fe .side-panel-fill[open]:not(:modal) {
+  height: 640px;
 }
 .fe .side-panel:not(:modal) .side-panel-box {
   background: var(--solid);
@@ -955,17 +967,25 @@
   justify-self: start;
 }
 
-.tester-tabs {
+.tester > .tester-tabs {
   flex: none;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .tester-tabs button {
   min-height: 34px;
 }
 .tester-trace {
-  min-height: 160px;
-  padding-block: 10px;
+  flex: 1;
+  min-height: 0;
+  margin-inline: -6px;
+  padding: 6px;
+  overflow-y: auto;
 }
-:is(.tester-trace, .tester-lines)[hidden] {
+.tester > .tester-ask {
+  flex: none;
+  margin-top: 10px;
+}
+.tester-trace[hidden],
+.tester > .chat-scroll:has(> [hidden]) {
   display: none;
 }

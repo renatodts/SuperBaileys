@@ -231,6 +231,11 @@ All of them come from `@superbaileys/ui`.
     from a link ("Contact: ...") is a chip on a line of its own under the row, with its way to clear it: its
     text is a person's, so it can be long. On a phone the search stays and the rest goes behind "Filters";
     a lone switch sits under the search instead.
+32. **A chat scrolls only its messages** (Renato, 2026-12-23, AD-133): they are the children of `ChatScroll`, with the
+    box to type under it, always in sight, also in a low window. It follows new messages; for who scrolled up it stays
+    still and shows a round arrow, which becomes "New messages" when one arrives. What the person sends goes to the
+    end (`toEnd`), older messages come in with `hold`. In a `SidePanel` it goes with `fill`. What sits between the
+    title and the box is short, or scrolls by itself.
 
 ## Focus
 
