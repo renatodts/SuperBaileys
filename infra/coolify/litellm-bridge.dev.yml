@@ -12,7 +12,11 @@ services:
     restart: unless-stopped
     mem_limit: 64m
     cpu_shares: 256
-    command: ["TCP-LISTEN:4000,fork,reuseaddr,max-children=50", "TCP:litellm.superbaileys:4000,connect-timeout=10"]
+    command:
+      [
+        "TCP-LISTEN:4000,fork,reuseaddr,max-children=50",
+        "TCP:litellm.superbaileys:4000,connect-timeout=10",
+      ]
     networks:
       superbaileys: {}
       superbaileys-dev:
