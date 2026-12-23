@@ -2,6 +2,8 @@
 .ui-chips {
   position: relative;
   display: grid;
+  /* a long chip is cut, it never widens the field */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
 }
@@ -9,9 +11,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 7px 8px;
+  gap: 6px 8px;
+  /* as tall as any other field; only a second row of chips makes it grow */
+  min-height: 41px;
+  padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--solid);
@@ -70,15 +73,22 @@
   color: var(--ink);
 }
 .ui-chips-field input[type="text"] {
-  flex: 1 1 120px;
-  min-width: 80px;
-  padding: 4px 2px;
+  /* small, so an empty field never takes a row of its own while a chip still fits */
+  flex: 1 1 12px;
+  min-width: 12px;
+  min-height: 0;
+  padding: 2px 4px;
   border: 0;
   outline: 0;
   background: none;
   color: inherit;
   font: inherit;
   box-shadow: none;
+}
+/* room to type once the person is in it */
+.ui-chips-field:focus-within input[type="text"] {
+  flex-basis: 80px;
+  min-width: 80px;
 }
 .ui-chips-list {
   position: absolute;
@@ -111,8 +121,13 @@
   font-size: 13px;
 }
 @media (pointer: coarse) {
+  /* a finger reaches further than the mark, and the chip stays low */
   .ui-chip button {
-    width: 30px;
-    height: 30px;
+    position: relative;
+  }
+  .ui-chip button::after {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
   }
 }

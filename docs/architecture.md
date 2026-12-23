@@ -1,6 +1,6 @@
 # Architecture
 
-How the services, stores and queues support a self-hosted WhatsApp inbox for individuals, businesses and agencies.
+How the services, stores and queues support a self-hosted inbox for WhatsApp, made for individuals, businesses and agencies.
 
 | Section                                               | What                               |
 | ----------------------------------------------------- | ---------------------------------- |

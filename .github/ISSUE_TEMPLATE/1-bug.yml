@@ -1,0 +1,54 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping to improve SuperBaileys. Issues are public: leave out passwords, keys, phone numbers and customer messages, also in screenshots and logs.
+        For a security problem, follow the [security policy](https://github.com/renatodts/SuperBaileys/security/policy) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a conversation
+        2. Choose ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The platform administrator sees it at the end of Settings → Platform. If you built it from source, give the commit. If you cannot find it, write "unknown".
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: How you installed it, the server's system, and the browser or phone you used.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Lines of the api, worker or wa-gateway container from when it happened. Remove private data first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and did not find this one.
+          required: true
+        - label: I removed passwords, keys, phone numbers and customer messages.
+          required: true

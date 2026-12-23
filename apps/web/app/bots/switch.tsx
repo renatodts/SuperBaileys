@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Switch, useToast } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
@@ -17,7 +17,7 @@ export function BotSwitch({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
@@ -25,7 +25,7 @@ export function BotSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { botDisabled: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.dontUseBot') }));
     } finally {
       setBusy(false);
     }
@@ -39,11 +39,6 @@ export function BotSwitch({
         busy={busy}
         onChange={(next) => void toggle(next)}
       />
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
     </div>
   );
 }
@@ -65,7 +60,7 @@ export function AiAutofillSwitch({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
@@ -73,7 +68,7 @@ export function AiAutofillSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiAutofillOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('bots.aiDoesntChangeThisContact') }));
     } finally {
       setBusy(false);
     }
@@ -90,11 +85,6 @@ export function AiAutofillSwitch({
         disabled={!companyOn}
         onChange={(next) => void toggle(next)}
       />
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
     </div>
   );
 }
@@ -111,7 +101,7 @@ export function AiOffSwitch({
 }) {
   const tr = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
@@ -119,7 +109,7 @@ export function AiOffSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiOff: next } });
       onChanged();
     } catch {
-      setError(tr('common.couldntSave'));
+      setError(tr('common.couldntSaveWhat', { what: tr('privacy.aiOff') }));
     } finally {
       setBusy(false);
     }
@@ -133,11 +123,6 @@ export function AiOffSwitch({
         busy={busy}
         onChange={(next) => void toggle(next)}
       />
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
     </div>
   );
 }

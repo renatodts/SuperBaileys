@@ -1,11 +1,14 @@
 # Changelog
 
-What changes for who uses or runs SuperBaileys, version by version. Before an update read **Breaking changes** of every
+What changes for who uses or runs SuperBaileys, version by version. While the number starts
+with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
-## Unreleased: v1.1.0
+## Unreleased: v0.1.0
 
-The first version with [published images](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#install-from-published-images), so an install
+The first published version. The numbers start at 0 because the project is in beta. It takes the place of an earlier `v1.0.0`,
+which was withdrawn: the lists below compare with it, and an install made from it updates as from any older version.
+It comes with [published images](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#install-from-published-images), so an install
 no longer has to compile.
 
 ### Breaking changes
@@ -58,17 +61,3 @@ no longer has to compile.
 - Agencies made in the panel had no company, so their bots said that there was no active company.
 - A sale asked by the store was refused when the buyer had only an e-mail.
 - An AI connection with an internal address now says how to allow it.
-
-## v1.0.0
-
-The first version. It has no published images: install it by [compiling it](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#compile-a-version).
-
-### Added
-
-- WhatsApp inbox for a team: several numbers, groups, history, media, queues, quick replies and private notes.
-- Contacts with tags and custom fields, and sales in pipelines.
-- Bots with a flow editor, webhooks and calls to other systems, and AI agents with tools and a knowledge base.
-- Transcription of voice notes.
-- Agencies with several companies, own brand and own domain.
-- Connection to an online store.
-- Panel in English and Portuguese.

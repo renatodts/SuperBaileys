@@ -162,13 +162,13 @@ change of the active agency, a link to an own agency). An agency's own domain
 (3), where the switch is refused, stays without a browser test.
 
 19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
-    usage, limits, domain, state with block or unblock, and "New agency" beside the picker, in every tab (Renato, 2026-12-23; it was beside the tabs). Platform keeps Accounts, AI and
+    usage, limits, the domain to read with a button that manages it (104-one-domain-place), state with block or unblock, and "New agency" beside the picker, in every tab (Renato, 2026-12-23; it was beside the tabs). Platform keeps Accounts, AI and
     the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
 20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
     address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,
     Masters and Audit log are always of the agency that the picker names. The page loads again then, as from the top bar, and a one-time link closes.
     A link to one of their own agencies opens the active one. Messages and one-time links name their agency.
-21. An agency that the super-admin does not work in SHALL show Details alone, with the link for a new master: being
+21. An agency that the super-admin does not work in SHALL show Details and Domain alone (104-one-domain-place), with the link for a new master: being
     super-admin opens no agency's companies or people (05-accounts, Must never). Where they are its master, the Masters
     tab invites and that link is not shown.
 22. A new agency SHALL be the one on screen after it is created; its invitation link stays at the top.

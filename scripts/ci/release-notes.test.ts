@@ -1,6 +1,14 @@
 // 108-release-notes (AD-127): the text of a GitHub Release comes from CHANGELOG.md. `curl` is a fake on the PATH.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -102,19 +110,24 @@ else printf ${there}; fi
         GITHUB_API_URL: 'https://api',
         GH_REPO: 'x/y',
         GH_TOKEN: 't',
-        TAG: 'v1.0.0',
+        TAG: 'v0.1.0',
         SOURCE,
       },
     });
     return { code: r.status, out: r.stdout + r.stderr };
   };
-  beforeEach(() => spawnSync('ln', ['-s', join(root, 'infra'), join(dir, 'infra')]));
+  beforeEach(() => {
+    mkdirSync(join(dir, 'infra/release'), { recursive: true });
+    copyFileSync(join(root, 'infra/release/notes.sh'), join(dir, 'infra/release/notes.sh'));
+    chmodSync(join(dir, 'infra/release/notes.sh'), 0o755);
+    writeFileSync(join(dir, 'CHANGELOG.md'), `## v0.1.0\n\n${change}`);
+  });
 
   it('sends the notes of the version, and an older version never becomes the latest', () => {
     expect(release('404')).toMatchObject({ code: 0, out: 'made\n' });
     const sent = JSON.parse(readFileSync(join(dir, 'sent'), 'utf8'));
-    expect(sent).toMatchObject({ tag_name: 'v1.0.0', name: 'v1.0.0', make_latest: 'legacy' });
-    expect(sent.body).toMatch(/^The first version[\s\S]*\n## Added\n/);
+    expect(sent).toMatchObject({ tag_name: 'v0.1.0', name: 'v0.1.0', make_latest: 'legacy' });
+    expect(sent.body).toBe('## Added\n\n- new');
     expect(readFileSync(join(dir, 'summary'), 'utf8')).toContain('## Added');
   });
 
