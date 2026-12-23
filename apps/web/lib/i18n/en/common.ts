@@ -31,6 +31,8 @@ export const common = {
   signOut: 'Sign out',
   saved: 'Saved.',
   couldntSave: "Couldn't save.",
+  couldntDeleteWhat: "Couldn't delete “{what}”. Try again.",
+  couldntSaveWhat: "Couldn't save “{what}”. Try again.",
   loading: 'Loading…',
   loadMore: 'Load more',
   deals: 'Deals',

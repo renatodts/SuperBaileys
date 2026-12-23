@@ -33,7 +33,7 @@ export const accounts: Record<keyof typeof en, string> = {
   anotherEmail: 'outro e-mail',
   checkTheFieldsAndTryAgain: 'Confira os campos e tente de novo.',
   thisDomainAlreadyBelongsToAnother:
-    'Este domínio já está em uso por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
+    'Este domínio já está em uso ou em cadastro por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
   domainRegistrationIsTurnedOffAsk:
     'O cadastro de domínios está desligado. Peça ao administrador da instância.',
   youAreUsingThisDomainRight: 'Você está usando este domínio agora.',
