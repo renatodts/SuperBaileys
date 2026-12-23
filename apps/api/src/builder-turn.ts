@@ -13,6 +13,7 @@ import {
   type AiPromptMessage,
   type AiToolSpec,
   BUILDER_FOLLOW_UP,
+  BUILDER_ITEMS_MAX,
   BUILDER_TOOLS,
   type BuilderCatalog,
   type BuilderDraft,
@@ -58,6 +59,11 @@ export const TURN_MS = 480_000;
 export const BUILDER_TOKENS_PER_TURN = 200_000;
 export const BUILDER_MAX_TOKENS = 8000;
 
+/** What each agent ends its work with: offered until its last call. */
+const CLOSING = ['propose', 'ask', 'verdict'];
+/** A guess of the tokens of a text, on the safe side. */
+const tokensOf = (text: string) => Math.ceil(text.length / 3);
+
 const CHECKS_MAX = 3;
 const CHECK_TOKENS = 80_000;
 const CHECK_LIMITS: LoopLimits = { modelCalls: 3, toolCalls: 4, deadlineMs: 120_000 };
@@ -85,7 +91,7 @@ export interface BuilderCheck {
 export interface BuilderTurnResult {
   reply?: string;
   /** Set when the reply is ours and not the model's: the panel has its own text for it. */
-  replyCode?: 'no_proposal' | 'ready';
+  replyCode?: 'no_proposal' | 'ready' | 'agents_only';
   choices?: string[];
   error?: BuilderFailure;
   /** Only for a turn that made a proposal. */
@@ -133,24 +139,42 @@ const NO_PROPOSAL = {
   replyCode: 'no_proposal',
 } as const;
 
+/** The AI agents were written and the flow that joins them was not. */
+const AGENTS_ONLY = {
+  reply:
+    'Escrevi os agentes de IA, mas não consegui montar o fluxo que junta eles. Peça o fluxo de novo.',
+  replyCode: 'agents_only',
+} as const;
+const NO_FLOW_POINT = 'O fluxo que junta os agentes de IA não foi montado.';
+
 /** One count of tokens for every agent of the turn, with a share for a group of them. */
 class Tokens {
   spent = 0;
   private held = 0;
+  private waiting: (() => void)[] = [];
   constructor(
     private readonly max: number,
     private readonly all?: Tokens,
   ) {}
   /** Keeps room for a call that is about to start, beside the ones still running. */
-  hold(n: number): boolean {
+  private take(n: number): boolean {
     if (this.spent + this.held + n > this.max) return false;
-    if (this.all && !this.all.hold(n)) return false;
+    if (this.all && !this.all.take(n)) return false;
     this.held += n;
+    return true;
+  }
+  /** `take`, waiting for the calls under way: most of what they hold comes back unspent. */
+  async hold(n: number): Promise<boolean> {
+    while (!this.take(n)) {
+      if (this.held === 0 || this.spent + n > this.max) return false;
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    }
     return true;
   }
   release(n: number): void {
     this.held -= n;
     this.all?.release(n);
+    for (const wake of this.waiting.splice(0)) wake();
   }
   add(n: number): void {
     this.spent += n;
@@ -167,8 +191,6 @@ interface Agent {
   limits: LoopLimits;
   execute: LoopInput['execute'];
   tokens: Tokens;
-  /** A call starts only with room for its prompt and its longest answer. */
-  reserve?: boolean;
   followUp?: LoopInput['followUp'];
 }
 
@@ -218,10 +240,12 @@ export async function runBuilderTurn(
     d.progress([...steps]);
   };
 
-  function run(g: Agent): Promise<LoopResult> {
-    let last = Math.ceil(g.messages.reduce((n, m) => n + (m.content?.length ?? 0), 0) / 3);
+  /** An agent at work: each call starts only with room for its prompt and its longest answer. */
+  async function run(g: Agent): Promise<LoopResult> {
+    const until = Date.now() + g.limits.deadlineMs;
+    let last = tokensOf(g.messages.map((m) => m.content ?? '').join('') + JSON.stringify(g.tools));
     let holding = 0;
-    return runToolLoop({
+    const loop = runToolLoop({
       client: d.client,
       conn: d.conn,
       request: {
@@ -233,19 +257,23 @@ export async function runBuilderTurn(
       },
       limits: { ...g.limits, deadlineMs: Math.max(0, Math.min(g.limits.deadlineMs, left())) },
       isFinal: () => false,
-      execute: g.execute,
+      closes: (name) => CLOSING.includes(name),
+      execute: async (call) => {
+        const r = await g.execute(call);
+        last += tokensOf(r.content);
+        return r;
+      },
       followUpMs: BUILDER_CALL_MS,
       ...(g.followUp ? { followUp: g.followUp } : {}),
       beforeCall: async () => {
         if (g.tokens.full || all.full) return 'builder_limit';
         const spent = await d.budget();
         if (spent) return spent;
-        if (g.reserve) {
-          const need = last + BUILDER_MAX_TOKENS;
-          if (!g.tokens.hold(need)) return 'builder_limit';
-          holding = need;
-        }
-        return null;
+        const need = last + BUILDER_MAX_TOKENS;
+        if (!(await g.tokens.hold(need))) return 'builder_limit';
+        holding = need;
+        // it may have waited for the others past its own time
+        return Date.now() > until ? 'builder_limit' : null;
       },
       onCall: async (u) => {
         const used = u.promptTokens + u.completionTokens;
@@ -256,6 +284,8 @@ export async function runBuilderTurn(
         await d.record(u);
       },
     });
+    // a call that ended in no usual way gives its room back, or the others would wait for it
+    return loop.finally(() => g.tokens.release(holding));
   }
 
   const fresh = freshDraft(cat, t.draft);
@@ -287,7 +317,6 @@ export async function runBuilderTurn(
         tools: BUILDER_TOOLS.filter((x) => x.name !== 'ask'),
         limits: { ...WRITER_LIMITS, deadlineMs: ms },
         tokens,
-        reserve: true,
         execute: async ({ function: { name, arguments: args } }) => {
           if (name === 'view_item') return viewItem(view, base, args);
           if (name !== 'propose') return UNKNOWN_TOOL;
@@ -309,7 +338,8 @@ export async function runBuilderTurn(
           wrote = merged.draft;
           return { ok: true, content: 'ok', stopLast: true };
         },
-      });
+        // one that breaks costs its own part, never the turn nor what the others wrote
+      }).catch(d.failed);
       return `${part.target}: ${wrote ? 'escrito, já está na proposta' : `não foi escrito (${why}); escreva você`}`;
     };
     return (await Promise.all(parts.map(one))).join('\n');
@@ -351,24 +381,35 @@ export async function runBuilderTurn(
       if (ms < AGENT_MIN_MS) return { ok: false, content: 'erro: sem tempo para dividir' };
       s.delegated = true;
       now('writing', parts.length);
+      /** Parts of an unfinished `propose` wait in `working`; the agents are kept without them. */
       const pending = s.working !== s.valid;
+      // a draft that was already refused is no fault of the agent that joins it
+      const stale = (await trial(s.valid)) !== null;
+      const isOf = (i: BuilderDraft['items'][number], target: string) =>
+        i.kind === 'agent' &&
+        (i.isNew
+          ? i.alias === target.toLowerCase()
+          : storedAlias(view, i) === target.toUpperCase());
+      const place = (i: BuilderDraft['items'][number]) => parts.findIndex((p) => isOf(i, p.target));
       const content = await write(s.working, parts, ms, async (draft, target) => {
-        const item = draft.items.find(
-          (i) =>
-            i.kind === 'agent' &&
-            (i.isNew
-              ? i.alias === target.toLowerCase()
-              : storedAlias(view, i) === target.toUpperCase()),
-        );
+        const item = draft.items.find((i) => isOf(i, target));
         if (!item) return 'nada foi escrito';
-        const joined = {
-          ...s.working,
-          items: [...s.working.items.filter((i) => i.id !== item.id), item],
-        };
-        const refusal = pending ? null : await trial(joined);
+        // in the order they were asked for, whoever finishes first
+        const plus = (to: BuilderDraft): BuilderDraft => ({
+          ...to,
+          items: [...to.items.filter((i) => i.id !== item.id), item].sort(
+            (x, y) => place(x) - place(y),
+          ),
+        });
+        const working = plus(s.working);
+        if (working.items.length > BUILDER_ITEMS_MAX) {
+          return `a proposta já tem ${BUILDER_ITEMS_MAX} itens`;
+        }
+        const valid = pending ? plus(s.valid) : working;
+        const refusal = stale ? null : await trial(valid);
         if (refusal) return refusal;
-        s.working = joined;
-        if (!pending) s.valid = joined;
+        s.working = working;
+        s.valid = valid;
         s.joined = true;
         return null;
       });
@@ -415,7 +456,6 @@ export async function runBuilderTurn(
       tools: fixing ? BUILDER_TOOLS : [...BUILDER_TOOLS, DELEGATE_TOOL],
       limits: fixing ? FIX_LIMITS : BUILDER_LIMITS,
       tokens: fixing ? checking : all,
-      reserve: fixing,
       execute,
       // text alone changes nothing here: ask once to propose, ask or confirm (AD-071)
       ...(fixing
@@ -427,6 +467,11 @@ export async function runBuilderTurn(
               return BUILDER_FOLLOW_UP;
             },
           }),
+    }).catch((err: unknown): LoopResult => {
+      if (fixing || s.valid === start) throw err;
+      // what was already written stays beside the error
+      d.failed(err);
+      return { kind: 'error', code: 'internal', tools: [], calls: 0, tokens: 0 };
     });
     const failed = loop.kind === 'error' && !(loop.held && !fixing);
     if (!failed && s.working !== s.valid && (await trial(s.working)) === null) {
@@ -449,12 +494,12 @@ export async function runBuilderTurn(
       tools: REVIEW_TOOLS,
       limits: CHECK_LIMITS,
       tokens: checking,
-      reserve: true,
       execute: async ({ function: { name, arguments: args } }) => {
         if (name === 'view_item') return viewItem(view, draft, args);
         if (name !== 'verdict') return UNKNOWN_TOOL;
-        verdict = readVerdict(args);
-        return verdict
+        const read = readVerdict(args);
+        verdict = read ?? verdict;
+        return read
           ? { ok: true, content: 'ok', stopLast: true }
           : { ok: false, content: 'erro: envie "requests" e "problems" completos' };
       },
@@ -495,7 +540,8 @@ export async function runBuilderTurn(
       now(checks === 0 ? 'checking' : 'rechecking');
       const verdict = await check(next, best?.points.toFix ?? first.open ?? []).catch(broke);
       if (!verdict) {
-        const before = best !== null || (first.open?.length ?? 0) > 0;
+        // "unconfirmed" sends the person to the points of the check before: only when there are any
+        const before = (best ? best.points.open : (first.open ?? [])).length > 0;
         return end(next, { status: before ? 'unconfirmed' : 'skipped', requests: [] });
       }
       checks += 1;
@@ -509,11 +555,13 @@ export async function runBuilderTurn(
       const found = kept.points.toFix.length;
       if (found === 0 || checks === CHECKS_MAX || left() < AGENT_MIN_MS) return settled(kept);
       now('fixing', found);
+      // the points of this check only: one the reader cleared must not be corrected again
+      const base = withOpen(kept.draft, []);
       const fix = await build(
-        kept.draft,
+        base,
         [
           ...builderMessages(
-            builderPrompt(builderView(cat, t.focus, kept.draft), t.focus, kept.draft),
+            builderPrompt(builderView(cat, t.focus, base), t.focus, base),
             t.messages,
           ),
           { role: 'user', content: fixNotice(kept.points.toFix) },
@@ -554,7 +602,10 @@ export async function runBuilderTurn(
   const held = loop.kind === 'stopped' ? undefined : loop.held?.text.trim();
   const last = loop.kind === 'answer' ? loop.answer.text.trim() : '';
   const error = failure();
-  if (error && !held) return done({ error });
+  if (error && !held) {
+    const made = b.proposed || b.joined;
+    return done(made ? { error, check: { status: 'skipped', requests: [] } } : { error });
+  }
   if (b.question) return done({ reply: b.question.text, choices: b.question.choices });
   /** The model kept its first text, or the follow-up failed. */
   const kept = held !== undefined && (keepsHeld(last) || last === held);
@@ -566,6 +617,11 @@ export async function runBuilderTurn(
     checks = r.checks;
     if (r.question) {
       return done({ reply: r.question.text, choices: r.question.choices, check: r.check }, r.draft);
+    }
+    const flowless = !b.proposed && (b.refused || b.working !== valid) && !r.corrected;
+    if (flowless && r.check.status !== 'ok') {
+      const open = r.draft.open ?? [NO_FLOW_POINT];
+      return done({ ...AGENTS_ONLY, check: r.check }, withOpen(r.draft, open));
     }
     return done({ ...said((r.corrected ? '' : own) || r.draft.summary), check: r.check }, r.draft);
   }

@@ -15,24 +15,24 @@ checked, and still is the only one who applies.
 
 ## Must never
 
-| Must never                                                       | Mechanism                                                                                                                                   | Criterion |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A valid proposal is lost because the check failed or ran out     | the check starts from a stored valid draft; an error, a limit or a budget refusal inside it ends the check, never the turn                  | 5         |
-| Something is stored or sent without the person                   | readers and writers have only `view_item`, `propose` (a draft) and `verdict`; "Apply" stays the only route that stores                      | 1, 7      |
-| Spend without end                                                | one count of tokens and one clock for the whole turn, over every agent; at most 3 checks, 2 corrections and one split in up to 4, each with its own cap            | 4, 7      |
-| The turn says it was checked when it was not                     | the result says `ok`, `open`, `unconfirmed` or `skipped`, set by the api from the verdict; the panel has a sentence for each                               | 5, 6      |
-| What the check still finds wrong disappears before "Apply"       | open points are kept in the draft and shown as warnings of the preview, until a check clears them                                                | 3         |
-| A point about something the person had before is blamed on the AI | the computed checks compare with the stored flow and report only what is new                                                                | 2         |
-| Text of the account commands the reader                          | the catalog and the bots' texts are marked as data in its prompt too; its answer can only be a verdict, shown as text                       | 1         |
-| Prompts, bot texts or verdicts in logs                           | the log line carries codes and counts                                                                                                       | 6         |
+| Must never                                                        | Mechanism                                                                                                                                               | Criterion |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A valid proposal is lost because the check failed or ran out      | the check starts from a stored valid draft; an error, a limit or a budget refusal inside it ends the check, never the turn                              | 5         |
+| Something is stored or sent without the person                    | readers and writers have only `view_item`, `propose` (a draft) and `verdict`; "Apply" stays the only route that stores                                  | 1, 7      |
+| Spend without end                                                 | one count of tokens and one clock for the whole turn, over every agent; at most 3 checks, 2 corrections and one split in up to 4, each with its own cap | 4, 7      |
+| The turn says it was checked when it was not                      | the result says `ok`, `open`, `unconfirmed` or `skipped`, set by the api from the verdict; the panel has a sentence for each                            | 5, 6      |
+| What the check still finds wrong disappears before "Apply"        | open points are kept in the draft and shown as warnings of the preview, until a check clears them                                                       | 3         |
+| A point about something the person had before is blamed on the AI | the computed checks compare with the stored flow and report only what is new                                                                            | 2         |
+| Text of the account commands the reader                           | the catalog and the bots' texts are marked as data in its prompt too; its answer can only be a verdict, shown as text                                   | 1         |
+| Prompts, bot texts or verdicts in logs                            | the log line carries codes and counts                                                                                                                   | 6         |
 
 ## External behavior
 
-| Behavior relied on                                     | Verified by | Evidence                                                                                              |
-| ------------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------- |
-| A model may answer the check with text and no verdict  | test        | counted as not checked (criterion 5)                                                                  |
-| The provider takes parallel requests of one connection | test        | fake provider; a refusal of one writer goes back to the builder as a part not written (criterion 7)   |
-| A real model finds real faults and seldom invents them | dev         | tried in dev with the LiteLLM connection after the merge, and the prompt tuned; not provable here     |
+| Behavior relied on                                     | Verified by | Evidence                                                                                            |
+| ------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------- |
+| A model may answer the check with text and no verdict  | test        | counted as not checked (criterion 5)                                                                |
+| The provider takes parallel requests of one connection | test        | fake provider; a refusal of one writer goes back to the builder as a part not written (criterion 7) |
+| A real model finds real faults and seldom invents them | dev         | tried in dev with the LiteLLM connection after the merge, and the prompt tuned; not provable here   |
 
 ## Shape
 
@@ -47,10 +47,10 @@ checked, and still is the only one who applies.
 
 ## Landing
 
-| One-way door          | Literal shape                                                                                                                                | Alternative rejected                                                                       |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 1. Open points        | `BuilderDraft.open?: string[]` (up to 8 of 300 characters), held by the browser with the rest of the draft; optional, so older drafts parse  | in the result only: the next message or a reload would lose them                           |
-| 2. The poll           | `{status: 'running', progress: [{code, count?}]}`; `result.check?: {status, requests: [{text, state}]}`                                        | server-sent events: a second channel for what a poll a second already carries              |
+| One-way door   | Literal shape                                                                                                                               | Alternative rejected                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1. Open points | `BuilderDraft.open?: string[]` (up to 8 of 300 characters), held by the browser with the rest of the draft; optional, so older drafts parse | in the result only: the next message or a reload would lose them              |
+| 2. The poll    | `{status: 'running', progress: [{code, count?}]}`; `result.check?: {status, requests: [{text, state}]}`                                     | server-sent events: a second channel for what a poll a second already carries |
 
 No table, route, environment variable or queue changes.
 
@@ -88,22 +88,22 @@ No table, route, environment variable or queue changes.
 
 ## Out of scope
 
-| Excluded                                     | Why                                                                                            |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Excluded                                     | Why                                                                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | The AI agents that answer customers          | asked for the builder; a second call for each reply would double the cost of every conversation |
-| Checking a plain answer that changes nothing | the follow-up of AD-071 covers an answer that should have been a proposal                      |
-| A different model for the check              | needs a setting; the same model with a clean context is the first step                         |
-| Running the AI steps against a fake customer | many calls for each check; the paths are followed without the model                            |
-| Applying by itself                           | the person decides                                                                             |
+| Checking a plain answer that changes nothing | the follow-up of AD-071 covers an answer that should have been a proposal                       |
+| A different model for the check              | needs a setting; the same model with a clean context is the first step                          |
+| Running the AI steps against a fake customer | many calls for each check; the paths are followed without the model                             |
+| Applying by itself                           | the person decides                                                                              |
 
 ## Side effects
 
-| Item                                                                                 | Applies? | Where                                                     |
-| ------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------- |
-| Screen or control                                                                    | yes      | 6, both sizes, light and dark, and an AI look at pictures |
-| Copy                                                                                 | yes      | 2, 6: both catalogs                                       |
-| Logs                                                                                 | yes      | 6                                                         |
-| Docs, decisions                                                                      | yes      | AD-123, AGENTS of bot-engine, api, web, user guide        |
+| Item                                                                                  | Applies? | Where                                                     |
+| ------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------- |
+| Screen or control                                                                     | yes      | 6, both sizes, light and dark, and an AI look at pictures |
+| Copy                                                                                  | yes      | 2, 6: both catalogs                                       |
+| Logs                                                                                  | yes      | 6                                                         |
+| Docs, decisions                                                                       | yes      | AD-123, AGENTS of bot-engine, api, web, user guide        |
 | Audit, tenant, access, queue, realtime, env, migration, dependency, WhatsApp, contact | no       | no route, table or message changes                        |
 
 ## Tests
@@ -128,3 +128,11 @@ the merge, about five real requests in dev with tokens, time and false alarms to
 
 **Break the plan:** 2026-12-23, a fresh agent: no critical, six high, all taken: open points lost when the second check does not run (3, 5); a reply about a proposal that was not kept (3); parallel writers over the limit and without time for the flow (4, 7);
 writers sharing one draft (7); the limit of steps counted as the engine counts it (2); the turn's place freed too early (4).
+
+**Side effects check:** 2026-12-23 - screen (both sizes, light and dark, two AI looks at pictures), copy in both catalogs, logs (codes and counts only), docs; gap found and fixed: the flow editor's page could go down when a proposal took the place of its board while the board was still moving (98).
+
+**Docs check:** 2026-12-23 - user guide, architecture, decisions, STATE (AD-123), AGENTS of api, web and bot-engine; `docs/privacy.md` stays true (the same provider reads the same content).
+
+**Review:** 2026-12-23 - `review.md`: 2 high, 7 medium, 9 low.
+
+**Fix pass:** done - both high, all medium and the low ones but one, each named in `review.md`; the pictures reviewer's points on warnings, next step and order.

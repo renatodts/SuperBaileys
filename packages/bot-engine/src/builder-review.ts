@@ -212,8 +212,14 @@ export function reviewPoints(v: BuilderView, draft: BuilderDraft, verdict: Verdi
     ...undone.map((r) => `Não ficou pronto: ${r.text}`),
     ...[...serious, ...minor].map((p) => p.what),
   ];
+  const points = [...new Set(open)].map((x) => clip(x, 300));
+  // the last place says how many more there are, so none disappears without a word
+  const over = points.length - BUILDER_OPEN_MAX + 1;
   return {
-    open: [...new Set(open)].slice(0, BUILDER_OPEN_MAX).map((x) => clip(x, 300)),
+    open:
+      over > 1
+        ? [...points.slice(0, BUILDER_OPEN_MAX - 1), `E mais ${over} pontos da conferência.`]
+        : points,
     toFix: [
       ...faults,
       ...undone.map((r) => `pedido que ficou de fora: ${r.text}`),

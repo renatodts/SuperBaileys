@@ -16,10 +16,26 @@ let base = '';
 interface Asked {
   model: string;
   messages: { role: string; content: string | null }[];
+  tools?: { function: { name: string } }[];
 }
 
 /** What the fake model does next, from the person's last message. The model id carries the size. */
-function answer({ model, messages }: Asked): { tool?: [string, unknown]; text?: string } {
+function answer({ model, messages, tools }: Asked): { tool?: [string, unknown]; text?: string } {
+  // the reader of a proposal (104-builder-review), which gets other tools and no conversation of its own
+  if (tools?.some((t) => t.function.name === 'verdict')) {
+    return {
+      tool: [
+        'verdict',
+        {
+          requests: [
+            { text: 'Conversar e vender velas', state: 'done' },
+            { text: 'Passar para uma pessoa quando o cliente pedir', state: 'done' },
+          ],
+          problems: [],
+        },
+      ],
+    };
+  }
   const tag = model.replace('modelo-', '');
   const said = messages.filter((m) => m.role === 'user').at(-1)?.content ?? '';
   const prompt = messages.find((m) => m.role === 'system')?.content ?? '';
@@ -218,6 +234,8 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await expect(preview).toContainText(`Fluxo “Loja ${tag}” será criado`);
   await expect(preview).toContainText(`Agente de IA “Vendedora ${tag}” será criado`);
   await expect(preview).toContainText('Etiqueta “VIP”');
+  // the proposal was checked, and what is missing keeps it from saying that all is done
+  await expect(panel).toContainText('Conferido, mas há avisos na prévia.');
   await expect(panel.getByRole('button', { name: 'Amigável' })).toBeDisabled();
   await preview.scrollIntoViewIfNeeded();
   await shot(page, `${tag}-2-preview`);
@@ -257,6 +275,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await panel.getByLabel('Mensagem para a IA').fill('troque a saudação');
   await panel.getByRole('button', { name: 'Enviar' }).click();
   await expect(preview).toContainText('~ Mensagem · oi (mudou)');
+  await expect(panel).toContainText('Conferido: faz tudo o que você pediu.');
   await preview.getByRole('button', { name: 'Ver no canvas' }).click();
   const flow = page.getByRole('region', { name: 'Fluxo', exact: true });
   await expect(flow).toContainText('Prévia da IA');

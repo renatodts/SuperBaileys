@@ -71,6 +71,11 @@ export interface LoopInput {
   request: ChatRequest;
   /** True for a call that ends the turn (a route); such a call is never executed. */
   isFinal: (name: string) => boolean;
+  /**
+   * A tool that ends the work, never taken away by the limit of tool calls: it is all the model gets
+   * after that limit and in the last model call, which bounds it (104-builder-review).
+   */
+  closes?: (name: string) => boolean;
   execute: (call: ToolCall) => Promise<ToolRun>;
   /** Each call of an answer before anything reads its name (95-english-terms criterion 8). */
   rename?: (call: ToolCall) => ToolCall;
@@ -149,7 +154,10 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   let tokens = 0;
   let idSeq = 0;
   let offerAll = true;
-  const finalTools = (input.request.tools ?? []).filter((t) => input.isFinal(t.name));
+  const closes = input.closes ?? (() => false);
+  const finalTools = (input.request.tools ?? []).filter(
+    (t) => input.isFinal(t.name) || closes(t.name),
+  );
   let held: ChatResult | null = null;
   let heldAt = 0;
   const done = <T extends object>(r: T) => ({
@@ -175,6 +183,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     if (refused) return kept() ?? done({ kind: 'error' as const, code: refused });
     if (input.imagesFit && hasImages(messages) && !input.imagesFit(tokens)) dropImages();
     calls += 1;
+    if (input.closes && calls >= limits.modelCalls) offerAll = false;
     const t0 = now();
     let answer: ChatResult;
     const ceilings = [
@@ -271,7 +280,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     messages.push({ role: 'assistant', content: answer.text || null, tool_calls: sent });
     for (const call of sent) {
       let content: string;
-      if (toolCount >= limits.toolCalls) {
+      if (toolCount >= limits.toolCalls && !closes(call.function.name)) {
         content = TOOL_LIMIT_TEXT;
         tools.push({ name: call.function.name, ok: false, simulated: false, content });
       } else if (now() - started > limits.deadlineMs) {

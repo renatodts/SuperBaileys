@@ -531,12 +531,15 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   message got no answer.
 - **Create with AI** (a button on the flows list, a flow and an AI agent) builds and changes bots by
   conversation. Say what the bot should do; the AI asks for what is missing, with answer
-  buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`
-  what the account does not have. **View on canvas** highlights the new and changed blocks. Nothing is
+  buttons, and shows a preview: **Warnings** first (what the account does not have, what is still open),
+  then `+` created and `~` changed (with today's text and the new one). A second AI, which did not take part in the conversation, checks each
+  proposal against what you asked before you see it, and sends it back to be corrected up to twice; a big
+  request is split among up to four AIs working at the same time. The panel shows each step, and **What
+  you asked for** lists your requests, done or not. A check can be wrong: read the preview before applying. **View on canvas** highlights the new and changed blocks. Nothing is
   saved before **Apply**, and **Undo** takes back the company's last apply while nobody changed
   or started using it. A created bot is born inactive and without a number. It uses the agency's own
-  AI connection (one with a model) and at most 30% of its monthly token limit for the company, so
-  the bots keep the rest. Save your edits on the page before asking for changes.
+  AI connection (one with a model) and at most 30% of its monthly token limit for the company, checks
+  included, so the bots keep the rest. Save your edits on the page before asking for changes.
 - **Simulate typing** (per flow, off by default) makes the bot answer like a person:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
   shows "typing…" on the customer's phone for a time that fits the text, and a turn with several
