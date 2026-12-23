@@ -99,19 +99,19 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
 
     // the connection: refused, then saved; its secrets never come back (criteria 2-4)
     const form = page.getByRole('form', { name: 'Dados da conexão' });
-    const address = form.getByLabel('Endereço da loja');
-    const key = form.getByLabel('Chave de leitura da loja');
+    const address = form.getByLabel('URL da API da loja');
+    const key = form.getByLabel('Chave de API da loja');
     const save = form.getByRole('button', { name: 'Salvar' });
     await address.fill('http://loja.exemplo');
     await key.fill(SIM_READ_KEY);
     await save.click();
     await expect(form.getByRole('alert')).toContainText('https://');
     await address.fill(sim.baseUrl);
-    await form.getByLabel('Segredo do que enviamos').fill('curto');
+    await form.getByLabel('Segredo do webhook de saída').fill('curto');
     await save.click();
-    await expect(form.getByRole('alert')).toContainText('Segredo do que enviamos: ');
+    await expect(form.getByRole('alert')).toContainText('Segredo do webhook de saída: ');
     await form
-      .getByLabel('Segredo do que enviamos')
+      .getByLabel('Segredo do webhook de saída')
       .fill(`whsec_${Buffer.alloc(32, 3).toString('base64')}`);
     await save.click();
     // a first connection opens its part: what comes next is the test
