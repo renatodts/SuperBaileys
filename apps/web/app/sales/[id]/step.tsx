@@ -85,10 +85,15 @@ export function useSale(
           method: 'POST',
           body: beside,
         });
-        if (mine === turn.current) setSale(r.sale);
+        if (mine === turn.current) {
+          setSale(r.sale);
+          setFailed(false);
+        }
         // the store's sum may have changed the deal's value
         reload();
       } catch (err) {
+        // it took the turn of the first read: with no sale on screen, that is what failed
+        if (mine === turn.current) setFailed(true);
         setUnread({ reason: errorOf(tr, err), of });
       }
     },
@@ -419,7 +424,9 @@ export function SaleSkeleton() {
       <div className="sale-link">
         <FieldBones n={1} />
       </div>
-      <Bone kind="button" w={120} />
+      <div className="row-actions step-actions">
+        <Bone kind="button" w={120} />
+      </div>
       <p>
         <Bone w="55%" />
       </p>

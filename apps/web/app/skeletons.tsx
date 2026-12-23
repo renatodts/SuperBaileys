@@ -31,7 +31,9 @@ export function ConversationsSkeleton() {
                   <Bone w={boneWidth(i)} />
                 </span>
                 <span className="meta">
-                  <Bone w={56} />
+                  <span className="tag">
+                    <Bone w={56} />
+                  </span>
                   <Bone w={70} />
                 </span>
               </button>
@@ -271,7 +273,15 @@ export function DealBones({ n, card }: { n: number; card?: boolean }) {
 }
 
 /** The one list of Settings (`Rows`). */
-export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted?: boolean }) {
+export function RowsSkeleton({
+  n = 5,
+  state = true,
+  sorted,
+}: {
+  n?: number;
+  state?: boolean;
+  sorted?: boolean;
+}) {
   return (
     <Skeleton>
       <table className={sorted ? 'rows rows-sorted' : 'rows'}>
@@ -290,7 +300,7 @@ export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted
           </tr>
         </thead>
         <tbody>
-          <Bones n={5}>
+          <Bones n={n}>
             {(i) => (
               <tr>
                 {sorted && (
@@ -299,9 +309,9 @@ export function RowsSkeleton({ state = true, sorted }: { state?: boolean; sorted
                   </td>
                 )}
                 <td>
-                  <Bone w={boneWidth(i)} />
+                  <Bone w={`min(${boneWidth(i)}, ${130 + ((i * 41) % 90)}px)`} />
                   <div className="muted">
-                    <Bone w="35%" />
+                    <Bone w="min(35%, 190px)" />
                   </div>
                 </td>
                 {state && (
