@@ -26,15 +26,16 @@ The development stack starts PostgreSQL 17, Redis 7 and SeaweedFS (S3) on loopba
 Open [the panel](http://localhost:3000) and follow [first setup](self-hosting.md#first-conversation) using the
 API output in the development terminal. Keep the infrastructure running for tests.
 
-| Command                                      | Purpose                                                                                       |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm test:unit`                             | Run the unit suites used by pull requests without starting infrastructure.                    |
-| `pnpm verify`                                | Run lint, type checks, tests, builds, CI script tests and documentation checks before a push. |
-| `pnpm docs:check`                            | Check documentation links, headings, coverage and the decision index.                         |
-| `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                           |
-| `pnpm e2e`                                   | Run the browser suite at desktop and mobile sizes.                                            |
-| `pnpm store:sim`                             | Run a simulated online store for the store connection ([contract](store-contract.md)).        |
-| `pnpm infra:down`                            | Stop the development infrastructure.                                                          |
+| Command                                      | Purpose                                                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm test:unit`                             | Run the unit suites used by pull requests without starting infrastructure.                                                     |
+| `pnpm verify`                                | Run lint, type checks, tests, builds, CI script tests and documentation checks before a push.                                  |
+| `pnpm docs:check`                            | Check documentation links, headings, coverage and the decision index.                                                          |
+| `pnpm compat:check`                          | Run the suites of the version in production on this branch's migrations (by hand, needs `redis-server` and the version's tag). |
+| `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                                                            |
+| `pnpm e2e`                                   | Run the browser suite at desktop and mobile sizes.                                                                             |
+| `pnpm store:sim`                             | Run a simulated online store for the store connection ([contract](store-contract.md)).                                         |
+| `pnpm infra:down`                            | Stop the development infrastructure.                                                                                           |
 
 <details>
 <summary>Browser test infrastructure, filtering and failure artifacts</summary>

@@ -80,6 +80,10 @@ Pick the new version and read **Breaking changes** in the [changelog](../CHANGEL
 An older version cannot read a newer database, so the only way back is the backup. The panel is away for some minutes;
 WhatsApp numbers reconnect without a new QR code.
 
+With a Postgres of your own, `DATABASE_URL` and `DATABASE_OWNER_URL` go straight to it: a pooler such as PgBouncer refuses
+the `search_path` of each connection. No `pg_dump` runs while the new version starts, because its migrations need every
+table for a moment and give up after about half a minute.
+
 **Published images**: name the version. The script shows the breaking changes, makes the backup and updates.
 
 ```sh
@@ -674,6 +678,7 @@ has what the next version will contain.
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
    or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
    it, compare with the commit production runs, `e52ac4098da7880373ba42ab16afa8e90ffd405a`.
+   Then run `pnpm compat:check`: the suites of the version in production on the new database (AD-138).
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
