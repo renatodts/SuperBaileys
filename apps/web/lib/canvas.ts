@@ -5,6 +5,7 @@
 import {
   blankStep,
   type Flow,
+  loopsWithoutWait,
   newStepId,
   removeStep,
   type Step,
@@ -151,20 +152,24 @@ export function blockSize(tr: Translate, step: Step): { w: number; h: number } {
 
 const LINE_H = 22;
 
+/** Steps drawn with a warning line of their own. */
+const warnedSteps = (flow: Flow): Set<string> =>
+  new Set([...unreachableSteps(flow), ...loopsWithoutWait(flow)]);
+
 /**
  * A block's size with the warning lines it shows ("No block leads to this one.", "Choose where it
- * goes"); `orphans` comes from unreachableSteps (review 3).
+ * goes"); `warned` comes from warnedSteps (review 3).
  */
 export function stepSize(
   tr: Translate,
   flow: Flow,
   id: string,
-  orphans: Set<string>,
+  warned: Set<string>,
 ): { w: number; h: number } {
   const step = flow.steps[id] as Step;
   const size = blockSize(tr, step);
   const lines =
-    (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0) + (lacksAgent(step) ? 1 : 0);
+    (warned.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0) + (lacksAgent(step) ? 1 : 0);
   return { w: size.w, h: size.h + lines * LINE_H };
 }
 
@@ -179,7 +184,7 @@ const ROW_GAP = 44;
  * the trigger left of the start (criterion 4).
  */
 export function autoLayout(tr: Translate, flow: Flow, heights: Heights = {}): Positions {
-  const orphans = new Set(unreachableSteps(flow));
+  const warned = warnedSteps(flow);
   const depth = new Map<string, number>();
   const order: string[] = [];
   if (flow.steps[flow.start]) {
@@ -217,7 +222,7 @@ export function autoLayout(tr: Translate, flow: Flow, heights: Heights = {}): Po
     let y = 0;
     let width = 0;
     for (const id of col) {
-      const size = stepSize(tr, flow, id, orphans);
+      const size = stepSize(tr, flow, id, warned);
       out[id] = { x, y };
       y += Math.max(size.h, heights[id] ?? 0) + ROW_GAP;
       width = Math.max(width, size.w);
@@ -229,8 +234,8 @@ export function autoLayout(tr: Translate, flow: Flow, heights: Heights = {}): Po
   return out;
 }
 
-const sizeOf = (tr: Translate, flow: Flow, id: string, orphans: Set<string>) =>
-  id === TRIGGER_ID ? TRIGGER_SIZE : stepSize(tr, flow, id, orphans);
+const sizeOf = (tr: Translate, flow: Flow, id: string, warned: Set<string>) =>
+  id === TRIGGER_ID ? TRIGGER_SIZE : stepSize(tr, flow, id, warned);
 
 function overlaps(a: Point, as: { w: number; h: number }, b: Point, bs: { w: number; h: number }) {
   return a.x < b.x + bs.w && b.x < a.x + as.w && a.y < b.y + bs.h && b.y < a.y + as.h;
@@ -244,17 +249,17 @@ export function freeSpot(
   id: string,
   at: Point,
 ): Point {
-  const orphans = new Set(unreachableSteps(flow));
-  const size = sizeOf(tr, flow, id, orphans);
+  const warned = warnedSteps(flow);
+  const size = sizeOf(tr, flow, id, warned);
   const others = Object.entries(positions).filter(
     ([k]) => k !== id && (k === TRIGGER_ID || flow.steps[k]),
   );
   const p = { x: Math.round(at.x), y: Math.round(at.y) };
   for (let i = 0; i < 400; i++) {
-    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(tr, flow, k, orphans)));
+    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(tr, flow, k, warned)));
     if (!hit) return p;
     // on the grid, so what is added lines up with the rest
-    p.y = Math.ceil((hit[1].y + sizeOf(tr, flow, hit[0], orphans).h + ROW_GAP) / GRID) * GRID;
+    p.y = Math.ceil((hit[1].y + sizeOf(tr, flow, hit[0], warned).h + ROW_GAP) / GRID) * GRID;
   }
   return p;
 }
@@ -529,7 +534,7 @@ export const stepPalette = (tr: Translate): { type: StepType; label: string }[] 
   { type: 'bridge', label: stepLabels(tr).bridge },
 ];
 
-export { unreachableSteps };
+export { loopsWithoutWait, unreachableSteps };
 
 // The full-page editor (98-flow-editor-full-page): what its gestures and keys do to a flow.
 

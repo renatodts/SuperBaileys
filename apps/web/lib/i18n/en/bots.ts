@@ -23,7 +23,7 @@ export const bots = {
   flowChanged: 'flow changed',
   agentTurnedOff: 'flow turned off',
   invalidAnswers: 'invalid answers',
-  loopInTheFlow: 'loop in the flow',
+  loopInTheFlow: 'the flow kept repeating',
   endedTheService: 'ended the service',
   customerDidntAnswer: "customer didn't answer",
   botTurnedOffInTheConversation: 'bot turned off in the conversation',

@@ -7,6 +7,7 @@ import { checkAgentMcp } from '../src/ai-mcp.js';
 import { botOnInbound } from '../src/bot.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import { type AiTurnRef, applyAiTurn, contextOf, prepareAiTurn } from '../src/bot-ai.js';
+import { applyHttpTurn } from '../src/bot-http.js';
 import { REEVALUATE_MAX } from '../src/bot-pending.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -305,6 +306,38 @@ async function sendAll(cid: string) {
   }
   return outs;
 }
+
+describe('117-flow-loops: a message while a reply is planned (4)', () => {
+  it('is not taken for a loop after the commit, from an AI step or from a call', async () => {
+    const f = mainFlow();
+    const flow = {
+      ...f,
+      steps: {
+        vendas: { ...f.steps.vendas, routes: [{ name: 'r', when: 'w', next: 'busca' }] },
+        busca: { type: 'http', method: 'GET', url: 'https://api.loja.com/x', next: 'msg' },
+        msg: { type: 'message', text: 'Consultei.', next: 'vendas' },
+      },
+    } as Flow;
+    await inX((tx) => updateAgent(tx, actor, mainId, { flow }));
+    const routed = await applyAiTurn(
+      app.db,
+      await aiTurnFor('oi'),
+      { aiAgentName: 'V', stepId: 'vendas' },
+      { choice: { kind: 'route', name: 'r', text: '', vars: {}, summary: null } },
+    );
+    const http = routed.schedule.http;
+    if (!http) throw new Error('no call queued');
+    await applyHttpTurn(app.db, refOf(http), 'busca', { ok: true, status: 200, text: '{}' });
+    const cid = (await conv()).id;
+    const next = async () => (await stateOf(cid)).pending?.next as { loop?: object } | undefined;
+    expect((await next())?.loop).toBeDefined();
+    await customer('espera');
+    expect(await next()).toMatchObject({ stepId: 'vendas' });
+    expect((await next())?.loop).toBeUndefined();
+    const sent = (await sendAll(cid)).at(-1);
+    expect(sent?.kind === 'send' && sent.outcome?.schedule.ai).toBeTruthy();
+  });
+});
 
 describe('S1: a planned turn keeps its actions until its last message is queued (1-3)', () => {
   it('a planned reply bumps the turn and the count now; its step change waits (1)', async () => {
