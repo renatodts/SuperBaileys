@@ -249,4 +249,16 @@ export const flow = {
   theHoursAreInSettings: 'The business hours are in Settings.',
   theMinutesAreInSettings: 'The minutes are in Settings.',
   openSettings: 'Open Settings',
+  insertVariable: 'Insert variable',
+  variables: 'Variables',
+  variablesContact: 'Contact',
+  variablesService: 'From this service',
+  variableWebhook: 'Webhook',
+  noVariableFound: 'No variable found.',
+  variablesNotAvailable:
+    '{names} {n, plural, one {is not available here.} other {are not available here.}}',
+  clickToSwap: '{n, plural, one {Click it to swap.} other {Click each one to swap.}}',
+  variablesDontWorkHere: "Variables don't work in this field.",
+  variableGone: '{name} (not available)',
+  chooseVariable: 'Choose a variable',
 } as const;

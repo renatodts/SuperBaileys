@@ -15,16 +15,16 @@ Failures were stubbed as 500 in the browser on this build and on main: conversat
 
 1. **(medium) Flows: when the list fails, two buttons that do nothing appear.** `apps/web/app/bots/list.tsx`, `action`: `(!list || list.canManage)` is also true after a failure, because `list` stays null.
    Main showed no button there. "New flow" stays disabled, with no "try again" on the page. "Create with AI" is enabled, but `BuilderHost` opens only with `list?.canManage`.
-   - Probe: `GET /api/bot-agents?…` stubbed as 500, `/bots` at 1280x800. This build: "Criar com IA" enabled, "Novo fluxo" disabled, under "Não foi possível carregar os bots."; clicking "Criar com IA" set
+   - Probe: `GET /api/bot-agents?…` stubbed as 500, `/bots` at 1280x800. This build: "Create with AI" enabled, "New flow" disabled, under the text of the failure; clicking "Create with AI" set
      `aria-expanded="true"` and opened no dialog. Main (4200): no buttons.
-   - Fix: hide the action when `failed`, as before; while loading, disable "Create with AI" too (the new rule 18 of `ui-guidelines`: a button that needs the data is there, disabled).
-2. **(low) Contacts on a phone: the skeleton is not the shape of the real card.** The skeleton passes `label`, so each cell shows "Nome", "Telefone", "Empresa"; the real cells of `contacts.tsx` have no `data-label`.
+   - Fix: hide the action when `failed`, as before; while loading, disable "Create with AI" too (the new rule 19 of `ui-guidelines`: a button that needs the data is there, disabled).
+2. **(low) Contacts on a phone: the skeleton is not the shape of the real card.** The skeleton passes `label`, so each cell shows "Name", "Phone", "Company"; the real cells of `contacts.tsx` have no `data-label`.
    The words vanish and each card shrinks, so everything from the second card on jumps up. Criterion 5 measures only the first row, so it passes.
    - Probe: `/contacts` at 390x844, api held then released. First card: top 574 before and after, height 184 px, then 124 px (60 px for each card).
    - Fix: no `data-label` in this skeleton (keep the header titles), or give the real cells their labels.
-3. **(low) A loading text is left in "Export CSV".** `apps/web/app/contacts/export.tsx:143` still draws "Contando os contatos…" while it counts, and the dialog then grows. The request asks for every loading state; no stage of the plan names
+3. **(low) A loading text is left in "Export CSV".** `apps/web/app/contacts/export.tsx:143` still draws "Counting contacts…" while it counts, and the dialog then grows. The request asks for every loading state; no stage of the plan names
    this one, and the search of criterion 8 (`common.loading`, `loading*`, `historyLoading`) will not find it.
-   - Probe: `/contacts`, "Exportar CSV", company picked, count held: visible text "Contando os contatos…", 0 bones.
+   - Probe: `/contacts`, "Export CSV", company picked, count held: visible text "Counting contacts…", 0 bones.
    - Fix: a skeleton there, or name it in the plan as left out.
 
 ## Notes

@@ -528,9 +528,14 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 `superbaileys-dev-web`, `superbaileys-dev-worker` and `superbaileys-dev-wa-gateway`. Every merge into
 `main` deploys there.
 
-- It shares nothing with production: own Docker network (`superbaileys-dev`), volumes, accounts and
-  secrets (shared variables of that environment). Never copy production data or keys into it, and link
+- It has its own Docker network (`superbaileys-dev`), volumes, accounts and secrets (shared variables of that
+  environment). Never copy production data into it, or any production key but LiteLLM's (next item), and link
   only test WhatsApp numbers.
+- It shares only LiteLLM with production: `superbaileys-dev-litellm-bridge` (`/infra/coolify/litellm-bridge.dev.yml`)
+  joins both networks and passes port 4000 along. Dev has `AI_PRIVATE_HOSTS=litellm` on the api and the worker and
+  connects to host `litellm`, port 4000, path `/v1`, over http, with that LiteLLM's master key; both share its rate
+  limit. Stop the bridge to cut dev off. Deploy it by hand, only when its file changes, with Coolify's "Connect To
+  Predefined Network" off, or the name `litellm` is lost in dev.
 - The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
   `web-coolify` match every host, so a second app with them would take production's webhooks. Its
   webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.

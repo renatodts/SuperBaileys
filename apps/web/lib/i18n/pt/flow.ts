@@ -251,4 +251,17 @@ export const flow: Record<keyof typeof en, string> = {
   theHoursAreInSettings: 'O horário de atendimento fica em Configurações.',
   theMinutesAreInSettings: 'Os minutos ficam em Configurações.',
   openSettings: 'Abrir Configurações',
+  insertVariable: 'Inserir variável',
+  variables: 'Variáveis',
+  variablesContact: 'Contato',
+  variablesService: 'Deste atendimento',
+  variableWebhook: 'Webhook',
+  noVariableFound: 'Nenhuma variável encontrada.',
+  variablesNotAvailable:
+    '{names} {n, plural, one {não está disponível aqui.} other {não estão disponíveis aqui.}}',
+  clickToSwap:
+    '{n, plural, one {Clique nela para trocar.} other {Clique em cada uma para trocar.}}',
+  variablesDontWorkHere: 'Variáveis não funcionam neste campo.',
+  variableGone: '{name} (não disponível)',
+  chooseVariable: 'Escolha uma variável',
 };

@@ -15,6 +15,7 @@ import {
 } from './bots';
 import { dealPreview } from './deal-step';
 import type { Translate } from './i18n';
+import { cutText } from './variables';
 
 /** The fixed "Trigger" block's id; also its key in the stored layout (door 1). */
 export const TRIGGER_ID = '$trigger';
@@ -412,10 +413,7 @@ export function waitingStep(
 
 /** A one-line preview of a block's content. */
 export function previewOf(tr: Translate, step: Step, names: BlockNames): string {
-  const cut = (s: string) => {
-    const t = s.replace(/\s+/g, ' ').trim();
-    return t.length > 60 ? `${t.slice(0, 59)}…` : t;
-  };
+  const cut = (s: string) => cutText(s, 60);
   switch (step.type) {
     case 'message':
     case 'menu':
