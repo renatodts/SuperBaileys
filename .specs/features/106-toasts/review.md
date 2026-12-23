@@ -33,3 +33,16 @@ No high finding.
 | Copying or deleting an agent, global skills and hiding a global server still answered in a line | fixed: toasts                                                                           |
 | Tests could read the "Saved." of another action                                                 | fixed: `toastSaying` compares the whole text, and one test waits for its own answer     |
 | The warning leaves when another dialog opens                                                    | accepted: the rule of criterion 5; the server itself then answers that the key is wrong |
+
+## S3, last part: store, webhooks, deal, brand and domain, agency, operation mode (2026-12-23, fresh reviewer)
+
+No high finding.
+
+| Finding                                                                                                      | Outcome                                                              |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| A domain refused after its dialog was closed said nothing                                                    | fixed: the dialog stays while it is being saved                      |
+| A refused store check said nothing when the read after it failed                                             | fixed: then it is said in a toast                                    |
+| Default tools, "Update prices", the switch of agency, a new webhook address and the password link used lines | fixed: toasts                                                        |
+| "Copy link" worked while the link was being renewed; the agency could be saved while it was being unblocked  | fixed: both wait                                                     |
+| The test of an AI connection answers in a line of its row                                                    | kept: it is a result to compare between rows, written in criterion 9 |
+| A retry refused under "Only failures" may lose its toast with the row                                        | accepted: the row leaves because the event is no longer a failure    |

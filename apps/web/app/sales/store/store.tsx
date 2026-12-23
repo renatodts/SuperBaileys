@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Switch } from '@superbaileys/ui';
+import { Card, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -45,6 +45,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
   const [opened, setOpened] = useState<StorePart | null>(null);
 
   const latest = useRef(0);
+  /** False when it could not be read. */
   const load = useCallback(async () => {
     const ticket = ++latest.current;
     try {
@@ -56,7 +57,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
         orders: OrdersStatus | null;
         check: CheckStatus | null;
       }>(`/stores?companyId=${companyId}`);
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return true;
       setStore(r.store);
       setTest(r.mode === 'test');
       setQueue(r.queue);
@@ -64,8 +65,10 @@ export function StoreSettings({ companyId }: { companyId: string }) {
       setCheck(r.check);
       setContacts(r.contacts);
       setFailed(false);
+      return true;
     } catch {
       if (ticket === latest.current) setFailed(true);
+      return false;
     }
   }, [companyId]);
 
@@ -146,7 +149,7 @@ function StoreParts({
   opened: StorePart | null;
   onOpen: (p: StorePart | null) => void;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
 }) {
   const tr = useT();
   const { numbers } = useNumbers();
@@ -250,7 +253,7 @@ function ConnectionForm({
   const [secrets, setSecrets] = useState(NO_SECRETS);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const say = useToast('success');
   const dirty =
     address.trim() !== (store?.baseUrl ?? '') || STORE_SECRETS.some((k) => secrets[k] !== '');
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
@@ -260,7 +263,7 @@ function ConnectionForm({
     if (busy) return;
     setBusy(true);
     setSaveError(null);
-    setSaved(false);
+    say(null);
     try {
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
@@ -268,7 +271,7 @@ function ConnectionForm({
         : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
       setTyped(null);
       setSecrets(NO_SECRETS);
-      setSaved(true);
+      say(tr('common.saved'));
       onSaved(view);
     } catch (err) {
       setSaveError(errorOf(tr, err));
@@ -314,11 +317,6 @@ function ConnectionForm({
         <button type="submit" className="primary" disabled={busy || !dirty}>
           {busy ? tr('common.saving') : tr('common.save')}
         </button>
-        {saved && !dirty && (
-          <span className="muted" role="status">
-            {tr('common.saved')}
-          </span>
-        )}
       </div>
     </form>
   );
@@ -334,13 +332,13 @@ function Connection({
   companyId: string;
   store: StoreView;
   onStore: (s: StoreView) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
 }) {
   const tr = useT();
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [stateError, setStateError] = useState<string | null>(null);
+  const setStateError = useToast('error');
   const [tested, setTested] = useState<StoreTest | null>(null);
   const changed = useCallback(
     (d: boolean) => {
@@ -375,9 +373,11 @@ function Connection({
       // off also stops the sales, and drops those that never left
       await reload();
     } catch (err) {
-      setStateError(errorOf(tr, err));
       // the api kept the failed check, or somebody changed the connection
-      if (err instanceof ApiError && err.status === 409) await reload();
+      const read = err instanceof ApiError && err.status === 409 && (await reload());
+      // a failed check is then said by its own line, above
+      if (!read || !(err instanceof ApiError && err.code === 'store_check_failed'))
+        setStateError(errorOf(tr, err));
     } finally {
       setBusy(null);
     }
@@ -403,7 +403,6 @@ function Connection({
         disabled={(busy !== null && busy !== 'active') || (dirty && !store.active)}
         onChange={(active) => void turn(active)}
       />
-      <ErrorLine error={stateError} />
       <div className="row-actions">
         <button type="button" disabled={busy !== null || dirty} onClick={() => void test()}>
           {busy === 'test' ? tr('store.testing') : tr('store.test')}
