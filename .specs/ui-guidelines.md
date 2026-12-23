@@ -116,7 +116,7 @@ All of them come from `@superbaileys/ui`.
 
 12. A list with nothing in it is an `EmptyState` (`apps/web/app/ui.tsx`): icon, what it is, at most
     one line, at most one action. A line of loose text is only for a part of a card.
-13. One thing picked from a list in a dialog (a person, a queue) is a row of `.pick-list`, never loose
+13. One thing picked from a list in a dialog (a person, a queue) is a row of `.choice-list`, never loose
     buttons. Every dialog has `title` and, with actions, `footer`.
 14. In a conversation the days are separated by `DayLine` and each message shows only its hour. A phone is
     written by `phoneLabel`, everywhere.

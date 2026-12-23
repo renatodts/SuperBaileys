@@ -593,17 +593,17 @@ img.avatar.photo {
 }
 
 /* one choice of a list in a dialog: rows, never loose pills (95-ux-review) */
-.pick-list {
+.choice-list {
   display: grid;
   gap: 4px;
 }
-.pick-list h3 {
+.choice-list h3 {
   font-size: 13px;
   color: var(--muted);
   font-weight: 500;
   margin: 0 0 2px;
 }
-.pick-list button {
+.choice-list button {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -614,13 +614,13 @@ img.avatar.photo {
   text-align: left;
   font-weight: 500;
 }
-.pick-list .avatar {
+.choice-list .avatar {
   width: 32px;
   height: 32px;
   font-size: 12px;
   flex: none;
 }
-.pick-list small {
+.choice-list small {
   display: block;
   color: var(--muted);
   font-weight: 400;
