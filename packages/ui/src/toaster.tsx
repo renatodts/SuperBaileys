@@ -22,15 +22,19 @@ export const toast = {
  */
 export function useToast(kind: ToastKind) {
   const last = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
       if (kind !== 'success' && last.current !== null) toasts.dismiss(last.current);
-    },
-    [kind],
-  );
+    };
+  }, [kind]);
   return useCallback(
     (text: string | null, action?: ToastAction) => {
       if (last.current !== null) toasts.dismiss(last.current);
+      // an answer that comes after its screen is gone would be read as about the next one
+      if (kind !== 'success' && !here.current) return;
       last.current = text ? toasts.add(kind, text, action) : null;
     },
     [kind],
@@ -64,7 +68,7 @@ export function Toaster({ headers, within }: ToasterProps) {
   const [box, setBox] = useState<HTMLElement | null>(null);
   const list = useSyncExternalStore(toasts.subscribe, toasts.list, () => NONE);
   const before = useRef<HTMLElement | null>(null);
-  const some = list.length > 0;
+  const some = useSyncExternalStore(toasts.subscribe, toasts.active, () => false);
 
   useEffect(() => {
     const el = document.createElement('div');
@@ -90,7 +94,7 @@ export function Toaster({ headers, within }: ToasterProps) {
         // as above
       }
     };
-    const look = () => (document.hidden ? toasts.pause() : toasts.resume());
+    const look = () => (document.hidden ? toasts.pause('hidden') : toasts.resume('hidden'));
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', look);
     return () => {
@@ -107,8 +111,15 @@ export function Toaster({ headers, within }: ToasterProps) {
       const host = front();
       if (again || box.parentElement !== host || !box.matches(':popover-open')) {
         if (box.matches(':popover-open')) box.hidePopover();
-        if (box.parentElement !== host) host.append(box);
+        if (box.parentElement !== host) {
+          // what waited to be closed was about what is behind the dialog that opens now
+          if (host !== document.body)
+            for (const t of toasts.list()) if (t.kind !== 'success') toasts.dismiss(t.id);
+          host.append(box);
+        }
         box.showPopover();
+        // the box left from under the pointer, which may not be told
+        toasts.resume('pointer', 'focus');
       }
       const shown = headers
         ? [...host.querySelectorAll(headers)]
@@ -146,7 +157,7 @@ export function Toaster({ headers, within }: ToasterProps) {
       watch.disconnect();
       window.removeEventListener('resize', onResize);
       // the pointer leaves with the last toast, and says nothing about it
-      if (!document.hidden) toasts.resume();
+      toasts.resume('pointer', 'focus');
     };
   }, [box, some, headers, within]);
 
@@ -156,8 +167,10 @@ export function Toaster({ headers, within }: ToasterProps) {
   const close = (id: number) => {
     const inside = box.contains(document.activeElement);
     toasts.dismiss(id);
-    toasts.resume();
-    if (inside && before.current?.isConnected) before.current.focus();
+    if (!inside) return;
+    toasts.resume('focus');
+    const back = before.current?.isConnected ? before.current : front();
+    back.focus();
   };
   const card = (t: Toast) => (
     <div
@@ -212,19 +225,17 @@ export function Toaster({ headers, within }: ToasterProps) {
       className="toast-list"
       role={some ? 'region' : undefined}
       aria-label={some ? words.messages : undefined}
-      onPointerEnter={toasts.pause}
-      onPointerLeave={(e) => {
-        if (!e.currentTarget.contains(document.activeElement)) toasts.resume();
-      }}
+      onPointerEnter={() => toasts.pause('pointer')}
+      onPointerLeave={() => toasts.resume('pointer')}
       // a press never takes the focus from where the person types
       onMouseDown={(e) => e.preventDefault()}
       onFocus={(e) => {
-        toasts.pause();
+        toasts.pause('focus');
         const from = e.relatedTarget;
         if (from instanceof HTMLElement && !e.currentTarget.contains(from)) before.current = from;
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) toasts.resume();
+        if (!e.currentTarget.contains(e.relatedTarget)) toasts.resume('focus');
       }}
       onKeyDown={(e) => {
         const at = [...e.currentTarget.querySelectorAll('.toast')].findIndex((c) =>

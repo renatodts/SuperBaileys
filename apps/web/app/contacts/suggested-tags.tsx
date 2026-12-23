@@ -67,8 +67,9 @@ export function SuggestedTags({
   }, [companyId, tr]);
   useEffect(() => {
     setData(null);
+    refuse(null);
     void load();
-  }, [load]);
+  }, [load, refuse]);
   useRealtime(
     (e) => {
       if (e.kind === 'contact') void load();

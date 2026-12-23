@@ -66,12 +66,15 @@ export function toastTop(
 const SETTLE_MS = 50;
 const LEAVE_MS = 160;
 
+/** Why no clock runs: the pointer or the focus is on the toasts, or the tab is not in view. */
+export type Hold = 'pointer' | 'focus' | 'hidden';
+
 /** The toasts of the page. The clocks are here, so moving or drawing them again never restarts one. */
 export function createToasts() {
   let list: Toast[] = [];
   let waiting: Toast[] = [];
   let ids = 0;
-  let paused = false;
+  const holds = new Set<Hold>();
   const clocks = new Map<number, { timer: ReturnType<typeof setTimeout>; from: number }>();
   const listeners = new Set<() => void>();
 
@@ -86,11 +89,14 @@ export function createToasts() {
     clocks.delete(id);
   }
   function start(t: Toast) {
-    if (t.left === null || t.leaving || paused || clocks.has(t.id)) return;
+    if (t.left === null || t.leaving || holds.size > 0 || clocks.has(t.id)) return;
     clocks.set(t.id, { timer: setTimeout(() => dismiss(t.id), t.left), from: Date.now() });
   }
   function dismiss(id: number) {
-    waiting = waiting.filter((t) => t.id !== id);
+    if (waiting.some((t) => t.id === id)) {
+      waiting = waiting.filter((t) => t.id !== id);
+      for (const l of listeners) l();
+    }
     if (!list.some((t) => t.id === id && !t.leaving)) return;
     stop(id);
     set(list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
@@ -105,6 +111,7 @@ export function createToasts() {
     ids += 1;
     const next: Toast = { id: ids, kind, text, left, ...(action ? { action } : {}) };
     waiting.push(next);
+    for (const l of listeners) l();
     setTimeout(() => {
       if (!waiting.includes(next)) return;
       waiting = waiting.filter((t) => t !== next);
@@ -117,6 +124,8 @@ export function createToasts() {
     add,
     dismiss,
     list: () => list,
+    /** There is something to say, or about to be: the box takes its place before the words come. */
+    active: () => list.length + waiting.length > 0,
     subscribe(l: () => void) {
       listeners.add(l);
       return () => {
@@ -124,17 +133,19 @@ export function createToasts() {
       };
     },
     /** Someone is reading, or nobody is looking: no toast goes away meanwhile. */
-    pause() {
-      if (paused) return;
-      paused = true;
+    pause(hold: Hold) {
+      const already = holds.size > 0;
+      holds.add(hold);
+      if (already) return;
       list = list.map((t) =>
         t.left === null ? t : { ...t, left: Math.max(1000, t.left - elapsed(t.id)) },
       );
       for (const id of [...clocks.keys()]) stop(id);
     },
-    resume() {
-      if (!paused) return;
-      paused = false;
+    resume(...ended: Hold[]) {
+      if (holds.size === 0) return;
+      for (const h of ended) holds.delete(h);
+      if (holds.size > 0) return;
       for (const t of list) start(t);
     },
     /** The successes nobody had the time to read, for the page that loads next. */

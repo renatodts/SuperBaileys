@@ -116,12 +116,18 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  function edit(id: string | null) {
+    setEditing(id);
+    setError(null);
+  }
+
   function closeCreate() {
     setCreating(false);
     setError(null);
   }
 
-  async function run(fn: () => Promise<unknown>) {
+  /** `form`: the error goes beside the form being filled; else, in a toast. */
+  async function run(fn: () => Promise<unknown>, form = false) {
     setError(null);
     refuse(null);
     try {
@@ -129,8 +135,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
       await reload();
       return true;
     } catch (err) {
-      // beside the form of "New tag"; what is done in the list has no place of its own
-      (creating ? setError : refuse)(errorOf(tr, err));
+      (form ? setError : refuse)(errorOf(tr, err));
       return false;
     }
   }
@@ -140,15 +145,17 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
     if (busy) return;
     const data = new FormData(e.currentTarget);
     setBusy(true);
-    const ok = await run(() =>
-      api('/tags', {
-        method: 'POST',
-        body: {
-          companyId,
-          name: String(data.get('name') ?? ''),
-          color: String(data.get('color') ?? 'gray'),
-        },
-      }),
+    const ok = await run(
+      () =>
+        api('/tags', {
+          method: 'POST',
+          body: {
+            companyId,
+            name: String(data.get('name') ?? ''),
+            color: String(data.get('color') ?? 'gray'),
+          },
+        }),
+      true,
     );
     setBusy(false);
     if (ok) closeCreate();
@@ -157,13 +164,15 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   async function save(e: React.FormEvent<HTMLFormElement>, id: string) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const ok = await run(() =>
-      api(`/tags/${id}`, {
-        method: 'PATCH',
-        body: { name: String(data.get('name') ?? ''), color: String(data.get('color') ?? '') },
-      }),
+    const ok = await run(
+      () =>
+        api(`/tags/${id}`, {
+          method: 'PATCH',
+          body: { name: String(data.get('name') ?? ''), color: String(data.get('color') ?? '') },
+        }),
+      true,
     );
-    if (ok) setEditing(null);
+    if (ok) edit(null);
   }
 
   return (
@@ -266,9 +275,10 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                         <button className="primary" type="submit">
                           {tr('common.save')}
                         </button>
-                        <button type="button" onClick={() => setEditing(null)}>
+                        <button type="button" onClick={() => edit(null)}>
                           {tr('common.cancel')}
                         </button>
+                        <ErrorLine error={error} />
                       </form>
                     </td>
                   </tr>
@@ -280,7 +290,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                     <td>{t.contacts}</td>
                     <td>
                       <span className="row-actions">
-                        <button type="button" onClick={() => setEditing(t.id)}>
+                        <button type="button" onClick={() => edit(t.id)}>
                           {tr('common.edit')}
                         </button>
                         <MoreMenu
