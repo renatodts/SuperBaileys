@@ -79,6 +79,7 @@ type Webhook = typeof botWebhooks.$inferSelect;
 type Call = typeof botWebhookCalls.$inferSelect;
 
 const signAad = (id: string) => `bot_webhooks:${id}:sign_secret`;
+const secretAad = (id: string) => `bot_webhooks:${id}:secret`;
 const sha256 = (v: string | Buffer) => createHash('sha256').update(v).digest();
 
 // ------------------------------------------------------------------ the admin's side
@@ -155,10 +156,25 @@ function cleanSignHeader(raw: string): string {
   return name;
 }
 
-const newSecret = () => {
+const seal = (cipher: AuthCipher, id: string, secret: string) =>
+  cipher.encrypt(Buffer.from(secret, 'utf8'), secretAad(id));
+
+/** A new secret for the address: the hash checks the calls, the sealed copy shows it again. */
+const newSecret = (cipher: AuthCipher, id: string) => {
   const secret = randomBytes(32).toString('base64url');
-  return { secret, secretHash: sha256(secret) };
+  return { secret, stored: { secretHash: sha256(secret), secret: seal(cipher, id, secret) } };
 };
+
+/** The secret of the address, or null when it was not kept or is not the one in use. */
+function keptSecret(cipher: AuthCipher, w: Webhook): string | null {
+  if (!w.secret) return null;
+  try {
+    const secret = cipher.decrypt(w.secret, secretAad(w.id)).toString('utf8');
+    return sha256(secret).equals(Buffer.from(w.secretHash)) ? secret : null;
+  } catch {
+    return null;
+  }
+}
 
 async function loadAgentOf(tx: Tx, actor: Actor, agentId: string, lock = false) {
   const q = tx.select().from(botAgents).where(eq(botAgents.id, agentId));
@@ -247,7 +263,7 @@ export async function listWebhooks(tx: Tx, actor: Actor, agentId: string): Promi
   return viewsOf(tx, eq(botWebhooks.agentId, agentId));
 }
 
-/** `POST /bot-agents/:id/webhooks` (criteria 21, 22): the secret leaves here once. */
+/** `POST /bot-agents/:id/webhooks` (criteria 21, 22). */
 export async function createWebhook(
   tx: Tx,
   actor: Actor,
@@ -264,7 +280,7 @@ export async function createWebhook(
   if (n >= WEBHOOKS_PER_FLOW) throw new InboxError(409, 'too_many_webhooks');
   await refuseTaken(tx, agentId, name);
   const id = randomUUID();
-  const { secret, secretHash } = newSecret();
+  const { secret, stored } = newSecret(cipher, id);
   if (input.signing && !input.signing.secret) throw bad('signSecret');
   await tx.insert(botWebhooks).values({
     id,
@@ -274,8 +290,8 @@ export async function createWebhook(
     waNumberId: await numberOf(tx, agent.companyId, input.numberId),
     name,
     active: input.active ?? true,
-    secretHash,
-    phonePath: cleanPath(input.phonePath ?? 'telefone', 'phonePath'),
+    ...stored,
+    phonePath: cleanPath(input.phonePath ?? 'phone', 'phonePath'),
     namePath: input.namePath?.trim() ? cleanPath(input.namePath, 'namePath') : null,
     vars: cleanVars(input.vars ?? []),
     allowNew: input.allowNew ?? false,
@@ -365,17 +381,31 @@ export async function updateWebhook(
   return oneView(tx, id);
 }
 
+/** `GET /bot-webhooks/:id/address` (105 criteria 2, 3, 5): for who may edit the webhook. */
+export async function webhookSecret(
+  tx: Tx,
+  actor: Actor,
+  cipher: AuthCipher,
+  id: string,
+): Promise<{ secret: string | null }> {
+  const [w] = await tx.select().from(botWebhooks).where(eq(botWebhooks.id, id));
+  if (!w) throw new InboxError(404, 'not_found');
+  await loadAgentOf(tx, actor, w.agentId);
+  return { secret: keptSecret(cipher, w) };
+}
+
 /** `POST /bot-webhooks/:id/rotate` (criterion 22): the old address stops at once. */
 export async function rotateWebhook(
   tx: Tx,
   actor: Actor,
+  cipher: AuthCipher,
   id: string,
 ): Promise<WebhookView & { secret: string }> {
   const w = await loadWebhook(tx, actor, id);
-  const { secret, secretHash } = newSecret();
+  const { secret, stored } = newSecret(cipher, id);
   await tx
     .update(botWebhooks)
-    .set({ secretHash, updatedAt: new Date() })
+    .set({ ...stored, updatedAt: new Date() })
     .where(eq(botWebhooks.id, id));
   await auditWebhook(tx, actor, w, id, 'rotate', { name: w.name });
   return { ...(await oneView(tx, id)), secret };
@@ -479,13 +509,32 @@ export async function receiveWebhook(
   cipher: AuthCipher,
   t: InboxTenant,
   webhookId: string,
-  request: { body: Buffer; header: (name: string) => string | undefined },
+  request: {
+    /** The secret of the address, already checked by `findWebhook`. */
+    secret: string;
+    body: Buffer;
+    header: (name: string) => string | undefined;
+  },
   now: Date = new Date(),
 ): Promise<Received> {
   return withTenant(appDb, ctxOf(t), async (tx): Promise<Received> => {
     const [w] = await tx.select().from(botWebhooks).where(eq(botWebhooks.id, webhookId));
     // deleted since the address was checked: nobody is left to list it for
     if (!w) return { ok: false, code: 'invalid_signature' };
+    if (keptSecret(cipher, w) === null) {
+      // made before the address was kept: this call brings it (105 criterion 4)
+      const inUse = and(
+        eq(botWebhooks.id, w.id),
+        eq(botWebhooks.secretHash, sha256(request.secret)),
+      );
+      // apart: a call is never lost for it, and the next one tries again
+      await tx
+        .transaction(async (sp) => {
+          const secret = seal(cipher, w.id, request.secret);
+          await sp.update(botWebhooks).set({ secret }).where(inUse);
+        })
+        .catch(() => undefined);
+    }
     const refuse = async (code: WebhookRefusal): Promise<Received> => {
       await note(tx, w, 'refused', code);
       return { ok: false, code };

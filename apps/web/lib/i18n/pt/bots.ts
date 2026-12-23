@@ -65,7 +65,7 @@ export const bots: Record<keyof typeof en, string> = {
   checkTheHeadersANameIs:
     'Confira os cabeçalhos: algum nome é inválido, repetido ou reservado. Para chaves e senhas, use uma credencial.',
   checkSaveFromTheResponseUse:
-    'Confira "Salvar da resposta": use campos como pedido.status e variáveis com letras minúsculas, números e _, sem repetir.',
+    'Confira "Salvar da resposta": use campos como order.status e variáveis com letras minúsculas, números e _, sem repetir.',
   chooseACredentialThatExists: 'Escolha uma credencial que exista.',
   theCredentialBelongsToAnotherSystem:
     'A credencial é de outro sistema. Escolha a do site do endereço.',
@@ -101,7 +101,7 @@ export const bots: Record<keyof typeof en, string> = {
   theBotKeepsAnsweringButThe:
     'O bot continua respondendo, mas a IA não salva campos nem mexe em etiquetas.',
   turnedOffForTheWholeCompany:
-    'Desligado para toda a empresa em Bots › Agentes de IA › Ferramentas padrão.',
+    'Desligado para toda a empresa em Bots › Agentes de IA › Configurações.',
   flows: 'Fluxos',
   skills: 'Skills',
   knowledgeBase: 'Base de conhecimento',

@@ -93,6 +93,10 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
 - Leftover state: caches and tools in the runner's home stay between jobs. The packages (`~/.cache/pnpm-store`)
   and the browser (`~/.cache/ms-playwright`) are kept there on purpose, instead of GitHub's cache (AD-114).
   If they look broken, run `setup.sh`: it starts the runners with an empty disk.
+- Leftover processes: a job that starts a program with an environment of its own must pass it
+  `RUNNER_TRACKING_ID`, as `e2e/run.mjs` does. GitHub's runner ends what a cancelled job leaves running only when
+  it finds that variable. The rest is ended at the start of the next job by `infra/runner/clean-processes.sh`,
+  whose step in the job's log lists what it found.
 - Memory: over its limit a process of the job is killed (`sudo journalctl -k` on the PC says `oom-kill`).
   The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
   jobs die first, not the owner's programs.

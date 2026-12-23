@@ -422,8 +422,25 @@ describe('S2: AI agents', () => {
         name: 'Vendas',
         connection: { id: connId, name: 'Fake' },
         model: 'a-model',
+        autofillTools: [],
       }),
     ]);
+    // the tools that fill contacts: one with no field picked changes nothing, and the settings say so
+    const fill = async (patch: object) => {
+      await bruno.patch(`/ai-agents/${agentId}`, patch);
+      return (await bruno.get(`/ai-agents?companyId=${id.x}`)).json()[0];
+    };
+    expect(await fill({ tools: ['read_contact', 'save_field', 'suggest_tag'] })).toMatchObject({
+      autofillTools: ['suggest_tag'],
+      autofillMissing: ['fields'],
+    });
+    const crm = { fields: ['nome'], tags: [], dealFields: [] };
+    expect(await fill({ crm })).toMatchObject({
+      autofillTools: ['save_field', 'suggest_tag'],
+      autofillMissing: [],
+    });
+    await fill({ crm: { ...crm, fields: [] } });
+    await bruno.patch(`/ai-agents/${agentId}`, { tools: [] });
   });
 
   it('duplicates with "(copy)", deletes, and keeps companies apart (20, 21)', async () => {

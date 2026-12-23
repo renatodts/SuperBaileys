@@ -28,6 +28,15 @@
 }
 .modal-wide {
   width: min(640px, 94vw);
+  /* what it lists changes its height: the top stays, so nothing moves under the pointer (102) */
+  margin-top: 40px;
+  max-height: calc(100dvh - 64px);
+}
+@media (max-width: 820px) {
+  .modal-wide {
+    margin-top: 16px;
+    max-height: calc(100dvh - 32px);
+  }
 }
 .modal-head {
   display: flex;

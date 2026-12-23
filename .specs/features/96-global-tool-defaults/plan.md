@@ -80,3 +80,15 @@ S1 rules, database, api, builder. S2 screens. One merge.
 
 **Side effects check:** Audit sentence, Migration, Screen, Copy, Contact data, Docs, Decisions - recipients of contact data resolved through the default; the builder pinned defaults, fixed.
 **Docs check:** user guide, decisions index, STATE, AGENTS of bot-engine, db, api and web, privacy, architecture - the user guide and bot-engine's AGENTS.md changed; the rest was not false.
+
+## Settings of the agents (Renato, 2026-12-23)
+
+"It isn't clear that the tool must be on in the agent; better a Settings modal that explains it" (translated).
+
+12. Bots › AI agents has a **Settings** button. Its dialog holds the company's "AI autofill" (34, criterion 9)
+    and lists the agents: which can fill contacts, and what the others lack. The switch acts on `save_field`,
+    `add_tag`, `remove_tag` and `suggest_tag` only.
+13. A tool that is on with no field or tag picked changes nothing: `GET /ai-agents` says it
+    (`autofillTools`, `autofillMissing`), the dialog and the agent's page too.
+14. With the switch off, the agent's tools tab says so once and marks the tools without effect.
+15. `/bots/tools` is only what the agency offers, so only masters have that tab (amends AD-116).

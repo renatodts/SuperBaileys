@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Skeleton } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type Mode, setupNameLabel } from '../../lib/mode';
@@ -7,6 +8,7 @@ import { currencyOptions } from '../../lib/money';
 import { BrandMark } from '../brand';
 import { rich, useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
+import { FieldBones, ModeBones } from '../skeletons';
 import { ErrorLine, Hint, useRunner } from '../ui';
 
 /**
@@ -50,7 +52,28 @@ export default function SetupPage() {
     if (ok) window.location.href = '/';
   }
 
-  if (!needed) return null;
+  if (!needed)
+    return (
+      <main className="login">
+        <Skeleton>
+          <form className="setup">
+            <BrandMark size="login" />
+            <h1>
+              <Bone w="60%" />
+            </h1>
+            <p className="muted">
+              <Bone w="95%" />
+              <Bone w="40%" />
+            </p>
+            <ModeBones />
+            <div className="setup-fields">
+              <FieldBones n={6} />
+            </div>
+            <Bone kind="button" w="100%" />
+          </form>
+        </Skeleton>
+      </main>
+    );
   return (
     <main className="login">
       <form className="setup" onSubmit={submit}>

@@ -75,10 +75,12 @@ describe('the reading of changes', () => {
   it('says what is missing for it, or when it last happened', () => {
     expect(readingText(pt, store({ feedKey: false }), null)).toEqual({
       ok: false,
-      text: 'Para a loja ler as mudanças, preencha e salve a nossa chave de leitura.',
+      text: 'Para a loja consultar contatos e vendas, preencha e salve, em Conexão, a chave de API desta plataforma.',
     });
     expect(readingText(pt, store({ active: false }), null).ok).toBe(false);
-    expect(readingText(pt, store(), null).text).toBe('A loja ainda não leu as mudanças.');
-    expect(readingText(pt, store(), '2026-12-22T12:00:00Z').text).toMatch(/^Última leitura: /);
+    expect(readingText(pt, store(), null).text).toBe('A loja ainda não consultou as mudanças.');
+    expect(readingText(pt, store(), '2026-12-22T12:00:00Z').text).toMatch(
+      /^Última consulta da loja: /,
+    );
   });
 });

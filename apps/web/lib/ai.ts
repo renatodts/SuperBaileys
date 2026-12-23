@@ -70,6 +70,10 @@ export interface AiAgentItem {
   name: string;
   connection: { id: string; name: string };
   model: string;
+  /** The tools that fill contacts and can act, once the company's "AI autofill" is on. */
+  autofillTools: string[];
+  /** What a tool that is on still needs: with no field or tag picked it changes nothing. */
+  autofillMissing: ('fields' | 'tags')[];
   updatedAt: string;
 }
 
@@ -144,6 +148,9 @@ export interface ToolLine {
 /** The tester's line for a tool call: "Calculator: 104.7", marked when simulated (12, 19). */
 export const toolLineText = (tr: Translate, t: ToolLine) =>
   `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
+
+/** What the company's "AI autofill" switches off for every agent (34-ai-extra-tools criterion 7). */
+export const AUTOFILL_TOOL_IDS = ['save_field', 'add_tag', 'remove_tag', 'suggest_tag'];
 
 export const CRM_TOOL_IDS = [
   'read_contact',

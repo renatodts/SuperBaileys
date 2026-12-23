@@ -94,7 +94,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
   await expect(tools.getByText('Ferramentas padrão')).toBeVisible();
   await expect(tools.getByText('Busca na web', { exact: true })).toBeVisible();
-  await expect(tools).toContainText('precisa de um provedor configurado');
+  await expect(tools).toContainText('precisa configurar o provedor de busca');
   // it follows the global default: only a state to read, and a way to change it
   const calculator = tools.getByRole('switch', { name: /^Calculadora/ });
   const line = tools.locator('.tool-line').filter({ hasText: 'Calculadora' });

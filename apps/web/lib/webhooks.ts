@@ -1,5 +1,5 @@
 // Webhooks of a flow (51-http-integrations S3): the shapes of `/bot-agents/:id/webhooks` and the
-// Portuguese text of what the api answers. The address is only known right after it is made.
+// text of what the api answers.
 
 import type { Translate } from './i18n';
 
@@ -48,8 +48,8 @@ export interface WebhookDraft {
 export const newWebhookDraft = (numberId: string): WebhookDraft => ({
   name: '',
   numberId,
-  phonePath: 'telefone',
-  namePath: '',
+  phonePath: 'phone',
+  namePath: 'name',
   vars: [],
   allowNew: false,
   active: true,
