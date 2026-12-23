@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, ChipsInput, SkeletonTable } from '@superbaileys/ui';
+import { Bone, ChipsInput, SkeletonTable, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { crmErrorText, type TagDef, type TagView, tagColors } from '../../lib/crm';
@@ -42,10 +42,13 @@ export function useTags(companyId: string | null) {
   return { tags, reload: load };
 }
 
-export function errorOf(tr: Translate, err: unknown): string {
-  return err instanceof ApiError
-    ? crmErrorText(tr, err.code, err.body)
-    : crmErrorText(tr, undefined);
+/** `deleting`: what was being deleted, named when there is nothing better to say than that it failed. */
+export function errorOf(tr: Translate, err: unknown, deleting?: string): string {
+  const text =
+    err instanceof ApiError ? crmErrorText(tr, err.code, err.body) : crmErrorText(tr, undefined);
+  return deleting && text === crmErrorText(tr, undefined)
+    ? tr('common.couldntDeleteWhat', { what: deleting })
+    : text;
 }
 
 /** A contact's tags with remove buttons and a picker of the company's other tags (criterion 18). */
@@ -62,7 +65,7 @@ export function TagEditor({
 }) {
   const tr = useT();
   const { tags: all } = useTags(companyId);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const [busy, setBusy] = useState(false);
 
   async function set(tagId: string, on: boolean) {
@@ -100,7 +103,6 @@ export function TagEditor({
           }}
         />
       )}
-      <ErrorLine error={error} />
     </div>
   );
 }
@@ -111,24 +113,32 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
+  const refuse = useToast('error');
   const [editing, setEditing] = useState<string | null>(null);
   // "New tag" in a dialog (48-screen-layout criterion 19)
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  function edit(id: string | null) {
+    setEditing(id);
+    setError(null);
+  }
 
   function closeCreate() {
     setCreating(false);
     setError(null);
   }
 
-  async function run(fn: () => Promise<unknown>) {
+  /** `form`: the error goes beside the form being filled; else, in a toast. */
+  async function run(fn: () => Promise<unknown>, form = false, deleting?: string) {
     setError(null);
+    refuse(null);
     try {
       await fn();
       await reload();
       return true;
     } catch (err) {
-      setError(errorOf(tr, err));
+      (form ? setError : refuse)(errorOf(tr, err, deleting));
       return false;
     }
   }
@@ -138,15 +148,17 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
     if (busy) return;
     const data = new FormData(e.currentTarget);
     setBusy(true);
-    const ok = await run(() =>
-      api('/tags', {
-        method: 'POST',
-        body: {
-          companyId,
-          name: String(data.get('name') ?? ''),
-          color: String(data.get('color') ?? 'gray'),
-        },
-      }),
+    const ok = await run(
+      () =>
+        api('/tags', {
+          method: 'POST',
+          body: {
+            companyId,
+            name: String(data.get('name') ?? ''),
+            color: String(data.get('color') ?? 'gray'),
+          },
+        }),
+      true,
     );
     setBusy(false);
     if (ok) closeCreate();
@@ -155,13 +167,15 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   async function save(e: React.FormEvent<HTMLFormElement>, id: string) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const ok = await run(() =>
-      api(`/tags/${id}`, {
-        method: 'PATCH',
-        body: { name: String(data.get('name') ?? ''), color: String(data.get('color') ?? '') },
-      }),
+    const ok = await run(
+      () =>
+        api(`/tags/${id}`, {
+          method: 'PATCH',
+          body: { name: String(data.get('name') ?? ''), color: String(data.get('color') ?? '') },
+        }),
+      true,
     );
-    if (ok) setEditing(null);
+    if (ok) edit(null);
   }
 
   return (
@@ -217,7 +231,6 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
           </form>
         </Modal>
       )}
-      {!creating && <ErrorLine error={error} />}
       {!tags && (
         <SkeletonTable
           cols={[
@@ -265,9 +278,10 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                         <button className="primary" type="submit">
                           {tr('common.save')}
                         </button>
-                        <button type="button" onClick={() => setEditing(null)}>
+                        <button type="button" onClick={() => edit(null)}>
                           {tr('common.cancel')}
                         </button>
+                        <ErrorLine error={error} />
                       </form>
                     </td>
                   </tr>
@@ -276,10 +290,10 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                     <td>
                       <span className={`chip tag-${t.color}`}>{t.name}</span>
                     </td>
-                    <td>{t.contacts}</td>
+                    <td data-label={tr('contacts.contacts')}>{t.contacts}</td>
                     <td>
                       <span className="row-actions">
-                        <button type="button" onClick={() => setEditing(t.id)}>
+                        <button type="button" onClick={() => edit(t.id)}>
                           {tr('common.edit')}
                         </button>
                         <MoreMenu
@@ -294,7 +308,11 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                                 contacts: t.contacts,
                               }),
                               onSelect: () =>
-                                void run(() => api(`/tags/${t.id}`, { method: 'DELETE' })),
+                                void run(
+                                  () => api(`/tags/${t.id}`, { method: 'DELETE' }),
+                                  false,
+                                  t.name,
+                                ),
                             },
                           ]}
                         />

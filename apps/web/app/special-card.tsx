@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import {
   eventWhen,
   type MenuAction,
@@ -10,34 +9,7 @@ import {
   votesText,
 } from '../lib/special';
 import { useT } from './i18n';
-
-/** Copies a code or a phone and says how it went; the value stays selectable beside it. */
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const tr = useT();
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  return (
-    <button
-      type="button"
-      className="link"
-      aria-live="polite"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setState('copied');
-        } catch {
-          setState('failed');
-        }
-        setTimeout(() => setState('idle'), 2000);
-      }}
-    >
-      {state === 'copied'
-        ? tr('common.copied')
-        : state === 'failed'
-          ? tr('chat.couldntCopy')
-          : label}
-    </button>
-  );
-}
+import { CopyButton } from './ui';
 
 function Action({ a }: { a: MenuAction }) {
   const tr = useT();
@@ -46,7 +18,7 @@ function Action({ a }: { a: MenuAction }) {
       <li>
         <span>{a.text}</span>
         <code>{a.value}</code>
-        <CopyButton value={a.value} label={tr('chat.copyCode')} />
+        <CopyButton className="link" value={a.value} label={tr('chat.copyCode')} />
       </li>
     );
   }
@@ -105,7 +77,7 @@ export function SpecialCard({ s }: { s: Special }) {
                 <strong>{c.name}</strong>
                 {c.phones.map((p) => (
                   <span key={p} className="phone">
-                    {p} <CopyButton value={p} label={tr('common.copy')} />
+                    {p} <CopyButton className="link" value={p} label={tr('common.copy')} />
                   </span>
                 ))}
               </li>

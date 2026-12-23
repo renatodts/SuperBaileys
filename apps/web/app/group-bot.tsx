@@ -1,6 +1,6 @@
 'use client';
 
-import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
+import { ChipsInput, chipLabels, chipsOf, Switch, useToast } from '@superbaileys/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { AgentList } from '../lib/bots';
 import { ApiError, api } from '../lib/client';
@@ -40,7 +40,7 @@ export function GroupBotSection({
   const [picked, setPicked] = useState<string[]>(bot.participants);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setNotice = useToast('success');
 
   // the saved settings win when they change elsewhere (realtime refresh of the panel)
   const saved = JSON.stringify(bot);
@@ -156,11 +156,6 @@ export function GroupBotSection({
           )}
         </fieldset>
         <ErrorLine error={error} />
-        {notice && (
-          <p className="muted" role="status">
-            {notice}
-          </p>
-        )}
         <button type="submit" className="primary" disabled={busy}>
           {tr('common.save')}
         </button>

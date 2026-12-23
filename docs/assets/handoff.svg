@@ -51,9 +51,9 @@
       <rect x="620" y="184" width="260" height="116" rx="18"/>
       <rect x="920" y="184" width="260" height="116" rx="18" fill="#443825" stroke="#8b7043"/>
     </g>
-    <text id="question" x="150" y="234">When will my <tspan x="150" dy="39">order arrive?</tspan></text>
-    <text id="prompt" x="450" y="234" fill="#e2fff2">What's your <tspan x="450" dy="39">order number?</tspan></text>
+    <text id="question" x="150" y="234">When will my<tspan x="150" dy="39">order arrive?</tspan></text>
+    <text id="prompt" x="450" y="234" fill="#e2fff2">What's your<tspan x="450" dy="39">order number?</tspan></text>
     <text id="answer" x="750" y="254">It's 482.</text>
-    <text id="summary" x="1050" y="234">Delivery date <tspan x="1050" dy="39">for order 482</tspan></text>
+    <text id="summary" x="1050" y="234">Delivery date<tspan x="1050" dy="39">for order 482</tspan></text>
   </g>
 </svg>

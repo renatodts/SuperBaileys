@@ -27,7 +27,7 @@ test('an admin sees their own step-down controls; the last admin is refused (cri
   const dialog = page.getByRole('dialog', { name: 'Sair da empresa' });
   await expect(dialog.getByText(/^Sair de .+\? Você perde o acesso a essa empresa/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Sair', exact: true }).click();
-  const alert = page.locator('p.error[role="alert"]');
+  const alert = page.locator('.toast-error p');
   await expect(alert).toHaveText(
     'Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro.',
   );
