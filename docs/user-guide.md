@@ -8,6 +8,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | [Settings](#settings)                                                               | the categories of Settings and who sees each one |
 | [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
 | [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
+| [Privacy](#privacy)                                                                 | Copy, erasure, requests and how long to keep     |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
 | [AI providers (connections and AI agents)](#ai-providers-connections-and-ai-agents) | Provider keys, usage limits and LiteLLM          |
 
@@ -147,7 +148,7 @@ or PNG, as a photo) on the next press.
 | ---------------- | ---------------------------------------------------------------- | ----------------------------- |
 | My profile       | name, language, signature, password                              | everybody, also by their name |
 | People           | the team and the invitations                                     | masters and company admins    |
-| Service          | queues and quick replies                                         | masters and company admins    |
+| Service          | queues, quick replies and privacy                                | masters and company admins    |
 | Sales            | pipelines, deal fields and the online store                      | masters and company admins    |
 | Brand and domain | the look of the panel and its own address                        | masters and company admins    |
 | Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
@@ -392,6 +393,46 @@ changes (in **Contacts**).
 To stop, turn off **Send sales and contacts to the store**, and only what is sent stops; or turn off **Store on**, and everything
 stops: products, sending, orders and the check. What was saved stays. When it is on again, the orders missed meanwhile come
 with the check. A changed address turns the store off until you turn it on again.
+
+## Privacy
+
+What people may ask about their data, and what the company keeps.
+
+**Erase data** on the contact's page is for when a person asks the company to delete what it keeps
+about them. Company admins and masters see it. The dialog counts what will go: the contact,
+conversations, messages (those written in groups too), files and deals, the won ones as well. It
+cannot be undone, so save first what the law makes you keep. After it:
+
+- the audit log still says what was done, when and by whom, without who the contact was;
+- orders of the online store stay in the list, without the data of who bought;
+- old messages and orders that arrive later, by WhatsApp's history or the store, are not stored
+  again; if the person writes again, a new contact starts from there;
+- WhatsApp keeps its own copy on the phones, and an online store or AI provider that received data
+  keeps theirs: ask each of them.
+
+**Download data**, beside it, gives a ZIP with what the company keeps about that person, for when they ask for a copy: their
+fields, conversations with the files, deals, orders and who else received the data. Colleagues appear as "team", and other people of a group are left out.
+Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out. Contact cards they sent are
+counted, not shown, because they are of other people. If the contact is joined to another or erased meanwhile, the download fails: try again.
+
+**Settings → Service → Privacy** (company admins and masters) keeps what the law asks about these requests:
+
+- **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
+  one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
+  open request of that kind, or registers one already done. After an erasure the request stays, without the name.
+- **How long to keep**: messages, files and contacts without activity stay forever unless you choose a time, from 3 months to 5 years. The
+  dialog counts what is that old before you confirm. Deleting starts 24 hours later and goes on every day; until then you can change it back.
+  Contacts with a deal, an order, an open request, or "Don't send to AI" or "Don't use bot" on stay, and so do open conversations, without their old messages.
+- **Who receives data**: the AI providers, online store and integrations that are on now. Other systems keep their own copy.
+- **Who answers for the data**: the company's law, legal name, e-mail for these requests and legal basis.
+
+**Download record**, above the list, gives a text with what the law asks a company to write down about its use of data: purposes, kinds of data, how
+long, who receives it and security. What only you know, such as the country of each provider, is listed at its end for you to complete.
+
+**Don't send to AI**, on the contact's page, is for who objects to it. No AI agent reads that person's messages, in groups too, and their voice notes are not
+transcribed; a flow that reaches an AI step hands the conversation to the team, and a "Deal" step leaves empty what the AI would fill. **Don't use bot** stops the whole bot.
+
+What the features do for each article of the LGPD and the GDPR, and what they do not reach, is in [Privacy](privacy.md).
 
 ## Bots and AI agents
 

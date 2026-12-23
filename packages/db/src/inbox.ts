@@ -16,6 +16,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   type SQL,
   sql,
@@ -56,6 +57,13 @@ import {
 } from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import { contactsByWaIds, movedTo } from './merged.js';
+import {
+  cardIds,
+  erasedUntil,
+  type PersonKeys,
+  withoutCards,
+  withoutMentions,
+} from './person-keys.js';
 import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
@@ -313,6 +321,23 @@ async function editedPreview(
   return (who ? `${who}: ${named}` : previewOf({ kind: 'text', text: named })).slice(0, 120);
 }
 
+/** The preview of a group's newest message, when messages of it were erased (93-privacy, AD-113). */
+export async function groupPreview(tx: Tx, conversationId: string): Promise<string | null> {
+  const [m] = await tx
+    .select()
+    .from(messages)
+    .where(and(eq(messages.conversationId, conversationId), ne(messages.direction, 'internal')))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(1);
+  if (!m) return null;
+  if (m.deletedAt) return 'Mensagem apagada';
+  const p = m.payload as Pick<MessageContent, 'caption' | 'media' | 'special'> & {
+    signature?: unknown;
+  };
+  const text = unsigned(p.signature, m.text ?? '');
+  return editedPreview(tx, m, previewOf({ ...p, kind: m.kind, text }));
+}
+
 /** The name shown before a group message's preview (criterion 5), never written to contacts. */
 async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessage) {
   const s = e.sender;
@@ -486,17 +511,64 @@ const customerWakes = (queueId: string | null) => ({
 export async function ingestInbound(
   appDb: Db,
   e: InboundMessage,
-  options: { mediaMaxBytes?: number; history?: HistoryMode } = {},
+  options: IngestOptions = {},
 ): Promise<Changed | null> {
   return withTenant(appDb, tenantCtx(e), (tx) => ingestInboundTx(tx, e, options));
 }
 
-export async function ingestInboundTx(
+export interface IngestOptions {
+  mediaMaxBytes?: number;
+  history?: HistoryMode;
+  /** Knows who was erased (AD-113); without it a company with erasures stores nothing more. */
+  personKeys?: PersonKeys | undefined;
+}
+
+/**
+ * The message as it may be stored (93-privacy criterion 10): null when it is of, or in a chat with, somebody
+ * who was erased after it was written; without them when a group message only names them.
+ */
+async function withoutErased(
   tx: Tx,
   e: InboundMessage,
-  options: { mediaMaxBytes?: number; history?: HistoryMode },
+  options: IngestOptions,
+): Promise<InboundMessage | null> {
+  const isGroup = isGroupJid(e.chatJid);
+  // on the business's own messages the alternate id and the sender are the business
+  const of = isGroup
+    ? e.fromMe
+      ? []
+      : [e.sender?.jid, e.sender?.altJid]
+    : [e.chatJid, e.fromMe && !options.history ? null : e.chatJidAlt];
+  const named = isGroup ? [...(e.mentions ?? []), e.quotedParticipant] : [];
+  const cards =
+    e.special?.type === 'contacts' ? e.special.contacts.flatMap((c) => cardIds(c.phones)) : [];
+  const until = await erasedUntil(tx, e.companyId, options.personKeys, [...of, ...named, ...cards]);
+  if (until.size === 0) return e;
+  const at = e.timestamp * 1000;
+  const gone = new Set(
+    [...until].filter(([, erasedAt]) => at <= erasedAt.getTime()).map(([v]) => v),
+  );
+  if (of.some((v) => v && gone.has(v))) return null;
+  if (gone.size === 0) return e;
+  return {
+    ...e,
+    text: e.text && withoutMentions(e.text, gone),
+    caption: e.caption && withoutMentions(e.caption, gone),
+    mentions: e.mentions?.filter((v) => !gone.has(v)),
+    quotedParticipant:
+      e.quotedParticipant && gone.has(e.quotedParticipant) ? undefined : e.quotedParticipant,
+    ...withoutCards(e.special, gone),
+  };
+}
+
+export async function ingestInboundTx(
+  tx: Tx,
+  received: InboundMessage,
+  options: IngestOptions,
 ): Promise<Changed | null> {
   const history = options.history;
+  const e = await withoutErased(tx, received, options);
+  if (!e) return null;
   const [number] = await tx
     .select({ id: waNumbers.id, queueId: waNumbers.queueId })
     .from(waNumbers)
@@ -678,6 +750,8 @@ export interface MessageUpdate extends InboxTenant {
   /** `edited`: the new structure; absent when the edited message has none. */
   special?: WaSpecial | undefined;
   vote?: PollVoteInput | undefined;
+  /** When the gateway saw it. */
+  at?: string | undefined;
 }
 
 /** Status order; `failed` only ever replaces `pending` (criterion 20). */
@@ -703,8 +777,16 @@ function advanceTo(target: Exclude<MessageStatus, 'pending' | 'failed'>) {
 export async function applyMessageUpdate(
   appDb: Db,
   e: MessageUpdate,
+  options: { personKeys?: PersonKeys | undefined } = {},
 ): Promise<Changed | 'missing' | null> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
+    if (['edited', 'deleted', 'reaction', 'poll_vote'].includes(e.change)) {
+      // whose reaction or vote it is; what somebody erased did before that does not come back (AD-113)
+      const who = [e.reactorJid, e.vote?.voter, e.vote?.voterAlt];
+      const until = await erasedUntil(tx, e.companyId, options.personKeys, who);
+      const at = e.vote?.at ?? e.at ?? new Date(0).toISOString();
+      if ([...until.values()].some((erasedAt) => new Date(at) <= erasedAt)) return null;
+    }
     const done = (rows: { conversationId: string }[]): Changed | null =>
       rows[0]
         ? { agencyId: e.agencyId, companyId: e.companyId, conversationId: rows[0].conversationId }

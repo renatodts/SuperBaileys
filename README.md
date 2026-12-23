@@ -56,6 +56,21 @@ on your own and invite teammates later.
 - [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#agency-domain-white-label)
 - [Configure bots](docs/user-guide.md#bots-and-ai-agents) and [AI providers](docs/user-guide.md#ai-providers-connections-and-ai-agents)
 
+## GDPR and LGPD compliance
+
+SuperBaileys has the features to comply with the GDPR (European Union) and the LGPD (Brazil):
+
+- [Give a person a copy of their data](docs/user-guide.md#privacy), with messages and files, in an open format.
+- [Erase a person](docs/user-guide.md#privacy) from contacts, conversations, groups, deals and files. The audit log stays, without who they were.
+- [Choose how long data is kept](docs/user-guide.md#privacy); what is older is deleted every day.
+- [Register each request](docs/user-guide.md#privacy) with the deadline of the law.
+- [Keep a person out of AI](docs/user-guide.md#privacy), see which systems receive data and download a record of processing.
+- [Delete a client's company](docs/self-hosting.md#erase-a-company-or-an-account) with everything in it when the contract ends.
+
+[Privacy](docs/privacy.md) lists each article with its feature and its limits, with models of a
+[processing agreement](docs/privacy/processing-agreement.md) and an [incident runbook](docs/privacy/incident-runbook.md) for your lawyer to check.
+You host the software, so you answer for your own compliance: your legal basis, privacy notice, contracts and server.
+
 ## Contributing
 
 We welcome pull requests. See the [contribution guidelines](CONTRIBUTING.md) and the

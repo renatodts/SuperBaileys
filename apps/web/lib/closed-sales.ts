@@ -102,7 +102,10 @@ export function saleStateText(tr: Translate, s: CompanySale): { text: string; to
 /** Who bought: the contact, or what the store knows of the buyer. */
 export function saleWho(tr: Translate, s: CompanySale): string {
   if (s.contact) return orderContactText(tr, s.contact);
-  return s.order?.buyer.name ?? tr('orders.noContact');
+  return (
+    s.order?.buyer.name ??
+    tr(s.order?.via === 'erased' ? 'privacy.erasedBuyer' : 'orders.noContact')
+  );
 }
 
 export const saleWhat = (tr: Translate, s: CompanySale): string =>

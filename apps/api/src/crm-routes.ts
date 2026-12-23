@@ -26,7 +26,7 @@ import {
   mergeContacts,
   mergeTags,
   previewMerge,
-  setContactAiAutofillOff,
+  setContactAi,
   setContactBotDisabled,
   setContactTag,
   type Tx,
@@ -84,6 +84,8 @@ const patchBody = z
     botDisabled: z.boolean().optional(),
     /** "IA não altera este contato" (34-ai-extra-tools criterion 8). */
     aiAutofillOff: z.boolean().optional(),
+    /** "Don't send to AI" (93-privacy criterion 30). */
+    aiOff: z.boolean().optional(),
   })
   .strict();
 
@@ -320,7 +322,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const body = parse(patchBody, req.body);
-      const { changed, bot, autofill } = await scoped(auth, async (tx) => ({
+      const { changed, bot, autofill, ai } = await scoped(auth, async (tx) => ({
         changed:
           body.name !== undefined || body.phone !== undefined || body.fields !== undefined
             ? await updateContact(tx, id, auth.actor, {
@@ -335,11 +337,16 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
             : null,
         autofill:
           body.aiAutofillOff !== undefined
-            ? await setContactAiAutofillOff(tx, auth.actor, id, body.aiAutofillOff)
+            ? await setContactAi(tx, auth.actor, id, 'aiAutofillOff', body.aiAutofillOff)
+            : null,
+        ai:
+          body.aiOff !== undefined
+            ? await setContactAi(tx, auth.actor, id, 'aiOff', body.aiOff)
             : null,
       }));
       await changedContact(changed);
       if (autofill) await changedContact(autofill);
+      if (ai) await changedContact(ai);
       if (bot) {
         await changedContact({ agencyId: bot.agencyId, companyId: bot.companyId, contactId: id });
         for (const conv of bot.conversations) await c.publish({ ...conv, kind: 'message' });

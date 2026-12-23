@@ -124,6 +124,14 @@ export const companies = pgTable(
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     domain: text('domain'),
     domainSetup: jsonb('domain_setup'),
+    /** Who answers for the data, and by which law (93-privacy door 6): `privacy-requests.ts`. */
+    privacy: jsonb('privacy').notNull().default(sql`'{}'::jsonb`),
+    /** Messages, files and idle contacts older than this many months go; null keeps them (93-privacy S6). */
+    retentionMonths: integer('retention_months'),
+    /** Nothing is deleted before this: a day to change one's mind. */
+    retentionFrom: timestamp('retention_from', { withTimezone: true }),
+    /** When the last sweep left nothing to delete. */
+    retentionDoneAt: timestamp('retention_done_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -317,6 +325,8 @@ export const contacts = pgTable(
     botDisabled: boolean('bot_disabled').notNull().default(false),
     /** "IA não altera este contato" (34-ai-extra-tools criterion 8, AD-051). */
     aiAutofillOff: boolean('ai_autofill_off').notNull().default(false),
+    /** "Don't send to AI" (93-privacy criterion 30): no agent, transcription or filling of fields reads them. */
+    aiOff: boolean('ai_off').notNull().default(false),
     /** The WhatsApp photo in object storage; null when there is none (61-crm-tools door 1). */
     photoKey: text('photo_key'),
     /** When WhatsApp was last asked for the photo. */
@@ -747,6 +757,81 @@ export const mergedRecords = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('merged_records_new_idx').on(t.newId)],
+);
+
+/**
+ * A contact that was erased (93-privacy door 1, AD-113): that it happened, when and by whom, with counts and
+ * without the person. The runtime role can only add and read.
+ */
+export const erasures = pgTable(
+  'erasures',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** The id the contact had: nothing answers to it any more. */
+    contactId: uuid('contact_id').notNull(),
+    /** `request` (the person asked), `delete` (one who never wrote) or `retention`. */
+    kind: text('kind').notNull(),
+    /**
+     * Of a `request` only: keyed hashes of the person's WhatsApp ids and e-mails (`person-keys.ts`), so what
+     * is from before the erasure is not stored again.
+     */
+    personKeys: text('person_keys').array().notNull().default(sql`'{}'::text[]`),
+    counts: jsonb('counts').$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
+    erasedBy: uuid('erased_by').references(() => users.id, { onDelete: 'set null' }),
+    erasedByName: text('erased_by_name').notNull(),
+    erasedAt: timestamp('erased_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('erasures_company_idx').on(t.companyId, t.erasedAt),
+    index('erasures_contact_idx').on(t.contactId),
+    index('erasures_keys_idx').using('gin', t.personKeys),
+  ],
+);
+
+/**
+ * What a person asked about their data (93-privacy door 5). No free text: it would hold the data again. The
+ * contact goes away with an erasure; the request stays.
+ */
+export const privacyRequests = pgTable(
+  'privacy_requests',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    contactId: uuid('contact_id'),
+    /** `access`, `copy`, `correction`, `erasure`, `objection` or `other`. */
+    kind: text('kind').notNull(),
+    receivedOn: date('received_on', { mode: 'string' }).notNull(),
+    dueOn: date('due_on', { mode: 'string' }).notNull(),
+    /** Null while it is open: `done`, or why it was refused (`legal_duty`, `identity`, `repeated`). */
+    outcome: text('outcome'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedBy: uuid('closed_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('privacy_requests_company_idx').on(t.companyId, t.dueOn),
+    index('privacy_requests_contact_idx').on(t.contactId),
+  ],
+);
+
+/** Files whose row is gone (93-privacy door 4): the worker deletes each twice, an hour apart. */
+export const fileDeletions = pgTable(
+  'file_deletions',
+  {
+    key: text('key').primaryKey(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    /** How many times it was deleted. */
+    passes: integer('passes').notNull().default(0),
+  },
+  (t) => [index('file_deletions_due_idx').on(t.companyId, t.dueAt)],
 );
 
 /** Pairs an admin said are two people (door 3); `contact_a` < `contact_b` (CHECK). */
@@ -1234,7 +1319,7 @@ export const storeOrders = pgTable(
     saleId: text('sale_id'),
     /** Null: never linked (`contact_via` null too), or its contact was deleted. */
     contactId: uuid('contact_id'),
-    /** `contact`, `sale`, `phone`, `email`, `created` or `person`. */
+    /** `contact`, `sale`, `phone`, `email`, `created`, `person`, or `erased`: its buyer was (AD-113). */
     contactVia: text('contact_via'),
     status: text('status').notNull(),
     withdrawalAskedAt: timestamp('withdrawal_asked_at', { withTimezone: true }),

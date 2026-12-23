@@ -1,4 +1,5 @@
 export const transcription = {
+  contactOutOfAi: 'This contact is marked not to be sent to AI.',
   audioFormatNotSupported: 'Audio format not supported.',
   audioTooLongOver10Minutes: 'Audio too long (over 10 minutes or 25 MB).',
   thisMonthsTranscriptionMinutesAreUsed: "This month's transcription minutes are used up.",

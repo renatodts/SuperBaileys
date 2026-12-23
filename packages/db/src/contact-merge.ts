@@ -19,6 +19,7 @@ import {
   deals,
   mergedRecords,
   messages,
+  privacyRequests,
   storeOrders,
   tags,
   users,
@@ -435,6 +436,10 @@ export async function mergeContacts(
       contactVia: sql`case when ${storeOrders.contactVia} = 'created' then 'contact' else ${storeOrders.contactVia} end`,
     })
     .where(eq(storeOrders.contactId, otherId));
+  await tx
+    .update(privacyRequests)
+    .set({ contactId: keepId })
+    .where(eq(privacyRequests.contactId, otherId));
   await tx.execute(sql`
     insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
     select ${keepId}::uuid, tag_id, agency_id, company_id, created_by, created_at
@@ -470,6 +475,7 @@ export async function mergeContacts(
       ...plan.set,
       botDisabled: keep.botDisabled || other.botDisabled,
       aiAutofillOff: keep.aiAutofillOff || other.aiAutofillOff,
+      aiOff: keep.aiOff || other.aiOff,
       // an id WhatsApp showed on either side makes the pair's ids certain (61-crm-tools door 5)
       waIdAsked:
         [keep, other].some((c) => c.waIdAsked) &&

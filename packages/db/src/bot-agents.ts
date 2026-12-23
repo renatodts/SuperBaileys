@@ -682,30 +682,31 @@ export async function setContactBotDisabled(
 }
 
 /**
- * "IA não altera este contato" (34-ai-extra-tools criterion 8): any member of the company. It
- * touches only its own column: the bot keeps answering and no run ends.
+ * "IA não altera este contato" (34-ai-extra-tools criterion 8) and "Don't send to AI" (93-privacy criterion 30):
+ * any member of the company. Each touches only its own column: no run ends here, and an AI turn asks before it reads.
  */
-export async function setContactAiAutofillOff(
+export async function setContactAi(
   tx: Tx,
   actor: Actor,
   contactId: string,
+  column: 'aiAutofillOff' | 'aiOff',
   off: boolean,
 ): Promise<{ agencyId: string; companyId: string; contactId: string } | null> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertMember(actor, c.companyId);
-  if (c.aiAutofillOff === off) return null;
+  if (c[column] === off) return null;
   await tx
     .update(contacts)
-    .set({ aiAutofillOff: off, updatedAt: new Date() })
+    .set({ [column]: off, updatedAt: new Date() })
     .where(eq(contacts.id, contactId));
   await audit(tx, actor, {
     agencyId: c.agencyId,
     companyId: c.companyId,
-    action: 'contact.ai_autofill',
+    action: column === 'aiOff' ? 'contact.ai_off' : 'contact.ai_autofill',
     targetType: 'contact',
     targetId: contactId,
-    detail: { from: c.aiAutofillOff, to: off },
+    detail: { from: c[column], to: off },
   });
   return { agencyId: c.agencyId, companyId: c.companyId, contactId };
 }

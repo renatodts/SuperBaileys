@@ -22,7 +22,7 @@ import {
   toolLabel,
   URLS_KEPT,
 } from '@superbaileys/bot-engine';
-import { and, count, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import {
   type AiActor,
   type AiConfig,
@@ -35,6 +35,7 @@ import {
 } from './ai.js';
 import { type CrmCall, type DealsRead, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
+import { aiIsOff } from './ai-off.js';
 import {
   type AgentCrmIn,
   type AiSettingsRow,
@@ -84,6 +85,7 @@ import {
   botAgents,
   contacts,
   messages,
+  waGroupParticipants,
   waGroups,
   waNumbers,
 } from './schema.js';
@@ -123,6 +125,7 @@ export const AI_ERROR_TEXT: Record<string, string> = {
   invalid_url: 'O endereço da conexão é inválido.',
   no_model: 'O agente de IA não tem modelo.',
   empty_answer: 'O modelo não respondeu.',
+  ai_off: 'O contato está marcado para não enviar à IA.',
 };
 
 export interface AiTurnRef extends InboxTenant {
@@ -378,14 +381,20 @@ export async function prepareAiTurn(
       return done({ ...none(), changed: changedOf(c) });
     }
     const { agent, contact, group } = who;
-    // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
-    if (await audioNotReady(tx, c.companyId, c.id)) return { kind: 'wait' };
-    const groupPart = group ? { group } : {};
+    // before anything of theirs is waited for or read (93-privacy criterion 30)
+    const person = group ? { waIds: [group.participant] } : { contactId: c.contactId };
+    const off = await aiIsOff(tx, c.companyId, person);
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
     const deal = current && !group ? dealStepOf(current.flow, state) : null;
+    if (off && !(current && deal)) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_off'));
+    }
+    // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
+    if (!off && (await audioNotReady(tx, c.companyId, c.id))) return { kind: 'wait' };
+    const groupPart = group ? { group } : {};
     // a "Negócio" step whose fields the AI fills (57-flow-deal-step criterion 7)
-    if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal);
+    if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal, off);
     const step = current ? aiStepOf(current.flow, state) : null;
     if (!current || !step) {
       await endRun(tx, c, run, 'flow_changed');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   type GetObjectCommandOutput,
   PutObjectCommand,
@@ -316,7 +317,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
             ...(seconds !== undefined ? { seconds } : {}),
           };
         }
-        const result = await scoped(auth, async (tx) => {
+        const sending = scoped(auth, async (tx) => {
           if (outgoing) {
             return postMessage(tx, id, auth.actor, {
               text: q.data.caption ?? '',
@@ -339,6 +340,17 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
             clientMessageId,
             media: { ...stored, kind: m.kind as OutgoingMedia['kind'] },
           });
+        });
+        const result = await sending.catch(async (err: unknown) => {
+          // the conversation went away while the file was stored, and no row knows the file
+          if (outgoing && err instanceof InboxError && err.status === 404) {
+            for (const Key of [outgoing.key, videoThumbKey(outgoing.key)]) {
+              await media.s3
+                .send(new DeleteObjectCommand({ Bucket: media.bucket, Key }))
+                .catch(() => undefined);
+            }
+          }
+          throw err;
         });
         if (result.send) {
           await enqueueSend(

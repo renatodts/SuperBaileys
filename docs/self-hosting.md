@@ -140,8 +140,21 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 | `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
 | `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
 | `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
+| `company erase --company <id> --confirm <name>`                  | deletes an archived company, see below                   |
+| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                    |
 
 </details>
+
+### Erase a company or an account
+
+When a client's contract ends, archive the company in the panel and run `company erase` with its exact name. It deletes the files first, then
+contacts, conversations, deals, bots, settings and the company's part of the audit log; one line that it happened stays. It needs the `S3_*` variables, which the
+api container has. If it stops halfway, run it again.
+
+`user erase` takes a person out of every company and agency and deletes the account. The audit log keeps their name beside what they did, without the
+e-mail. It refuses the super-admin, and the last admin of a company or last master of an agency: make somebody else one first.
+
+Both cannot be undone, and neither reaches your [backups](privacy.md#what-the-software-does-not-reach).
 
 ## Webhooks and access logs
 

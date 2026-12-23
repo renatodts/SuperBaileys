@@ -124,6 +124,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
       valueCents: d.valueCents,
       ...(several ? { pipeline: funnel.name } : {}),
       ...(filled.length > 0 ? { fields: filled.map((f) => f.label) } : {}),
+      contactId: c.id,
     },
   });
   return {

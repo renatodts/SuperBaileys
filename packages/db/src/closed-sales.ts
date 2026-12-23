@@ -155,7 +155,7 @@ export const SALE_STATES = [
   'other',
 ] as const;
 export type SaleState = (typeof SALE_STATES)[number];
-/** `none`: orders without a contact, whatever their state. */
+/** `none`: orders somebody can give a contact, whatever their state; not the ones whose buyer was erased. */
 export type SaleFilter = SaleState | 'none';
 
 export interface CompanySale {
@@ -307,7 +307,9 @@ function saleFilters(f: CompanySaleFilters): SQL {
 }
 
 const stateSql = (state: SaleFilter) =>
-  state === 'none' ? sql`(l.kind = 'order' and l.contact_id is null)` : sql`l.state = ${state}`;
+  state === 'none'
+    ? sql`(l.kind = 'order' and l.contact_id is null and o.contact_via is distinct from 'erased')`
+    : sql`l.state = ${state}`;
 
 interface CompanyRow extends Record<string, unknown> {
   kind: 'deal' | 'order';

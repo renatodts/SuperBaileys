@@ -122,6 +122,7 @@ async function insertDeal(
       valueCents: values.valueCents ?? null,
       ...(won ? { won: true } : {}),
       ...detail,
+      contactId,
     },
   });
   return { agencyId, companyId, dealId: d.id, contactId };

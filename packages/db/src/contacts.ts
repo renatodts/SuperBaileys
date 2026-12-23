@@ -14,6 +14,7 @@ import {
   plainCell,
   splitTags,
 } from './contacts-csv.js';
+import { isElsewhere, recordErasure } from './erasure.js';
 import {
   type FieldType,
   type FieldValue,
@@ -66,7 +67,7 @@ export function canManageCrm(actor: Actor, companyId: string): boolean {
   return actor.roleIn(companyId) === 'admin';
 }
 
-export function assertCanManage(actor: Actor, companyId: string): void {
+export function assertCanManage(actor: Pick<Actor, 'roleIn'>, companyId: string): void {
   const role = actor.roleIn(companyId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
@@ -262,6 +263,9 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
   const tags = await tagsOf(tx, [id]);
   const definitions = await listFields(tx, c.companyId);
   const loose = await idsAreLoose(tx, c);
+  const canManage = canManageCrm(actor, c.companyId);
+  const canDelete =
+    canManage && (loose || (!c.jid && !c.lid && convs.length === 0)) && !(await hasDeals(tx, id));
   return {
     id: c.id,
     company: { id: c.companyId, name: companyName },
@@ -280,15 +284,15 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     botDisabled: c.botDisabled,
     /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
     aiAutofillOff: c.aiAutofillOff,
+    aiOff: c.aiOff,
     companyAiAutofill: companyAutofill,
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,
     definitions,
-    canManage: canManageCrm(actor, c.companyId),
-    canDelete:
-      canManageCrm(actor, c.companyId) &&
-      (loose || (!c.jid && !c.lid && convs.length === 0)) &&
-      !(await hasDeals(tx, id)),
+    canManage,
+    canDelete,
+    /** More than the contact is stored of them, so only an erasure takes it all (93-privacy 1). */
+    canErase: canManage && (!canDelete || (await isElsewhere(tx, c))),
     conversations: convs.map(
       (r): ContactConversation => ({
         id: r.id,
@@ -1531,16 +1535,36 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
   if (!(await idsAreLoose(tx, c)) && (await hasHistory(tx, c)))
     throw new InboxError(409, 'contact_has_history');
   if (await hasDeals(tx, c.id)) throw new InboxError(409, 'contact_has_deals');
+  const old = await tx
+    .select({ id: mergedRecords.oldId, kind: mergedRecords.kind })
+    .from(mergedRecords)
+    .where(eq(mergedRecords.newId, id));
+  await tx.delete(mergedRecords).where(eq(mergedRecords.newId, id));
   // only the empty conversations of a contact nobody talked to are left here
-  await tx.delete(conversations).where(eq(conversations.contactId, id));
+  const empty = await tx
+    .delete(conversations)
+    .where(eq(conversations.contactId, id))
+    .returning({ id: conversations.id });
   await tx.delete(contacts).where(eq(contacts.id, id));
+  // the log keeps that somebody was deleted, not who (93-privacy criterion 9, AD-113)
+  await recordErasure(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    kind: 'delete',
+    counts: {},
+    contactIds: [id, ...old.map((o) => o.id)],
+    conversationIds: empty.map((v) => v.id),
+    phones: c.phone ? phoneVariants(c.phone) : [],
+    // by their ids and phone only: nobody asked for older deals named after them to be looked for
+    names: [],
+  });
   await audit(tx, actor, {
     agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'contact.delete',
     targetType: 'contact',
     targetId: id,
-    detail: { name: c.name, phone: c.phone },
+    detail: { erased: true },
   });
   return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, removedPhoto: c.photoKey };
 }

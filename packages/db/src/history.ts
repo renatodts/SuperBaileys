@@ -2,6 +2,8 @@ import type { WaHistoryAnchor, WaHistoryBatch, WaHistoryFetch } from '@superbail
 import { and, asc, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError, ingestInboundTx } from './inbox.js';
+import type { PersonKeys } from './person-keys.js';
+import { keptSince } from './retention.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
 import { withTenant } from './tenant.js';
 
@@ -224,7 +226,7 @@ export async function pickHistoryConversations(
 export async function ingestHistoryBatch(
   appDb: Db,
   batch: WaHistoryBatch,
-  options: { mediaMaxBytes?: number; now?: Date } = {},
+  options: { mediaMaxBytes?: number; now?: Date; personKeys?: PersonKeys | undefined } = {},
 ): Promise<Changed[]> {
   const now = options.now ?? new Date();
   const sorted = [...batch.messages].sort((a, b) => a.timestamp - b.timestamp);
@@ -239,9 +241,14 @@ export async function ingestHistoryBatch(
       const changed = new Map<string, Changed>();
       // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
       const inserted = new Map<string, number>();
+      // older than the company keeps (93-privacy criterion 25): it would be deleted tomorrow
+      const since = await keptSince(tx, batch.companyId, now);
+      const tooOld = (m: { timestamp: number }) => !!since && m.timestamp * 1000 < since.getTime();
       for (const [i, m] of sorted.entries()) {
+        if (tooOld(m)) continue;
         const c = await ingestInboundTx(tx, m, {
           ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
+          personKeys: options.personKeys,
           history: { mayWake: i > lastMine, now },
         });
         if (c) {
@@ -263,7 +270,10 @@ export async function ingestHistoryBatch(
         if (c) {
           const next: HistoryState | null =
             batch.outcome === 'received'
-              ? 'idle'
+              ? // there is only older after this
+                sorted.some(tooOld)
+                ? 'exhausted'
+                : 'idle'
               : batch.outcome === 'empty'
                 ? 'exhausted'
                 : c.historyState === 'requested'
@@ -271,7 +281,10 @@ export async function ingestHistoryBatch(
                   : null;
           const prev = anchorOf(c.historyAnchor);
           const anchor =
-            batch.oldest && (!prev || batch.oldest.timestampMs < prev.timestampMs)
+            // what was left out is asked again if the company keeps more later
+            batch.oldest &&
+            !sorted.some(tooOld) &&
+            (!prev || batch.oldest.timestampMs < prev.timestampMs)
               ? batch.oldest
               : null;
           if (next || anchor) {

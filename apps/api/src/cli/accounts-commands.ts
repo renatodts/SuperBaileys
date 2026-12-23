@@ -2,8 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import {
   type AuditActor,
+  companyFilePrefixes,
+  companyToErase,
   createUser,
   type Db,
+  eraseCompany,
+  eraseUser,
   findUserByEmail,
   InboxError,
   insertAgency,
@@ -25,6 +29,8 @@ export interface AccountsCliContext {
   out: (line: string) => void;
   /** Reads a password piped on stdin (`--password-stdin`). */
   readStdin: () => Promise<string>;
+  /** Deletes the files under a prefix; missing without the S3 variables. */
+  deleteFiles?: ((prefix: string) => Promise<number>) | undefined;
 }
 
 export const EXIT = { ok: 0, invalid: 1 } as const;
@@ -41,7 +47,10 @@ const USAGE = `usage: accounts <command>
   user password --email <e-mail> [--password-stdin]  set a new password; prints it when generated
   member add --company <id> --email <e-mail> --role agent|admin
                                                       give a user access to a company (repeat to change the role)
-  master add --agency <id> --email <e-mail>           make a user master of an agency`;
+  master add --agency <id> --email <e-mail>           make a user master of an agency
+  company erase --company <id> --confirm <its name>   delete an archived company with everything in it, files too
+  user erase --email <e-mail> --confirm <the same>    delete a person's account; what they did keeps their name
+                                                      both cannot be undone`;
 
 class CliError extends Error {}
 
@@ -100,6 +109,7 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
         company: { type: 'string' },
         email: { type: 'string' },
         role: { type: 'string' },
+        confirm: { type: 'string' },
         'password-stdin': { type: 'boolean' },
       },
       strict: true,
@@ -189,6 +199,52 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
           { not_found: `unknown agency: ${agencyId}` },
         );
         ctx.out(row.id);
+        return EXIT.ok;
+      }
+      case 'company erase': {
+        const companyId = need(values, 'company');
+        const confirm = need(values, 'confirm');
+        if (!UUID.test(companyId)) throw new CliError(`unknown company: ${companyId}`);
+        const { deleteFiles } = ctx;
+        if (!deleteFiles) throw new CliError('the S3 variables are needed to delete the files');
+        const words = {
+          not_found: `unknown company: ${companyId}`,
+          company_active: 'archive the company in the panel first',
+          wrong_name: '--confirm must be the name of the company',
+        };
+        const files = async (of: { id: string; agencyId: string }) => {
+          let n = 0;
+          for (const prefix of companyFilePrefixes(of)) n += await deleteFiles(prefix);
+          return n;
+        };
+        // files first: a failure leaves the company, and the command runs again. The company stays locked
+        // meanwhile, so nobody unarchives it without its files
+        const { company, first } = await shared(
+          () =>
+            withSystem(ctx.ownerDb, async (tx) => {
+              const company = await companyToErase(tx, companyId, confirm);
+              const first = await files(company);
+              await eraseCompany(tx, CLI_ACTOR, companyId, confirm);
+              return { company, first };
+            }),
+          words,
+        );
+        // what a download under way stored meanwhile
+        const deleted = first + (await files(company));
+        ctx.out(`erased: ${companyId}, ${deleted} files`);
+        return EXIT.ok;
+      }
+      case 'user erase': {
+        const email = need(values, 'email');
+        if (need(values, 'confirm').toLowerCase() !== email.toLowerCase())
+          throw new CliError('--confirm must be the same e-mail');
+        await shared(() => withSystem(ctx.ownerDb, (tx) => eraseUser(tx, CLI_ACTOR, email)), {
+          not_found: `unknown e-mail: ${email}`,
+          super_admin: 'the super-admin cannot be erased',
+          last_admin: 'the only admin of a company: make somebody else admin first',
+          last_master: 'the only master of an agency: make somebody else master first',
+        });
+        ctx.out('erased');
         return EXIT.ok;
       }
       default:

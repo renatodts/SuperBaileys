@@ -5,6 +5,7 @@ import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
 import type { StoreRef } from './deal-sales.js';
 import { InboxError } from './inbox.js';
+import type { PersonKeys } from './person-keys.js';
 import { stores } from './schema.js';
 import { type EventOf, writeEvent } from './store-events.js';
 import { type OrderChanged, receiveOrder } from './store-orders.js';
@@ -127,6 +128,7 @@ export async function keepListed(
   c: OrdersCheck,
   listed: ListedOrder,
   test: boolean,
+  personKeys?: PersonKeys,
 ): Promise<OrderChanged | null> {
   const refuse = (number: number | null, code: string, field?: string) =>
     writeEvent(tx, c, {
@@ -155,6 +157,7 @@ export async function keepListed(
     order,
     {
       byCheck: true,
+      personKeys,
     },
   );
   if (ch) {

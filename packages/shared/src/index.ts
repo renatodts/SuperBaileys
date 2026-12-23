@@ -2,6 +2,7 @@ export * from './bot.js';
 export * from './flow-reads.js';
 export * from './inbox-queues.js';
 export * from './media.js';
+export * from './privacy.js';
 export * from './queues.js';
 export * from './realtime.js';
 export * from './slots.js';
