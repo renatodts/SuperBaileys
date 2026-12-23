@@ -121,6 +121,9 @@ export const flow = {
   deleteTheAgentAgentThisCant: "Delete the flow {agent}? This can't be undone.{deletedWithFlow}",
   start2: 'Start',
   noBlockLeadsToThisOne: 'No block leads to this one.',
+  loopMayNotWait: 'Repeats without waiting for the customer.',
+  loopMayNotWaitHelp:
+    'This part of the flow may repeat without waiting for the customer. Add a question, a menu or an AI chat to it.',
   tidyUp: 'Tidy up',
   aiAgentNoAiAgentIn: 'AI agent: No AI agent in this workspace. Create one in',
   createAnAiAgentFirst: 'Create an AI agent first.',

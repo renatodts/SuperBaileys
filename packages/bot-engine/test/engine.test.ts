@@ -176,13 +176,13 @@ describe('a turn of the flow', () => {
     expect(r.end).toEqual({ reason: 'flow_changed', resolve: false });
   });
 
-  it('hands off as a loop after 10 steps (criterion 20)', () => {
+  it('hands off as a loop after 10 steps, each text said once (criterion 20)', () => {
     const loop = flow({
       a: { type: 'message', text: 'A', next: 'b' },
       b: { type: 'message', text: 'B', next: 'a' },
     });
     const r = startTurn(loop, ctx());
-    expect(r.texts).toHaveLength(STEPS_PER_TURN);
+    expect(r.texts).toEqual(['A', 'B']);
     expect(r.end).toEqual({ reason: 'loop', resolve: false });
   });
 

@@ -333,7 +333,7 @@ button.link {
 .step-warn {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--alert);
+  color: var(--amber);
 }
 
 /* AI connections and agents (13-ai-agents): the Bots tabs, the connections list and its usage table. */

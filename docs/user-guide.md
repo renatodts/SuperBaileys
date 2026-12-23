@@ -245,10 +245,11 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-**Suggested tags** (a tab of **Contacts**, for workspace admins and masters) keeps the tags tidy. An AI
+The **Tags** tab of **Contacts** (for workspace admins and masters) also helps to keep the tags tidy: a notice over the
+list says what waits for a decision, and **Review** opens it. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
-links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
-(change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
+links the contact to the name it suggests. **Review** shows each new name with its contacts; apply it
+(change the name or pick a color first) to put the tag on all of them, or discard it. It also
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
@@ -503,6 +504,11 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Loops:** a flow may go back to an earlier block. If it goes round without the customer writing, the same text of a
+  message block is sent only once, and the next **AI chat** that already acted waits for their answer. An AI that comes back
+  after a new message or an HTTP request goes on at once, with its tools. A loop with no question, menu or AI chat is
+  marked on the board: it stops after 10 blocks and a person takes over. "Test" stops at the same limits as a real
+  conversation and says so.
 - **Variables** in a block's texts are highlighted, in the panel and on the board. Type `{{` or press the
   button inside the text box to pick one: the list has only what that block can use (what came before
   it in the flow, webhooks, the contact). Click a highlighted variable to swap it. One that nothing

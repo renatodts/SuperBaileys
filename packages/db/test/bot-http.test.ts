@@ -216,6 +216,15 @@ describe('the call of a run', () => {
     expect((await applyHttpTurn(app.db, ref, 'busca', good)).sends).toEqual([]);
   });
 
+  it('a customer who writes during the call is not left in a loop (117-flow-loops 4)', async () => {
+    const ref = await waiting();
+    const loop = async () => ((await runOf(ref))?.state as RunState | undefined)?.loop;
+    expect((await loop())?.said).toHaveLength(1);
+    await customer('e aí?');
+    expect(await loop()).toBeUndefined();
+    expect((await prepare(ref)).kind).toBe('call');
+  });
+
   it('writes the site and status, for admins only (18)', async () => {
     const ref = await waiting();
     await prepare(ref);
