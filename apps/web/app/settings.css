@@ -921,7 +921,7 @@ button.history-pick {
   padding: 4px 0 4px 6px;
 }
 /* beside the docked panel the table is narrower: short columns keep one line (review finding 2) */
-.side-panel-host td:nth-child(4),
+.side-panel-host td:nth-child(4):not(.free-text),
 .side-panel-host td:nth-child(5),
 .side-panel-host .row-actions {
   white-space: nowrap;

@@ -16,6 +16,7 @@
   min-width: 0;
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 .bots-head select {
   width: auto;
