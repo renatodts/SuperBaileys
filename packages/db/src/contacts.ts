@@ -45,7 +45,7 @@ import {
   waNumbers,
 } from './schema.js';
 import { dropLooseIds, idsAreLoose, lockConversations } from './start-conversation.js';
-import { CONTROL_CHARS, fold } from './text.js';
+import { CONTROL_CHARS, escapeLike, fold } from './text.js';
 
 export { CONTROL_CHARS, fold };
 
@@ -217,8 +217,6 @@ export async function listContacts(
     pageSize: CONTACT_PAGE,
   };
 }
-
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export interface ContactConversation {
   id: string;

@@ -601,7 +601,13 @@ export const auditLog = pgTable(
     detail: jsonb('detail').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
   },
-  (t) => [index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id)],
+  (t) => [
+    index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id),
+    // whether the customer has the link of a sale (92-sales-tabs)
+    index('audit_log_link_send_idx')
+      .on(t.targetId, t.createdAt.desc())
+      .where(sql`action = 'deal.link_send'`),
+  ],
 );
 
 // CRM (08-crm, AD-028). Company-scoped RLS and composite tenant FKs live in the hand-written

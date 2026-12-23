@@ -106,6 +106,8 @@ export interface InboxTenant {
 /** What changed, for the realtime event (AD-016). */
 export interface Changed extends InboxTenant {
   conversationId: string;
+  /** The deal whose link did not leave: its screens say so (92-sales-tabs criterion 11). */
+  dealId?: string;
 }
 
 const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
@@ -708,6 +710,16 @@ export async function applyMessageUpdate(
         ? { agencyId: e.agencyId, companyId: e.companyId, conversationId: rows[0].conversationId }
         : null;
     const ret = { conversationId: messages.conversationId };
+    const failed = async (where: SQL | undefined) => {
+      const rows = await tx
+        .update(messages)
+        .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
+        .where(and(where, eq(messages.status, 'pending')))
+        .returning({ ...ret, dealId: sql<string | null>`${messages.payload} ->> 'sale'` });
+      const changed = done(rows);
+      const dealId = rows[0]?.dealId;
+      return changed && dealId ? { ...changed, dealId } : changed;
+    };
 
     if (e.clientMessageId && (e.change === 'sent' || e.change === 'failed')) {
       const byClient = and(
@@ -727,13 +739,7 @@ export async function applyMessageUpdate(
             .returning(ret),
         );
       }
-      return done(
-        await tx
-          .update(messages)
-          .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
-          .where(and(byClient, eq(messages.status, 'pending')))
-          .returning(ret),
-      );
+      return failed(byClient);
     }
     if (!e.waMessageId) return null;
     const byWa = and(eq(messages.waNumberId, e.numberId), eq(messages.waMessageId, e.waMessageId));
@@ -757,12 +763,7 @@ export async function applyMessageUpdate(
         return done(rows);
       }
       case 'failed':
-        rows = await tx
-          .update(messages)
-          .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
-          .where(and(byWa, eq(messages.status, 'pending')))
-          .returning(ret);
-        return done(rows);
+        return failed(byWa);
       case 'edited': {
         // an edit applied after the deletion must not bring content back (62 criterion 10)
         const [gone] = await tx

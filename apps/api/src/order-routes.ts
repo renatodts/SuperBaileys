@@ -1,4 +1,5 @@
 import {
+  companySales,
   contactSales,
   type DealChanged,
   InboxError,
@@ -8,7 +9,9 @@ import {
   noteStoreRefusal,
   noteStranger,
   type OrderChanged,
+  readOrder,
   receiveOrder,
+  SALE_STATES,
   storeForCall,
   storeToReceive,
   type Tx,
@@ -46,6 +49,16 @@ const listQuery = z.union([
   z.object({ companyId: uuid, unlinked: z.enum(['0', '1']).optional(), page }).strict(),
 ]);
 const pageQuery = z.object({ page }).strict();
+const salesQuery = z
+  .object({
+    companyId: uuid,
+    state: z.enum([...SALE_STATES, 'none']).optional(),
+    mine: z.enum(['0', '1']).optional(),
+    q: z.string().max(100).optional(),
+    contact: uuid.optional(),
+    page,
+  })
+  .strict();
 const linkBody = z.object({ contactId: uuid }).strict();
 
 /** Every way the contacts could not be waited for; the store asks again. */
@@ -114,6 +127,29 @@ export function registerOrderRoutes(
       const { page } = parse(pageQuery, req.query);
       const id = idParam(req);
       return scoped(auth, (tx) => contactSales(tx, auth.actor, id, page));
+    }),
+  );
+
+  app.get(
+    '/store-orders/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      return scoped(auth, (tx) => readOrder(tx, auth.actor, id));
+    }),
+  );
+
+  // what a company sold: the deals that ended and the orders in one list (92-sales-tabs)
+  app.get(
+    '/sales',
+    authed(async (req, _reply, auth) => {
+      const { companyId, page: n, mine, state, q, contact } = parse(salesQuery, req.query);
+      const filters = {
+        ...(state ? { state } : {}),
+        ...(q ? { q } : {}),
+        ...(contact ? { contact } : {}),
+        ...(mine === '1' ? { ownerId: auth.session.user.id } : {}),
+      };
+      return scoped(auth, (tx) => companySales(tx, auth.actor, companyId, filters, n));
     }),
   );
 
