@@ -65,9 +65,12 @@ const THEME_ITEMS: [Theme, IconName, MessageKey][] = [
 export function TopBar({
   me,
   current,
+  onProfile = current === 'profile',
 }: {
   me: Me;
   current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'settings' | 'profile';
+  /** My profile is open; for who has more of Settings, `current` is Settings then. */
+  onProfile?: boolean;
 }) {
   const tr = useT();
   const brand = useBrand();
@@ -142,11 +145,11 @@ export function TopBar({
       <div className="account" data-tour="profile">
         <Menu
           label={tr('shell.accountOf', { name: me.user.name })}
-          className={`who${current === 'profile' ? ' current' : ''}`}
+          className={`account-button${current === 'profile' ? ' current' : ''}`}
           icon={
             <>
               <Avatar name={me.user.name} />
-              <span className="who-name">{me.user.name}</span>
+              <span className="account-name">{me.user.name}</span>
               <Icon name="updown" size={16} />
             </>
           }
@@ -156,7 +159,7 @@ export function TopBar({
               label: tr('settings.myProfile'),
               icon: <Icon name="user" />,
               href: '/settings/profile',
-              current: current === 'profile',
+              current: onProfile,
             },
             ...THEME_ITEMS.map(([id, icon, label]) => ({
               id,

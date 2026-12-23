@@ -21,7 +21,7 @@ name opens a menu with My profile, the three themes and Sign out, on a computer 
 
 1. `apps/web/lib/theme.ts` (new, pure): `THEMES`, `pickTheme(cookie)`, `themeCookie(theme)`, as `lib/i18n/locale.ts` does.
 2. `app/layout.tsx` writes `data-theme` on `<html>` for Light and Dark, nothing for System; `base.css` turns it into `color-scheme`.
-3. `Menu` (`packages/ui`): an item may be a link (`href`), one of several choices (`choice`, a `menuitemradio` with a tick), and
+3. `Menu` (`packages/ui`): an item may be a link (`href`), one of several choices (`chosen`, a `menuitemradio` with a tick), and
    belong to a named `group`, drawn with its heading and a line before and after.
 4. `TopBar` (`app/chrome.tsx`): the account button is a `Menu`. The loose sign-out icon goes away.
 
