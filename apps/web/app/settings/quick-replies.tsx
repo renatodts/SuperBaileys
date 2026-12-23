@@ -7,10 +7,12 @@ import {
   QUICK_TEXT_MAX,
   type QuickReply,
   quickReplyErrorText,
+  replyVariables,
   SHORTCUT_MAX,
 } from '../../lib/quick-replies';
 import { useT } from '../i18n';
-import { ErrorLine, Hint, Modal, MoreMenu } from '../ui';
+import { ErrorLine, Modal, MoreMenu } from '../ui';
+import { VariableField, VariableText } from '../variable-field';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -21,6 +23,7 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
   const [list, setList] = useState<QuickReply[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const variables = replyVariables(tr);
   const [editing, setEditing] = useState<QuickReply | 'new' | null>(null);
 
   const load = useCallback(async () => {
@@ -49,7 +52,11 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
           list.map((r) => ({
             id: r.id,
             name: `/${r.shortcut}`,
-            sub: <span className="two-lines">{r.text}</span>,
+            sub: (
+              <span className="two-lines">
+                <VariableText text={r.text} known={variables.known} />
+              </span>
+            ),
             open: {
               label: tr('queues.editShortcut', { shortcut: r.shortcut }),
               onOpen: () => setEditing(r),
@@ -85,6 +92,7 @@ function ReplyDialog({
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState(reply?.text ?? '');
   const [busy, setBusy] = useState(false);
   const title = reply
     ? tr('queues.editShortcut', { shortcut: reply.shortcut })
@@ -94,7 +102,7 @@ function ReplyDialog({
     e.preventDefault();
     if (busy) return;
     const f = new FormData(e.currentTarget);
-    const body = { shortcut: String(f.get('shortcut') ?? ''), text: String(f.get('text') ?? '') };
+    const body = { shortcut: String(f.get('shortcut') ?? ''), text };
     setBusy(true);
     setError(null);
     try {
@@ -163,19 +171,17 @@ function ReplyDialog({
             autoComplete="off"
           />
         </label>
-        <label>
-          {tr('common.text')}
-          <textarea
-            name="text"
-            required
-            rows={6}
-            maxLength={QUICK_TEXT_MAX}
-            defaultValue={reply?.text ?? ''}
-            placeholder={tr('queues.eGHelloNomeWeAre')}
-            aria-describedby="quick-text-help"
-          />
-          <Hint id="quick-text-help">{tr('queues.useNomeForTheCustomersName')}</Hint>
-        </label>
+        <VariableField
+          label={tr('common.text')}
+          required
+          rows={6}
+          maxLength={QUICK_TEXT_MAX}
+          value={text}
+          onChange={setText}
+          variables={replyVariables(tr)}
+          placeholder={tr('queues.eGHelloNomeWeAre')}
+          hint={tr('queues.typeBracesForAVariable')}
+        />
         <ErrorLine error={error} />
       </form>
     </Modal>

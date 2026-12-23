@@ -12,8 +12,8 @@ import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { StageOptions } from '../../sales/funnels';
 import { Hint } from '../../ui';
+import { VariableField } from '../../variable-field';
 import type { Choice } from './ai-step';
-import { VariableField } from './variable-field';
 
 const writtenText = (tr: Translate) => tr('flow.textOrVariable');
 const byAi = (tr: Translate) => tr('flow.aiFillsInFromTheConversation');

@@ -16,11 +16,11 @@ import type { Funnel } from '../../../lib/sales';
 import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
+import { NoVariables, VariableField } from '../../variable-field';
 import { Icon } from '../../visual';
 import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
-import { NoVariables, VariableField } from './variable-field';
 
 function NextSelect({
   label,

@@ -63,3 +63,18 @@ export function botAreas(tr: Translate, me: Pick<Me, 'isMaster'>): BotArea[] {
     ]),
   ];
 }
+
+/** Whether the person came from another tab of the same category, and not from elsewhere. */
+export function fromTabOf(
+  area: Pick<BotArea, 'tabs'>,
+  referrer: string,
+  here: { origin: string; pathname: string },
+): boolean {
+  if (!URL.canParse(referrer)) return false;
+  const from = new URL(referrer);
+  return (
+    from.origin === here.origin &&
+    from.pathname !== here.pathname &&
+    area.tabs.some((t) => t.href === from.pathname)
+  );
+}

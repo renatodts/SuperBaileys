@@ -1,8 +1,8 @@
 'use client';
 
-import { SectionNav } from '@superbaileys/ui';
-import { type ReactNode, useEffect, useRef } from 'react';
-import { type BotPage, botAreas } from '../../lib/bot-areas';
+import { SectionNav, skeletonsNavigated } from '@superbaileys/ui';
+import { type ReactNode, useEffect, useInsertionEffect, useRef } from 'react';
+import { type BotPage, botAreas, fromTabOf } from '../../lib/bot-areas';
 import { lacksCompany } from '../../lib/brand';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
@@ -52,6 +52,11 @@ export function BotArea({
   const areas = botAreas(tr, me);
   const area = areas.find((a) => a.tabs.some((t) => t.id === page));
   const tabs = useRef<HTMLElement>(null);
+  // these tabs are addresses, so each is a page that loads; its skeletons stay as a tab's do (AD-119)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the page that loaded
+  useInsertionEffect(() => {
+    if (area && fromTabOf(area, document.referrer, window.location)) skeletonsNavigated('tab');
+  }, []);
   // on a phone the tabs scroll sideways: the open one comes into view, and the page stays
   useEffect(() => {
     const nav = tabs.current;

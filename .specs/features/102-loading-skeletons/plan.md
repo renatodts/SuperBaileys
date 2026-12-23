@@ -112,6 +112,13 @@ changes: a change of page, or of tab in the navigation. And make it 500 ms, not 
     whoever changes it, a click or the screen itself. A tab with nothing to load holds nothing that is opened later.
 15. A skeleton that is not held draws its bars 150 ms late, with its room kept from the start, so a fast answer does not flash.
 
+### S10 - 300 ms on a page, 100 ms on a tab (Renato, 2026-12-23 20:53 UTC)
+
+Renato (translated): "for the platform, changing tabs can have just 100 ms of minimum skeleton. For a page, change from 500 ms to 300 ms."
+
+16. The times of criterion 12 are 300 ms for a page and 100 ms for a tab; the rest of S9 holds. A tab of a category of Bots is an address that loads, but counts as a tab when the person
+    comes from another tab of the same category.
+
 ## Not covered
 
 - What appears only when there is something to say (the banner of a number with a problem, the switch to receive conversations, the store's orders of a contact) keeps appearing late: room kept for it

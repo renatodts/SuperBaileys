@@ -13,8 +13,8 @@ import {
 import type { Credential } from '../../../lib/credentials';
 import type { StepVariables } from '../../../lib/variables';
 import { useT } from '../../i18n';
+import { VariableField } from '../../variable-field';
 import { Icon } from '../../visual';
-import { VariableField } from './variable-field';
 
 /** "HTTP request" (51-http-integrations criterion 7), without its two "goes to" fields. */
 export function HttpStepFields({
