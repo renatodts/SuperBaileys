@@ -15,12 +15,15 @@ export function ToolRow({
   tool,
   state,
   isMaster,
+  companyOff,
   onForce,
 }: {
   tool: ToolItem;
   state: { on: boolean; follows: boolean };
   /** Masters get a link to where the agency hid the tool. */
   isMaster: boolean;
+  /** The company switched off what this tool does ("AI autofill"): it is on and does nothing. */
+  companyOff: boolean;
   /** `null` gives the tool back to the global default. */
   onForce: (on: boolean | null) => void;
 }) {
@@ -41,19 +44,14 @@ export function ToolRow({
   };
 
   const name = toolName(tr, tool);
-  const about = (
+  const reason = !tool.available && (
     <>
-      {toolAbout(tr, tool)}
-      {!tool.available && (
-        <span className="tool-reason">
-          {toolReason(tr, tool)}
-          {tool.hidden && isMaster && (
-            <>
-              {' · '}
-              <a href="/bots/tools">{tr('ai.showInDefaultTools')}</a>
-            </>
-          )}
-        </span>
+      {toolReason(tr, tool)}
+      {tool.hidden && isMaster && (
+        <>
+          {' · '}
+          <a href="/bots/tools">{tr('ai.showInDefaultTools')}</a>
+        </>
       )}
     </>
   );
@@ -65,12 +63,14 @@ export function ToolRow({
       <div className="tool-text">
         <b>{name}</b>
         <span className="ui-switch-desc" id={aboutId}>
-          {about}
+          {toolAbout(tr, tool)}
         </span>
       </div>
       <div className="tool-state">
         {state.follows ? (
-          <span className={on ? 'badge' : 'badge neutral'}>{stateText}</span>
+          <span className={on ? 'badge' : 'badge neutral'}>
+            {tool.available ? stateText : tr('ai.unavailable')}
+          </span>
         ) : (
           <Switch
             label={<span className="sr">{name}</span>}
@@ -82,14 +82,14 @@ export function ToolRow({
           />
         )}
         <span className="tool-origin">
-          {state.follows ? tr('ai.usingTheGlobalDefault') : tr('ai.setInThisAgent')}
+          {reason || (state.follows ? tr('ai.usingTheGlobalDefault') : tr('ai.setInThisAgent'))}
         </span>
+        {companyOff && state.on && <span className="tool-origin warn">{tr('ai.noEffectNow')}</span>}
       </div>
       {state.follows ? (
         tool.available && (
           <button
             type="button"
-            className="quiet"
             aria-label={tr('ai.editName', { name })}
             onClick={() => force(state.on)}
           >
@@ -99,7 +99,6 @@ export function ToolRow({
       ) : (
         <button
           type="button"
-          className="quiet"
           aria-label={tr('ai.useDefaultName', { name })}
           onClick={() => force(null)}
         >

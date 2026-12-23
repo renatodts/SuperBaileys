@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, Bones, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
@@ -105,11 +106,7 @@ export function EventList({ events, empty }: { events: StoreEvents; empty: strin
           </button>
         </p>
       )}
-      {!items && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
-      )}
+      {!items && !failed && <EventsSkeleton />}
       {items && items.length === 0 && <p className="empty">{empty}</p>}
       {items && items.length > 0 && (
         <ul className="store-event-list">
@@ -119,6 +116,32 @@ export function EventList({ events, empty }: { events: StoreEvents; empty: strin
         </ul>
       )}
     </>
+  );
+}
+
+function EventsSkeleton() {
+  return (
+    <Skeleton>
+      <ul className="store-event-list">
+        <Bones n={6}>
+          {(i) => (
+            <li className="store-event">
+              <div className="store-event-head">
+                <strong>
+                  <Bone w={130 + ((i * 47) % 80)} />
+                </strong>
+                <span className="chip">
+                  <Bone w={58} />
+                </span>
+              </div>
+              <p className="sale-muted">
+                <Bone w={170} />
+              </p>
+            </li>
+          )}
+        </Bones>
+      </ul>
+    </Skeleton>
   );
 }
 

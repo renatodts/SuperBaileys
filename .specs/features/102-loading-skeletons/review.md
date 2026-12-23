@@ -74,3 +74,61 @@ None.
 - `STATE.md` already says S3 was delivered through a pull request; that is true only after the merge.
 - Not seen: a company admin, dark theme, the boxes of an agent's test and of "Create with AI" while they work.
 - Scripts and captures: `/tmp/skreview3`.
+
+## S4, S6 and S8
+
+verified_sha: 3aa63e8846594261fc77b6886b87f98e467604cc
+
+**Verdict: does what was asked, with three things to fix, all from the wait of S8.** The new shapes of S4 and S6 are right at both sizes, their failure, empty and retry states are the ones of 691caa6,
+and no visible text says that a list or page is loading. A skeleton stays for one second or a little more after an answer or an error of the api. Findings 1 and 2 are races that the wait opens or widens; 3 is a case it misses.
+
+**How it was checked.** The app at 4100, with answers held or replaced in the browser. Nothing was saved; the panel only sent what it sends by itself when a page opens (presence, the refresh of a sale). 691caa6 was compared by reading, not by running it.
+
+- Held, then loaded, at 1280x800 and 390x844: new deal, step of a sale, its products, store, its events, operation mode, an account, setup, webhooks of a flow. No sideways scroll, no shape left behind.
+- Failed (500) at 1280x800, webhooks at both sizes: each of them says what failed or, in setup, shows the form, as before. A new deal with a store that does not answer, or without a store, shows the value field.
+- Must never: 20 presses of Tab on a loading account never entered the shapes; no animation under reduced motion; "Try again" on an account brings shapes, then the account.
+- Conversations switched every 300 ms: none showed the data of another. By reading: answers that wait keep their order, a wait always ends, and only GETs wait.
+- Stubbed: the flow (the seed has an empty one that the editor cannot open), its webhooks, the setup answer, failures and live events.
+
+### Findings
+
+1. **Medium - The inbox shows the conversations of the tab just left under the new tab** (`apps/web/app/inbox.tsx`, `loadList`). It has no check that the answer is of the tab on screen. The answer of the first tab, already here
+   but held, lands after the person changed tab, takes the skeleton away and stays until the new answer comes. Before S8 it was drawn as it came, and changing tab cleared it; only a slow answer could do this.
+   - Probe (`g.cjs`): the first list answered in 40 ms, "Resolved" pressed about 500 ms after the skeleton appeared, its answer delayed to 1.5 s: "Resolved" selected, 0 bones, 7 rows of the first tab for about 1 s, then the empty state.
+     It shows when the new answer comes after the first second ends.
+   - Fix: a ticket in `loadList`, as in `usePages`.
+2. **Medium - The next step of a deal can stay a skeleton for ever** (`apps/web/app/sales/[id]/step.tsx`, `useSale`). An order event during the first read of a sale makes `ask` discard that read; if the store then does not answer,
+   nothing sets the sale nor the failure. The race is older, but the read is now held for up to a second when a deal on screen becomes a sale, and the skeleton also hides the title that used to stay. It breaks the "failure looks like loading" row.
+   - Probe (`c.cjs`): a deal without a sale on screen, a deal event that gives it one, an order event 350 ms later, refresh answered 503: still 10 bones and only the hidden loading text 5 s later. With no order event it loads in 1.06 s.
+     With a refresh that works, the skeleton leaves after about 0.4 s, since a POST does not wait.
+   - Fix: `ask` takes the turn only when it has an answer, or its failure sets `failed` when there is no sale yet.
+3. **Low - A read that fails on the network does not wait** (`apps/web/lib/client.ts`). `fetch` throws before `skeletonsSettled()`, so the shapes flash and the error takes their place; criterion 9 says that a failure waits too.
+   It can also pass an older answer that is waiting.
+   - Probe (`a.cjs`): the list request aborted: the skeleton of Contacts stayed 158 ms and the one of the inbox 161 ms; with a 500, 1155 and 1158 ms.
+   - Fix: wait in that path too, for GETs.
+
+### Notes
+
+- Flows and Contacts have the same missing check when the company changes, but they already kept the old list on screen meanwhile, so S8 does not make them worse.
+- A part that takes the place of a page's skeleton keeps its time, as the plan says: on a deal, the shapes of its parts were seen for 77 ms after the first 1.16 s.
+- New deal, first opening with a store: the value field's shape for 1 s, the products' for about 50 ms, then the products, and the dialog grows; the plan says so.
+- Webhooks draw two cards; a flow without any closes that room. With two, the section grows from 462 to 508 px (470 to 520 on a phone), because of the "New webhook" button.
+- By the code, `/setup` on an installation already set up can show the form's shape for a second before going to sign in; it was blank before.
+- By the code, the store check before closing a sale can lose up to 1 s of its 5 s if a skeleton has just appeared; it then says that the store did not answer.
+- A saved number of the store's messages shows "…" in its select while the numbers load; it is not a loading text.
+- The retention dialog still says that it is counting, as the plan leaves out. Buttons that are working keep their own words.
+- `STATE.md` already says that S1 to S8 were delivered through pull requests; that is true only after the merge.
+- Not seen: the board of the builder while its code loads, the dialog of a deal just made, "Show more" of the events while busy, dark theme.
+- Scripts and captures: `/tmp/skreview4`.
+
+### Visual check (Renato's rule of 2026-12-23)
+
+A fresh agent looked at the loading and the loaded state of 15 screens at both sizes, three of them also in the dark theme, and judged: easy to understand, easy to use, beautiful
+and organized. Understanding and beauty passed everywhere. Five screens still moved, and were fixed and looked at again: the rows of conversations (4 px each), the deal page
+(two cards, stacked buttons on a phone), "New deal" (it draws the products at once), the wide dialogs (their top stays where it is, whatever comes in them) and the flow editor
+(its two bars). Left: the columns of Contacts and Flows slide sideways as their texts arrive, and the step of a sale grows with the notes it has.
+
+### Fix pass
+
+Findings 1 to 3 fixed: the list of conversations has a ticket, a refresh that fails with no sale on screen shows the failure, and a read that fails on the network waits too. The three
+probes were run again.

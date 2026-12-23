@@ -98,8 +98,7 @@ export const bots = {
   aiDoesntChangeThisContact: "AI doesn't change this contact",
   theBotKeepsAnsweringButThe:
     "The bot keeps answering, but the AI doesn't save fields or change tags.",
-  turnedOffForTheWholeCompany:
-    'Turned off for the whole company in Bots › AI agents › Default tools.',
+  turnedOffForTheWholeCompany: 'Turned off for the whole company in Bots › AI agents › Settings.',
   flows: 'Flows',
   skills: 'Skills',
   knowledgeBase: 'Knowledge base',

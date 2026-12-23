@@ -29,7 +29,7 @@ export const server: Record<keyof typeof en, string> = {
   searchWeb: 'Busca na web',
   searchWebAbout: 'Pesquisa na internet para responder o cliente.',
   hidden: 'Escondida pela agência',
-  noSearchProvider: 'A busca na web precisa de um provedor configurado pelo administrador',
+  noSearchProvider: 'O administrador precisa configurar o provedor de busca',
   mcpSchema:
     'O servidor MCP não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',
   mcpName: 'Nome longo demais para a IA',

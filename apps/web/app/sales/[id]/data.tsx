@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
 import { fieldsToSend, invalidFieldText } from '../../../lib/field-input';
-import { moneyInput, parseMoney } from '../../../lib/money';
+import { amountMistake, moneyInput, parseMoney } from '../../../lib/money';
 import {
   type DealDetail,
   dayLabel,
@@ -147,7 +147,7 @@ function DataDialog({
     if (saving) return;
     const money = parseMoney(tr, form.value);
     if (!form.title.trim()) return setError(tr('sales.giveTheDealATitle'));
-    if (!money.ok) return setError(tr('sales.invalidValueUseForExample1'));
+    if (!money.ok) return setError(amountMistake(tr, form.value));
     const own = fieldsToSend(tr, deal.definitions, fields, draft);
     if (!own.ok) return setError(own.text);
     const body = {
