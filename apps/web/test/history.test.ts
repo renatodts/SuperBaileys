@@ -53,8 +53,8 @@ describe('history sync texts', () => {
     expect(historyBroughtText(pt, { conversations: 0, messages: 0 })).toBe(
       '0 conversas · 0 mensagens trazidas',
     );
-    expect(historyPendingText(pt, 1)).toBe('1 conversa na fila');
-    expect(historyPendingText(pt, 3)).toBe('3 conversas na fila');
+    expect(historyPendingText(pt, 1)).toBe('1 conversa aguardando sincronização');
+    expect(historyPendingText(pt, 3)).toBe('3 conversas aguardando sincronização');
     expect(historyFailedText(pt, 1)).toBe('1 conversa sem resposta do celular nas últimas 24 h');
     expect(historyFailedText(pt, 5)).toBe('5 conversas sem resposta do celular nas últimas 24 h');
   });

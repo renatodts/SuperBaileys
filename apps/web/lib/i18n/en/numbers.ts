@@ -27,7 +27,8 @@ export const numbers = {
     'Requests to the phone in the last hour: {requestsUsed} of {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'History: {historyState} · {conversations} {conversations, plural, one {conversation} other {conversations}}',
-  nConversationInTheQueue: '{n} {n, plural, one {conversation} other {conversations}} in the queue',
+  nConversationInTheQueue:
+    '{n} {n, plural, one {conversation} other {conversations}} waiting to sync',
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversation} other {conversations}} without an answer from the phone in the last 24 h',
   resumesAtTime: 'Resumes at {time}',

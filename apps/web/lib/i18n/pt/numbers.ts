@@ -29,7 +29,8 @@ export const numbers: Record<keyof typeof en, string> = {
     'Pedidos ao celular na última hora: {requestsUsed} de {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'Histórico: {historyState} · {conversations} {conversations, plural, one {conversa} other {conversas}}',
-  nConversationInTheQueue: '{n} {n, plural, one {conversa} other {conversas}} na fila',
+  nConversationInTheQueue:
+    '{n} {n, plural, one {conversa} other {conversas}} aguardando sincronização',
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversa} other {conversas}} sem resposta do celular nas últimas 24 h',
   resumesAtTime: 'Retoma às {time}',
