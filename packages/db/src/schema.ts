@@ -77,8 +77,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
-    /** "Mark as read" (07-read-receipts, AD-027): per person, off by default. */
-    markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(false),
+    /** "Mark as read" (07-read-receipts, AD-027): per person, on until they turn it off (Renato, 2026-12-24). */
+    markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(true),
     /** What "Resolve" does about the bot (12-bot-resolve criterion 5): ask, on or off. */
     botOnResolve: text('bot_on_resolve', { enum: ['ask', 'on', 'off'] })
       .notNull()

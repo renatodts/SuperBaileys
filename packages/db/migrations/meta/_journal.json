@@ -631,6 +631,13 @@
       "when": 1798091458107,
       "tag": "0089_message_search",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798092161284,
+      "tag": "0090_read_receipts_on",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MANAGER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import { E2E_MANAGER_EMAIL, E2E_PASSWORD, moreOption, seeded, toastSaying } from '../fixtures.js';
 
 // 82-settings-page: one page with a menu of categories, a workspace at the top and tabs.
 
@@ -54,6 +54,12 @@ test("an admin changes a person's roles in the panel, and links show at the top 
 
   await page.getByRole('button', { name: 'Convites' }).click();
   await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Pendente');
+  // the dialog is drawn inside the row and takes nothing of how it writes: no line runs out of it
+  await moreOption(page.getByRole('row').filter({ hasText: email }), 'Cancelar convite');
+  const cancel = page.getByRole('dialog', { name: 'Cancelar convite' });
+  await check(page, 'cancel-invitation');
+  expect(await cancel.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0);
+  await cancel.getByRole('button', { name: 'Cancelar', exact: true }).click();
   // the link is shown once, so another tab does not lose it
   await expect(link).toBeVisible();
   await check(page, 'invitations');
