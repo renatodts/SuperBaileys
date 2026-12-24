@@ -10,6 +10,7 @@ export {
   type FactProps,
   Facts,
 } from './card';
+export { END_SLACK_PX } from './chat-end';
 export { ChatScroll, type ChatScrollHandle, type ChatScrollProps } from './chat-scroll';
 export * from './chips';
 export { ChipsInput, type ChipsInputProps } from './chips-input';

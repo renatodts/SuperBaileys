@@ -29,6 +29,11 @@ After [linking a number](self-hosting.md#first-conversation), sign in at `/login
 or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
+**Search** finds anyone by name or phone, and any message by its words, in every conversation you can see, resolved ones
+included; the view and the filters do not narrow it, except a workspace picked in **Filters**. It also shows contacts that have no
+conversation yet. A message found opens the conversation at that point, and nothing is marked as read until you get to the last
+message. **Alt + K** puts the cursor in the search. Right after an update that brings the search, messages can be searched a few minutes later.
+
 The conversation follows new messages by itself. If you scroll up to read older ones it stays where you are, and a button shows
 **New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
 work the same way.

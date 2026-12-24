@@ -1,6 +1,13 @@
 'use client';
 
-import { ChatScroll, type ChatScrollHandle, Menu, type MenuItem, Switch } from '@superbaileys/ui';
+import {
+  ChatScroll,
+  type ChatScrollHandle,
+  END_SLACK_PX,
+  Menu,
+  type MenuItem,
+  Switch,
+} from '@superbaileys/ui';
 import {
   Fragment,
   useCallback,
@@ -53,7 +60,6 @@ import {
   newestOf,
   REEVALUATED,
   statusLabels,
-  timeLabel,
   views,
 } from '../lib/format';
 import {
@@ -69,6 +75,7 @@ import {
   picksIn,
 } from '../lib/groups';
 import type { Translate } from '../lib/i18n';
+import { neighbourTarget, type Target, targetsOf } from '../lib/inbox-search';
 import { severalWorkspaces } from '../lib/mode';
 import {
   type Draft,
@@ -98,7 +105,6 @@ import {
   slashSend,
 } from '../lib/quick-replies';
 import { READ_RETRY_PAUSE_MS, shouldCallRead } from '../lib/read-receipts';
-import { previewLine } from '../lib/server-text';
 import {
   ariaKeys,
   canSwitchConversation,
@@ -133,9 +139,11 @@ import { ContactAvatar } from './contacts/avatar';
 import { ContactTab } from './contacts/panel';
 import { photoSrc, usePhotoCheck } from './contacts/photo';
 import { useTags } from './contacts/tags';
+import { ConversationRow } from './conversation-row';
 import { GroupPanel } from './group-panel';
 import { useT } from './i18n';
 import { InboxFilters, type ListFilter } from './inbox-filters';
+import { SearchField, SearchResults, useInboxSearch } from './inbox-search';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { FirstStepsCard, InboxTour, useOnboarding, Welcome } from './onboarding';
 import { useOwnTyping } from './own-typing';
@@ -192,6 +200,13 @@ const outboxDeps = (tr: Translate): OutboxDeps<TimelineItem> => ({
       ? errorText(tr, err.code, err.body.ownerName as string | undefined)
       : errorText(tr, undefined),
 });
+/** A new one each time a row is chosen: the same message may be asked for again. */
+interface OpenAt {
+  messageId: string | null;
+}
+const FOUND_MS = 4000;
+/** This close to the end of what is loaded, the newer messages are brought. */
+const NEWER_PX = 300;
 const NO_DRAFTS: Draft<TimelineItem>[] = [];
 
 type Detail = ConversationItem & {
@@ -210,6 +225,12 @@ export function Inbox({ me }: { me: Me }) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [listError, setListError] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  // where the open conversation was asked to open: at a message the search found, or at its end
+  const [at, setAt] = useState<OpenAt>({ messageId: null });
+  const openChat = useCallback((id: string | null, messageId: string | null = null) => {
+    setSelected(id);
+    setAt({ messageId });
+  }, []);
   // `/?c=<id>` opens that conversation (08-crm criterion 29), e.g. from a contact's history.
   // The welcome waits for the address: it never covers a conversation someone came to open.
   const onboarding = useOnboarding(me);
@@ -229,10 +250,13 @@ export function Inbox({ me }: { me: Me }) {
   // The open conversation was joined into another one (60-contact-merge criterion 11): the unsent
   // text goes along.
   const draft = useRef<{ id: string; text: string; note: boolean } | null>(null);
-  const moveTo = useCallback((id: string, text: string, note: boolean) => {
-    draft.current = { id, text, note };
-    setSelected(id);
-  }, []);
+  const moveTo = useCallback(
+    (id: string, text: string, note: boolean) => {
+      draft.current = { id, text, note };
+      openChat(id);
+    },
+    [openChat],
+  );
   // used once: coming back to the conversation later starts empty, as in any other
   useEffect(() => {
     if (draft.current && draft.current.id !== selected) draft.current = null;
@@ -348,6 +372,24 @@ export function Inbox({ me }: { me: Me }) {
     }
   }
 
+  // The search takes the place of the views, the filters and the list (123-inbox-search)
+  const search = useInboxSearch(workspaceId, (kept) => {
+    if (!kept || me.workspaces.some((w) => w.id === kept)) setWorkspaceId(kept);
+  });
+  // the tour shows what the search hides
+  const searching = search.on && !onboarding.touring;
+  const openTarget = selected ? { conversationId: selected, messageId: at.messageId } : null;
+  const openFound = (t: Target) => openChat(t.conversationId, t.messageId);
+  function openFirst() {
+    const f = search.found;
+    if (!searching || !f || !search.current) return;
+    if (chatRef.current && !chatRef.current.canSwitch()) return;
+    const contact = f.contacts.items[0];
+    const to = targetsOf(f)[0];
+    if (contact && !f.conversations.items.length) window.location.assign(`/contacts/${contact.id}`);
+    else if (to) openFound(to);
+  }
+
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filters: ListFilter[] = [];
@@ -438,6 +480,7 @@ export function Inbox({ me }: { me: Me }) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const receives = useRef(false);
   receives.current = receivesByTurns(queues);
+  const searchEvent = search.onEvent;
   const onEvent = useCallback(
     (e: RealtimeEvent) => {
       // who is viewing and the customer typing are for the open conversation only (57)
@@ -451,6 +494,7 @@ export function Inbox({ me }: { me: Me }) {
       if (e.kind === 'deal' || e.kind === 'order') return;
       // sync progress is for the Numbers page only (28-history-progress criterion 8)
       if (e.kind === 'history') return;
+      searchEvent(e);
       if (pending.current) clearTimeout(pending.current);
       pending.current = setTimeout(() => {
         void loadList();
@@ -461,10 +505,11 @@ export function Inbox({ me }: { me: Me }) {
       // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
       if (e.kind === 'contact' && selected) chatRef.current?.refresh();
     },
-    [loadList, loadQueues, reloadNumbers, selected],
+    [loadList, loadQueues, reloadNumbers, selected, searchEvent],
   );
   useRealtime(onEvent, () => {
     void loadList();
+    search.rereadAll();
     void loadQueues();
     chatRef.current?.refresh();
   });
@@ -473,22 +518,40 @@ export function Inbox({ me }: { me: Me }) {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
     const id = matchShortcut(e, 'idle');
-    if (id !== 'next-conversation' && id !== 'prev-conversation' && id !== 'help') return;
+    if (
+      id !== 'next-conversation' &&
+      id !== 'prev-conversation' &&
+      id !== 'help' &&
+      id !== 'search'
+    )
+      return;
     if (!shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())) return;
     if (id === 'help') {
       e.preventDefault();
       openHelp();
       return;
     }
+    if (id === 'search') {
+      e.preventDefault();
+      search.input.current?.focus();
+      search.input.current?.select();
+      return;
+    }
     // never over a draft, a file, a reply or a recording (criterion 13a)
     if (chatRef.current && !chatRef.current.canSwitch()) return;
     e.preventDefault();
+    const dir = id === 'next-conversation' ? 'next' : 'prev';
+    if (searching) {
+      const to = search.found && neighbourTarget(targetsOf(search.found), openTarget, dir);
+      if (to) openFound(to);
+      return;
+    }
     const next = neighbourConversation(
       (items ?? []).map((c) => c.id),
       selected,
-      id === 'next-conversation' ? 'next' : 'prev',
+      dir,
     );
-    if (next) setSelected(next);
+    if (next) openChat(next);
   };
   useEffect(() => {
     const f = (e: KeyboardEvent) => onKey.current(e);
@@ -503,7 +566,7 @@ export function Inbox({ me }: { me: Me }) {
       {stopped.map((d) => (
         <div className="banner" role="alert" key={d.id}>
           <span>{tr('inbox.notEverythingWasSentToD', { d: d.name, error: d.error })}</span>
-          <button type="button" onClick={() => setSelected(d.id)}>
+          <button type="button" onClick={() => openChat(d.id)}>
             {tr('inbox.openConversation')}
           </button>
         </div>
@@ -513,23 +576,28 @@ export function Inbox({ me }: { me: Me }) {
           <div className="filters">
             <InboxFilters
               title={<h1>{tr('common.conversations')}</h1>}
-              filters={filters}
+              below={
+                !lacksWorkspace(me) && <SearchField search={search} me={me} onEnter={openFirst} />
+              }
+              filters={searching ? [] : filters}
               open={filtersOpen}
               onOpen={setFiltersOpen}
             />
-            <nav className="tabs" aria-label={tr('inbox.view')} data-tour="views">
-              {views(tr).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  aria-pressed={view === v.id}
-                  onClick={() => setView(v.id)}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </nav>
-            {receivesByTurns(queues) && (
+            {!searching && (
+              <nav className="tabs" aria-label={tr('inbox.view')} data-tour="views">
+                {views(tr).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={view === v.id}
+                    onClick={() => setView(v.id)}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {!searching && receivesByTurns(queues) && (
               <div className="receiving">
                 <Switch
                   label={tr('inbox.receiveConversations')}
@@ -545,11 +613,13 @@ export function Inbox({ me }: { me: Me }) {
               </div>
             )}
           </div>
-          {phone && onboarding.steps && (
+          {!searching && phone && onboarding.steps && (
             <FirstStepsCard steps={onboarding.steps} onClose={onboarding.endSteps} />
           )}
           {lacksWorkspace(me) ? (
             <NoWorkspace />
+          ) : searching ? (
+            <SearchResults search={search} me={me} open={openTarget} onOpen={openFound} />
           ) : listError ? (
             <div className="empty">
               <p>{tr('inbox.couldntLoadTheConversations')}</p>
@@ -597,36 +667,12 @@ export function Inbox({ me }: { me: Me }) {
             <ul>
               {items.map((c) => (
                 <li key={c.id}>
-                  <button
-                    type="button"
-                    className="thread-row"
-                    aria-current={c.id === selected}
-                    onClick={() => setSelected(c.id)}
-                  >
-                    <ContactAvatar name={conversationLabel(tr, c)} photo={photoSrc(c.contact)} />
-                    <span className="row1">
-                      <span className="name">
-                        {conversationLabel(tr, c)}
-                        {c.group && <span className="group-badge">{tr('common.group')}</span>}
-                      </span>
-                      <span className="time">{timeLabel(tr, c.lastMessageAt)}</span>
-                    </span>
-                    <span className="preview">{previewLine(tr, c.preview ?? '')}</span>
-                    <span className="meta">
-                      {severalWorkspaces(me) && <span className="tag">{c.workspace.name}</span>}
-                      <span className="number-name">{c.number.label}</span>
-                      {c.queue && <span>· {c.queue.name}</span>}
-                      <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
-                      {c.unreadCount > 0 && (
-                        <span
-                          className="unread"
-                          title={tr('inbox.unreadcountUnread', { unreadCount: c.unreadCount })}
-                        >
-                          {c.unreadCount}
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                  <ConversationRow
+                    c={c}
+                    me={me}
+                    open={c.id === selected}
+                    onOpen={() => openChat(c.id)}
+                  />
                 </li>
               ))}
               {nextCursor && (
@@ -643,6 +689,7 @@ export function Inbox({ me }: { me: Me }) {
           <Chat
             key={selected}
             id={selected}
+            at={at}
             me={me}
             queues={queues}
             botPref={botPref}
@@ -653,7 +700,7 @@ export function Inbox({ me }: { me: Me }) {
             outbox={outbox}
             dealDrafts={dealDrafts}
             onShowShortcuts={openHelp}
-            onBack={() => setSelected(null)}
+            onBack={() => openChat(null)}
             onChanged={() => void loadList()}
           />
         ) : (
@@ -688,6 +735,7 @@ export function Inbox({ me }: { me: Me }) {
 
 function Chat({
   id,
+  at,
   me,
   queues,
   botPref,
@@ -702,6 +750,7 @@ function Chat({
   onChanged,
 }: {
   id: string;
+  at: OpenAt;
   me: Me;
   queues: Queue[];
   botPref: BotOnResolve;
@@ -797,6 +846,18 @@ function Chat({
       el.addEventListener(name, mark, { passive: true });
     }
   }, []);
+  // Opened at a message the search found (123-inbox-search S3): a stretch of the conversation, with
+  // newer messages still to bring. `shown` changes with each stretch, so a late answer is left out.
+  const [hasNewer, setHasNewer] = useState(false);
+  const newer = useRef(false);
+  const shown = useRef(0);
+  const opening = useRef(false);
+  const refreshAfter = useRef(false);
+  const loadingNewer = useRef(false);
+  const [landing, setLanding] = useState<OpenAt | null>(null);
+  const [lit, setLit] = useState<OpenAt | null>(null);
+  // its last message was not in view yet: until then nothing is marked as read (criterion 18)
+  const endUnseen = useRef(false);
   const loadOlderRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
     // another conversation: its own history state (`id` is the reason this runs)
@@ -808,63 +869,216 @@ function Chat({
   }, [id]);
 
   const readPausedUntil = useRef(0);
-  const refresh = useCallback(
-    async (trigger = false) => {
-      try {
-        const [d, page] = await Promise.all([
-          api<Detail>(`/conversations/${id}`),
-          api<{ items: TimelineItem[]; hasMore: boolean }>(`/conversations/${id}/messages`),
-        ]);
-        setDetail(d);
-        // An answer from WhatsApp landed above what is shown: bring it in (criterion 22).
-        const before = historyState.current;
-        historyState.current = d.history?.state ?? null;
-        if (before === 'requested' && historyState.current !== 'requested') {
-          askedHistory.current = false;
-          setTimeout(() => void loadOlderRef.current(), 0);
-        }
-        setMessages((prev) => {
-          // keep older pages already loaded
-          const older = (prev ?? []).filter(
-            (m) =>
-              !page.items.some((p) => p.id === m.id) &&
-              m.createdAt < (page.items[0]?.createdAt ?? ''),
-          );
-          return [...older, ...page.items];
-        });
-        setHasMore((h) => (reachedTop.current ? h : h || page.hasMore));
-        if (
-          (trigger || Date.now() >= readPausedUntil.current) &&
-          shouldCallRead({
-            visible: document.visibilityState === 'visible',
-            unreadCount: d.unreadCount,
-            whatsappUnread: d.whatsappUnread ?? 0,
-          })
-        ) {
-          // A failed /read shows nothing and is not repeated by the refresh its own event causes;
-          // the next trigger of criterion 16 tries again (criterion 16a, review finding 1).
-          await api(`/conversations/${id}/read`, { method: 'POST' }).then(
-            () => {
-              readPausedUntil.current = 0;
-            },
-            () => {
-              readPausedUntil.current = Date.now() + READ_RETRY_PAUSE_MS;
-            },
-          );
-        }
-      } catch (err) {
-        const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
-        if (typeof to === 'string') {
-          outbox.move(id, to);
-          dealDrafts.move(id, to);
-          onMoved(to, written.current.text, written.current.noteMode);
-          return;
-        }
-        setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
+  const latestDetail = useRef<Detail | null>(null);
+  const markRead = useCallback(
+    async (d: Detail, trigger: boolean) => {
+      if (endUnseen.current) return;
+      if (!trigger && Date.now() < readPausedUntil.current) return;
+      if (
+        !shouldCallRead({
+          visible: document.visibilityState === 'visible',
+          unreadCount: d.unreadCount,
+          whatsappUnread: d.whatsappUnread ?? 0,
+        })
+      )
+        return;
+      // A failed /read shows nothing and is not repeated by the refresh its own event causes;
+      // the next trigger of criterion 16 tries again (criterion 16a, review finding 1).
+      await api(`/conversations/${id}/read`, { method: 'POST' }).then(
+        () => {
+          readPausedUntil.current = 0;
+        },
+        () => {
+          readPausedUntil.current = Date.now() + READ_RETRY_PAUSE_MS;
+        },
+      );
+    },
+    [id],
+  );
+  const showDetail = useCallback((d: Detail) => {
+    latestDetail.current = d;
+    setDetail(d);
+    const before = historyState.current;
+    historyState.current = d.history?.state ?? null;
+    return before === 'requested' && historyState.current !== 'requested';
+  }, []);
+  /** The conversation is gone: joined into another one, or erased. */
+  const cannotRead = useCallback(
+    (err: unknown) => {
+      const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
+      if (typeof to === 'string') {
+        outbox.move(id, to);
+        dealDrafts.move(id, to);
+        onMoved(to, written.current.text, written.current.noteMode);
+        return;
       }
+      setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     },
     [id, onMoved, outbox, dealDrafts, tr],
   );
+  /** The message in the middle of the view: a stretch is read again around it. */
+  const inTheMiddle = useCallback((): string | null => {
+    const view = timeline.current?.getBoundingClientRect();
+    if (!view) return null;
+    const all = [...(timeline.current?.querySelectorAll<HTMLElement>('[data-message]') ?? [])];
+    const half = view.top + view.height / 2;
+    const el = all.find((m) => m.getBoundingClientRect().bottom >= half) ?? all.at(-1);
+    return el?.dataset.message ?? null;
+  }, []);
+  const refresh = useCallback(
+    async (trigger = false) => {
+      // it may have asked before what changed now: this goes after it
+      if (opening.current) {
+        refreshAfter.current = true;
+        return;
+      }
+      const mine = shown.current;
+      const middle = newer.current ? inTheMiddle() : null;
+      if (newer.current && !middle) return;
+      try {
+        const [d, page] = await Promise.all([
+          api<Detail>(`/conversations/${id}`),
+          api<{ items: TimelineItem[]; hasMore: boolean }>(
+            `/conversations/${id}/messages${middle ? `?around=${middle}` : ''}`,
+          ),
+        ]);
+        if (mine !== shown.current) return;
+        // An answer from WhatsApp landed above what is shown: bring it in (criterion 22).
+        if (showDetail(d)) {
+          askedHistory.current = false;
+          setTimeout(() => void loadOlderRef.current(), 0);
+        }
+        if (middle) {
+          // never the newest ones right after an old one (123-inbox-search criterion 17)
+          const now = new Map(page.items.map((m) => [m.id, m]));
+          setMessages((prev) => (prev ?? []).map((m) => now.get(m.id) ?? m));
+          // the end was reached meanwhile: what changed may be after it
+          if (!newer.current) void refresh();
+        } else {
+          setMessages((prev) => {
+            // keep older pages already loaded
+            const older = (prev ?? []).filter(
+              (m) =>
+                !page.items.some((p) => p.id === m.id) &&
+                m.createdAt < (page.items[0]?.createdAt ?? ''),
+            );
+            return [...older, ...page.items];
+          });
+          setHasMore((h) => (reachedTop.current ? h : h || page.hasMore));
+        }
+        await markRead(d, trigger);
+      } catch (err) {
+        if (mine === shown.current) cannotRead(err);
+      }
+    },
+    [id, inTheMiddle, showDetail, markRead, cannotRead],
+  );
+
+  /** Shows the conversation at a message, or at its end, in place of what is on screen. */
+  const showAt = useCallback(
+    async (messageId: string | null) => {
+      shown.current += 1;
+      const mine = shown.current;
+      opening.current = true;
+      if (messageId) endUnseen.current = true;
+      try {
+        const [d, page] = await Promise.all([
+          api<Detail>(`/conversations/${id}`),
+          api<{ items: TimelineItem[]; hasMore: boolean; hasNewer: boolean }>(
+            `/conversations/${id}/messages${messageId ? `?around=${messageId}` : ''}`,
+          ),
+        ]);
+        if (mine !== shown.current) return;
+        opening.current = false;
+        showDetail(d);
+        const put = () => {
+          newer.current = page.hasNewer;
+          reachedTop.current = !page.hasMore;
+          setHasNewer(page.hasNewer);
+          setHasMore(page.hasMore);
+          setMessages(page.items);
+        };
+        // what comes is not "new messages"
+        if (chatScroll.current) chatScroll.current.hold(put);
+        else put();
+        // after it: `hold` keeps what was being read in place
+        setLanding({ messageId });
+      } catch (err) {
+        if (mine !== shown.current) return;
+        opening.current = false;
+        // the message is not there any more: the conversation is
+        if (messageId && err instanceof ApiError && err.status === 400) void showAt(null);
+        else cannotRead(err);
+      }
+      if (refreshAfter.current && !opening.current) {
+        refreshAfter.current = false;
+        void refresh();
+      }
+    },
+    [id, showDetail, cannotRead, refresh],
+  );
+
+  /** Its last message came into view, right after opening or by scrolling: now it is read. */
+  const lookAtEnd = useCallback(() => {
+    const view = timeline.current;
+    if (!endUnseen.current || newer.current || !view) return;
+    const last = [...view.querySelectorAll('[data-message]')].at(-1)?.getBoundingClientRect();
+    if (last && last.bottom > view.getBoundingClientRect().bottom + END_SLACK_PX) return;
+    endUnseen.current = false;
+    if (latestDetail.current) void markRead(latestDetail.current, true);
+  }, [markRead]);
+
+  useLayoutEffect(() => {
+    if (!landing || !timeline.current) return;
+    if (landing.messageId) {
+      const el = timeline.current.querySelector<HTMLElement>(
+        `[data-message="${landing.messageId}"]`,
+      );
+      if (el) chatScroll.current?.land(el);
+      setLit(landing);
+    } else chatScroll.current?.toEnd();
+    setLanding(null);
+    lookAtEnd();
+  }, [landing, lookAtEnd]);
+  useEffect(() => {
+    if (!lit) return;
+    const off = setTimeout(() => setLit(null), FOUND_MS);
+    return () => clearTimeout(off);
+  }, [lit]);
+
+  /** To the last message: loads it when only a stretch is here (criteria 16, 17). */
+  function toLatest() {
+    if (newer.current || opening.current) void showAt(null);
+    else chatScroll.current?.toEnd();
+  }
+
+  async function loadNewer() {
+    const last = messages?.at(-1);
+    if (!last || !newer.current || loadingNewer.current || opening.current) return;
+    loadingNewer.current = true;
+    const mine = shown.current;
+    try {
+      const page = await api<{ items: TimelineItem[]; hasNewer: boolean }>(
+        `/conversations/${id}/messages?after=${last.id}`,
+      );
+      if (mine !== shown.current) return;
+      const add = () => {
+        newer.current = page.hasNewer;
+        setHasNewer(page.hasNewer);
+        setMessages((prev) => [
+          ...(prev ?? []),
+          ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
+        ]);
+      };
+      if (chatScroll.current) chatScroll.current.hold(add);
+      else add();
+      lookAtEnd();
+    } catch (err) {
+      setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
+    } finally {
+      loadingNewer.current = false;
+    }
+  }
 
   // The tab becoming visible again counts as reading (criterion 16).
   useEffect(() => {
@@ -888,18 +1102,25 @@ function Chat({
     };
   }, [handle, refresh, presence.onEvent]);
 
+  const opened = useRef(false);
   useEffect(() => {
-    void refresh(true);
-  }, [refresh]);
+    if (at.messageId) void showAt(at.messageId);
+    else if (!opened.current) void refresh(true);
+    // its row in the list, chosen while the chat is at an old message
+    else if (newer.current || opening.current) void showAt(null);
+    opened.current = true;
+  }, [at, refresh, showAt]);
 
   async function loadOlder() {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;
     loadingOlder.current = true;
+    const mine = shown.current;
     try {
       const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
         `/conversations/${id}/messages?before=${first.id}`,
       );
+      if (mine !== shown.current) return;
       // the message the person was reading stays in place
       const add = () => {
         setMessages((prev) => [
@@ -937,6 +1158,12 @@ function Chat({
   function onTimelineScroll() {
     const el = timeline.current;
     if (!el) return;
+    lookAtEnd();
+    if (
+      el.scrollTop > timelineTop.current &&
+      el.scrollHeight - el.scrollTop - el.clientHeight < NEWER_PX
+    )
+      void loadNewer();
     // the chat also scrolls by itself, to follow: only a move up is the person's
     const up = el.scrollTop < timelineTop.current;
     timelineTop.current = el.scrollTop;
@@ -1128,7 +1355,7 @@ function Chat({
     // its own id, never a failed text's (32: 5)
     const clientMessageId = sendIds.current.file(blob);
     outbox.clearError(id);
-    chatScroll.current?.toEnd();
+    toLatest();
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -1328,7 +1555,7 @@ function Chat({
       setReplyTo(null);
       setError(null);
     });
-    chatScroll.current?.toEnd();
+    toLatest();
     void outbox.start(id, conversationLabel(tr, detail), { caption, own, quote });
     focusBox('if-allowed');
   }
@@ -1344,7 +1571,7 @@ function Chat({
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
         : { text: posted, mentions: [], mentionAll: false };
-    chatScroll.current?.toEnd();
+    toLatest();
     sending.current = true;
     flushSync(() => {
       setBusy(true);
@@ -1741,6 +1968,7 @@ function Chat({
             onScroll={onTimelineScroll}
             chat={chatScroll}
             newest={newestOf(messages, me.user.id)}
+            onLatest={hasNewer ? toLatest : undefined}
             onJump={() => focusBox()}
           >
             {hasMore ? (
@@ -1761,6 +1989,7 @@ function Chat({
                 <DayLine at={m.createdAt} before={messages[i - 1]?.createdAt} />
                 <Bubble
                   m={m}
+                  found={lit?.messageId === m.id}
                   showSender={
                     !!m.sender &&
                     (messages[i - 1]?.sender?.jid !== m.sender.jid ||
@@ -1779,6 +2008,15 @@ function Chat({
                 />
               </Fragment>
             ))}
+            {hasNewer && (
+              <button
+                type="button"
+                onClick={() => void loadNewer()}
+                style={{ alignSelf: 'center' }}
+              >
+                {tr('inbox.laterMessages')}
+              </button>
+            )}
           </ChatScroll>
           <div className={`composer${noteMode ? ' note-mode' : ''}`}>
             {ownTyping.shown && !noteMode && (
@@ -2114,7 +2352,7 @@ function Chat({
               onSent={() => {
                 // closed first: the dialog hands focus to its button, then the box takes it
                 flushSync(() => setPolling(false));
-                chatScroll.current?.toEnd();
+                toLatest();
                 focusBox('if-allowed');
                 onChanged();
                 void refresh();
@@ -2237,12 +2475,15 @@ export function DayLine({ at, before }: { at: string; before: string | undefined
 
 export function Bubble({
   m,
+  found = false,
   onReply,
   showSender = false,
   onDownload,
   onTranscribe,
 }: {
   m: TimelineItem;
+  /** The one the search opened: it stands out for a moment. */
+  found?: boolean;
   onReply?: (() => void) | undefined;
   /** 24-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
   showSender?: boolean;
@@ -2251,7 +2492,12 @@ export function Bubble({
   onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
   const tr = useT();
-  if (m.kind === 'event') return <div className="event">{eventText(tr, m.event)}</div>;
+  if (m.kind === 'event')
+    return (
+      <div className="event" data-message={m.id}>
+        {eventText(tr, m.event)}
+      </div>
+    );
   const aiNote = m.kind === 'note' && m.author.type === 'bot' && !!m.author.flow;
   const cls =
     m.kind === 'note'
@@ -2264,9 +2510,10 @@ export function Bubble({
   const label = kindLabel(tr, m);
   return (
     <div
+      data-message={m.id}
       className={`${cls}${m.callsBusiness ? ' calls-business' : ''}${
         m.status === 'failed' && m.failureReason === REEVALUATED ? ' reevaluated' : ''
-      }`}
+      }${found ? ' found' : ''}`}
     >
       {showSender && m.sender && <div className="sender">{m.sender.name}</div>}
       {m.kind === 'note' && (

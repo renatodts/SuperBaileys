@@ -280,6 +280,52 @@ try {
       waTimestamp: threeDays,
       createdAt: threeDays,
     });
+    // 123-inbox-search: a long conversation, resolved and old, with an early message to find
+    const monthAgo = Date.now() - 30 * 86_400_000;
+    const [searched] = await tx
+      .insert(schema.contacts)
+      .values({
+        workspaceId: main.id,
+        name: 'Helena Prado',
+        phone: '5548936180123',
+        jid: '5548936180123@s.whatsapp.net',
+      })
+      .returning();
+    if (!searched) throw new Error('seed');
+    const [searchedConversation] = await tx
+      .insert(schema.conversations)
+      .values({
+        workspaceId: main.id,
+        waNumberId: number.id,
+        contactId: searched.id,
+        status: 'resolved',
+        ownerType: 'none',
+        unreadCount: 12,
+        lastMessagePreview: 'Mensagem 80 da conversa',
+        lastMessageAt: new Date(monthAgo),
+      })
+      .returning();
+    if (!searchedConversation) throw new Error('seed');
+    await tx.insert(schema.messages).values(
+      Array.from({ length: 80 }, (_, i) => {
+        const at = new Date(monthAgo - (79 - i) * 60_000);
+        return {
+          workspaceId: main.id,
+          conversationId: searchedConversation.id,
+          waNumberId: number.id,
+          waMessageId: `E2E-SEARCH-${i + 1}`,
+          direction: 'in' as const,
+          authorType: 'contact' as const,
+          kind: 'text',
+          text:
+            i === 9
+              ? 'Vocês têm velas azuis de baunilha para entregar amanhã em Florianópolis?'
+              : `Mensagem ${i + 1} da conversa`,
+          waTimestamp: at,
+          createdAt: at,
+        };
+      }),
+    );
     // 27-audio-transcription: received audios, one transcribed, one failed, one without a transcript.
     // 43-bot-typing criterion 14: planned bot replies, waiting and typing, and one the bot stopped
     const [contact6] = await tx
@@ -749,6 +795,7 @@ try {
       audioConversationId: conversation4.id,
       simulatedConversationId: conversation6.id,
       historyConversationId: conversation3.id,
+      searchConversationId: searchedConversation.id,
       secondConversationId: conversation2.id,
       groupConversationId: groupConversation.id,
       workspaceId: main.id,

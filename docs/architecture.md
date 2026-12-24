@@ -82,6 +82,14 @@ as `wa.group.update` on `wa-group-update` (on session open, on group events and 
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
 once, other group files only when an agent asks for them (AD-043).
 
+### Search of the inbox (AD-145)
+
+`POST /search/{conversations,contacts,messages}` read inside `withTenant`. Messages go through `search_messages()`,
+a `SECURITY DEFINER` function that returns ids of the caller's workspaces, because row level security keeps PostgreSQL
+from using the index `messages_search_idx`; the rows are then read again under it. The api builds that index after it
+starts (`ensureSearchIndex`, one process at a time, nothing locked) and tries again if it fails; until it is there the
+search of messages answers `search_preparing`, and the other two work.
+
 ### Inbox queues (AD-076)
 
 A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the

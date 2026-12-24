@@ -1305,3 +1305,94 @@ button.link {
 .chat-panel-body {
   overflow-wrap: anywhere;
 }
+
+/* The search over the list (123-inbox-search) */
+.inbox-search {
+  position: relative;
+  display: block;
+}
+.inbox-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.inbox-search > input {
+  padding-inline: 38px;
+  text-overflow: ellipsis;
+}
+.inbox-search > input::-webkit-search-cancel-button {
+  display: none;
+}
+.inbox-search > button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  padding: 8px;
+  color: var(--muted);
+}
+.search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 12px;
+}
+.list .search-results ul {
+  overflow: visible;
+  padding-block: 0;
+}
+.search-results h2 {
+  margin: 0;
+  padding: 14px 18px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.search-results section + section {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.search-results a.thread-row {
+  /* as the buttons beside it */
+  line-height: normal;
+  color: inherit;
+  text-decoration: none;
+}
+.preview.found {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.preview.found b {
+  font-weight: 600;
+}
+.preview.found mark {
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+.search-more,
+.search-problem {
+  padding: 6px 18px 12px;
+}
+.search-problem {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.search-more p,
+.search-problem p {
+  margin: 0;
+  color: var(--muted);
+}
+/* the message the search opened stands out for a moment */
+.bubble.found {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
