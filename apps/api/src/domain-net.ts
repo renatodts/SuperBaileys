@@ -23,7 +23,7 @@ export interface DomainNet {
   probe(domain: string, answer: BrandCheck, addresses?: string[]): Promise<HttpsResult>;
 }
 /** Whether a `GET /branding` body is the expected panel's. */
-export type BrandCheck = (body: { agencyId: string | null; companyId: string | null }) => boolean;
+export type BrandCheck = (body: { companyId: string | null }) => boolean;
 
 /** The part of `dns.promises.Resolver` used here, so tests can answer. */
 export type DnsResolver = Pick<
@@ -38,7 +38,7 @@ const none = (err: unknown) => {
 };
 
 /**
- * `agency.com`, `agency.com.br`: probably a zone of its own, not a name inside one. Names are
+ * `company.com`, `company.com.br`: probably a zone of its own, not a name inside one. Names are
  * registered under a category in `.br`, whichever it is. A hint only: `ownZone` finds the others.
  */
 const ROOT =
@@ -177,12 +177,9 @@ export function createDomainNet(o: DomainNetOptions = {}): DomainNet {
         if (res.status >= 500) return 'unreachable';
         if (res.status !== 200) return 'other_site';
         const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-        const id = body?.agencyId;
-        if (!body || typeof body.pinned !== 'boolean' || (id !== null && typeof id !== 'string')) {
-          return 'other_site';
-        }
+        if (!body || typeof body.pinned !== 'boolean') return 'other_site';
         const companyId = typeof body.companyId === 'string' ? body.companyId : null;
-        return answer({ agencyId: id, companyId }) ? 'ok' : 'other_site';
+        return answer({ companyId }) ? 'ok' : 'other_site';
       } catch (err) {
         const code = String((err as { cause?: { code?: string } }).cause?.code ?? '');
         return /CERT|SSL|TLS|SIGNATURE|EPROTO/.test(code) && code !== 'UND_ERR_CONNECT_TIMEOUT'

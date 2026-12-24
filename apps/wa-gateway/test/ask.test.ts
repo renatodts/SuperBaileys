@@ -68,7 +68,7 @@ async function started(open = true, answer: () => Response = () => new Response(
     sock.open();
     await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
   }
-  const who = { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId };
+  const who = { numberId: n.id, companyId: n.companyId };
   const options = { prefix: h.prefix, waitMs: 3_000 };
   return {
     sock,
@@ -101,7 +101,7 @@ describe('is this phone on WhatsApp (criterion 4)', () => {
 
   it('gives up without a gateway, and leaves nothing for one that comes later', async () => {
     const n = await h.addNumber('running');
-    const who = { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId };
+    const who = { numberId: n.id, companyId: n.companyId };
     const askId = randomUUID();
     const options = { prefix: h.prefix, waitMs: 300 };
     expect(await askLookup(h.redis, { ...who, askId, phone: '5511988887777' }, options)).toBeNull();

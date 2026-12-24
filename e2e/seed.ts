@@ -23,19 +23,13 @@ try {
   const seen = new Date().toISOString();
   const onboarding = { tour: seen, steps: seen };
   const ids = await withSystem(owner.db, async (tx) => {
-    const [agency] = await tx
-      .insert(schema.agencies)
-      // the row every company still hangs from, until the rename of 118-workspaces-only
-      .values({ name: 'Agência E2E', slug: 'e2e', isDefault: true })
-      .returning();
-    if (!agency) throw new Error('seed');
     const [main, other, alone, first] = await tx
       .insert(schema.companies)
       .values([
-        { agencyId: agency.id, name: 'Riviera', isDefault: true },
-        { agencyId: agency.id, name: 'Outra Empresa' },
-        { agencyId: agency.id, name: 'Filial' },
-        { agencyId: agency.id, name: 'Estreia' },
+        { name: 'Riviera', isDefault: true },
+        { name: 'Outra Empresa' },
+        { name: 'Filial' },
+        { name: 'Estreia' },
       ])
       .returning();
     if (!main || !other || !alone || !first) throw new Error('seed');
@@ -67,19 +61,18 @@ try {
       .returning();
     if (!duda) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
-      { agencyId: agency.id, companyId: other.id, userId: ana.id, role: 'admin' },
-      { agencyId: agency.id, companyId: main.id, userId: mara.id, role: 'admin' },
-      { agencyId: agency.id, companyId: other.id, userId: mara.id, role: 'admin' },
-      { agencyId: agency.id, companyId: alone.id, userId: nina.id, role: 'admin' },
-      { agencyId: agency.id, companyId: first.id, userId: duda.id, role: 'admin' },
+      { companyId: main.id, userId: ana.id, role: 'admin' },
+      { companyId: other.id, userId: ana.id, role: 'admin' },
+      { companyId: main.id, userId: mara.id, role: 'admin' },
+      { companyId: other.id, userId: mara.id, role: 'admin' },
+      { companyId: alone.id, userId: nina.id, role: 'admin' },
+      { companyId: first.id, userId: duda.id, role: 'admin' },
     ]);
     const [number] = await tx
       .insert(schema.waNumbers)
       // connected, so older history can be requested (26-history-sync); no gateway runs here
       // 28-history-progress: its counters hold the one synced message seeded below
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         label: 'Loja',
         // running, so a conversation can be started from a contact (61-crm-tools)
@@ -95,7 +88,6 @@ try {
     const labels = FIELD_LABELS;
     await tx.insert(schema.customFields).values(
       labels.map((label, i) => ({
-        agencyId: agency.id,
         companyId: main.id,
         key: `campo_${i + 1}`,
         label,
@@ -106,7 +98,6 @@ try {
     const [contact] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Renato Cliente',
         phone: '5548936180001',
@@ -118,7 +109,6 @@ try {
     const [conversation] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact.id,
@@ -130,7 +120,6 @@ try {
       .returning();
     if (!conversation) throw new Error('seed');
     await tx.insert(schema.messages).values({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: conversation.id,
       waNumberId: number.id,
@@ -145,7 +134,6 @@ try {
     const [contact2] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Bia Cliente',
         phone: '5548936180002',
@@ -156,7 +144,6 @@ try {
     const [conversation2] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact2.id,
@@ -170,7 +157,6 @@ try {
     if (!conversation2) throw new Error('seed');
     // 34-ai-extra-tools criterion 5: a note an AI agent wrote, signed with the agent and the flow
     await tx.insert(schema.messages).values({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: conversation2.id,
       waNumberId: number.id,
@@ -184,7 +170,6 @@ try {
     const [group] = await tx
       .insert(schema.waGroups)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         jid: '120363000000000001@g.us',
@@ -197,7 +182,6 @@ try {
     if (!group) throw new Error('seed');
     await tx.insert(schema.waGroupParticipants).values([
       {
-        agencyId: agency.id,
         companyId: main.id,
         groupId: group.id,
         jid: '111111111111111@lid',
@@ -205,7 +189,6 @@ try {
         admin: 'admin' as const,
       },
       {
-        agencyId: agency.id,
         companyId: main.id,
         groupId: group.id,
         jid: '222222222222222@lid',
@@ -213,7 +196,6 @@ try {
         admin: 'member' as const,
       },
       {
-        agencyId: agency.id,
         companyId: main.id,
         groupId: group.id,
         jid: '5548999990000@s.whatsapp.net',
@@ -223,7 +205,6 @@ try {
     const [groupConversation] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         groupId: group.id,
@@ -235,7 +216,6 @@ try {
       .returning();
     if (!groupConversation) throw new Error('seed');
     await tx.insert(schema.messages).values({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: groupConversation.id,
       waNumberId: number.id,
@@ -248,7 +228,6 @@ try {
       waTimestamp: new Date(Date.now() - 7_200_000),
     });
     await tx.insert(schema.messages).values({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: groupConversation.id,
       waNumberId: number.id,
@@ -267,7 +246,6 @@ try {
     const [contact3] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Caio Histórico',
         phone: '5548936180003',
@@ -279,7 +257,6 @@ try {
     const [conversation3] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact3.id,
@@ -291,7 +268,6 @@ try {
       .returning();
     if (!conversation3) throw new Error('seed');
     await tx.insert(schema.messages).values({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: conversation3.id,
       waNumberId: number.id,
@@ -309,7 +285,6 @@ try {
     const [contact6] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Edu Simulado',
         phone: '5548936180006',
@@ -320,7 +295,6 @@ try {
     const [conversation6] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact6.id,
@@ -334,7 +308,6 @@ try {
     if (!conversation6) throw new Error('seed');
     const later = (ms: number) => new Date(Date.now() + ms).toISOString();
     const planned = (n: number, text: string, botSay: Record<string, unknown>, extra = {}) => ({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: conversation6.id,
       waNumberId: number.id,
@@ -350,7 +323,6 @@ try {
     });
     await tx.insert(schema.messages).values([
       {
-        agencyId: agency.id,
         companyId: main.id,
         conversationId: conversation6.id,
         waNumberId: number.id,
@@ -386,7 +358,6 @@ try {
     const [contact4] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Dani Áudio',
         phone: '5548936180004',
@@ -398,7 +369,6 @@ try {
     const [conversation4] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact4.id,
@@ -410,7 +380,6 @@ try {
       .returning();
     if (!conversation4) throw new Error('seed');
     const audio = (n: number, transcript?: Record<string, unknown>) => ({
-      agencyId: agency.id,
       companyId: main.id,
       conversationId: conversation4.id,
       waNumberId: number.id,
@@ -458,7 +427,6 @@ try {
     const [contact5] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Eva Atacado',
         phone: '5548936180005',
@@ -469,7 +437,6 @@ try {
     const [conversation5] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact5.id,
@@ -484,8 +451,8 @@ try {
     const [triage, sales] = await tx
       .insert(schema.botAgents)
       .values([
-        { agencyId: agency.id, companyId: main.id, name: 'Triagem', flow: {}, flowVersion: 1 },
-        { agencyId: agency.id, companyId: main.id, name: 'Vendas', flow: {}, flowVersion: 1 },
+        { companyId: main.id, name: 'Triagem', flow: {}, flowVersion: 1 },
+        { companyId: main.id, name: 'Vendas', flow: {}, flowVersion: 1 },
       ])
       .returning();
     if (!triage || !sales) throw new Error('seed');
@@ -502,7 +469,6 @@ try {
     ];
     await tx.insert(schema.botRuns).values(
       ended.map(([agentId, agentName, endReason, flowId], i) => ({
-        agencyId: agency.id,
         companyId: main.id,
         conversationId: conversation5.id,
         agentId,
@@ -523,9 +489,8 @@ try {
       const pair = await tx
         .insert(schema.contacts)
         .values([
-          { agencyId: agency.id, companyId: main.id, name, lid: `90000${i}@lid` },
+          { companyId: main.id, name, lid: `90000${i}@lid` },
           {
-            agencyId: agency.id,
             companyId: main.id,
             name,
             phone,
@@ -539,7 +504,6 @@ try {
         .insert(schema.conversations)
         .values(
           pair.map((c) => ({
-            agencyId: agency.id,
             companyId: main.id,
             waNumberId: number.id,
             contactId: c.id,
@@ -553,7 +517,6 @@ try {
         .returning();
       await tx.insert(schema.messages).values(
         chats.map((c, k) => ({
-          agencyId: agency.id,
           companyId: main.id,
           conversationId: c.id,
           waNumberId: number.id,
@@ -579,7 +542,6 @@ try {
       const [c] = await tx
         .insert(schema.contacts)
         .values({
-          agencyId: agency.id,
           companyId: main.id,
           name: `Elisa Pronta ${project}`,
           phone,
@@ -599,7 +561,6 @@ try {
       const [c] = await tx
         .insert(schema.contacts)
         .values({
-          agencyId: agency.id,
           companyId: main.id,
           name: `Bruna Compra ${project}`,
           phone,
@@ -613,7 +574,7 @@ try {
     // viewport. The spec deletes the tags it leaves.
     const suggestions: Record<string, string> = {};
     for (const [i, project] of ['desktop', 'phone'].entries()) {
-      const tenant = { agencyId: agency.id, companyId: main.id };
+      const tenant = { companyId: main.id };
       const people = await tx
         .insert(schema.contacts)
         .values(
@@ -664,7 +625,6 @@ try {
     const [contact7] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         name: 'Loja dos Cartões',
         phone: '554893618130',
@@ -676,7 +636,6 @@ try {
     const [conversation7] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: agency.id,
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact7.id,
@@ -768,7 +727,6 @@ try {
     ];
     await tx.insert(schema.messages).values(
       specials.map((m, i) => ({
-        agencyId: agency.id,
         companyId: main.id,
         conversationId: conversation7.id,
         waNumberId: number.id,

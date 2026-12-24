@@ -37,7 +37,7 @@ beforeEach(async () => {
     ),
   );
   await f.reset();
-  const of = { agencyId: f.id.agency, companyId: f.id.x };
+  const of = { companyId: f.id.x };
   const who = await f.contact({ jid: JID, phone: '5548999990000' });
   [number, conversationId] = await f.asOwner(async (tx) => {
     const [n] = await tx
@@ -94,7 +94,6 @@ const click = () => f.inX((tx) => sendSaleLink(tx, f.admin, cipher, dealId, cryp
 const update = async (messageId: string, change: 'sent' | 'failed' | 'delivered') => {
   const [m] = await f.asOwner((tx) => tx.select().from(messages).where(eq(messages.id, messageId)));
   return applyMessageUpdate(f.app.db, {
-    agencyId: f.id.agency,
     companyId: f.id.x,
     numberId: number,
     ...(change === 'delivered' ? {} : { clientMessageId: m?.clientMessageId as string }),

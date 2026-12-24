@@ -12,6 +12,7 @@ import {
   ensureAppRole,
   HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
+  organizationReader,
   runMigrations,
   SETTINGS_CIPHER_INFO,
   STORE_CIPHER_INFO,
@@ -24,6 +25,7 @@ import {
   QUEUES,
   SUBSCRIBER_REDIS,
   type SystemPing,
+  setOldOrganizations,
 } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -61,6 +63,7 @@ runMain(logger, async () => {
 
   const runtime = createDb(config.DATABASE_URL);
   await assertRestrictedRole(runtime.sql);
+  setOldOrganizations(organizationReader(runtime.db));
 
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   // First install (05-accounts criterion 1): the code is printed once, here, and nowhere else.

@@ -43,10 +43,10 @@ export const NO_BUYER = {
 /** Whose store a message is for; null for an unknown one or a suspended tenant (criterion 3). */
 export async function storeForCall(db: Db, id: string): Promise<InboxTenant | null> {
   if (!UUID.test(id)) return null;
-  const [r] = await db.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from store_for_call(${id}::uuid)`,
+  const [r] = await db.execute<{ company_id: string }>(
+    sql`select company_id from store_for_call(${id}::uuid)`,
   );
-  return r ? { agencyId: r.agency_id, companyId: r.company_id } : null;
+  return r ? { companyId: r.company_id } : null;
 }
 
 /** The connection a message was checked against. */
@@ -154,7 +154,6 @@ export async function receiveOrder(
   if (old) await tx.update(storeOrders).set(set).where(eq(storeOrders.id, old.id));
   else {
     await tx.insert(storeOrders).values({
-      agencyId: s.agencyId,
       companyId: s.companyId,
       storeId: s.id,
       number,
@@ -163,7 +162,6 @@ export async function receiveOrder(
   }
   const dealId = await dealIdOf(tx, s.companyId, saleId);
   return {
-    agencyId: s.agencyId,
     companyId: s.companyId,
     ...(link.contactId ? { contactId: link.contactId } : {}),
     ...(dealId ? { dealId } : {}),
@@ -591,7 +589,7 @@ export async function linkOrder(
     .update(storeOrders)
     .set({ contactId: c.id, contactVia: 'person' })
     .where(eq(storeOrders.id, id));
-  const of = { agencyId: o.agencyId, companyId: o.companyId };
+  const of = { companyId: o.companyId };
   if (o.contactId !== c.id) {
     await audit(tx, actor, {
       ...of,

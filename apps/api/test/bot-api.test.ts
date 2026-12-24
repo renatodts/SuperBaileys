@@ -21,7 +21,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
-const id = { agency: '', x: '', y: '', other: '', nx: '', ny: '', contact: '', conv: '' };
+const id = { x: '', y: '', other: '', nx: '', ny: '', contact: '', conv: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 const events: { kind: string; companyId: string; conversationId?: string }[] = [];
 
@@ -31,21 +31,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, other] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: b.id, name: 'Alheia' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Alheia' }])
       .returning();
     if (!x || !y || !other) throw new Error('seed');
     const [ana, bruno, olga] = await tx
@@ -60,21 +48,20 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !olga) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'admin' },
-      { agencyId: b.id, companyId: other.id, userId: olga.id, role: 'admin' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'admin' },
+      { companyId: other.id, userId: olga.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
-        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
+        { companyId: x.id, label: 'Balcão' },
+        { companyId: y.id, label: 'Oficina' },
       ])
       .returning();
     const [k] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         name: 'Cliente',
         phone: '5511900000002',
@@ -84,7 +71,6 @@ beforeAll(async () => {
     const [cv] = await tx
       .insert(schema.conversations)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         waNumberId: nx?.id as string,
         contactId: k?.id as string,
@@ -93,7 +79,6 @@ beforeAll(async () => {
       })
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       other: other.id,
@@ -280,7 +265,7 @@ describe('bot agents through the api', () => {
     const [foreign] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.botAgents)
-        .values({ agencyId: id.agency, companyId: id.y, name: 'De outra', flow: {} })
+        .values({ companyId: id.y, name: 'De outra', flow: {} })
         .returning(),
     );
     for (const agent of [nowhere, foreign?.id]) {
@@ -297,7 +282,6 @@ describe('bot agents through the api', () => {
     // a choice that ends a conversation's run tells the inbox
     await withSystem(owner.db, async (tx) => {
       await tx.insert(schema.botRuns).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: id.conv,
         agentId,
@@ -424,7 +408,6 @@ describe('bot agents through the api', () => {
   it('"Don\'t use bot" on a contact ends its run at once and is audited (30, 38)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.botRuns).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: id.conv,
         agentId,
@@ -505,7 +488,6 @@ describe('the group bot through the api (25-group-bots criteria 30, 31)', () => 
       const [g] = await tx
         .insert(schema.waGroups)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           waNumberId: id.nx,
           jid: '120363000000009999@g.us',
@@ -515,7 +497,6 @@ describe('the group bot through the api (25-group-bots criteria 30, 31)', () => 
       const [c] = await tx
         .insert(schema.conversations)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           waNumberId: id.nx,
           groupId: g?.id as string,

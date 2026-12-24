@@ -165,7 +165,7 @@ export async function processTranscribe(
 
 async function publish(
   options: TranscribeOptions,
-  changed: { agencyId: string; companyId: string; conversationId: string },
+  changed: { companyId: string; conversationId: string },
 ): Promise<void> {
   if (!options.realtime) return;
   await options.realtime(conversationEvent(changed, 'message')).catch(() => undefined);

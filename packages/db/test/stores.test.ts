@@ -18,7 +18,6 @@ import { dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
   auditLog,
   companies,
   contacts,
@@ -53,7 +52,7 @@ let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
 const o = { cipher, simHosts: ['127.0.0.1'] };
-const id = { agency: '', x: '', y: '', other: '', z: '', user: '', cx: '', cz: '' };
+const id = { x: '', y: '', other: '', z: '', user: '', cx: '', cz: '' };
 let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 let stranger: AiActor & Actor;
@@ -62,7 +61,7 @@ const whsec = (fill: number, size = 32) => `whsec_${Buffer.alloc(size, fill).toS
 const KEY = 'store-read-key-0001';
 const ADDRESS = 'https://store.example/api/integration';
 
-const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
@@ -70,21 +69,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     const [u] = await tx
@@ -94,13 +81,11 @@ beforeAll(async () => {
     const [cx, cz] = await tx
       .insert(contacts)
       .values([
-        { agencyId: a.id, companyId: x.id, name: 'Cx' },
-        { agencyId: b.id, companyId: z.id, name: 'Cz' },
+        { companyId: x.id, name: 'Cx' },
+        { companyId: z.id, name: 'Cz' },
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
-      other: b.id,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -109,7 +94,7 @@ beforeAll(async () => {
       cz: cz?.id,
     });
   });
-  const base = { id: id.user, name: 'Ana', agencyId: id.agency };
+  const base = { id: id.user, name: 'Ana' };
   admin = { ...base, roleIn: (c: string) => (c === id.x || c === id.y ? 'admin' : null) };
   agent = { ...base, roleIn: (c: string) => (c === id.x ? 'agent' : null) };
   stranger = { ...base, roleIn: () => null };
@@ -131,12 +116,12 @@ const input = (secrets: StoreInput['secrets'] = {}, baseUrl = ADDRESS): StoreInp
   secrets: { readKey: KEY, ...secrets },
 });
 const create = (i: StoreInput = input(), company = id.x, who = admin) =>
-  inAgency((tx) => createStore(tx, who, o, company, i));
+  inScope((tx) => createStore(tx, who, o, company, i));
 const update = (sid: string, i: StoreInput, who = admin) =>
-  inAgency((tx) => updateStore(tx, who, o, sid, i));
+  inScope((tx) => updateStore(tx, who, o, sid, i));
 const turnOn = async (sid: string) => {
-  const read = await inAgency((tx) => storeToTest(tx, admin, cipher, sid));
-  return inAgency((tx) => turnStoreOn(tx, admin, read, 'Example'));
+  const read = await inScope((tx) => storeToTest(tx, admin, cipher, sid));
+  return inScope((tx) => turnStoreOn(tx, admin, read, 'Example'));
 };
 const audits = (companyId: string) =>
   withSystem(owner.db, (tx) =>
@@ -170,7 +155,7 @@ describe('the currency of the platform (103-platform-currency)', () => {
     const s = await create();
     await turnOn(s.id);
     await expect(set('USD')).rejects.toMatchObject({ code: 'currency_store' });
-    await inAgency((tx) => turnStoreOff(tx, admin, s.id));
+    await inScope((tx) => turnStoreOff(tx, admin, s.id));
     await set('USD');
     await expect(turnOn(s.id)).rejects.toMatchObject({ code: 'store_needs_brl' });
   });
@@ -246,7 +231,7 @@ describe('the connection of a company', () => {
     expect(row?.readKey.toString('latin1')).not.toContain(KEY);
     // sealed for its own column
     expect(() => cipher.decrypt(row?.readKey as Buffer, `stores:${s.id}:send_secret`)).toThrow();
-    expect(await inAgency((tx) => getStore(tx, admin, id.x))).toEqual(s);
+    expect(await inScope((tx) => getStore(tx, admin, id.x))).toEqual(s);
     await expect(create({ baseUrl: ADDRESS }, id.y)).rejects.toMatchObject({
       code: 'store_key_required',
     });
@@ -254,10 +239,10 @@ describe('the connection of a company', () => {
 
   it('is only for who manages the company, and never seen by another (2)', async () => {
     const s = await create();
-    await expect(inAgency((tx) => getStore(tx, agent, id.x))).rejects.toMatchObject({
+    await expect(inScope((tx) => getStore(tx, agent, id.x))).rejects.toMatchObject({
       status: 403,
     });
-    await expect(inAgency((tx) => getStore(tx, stranger, id.x))).rejects.toMatchObject({
+    await expect(inScope((tx) => getStore(tx, stranger, id.x))).rejects.toMatchObject({
       status: 404,
     });
     await expect(update(s.id, input(), agent)).rejects.toMatchObject({ status: 403 });
@@ -320,23 +305,23 @@ describe('the connection of a company', () => {
       readKey: true,
       feedKey: false,
     });
-    const read = await inAgency((tx) => storeToTest(tx, admin, cipher, s.id));
+    const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
     expect(read).toMatchObject({ baseUrl: elsewhere, readKey: 'another-read-key-1' });
   });
 
   it('throws away the end of a read that began before a change (5)', async () => {
     const s = await create();
-    const old = await inAgency((tx) => storeToTest(tx, admin, cipher, s.id));
+    const old = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
     await update(s.id, input({ readKey: 'another-read-key-1' }));
-    await expect(inAgency((tx) => turnStoreOn(tx, admin, old, 'Example'))).rejects.toMatchObject({
+    await expect(inScope((tx) => turnStoreOn(tx, admin, old, 'Example'))).rejects.toMatchObject({
       code: 'store_changed',
     });
-    const after = await inAgency((tx) =>
+    const after = await inScope((tx) =>
       recordStoreCheck(tx, admin, old, { ok: true, name: 'Example' }),
     );
     expect(after.check).toBeNull();
-    const now = await inAgency((tx) => storeToTest(tx, admin, cipher, s.id));
-    const kept = await inAgency((tx) =>
+    const now = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
+    const kept = await inScope((tx) =>
       recordStoreCheck(tx, admin, now, { ok: false, code: 'timeout' }),
     );
     expect(kept.check).toMatchObject({ code: 'timeout', name: null });
@@ -348,8 +333,8 @@ describe('the connection of a company', () => {
     await turnOn(s.id); // again: no second line
     await update(s.id, input({ readKey: 'another-read-key-1' }, `${ADDRESS}/v2`));
     await turnOn(s.id);
-    expect((await inAgency((tx) => turnStoreOff(tx, admin, s.id))).active).toBe(false);
-    await inAgency((tx) => turnStoreOff(tx, admin, s.id));
+    expect((await inScope((tx) => turnStoreOff(tx, admin, s.id))).active).toBe(false);
+    await inScope((tx) => turnStoreOff(tx, admin, s.id));
     const rows = await audits(id.x);
     const mine = rows.filter((r) => r.targetId === s.id);
     expect(mine.map((r) => r.action)).toEqual([
@@ -372,7 +357,7 @@ describe('the connection of a company', () => {
   it('reads nothing with a key that no longer opens', async () => {
     const s = await create();
     const other = createSecretCipher('z'.repeat(40), STORE_CIPHER_INFO);
-    const read = await inAgency((tx) => storeToTest(tx, admin, other, s.id));
+    const read = await inScope((tx) => storeToTest(tx, admin, other, s.id));
     expect(read.readKey).toBeNull();
   });
 });
@@ -396,12 +381,12 @@ const ready = async () => {
   storeId = (await create()).id;
   await turnOn(storeId);
   dealId = (
-    await inAgency((tx) =>
+    await inScope((tx) =>
       createDeal(tx, agent, { contactId: id.cx, title: 'Deal', ownerUserId: null }),
     )
   ).dealId as string;
 };
-const shown = async () => (await inAgency((tx) => getDeal(tx, agent, dealId))).products;
+const shown = async () => (await inScope((tx) => getDeal(tx, agent, dealId))).products;
 const baseOf = async (): Promise<DealItemsInput['base']> =>
   (await shown()).items.map(({ variantId, quantity, priceCents }) => ({
     variantId,
@@ -417,10 +402,10 @@ async function save(
   meanwhile?: () => Promise<unknown>,
 ) {
   const body = { base: over.base ?? (await baseOf()), items, refresh: over.refresh };
-  const store = await inAgency((tx) => prepareDealItems(tx, agent, cipher, dealId, body));
+  const store = await inScope((tx) => prepareDealItems(tx, agent, cipher, dealId, body));
   await meanwhile?.();
   const snap: StoreSnapshot | null = store && { store, limits, products };
-  return inAgency((tx) => setDealItems(tx, agent, dealId, body, snap));
+  return inScope((tx) => setDealItems(tx, agent, dealId, body, snap));
 }
 const item = (variantId: string, quantity = 1, seenPriceCents?: number) => ({
   variantId,
@@ -432,12 +417,12 @@ describe('products on a deal', () => {
   beforeEach(ready);
 
   it('takes name and price from the store and makes the value their sum (14, 17, 19)', async () => {
-    await inAgency((tx) => updateDeal(tx, agent, dealId, { valueCents: 50 }));
+    await inScope((tx) => updateDeal(tx, agent, dealId, { valueCents: 50 }));
     await save(
       [item('a', 2, 1000), item('b', 1, 250)],
       [product('a'), product('b', { priceCents: 250, variant: '' })],
     );
-    const d = await inAgency((tx) => getDeal(tx, agent, dealId));
+    const d = await inScope((tx) => getDeal(tx, agent, dealId));
     expect(d.valueCents).toBe(2250);
     expect(d.products).toMatchObject({
       store: { name: 'Example' },
@@ -446,7 +431,7 @@ describe('products on a deal', () => {
         { variantId: 'b', quantity: 1, priceCents: 250 },
       ],
     });
-    const log = await inAgency((tx) => dealActivity(tx, agent, dealId));
+    const log = await inScope((tx) => dealActivity(tx, agent, dealId));
     expect(log.items[0]).toMatchObject({
       action: 'deal.items',
       detail: {
@@ -459,7 +444,7 @@ describe('products on a deal', () => {
     });
     // criterion 18
     await expect(
-      inAgency((tx) => updateDeal(tx, agent, dealId, { valueCents: 1 })),
+      inScope((tx) => updateDeal(tx, agent, dealId, { valueCents: 1 })),
     ).rejects.toMatchObject({ status: 409, code: 'value_from_products' });
     // the same again changes nothing and writes no line
     expect(await save([item('a', 2), item('b', 1)], [])).toBeNull();
@@ -548,16 +533,16 @@ describe('products on a deal', () => {
 
   it('takes products out with the store off, and none left is no value (17)', async () => {
     await save([item('a', 2, 1000), item('b', 1, 1000)], [product('a'), product('b')]);
-    await inAgency((tx) => turnStoreOff(tx, admin, storeId));
+    await inScope((tx) => turnStoreOff(tx, admin, storeId));
     await expect(save([item('a', 3, 1000), item('b', 1)], [])).rejects.toMatchObject({
       code: 'store_off',
     });
     await save([item('a', 1)], []);
     expect(await shown()).toMatchObject({ store: null, items: [{ quantity: 1 }] });
     await save([], []);
-    const d = await inAgency((tx) => getDeal(tx, agent, dealId));
+    const d = await inScope((tx) => getDeal(tx, agent, dealId));
     expect([d.valueCents, d.products]).toMatchObject([null, { store: null, items: [] }]);
-    await inAgency((tx) => updateDeal(tx, agent, dealId, { valueCents: 70 }));
+    await inScope((tx) => updateDeal(tx, agent, dealId, { valueCents: 70 }));
   });
 
   it('refuses the prices of a store edited or turned off during the read (5)', async () => {
@@ -568,35 +553,34 @@ describe('products on a deal', () => {
       ),
     ).rejects.toMatchObject({ code: 'store_changed' });
     await expect(
-      save(items, [product('a')], {}, () => inAgency((tx) => turnStoreOff(tx, admin, storeId))),
+      save(items, [product('a')], {}, () => inScope((tx) => turnStoreOff(tx, admin, storeId))),
     ).rejects.toMatchObject({ code: 'store_off' });
   });
 
   it('changes only an open deal, for a member of the company (12, 13, 19)', async () => {
     const one = { base: [], items: [item('a', 1, 1000)] };
     await expect(
-      inAgency((tx) => prepareDealItems(tx, stranger, cipher, dealId, one)),
+      inScope((tx) => prepareDealItems(tx, stranger, cipher, dealId, one)),
     ).rejects.toMatchObject({ status: 404 });
-    await expect(inAgency((tx) => dealStore(tx, stranger, cipher, dealId))).rejects.toMatchObject({
+    await expect(inScope((tx) => dealStore(tx, stranger, cipher, dealId))).rejects.toMatchObject({
       status: 404,
     });
-    expect(await inAgency((tx) => dealStore(tx, agent, cipher, dealId))).toMatchObject({
+    expect(await inScope((tx) => dealStore(tx, agent, cipher, dealId))).toMatchObject({
       id: storeId,
       readKey: KEY,
     });
     await save([item('a', 1, 1000)], [product('a')]);
-    await inAgency((tx) => updateDeal(tx, agent, dealId, { status: 'won' }));
+    await inScope((tx) => updateDeal(tx, agent, dealId, { status: 'won' }));
     await expect(save([], [])).rejects.toMatchObject({ status: 409, code: 'deal_closed' });
     expect((await shown()).items).toHaveLength(1);
     // the deal goes with its products
-    await inAgency((tx) => deleteDeal(tx, admin, dealId));
+    await inScope((tx) => deleteDeal(tx, admin, dealId));
     expect(await withSystem(owner.db, (tx) => tx.select().from(dealItems))).toEqual([]);
   });
 
   it('is isolated by tenant keys', async () => {
     await save([item('a', 1, 1000)], [product('a')]);
     const row = {
-      agencyId: id.other,
       companyId: id.z,
       dealId,
       storeId,

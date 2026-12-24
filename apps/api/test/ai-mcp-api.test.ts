@@ -12,7 +12,12 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { allowConnections, createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  allowConnections,
+  createTestDatabase,
+  makeAdmins,
+  type TestDatabase,
+} from '@superbaileys/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -106,21 +111,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
-    const [x, y] = await tx
+    const [x, y, z] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: b.id, name: 'Mercado' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Mercado' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -135,31 +128,28 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.agencyMembers).values([
-      { agencyId: a.id, userId: u.Mara as string },
-      { agencyId: b.id, userId: u.Olga as string },
-    ]);
+    await makeAdmins(tx, [u.Mara], x.id, y.id);
+    await makeAdmins(tx, [u.Olga], z?.id);
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [conn] = await tx
       .insert(schema.aiConnections)
-      .values({ agencyId: a.id, name: 'Fake', preset: 'custom', baseUrl: p.url })
+      .values({ name: 'Fake', preset: 'custom', baseUrl: p.url })
       .returning();
     await allowConnections(tx);
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         name: 'Vendas',
         connectionId: conn?.id as string,
         model: 'm',
       })
       .returning();
-    Object.assign(id, { a: a.id, b: b.id, x: x.id, y: y.id, agent: ag?.id, conn: conn?.id });
+    Object.assign(id, { x: x.id, y: y.id, agent: ag?.id, conn: conn?.id });
   });
   app = buildApp({
     checks: {},

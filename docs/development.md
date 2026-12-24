@@ -86,7 +86,6 @@ See [project state](../.specs/STATE.md) and [feature plans](../.specs/features) 
 
 ## Tenant isolation
 
-Every table under `agencies` carries `agency_id` and has forced row level security; company-scoped
-tables also carry `company_id`. Runtime code reaches them only through
+Every table of a company carries `company_id` and has forced row level security. Runtime code reaches them only through
 `withTenant(db, { companyIds }, fn)`. A test fails if a new table misses the policies
 (see AD-003 in `.specs/STATE.md`).

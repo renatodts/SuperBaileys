@@ -13,7 +13,6 @@ import {
   postMessage,
 } from '../src/inbox.js';
 import {
-  agencies,
   companies,
   companyMembers,
   contacts,
@@ -63,14 +62,13 @@ describe('mentionsAsNames (criteria 2, 3)', () => {
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', nx: '', ana: '' };
+const id = { x: '', nx: '', ana: '' };
 const G = '120363000000000043@g.us';
 let seq = 0;
 
 function groupMsg(over: Partial<InboundMessage> = {}): InboundMessage {
   seq += 1;
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     waMessageId: `M${seq}-${randomUUID().slice(0, 8)}`,
@@ -107,33 +105,23 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
     if (!x) throw new Error('seed');
     const [ana] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x' })
       .returning();
     if (!ana) throw new Error('seed');
-    await tx
-      .insert(companyMembers)
-      .values({ agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' });
-    const [nx] = await tx
-      .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'X1' })
-      .returning();
+    await tx.insert(companyMembers).values({ companyId: x.id, userId: ana.id, role: 'agent' });
+    const [nx] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'X1' }).returning();
     if (!nx) throw new Error('seed');
     // Bia is a CRM contact of the group's company.
-    await tx
-      .insert(contacts)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Bia do CRM', jid: BIA_PN });
-    Object.assign(id, { agency: a.id, x: x.id, nx: nx.id, ana: ana.id });
+    await tx.insert(contacts).values({ companyId: x.id, name: 'Bia do CRM', jid: BIA_PN });
+    Object.assign(id, { x: x.id, nx: nx.id, ana: ana.id });
   });
   const r = await ingestInbound(app.db, groupMsg());
   cid = r?.conversationId ?? '';
   await applyGroupUpdate(app.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     at: new Date().toISOString(),
@@ -206,7 +194,6 @@ describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
     const m = groupMsg({ text: '@10000000000001 oi', mentions: [RENATO_LID] });
     await ingestInbound(app.db, m);
     await applyMessageUpdate(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.nx,
       waMessageId: m.waMessageId,
@@ -228,7 +215,6 @@ describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
     const oneCid = r?.conversationId ?? '';
     expect(await previewOf(oneCid)).toBe('@10000000000001 oi');
     await applyMessageUpdate(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.nx,
       waMessageId: one.waMessageId,

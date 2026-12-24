@@ -130,7 +130,6 @@ export async function requestHistory(
   const [c] = await tx
     .select({
       id: conversations.id,
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
       numberId: conversations.waNumberId,
       contactId: conversations.contactId,
@@ -158,7 +157,6 @@ export async function requestHistory(
     .where(eq(conversations.id, c.id));
   return {
     fetch: {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       numberId: c.numberId,
       conversationId: c.id,
@@ -294,7 +292,6 @@ export async function ingestHistoryBatch(
             })
             .where(eq(conversations.id, c.id));
           changed.set(c.id, {
-            agencyId: batch.agencyId,
             companyId: batch.companyId,
             conversationId: c.id,
           });

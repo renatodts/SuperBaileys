@@ -27,9 +27,8 @@ import {
   listMessages,
   postMessage,
 } from '../src/inbox.js';
-import { distributeAgency } from '../src/queues.js';
+import { distributeQueues } from '../src/queues.js';
 import {
-  agencies,
   auditLog,
   companies,
   companyMembers,
@@ -50,7 +49,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', n1: '', n2: '', ny: '', admin: '', ana: '', bia: '' };
+const id = { x: '', y: '', n1: '', n2: '', ny: '', admin: '', ana: '', bia: '' };
 const PHONE = '5511987654321';
 const pn = (digits: string) => `${digits}@s.whatsapp.net`;
 const JID = pn('551187654321');
@@ -61,11 +60,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const cos = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const people = await tx
       .insert(users)
@@ -74,7 +71,6 @@ beforeAll(async () => {
       )
       .returning();
     const number = (label: string, company: number) => ({
-      agencyId: a.id,
       companyId: cos[company]?.id as string,
       label,
       desiredState: 'running' as const,
@@ -85,7 +81,6 @@ beforeAll(async () => {
       .values([number('Balcão', 0), number('Suporte', 0), number('Outra', 1)])
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: cos[0]?.id,
       y: cos[1]?.id,
       admin: people[0]?.id,
@@ -97,7 +92,6 @@ beforeAll(async () => {
     });
     await tx.insert(companyMembers).values(
       people.map((p, i) => ({
-        agencyId: a.id,
         companyId: id.x,
         userId: p.id,
         role: i === 0 ? ('admin' as const) : ('agent' as const),
@@ -142,7 +136,7 @@ const contact = (over: NewContact = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(contacts)
-      .values({ agencyId: id.agency, companyId: id.x, ...over })
+      .values({ companyId: id.x, ...over })
       .returning();
     return c?.id as string;
   });
@@ -155,7 +149,6 @@ let seq = 0;
 const inbound = (chatJid: string, over: Record<string, unknown> = {}) =>
   inX((tx) =>
     ingestInbound(tx, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.n1,
       waMessageId: `m${++seq}`,
@@ -217,7 +210,7 @@ describe('S1: start a conversation', () => {
     const c = await contact({ phone: PHONE, jid: JID });
     await start(c);
     await inbound(JID);
-    await distributeAgency(app.db, { companyIds: [id.x] }, [id.bia]);
+    await distributeQueues(app.db, { companyIds: [id.x] }, [id.bia]);
     const [conv] = await system((tx) => tx.select().from(conversations));
     expect(conv).toMatchObject({ status: 'open', ownerUserId: id.ana, botHold: true });
   });
@@ -254,7 +247,6 @@ describe('S1: start a conversation', () => {
     if (merged) {
       await system((tx) =>
         tx.insert(contactWaIds).values({
-          agencyId: id.agency,
           companyId: id.x,
           contactId: other,
           waId: merged,
@@ -376,16 +368,11 @@ describe('S2: export', () => {
     await contact({ name: 'Álvaro' });
     await contact({ name: 'De outra', companyId: id.y });
     const [vip] = await system((tx) =>
-      tx
-        .insert(tags)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'VIP', color: 'gray' })
-        .returning(),
+      tx.insert(tags).values({ companyId: id.x, name: 'VIP', color: 'gray' }).returning(),
     );
     const tagId = vip?.id as string;
     await system((tx) =>
-      tx
-        .insert(contactTags)
-        .values({ agencyId: id.agency, companyId: id.x, contactId: zeca, tagId }),
+      tx.insert(contactTags).values({ companyId: id.x, contactId: zeca, tagId }),
     );
     expect((await read()).rows.map((r) => r.cells)).toEqual([
       ['Álvaro', '', ''],
@@ -467,15 +454,10 @@ describe('S3: the inbox by tag (12)', () => {
     await start(a);
     await start(b, bia);
     const [vip] = await system((tx) =>
-      tx
-        .insert(tags)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'VIP', color: 'gray' })
-        .returning(),
+      tx.insert(tags).values({ companyId: id.x, name: 'VIP', color: 'gray' }).returning(),
     );
     const tagId = vip?.id as string;
-    await system((tx) =>
-      tx.insert(contactTags).values({ agencyId: id.agency, companyId: id.x, contactId: a, tagId }),
-    );
+    await system((tx) => tx.insert(contactTags).values({ companyId: id.x, contactId: a, tagId }));
     const list = async (view: 'all' | 'mine', userId: string, tag?: string) =>
       (
         await inX((tx) => listConversations(tx, { view, userId, ...(tag ? { tagId: tag } : {}) }))
@@ -495,7 +477,7 @@ describe('S4: the photo', () => {
     await start(c, ana, undefined, id.n1);
     const both = await Promise.all([claim(c), claim(c)]);
     expect(both.filter(Boolean)).toEqual([
-      { agencyId: id.agency, companyId: id.x, contactId: c, numberId: id.n1, jid: JID },
+      { companyId: id.x, contactId: c, numberId: id.n1, jid: JID },
     ]);
     await system((tx) => tx.update(waNumbers).set({ status: 'reconnecting' }));
     await system((tx) => tx.update(contacts).set({ photoCheckedAt: null }));

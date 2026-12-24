@@ -144,8 +144,7 @@ export function registerBotRoutes(
 
   const publish = async (ch: AgentChanged) => {
     for (const conv of ch.conversations) await c.publish({ ...conv, kind: 'message' });
-    if (ch.numbers)
-      await c.publish({ agencyId: ch.agencyId, companyId: ch.companyId, kind: 'number' });
+    if (ch.numbers) await c.publish({ companyId: ch.companyId, kind: 'number' });
   };
 
   app.get(

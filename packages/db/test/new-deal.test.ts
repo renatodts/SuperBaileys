@@ -11,7 +11,6 @@ import { dealActivity, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { createPipeline } from '../src/pipelines.js';
 import {
-  agencies,
   auditLog,
   companies,
   companyMembers,
@@ -45,7 +44,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
-const id = { agency: '', x: '', y: '', ana: '', cx: '', cy: '' };
+const id = { x: '', y: '', ana: '', cx: '', cy: '' };
 let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 let yuri: Actor;
@@ -79,14 +78,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    const agencyId = a?.id as string;
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId, name: 'X' },
-        { agencyId, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -95,20 +89,19 @@ beforeAll(async () => {
     const [cx, cy] = await tx
       .insert(contacts)
       .values([
-        { agencyId, companyId: x?.id as string, name: 'Cx' },
-        { agencyId, companyId: y?.id as string, name: 'Cy' },
+        { companyId: x?.id as string, name: 'Cx' },
+        { companyId: y?.id as string, name: 'Cy' },
       ])
       .returning();
     await tx.insert(companyMembers).values([
-      { agencyId, companyId: x?.id as string, userId: u?.id as string, role: 'admin' },
-      { agencyId, companyId: y?.id as string, userId: u?.id as string, role: 'agent' },
+      { companyId: x?.id as string, userId: u?.id as string, role: 'admin' },
+      { companyId: y?.id as string, userId: u?.id as string, role: 'agent' },
     ]);
-    Object.assign(id, { agency: agencyId, x: x?.id, y: y?.id, ana: u?.id, cx: cx?.id, cy: cy?.id });
+    Object.assign(id, { x: x?.id, y: y?.id, ana: u?.id, cx: cx?.id, cy: cy?.id });
   });
   const who = (company: () => string, role: 'admin' | 'agent') => ({
     id: id.ana,
     name: 'Ana',
-    agencyId: id.agency,
     roleIn: (c: string) => (c === company() ? role : null),
   });
   admin = who(() => id.x, 'admin');

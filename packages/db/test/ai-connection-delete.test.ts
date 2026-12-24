@@ -15,7 +15,6 @@ import { agentConnection } from '../src/bot-ai.js';
 import { builderModels } from '../src/builder.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   aiTranscription,
@@ -37,7 +36,7 @@ import { allowConnections, createTestDatabase, type TestDatabase } from './helpe
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', z: '', conn: '' };
+const id = { x: '', y: '', z: '', conn: '' };
 let master: AiActor;
 
 beforeAll(async () => {
@@ -45,21 +44,15 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'Loja X' },
-        { agencyId: a.id, name: 'Loja Y' },
-        { agencyId: a.id, name: 'Loja Z', status: 'archived' },
-      ])
+      .values([{ name: 'Loja X' }, { name: 'Loja Y' }, { name: 'Loja Z', status: 'archived' }])
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Mara', email: 'mara@x.test', passwordHash: 'x' })
       .returning();
-    Object.assign(id, { agency: a.id, x: x?.id, y: y?.id, z: z?.id });
+    Object.assign(id, { x: x?.id, y: y?.id, z: z?.id });
     master = {
       id: u?.id as string,
       name: 'Mara',
@@ -73,7 +66,6 @@ beforeEach(async () => {
   await withSystem(owner.db, async (tx) => {
     await tx.insert(aiConnections).values({
       id: id.conn,
-      agencyId: id.agency,
       name: `Mistral ${id.conn.slice(0, 6)}`,
       preset: 'mistral',
       baseUrl: 'https://api.mistral.ai/v1',
@@ -91,7 +83,6 @@ afterAll(async () => {
 const setting = (companyId: string, enabled: boolean) =>
   withSystem(owner.db, (tx) =>
     tx.insert(aiTranscription).values({
-      agencyId: id.agency,
       companyId,
       enabled,
       connectionId: id.conn,
@@ -101,7 +92,7 @@ const setting = (companyId: string, enabled: boolean) =>
 
 const agent = (companyId: string, name: string) =>
   withSystem(owner.db, (tx) =>
-    tx.insert(aiAgents).values({ agencyId: id.agency, companyId, name, connectionId: id.conn }),
+    tx.insert(aiAgents).values({ companyId, name, connectionId: id.conn }),
   );
 
 const state = () =>
@@ -384,11 +375,7 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
 
   it('one organization uses what came from another, or from none (criterion 25)', async () => {
     const [w] = await withSystem(owner.db, async (tx) => {
-      const [b] = await tx.insert(agencies).values({ name: 'B', slug: 'b' }).returning();
-      return tx
-        .insert(companies)
-        .values({ agencyId: b?.id as string, name: 'Loja W' })
-        .returning();
+      return tx.insert(companies).values({ name: 'Loja W' }).returning();
     });
     if (!w) throw new Error('seed');
     const inW = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
@@ -419,7 +406,7 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     });
     // whoever runs both sees it only in the one that may use it
     expect(await inX((tx) => builderModels(tx, master, cfg, id.x))).toEqual([]);
-    await withSystem(owner.db, (tx) => tx.delete(agencies).where(eq(agencies.id, w.agencyId)));
+    await withSystem(owner.db, (tx) => tx.delete(companies).where(eq(companies.id, w.id)));
   });
 
   it('in Personal the active workspaces use a new one at once', async () => {

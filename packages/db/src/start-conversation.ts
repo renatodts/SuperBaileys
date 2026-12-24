@@ -21,7 +21,7 @@ export interface FoundAccount {
 export type StartResult =
   | { kind: 'done'; id: string; created: boolean; changed: Changed | null }
   /** Ask WhatsApp for this phone, then call `startConversation` again with the answer. */
-  | { kind: 'ask'; phone: string; agencyId: string; companyId: string };
+  | { kind: 'ask'; phone: string; companyId: string };
 
 /** A conversation with something said or noted in it; the lines of the system do not count. */
 const spokenIn = (contactId: string) =>
@@ -171,14 +171,13 @@ export async function startConversation(
   if (!c.jid && !c.lid) {
     if (!c.phone) throw new InboxError(422, 'invalid_phone');
     if (!answer) {
-      return { kind: 'ask', phone: c.phone, agencyId: c.agencyId, companyId: c.companyId };
+      return { kind: 'ask', phone: c.phone, companyId: c.companyId };
     }
     await saveFound(tx, c, answer.phone, answer.found);
   }
   const [created] = await tx
     .insert(conversations)
     .values({
-      agencyId: c.agencyId,
       companyId: c.companyId,
       waNumberId: numberId,
       contactId,
@@ -198,7 +197,6 @@ export async function startConversation(
   }
   await history(tx, created, actor, 'start');
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'conversation.start',
     targetType: 'conversation',

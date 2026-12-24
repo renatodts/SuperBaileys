@@ -39,8 +39,6 @@ let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
 const id = {
-  agency: '',
-  agency2: '',
   x: '',
   y: '',
   w: '',
@@ -59,21 +57,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, a2] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência A', slug: `a-${run}` },
-        { name: 'Agência B', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !a2) throw new Error('seed');
     const [x, y, w] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: a2.id, name: 'Loja' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Loja' }])
       .returning();
     if (!x || !y || !w) throw new Error('seed');
     const [ana, bruno, carla] = await tx
@@ -88,23 +74,21 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !carla) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: bruno.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' },
-      { agencyId: a2.id, companyId: w.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'agent' },
+      { companyId: y.id, userId: bruno.id, role: 'agent' },
+      { companyId: x.id, userId: carla.id, role: 'admin' },
+      { companyId: w.id, userId: ana.id, role: 'agent' },
     ]);
     const nums = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
-        { agencyId: a.id, companyId: x.id, label: 'Entregas' },
-        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
+        { companyId: x.id, label: 'Balcão' },
+        { companyId: x.id, label: 'Entregas' },
+        { companyId: y.id, label: 'Oficina' },
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
-      agency2: a2.id,
       x: x.id,
       y: y.id,
       w: w.id,
@@ -180,7 +164,6 @@ let seq = 0;
 async function newConversation(numberId = id.nx, companyId = id.x) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    agencyId: id.agency,
     companyId,
     numberId,
     waMessageId: `API-${run}-${seq}`,
@@ -288,7 +271,6 @@ describe('quick replies (criteria 1-4)', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.quickReplies).values(
         Array.from({ length: 199 }, (_, i) => ({
-          agencyId: id.agency,
           companyId: id.x,
           shortcut: `cheio-${i}`,
           text: 'x',
@@ -397,7 +379,7 @@ describe('who is viewing (criteria 15-18)', () => {
     const joined = await events(() => bruno.post(url, { tab: t3 }));
     expect(joined.result.json().viewers).toEqual([{ id: id.ana, name: 'Ana' }]);
     expect(joined.seen).toEqual([
-      { agencyId: id.agency, companyId: id.x, conversationId: c, kind: 'viewing' },
+      { companyId: id.x, agencyId: expect.any(String), conversationId: c, kind: 'viewing' },
     ]);
     const beat = await events(() => ana.post(url, { tab: t1 }));
     expect(beat.result.json().viewers).toEqual([{ id: id.bruno, name: 'Bruno' }]);
@@ -582,8 +564,8 @@ describe('queues (58-inbox-queues)', () => {
     const me = (await ana.get('/me')).json();
     expect(me.preferences.receiving).toBe(true);
     expect((await ana.post('/me/presence')).statusCode).toBe(204);
-    expect(await panelOnline(redis, id.agency)).toEqual([id.ana]);
-    expect(await panelOnline(redis, id.agency, Date.now() + 61_000)).toEqual([]);
+    expect(await panelOnline(redis, [id.x])).toEqual([id.ana]);
+    expect(await panelOnline(redis, [id.x], Date.now() + 61_000)).toEqual([]);
     const off = await ana.patch('/me/preferences', { receiving: false });
     expect(off.json().preferences.receiving).toBe(false);
     await ana.patch('/me/preferences', { receiving: true });

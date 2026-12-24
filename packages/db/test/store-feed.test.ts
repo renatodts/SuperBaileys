@@ -162,7 +162,6 @@ describe('the point (14, 15)', () => {
         .insert(contacts)
         .values(
           Array.from({ length: 130 }, (_, n) => ({
-            agencyId: f.id.agency,
             companyId: f.id.x,
             name: `P${n}`,
           })),

@@ -318,7 +318,7 @@ export async function getDocument(tx: Tx, a: AiActor, id: string): Promise<KbDoc
 
 async function lockCompany(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     .for('update');
@@ -359,7 +359,7 @@ async function freeTitle(tx: Tx, companyId: string, base: string): Promise<strin
 
 async function writeChunks(
   tx: Tx,
-  doc: { id: string; agencyId: string; companyId: string },
+  doc: { id: string; companyId: string },
   title: string,
   content: string,
 ): Promise<number> {
@@ -368,7 +368,6 @@ async function writeChunks(
   for (let i = 0; i < parts.length; i += 100) {
     await tx.insert(kbChunks).values(
       parts.slice(i, i + 100).map((text, k) => ({
-        agencyId: doc.agencyId,
         companyId: doc.companyId,
         documentId: doc.id,
         position: i + k,
@@ -417,7 +416,6 @@ export async function createDocument(
   const [row] = await tx
     .insert(kbDocuments)
     .values({
-      agencyId: co.agencyId,
       companyId: co.id,
       title,
       source: input.source,
@@ -432,15 +430,9 @@ export async function createDocument(
     })
     .returning({ id: kbDocuments.id });
   if (!row) throw new Error('document not stored');
-  const n = await writeChunks(
-    tx,
-    { id: row.id, agencyId: co.agencyId, companyId: co.id },
-    title,
-    content,
-  );
+  const n = await writeChunks(tx, { id: row.id, companyId: co.id }, title, content);
   await tx.update(kbDocuments).set({ chunks: n }).where(eq(kbDocuments.id, row.id));
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'kb_document.create',
     targetType: 'kb_document',
@@ -499,7 +491,6 @@ export async function updateDocument(
     })
     .where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'kb_document.update',
     targetType: 'kb_document',
@@ -542,7 +533,6 @@ export async function refreshDocument(
     })
     .where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'kb_document.refresh',
     targetType: 'kb_document',
@@ -557,7 +547,6 @@ export async function deleteDocument(tx: Tx, a: AiActor, id: string): Promise<vo
   const row = await documentRow(tx, a, id, true);
   await tx.delete(kbDocuments).where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'kb_document.delete',
     targetType: 'kb_document',

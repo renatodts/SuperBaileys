@@ -63,7 +63,7 @@ const FOLD_FROM = 'áàâãäåéèêëíìîïóòôõöúùûüçñýÿ';
 const FOLD_TO = 'aaaaaaeeeeiiiiooooouuuucnyy';
 export const foldSql = (col: unknown) => sql`translate(lower(${col}), ${FOLD_FROM}, ${FOLD_TO})`;
 
-/** Admin of the company or agency master (masters' `roleIn` is `admin`). PO Q1. */
+/** Admin of the company. PO Q1. */
 export function canManageCrm(actor: Actor, companyId: string): boolean {
   return actor.roleIn(companyId) === 'admin';
 }
@@ -100,7 +100,6 @@ export interface ContactItem {
 }
 
 export interface ContactChanged {
-  agencyId: string;
   companyId: string;
   contactId: string;
   /** A stored photo nothing shows any more, to delete after the commit (61-crm-tools S4). */
@@ -440,14 +439,13 @@ export async function updateContact(
     .set({ ...set, updatedAt: new Date() })
     .where(eq(contacts.id, id));
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'contact.update',
     targetType: 'contact',
     targetId: id,
     detail: { changes },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, removedPhoto };
+  return { companyId: c.companyId, contactId: id, removedPhoto };
 }
 
 export interface ActivityItem {
@@ -562,7 +560,7 @@ export async function listTags(tx: Tx, companyId?: string): Promise<TagDef[]> {
 
 async function companyOf(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId));
   if (!co) throw new InboxError(404, 'not_found');
@@ -600,15 +598,11 @@ export async function createTag(
     .where(eq(tags.companyId, co.id));
   if ((n?.n ?? 0) >= TAG_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'tags' });
   const tag = await unique(tx, 'tag_exists', async (sp) => {
-    const [t] = await sp
-      .insert(tags)
-      .values({ agencyId: co.agencyId, companyId: co.id, name, color })
-      .returning();
+    const [t] = await sp.insert(tags).values({ companyId: co.id, name, color }).returning();
     if (!t) throw new Error('tag insert returned nothing');
     return t;
   });
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'tag.create',
     targetType: 'tag',
@@ -630,7 +624,7 @@ export async function updateTag(
   id: string,
   actor: Actor,
   patch: { name?: string; color?: string },
-): Promise<{ agencyId: string; companyId: string } | null> {
+): Promise<{ companyId: string } | null> {
   const t = await loadTag(tx, id);
   assertCanManage(actor, t.companyId);
   const set: { name?: string; color?: string } = {};
@@ -651,14 +645,13 @@ export async function updateTag(
       .where(or(eq(tagMergeSuggestions.tagA, id), eq(tagMergeSuggestions.tagB, id)));
   }
   await audit(tx, actor, {
-    agencyId: t.agencyId,
     companyId: t.companyId,
     action: 'tag.update',
     targetType: 'tag',
     targetId: id,
     detail: { from: { name: t.name, color: t.color }, to: set },
   });
-  return { agencyId: t.agencyId, companyId: t.companyId };
+  return { companyId: t.companyId };
 }
 
 /**
@@ -691,11 +684,7 @@ async function dropFromAgentCrm(
 }
 
 /** Deletes the tag and its links; the contacts stay (criterion 17). */
-export async function deleteTag(
-  tx: Tx,
-  id: string,
-  actor: Actor,
-): Promise<{ agencyId: string; companyId: string }> {
+export async function deleteTag(tx: Tx, id: string, actor: Actor): Promise<{ companyId: string }> {
   const [seen] = await tx.select().from(tags).where(eq(tags.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
   assertCanManage(actor, seen.companyId);
@@ -709,14 +698,13 @@ export async function deleteTag(
   await tx.delete(tags).where(eq(tags.id, id));
   await dropFromAgentCrm(tx, t.companyId, 'tags', id);
   await audit(tx, actor, {
-    agencyId: t.agencyId,
     companyId: t.companyId,
     action: 'tag.delete',
     targetType: 'tag',
     targetId: id,
     detail: { name: t.name, contacts: n?.n ?? 0 },
   });
-  return { agencyId: t.agencyId, companyId: t.companyId };
+  return { companyId: t.companyId };
 }
 
 /**
@@ -742,7 +730,6 @@ export async function setContactTag(
       .values({
         contactId,
         tagId,
-        agencyId: c.agencyId,
         companyId: c.companyId,
         createdBy: actor.id,
       })
@@ -758,14 +745,13 @@ export async function setContactTag(
   }
   if (!changed) return null;
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: on ? 'contact.tag_add' : 'contact.tag_remove',
     targetType: 'contact',
     targetId: contactId,
     detail: { tag: t.name },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId };
+  return { companyId: c.companyId, contactId };
 }
 
 // ------------------------------------------------------------------ custom fields (S3, 22-27a)
@@ -902,7 +888,6 @@ export async function createField(
     const [row] = await sp
       .insert(defs)
       .values({
-        agencyId: co.agencyId,
         companyId: co.id,
         key: input.key,
         label,
@@ -916,7 +901,6 @@ export async function createField(
     return row;
   });
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: `${entity}.create`,
     targetType: entity,
@@ -946,7 +930,7 @@ export async function updateField(
     showOnCreate?: boolean;
   },
   on: FieldOwner = 'contact',
-): Promise<{ agencyId: string; companyId: string } | null> {
+): Promise<{ companyId: string } | null> {
   const { defs, audit: entity } = FIELD_TABLES[on];
   if (patch.move !== undefined && patch.after !== undefined)
     throw new InboxError(400, 'invalid_request');
@@ -1014,7 +998,6 @@ export async function updateField(
     await tx.update(defs).set(set).where(eq(defs.id, id));
   }
   await audit(tx, actor, {
-    agencyId: f.agencyId,
     companyId: f.companyId,
     action: `${entity}.update`,
     targetType: entity,
@@ -1026,7 +1009,7 @@ export async function updateField(
       ...(afterKey !== undefined ? { after: afterKey } : {}),
     },
   });
-  return { agencyId: f.agencyId, companyId: f.companyId };
+  return { companyId: f.companyId };
 }
 
 const dealFieldsKey = (companyId: string) => sql`hashtext(${`deal-field-values:${companyId}`})`;
@@ -1091,7 +1074,7 @@ export async function deleteField(
   id: string,
   actor: Actor,
   on: FieldOwner = 'contact',
-): Promise<{ agencyId: string; companyId: string }> {
+): Promise<{ companyId: string }> {
   const { defs, holders, audit: entity } = FIELD_TABLES[on];
   if (on === 'deal') await lockForDealFieldDelete(tx, id, actor);
   const f = await loadField(tx, id, on);
@@ -1106,14 +1089,13 @@ export async function deleteField(
   await lockAgents(tx, f.companyId);
   await dropFromAgentCrm(tx, f.companyId, on === 'deal' ? 'dealFields' : 'fields', f.key);
   await audit(tx, actor, {
-    agencyId: f.agencyId,
     companyId: f.companyId,
     action: `${entity}.delete`,
     targetType: entity,
     targetId: id,
     detail: { key: f.key, label: f.label, [on === 'deal' ? 'deals' : 'contacts']: cleared.length },
   });
-  return { agencyId: f.agencyId, companyId: f.companyId };
+  return { companyId: f.companyId };
 }
 
 // ------------------------------------------------------------------ import and new (S5, 32-46, 50-51)
@@ -1187,7 +1169,6 @@ export async function exportContacts(
     .where(eq(customFields.companyId, co.id))
     .orderBy(asc(customFields.position), asc(customFields.id));
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'contacts.export',
     targetType: 'company',
@@ -1376,7 +1357,7 @@ export async function importContacts(
   for (const name of newTags.values()) {
     const [t] = await tx
       .insert(tags)
-      .values({ agencyId: co.agencyId, companyId: co.id, name, color: 'gray' })
+      .values({ companyId: co.id, name, color: 'gray' })
       .returning({ id: tags.id, name: tags.name });
     if (t) tagByFold.set(fold(name), t);
   }
@@ -1384,7 +1365,6 @@ export async function importContacts(
   const links: (typeof contactTags.$inferInsert)[] = [];
   const audits: (typeof auditLog.$inferInsert)[] = [];
   const auditRow = (contactId: string, created: boolean): typeof auditLog.$inferInsert => ({
-    agencyId: co.agencyId,
     companyId: co.id,
     actorUserId: actor.id,
     actorName: actor.name,
@@ -1400,7 +1380,6 @@ export async function importContacts(
         links.push({
           contactId,
           tagId: t.id,
-          agencyId: co.agencyId,
           companyId: co.id,
           createdBy: actor.id,
         });
@@ -1414,7 +1393,6 @@ export async function importContacts(
       .insert(contacts)
       .values(
         chunk.map((p) => ({
-          agencyId: co.agencyId,
           companyId: co.id,
           name: p.name,
           phone: p.phone,
@@ -1458,7 +1436,6 @@ export async function importContacts(
     await tx.insert(auditLog).values(audits.slice(i, i + 1000));
   }
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'contacts.import',
     targetType: 'company',
@@ -1491,18 +1468,17 @@ export async function createContact(
   if (hit) throw new InboxError(409, 'contact_exists', { contactId: hit.id });
   const [c] = await tx
     .insert(contacts)
-    .values({ agencyId: co.agencyId, companyId: co.id, name, phone })
+    .values({ companyId: co.id, name, phone })
     .returning({ id: contacts.id });
   if (!c) throw new Error('contact insert returned nothing');
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'contact.create',
     targetType: 'contact',
     targetId: c.id,
     detail: {},
   });
-  return { agencyId: co.agencyId, companyId: co.id, contactId: c.id };
+  return { companyId: co.id, contactId: c.id };
 }
 
 /** Whether "Delete contact" applies: never on WhatsApp and no conversation (criteria 50, 51). */
@@ -1551,7 +1527,6 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
   await tx.delete(contacts).where(eq(contacts.id, id));
   // the log keeps that somebody was deleted, not who (93-privacy criterion 9, AD-113)
   await recordErasure(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     kind: 'delete',
     counts: {},
@@ -1562,12 +1537,11 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
     names: [],
   });
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'contact.delete',
     targetType: 'contact',
     targetId: id,
     detail: { erased: true },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, removedPhoto: c.photoKey };
+  return { companyId: c.companyId, contactId: id, removedPhoto: c.photoKey };
 }

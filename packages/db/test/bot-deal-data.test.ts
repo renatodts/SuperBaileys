@@ -27,7 +27,6 @@ import { updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound } from '../src/inbox.js';
 import { companyFunnels, createPipeline, deletePipeline } from '../src/pipelines.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   auditLog,
@@ -62,7 +61,6 @@ let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
 const id = {
-  agency: '',
   x: '',
   y: '',
   number: '',
@@ -93,14 +91,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const us = await tx
       .insert(users)
@@ -127,21 +120,19 @@ beforeAll(async () => {
     ];
     await tx.insert(companyMembers).values([
       ...[ana, rui, lia1, lia2].map((userId) => ({
-        agencyId: a.id,
         companyId: x?.id as string,
         userId,
         role: 'agent' as const,
       })),
-      { agencyId: a.id, companyId: y?.id as string, userId: zeca, role: 'agent' as const },
+      { companyId: y?.id as string, userId: zeca, role: 'agent' as const },
     ]);
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x?.id as string, label: 'Loja' })
+      .values({ companyId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -152,7 +143,6 @@ beforeAll(async () => {
     const [ai] = await tx
       .insert(aiAgents)
       .values({
-        agencyId: a.id,
         companyId: x?.id as string,
         name: 'Vendas',
         connectionId: connId,
@@ -161,7 +151,6 @@ beforeAll(async () => {
       })
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x?.id,
       y: y?.id,
       user: ana,
@@ -233,7 +222,6 @@ async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -290,7 +278,6 @@ const later = (days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const refOf = (r: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  agencyId: id.agency,
   companyId: id.x,
   conversationId: r.conversationId,
   runId: r.runId,
@@ -422,9 +409,7 @@ describe('the step (4, 5, 7)', () => {
       expect((await linesOf(c.id))[0]?.notes).toEqual(['owner', 'field:Origem', 'field:some']);
     } finally {
       await asOwner((tx) =>
-        tx
-          .insert(companyMembers)
-          .values({ agencyId: id.agency, companyId: id.x, userId: id.rui, role: 'agent' }),
+        tx.insert(companyMembers).values({ companyId: id.x, userId: id.rui, role: 'agent' }),
       );
     }
   });
@@ -721,7 +706,7 @@ describe("the AI's tools (8, 10-14)", () => {
       } as never),
     );
     await asOwner(async (tx) => {
-      const base = { agencyId: id.agency, companyId: id.x };
+      const base = { companyId: id.x };
       const [s] = await tx
         .insert(stores)
         .values({ ...base, baseUrl: 'https://loja.test', readKey: Buffer.from('k') } as never)
@@ -846,9 +831,7 @@ describe("the AI's tools (8, 10-14)", () => {
         expect(out?.deals).toEqual([{ dealId: d.id, contactId: c.contactId }]);
       } finally {
         await asOwner((tx) =>
-          tx
-            .insert(companyMembers)
-            .values({ agencyId: id.agency, companyId: id.x, userId: id.rui, role: 'agent' }),
+          tx.insert(companyMembers).values({ companyId: id.x, userId: id.rui, role: 'agent' }),
         );
       }
       expect(await notesOf(c.id)).toContain(

@@ -31,7 +31,7 @@ beforeEach(async () => {
   await f.asOwner((tx) => tx.execute(sql`truncate store_events`));
 });
 
-const of = () => ({ agencyId: f.id.agency, companyId: f.id.x, storeId: f.id.store });
+const of = () => ({ companyId: f.id.x, storeId: f.id.store });
 const store = () => ({
   id: f.id.store,
   companyId: f.id.x,

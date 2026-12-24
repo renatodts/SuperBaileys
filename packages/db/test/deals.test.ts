@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
 import { canTransition, checkValue, POSITION_EPSILON, positionBetween } from '../src/deals.js';
 import { cleanText, ensurePipeline } from '../src/pipelines.js';
-import { agencies, companies, contacts, deals, pipelines, stages } from '../src/schema.js';
+import { companies, contacts, deals, pipelines, stages } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -14,40 +14,26 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const ids = { agency: '', other: '', x: '', y: '', z: '', cx: '', cy: '' };
+const ids = { other: '', x: '', y: '', z: '', cx: '', cy: '' };
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     const [cx, cy] = await tx
       .insert(contacts)
       .values([
-        { agencyId: a.id, companyId: x.id, name: 'Cx' },
-        { agencyId: a.id, companyId: y.id, name: 'Cy' },
+        { companyId: x.id, name: 'Cx' },
+        { companyId: y.id, name: 'Cy' },
       ])
       .returning();
     Object.assign(ids, {
-      agency: a.id,
-      other: b.id,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -74,7 +60,6 @@ describe('funnel tables', () => {
     await inY(async (tx) => {
       const [s] = await tx.select().from(stages).where(eq(stages.pipelineId, py.id));
       await tx.insert(deals).values({
-        agencyId: ids.agency,
         companyId: ids.y,
         pipelineId: py.id,
         stageId: s?.id ?? '',
@@ -100,7 +85,7 @@ describe('funnel tables', () => {
     const [sy] = await withSystem(owner.db, (tx) =>
       tx.select().from(stages).where(eq(stages.pipelineId, py.id)),
     );
-    const base = { agencyId: ids.agency, companyId: ids.x, pipelineId: px.id, title: 'T' };
+    const base = { companyId: ids.x, pipelineId: px.id, title: 'T' };
     const insert = (row: Partial<typeof deals.$inferInsert>) =>
       withSystem(owner.db, (tx) =>
         tx.insert(deals).values({ ...base, stageId: sx?.id ?? '', contactId: ids.cx, ...row }),
@@ -123,9 +108,7 @@ describe('funnel tables', () => {
   it('keeps one default funnel per company', async () => {
     await expect(
       withSystem(owner.db, (tx) =>
-        tx
-          .insert(pipelines)
-          .values({ agencyId: ids.agency, companyId: ids.x, name: 'Dup', isDefault: true }),
+        tx.insert(pipelines).values({ companyId: ids.x, name: 'Dup', isDefault: true }),
       ),
     ).rejects.toThrow();
   });
@@ -178,7 +161,6 @@ describe('deal order (48-screen-layout, AD-064)', () => {
       const [s] = await tx.select().from(stages).where(eq(stages.pipelineId, px.id));
       await tx.insert(deals).values(
         [3, 1, 2].map((m) => ({
-          agencyId: ids.agency,
           companyId: ids.x,
           pipelineId: px.id,
           stageId: s?.id ?? '',

@@ -37,7 +37,7 @@ import {
 import type { RealtimeEvent } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { type Auth, agencyOf } from './session.js';
+import type { Auth } from './session.js';
 
 // CRM routes (08-crm). Rules live in `@superbaileys/db` contacts.ts; these only parse, scope
 // (AD-018) and publish realtime after the commit (door 3).
@@ -151,8 +151,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   };
 
   /** One event per company after a definition change: every list and panel of it refetches. */
-  const changedCompany = (ch: { agencyId: string; companyId: string } | null) =>
-    ch ? c.publish({ agencyId: ch.agencyId, companyId: ch.companyId, kind: 'contact' }) : undefined;
+  const changedCompany = (ch: { companyId: string } | null) =>
+    ch ? c.publish({ companyId: ch.companyId, kind: 'contact' }) : undefined;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
@@ -163,8 +163,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   const changedContact = async (ch: ContactChanged | null) => {
     if (!ch) return;
     if (ch.removedPhoto) await c.removePhoto?.(ch.removedPhoto);
-    const { agencyId, companyId, contactId } = ch;
-    await c.publish({ agencyId, companyId, kind: 'contact', contactId });
+    const { companyId, contactId } = ch;
+    await c.publish({ companyId, kind: 'contact', contactId });
   };
 
   app.get(
@@ -237,7 +237,6 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         // After the commit only, so a failed import publishes nothing (criterion 39).
         if (!dryRun && (report.created > 0 || report.updated > 0)) {
           await changedCompany({
-            agencyId: agencyOf(auth.access, report.company.id),
             companyId: report.company.id,
           });
         }
@@ -303,8 +302,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       await changedContact({ ...done, contactId: done.removedId, removedPhoto: null });
       for (const conv of done.conversations) await c.publish({ ...conv, kind: 'conversation' });
       if (done.dealsMoved) {
-        const { agencyId, companyId } = done;
-        await c.publish({ agencyId, companyId, kind: 'deal', contactId: id });
+        const { companyId } = done;
+        await c.publish({ companyId, kind: 'deal', contactId: id });
       }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
     }),
@@ -348,7 +347,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       if (autofill) await changedContact(autofill);
       if (ai) await changedContact(ai);
       if (bot) {
-        await changedContact({ agencyId: bot.agencyId, companyId: bot.companyId, contactId: id });
+        await changedContact({ companyId: bot.companyId, contactId: id });
         for (const conv of bot.conversations) await c.publish({ ...conv, kind: 'message' });
       }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
@@ -383,7 +382,6 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const body = parse(tagBody, req.body);
       const tag = await scoped(auth, (tx) => createTag(tx, auth.actor, body));
       await changedCompany({
-        agencyId: agencyOf(auth.access, tag.companyId),
         companyId: tag.companyId,
       });
       return reply.code(201).send(tag);
@@ -495,7 +493,6 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const body = parse(fieldBody, req.body);
       const field = await scoped(auth, (tx) => createField(tx, auth.actor, body));
       await changedCompany({
-        agencyId: agencyOf(auth.access, field.companyId),
         companyId: field.companyId,
       });
       return reply.code(201).send(field);

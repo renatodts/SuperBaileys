@@ -35,10 +35,10 @@ async function started(open = true) {
     const callId = randomUUID();
     await enqueueLookup(
       h.redis,
-      { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId, callId, phone },
+      { numberId: n.id, companyId: n.companyId, callId, phone },
       { prefix: h.prefix, ...(now ? { now } : {}) },
     );
-    return { callId, agencyId: n.agencyId, companyId: n.companyId };
+    return { callId, companyId: n.companyId };
   };
   const answered = (callId: string) => h.publisher.hooks.find((x) => x.callId === callId);
   return { sock, ask, answered };

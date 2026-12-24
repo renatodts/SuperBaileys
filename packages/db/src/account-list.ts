@@ -3,7 +3,8 @@ import { normEmail } from './accounts.js';
 import type { Tx } from './client.js';
 import { foldSql } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { agencies, companies, companyMembers, users } from './schema.js';
+import { shutByOrganization } from './legacy-organizations.js';
+import { companies, companyMembers, users } from './schema.js';
 import { escapeLike, fold } from './text.js';
 
 // Every account of the installation, for the super-admin (90-account-list). Owner connection only:
@@ -33,9 +34,8 @@ export interface AccountPage {
 // The same rule as `user_access()`: an archived company gives nothing, nor one of an organization v0.1.0 blocked.
 const inCompany = (role: 'admin' | 'agent') => sql`exists (
   select 1 from company_members cm
-  join companies c on c.id = cm.company_id and c.status = 'active'
-  join agencies a on a.id = cm.agency_id and a.status = 'active'
-  where cm.user_id = "users"."id" and cm.role = ${role})`;
+  join companies on companies.id = cm.company_id and companies.status = 'active'
+  where cm.user_id = "users"."id" and cm.role = ${role} and not ${shutByOrganization})`;
 const permission = sql<Permission>`case
   when ${users.isSuperAdmin} then 'super'
   when ${inCompany('admin')} then 'admin'
@@ -108,12 +108,11 @@ export async function getAccount(tx: Tx, id: string, now = new Date()): Promise<
       name: companies.name,
       status: sql<
         'active' | 'archived'
-      >`case when ${agencies.status} = 'blocked' then 'archived' else ${companies.status}::text end`,
+      >`case when ${shutByOrganization} then 'archived' else ${companies.status}::text end`,
       role: companyMembers.role,
     })
     .from(companyMembers)
     .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .where(eq(companyMembers.userId, id))
     .orderBy(foldSql(companies.name), asc(companies.id));
 

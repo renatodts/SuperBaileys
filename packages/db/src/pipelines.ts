@@ -17,7 +17,6 @@ export const STAGE_NAME_MAX = 40;
 
 /** What a write changed, for the realtime event published after the commit (door 2). */
 export interface DealChanged {
-  agencyId: string;
   companyId: string;
   dealId?: string;
   contactId?: string;
@@ -36,9 +35,9 @@ export function cleanText(raw: string, max: number): string {
 
 const byOrder = [asc(pipelines.position), asc(pipelines.createdAt), asc(pipelines.id)];
 
-async function companyAgency(tx: Tx, companyId: string) {
+async function companyInScope(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId));
   if (!co) throw new InboxError(404, 'not_found');
@@ -48,7 +47,6 @@ async function companyAgency(tx: Tx, companyId: string) {
 const addDefaultStages = (tx: Tx, p: typeof pipelines.$inferSelect) =>
   tx.insert(stages).values(
     DEFAULT_STAGES.map((name, i) => ({
-      agencyId: p.agencyId,
       companyId: p.companyId,
       pipelineId: p.id,
       name,
@@ -71,10 +69,10 @@ export async function ensurePipeline(tx: Tx, companyId: string) {
   };
   const found = await find();
   if (found) return found;
-  const co = await companyAgency(tx, companyId);
+  await companyInScope(tx, companyId);
   const [created] = await tx
     .insert(pipelines)
-    .values({ agencyId: co.agencyId, companyId, name: DEFAULT_PIPELINE_NAME, isDefault: true })
+    .values({ companyId, name: DEFAULT_PIPELINE_NAME, isDefault: true })
     .onConflictDoNothing()
     .returning();
   if (!created) {
@@ -174,7 +172,7 @@ export async function createPipeline(
 ): Promise<PipelineChanged> {
   assertCanManage(actor, input.companyId);
   const name = cleanText(input.name, PIPELINE_NAME_MAX);
-  const co = await companyAgency(tx, input.companyId);
+  const co = await companyInScope(tx, input.companyId);
   await lockFunnels(tx, co.id);
   await ensurePipeline(tx, co.id);
   const list = await tx.select().from(pipelines).where(eq(pipelines.companyId, co.id));
@@ -183,22 +181,18 @@ export async function createPipeline(
   }
   const position = list.reduce((m, p) => Math.max(m, p.position), -1) + 1;
   const [p] = await uniqueName(tx, 'pipeline_exists', (sp) =>
-    sp
-      .insert(pipelines)
-      .values({ agencyId: co.agencyId, companyId: co.id, name, position })
-      .returning(),
+    sp.insert(pipelines).values({ companyId: co.id, name, position }).returning(),
   );
   if (!p) throw new Error('funnel insert returned nothing');
   await addDefaultStages(tx, p);
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'pipeline.create',
     targetType: 'pipeline',
     targetId: p.id,
     detail: { name },
   });
-  return { agencyId: co.agencyId, companyId: co.id, pipelineId: p.id };
+  return { companyId: co.id, pipelineId: p.id };
 }
 
 /** The funnel of a manager's change, read again under the company's lock. */
@@ -259,7 +253,6 @@ export async function updatePipeline(
   }
   for (const detail of details) {
     await audit(tx, actor, {
-      agencyId: p.agencyId,
       companyId: p.companyId,
       action: 'pipeline.update',
       targetType: 'pipeline',
@@ -267,7 +260,7 @@ export async function updatePipeline(
       detail,
     });
   }
-  return details.length > 0 ? { agencyId: p.agencyId, companyId: p.companyId } : null;
+  return details.length > 0 ? { companyId: p.companyId } : null;
 }
 
 async function dealCounts(tx: Tx, pipelineId: string) {
@@ -322,14 +315,13 @@ export async function deletePipeline(tx: Tx, actor: Actor, id: string): Promise<
   if (n.open + n.won + n.lost > 0) throw new InboxError(409, 'pipeline_not_empty', n);
   await tx.delete(pipelines).where(eq(pipelines.id, id));
   await audit(tx, actor, {
-    agencyId: p.agencyId,
     companyId: p.companyId,
     action: 'pipeline.delete',
     targetType: 'pipeline',
     targetId: id,
     detail: { name: p.name },
   });
-  return { agencyId: p.agencyId, companyId: p.companyId };
+  return { companyId: p.companyId };
 }
 
 // ------------------------------------------------------------------ stages (S4)
@@ -364,19 +356,18 @@ export async function createStage(
   const [s] = await uniqueName(tx, 'stage_exists', (sp) =>
     sp
       .insert(stages)
-      .values({ agencyId: p.agencyId, companyId: p.companyId, pipelineId: p.id, name, position })
+      .values({ companyId: p.companyId, pipelineId: p.id, name, position })
       .returning({ id: stages.id }),
   );
   if (!s) throw new Error('stage insert returned nothing');
   await audit(tx, actor, {
-    agencyId: p.agencyId,
     companyId: p.companyId,
     action: 'stage.create',
     targetType: 'stage',
     targetId: s.id,
     detail: { name },
   });
-  return { agencyId: p.agencyId, companyId: p.companyId, stageId: s.id };
+  return { companyId: p.companyId, stageId: s.id };
 }
 
 async function loadStageLocked(tx: Tx, actor: Actor, id: string) {
@@ -413,7 +404,6 @@ export async function updateStage(
         sp.update(stages).set({ name }).where(eq(stages.id, id)),
       );
       await audit(tx, actor, {
-        agencyId: p.agencyId,
         companyId: p.companyId,
         action: 'stage.update',
         targetType: 'stage',
@@ -437,7 +427,6 @@ export async function updateStage(
           await tx.update(stages).set({ position: k }).where(eq(stages.id, s.id));
       }
       await audit(tx, actor, {
-        agencyId: p.agencyId,
         companyId: p.companyId,
         action: 'stage.update',
         targetType: 'stage',
@@ -461,7 +450,6 @@ export async function updateStage(
       const before =
         patch.after === null ? null : (list.find((x) => x.id === patch.after)?.name ?? null);
       await audit(tx, actor, {
-        agencyId: p.agencyId,
         companyId: p.companyId,
         action: 'stage.update',
         targetType: 'stage',
@@ -471,7 +459,7 @@ export async function updateStage(
       changed = true;
     }
   }
-  return changed ? { agencyId: p.agencyId, companyId: p.companyId } : null;
+  return changed ? { companyId: p.companyId } : null;
 }
 
 /** `DELETE /stages/:id` (criteria 29, 28a): only an empty stage, never the last one. */
@@ -487,12 +475,11 @@ export async function deleteStage(tx: Tx, actor: Actor, id: string): Promise<Dea
   if (list.length <= 1) throw new InboxError(409, 'last_stage');
   await tx.delete(stages).where(eq(stages.id, id));
   await audit(tx, actor, {
-    agencyId: p.agencyId,
     companyId: p.companyId,
     action: 'stage.delete',
     targetType: 'stage',
     targetId: id,
     detail: { name: stage.name },
   });
-  return { agencyId: p.agencyId, companyId: p.companyId };
+  return { companyId: p.companyId };
 }

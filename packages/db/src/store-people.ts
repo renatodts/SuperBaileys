@@ -135,7 +135,7 @@ export async function withEmailField(
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${s.companyId}`}))`);
   const there = await typeOf(STORE_EMAIL_FIELD);
   if (there && there !== 'email') return null;
-  const of = { agencyId: s.agencyId, companyId: s.companyId };
+  const of = { companyId: s.companyId };
   const by = { id: null, name: storeLabel(s) };
   if (!there) {
     const [last] = await tx
@@ -184,7 +184,7 @@ export async function createBuyer(
   s: StoreRow,
   who: { name: string | null; phone: string | null; email: string | null },
 ): Promise<string> {
-  const of = { agencyId: s.agencyId, companyId: s.companyId };
+  const of = { companyId: s.companyId };
   const [c] = await tx
     .insert(contacts)
     .values({

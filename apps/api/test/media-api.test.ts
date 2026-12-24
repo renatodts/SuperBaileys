@@ -54,7 +54,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
-const id = { agency: '', agency2: '', x: '', y: '', w: '', nx: '', ny: '', nw: '' };
+const id = { x: '', y: '', w: '', nx: '', ny: '', nw: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 /** The converter the tests drive; `real` uses the installed ffmpeg. */
@@ -91,21 +91,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, a2] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'A', slug: `ma-${run}` },
-        { name: 'B', slug: `mb-${run}` },
-      ])
-      .returning();
-    if (!a || !a2) throw new Error('seed');
     const [x, y, w] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: a2.id, name: 'Loja' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Loja' }])
       .returning();
     if (!x || !y || !w) throw new Error('seed');
     const [ana, bruno, davi] = await tx
@@ -120,21 +108,19 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !davi) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: davi.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'agent' },
+      { companyId: y.id, userId: davi.id, role: 'agent' },
     ]);
     const [nx, ny, nw] = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão', status: 'connected' },
-        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
-        { agencyId: a2.id, companyId: w.id, label: 'Loja' },
+        { companyId: x.id, label: 'Balcão', status: 'connected' },
+        { companyId: y.id, label: 'Oficina' },
+        { companyId: w.id, label: 'Loja' },
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
-      agency2: a2.id,
       x: x.id,
       y: y.id,
       w: w.id,
@@ -195,18 +181,15 @@ async function receivedFile(
     body?: Buffer;
     numberId?: string;
     companyId?: string;
-    agencyId?: string;
     store?: boolean;
   } = {},
 ) {
   seq++;
   const numberId = opts.numberId ?? id.nx;
   const companyId = opts.companyId ?? id.x;
-  const agencyId = opts.agencyId ?? id.agency;
   const waMessageId = `MED-${run}-${seq}`;
   const body = opts.body ?? Buffer.from(`file-${seq}`);
   const changed = await ingestInbound(appDb.db, {
-    agencyId,
     companyId,
     numberId,
     waMessageId,
@@ -222,7 +205,7 @@ async function receivedFile(
     },
   });
   if (opts.store !== false) {
-    const key = receivedMediaKey({ agencyId, companyId, numberId }, waMessageId);
+    const key = receivedMediaKey({ companyId, numberId }, waMessageId);
     await s3.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -232,7 +215,6 @@ async function receivedFile(
       }),
     );
     await applyMediaResult(appDb.db, {
-      agencyId,
       companyId,
       numberId,
       waMessageId,
@@ -272,7 +254,6 @@ describe('S2: download safely (criteria 9-11, 13)', () => {
     const otherAgency = await receivedFile({
       numberId: id.nw,
       companyId: id.w,
-      agencyId: id.agency2,
     });
     const pending = await receivedFile({ store: false });
     const deleted = await receivedFile();
@@ -387,7 +368,7 @@ describe('S3: send a file (criteria 15-18)', () => {
       media: { status: 'stored', mimetype: 'image/png', fileName: 'foto.png', size: png.length },
     });
     expect(item.media.url).toBe(`/api/messages/${item.id}/media`);
-    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
     expect(await object(key)).toEqual(png);
     const job = (await sendJobs()).find((j) => j.id === cid);
     expect(job?.data).toMatchObject({
@@ -423,7 +404,7 @@ describe('S3: send a file (criteria 15-18)', () => {
     expect(again.statusCode).toBe(202);
     expect(again.json().id).toBe(first.json().id);
     expect(again.json().media.fileName).toBe('a.pdf');
-    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
     expect(await object(key)).toEqual(Buffer.from('A'));
     expect((await sendJobs()).filter((j) => j.id === cid)).toHaveLength(1);
   });
@@ -493,7 +474,7 @@ describe('S3: send a file (criteria 15-18)', () => {
     );
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: 'not_owner', ownerName: 'Ana' });
-    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
     await expect(object(key)).rejects.toBeDefined();
   });
 
@@ -669,7 +650,7 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     expect(res.statusCode).toBe(202);
     expect(res.json().media.seconds).toBe(2);
     const key = sentMediaKey(
-      { agencyId: id.agency, companyId: id.x, numberId: id.nx },
+      { companyId: id.x, numberId: id.nx },
       res.json().id === undefined
         ? ''
         : ((
@@ -790,7 +771,7 @@ describe('59-inbox-media-v2: video and stickers (criteria 7-9)', () => {
       text: 'olha',
       media: { kind: 'video', mimetype: 'video/mp4' },
     });
-    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
     expect((await object(videoThumbKey(key))).toString()).toBe('jpg');
   });
 
@@ -955,7 +936,7 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
   const GROUP = '120363000000000055@g.us';
   const ANA_LID = '111111111111111@lid';
   const BIA_LID = '222222222222222@lid';
-  const tenant = () => ({ agencyId: id.agency, companyId: id.x, numberId: id.nx });
+  const tenant = () => ({ companyId: id.x, numberId: id.nx });
   let gseq = 0;
   const groupIn = async (over: Record<string, unknown> = {}) => {
     gseq++;

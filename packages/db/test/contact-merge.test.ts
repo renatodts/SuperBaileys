@@ -16,9 +16,8 @@ import { createDeal } from '../src/deal-create.js';
 import { ensureGroup, nameBook } from '../src/groups.js';
 import { type Actor, getConversation, ingestInbound, listMessages } from '../src/inbox.js';
 import { phoneKey } from '../src/phone.js';
-import { distributeAgency } from '../src/queues.js';
+import { distributeQueues } from '../src/queues.js';
 import {
-  agencies,
   auditLog,
   botRuns,
   companies,
@@ -44,7 +43,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', n1: '', n2: '', admin: '', ana: '', bia: '' };
+const id = { x: '', y: '', n1: '', n2: '', admin: '', ana: '', bia: '' };
 const NEW = '5511987654321';
 const OLD = '551187654321';
 const pn = (digits: string) => `${digits}@s.whatsapp.net`;
@@ -56,11 +55,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const cos = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const people = await tx
       .insert(users)
@@ -72,14 +69,12 @@ beforeAll(async () => {
       .insert(waNumbers)
       .values(
         ['Balcão', 'Suporte'].map((label) => ({
-          agencyId: a.id,
           companyId: cos[0]?.id as string,
           label,
         })),
       )
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: cos[0]?.id,
       y: cos[1]?.id,
       admin: people[0]?.id,
@@ -90,7 +85,6 @@ beforeAll(async () => {
     });
     await tx.insert(companyMembers).values(
       people.map((p, i) => ({
-        agencyId: a.id,
         companyId: id.x,
         userId: p.id,
         role: i === 0 ? ('admin' as const) : ('agent' as const),
@@ -139,7 +133,7 @@ const contact = (over: NewContact = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(contacts)
-      .values({ agencyId: id.agency, companyId: id.x, ...over })
+      .values({ companyId: id.x, ...over })
       .returning();
     return (c as { id: string }).id;
   });
@@ -159,7 +153,6 @@ let seq = 0;
 async function wrote(chatJid: string, over: Record<string, unknown> = {}) {
   seq += 1;
   const r = await ingestInbound(app.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.n1,
     waMessageId: `M${seq}-${randomUUID().slice(0, 8)}`,
@@ -274,7 +267,6 @@ describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
         .insert(tags)
         .values(
           ['VIP', 'Novo'].map((name) => ({
-            agencyId: id.agency,
             companyId: id.x,
             name,
             color: 'red',
@@ -284,7 +276,6 @@ describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
       const link = (contactId: string, tagId?: string) => ({
         contactId,
         tagId: tagId as string,
-        agencyId: id.agency,
         companyId: id.x,
       });
       await tx.insert(contactTags).values([link(a, t1?.id), link(b, t1?.id), link(b, t2?.id)]);
@@ -418,7 +409,6 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
           .set({ status: 'open', ownerType: 'bot' })
           .where(eq(conversations.id, conversationId));
         await tx.insert(botRuns).values({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId,
           agentName: 'Robô',
@@ -456,7 +446,7 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     await setConv(v2, { botHold: true });
     await merge(a, b);
     expect(await conv(v1)).toMatchObject({ botHold: true, autoAssignedHold: true });
-    await distributeAgency(app.db, { companyIds: [id.x] }, []);
+    await distributeQueues(app.db, { companyIds: [id.x] }, []);
     expect(await conv(v1)).toMatchObject({ status: 'waiting', botHold: true });
   });
 
@@ -547,11 +537,7 @@ describe('ids after a merge (criteria 8, 21, 22, 23)', () => {
     const a = await contact({ name: 'Rui', jid: pn(OLD) });
     await merge(a, await contact({ jid: pn(NEW) }));
     const book = await inX(async (tx) => {
-      const g = await ensureGroup(
-        tx,
-        { agencyId: id.agency, companyId: id.x, numberId: id.n1 },
-        '120363@g.us',
-      );
+      const g = await ensureGroup(tx, { companyId: id.x, numberId: id.n1 }, '120363@g.us');
       return nameBook(tx, g.id, [{ jid: pn(OLD) }, { jid: pn(NEW) }]);
     });
     for (const jid of [pn(OLD), pn(NEW)]) {
@@ -576,10 +562,9 @@ describe('likely duplicates (criteria 14, 16)', () => {
     await system(async (tx) => {
       const [g] = await tx
         .insert(waGroups)
-        .values({ agencyId: id.agency, companyId: id.x, waNumberId: id.n1, jid: '1@g.us' })
+        .values({ companyId: id.x, waNumberId: id.n1, jid: '1@g.us' })
         .returning();
       await tx.insert(waGroupParticipants).values({
-        agencyId: id.agency,
         companyId: id.x,
         groupId: g?.id as string,
         jid: L1,

@@ -24,7 +24,6 @@ import { readSpecial } from './special.js';
 
 export interface NumberContext {
   numberId: string;
-  agencyId: string;
   companyId: string;
 }
 

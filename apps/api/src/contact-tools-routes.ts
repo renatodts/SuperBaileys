@@ -45,12 +45,12 @@ export function registerContactToolsRoutes(app: FastifyInstance, c: ContactTools
         scoped(auth, (tx) => startConversation(tx, auth.actor, id, numberId, answer));
       let r: StartResult = await start();
       if (r.kind === 'ask') {
-        const { phone, agencyId, companyId } = r;
+        const { phone, companyId } = r;
         if (!(await takeQuestion(redis, 'lookup', numberId, phoneKey(phone)))) {
           throw new InboxError(429, 'lookup_limit');
         }
         const askId = randomUUID();
-        const found = await askLookup(redis, { numberId, agencyId, companyId, askId, phone }, wait);
+        const found = await askLookup(redis, { numberId, companyId, askId, phone }, wait);
         if (!found || 'failed' in found) throw new InboxError(409, 'lookup_failed');
         r = await start({ phone, found });
       }
@@ -58,7 +58,6 @@ export function registerContactToolsRoutes(app: FastifyInstance, c: ContactTools
       if (r.changed) {
         await c.publish({ ...r.changed, kind: 'conversation' });
         await c.publish({
-          agencyId: r.changed.agencyId,
           companyId: r.changed.companyId,
           contactId: id,
           kind: 'contact',
@@ -82,10 +81,10 @@ export function registerContactToolsRoutes(app: FastifyInstance, c: ContactTools
     if (!(await takeQuestion(redis, 'photo', ask.numberId, ask.contactId))) {
       return { key, photo: 'failed' as const };
     }
-    const { agencyId, companyId, numberId, jid } = ask;
+    const { companyId, numberId, jid } = ask;
     const answer = await askPhoto(
       redis,
-      { agencyId, companyId, numberId, jid, key, askId: randomUUID() },
+      { companyId, numberId, jid, key, askId: randomUUID() },
       { ...wait, signal: closing.signal },
     ).catch(() => null);
     return { key, photo: answer?.photo ?? ('failed' as const) };

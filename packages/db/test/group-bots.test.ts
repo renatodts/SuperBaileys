@@ -21,7 +21,6 @@ import {
 } from '../src/group-bots.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   aiUsage,
@@ -48,7 +47,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', x: '', y: '', number: '', user: '', tag: '', conn: '', ai: '' };
+const id = { x: '', y: '', number: '', user: '', tag: '', conn: '', ai: '' };
 let actor: Actor;
 let agentActor: Actor;
 let flowId = '';
@@ -67,14 +66,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -84,16 +78,15 @@ beforeAll(async () => {
     const [n] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Loja', phone: '5511900000000' },
-        { agencyId: a.id, companyId: x.id, label: 'Loja 2', phone: '5511900000001' },
+        { companyId: x.id, label: 'Loja', phone: '5511900000000' },
+        { companyId: x.id, label: 'Loja 2', phone: '5511900000001' },
       ])
       .returning();
     const [t] = await tx
       .insert(tags)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Lead', color: 'blue' })
+      .values({ companyId: x.id, name: 'Lead', color: 'blue' })
       .returning();
     await tx.insert(customFields).values({
-      agencyId: a.id,
       companyId: x.id,
       key: 'pedido',
       label: 'Pedido',
@@ -103,7 +96,6 @@ beforeAll(async () => {
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -114,7 +106,6 @@ beforeAll(async () => {
     const [ai] = await tx
       .insert(aiAgents)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         name: 'Vendas',
         connectionId: connId,
@@ -123,7 +114,6 @@ beforeAll(async () => {
       })
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       number: n?.id,
@@ -202,7 +192,6 @@ beforeEach(async () => {
 function msg(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   seq += 1;
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `G${seq}-${randomUUID().slice(0, 7)}`,
@@ -508,7 +497,6 @@ describe('S3: limits and human priority', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(botRuns).values(
         Array.from({ length: 6 }, (_, i) => ({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           agentName: 'Grupo',
@@ -528,7 +516,6 @@ describe('S3: limits and human priority', () => {
     const past = (mins: number) => new Date(Date.now() - mins * 60_000);
     await withSystem(owner.db, (tx) =>
       tx.insert(botRuns).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: c.id,
         agentName: 'Grupo',
@@ -549,7 +536,6 @@ describe('S3: limits and human priority', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(botRuns).values(
         [120, 200].map((m) => ({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           agentName: 'Grupo',
@@ -570,7 +556,6 @@ describe('S3: limits and human priority', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values(
         Array.from({ length: GROUP_MESSAGES_PER_HOUR }, () => ({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           waNumberId: id.number,
@@ -736,7 +721,7 @@ describe('S4: AI turns in a group', () => {
     const c = await setup(aiFlowId);
     const { out } = await say('@loja quero ajuda', { mentionsMe: true });
     const ref = out.schedule.ai as AiTurnRef;
-    const of = { agencyId: id.agency, companyId: id.x, name: 'Ana', aiOff: true };
+    const of = { companyId: id.x, name: 'Ana', aiOff: true };
     // only the phone is known, in the old form, and the group shows the other id
     await withSystem(owner.db, async (tx) => {
       await tx.delete(contacts).where(eq(contacts.phone, '5511911110000'));
@@ -756,7 +741,6 @@ describe('S4: AI turns in a group', () => {
       const [old] = await tx
         .insert(botRuns)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           agentName: 'IA',
@@ -769,7 +753,6 @@ describe('S4: AI turns in a group', () => {
         .returning();
       await tx.insert(aiUsage).values(
         Array.from({ length: 100 }, () => ({
-          agencyId: id.agency,
           companyId: id.x,
           agentId: id.ai,
           connectionId: id.conn,

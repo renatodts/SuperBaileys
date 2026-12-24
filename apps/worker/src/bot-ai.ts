@@ -239,7 +239,6 @@ export async function processBotAi(
       return { status: 'done', calls: 0, tokens: 0 };
     }
     const usage = {
-      agencyId: ref.agencyId,
       companyId: ref.companyId,
       aiAgentId: prepared.call.aiAgentId,
       connectionId: prepared.call.connectionId,
@@ -309,9 +308,9 @@ export async function processBotAi(
         // the boards open refresh as with a deal of the flow (87-bot-deal-fields criterion 15)
         const dealId = dealTouched(tool, r);
         if (dealId && call.contactId && options.realtime) {
-          const { agencyId, companyId } = ref;
+          const { companyId } = ref;
           await options
-            .realtime({ agencyId, companyId, kind: 'deal', dealId, contactId: call.contactId })
+            .realtime({ companyId, kind: 'deal', dealId, contactId: call.contactId })
             .catch(() => undefined);
         }
         return r;
@@ -435,7 +434,6 @@ export async function processBotMcp(
   // a committed write must not vanish quietly: the job fails and stays a day (review 10)
   if (!options.mcp) throw new UnrecoverableError('mcp_unavailable');
   const ref = {
-    agencyId: job.agencyId,
     companyId: job.companyId,
     conversationId: job.conversationId,
     runId: job.runId,

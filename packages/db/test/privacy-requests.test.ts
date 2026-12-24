@@ -53,10 +53,7 @@ const personKeys = createPersonKeys('s'.repeat(40));
 beforeAll(async () => {
   f = await startFixture();
   const [n] = await f.asOwner((tx) =>
-    tx
-      .insert(waNumbers)
-      .values({ agencyId: f.id.agency, companyId: f.id.x, label: 'Shop' })
-      .returning(),
+    tx.insert(waNumbers).values({ companyId: f.id.x, label: 'Shop' }).returning(),
   );
   number = n?.id as string;
 });
@@ -78,7 +75,6 @@ const said = (chatJid: string, over: Partial<Parameters<typeof ingestInbound>[1]
   return ingestInbound(
     f.app.db,
     {
-      agencyId: f.id.agency,
       companyId: f.id.x,
       numberId: number,
       waMessageId: `P${seq}`,
@@ -226,7 +222,6 @@ describe('the copy (14, 15)', () => {
       tx.select().from(messages).where(eq(messages.text, 'I want one')),
     );
     const base = {
-      agencyId: f.id.agency,
       companyId: f.id.x,
       waNumberId: number,
       conversationId: chat?.conversationId as string,
@@ -319,7 +314,7 @@ describe('the copy (14, 15)', () => {
         .set({ payload: sql`${messages.payload} || ${JSON.stringify(cast)}::jsonb` })
         .where(eq(messages.text, 'words of Joana'));
       const [group] = await tx.select().from(waGroups);
-      const of = { agencyId: f.id.agency, companyId: f.id.x };
+      const of = { companyId: f.id.x };
       await tx
         .insert(waGroupParticipants)
         .values({ ...of, groupId: group?.id as string, jid: JID });
@@ -356,7 +351,6 @@ describe('the copy (14, 15)', () => {
   it("has the store's orders field by field, and the buyer only when it is them", async () => {
     const id = await f.contact({ name: 'Ana Lima', phone: PHONE });
     const order = (number: number, whatsapp: string) => ({
-      agencyId: f.id.agency,
       companyId: f.id.x,
       storeId: f.id.store,
       origin: 'shop',
@@ -399,12 +393,11 @@ describe('the copy (14, 15)', () => {
 
 describe('who receives data (27)', () => {
   it('lists what is on, once each, with its address', async () => {
-    const of = { agencyId: f.id.agency, companyId: f.id.x };
+    const of = { companyId: f.id.x };
     await f.asOwner(async (tx) => {
       const [c] = await tx
         .insert(aiConnections)
         .values({
-          agencyId: f.id.agency,
           name: 'Main',
           preset: 'openai',
           baseUrl: 'https://api.openai.com/v1',

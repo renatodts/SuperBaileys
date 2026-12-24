@@ -40,7 +40,6 @@ export async function setCurrency(tx: Tx, actor: AuditActor, currency: Currency)
     .values({ id: 1, currency })
     .onConflictDoUpdate({ target: instanceSettings.id, set: { currency, updatedAt: new Date() } });
   await audit(tx, actor, {
-    agencyId: null,
     action: 'instance.currency_changed',
     targetType: 'instance',
     detail: { from, to: currency },

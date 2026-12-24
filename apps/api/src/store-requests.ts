@@ -83,7 +83,6 @@ export interface StoreRequestContext {
   inTenant: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
   store: StoreToReceive;
   companyId: string;
-  agencyId: string;
   /** When the request arrived, by `Date.now()`. */
   arrivedAt: number;
   /** Tests only: a shorter wait for WhatsApp. */
@@ -111,11 +110,11 @@ export async function writeRequested(
   if (!(await takeQuestion(c.redis, 'lookup', numberId, phoneKey(phone)))) {
     throw new InboxError(422, 'lookup_limit');
   }
-  const { agencyId, companyId } = c;
+  const { companyId } = c;
   const waitMs = Math.min(LOOKUP_MS, Math.max(0, left() - WRITE_MS));
   const found = await askLookup(
     c.redis,
-    { numberId, agencyId, companyId, askId: randomUUID(), phone },
+    { numberId, companyId, askId: randomUUID(), phone },
     { prefix: c.queuePrefix, waitMs },
   );
   if (!found || 'failed' in found) throw new InboxError(503, 'lookup_failed');

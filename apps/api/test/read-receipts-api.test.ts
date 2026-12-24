@@ -7,7 +7,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import {
   REALTIME_CHANNEL,
   SUBSCRIBER_REDIS,
@@ -33,7 +33,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
-const id = { agency: '', x: '', y: '', nx: '', ana: '', bruno: '', mara: '' };
+const id = { x: '', y: '', nx: '', ana: '', bruno: '', mara: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 const events: { conversationId?: string }[] = [];
 
@@ -43,17 +43,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const [ana, bruno, mara] = await tx
@@ -68,18 +60,15 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !mara) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'agent' },
     ]);
-    await tx
-      .insert(schema.agencyMembers)
-      .values({ agencyId: a.id, userId: mara.id, role: 'master' });
+    await makeAdmins(tx, [mara.id], x.id, y.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Balcão' })
+      .values({ companyId: x.id, label: 'Balcão' })
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       nx: nx?.id,
@@ -133,7 +122,6 @@ let seq = 0;
 async function inbound(over: { chatJid?: string; fromMe?: boolean } = {}) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     waMessageId: `RR-${run}-${seq}`,
@@ -387,7 +375,7 @@ describe('who marks (criteria 1, 3-9, 17)', () => {
         .returning();
       await tx
         .insert(schema.companyMembers)
-        .values({ agencyId: id.agency, companyId: id.y, userId: u?.id as string, role: 'agent' });
+        .values({ companyId: id.y, userId: u?.id as string, role: 'agent' });
       return u?.id as string;
     });
     expect(outsider).toBeTruthy();

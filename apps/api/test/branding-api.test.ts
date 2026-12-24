@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  agencies,
+  blockOrganization,
+  createTestDatabase,
+  insideOrganization,
+  makeAdmins,
+  type TestDatabase,
+} from '@superbaileys/db/testing';
 import { createS3, ensureBucket } from '@superbaileys/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions } from 'fastify';
@@ -55,22 +62,12 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Sol', slug: `sol-${run}` },
-        { name: 'Lua', slug: `lua-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, z] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Z' }])
       .returning();
     if (!x || !z) throw new Error('seed');
+    const a = await insideOrganization(tx, { name: 'Sol' }, x.id);
     const us = await tx
       .insert(schema.users)
       .values(
@@ -83,16 +80,12 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(us.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.agencyMembers).values([
-      { agencyId: a.id, userId: u.mario as string },
-      { agencyId: b.id, userId: u.bea as string },
-      { agencyId: a.id, userId: u.duo as string },
-      { agencyId: b.id, userId: u.duo as string },
-    ]);
+    await makeAdmins(tx, [u.mario, u.duo], x.id);
+    await makeAdmins(tx, [u.bea, u.duo], z.id);
     await tx
       .insert(schema.companyMembers)
-      .values({ agencyId: a.id, companyId: x.id, userId: u.carla as string, role: 'admin' });
-    Object.assign(id, { a: a.id, b: b.id, x: x.id, z: z.id });
+      .values({ companyId: x.id, userId: u.carla as string, role: 'admin' });
+    Object.assign(id, { a, x: x.id, z: z.id });
   });
   app = buildApp({
     checks: {},
@@ -153,7 +146,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
     const r = await as().get('/branding');
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({
-      agencyId: null,
+      agencyId: null, // the domain check of v0.1.0 asks for it
       companyId: null,
       appName: 'SuperBaileys',
       color: '#12805c',
@@ -242,7 +235,7 @@ describe('S2: logo (criteria 9-12)', () => {
     expect(got.headers['content-security-policy']).toBe('sandbox');
     expect(got.headers['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(got.rawPayload.equals(PNG)).toBe(true);
-    firstKey = `branding/${id.a}/${id.x}/${url.split('v=')[1]}`;
+    firstKey = `branding/${id.x}/${url.split('v=')[1]}`;
   });
 
   it('a new logo replaces and deletes the old object (criterion 9)', async () => {
@@ -299,9 +292,9 @@ describe('S2: logo (criteria 9-12)', () => {
 describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () => {
   it('waits for the super-admin to say whose it is', async () => {
     await owner.db
-      .update(schema.agencies)
+      .update(agencies)
       .set({ domain: SOL, branding: { appName: 'Agência Sol' } })
-      .where(eq(schema.agencies.id, id.a));
+      .where(eq(agencies.id, id.a));
     const url = '/admin/domains/waiting';
     expect((await as(cookies.mario).get(url)).statusCode).toBe(403);
     const settle = (by: string | undefined, payload: object) => as(by).send('POST', url, payload);
@@ -315,7 +308,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
 
   it('the domain shows the agency brand to a logged-out visitor (criterion 17)', async () => {
     const r = (await as(undefined, SOL).get('/branding')).json();
-    expect(r).toMatchObject({ agencyId: id.a, appName: 'Agência Sol', pinned: true });
+    expect(r).toMatchObject({ appName: 'Agência Sol', pinned: true });
   });
 
   it('only its people log in there, and see what it held alone (criterion 18)', async () => {
@@ -333,9 +326,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
   });
 
   it('a session that loses its companies is logged out there, never moved (criterion 18a)', async () => {
-    await withSystem(owner.db, (tx) =>
-      tx.update(schema.agencies).set({ status: 'blocked' }).where(eq(schema.agencies.id, id.a)),
-    );
+    await withSystem(owner.db, (tx) => blockOrganization(tx, id.a));
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(401);
     // the blocked organization still shows its brand (criterion 17), nobody logs in (18)
     expect((await as(undefined, SOL).get('/branding')).json().appName).toBe('Agência Sol');
@@ -344,9 +335,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
       password: PASSWORD,
     });
     expect(r.statusCode).toBe(401);
-    await withSystem(owner.db, (tx) =>
-      tx.update(schema.agencies).set({ status: 'active' }).where(eq(schema.agencies.id, id.a)),
-    );
+    await withSystem(owner.db, (tx) => blockOrganization(tx, id.a, false));
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(200);
   });
 

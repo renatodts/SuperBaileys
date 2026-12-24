@@ -7,7 +7,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import { REALTIME_CHANNEL, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -29,7 +29,6 @@ let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
 const id = {
-  agency: '',
   other: '',
   x: '',
   y: '',
@@ -60,21 +59,13 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z, ox] = await tx
       .insert(schema.companies)
       .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: a.id, name: 'Antiga', status: 'archived' },
-        { agencyId: b.id, name: 'Alheia' },
+        { name: 'Padaria' },
+        { name: 'Oficina' },
+        { name: 'Antiga', status: 'archived' },
+        { name: 'Alheia' },
       ])
       .returning();
     if (!x || !y || !z || !ox) throw new Error('seed');
@@ -90,24 +81,22 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !carla || !mara) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: carla.id, role: 'agent' },
-      { agencyId: a.id, companyId: z.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'admin' },
+      { companyId: y.id, userId: carla.id, role: 'agent' },
+      { companyId: z.id, userId: ana.id, role: 'agent' },
     ]);
-    await tx
-      .insert(schema.agencyMembers)
-      .values({ agencyId: a.id, userId: mara.id, role: 'master' });
+    await makeAdmins(tx, [mara.id], x.id, y.id, z.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Balcão' })
+      .values({ companyId: x.id, label: 'Balcão' })
       .returning();
     const ins = async (row: typeof schema.contacts.$inferInsert) => {
       const [r] = await tx.insert(schema.contacts).values(row).returning();
       if (!r) throw new Error('seed');
       return r.id;
     };
-    const ax = { agencyId: a.id, companyId: x.id };
+    const ax = { companyId: x.id };
     c.ana = await ins({
       ...ax,
       name: 'ana',
@@ -128,17 +117,14 @@ beforeAll(async () => {
     });
     c.alvaro = await ins({ ...ax, name: 'álvaro Silva Souza', phone: '5511987654321' });
     c.lidOnly = await ins({ ...ax, name: 'Zé', lid: '123456@lid' });
-    c.inY = await ins({ agencyId: a.id, companyId: y.id, name: 'Yara', phone: '5521900000001' });
-    c.inZ = await ins({ agencyId: a.id, companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
+    c.inY = await ins({ companyId: y.id, name: 'Yara', phone: '5521900000001' });
+    c.inZ = await ins({ companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
     c.inOther = await ins({
-      agencyId: b.id,
       companyId: ox.id,
       name: 'Olga',
       phone: '5541900000001',
     });
     Object.assign(id, {
-      agency: a.id,
-      other: b.id,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -291,8 +277,8 @@ describe('S1: list and contact page', () => {
     expect(res.json().name).toBe('Bruno  Lima');
     await waitFor(() => events.length > 0);
     expect(events).toContainEqual({
-      agencyId: id.agency,
       companyId: id.x,
+      agencyId: expect.any(String), // what v0.1.0 reads
       kind: 'contact',
       contactId: c.bruno,
     });
@@ -340,7 +326,6 @@ describe('S1: list and contact page', () => {
     const ana = await as('ana');
     await ana.patch(`/contacts/${c.noName}`, { name: 'Cliente Fiel' });
     await ingestInbound(appDb.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.nx,
       waMessageId: `CRM-${run}-1`,
@@ -774,7 +759,6 @@ describe('S3: custom fields', () => {
       const [row] = await tx
         .insert(schema.customFields)
         .values({
-          agencyId: id.agency,
           companyId: id.y,
           key: 'outra_ordem',
           label: 'Outra',
@@ -853,7 +837,6 @@ describe('S5: CSV import, new and deleted contacts', () => {
     const [w] = await owner.db
       .insert(schema.contacts)
       .values({
-        agencyId: id.agency,
         companyId: id.x,
         name: 'Wilson',
         jid: '551187654000@s.whatsapp.net',
@@ -862,7 +845,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     wilson = w?.id ?? '';
     const [n] = await owner.db
       .insert(schema.contacts)
-      .values({ agencyId: id.agency, companyId: id.x, phone: '5511933330001' })
+      .values({ companyId: id.x, phone: '5511933330001' })
       .returning();
     nameless = n?.id ?? '';
   });
@@ -947,7 +930,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     expect(perContact).toHaveLength(6);
     expect(perContact.filter((a) => (a.detail as { created: boolean }).created)).toHaveLength(2);
     await waitFor(() => events.length > 0);
-    expect(events).toEqual([{ agencyId: id.agency, companyId: id.x, kind: 'contact' }]);
+    expect(events).toEqual([{ companyId: id.x, agencyId: expect.any(String), kind: 'contact' }]);
   });
 
   it('answers 413, 422 and 400 for files it cannot take (41)', async () => {
@@ -1069,7 +1052,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     const bruno = await as('bruno');
     const [target] = await owner.db
       .insert(schema.contacts)
-      .values({ agencyId: id.agency, companyId: id.x, phone: '5511944440001' })
+      .values({ companyId: id.x, phone: '5511944440001' })
       .returning();
     const cid = target?.id ?? '';
     let pending: Promise<{ statusCode: number }> | undefined;
@@ -1117,7 +1100,7 @@ describe('merging contacts (60-contact-merge)', () => {
   const add = async (row: Partial<typeof schema.contacts.$inferInsert>) => {
     const [r] = await owner.db
       .insert(schema.contacts)
-      .values({ agencyId: id.agency, companyId: id.x, ...row })
+      .values({ companyId: id.x, ...row })
       .returning();
     return (r as { id: string }).id;
   };
@@ -1185,7 +1168,6 @@ describe('64-tag-suggestions through the api', () => {
   const link = async (suggestionId: string, contactId: string) =>
     withSystem(owner.db, (tx) =>
       tx.insert(schema.tagSuggestionContacts).values({
-        agencyId: id.agency,
         companyId: id.x,
         suggestionId,
         contactId,
@@ -1195,7 +1177,7 @@ describe('64-tag-suggestions through the api', () => {
     const [row] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.tagSuggestions)
-        .values({ agencyId: id.agency, companyId: id.x, name, nameKey: name.toLowerCase() })
+        .values({ companyId: id.x, name, nameKey: name.toLowerCase() })
         .returning(),
     );
     await link(row?.id as string, contactId);
@@ -1261,7 +1243,6 @@ describe('64-tag-suggestions through the api', () => {
         tx
           .insert(schema.tagMergeSuggestions)
           .values({
-            agencyId: id.agency,
             companyId: id.x,
             tagA: tagA as string,
             tagB: tagB as string,

@@ -29,7 +29,6 @@ import {
 } from '../src/contacts.js';
 import type { Actor } from '../src/inbox.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   auditLog,
@@ -67,13 +66,13 @@ import { allowConnections, createTestDatabase, type TestDatabase } from './helpe
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', number: '', admin: '', ana: '', conn: '' };
+const id = { x: '', y: '', number: '', admin: '', ana: '', conn: '' };
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
   withTenant(app.db, { companyIds }, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
-const base = () => ({ agencyId: id.agency, companyId: id.x });
+const base = () => ({ companyId: id.x });
 
 const admin: Actor = {
   get id() {
@@ -95,11 +94,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await system(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [dora, an] = await tx
       .insert(users)
@@ -107,19 +104,18 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x?.id as string, label: 'Loja' })
+      .values({ companyId: x?.id as string, label: 'Loja' })
       .returning();
     const [conn] = await tx
       .insert(aiConnections)
-      .values({ agencyId: a.id, name: 'C', preset: 'openrouter', baseUrl: 'https://o.ai/v1' })
+      .values({ name: 'C', preset: 'openrouter', baseUrl: 'https://o.ai/v1' })
       .returning();
     await allowConnections(tx);
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x?.id as string, userId: dora?.id as string, role: 'admin' },
-      { agencyId: a.id, companyId: x?.id as string, userId: an?.id as string, role: 'agent' },
+      { companyId: x?.id as string, userId: dora?.id as string, role: 'admin' },
+      { companyId: x?.id as string, userId: an?.id as string, role: 'agent' },
     ]);
     Object.assign(id, {
-      agency: a.id,
       x: x?.id,
       y: y?.id,
       number: n?.id,
@@ -729,7 +725,7 @@ describe('S3: similar tags', () => {
       contacts: 1,
     });
     // the agent that had both can still be saved
-    const master = { ...admin, id: id.admin, agencyId: id.agency };
+    const master = { ...admin, id: id.admin };
     await inX((tx) => updateAiAgent(tx, master as never, s.agent, { name: 'Vendas 2' }));
     await expect(inX((tx) => mergeTags(tx, admin, s.pair, s.keep))).rejects.toEqual(
       code('not_found'),

@@ -2,10 +2,10 @@ import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { type AuditActor, audit, type Manager, requireAdminOf } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { agencies, companies, instanceSettings } from './schema.js';
+import { companies, instanceSettings } from './schema.js';
 
 // White-label (06-white-label, AD-026) of the platform and of each company (80-company-brand, AD-100;
-// 118-workspaces-only). Rules live here so the tests reach them. An agency has none any more: only its
+// 118-workspaces-only). Rules live here so the tests reach them. An organization has none any more: only its
 // old domain shows its old brand, until somebody says which company the domain is for.
 
 export const DEFAULT_APP_NAME = 'SuperBaileys';
@@ -26,7 +26,6 @@ export interface StoredBranding {
 
 /** What `GET /branding` answers: exactly these keys (Must never, PO Q8). */
 export interface Brand {
-  agencyId: string | null;
   /** The company whose brand or host it is; null for the default. */
   companyId: string | null;
   appName: string;
@@ -100,7 +99,7 @@ export function readBranding(raw: unknown): StoredBranding {
   return out;
 }
 
-/** Whose logo it is: `default`, `company/<id>`, or the id of an agency with a domain (door 4). */
+/** Whose logo it is: `default`, `company/<id>`, or the id of a former organization with a domain (door 4). */
 export function logoUrl(of: string, logo: StoredBranding['logo']): string | null {
   if (!logo) return null;
   const v = logo.key.split('/').pop() ?? '';
@@ -108,8 +107,8 @@ export function logoUrl(of: string, logo: StoredBranding['logo']): string | null
 }
 
 /** Under the company's own prefix, which its erasure deletes. */
-export const logoKey = (of: { agencyId: string; companyId: string } | null, id: string) =>
-  of ? `branding/${of.agencyId}/${of.companyId}/${id}` : `branding/default/${id}`;
+export const logoKey = (companyId: string | null, id: string) =>
+  `branding/${companyId ?? 'default'}/${id}`;
 
 /** PNG, JPEG or WebP by magic bytes, whatever the declared type (criterion 10). */
 export function sniffImage(buf: Uint8Array): LogoType | null {
@@ -168,13 +167,13 @@ export function hostOf(header: string | undefined | null): string {
     ?.trim()
     .toLowerCase();
   if (!h) return '';
-  if (h.startsWith('[')) return h; // IPv6 literal: never an agency domain
+  if (h.startsWith('[')) return h; // IPv6 literal: never a panel's domain
   h = h.replace(/:\d+$/, '');
   if (h.endsWith('.')) h = h.slice(0, -1);
   return h;
 }
 
-/** A company's panel, or an agency's old domain: ids and brands (80-company-brand door 2). */
+/** A company's panel, or the old domain of a former organization: ids and brands (80-company-brand door 2). */
 interface PanelRow {
   agency_id: string;
   company_id: string | null;
@@ -192,7 +191,7 @@ export async function panelForHost(db: Db | Tx, host: string): Promise<PanelRow 
   return rows[0] ?? null;
 }
 
-/** A company's brand and its agency's, through `panel_for_company`. */
+/** A company's brand, through `panel_for_company`. */
 async function panelForCompany(db: Db | Tx, companyId: string): Promise<PanelRow | null> {
   if (!UUID.test(companyId)) return null;
   const rows = (await db.execute<Record<string, unknown>>(
@@ -201,12 +200,15 @@ async function panelForCompany(db: Db | Tx, companyId: string): Promise<PanelRow
   return rows[0] ?? null;
 }
 
-/** The logo of an agency's old domain, through `branding_for_agency` (door 3). */
-async function agencyLogo(db: Db | Tx, agencyId: string): Promise<StoredBranding['logo'] | null> {
-  if (!UUID.test(agencyId)) return null;
+/** The logo of the old domain of a former organization, through `branding_for_agency` (door 3). */
+async function organizationLogo(
+  db: Db | Tx,
+  organizationId: string,
+): Promise<StoredBranding['logo'] | null> {
+  if (!UUID.test(organizationId)) return null;
   const rows = (await db.execute<Record<string, unknown>>(
-    sql`select agency_id, branding from branding_for_agency(${agencyId}::uuid)`,
-  )) as unknown as { agency_id: string; branding: unknown }[];
+    sql`select branding from branding_for_agency(${organizationId}::uuid)`,
+  )) as unknown as { branding: unknown }[];
   return readBranding(rows[0]?.branding).logo ?? null;
 }
 
@@ -224,18 +226,18 @@ async function platformBrand(
   };
 }
 
-/** The logo file of the default brand, of a company or of an agency; never the inherited one. */
+/** The logo file of the default brand, of a company or of a former organization; never the inherited one. */
 export async function storedLogo(
   db: Db | Tx,
-  of: 'default' | { agencyId: string } | { companyId: string },
+  of: 'default' | { organizationId: string } | { companyId: string },
 ): Promise<StoredBranding['logo'] | null> {
   if (of === 'default') return (await platformBrand(db)).branding.logo ?? null;
-  if ('agencyId' in of) return agencyLogo(db, of.agencyId);
+  if ('organizationId' in of) return organizationLogo(db, of.organizationId);
   return readBranding((await panelForCompany(db, of.companyId))?.company_branding).logo ?? null;
 }
 
 /**
- * Whether a brand still shows this file. An update gave the companies of an agency its logo, so more
+ * Whether a brand still shows this file. An update gave the companies of an organization its logo, so more
  * than one may until `ownLogos` ran. Owner connection.
  */
 export async function logoInUse(tx: Tx, key: string): Promise<boolean> {
@@ -258,26 +260,19 @@ export async function ownLogos(
   copy: (from: string, to: string, type: LogoType) => Promise<boolean | 'missing'>,
   newId: () => string,
 ): Promise<number> {
-  const prefix = (c: { agencyId: string; id: string }) => logoKey({ ...c, companyId: c.id }, '');
-  const list = await db
-    .select({ id: companies.id, agencyId: companies.agencyId, branding: companies.branding })
-    .from(companies);
+  const list = await db.select({ id: companies.id, branding: companies.branding }).from(companies);
   const [platform] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, 1));
   const shared = [
-    ...list.map((c) => ({
-      companyId: c.id as PanelCompany,
-      of: c,
-      own: prefix(c),
-      raw: c.branding,
-    })),
-    { companyId: null, of: null, own: logoKey(null, ''), raw: platform?.branding },
+    // under the company in the path of v0.1.0 too
+    ...list.map((c) => ({ companyId: c.id as PanelCompany, own: `/${c.id}/`, raw: c.branding })),
+    { companyId: null, own: logoKey(null, ''), raw: platform?.branding },
   ].flatMap((o) => {
     const logo = readBranding(o.raw).logo;
-    return logo && !logo.key.startsWith(o.own) ? [{ ...o, logo }] : [];
+    return logo && !logo.key.includes(o.own) ? [{ ...o, logo }] : [];
   });
   let done = 0;
-  for (const { companyId, of, logo } of shared) {
-    const key = logoKey(of && { agencyId: of.agencyId, companyId: of.id }, newId());
+  for (const { companyId, logo } of shared) {
+    const key = logoKey(companyId, newId());
     const copied = await copy(logo.key, key, logo.type);
     if (!copied) continue;
     const table = companyId ? companies : instanceSettings;
@@ -302,16 +297,16 @@ export async function ownLogos(
   return done;
 }
 
-/** What a host pins requests to (AD-026, AD-100): one company, or an agency's on its old domain. */
-export interface PanelPin {
-  agencyId: string;
-  companyId: PanelCompany;
-}
+/** What a host pins requests to (AD-026, AD-100): one company, or those of a former organization. */
+export type PanelPin = { companyId: string } | { companyId: null; organizationId: string };
 
 /** The pin of a host, or null for the main host. */
 export async function pinnedPanel(db: Db | Tx, host: string): Promise<PanelPin | null> {
   const row = await panelForHost(db, host);
-  return row ? { agencyId: row.agency_id, companyId: row.company_id } : null;
+  if (!row) return null;
+  return row.company_id
+    ? { companyId: row.company_id }
+    : { companyId: null, organizationId: row.agency_id };
 }
 
 /**
@@ -342,7 +337,6 @@ function effective(
 }
 
 const toBrand = (row: PanelRow | null, platform: StoredBranding, pinned: boolean): Brand => ({
-  agencyId: row?.agency_id ?? null,
   companyId: row?.company_id ?? null,
   ...effective(row, platform),
   pinned,
@@ -354,8 +348,8 @@ export const brandCompany = (access: { companies: readonly { id: string }[] }): 
 
 /**
  * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the company
- * whose domain is the host, else the session's only company, else the agency whose old domain is the
- * host, else the default.
+ * whose domain is the host, else the session's only company, else the former organization whose old
+ * domain is the host, else the default.
  */
 export async function resolveBrand(
   db: Db,
@@ -379,7 +373,6 @@ export async function brandOfPanel(db: Db | Tx, companyId: PanelCompany): Promis
 
 /** A company's brand and domain, for its admins (80-company-brand 2). */
 export interface PanelRecord {
-  agencyId: string;
   companyId: string;
   companyName: string;
   branding: unknown;
@@ -401,7 +394,6 @@ export async function panelRecord(
   const [c] = lock ? await q.for('update') : await q;
   if (!c) throw new InboxError(404, 'not_found');
   return {
-    agencyId: c.agencyId,
     companyId,
     companyName: c.name,
     branding: c.branding,
@@ -421,10 +413,9 @@ export async function writePanel(tx: Tx, companyId: string, change: PanelChange)
 
 /** The common part of an audit row about a panel; `detail.company` names the company. */
 export const panelTarget = (
-  p: Pick<PanelRecord, 'agencyId' | 'companyId' | 'companyName'>,
+  p: Pick<PanelRecord, 'companyId' | 'companyName'>,
   detail: Record<string, unknown>,
 ) => ({
-  agencyId: p.agencyId,
   companyId: p.companyId,
   targetType: 'company',
   targetId: p.companyId,
@@ -481,7 +472,6 @@ async function writeBranding(
       .set({ branding: to, updatedAt: new Date() })
       .where(eq(instanceSettings.id, 1));
     await audit(tx, by.platform, {
-      agencyId: null,
       action: 'instance.branding_updated',
       targetType: 'instance',
       detail: detail(from, to),
@@ -564,7 +554,7 @@ export async function clearLogo(
 
 /**
  * Writes the domain or the registration of a company; false when another one holds the host. The
- * trigger `panel_domain_unique` decides, over the agencies that still have a domain too (AD-124).
+ * trigger `panel_domain_unique` decides, over the organizations that still have a domain too (AD-124).
  */
 export async function writePanelHost(
   tx: Tx,
@@ -585,114 +575,4 @@ export async function writePanelHost(
     }
     throw err;
   }
-}
-
-// ------------------------------------------------------------------ domains with no company yet
-
-/** A domain an agency had when it stopped having any: it works as before until a company takes it. */
-export interface WaitingDomain {
-  domain: string;
-  /** The agency's name: what the people of the domain know it by. */
-  name: string;
-  /** Its active companies, whose people the domain lets in; `domain`: one of its own. */
-  workspaces: { id: string; name: string; domain: string | null }[];
-}
-
-/** Owner connection only, like the one below. */
-export async function waitingDomains(tx: Tx): Promise<WaitingDomain[]> {
-  const rows = await tx
-    .select({
-      domain: agencies.domain,
-      name: agencies.name,
-      id: companies.id,
-      company: companies.name,
-      own: companies.domain,
-    })
-    .from(agencies)
-    .leftJoin(
-      companies,
-      and(
-        eq(companies.agencyId, agencies.id),
-        eq(companies.status, 'active'),
-        eq(agencies.status, 'active'),
-      ),
-    )
-    .where(isNotNull(agencies.domain))
-    .orderBy(asc(agencies.domain), asc(companies.name), asc(companies.id));
-  const out = new Map<string, WaitingDomain>();
-  for (const r of rows) {
-    const domain = r.domain as string;
-    const w = out.get(domain) ?? { domain, name: r.name, workspaces: [] };
-    if (r.id) w.workspaces.push({ id: r.id, name: r.company ?? '', domain: r.own });
-    out.set(domain, w);
-  }
-  return [...out.values()];
-}
-
-/**
- * Gives a waiting domain to one of its companies, live as it was, or lets it go with null (118
- * criterion 10). It leaves the agency first, so no host has two owners.
- */
-export async function settleWaitingDomain(
-  tx: Tx,
-  actor: AuditActor,
-  input: { domain: string; companyId: string | null },
-  requestHost: string,
-): Promise<void> {
-  const domain = normalizeDomain(input.domain);
-  const [a] = await tx
-    .select()
-    .from(agencies)
-    .where(sql`lower(${agencies.domain}) = ${domain}`)
-    .for('update');
-  if (!a) throw new InboxError(404, 'not_found');
-  // the person would be signed out in the middle of it
-  if (domain === hostOf(requestHost)) throw new InboxError(422, 'domain_in_use');
-  const clear = () =>
-    tx
-      .update(agencies)
-      .set({ domain: null, domainSetup: null, updatedAt: new Date() })
-      .where(eq(agencies.id, a.id));
-  if (input.companyId === null) {
-    await clear();
-    await audit(tx, actor, {
-      agencyId: a.id,
-      action: 'agency.domain_set',
-      targetType: 'agency',
-      targetId: a.id,
-      detail: { from: a.domain, to: null },
-    });
-    return;
-  }
-  const [c] = await tx
-    .select()
-    .from(companies)
-    .where(and(eq(companies.id, input.companyId), eq(companies.agencyId, a.id)))
-    .for('update');
-  if (!c || c.status !== 'active' || a.status !== 'active') throw new InboxError(404, 'not_found');
-  if (c.domain) throw new InboxError(409, 'workspace_has_domain', { domain: c.domain });
-  await clear();
-  // a registration of a host that is live is somebody's old one: it could never finish, only refuse this
-  for (const t of [agencies, companies]) {
-    await tx
-      .update(t)
-      .set({ domainSetup: sql`nullif(${t.domainSetup} - 'claim', '{}')` })
-      .where(sql`lower(${t.domainSetup}->'claim'->>'domain') = ${domain}`);
-  }
-  const [now] = await tx
-    .select({ setup: companies.domainSetup })
-    .from(companies)
-    .where(eq(companies.id, c.id));
-  const live = (a.domainSetup as { live?: unknown } | null)?.live;
-  const setup = { ...((now?.setup as object | null) ?? {}), ...(live ? { live } : {}) };
-  const domainSetup = Object.keys(setup).length > 0 ? setup : null;
-  if (!(await writePanelHost(tx, c.id, { domain, domainSetup })))
-    throw new InboxError(409, 'domain_taken');
-  await audit(tx, actor, {
-    ...panelTarget(
-      { agencyId: a.id, companyId: c.id, companyName: c.name },
-      { from: null, to: domain },
-    ),
-    action: 'company.domain_set',
-  });
 }

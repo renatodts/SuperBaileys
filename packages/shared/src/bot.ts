@@ -1,5 +1,6 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { forOldReaders, ofCompany } from './legacy-names.js';
 
 // Bot jobs (11-bot door 2, AD-032): delayed work of the worker on its own queue.
 
@@ -17,61 +18,65 @@ const uuid = z.string().uuid();
 const iso = z.string().datetime();
 
 /** `after_minutes`: enter if nobody answered the trigger message (criterion 32). */
-export const botTimeoutSchema = z
-  .object({
-    type: z.literal('bot.timeout'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    messageId: uuid,
-    at: iso,
-  })
-  .strict();
+export const botTimeoutSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.timeout'),
+      companyId: uuid,
+      conversationId: uuid,
+      messageId: uuid,
+      at: iso,
+    })
+    .strict(),
+);
 export type BotTimeout = z.infer<typeof botTimeoutSchema>;
 
 /** A run with no customer answer since `turn` hands off (criterion 41). */
-export const botIdleSchema = z
-  .object({
-    type: z.literal('bot.idle'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    runId: uuid,
-    turn: z.number().int().min(0),
-    at: iso,
-  })
-  .strict();
+export const botIdleSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.idle'),
+      companyId: uuid,
+      conversationId: uuid,
+      runId: uuid,
+      turn: z.number().int().min(0),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotIdle = z.infer<typeof botIdleSchema>;
 
 /**
  * "Simulate an attendant" (43-bot-typing door 2, AD-059): one step of a planned bot message, `typing`
  * (a presence update; `n` numbers the refreshes) or `send`.
  */
-export const botSaySchema = z
-  .object({
-    type: z.literal('bot.say'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    messageId: uuid,
-    step: z.enum(['typing', 'send']),
-    n: z.number().int().min(0).max(20).optional(),
-    at: iso,
-  })
-  .strict();
+export const botSaySchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.say'),
+      companyId: uuid,
+      conversationId: uuid,
+      messageId: uuid,
+      step: z.enum(['typing', 'send']),
+      n: z.number().int().min(0).max(20).optional(),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotSay = z.infer<typeof botSaySchema>;
 
 /** The bot of a queue starts on a conversation that got into it at `enteredAt` (75-queue-bot). */
-export const botEnterSchema = z
-  .object({
-    type: z.literal('bot.enter'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    enteredAt: iso,
-    at: iso,
-  })
-  .strict();
+export const botEnterSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.enter'),
+      companyId: uuid,
+      conversationId: uuid,
+      enteredAt: iso,
+      at: iso,
+    })
+    .strict(),
+);
 export type BotEnter = z.infer<typeof botEnterSchema>;
 
 export type BotJob = BotTimeout | BotIdle | BotSay | BotEnter;
@@ -104,7 +109,7 @@ export async function enqueueBotJob(
   const parsed = parseBotJob(job);
   const queue = new Queue(BOT_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, {
+    await queue.add(parsed.type, await forOldReaders(parsed), {
       ...BOT_JOB_OPTIONS,
       jobId: botJobId(parsed),
       // the next sweep asks again: a failed one must not hold its id for a day
@@ -123,17 +128,18 @@ export const BOT_AI_QUEUE = 'bot-ai';
 /** Wait after a customer message before the AI answers (criterion 12). */
 export const BOT_AI_DEBOUNCE_MS = 4_000;
 
-export const botAiSchema = z
-  .object({
-    type: z.literal('bot.ai'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    runId: uuid,
-    turn: z.number().int().min(0),
-    at: iso,
-  })
-  .strict();
+export const botAiSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.ai'),
+      companyId: uuid,
+      conversationId: uuid,
+      runId: uuid,
+      turn: z.number().int().min(0),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotAi = z.infer<typeof botAiSchema>;
 
 /** No `:` in the id: BullMQ refuses it (break C1). */
@@ -145,17 +151,18 @@ export const botAiJobId = (job: Pick<BotAi, 'runId' | 'turn'>) => `bot-ai-${job.
  */
 export const BOT_HTTP_QUEUE = 'bot-http';
 
-export const botHttpSchema = z
-  .object({
-    type: z.literal('bot.http'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    runId: uuid,
-    turn: z.number().int().min(0),
-    at: iso,
-  })
-  .strict();
+export const botHttpSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.http'),
+      companyId: uuid,
+      conversationId: uuid,
+      runId: uuid,
+      turn: z.number().int().min(0),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotHttp = z.infer<typeof botHttpSchema>;
 
 export const botHttpJobId = (job: Pick<BotHttp, 'runId' | 'turn'>) =>
@@ -170,7 +177,10 @@ export async function enqueueBotHttp(
   const parsed = botHttpSchema.parse(job);
   const queue = new Queue(BOT_HTTP_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, { ...BOT_JOB_OPTIONS, jobId: botHttpJobId(parsed) });
+    await queue.add(parsed.type, await forOldReaders(parsed), {
+      ...BOT_JOB_OPTIONS,
+      jobId: botHttpJobId(parsed),
+    });
   } finally {
     await queue.close();
   }
@@ -183,24 +193,25 @@ export async function enqueueBotHttp(
  */
 export const BOT_HOOKS_QUEUE = 'bot-hooks';
 
-export const botHookSchema = z
-  .object({
-    type: z.literal('bot.hook'),
-    agencyId: uuid,
-    companyId: uuid,
-    callId: uuid,
-    found: z
-      .union([
-        z
-          .object({ jid: z.string().max(60).nullable(), lid: z.string().max(60).nullable() })
-          .strict(),
-        z.object({ failed: z.literal(true) }).strict(),
-      ])
-      .optional(),
-    late: z.literal(true).optional(),
-    at: iso,
-  })
-  .strict();
+export const botHookSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.hook'),
+      companyId: uuid,
+      callId: uuid,
+      found: z
+        .union([
+          z
+            .object({ jid: z.string().max(60).nullable(), lid: z.string().max(60).nullable() })
+            .strict(),
+          z.object({ failed: z.literal(true) }).strict(),
+        ])
+        .optional(),
+      late: z.literal(true).optional(),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotHook = z.infer<typeof botHookSchema>;
 
 export const botHookJobId = (job: Pick<BotHook, 'callId' | 'found' | 'late'>) =>
@@ -215,7 +226,7 @@ export async function enqueueBotHook(
   const parsed = botHookSchema.parse({ type: 'bot.hook', ...job, at: new Date().toISOString() });
   const queue = new Queue(BOT_HOOKS_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, {
+    await queue.add(parsed.type, await forOldReaders(parsed), {
       ...BOT_JOB_OPTIONS,
       // the content is in the database: a failed job keeps ids only, and its id is free again
       removeOnFail: true,
@@ -237,7 +248,7 @@ export async function enqueueBotAi(
   const parsed = botAiSchema.parse(job);
   const queue = new Queue(BOT_AI_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, {
+    await queue.add(parsed.type, await forOldReaders(parsed), {
       ...BOT_JOB_OPTIONS,
       jobId: botAiJobId(parsed),
       delay: Math.max(0, delayMs),
@@ -252,39 +263,40 @@ export async function enqueueBotAi(
  * `bot-ai` queue whose consumer holds the MCP options. The run's write ledger keeps a retry from
  * repeating a call. `entry` is the offered tool as the turn saw it (ids and names, no secrets).
  */
-export const botMcpSchema = z
-  .object({
-    type: z.literal('bot.mcp'),
-    agencyId: uuid,
-    companyId: uuid,
-    conversationId: uuid,
-    runId: uuid,
-    turn: z.number().int().min(0),
-    turnId: z.string().min(1).max(200),
-    flowName: z.string().max(200),
-    aiAgentName: z.string().max(200),
-    calls: z
-      .array(
-        z.object({
-          entry: z.object({
-            modelName: z.string(),
-            serverId: uuid,
-            global: z.boolean(),
-            serverName: z.string(),
-            tool: z.string(),
-            readOnly: z.boolean(),
-            label: z.string(),
-            dailyPerCompany: z.number().int().nullable(),
-            runMode: z.enum(['now', 'after_send']),
+export const botMcpSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('bot.mcp'),
+      companyId: uuid,
+      conversationId: uuid,
+      runId: uuid,
+      turn: z.number().int().min(0),
+      turnId: z.string().min(1).max(200),
+      flowName: z.string().max(200),
+      aiAgentName: z.string().max(200),
+      calls: z
+        .array(
+          z.object({
+            entry: z.object({
+              modelName: z.string(),
+              serverId: uuid,
+              global: z.boolean(),
+              serverName: z.string(),
+              tool: z.string(),
+              readOnly: z.boolean(),
+              label: z.string(),
+              dailyPerCompany: z.number().int().nullable(),
+              runMode: z.enum(['now', 'after_send']),
+            }),
+            args: z.record(z.string(), z.unknown()),
           }),
-          args: z.record(z.string(), z.unknown()),
-        }),
-      )
-      .min(1)
-      .max(20),
-    at: iso,
-  })
-  .strict();
+        )
+        .min(1)
+        .max(20),
+      at: iso,
+    })
+    .strict(),
+);
 export type BotMcp = z.infer<typeof botMcpSchema>;
 
 export const botMcpJobId = (job: Pick<BotMcp, 'runId' | 'turnId'>) =>
@@ -299,7 +311,10 @@ export async function enqueueBotMcp(
   const parsed = botMcpSchema.parse(job);
   const queue = new Queue(BOT_AI_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, { ...BOT_JOB_OPTIONS, jobId: botMcpJobId(parsed) });
+    await queue.add(parsed.type, await forOldReaders(parsed), {
+      ...BOT_JOB_OPTIONS,
+      jobId: botMcpJobId(parsed),
+    });
   } finally {
     await queue.close();
   }

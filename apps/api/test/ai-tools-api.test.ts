@@ -41,17 +41,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -67,27 +59,25 @@ beforeAll(async () => {
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [conn] = await tx
       .insert(schema.aiConnections)
-      .values({ agencyId: a.id, name: 'Fake', preset: 'custom', baseUrl: p.url })
+      .values({ name: 'Fake', preset: 'custom', baseUrl: p.url })
       .returning();
     await allowConnections(tx);
     const [ag, agY] = await tx
       .insert(schema.aiAgents)
       .values([
         {
-          agencyId: a.id,
           companyId: x.id,
           name: 'Vendas',
           connectionId: conn?.id as string,
           model: 'm',
         },
         {
-          agencyId: a.id,
           companyId: y.id,
           name: 'Oficina',
           connectionId: conn?.id as string,
@@ -96,7 +86,6 @@ beforeAll(async () => {
       ])
       .returning();
     Object.assign(id, {
-      a: a.id,
       x: x.id,
       y: y.id,
       agent: ag?.id,
@@ -662,11 +651,11 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     const made = await withSystem(owner.db, async (tx) => {
       const [f] = await tx
         .insert(schema.customFields)
-        .values({ agencyId: id.a, companyId: id.x, key: 'cpf', label: 'CPF', type: 'text' })
+        .values({ companyId: id.x, key: 'cpf', label: 'CPF', type: 'text' })
         .returning();
       const [t] = await tx
         .insert(schema.tags)
-        .values({ agencyId: id.a, companyId: id.x, name: 'Quente', color: 'red' })
+        .values({ companyId: id.x, name: 'Quente', color: 'red' })
         .returning();
       return { field: f?.id as string, tag: t?.id as string };
     });

@@ -81,10 +81,7 @@ export interface StoreSnapshot {
 }
 
 type ItemRow = typeof dealItems.$inferSelect;
-export type NewItem = Omit<
-  typeof dealItems.$inferInsert,
-  'id' | 'agencyId' | 'companyId' | 'dealId'
->;
+export type NewItem = Omit<typeof dealItems.$inferInsert, 'id' | 'companyId' | 'dealId'>;
 
 const refused = (reason: string, detail: Record<string, unknown> = {}) =>
   new InboxError(422, 'invalid_items', { reason, ...detail });
@@ -409,16 +406,13 @@ export async function setDealItems(
   await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, dealId));
   await tx.delete(dealItems).where(eq(dealItems.dealId, dealId));
   if (next.length) {
-    await tx
-      .insert(dealItems)
-      .values(next.map((n) => ({ ...n, agencyId: d.agencyId, companyId: d.companyId, dealId })));
+    await tx.insert(dealItems).values(next.map((n) => ({ ...n, companyId: d.companyId, dealId })));
   }
   await tx
     .update(deals)
     .set({ ...terms, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
   await audit(tx, actor, {
-    agencyId: d.agencyId,
     companyId: d.companyId,
     action: 'deal.items',
     targetType: 'deal',
@@ -430,5 +424,5 @@ export async function setDealItems(
       ...(Object.keys(changedTerms).length ? { terms: changedTerms } : {}),
     },
   });
-  return { agencyId: d.agencyId, companyId: d.companyId, dealId, contactId: d.contactId };
+  return { companyId: d.companyId, dealId, contactId: d.contactId };
 }

@@ -23,7 +23,6 @@ import {
   takeConversation,
 } from '../src/inbox.js';
 import {
-  agencies,
   auditLog,
   botRuns,
   companies,
@@ -117,7 +116,7 @@ describe('planSays and friends (criteria 2, 4)', () => {
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', number: '', user: '' };
+const id = { x: '', number: '', user: '' };
 let actor: Actor;
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { companyIds: [id.x] }, fn);
@@ -127,19 +126,14 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !u) throw new Error('seed');
-    const [n] = await tx
-      .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Loja' })
-      .returning();
-    Object.assign(id, { agency: a.id, x: x.id, number: n?.id, user: u.id });
+    const [n] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'Loja' }).returning();
+    Object.assign(id, { x: x.id, number: n?.id, user: u.id });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
 });
@@ -205,7 +199,6 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -255,7 +248,6 @@ const planned = (rows: Awaited<ReturnType<typeof botMessages>>) =>
   rows.filter((m) => m.direction === 'out' && m.status === 'pending');
 const planOf = (m: { payload: unknown }) => (m.payload as { botSay?: BotSayPlan }).botSay;
 const say = (c: { id: string }, messageId: string, step: 'typing' | 'send') => ({
-  agencyId: id.agency,
   companyId: id.x,
   conversationId: c.id,
   messageId,
@@ -554,7 +546,6 @@ describe('S2: a person or a switch stops a planned reply (criteria 9-12a)', () =
     if (!m) throw new Error('no plan');
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: c.id,
         waNumberId: id.number,

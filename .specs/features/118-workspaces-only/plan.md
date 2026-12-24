@@ -13,7 +13,7 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
 **Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 went in two: brand and
-domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens. See the notes at
+domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens (190). S4 took them out of the code. See the notes at
 the end.
 
 ## Request
@@ -169,7 +169,9 @@ is restored and migrates at boot.
    version. What came in after the backup is lost.
 4. **What v0.1.0 changes in the brand of an organization** after the update is not taken in when this version comes back: the brand is set
    again in it. A domain registration v0.1.0 starts for an organization is not carried on either, and lets its host go after 7 days.
-5. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
+5. **Files stored after the update** are under a path v0.1.0 does not know. It shows them, but its `company erase` leaves them in the
+   storage: erase a workspace after updating again.
+6. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
 
 ## Criteria
 
@@ -353,3 +355,16 @@ ids. It still needs Renato's yes, and S7 works without it.
 - Visual review: two rounds of a fresh agent on 108 screenshots; the second passed the three criteria.
 - `pnpm compat:check`: 2,214 tests of v0.1.0, 15 fail and are written in the exceptions. All of them count people or admins of a company
   whose master is now an admin there too.
+
+## S4, what was built
+
+- The code has no organization: not in the schema, the scope, the jobs, the events, the storage keys or the api. What v0.1.0 still needs is
+  in three files, which S7 deletes: `packages/db/src/legacy-organizations.ts` (the only reader of the old tables: blocked organizations,
+  domains waiting for a workspace, old file keys), `packages/shared/src/legacy-names.ts` (jobs and events) and
+  `apps/api/src/legacy-names.ts` (`/me`).
+- Migration 0085: the trigger `a_legacy_organization` fills `agency_id` in every table that has it, as this version writes without it.
+  Workspaces made since the update sit in an organization with a fixed id and no master, so going back to v0.1.0 opens them to nobody.
+- v0.1.0 refuses a job or an event without `agencyId`, and one with a name it does not know. This version writes the old shape and reads both.
+- New files are stored under `<kind>/<workspace>/`; the ones stored before keep their key. Erasing looks in both places.
+- The schema of the code no longer declares the composite keys with the organization; the database keeps them. S7 writes the new ones.
+- S5 must write the body of `legacy_organization()` again, for the renamed columns.

@@ -52,7 +52,7 @@ let sim: SimStore;
 let base = '';
 let storeId = '';
 let cookie = '';
-const id = { agency: '', x: '', number: '' };
+const id = { x: '', number: '' };
 const logs: string[] = [];
 const workers: Worker[] = [];
 
@@ -63,9 +63,7 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const passwordHash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: run }).returning();
-    const agencyId = a?.id as string;
-    const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
+    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const companyId = x?.id as string;
     const [u] = await tx
       .insert(schema.users)
@@ -73,12 +71,12 @@ beforeAll(async () => {
       .returning();
     await tx
       .insert(schema.companyMembers)
-      .values({ agencyId, companyId, userId: u?.id as string, role: 'admin' });
+      .values({ companyId, userId: u?.id as string, role: 'admin' });
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId, companyId, label: 'N', desiredState: 'running', status: 'connected' })
+      .values({ companyId, label: 'N', desiredState: 'running', status: 'connected' })
       .returning();
-    Object.assign(id, { agency: agencyId, x: companyId, number: n?.id });
+    Object.assign(id, { x: companyId, number: n?.id });
   });
   app = buildApp({
     checks: {},
@@ -191,7 +189,6 @@ function gateway(result: 'sent' | 'failed' | 'silent' = 'sent') {
 }
 const settle = (m: WaSend, change: 'sent' | 'failed') =>
   applyMessageUpdate(appDb.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     clientMessageId: m.clientMessageId,

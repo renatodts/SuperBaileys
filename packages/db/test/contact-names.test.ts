@@ -18,7 +18,6 @@ import {
 import { getContact } from '../src/contacts.js';
 import { findOrCreateContact, getConversation, ingestInbound } from '../src/inbox.js';
 import {
-  agencies,
   companies,
   contacts,
   contactWaIds,
@@ -33,7 +32,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', nx: '', ny: '' };
+const id = { x: '', y: '', nx: '', ny: '' };
 const PN = '5511987654321@s.whatsapp.net';
 const PN2 = '5511911112222@s.whatsapp.net';
 const LID = '111111@lid';
@@ -46,19 +45,16 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     await tx.insert(users).values({ id: MASTER, name: 'M', email: 'm@x.com', passwordHash: 'x' });
     const cos = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const nums = await tx
       .insert(waNumbers)
-      .values(cos.map((c) => ({ agencyId: a.id, companyId: c.id, label: c.name })))
+      .values(cos.map((c) => ({ companyId: c.id, label: c.name })))
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: cos[0]?.id,
       y: cos[1]?.id,
       nx: nums[0]?.id,
@@ -80,14 +76,13 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const number = () => ({ id: id.nx, agencyId: id.agency, companyId: id.x });
+const number = () => ({ id: id.nx, companyId: id.x });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { companyIds: [id.x] }, fn);
 const names = (...entries: WaContactName[]) =>
   applyContactNames(app.db, {
     type: 'wa.contact.names',
     numberId: id.nx,
-    agencyId: id.agency,
     companyId: id.x,
     at: new Date().toISOString(),
     entries,
@@ -96,7 +91,6 @@ let seq = 0;
 const message = (chatJid: string, extra: Record<string, unknown> = {}) =>
   ingestInbound(app.db, {
     numberId: id.nx,
-    agencyId: id.agency,
     companyId: id.x,
     waMessageId: `M${++seq}`,
     chatJid,
@@ -134,7 +128,6 @@ describe('stored names (criterion 2)', () => {
     expect(seen).toHaveLength(0);
     await ingestInbound(app.db, {
       numberId: id.ny,
-      agencyId: id.agency,
       companyId: id.y,
       waMessageId: 'Y1',
       chatJid: PN,
@@ -196,14 +189,12 @@ describe('contacts that exist (criteria 3, 5)', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(contactWaIds).values([
         {
-          agencyId: id.agency,
           companyId: id.x,
           contactId: rows[0]?.id as string,
           waId: PN,
           seen: true,
         },
         {
-          agencyId: id.agency,
           companyId: id.x,
           contactId: rows[1]?.id as string,
           waId: PN2,
@@ -252,7 +243,6 @@ describe('contacts made after (criterion 4)', () => {
     });
     const ingest = inX(async (tx) => {
       await findOrCreateContact(tx, {
-        agencyId: id.agency,
         companyId: id.x,
         chatJid: PN,
         fromMe: true,
@@ -278,7 +268,6 @@ describe('what the customer may read (criterion 9)', () => {
   const aiReads = async () => {
     const c = await only();
     const call = {
-      agencyId: id.agency,
       companyId: id.x,
       contactId: c.id,
       crm: { fields: [], tags: [], stages: [] },
@@ -286,7 +275,6 @@ describe('what the customer may read (criterion 9)', () => {
       group: null,
     } as never;
     const ref = {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: MASTER,
       runId: MASTER,
@@ -321,7 +309,6 @@ describe('what the customer may read (criterion 9)', () => {
     await names({ waId: PN, saved: 'João Caloteiro' });
     await inX((tx) =>
       findOrCreateContact(tx, {
-        agencyId: id.agency,
         companyId: id.x,
         chatJid: PN,
         fromMe: false,
@@ -354,9 +341,7 @@ describe('contacts already stored (criteria 6, 7, 10)', () => {
     await message(LID, { fromMe: true });
     await message(PN, { fromMe: true });
     expect(await lidsWithoutPhone(app.db, number())).toEqual([LID]);
-    expect(
-      await lidsWithoutPhone(app.db, { id: id.ny, agencyId: id.agency, companyId: id.y }),
-    ).toEqual([]);
+    expect(await lidsWithoutPhone(app.db, { id: id.ny, companyId: id.y })).toEqual([]);
   });
 
   it('marks the read once, and an unlink forgets names and mark but not the contacts', async () => {
@@ -370,7 +355,6 @@ describe('contacts already stored (criteria 6, 7, 10)', () => {
     const late = {
       type: 'wa.contact.names' as const,
       numberId: id.nx,
-      agencyId: id.agency,
       companyId: id.x,
       at: new Date(Date.now() - 60_000).toISOString(),
       entries: [{ waId: PN2, saved: 'Antiga' }],

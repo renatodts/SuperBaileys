@@ -543,6 +543,7 @@ describe('rls coverage (criterion 22)', () => {
         alter table half enable row level security;
         alter table half force row level security;
         create policy half_tenant on half using (agency_id = app_current_agency());
+        create table fresh (id int, company_id uuid not null);
         create table nogrant (id int, agency_id uuid not null);
         alter table nogrant enable row level security;
         alter table nogrant force row level security;
@@ -551,6 +552,10 @@ describe('rls coverage (criterion 22)', () => {
       `);
       const gaps = await findRlsGaps(sql);
       expect(gaps).toEqual([
+        'fresh: row level security not enabled',
+        'fresh: row level security not forced',
+        'fresh: no policy',
+        'fresh: has a company but no policy checks app_workspace_visible',
         'half: has a company but no policy checks app_company_visible',
         'half: has a company but no policy checks app_workspace_visible',
         'leaky: row level security not enabled',

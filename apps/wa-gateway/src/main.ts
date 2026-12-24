@@ -10,6 +10,7 @@ import {
   assertRestrictedRole,
   createAuthCipher,
   createDb,
+  organizationReader,
   waitForDatabase,
 } from '@superbaileys/db';
 import {
@@ -17,6 +18,7 @@ import {
   ensureBucket,
   SUBSCRIBER_REDIS,
   s3MediaStore,
+  setOldOrganizations,
   WA_KEYS,
 } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
@@ -37,6 +39,7 @@ runMain(logger, async () => {
     onRetry: (err, delayMs) => logger.warn({ err, delayMs }, 'database not ready, retrying'),
   });
   await assertRestrictedRole(db.sql);
+  setOldOrganizations(organizationReader(db.db));
 
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   // The lock connection fails fast instead of queueing, so a stalled Redis ends sessions (AD-009).

@@ -5,7 +5,7 @@ import { createAgent, getAgent, simulate, updateAgent } from '../src/bot-agents.
 import { createDb, type DbHandle } from '../src/client.js';
 import { checkLayout, sameLayout, TRIGGER_KEY } from '../src/flow-layout.js';
 import type { Actor } from '../src/inbox.js';
-import { agencies, auditLog, botAgents, companies, users } from '../src/schema.js';
+import { auditLog, botAgents, companies, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -15,7 +15,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', user: '' };
+const id = { x: '', user: '' };
 let actor: Actor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
@@ -26,15 +26,13 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !u) throw new Error('seed');
-    Object.assign(id, { agency: a.id, x: x.id, user: u.id });
+    Object.assign(id, { x: x.id, user: u.id });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
 });

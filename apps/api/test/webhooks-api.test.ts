@@ -9,7 +9,7 @@ import {
   WEBHOOK_CIPHER_INFO,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import { BOT_HOOKS_QUEUE } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
@@ -45,21 +45,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
-    const [x, y] = await tx
+    const [x, y, z] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: b.id, name: 'Mercado' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Mercado' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -73,16 +61,14 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.agencyMembers).values([
-      { agencyId: a.id, userId: u.Mara as string },
-      { agencyId: b.id, userId: u.Olga as string },
-    ]);
+    await makeAdmins(tx, [u.Mara], x.id, y.id);
+    await makeAdmins(tx, [u.Olga], z?.id);
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
-    Object.assign(id, { a: a.id, b: b.id, x: x.id, y: y.id });
+    Object.assign(id, { x: x.id, y: y.id });
   });
   hooks = new Queue(BOT_HOOKS_QUEUE, { connection: redis, prefix: queuePrefix });
   app = buildApp({
@@ -109,7 +95,7 @@ beforeAll(async () => {
   numberId = await withSystem(owner.db, async (tx) => {
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: id.a, companyId: id.x, label: 'Loja' })
+      .values({ companyId: id.x, label: 'Loja' })
       .returning();
     return n?.id as string;
   });
@@ -247,8 +233,8 @@ describe('the public address (23-25)', () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]?.data).toEqual({
       type: 'bot.hook',
-      agencyId: id.a,
       companyId: id.x,
+      agencyId: expect.any(String), // what v0.1.0 reads
       callId: r.json().id,
       at: expect.any(String),
     });

@@ -4,26 +4,35 @@ import { APP_ROLE } from './roles.js';
 /** Tables the runtime role may only read and append to (AD-025, AD-113). */
 export const APPEND_ONLY = ['audit_log', 'erasures'];
 
+/** Of a person, read before any scope is known; the company is only the host a session is good for (AD-100). */
+const OF_A_PERSON = ['user_sessions'];
+
 /**
  * Lists every way the public schema breaks the tenant isolation rules of AD-003:
- * a table with `agency_id` or `workspace_id` must have row level security enabled and forced, at least one
+ * a table with `company_id`, `workspace_id` or `agency_id` must have row level security enabled and forced, at least one
  * policy, and DML granted to the runtime role; one with `company_id` or `workspace_id` must also have
- * policies that call `app_workspace_visible`, and `app_company_visible` for v0.1.0 (AD-138). Returns an
- * empty list when the schema is safe.
+ * policies that call `app_workspace_visible`, and `app_company_visible` when v0.1.0 has the table too, which
+ * its `agency_id` tells (AD-138). Returns an empty list when the schema is safe.
  */
 export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
-  const tables = await sql<{ table: string; rls: boolean; forced: boolean; hasCompany: boolean }[]>`
+  const tables = await sql<
+    { table: string; rls: boolean; forced: boolean; hasCompany: boolean; old: boolean }[]
+  >`
     select c.relname as table, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
       exists (
         select 1 from information_schema.columns k
         where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('company_id', 'workspace_id')
-      ) as "hasCompany"
+      ) as "hasCompany",
+      exists (
+        select 1 from information_schema.columns k
+        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'agency_id'
+      ) as old
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r'
+    where n.nspname = 'public' and c.relkind = 'r' and c.relname <> all(${OF_A_PERSON})
       and exists (
         select 1 from information_schema.columns k
-        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('agency_id', 'workspace_id')
+        where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('agency_id', 'company_id', 'workspace_id')
       )
     order by c.relname
   `;
@@ -36,7 +45,8 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
       where schemaname = 'public' and tablename = ${t.table}
     `;
     if (policies.length === 0) gaps.push(`${t.table}: no policy`);
-    for (const visible of t.hasCompany ? ['app_company_visible', 'app_workspace_visible'] : []) {
+    const asks = [...(t.old ? ['app_company_visible'] : []), 'app_workspace_visible'];
+    for (const visible of t.hasCompany ? asks : []) {
       const checks = policies.some(
         (p) =>
           (p.qual ?? '').includes(visible) &&

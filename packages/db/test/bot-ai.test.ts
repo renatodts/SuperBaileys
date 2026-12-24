@@ -30,7 +30,6 @@ import {
   takeConversation,
 } from '../src/inbox.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   aiTranscription,
@@ -54,7 +53,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', x: '', y: '', number: '', user: '', conn: '', ai: '', aiY: '' };
+const id = { x: '', y: '', number: '', user: '', conn: '', ai: '', aiY: '' };
 let actor: Actor;
 let mainId = '';
 let supportId = '';
@@ -67,14 +66,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -82,12 +76,11 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x?.id as string, label: 'Loja' })
+      .values({ companyId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -99,7 +92,6 @@ beforeAll(async () => {
       .insert(aiAgents)
       .values([
         {
-          agencyId: a.id,
           companyId: x?.id as string,
           name: 'Vendas',
           connectionId: connId,
@@ -107,7 +99,6 @@ beforeAll(async () => {
           instructions: 'Seja breve.',
         },
         {
-          agencyId: a.id,
           companyId: y?.id as string,
           name: 'Outra',
           connectionId: connId,
@@ -116,7 +107,6 @@ beforeAll(async () => {
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x?.id,
       y: y?.id,
       user: u?.id,
@@ -208,7 +198,6 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -259,7 +248,6 @@ const runOf = async (conversationId: string) =>
   ).at(-1);
 
 const refOf = (ai: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  agencyId: id.agency,
   companyId: id.x,
   conversationId: ai.conversationId,
   runId: ai.runId,
@@ -314,7 +302,6 @@ describe('S1: the AI step on a real conversation', () => {
     const c = await conv();
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: c.id,
         waNumberId: id.number,
@@ -516,7 +503,6 @@ describe('S1: the AI step on a real conversation', () => {
       await recordBotUsage(
         app.db,
         {
-          agencyId: id.agency,
           companyId: id.x,
           aiAgentId: id.ai,
           connectionId: id.conn,
@@ -534,7 +520,6 @@ describe('S1: the AI step on a real conversation', () => {
     // one of them read an answer again, which no cap counts (114-check-before-answer criterion 6)
     expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('call');
     await recordBotUsage(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
@@ -697,7 +682,6 @@ describe('S1: the AI step on a real conversation', () => {
       tx
         .insert(aiUsage)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           source: 'test',
           model: 'm',
@@ -707,7 +691,6 @@ describe('S1: the AI step on a real conversation', () => {
         .returning(),
     );
     await recordBotUsage(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
@@ -809,7 +792,6 @@ describe('S2: bridges and references', () => {
       tx
         .insert(aiAgents)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           name: 'Segunda',
           connectionId: id.conn,
@@ -863,7 +845,6 @@ describe('27-audio-transcription: the AI reads what the customer said (criteria 
       tx
         .insert(aiTranscription)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           enabled: true,
           connectionId: id.conn,
@@ -957,7 +938,6 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
   }
   const spend = (tokens: number) =>
     recordBotUsage(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
@@ -1031,7 +1011,6 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     ) =>
       withSystem(owner.db, (tx) =>
         tx.insert(messages).values({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           waNumberId: id.number,
@@ -1196,7 +1175,6 @@ describe('115-service-border: a new service does not act on the one before', () 
     await customer('quanto custa o X2?');
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        agencyId: id.agency,
         companyId: id.x,
         conversationId,
         waNumberId: id.number,
@@ -1235,7 +1213,6 @@ describe('115-service-border: a new service does not act on the one before', () 
     const fresh = (await customer('e ai')).out.schedule.timeout;
     const fire = (t: typeof old) =>
       botOnTimeout(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         conversationId,
         messageId: t?.messageId as string,

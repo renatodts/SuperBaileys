@@ -21,7 +21,6 @@ import {
 } from '../src/inbox.js';
 import { applyMediaResult } from '../src/media.js';
 import {
-  agencies,
   companies,
   companyMembers,
   contacts,
@@ -38,7 +37,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', nx: '', ana: '' };
+const id = { x: '', nx: '', ana: '' };
 const NOW = new Date('2026-12-21T12:00:00Z');
 const S = (msAgo: number) => Math.floor((NOW.getTime() - msAgo) / 1000);
 const HOUR = 3_600_000;
@@ -49,24 +48,20 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
     if (!x) throw new Error('seed');
     const [ana] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x', markReadOnWhatsapp: true })
       .returning();
     if (!ana) throw new Error('seed');
-    await tx
-      .insert(companyMembers)
-      .values({ agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' });
+    await tx.insert(companyMembers).values({ companyId: x.id, userId: ana.id, role: 'agent' });
     const [nx] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'X1', status: 'connected' })
+      .values({ companyId: x.id, label: 'X1', status: 'connected' })
       .returning();
     if (!nx) throw new Error('seed');
-    Object.assign(id, { agency: a.id, x: x.id, nx: nx.id, ana: ana.id });
+    Object.assign(id, { x: x.id, nx: nx.id, ana: ana.id });
   });
 });
 
@@ -83,7 +78,6 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
   seq += 1;
   return {
     type: 'wa.message.inbound',
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
@@ -101,7 +95,6 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
 function batch(chatJid: string, msgs: WaInbound[], over: Partial<WaHistoryBatch> = {}) {
   return {
     type: 'wa.history.batch' as const,
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
@@ -195,7 +188,7 @@ describe('storing a history batch (criteria 5-10)', () => {
     const [csv] = await sys((tx) =>
       tx
         .insert(contacts)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'CSV', phone: pn.split('@')[0] })
+        .values({ companyId: id.x, name: 'CSV', phone: pn.split('@')[0] })
         .returning(),
     );
     await ingestHistoryBatch(
@@ -370,7 +363,6 @@ describe('59-inbox-media-v2: asking WhatsApp for a file again (criteria 1-3, 5)'
     await tenant((tx) => requestMediaFetch(tx, f.id));
     const expire = (requestedBy: string) =>
       applyMediaResult(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         numberId: id.nx,
         waMessageId: f.waMessageId,
@@ -502,7 +494,7 @@ describe('the admin button (criterion 24)', () => {
     const [n] = await sys((tx) =>
       tx
         .insert(waNumbers)
-        .values({ agencyId: id.agency, companyId: id.x, label: 'X2', status: 'connected' })
+        .values({ companyId: id.x, label: 'X2', status: 'connected' })
         .returning(),
     );
     const numberId = n?.id ?? '';

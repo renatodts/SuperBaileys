@@ -106,7 +106,6 @@ export type ConversationStatus = 'waiting' | 'open' | 'resolved';
 export type MessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface InboxTenant {
-  agencyId: string;
   companyId: string;
 }
 
@@ -261,7 +260,7 @@ async function applyPollVote(
     .update(messages)
     .set({ payload: sql`${messages.payload} || ${JSON.stringify({ votes: next.votes })}::jsonb` })
     .where(eq(messages.id, m.id));
-  const result = { agencyId: e.agencyId, companyId: e.companyId, conversationId: m.conversationId };
+  const result = { companyId: e.companyId, conversationId: m.conversationId };
   // Only the customer of a one-to-one chat answers the business with a vote.
   if (vote.voter !== 'contact' || m.direction !== 'out') return result;
   const [c] = await tx
@@ -402,10 +401,9 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
  */
 export async function findOrCreateContact(
   tx: Tx,
-  e: Pick<
-    InboundMessage,
-    'agencyId' | 'companyId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'
-  > & { givenName?: string | undefined },
+  e: Pick<InboundMessage, 'companyId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'> & {
+    givenName?: string | undefined;
+  },
   history = false,
 ) {
   const primary = formOf(e.chatJid);
@@ -431,7 +429,6 @@ export async function findOrCreateContact(
     const [created] = await tx
       .insert(contacts)
       .values({
-        agencyId: e.agencyId,
         companyId: e.companyId,
         ...nameFrom({ given: e.givenName, push }, known),
         phone: phoneOf(jid),
@@ -576,11 +573,7 @@ export async function ingestInboundTx(
   const isGroup = isGroupJid(e.chatJid);
   // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
   const group = isGroup
-    ? await ensureGroup(
-        tx,
-        { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId },
-        e.chatJid,
-      )
+    ? await ensureGroup(tx, { companyId: e.companyId, numberId: e.numberId }, e.chatJid)
     : null;
   if (isGroup && !e.fromMe && !e.sender) return null;
   const contact = group ? null : await findOrCreateContact(tx, e, !!history);
@@ -624,7 +617,6 @@ export async function ingestInboundTx(
   await tx
     .insert(conversations)
     .values({
-      agencyId: e.agencyId,
       companyId: e.companyId,
       waNumberId: e.numberId,
       ...(group ? { groupId: group.id } : { contactId: contact?.id }),
@@ -688,7 +680,6 @@ export async function ingestInboundTx(
   const inserted = await tx
     .insert(messages)
     .values({
-      agencyId: e.agencyId,
       companyId: e.companyId,
       conversationId: conversation.id,
       waNumberId: e.numberId,
@@ -720,7 +711,7 @@ export async function ingestInboundTx(
           : customerWakes(number.queueId)),
     })
     .where(eq(conversations.id, conversation.id));
-  return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
+  return { companyId: e.companyId, conversationId: conversation.id };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -787,9 +778,7 @@ export async function applyMessageUpdate(
       if ([...until.values()].some((erasedAt) => new Date(at) <= erasedAt)) return null;
     }
     const done = (rows: { conversationId: string }[]): Changed | null =>
-      rows[0]
-        ? { agencyId: e.agencyId, companyId: e.companyId, conversationId: rows[0].conversationId }
-        : null;
+      rows[0] ? { companyId: e.companyId, conversationId: rows[0].conversationId } : null;
     const ret = { conversationId: messages.conversationId };
     const failed = async (where: SQL | undefined) => {
       const rows = await tx
@@ -1017,7 +1006,6 @@ export async function history(
   queueName?: string | null,
 ) {
   await tx.insert(messages).values({
-    agencyId: c.agencyId,
     companyId: c.companyId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
@@ -1037,7 +1025,6 @@ export async function history(
 }
 
 export const changed = (c: typeof conversations.$inferSelect): Changed => ({
-  agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.id,
 });
@@ -1102,7 +1089,7 @@ export async function takeConversation(tx: Tx, id: string, actor: Actor): Promis
   return changed(c);
 }
 
-/** Members of the conversation's company and masters of the agency (criterion 26). */
+/** Members of the conversation's company (criterion 26). */
 export async function listAssignees(
   tx: Tx,
   conversationId: string,
@@ -1317,7 +1304,6 @@ export const READ_RECEIPT_BATCH = 100;
 
 export interface ReadReceipts {
   numberId: string;
-  agencyId: string;
   companyId: string;
   /** Message row ids, to stamp once the job is queued. */
   ids: string[];
@@ -1335,7 +1321,6 @@ async function mayMarkOnWhatsapp(tx: Tx, conversationId: string, userId: string)
       ownerType: conversations.ownerType,
       ownerUserId: conversations.ownerUserId,
       numberId: conversations.waNumberId,
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
       pref: users.markReadOnWhatsapp,
     })
@@ -1389,7 +1374,6 @@ export async function collectBotReadReceipts(
   const [c] = await tx
     .select({
       numberId: conversations.waNumberId,
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
       ownerType: conversations.ownerType,
       botOff: conversations.botOff,
@@ -1418,7 +1402,7 @@ export async function takeBotReadReceipts(
 async function receiptsOf(
   tx: Tx,
   conversationId: string,
-  c: { numberId: string; agencyId: string; companyId: string },
+  c: { numberId: string; companyId: string },
   before?: Date,
 ): Promise<ReadReceipts | null> {
   const rows = await tx
@@ -1437,7 +1421,6 @@ async function receiptsOf(
   if (rows.length === 0) return null;
   return {
     numberId: c.numberId,
-    agencyId: c.agencyId,
     companyId: c.companyId,
     ids: rows.map((r) => r.id),
     keys: rows.map((r) => ({
@@ -1537,7 +1520,6 @@ export interface OutgoingMedia {
 
 export interface SendRequest {
   numberId: string;
-  agencyId: string;
   companyId: string;
   to: string;
   /** The text, or a file's caption (absent when the file has none). */
@@ -1651,7 +1633,6 @@ export async function postMessage(
         requeue && to
           ? {
               numberId: c.waNumberId,
-              agencyId: c.agencyId,
               companyId: c.companyId,
               to,
               // a poll goes again as a poll, never as its text
@@ -1686,7 +1667,6 @@ export async function postMessage(
     const [row] = await tx
       .insert(messages)
       .values({
-        agencyId: c.agencyId,
         companyId: c.companyId,
         conversationId: c.id,
         waNumberId: c.waNumberId,
@@ -1777,7 +1757,6 @@ export async function postMessage(
   const [row] = await tx
     .insert(messages)
     .values({
-      agencyId: c.agencyId,
       companyId: c.companyId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
@@ -1818,7 +1797,6 @@ export async function postMessage(
     changed: changed(c),
     send: {
       numberId: c.waNumberId,
-      agencyId: c.agencyId,
       companyId: c.companyId,
       to,
       ...(poll ? { poll } : text ? { text: signed(signature, text) } : {}),
@@ -2362,8 +2340,8 @@ export async function listNumbers(tx: Tx) {
     .orderBy(asc(companies.name), asc(waNumbers.label), asc(waNumbers.id));
 }
 
-export async function addNumber(tx: Tx, agencyId: string, companyId: string, label: string) {
-  const [row] = await tx.insert(waNumbers).values({ agencyId, companyId, label }).returning();
+export async function addNumber(tx: Tx, companyId: string, label: string) {
+  const [row] = await tx.insert(waNumbers).values({ companyId, label }).returning();
   if (!row) throw new Error('number not stored');
   return row;
 }

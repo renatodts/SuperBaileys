@@ -73,7 +73,7 @@ async function assertFree(tx: Tx, companyId: string, shortcut: string, except?: 
 /** Locks the company, so the limit and the name check hold for writers at the same moment. */
 async function lockCompany(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     .for('update');
@@ -98,7 +98,7 @@ export async function createQuickReply(
   await assertFree(tx, co.id, shortcut);
   const [row] = await tx
     .insert(quickReplies)
-    .values({ agencyId: co.agencyId, companyId: co.id, shortcut, text })
+    .values({ companyId: co.id, shortcut, text })
     .returning();
   if (!row) throw new Error('quick reply not stored');
   await auditReply(tx, actor, row, 'quick_reply.created');
@@ -146,11 +146,10 @@ export async function deleteQuickReply(tx: Tx, actor: Actor, id: string): Promis
 async function auditReply(
   tx: Tx,
   actor: Actor,
-  row: { id: string; agencyId: string; companyId: string; shortcut: string },
+  row: { id: string; companyId: string; shortcut: string },
   action: string,
 ) {
   await audit(tx, actor, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action,
     targetType: 'quick_reply',

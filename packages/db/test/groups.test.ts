@@ -28,7 +28,6 @@ import {
 } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
   botAgents,
   companies,
   companyMembers,
@@ -48,7 +47,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', agencyB: '', x: '', z: '', nx: '', nz: '', ana: '', zed: '' };
+const id = { agencyB: '', x: '', z: '', nx: '', nz: '', ana: '', zed: '' };
 
 const G1 = '120363000000000001@g.us';
 const ANA_LID = '111111111111111@lid';
@@ -61,20 +60,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Z' }])
       .returning();
     if (!x || !z) throw new Error('seed');
     const [ana, zed] = await tx
@@ -86,20 +74,18 @@ beforeAll(async () => {
       .returning();
     if (!ana || !zed) throw new Error('seed');
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: b.id, companyId: z.id, userId: zed.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: z.id, userId: zed.id, role: 'agent' },
     ]);
     const [nx, nz] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'X1', status: 'connected' },
-        { agencyId: b.id, companyId: z.id, label: 'Z1' },
+        { companyId: x.id, label: 'X1', status: 'connected' },
+        { companyId: z.id, label: 'Z1' },
       ])
       .returning();
     if (!nx || !nz) throw new Error('seed');
     Object.assign(id, {
-      agency: a.id,
-      agencyB: b.id,
       x: x.id,
       z: z.id,
       nx: nx.id,
@@ -120,7 +106,6 @@ let seq = 0;
 function groupMsg(over: Partial<InboundMessage> = {}): InboundMessage {
   seq += 1;
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     waMessageId: `G${seq}-${randomUUID().slice(0, 8)}`,
@@ -137,7 +122,6 @@ function groupMsg(over: Partial<InboundMessage> = {}): InboundMessage {
 
 function update(over: Partial<GroupUpdate>): GroupUpdate {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     at: new Date().toISOString(),
@@ -194,7 +178,7 @@ describe('tables (criterion 1)', () => {
     await expect(
       sys((tx) =>
         tx.execute(
-          sql`insert into conversations (agency_id, company_id, wa_number_id) values (${id.agency}, ${id.x}, ${id.nx})`,
+          sql`insert into conversations (company_id, wa_number_id) values (${id.x}, ${id.nx})`,
         ),
       ),
     ).rejects.toSatisfy((err: Error & { cause?: { message?: string } }) =>
@@ -350,7 +334,7 @@ describe('metadata and participants (criteria 12, 13, 31-33)', () => {
     await sys((tx) =>
       tx
         .insert(contacts)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'Caio CRM', lid: CAIO_LID })
+        .values({ companyId: id.x, name: 'Caio CRM', lid: CAIO_LID })
         .onConflictDoNothing(),
     );
     const panel = await asAna((tx) => groupPanel(tx, cid));
@@ -616,7 +600,6 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
       const [agent] = await tx
         .insert(botAgents)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           name: 'Bot',
           active: true,
@@ -632,7 +615,6 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
     const r = await ingestInbound(app.db, e);
     cid = r?.conversationId ?? '';
     const out = await botOnInbound(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.nx,
       waMessageId: e.waMessageId,
@@ -732,17 +714,9 @@ describe('names come only from the group company (review F1, criteria 6, 13)', (
   it('a contact of another company the user also sees never names a participant', async () => {
     const LID = '444444444444444@lid';
     const ids = await withSystem(owner.db, async (tx) => {
-      const [a] = await tx
-        .insert(agencies)
-        .values({ name: 'F1', slug: `f1-${randomUUID()}` })
-        .returning();
-      if (!a) throw new Error('seed');
       const [x, y] = await tx
         .insert(companies)
-        .values([
-          { agencyId: a.id, name: 'X' },
-          { agencyId: a.id, name: 'Y' },
-        ])
+        .values([{ name: 'X' }, { name: 'Y' }])
         .returning();
       const [u] = await tx
         .insert(users)
@@ -750,21 +724,15 @@ describe('names come only from the group company (review F1, criteria 6, 13)', (
         .returning();
       if (!x || !y || !u) throw new Error('seed');
       await tx.insert(companyMembers).values([
-        { agencyId: a.id, companyId: x.id, userId: u.id, role: 'agent' },
-        { agencyId: a.id, companyId: y.id, userId: u.id, role: 'agent' },
+        { companyId: x.id, userId: u.id, role: 'agent' },
+        { companyId: y.id, userId: u.id, role: 'agent' },
       ]);
-      const [n] = await tx
-        .insert(waNumbers)
-        .values({ agencyId: a.id, companyId: x.id, label: 'X1' })
-        .returning();
-      await tx
-        .insert(contacts)
-        .values({ agencyId: a.id, companyId: y.id, name: 'Contato da empresa Y', lid: LID });
+      const [n] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'X1' }).returning();
+      await tx.insert(contacts).values({ companyId: y.id, name: 'Contato da empresa Y', lid: LID });
       if (!n) throw new Error('seed');
-      return { a: a.id, x: x.id, u: u.id, n: n.id };
+      return { x: x.id, u: u.id, n: n.id };
     });
     const changed = await ingestInbound(app.db, {
-      agencyId: ids.a,
       companyId: ids.x,
       numberId: ids.n,
       waMessageId: `F1-${randomUUID()}`,

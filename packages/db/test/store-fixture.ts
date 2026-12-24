@@ -5,7 +5,6 @@ import { createDb } from '../src/client.js';
 import { mergeContacts, previewMerge } from '../src/contact-merge.js';
 import type { Actor } from '../src/inbox.js';
 import {
-  agencies,
   companies,
   contacts,
   conversations,
@@ -38,7 +37,6 @@ export async function startFixture() {
   const app = createDb(tdb.appUrl, { max: 8 });
   const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
   const id = {
-    agency: '',
     x: '',
     y: '',
     store: '',
@@ -50,22 +48,20 @@ export async function startFixture() {
     user: '',
   };
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    const agencyId = a?.id as string;
     const [x, y] = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
-    Object.assign(id, { agency: agencyId, x: x?.id, y: y?.id, user: u?.id });
+    Object.assign(id, { x: x?.id, y: y?.id, user: u?.id });
     for (const [companyId, pipe, stage] of [
       [id.x, 'pipeline', 'stage'],
       [id.y, 'pipelineY', 'stageY'],
     ] as const) {
-      const of = { agencyId, companyId };
+      const of = { companyId };
       await tx.insert(customFields).values([
         { ...of, key: 'mail', label: 'Mail', type: 'email' },
         { ...of, key: 'work', label: 'Work', type: 'email' },
@@ -91,7 +87,7 @@ export async function startFixture() {
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(app.db, ctx, fn);
 
   const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
-    const values = { agencyId: id.agency, companyId: id.x, name: 'Cx', ...over };
+    const values = { companyId: id.x, name: 'Cx', ...over };
     const [c] = await asOwner((tx) => tx.insert(contacts).values(values).returning());
     return c?.id as string;
   };
@@ -117,7 +113,6 @@ export async function startFixture() {
           .insert(stores)
           .values(
             [id.x, id.y].map((companyId) => ({
-              agencyId: id.agency,
               companyId,
               baseUrl: 'https://store.example/api',
               active: true,
@@ -141,7 +136,7 @@ export async function startFixture() {
       over: Partial<typeof deals.$inferInsert> = {},
       item: Partial<typeof dealItems.$inferInsert> | null = {},
     ) {
-      const of = { agencyId: id.agency, companyId: id.x };
+      const of = { companyId: id.x };
       return asOwner(async (tx) => {
         const [d] = await tx
           .insert(deals)
@@ -183,7 +178,7 @@ export async function startFixture() {
     /** A conversation of the contact, on a number of its own. */
     talk: (contactId: string) =>
       asOwner(async (tx) => {
-        const of = { agencyId: id.agency, companyId: id.x };
+        const of = { companyId: id.x };
         const [n] = await tx
           .insert(waNumbers)
           .values({ ...of, label: 'N' })

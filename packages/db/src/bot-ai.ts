@@ -706,7 +706,6 @@ function beforeTheirWords<T extends { direction: string; payload: unknown }>(row
 }
 
 export interface BotUsage {
-  agencyId: string;
   companyId: string;
   aiAgentId: string;
   connectionId: string;
@@ -727,7 +726,6 @@ export async function recordBotUsage(
 ): Promise<void> {
   await withTenant(appDb, ctxOf(u), async (tx) => {
     await tx.insert(aiUsage).values({
-      agencyId: u.agencyId,
       companyId: u.companyId,
       agentId: u.aiAgentId,
       connectionId: u.connectionId,

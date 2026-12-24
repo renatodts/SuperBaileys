@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import { REALTIME_CHANNEL, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -22,7 +22,6 @@ let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
 const id = {
-  agency: '',
   x: '',
   y: '',
   z: '',
@@ -45,22 +44,14 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z, w, ox] = await tx
       .insert(schema.companies)
       .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: a.id, name: 'Antiga', status: 'archived' },
-        { agencyId: a.id, name: 'Wagner' },
-        { agencyId: b.id, name: 'Alheia' },
+        { name: 'Padaria' },
+        { name: 'Oficina' },
+        { name: 'Antiga', status: 'archived' },
+        { name: 'Wagner' },
+        { name: 'Alheia' },
       ])
       .returning();
     if (!x || !y || !z || !w || !ox) throw new Error('seed');
@@ -76,19 +67,17 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bruno || !carla || !mara || !dora) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: dora.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: carla.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: z.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'admin' },
+      { companyId: x.id, userId: dora.id, role: 'agent' },
+      { companyId: y.id, userId: carla.id, role: 'agent' },
+      { companyId: y.id, userId: ana.id, role: 'agent' },
+      { companyId: z.id, userId: ana.id, role: 'agent' },
     ]);
-    await tx
-      .insert(schema.agencyMembers)
-      .values({ agencyId: a.id, userId: mara.id, role: 'master' });
+    await makeAdmins(tx, [mara.id], x.id, y.id, z.id, w.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Balcão' })
+      .values({ companyId: x.id, label: 'Balcão' })
       .returning();
     if (!nx) throw new Error('seed');
     const ins = async (row: typeof schema.contacts.$inferInsert) => {
@@ -96,7 +85,7 @@ beforeAll(async () => {
       if (!r) throw new Error('seed');
       return r.id;
     };
-    const ax = { agencyId: a.id, companyId: x.id };
+    const ax = { companyId: x.id };
     c.ana = await ins({
       ...ax,
       name: 'Ana Cliente',
@@ -111,11 +100,10 @@ beforeAll(async () => {
     });
     c.alvaro = await ins({ ...ax, name: 'Álvaro Souza', phone: '5511987654321' });
     c.loose = await ins({ ...ax, name: 'Sem conversa', phone: '5511911111111' });
-    c.inY = await ins({ agencyId: a.id, companyId: y.id, name: 'Yara', phone: '5521900000001' });
-    c.inZ = await ins({ agencyId: a.id, companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
-    c.inW = await ins({ agencyId: a.id, companyId: w.id, name: 'Wanda', phone: '5541900000009' });
+    c.inY = await ins({ companyId: y.id, name: 'Yara', phone: '5521900000001' });
+    c.inZ = await ins({ companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
+    c.inW = await ins({ companyId: w.id, name: 'Wanda', phone: '5541900000009' });
     c.inOther = await ins({
-      agencyId: b.id,
       companyId: ox.id,
       name: 'Olga',
       phone: '5541900000001',
@@ -137,7 +125,6 @@ beforeAll(async () => {
     conv.ana = convs[0]?.id ?? '';
     conv.bruno = convs[1]?.id ?? '';
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -347,8 +334,8 @@ describe('S1: the board and creating and moving deals', () => {
     expect(after.stages[2]?.items[0]?.id).toBe(dealId);
     await waitFor(() => events.some((e) => e.dealId === dealId));
     expect(events.find((e) => e.dealId === dealId)).toEqual({
-      agencyId: id.agency,
       companyId: id.x,
+      agencyId: expect.any(String), // what v0.1.0 reads
       kind: 'deal',
       dealId,
       contactId: c.bruno,
@@ -365,7 +352,6 @@ describe('S1: the board and creating and moving deals', () => {
       const p = b.pipeline.id;
       await tx.insert(schema.deals).values(
         Array.from({ length: 52 }, (_, i) => ({
-          agencyId: id.agency,
           companyId: id.w,
           pipelineId: p,
           stageId: stage?.id ?? '',
@@ -568,9 +554,7 @@ describe('S2: edit, win, lose, reopen and history', () => {
       error: 'invalid_owner',
     });
     await withSystem(owner.db, (tx) =>
-      tx
-        .insert(schema.companyMembers)
-        .values({ agencyId: id.agency, companyId: id.x, userId: id.dora, role: 'agent' }),
+      tx.insert(schema.companyMembers).values({ companyId: id.x, userId: id.dora, role: 'agent' }),
     );
   });
 });
@@ -680,10 +664,9 @@ describe('S3: deals of a contact', () => {
     const contactId = await withSystem(owner.db, async (tx) => {
       const [ct] = await tx
         .insert(schema.contacts)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'Atacado', phone: '5511933333333' })
+        .values({ companyId: id.x, name: 'Atacado', phone: '5511933333333' })
         .returning();
       const base = {
-        agencyId: id.agency,
         companyId: id.x,
         pipelineId: b.pipeline.id,
         stageId,
@@ -745,14 +728,11 @@ describe('S3: deals of a contact', () => {
 
   it('creates a deal from the chat for a company with no funnel yet (25, 26)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx
-        .insert(schema.companies)
-        .values({ agencyId: id.agency, name: 'Nova' })
-        .returning();
+      const [co] = await tx.insert(schema.companies).values({ name: 'Nova' }).returning();
+      await makeAdmins(tx, [id.mara], co?.id);
       const [ct] = await tx
         .insert(schema.contacts)
         .values({
-          agencyId: id.agency,
           companyId: co?.id ?? '',
           name: 'Nina',
           phone: '5511922222222',
@@ -873,10 +853,8 @@ describe('S4: stages', () => {
 
   it('serialises concurrent stage writes on one funnel (28a, break H1)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx
-        .insert(schema.companies)
-        .values({ agencyId: id.agency, name: 'Concorrida' })
-        .returning();
+      const [co] = await tx.insert(schema.companies).values({ name: 'Concorrida' }).returning();
+      await makeAdmins(tx, [id.mara], co?.id);
       return co?.id ?? '';
     });
     const b = await board('mara', `?companyId=${fresh}`);
@@ -903,10 +881,8 @@ describe('S4: stages', () => {
 
   it('places a stage after another by id, refusing stale and invalid targets (41-base-components 5-7)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx
-        .insert(schema.companies)
-        .values({ agencyId: id.agency, name: 'Ordenada' })
-        .returning();
+      const [co] = await tx.insert(schema.companies).values({ name: 'Ordenada' }).returning();
+      await makeAdmins(tx, [id.mara], co?.id);
       return co?.id ?? '';
     });
     const b = await board('mara', `?companyId=${fresh}`);
@@ -967,18 +943,15 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
 
   beforeAll(async () => {
     await withSystem(owner.db, async (tx) => {
-      const [row] = await tx
-        .insert(schema.companies)
-        .values({ agencyId: id.agency, name: 'Vários' })
-        .returning();
+      const [row] = await tx.insert(schema.companies).values({ name: 'Vários' }).returning();
       co = row?.id ?? '';
       await tx.insert(schema.companyMembers).values([
-        { agencyId: id.agency, companyId: co, userId: id.ana, role: 'agent' },
-        { agencyId: id.agency, companyId: co, userId: id.bruno, role: 'admin' },
+        { companyId: co, userId: id.ana, role: 'agent' },
+        { companyId: co, userId: id.bruno, role: 'admin' },
       ]);
       const [k] = await tx
         .insert(schema.contacts)
-        .values({ agencyId: id.agency, companyId: co, name: 'Vera' })
+        .values({ companyId: co, name: 'Vera' })
         .returning();
       contact = k?.id ?? '';
     });

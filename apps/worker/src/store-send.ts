@@ -88,7 +88,6 @@ async function serveStore(
     // stored already: a lost event only delays what the screen shows
     o
       .realtime({
-        agencyId: ch.agencyId,
         companyId: ch.companyId,
         kind: 'deal',
         ...(ch.dealId ? { dealId: ch.dealId } : {}),
@@ -97,7 +96,6 @@ async function serveStore(
       .catch(() => undefined);
   const changed = (dealId?: string) =>
     tell({
-      agencyId: ref.agencyId,
       companyId: ref.companyId,
       ...(dealId ? { dealId } : {}),
     });

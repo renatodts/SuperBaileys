@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  createTestDatabase,
+  insideOrganization,
+  makeAdmins,
+  type TestDatabase,
+} from '@superbaileys/db/testing';
 import { publishRealtime, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -31,7 +36,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
-let answers = { agencyId: null as string | null, companyId: null as string | null };
+let answers = { companyId: null as string | null };
 const looked: string[] = [];
 const net: DomainNet = {
   zoneOf: async (d) => {
@@ -50,22 +55,10 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    for (const a of ['sol', 'lua']) {
-      const [r] = await tx
-        .insert(schema.agencies)
-        .values({ name: a, slug: `${a}-${run}`, domain: a === 'sol' ? AGENCY : null })
-        .returning();
-      id[a] = r?.id ?? '';
-    }
-    for (const [c, a] of [
-      ['x', 'sol'],
-      ['y', 'sol'],
-      ['w', 'lua'],
-    ] as const) {
+    for (const c of ['x', 'y', 'w']) {
       const [r] = await tx
         .insert(schema.companies)
         .values({
-          agencyId: id[a] ?? '',
           name: c.toUpperCase(),
           domain: c === 'x' ? X : null,
           branding: c === 'x' ? { appName: 'Loja X' } : {},
@@ -73,6 +66,8 @@ beforeAll(async () => {
         .returning();
       id[c] = r?.id ?? '';
     }
+    // only the old domain is of interest: it opens what the organization held
+    await insideOrganization(tx, { name: 'sol', domain: AGENCY }, id.x, id.y);
     for (const n of [
       'root',
       'rootmaster',
@@ -94,13 +89,8 @@ beforeAll(async () => {
         .returning();
       id[n] = r?.id ?? '';
     }
-    await tx.insert(schema.agencyMembers).values(
-      [
-        ['sol', 'master'],
-        ['lua', 'master'],
-        ['sol', 'rootmaster'],
-      ].map(([a, u]) => ({ agencyId: id[a as string] ?? '', userId: id[u as string] ?? '' })),
-    );
+    await makeAdmins(tx, [id.master], id.x, id.y, id.w);
+    await makeAdmins(tx, [id.rootmaster], id.x, id.y);
     await tx.insert(schema.companyMembers).values(
       (
         [
@@ -111,7 +101,6 @@ beforeAll(async () => {
           ['y', 'both', 'agent'],
         ] as const
       ).map(([c, u, role]) => ({
-        agencyId: id.sol ?? '',
         companyId: id[c] ?? '',
         userId: id[u] ?? '',
         role,
@@ -173,7 +162,6 @@ const cookieOf = async (n: string, host = MAIN) => {
 describe('signing in on a company domain (criteria 6, 7)', () => {
   it('shows the company brand before login', async () => {
     expect((await call('GET', '/branding', { host: X })).body).toMatchObject({
-      agencyId: id.sol,
       companyId: id.x,
       appName: 'Loja X',
       pinned: true,
@@ -282,11 +270,11 @@ describe('who edits a company brand and domain (criterion 2)', () => {
       const r = await call('POST', `/account/companies/${id.x}/domain/check`, { cookie });
       return r.body.live.status;
     };
-    answers = { agencyId: id.sol ?? '', companyId: id.x ?? '' };
+    answers = { companyId: id.x ?? '' };
     expect(await check()).toBe('active');
-    answers = { agencyId: id.sol ?? '', companyId: id.y ?? '' };
+    answers = { companyId: id.y ?? '' };
     expect(await check()).toBe('error');
-    answers = { agencyId: id.sol ?? '', companyId: null };
+    answers = { companyId: null };
     expect(await check()).toBe('error');
   });
 });
@@ -371,7 +359,6 @@ describe('live events there (criterion 7)', () => {
       ended = true;
     })();
     const event = (companyId: string | undefined) => ({
-      agencyId: id.sol ?? '',
       companyId: companyId ?? '',
       kind: 'conversation' as const,
       conversationId: randomUUID(),

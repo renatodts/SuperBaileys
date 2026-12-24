@@ -1,5 +1,6 @@
 import { loadConfig, redactSecrets, waCliSchema } from '@superbaileys/config';
-import { createAuthCipher, createDb } from '@superbaileys/db';
+import { createAuthCipher, createDb, organizationReader } from '@superbaileys/db';
+import { setOldOrganizations } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { runWaCli } from './wa-commands.js';
 
@@ -7,6 +8,7 @@ import { runWaCli } from './wa-commands.js';
 async function main(): Promise<number> {
   const config = loadConfig(waCliSchema);
   const db = createDb(config.DATABASE_OWNER_URL, { max: 2 });
+  setOldOrganizations(organizationReader(db.db));
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   try {
     return await runWaCli(process.argv.slice(2), {

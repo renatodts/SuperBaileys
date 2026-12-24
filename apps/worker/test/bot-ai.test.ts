@@ -90,15 +90,10 @@ beforeAll(async () => {
       on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
   app = createDb(tdb.appUrl, { max: 4 });
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     connId = randomUUID();
     await tx.insert(schema.aiConnections).values({
       id: connId,
-      agencyId: a?.id as string,
       name: 'Fake',
       preset: 'custom',
       baseUrl: provider.url,
@@ -112,7 +107,6 @@ beforeAll(async () => {
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({
-        agencyId: a?.id as string,
         companyId: c?.id as string,
         name: 'Vendas',
         connectionId: connId,
@@ -191,7 +185,6 @@ const phone = () => `55119${String(30_000_000 + ++seq)}`;
 
 function inboundOf(p: string, text: string) {
   return {
-    agencyId: number.agencyId,
     companyId: number.companyId,
     numberId: number.id,
     waMessageId: `WA-${randomUUID()}`,
@@ -596,7 +589,7 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
 
   beforeAll(async () => {
     await withSystem(owner.db, async (tx) => {
-      const base = { agencyId: number.agencyId, companyId: number.companyId };
+      const base = { companyId: number.companyId };
       await tx.insert(schema.customFields).values([
         { ...base, key: 'email', label: 'E-mail', type: 'text', position: 0 },
         { ...base, key: 'nascimento', label: 'Data de nascimento', type: 'date', position: 1 },
@@ -861,7 +854,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   let picked = '';
 
   beforeAll(async () => {
-    const base = { agencyId: number.agencyId, companyId: number.companyId };
+    const base = { companyId: number.companyId };
     const [t] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.tags)
@@ -1071,7 +1064,6 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       await withSystem(owner.db, (tx) =>
         tx.insert(schema.messages).values(
           [90, 91, 92].map((turn) => ({
-            agencyId: number.agencyId,
             companyId: number.companyId,
             conversationId: job.conversationId,
             waNumberId: number.id,
@@ -1388,7 +1380,6 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
       if (tools.length === 0) return;
       await tx.insert(schema.aiAgentMcpTools).values(
         tools.map((t, i) => ({
-          agencyId: number.agencyId,
           companyId: number.companyId,
           agentId: aiAgentId,
           serverId: t.global ? null : t.serverId,
@@ -1476,7 +1467,6 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     await withSystem(owner.db, async (tx) => {
       await tx.insert(schema.mcpServers).values({
         id: serverId,
-        agencyId: number.agencyId,
         companyId: number.companyId,
         name: 'Estoque',
         url: 'https://mcp.loja.com/mcp',

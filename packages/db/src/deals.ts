@@ -763,7 +763,7 @@ export async function updateDeal(
     if (set.position === undefined || set.position === d.position) return null;
     // a move inside the stage: no audit row and the deal's last change stays (criteria 26, 29)
     await tx.update(deals).set({ position: set.position }).where(eq(deals.id, id));
-    return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+    return { companyId: d.companyId, dealId: id, contactId: d.contactId };
   }
   await tx
     .update(deals)
@@ -771,7 +771,6 @@ export async function updateDeal(
     .where(eq(deals.id, id));
   for (const r of rows) {
     await audit(tx, actor, {
-      agencyId: d.agencyId,
       companyId: d.companyId,
       action: r.action,
       targetType: 'deal',
@@ -779,7 +778,7 @@ export async function updateDeal(
       detail: r.detail,
     });
   }
-  return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+  return { companyId: d.companyId, dealId: id, contactId: d.contactId };
 }
 
 /** `DELETE /deals/:id` (criterion 31): admins and masters only. */
@@ -788,7 +787,6 @@ export async function deleteDeal(tx: Tx, actor: Actor, id: string): Promise<Deal
   assertCanManage(actor, d.companyId);
   await tx.delete(deals).where(eq(deals.id, id));
   await audit(tx, actor, {
-    agencyId: d.agencyId,
     companyId: d.companyId,
     action: 'deal.delete',
     targetType: 'deal',
@@ -796,7 +794,7 @@ export async function deleteDeal(tx: Tx, actor: Actor, id: string): Promise<Deal
     // `contactId`: the row is found when the contact is erased later (AD-113)
     detail: { title: d.title, contactId: d.contactId },
   });
-  return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+  return { companyId: d.companyId, dealId: id, contactId: d.contactId };
 }
 
 export interface DealActivity {

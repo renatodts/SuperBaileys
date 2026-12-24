@@ -1,10 +1,8 @@
 import {
   type Access,
-  type AccessPin,
   type Actor,
   type Db,
   hostOf,
-  InboxError,
   loadAccess,
   type PanelPin,
   pinnedPanel,
@@ -48,18 +46,9 @@ export async function requestAccess(
   user: { id: string; isSuperAdmin: boolean },
 ): Promise<{ access: Access; pin: PanelPin | null; isSuperAdmin: boolean } | null> {
   const pin = await hostPin(db, req);
-  const only: AccessPin | null =
-    pin && (pin.companyId ? { companyId: pin.companyId } : { agencyId: pin.agencyId });
-  const access = await loadAccess(db, user.id, only);
+  const access = await loadAccess(db, user.id, pin);
   if (pin && !access.ctx) return null;
   return { access, pin, isSuperAdmin: user.isSuperAdmin && !pin?.companyId };
-}
-
-/** The organization the database keeps a company under; 404 for one that is not theirs. */
-export function agencyOf(access: Access, companyId: string): string {
-  const c = access.companies.find((x) => x.id === companyId);
-  if (!c) throw new InboxError(404, 'not_found');
-  return c.agencyId;
 }
 
 declare module 'fastify' {

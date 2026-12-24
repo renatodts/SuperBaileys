@@ -58,6 +58,7 @@ export * from './history.js';
 export * from './http-credentials.js';
 export * from './inbox.js';
 export * from './knowledge.js';
+export * from './legacy-organizations.js';
 export * from './locale.js';
 export * from './media.js';
 export * from './merged.js';

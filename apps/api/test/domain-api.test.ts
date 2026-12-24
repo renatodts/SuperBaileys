@@ -7,7 +7,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -30,7 +30,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let on: FastifyInstance;
 let off: FastifyInstance;
-let agencyId = '';
+const agencyId = '';
 let master = '';
 let admin = '';
 let agent = '';
@@ -51,9 +51,7 @@ const net: DomainNet = {
   probe: async (domain, answer) => {
     probed.push(domain);
     await duringProbe();
-    return https === 'ok' &&
-      !answer({ agencyId: null, companyId: null }) &&
-      !answer({ agencyId, companyId })
+    return https === 'ok' && !answer({ companyId: null }) && !answer({ companyId })
       ? 'other_site'
       : https;
   },
@@ -65,13 +63,7 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Sol', slug: `sol-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
-    agencyId = a.id;
-    const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
+    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const [m, c, , rm, ra, ag] = await tx
       .insert(schema.users)
       .values(
@@ -85,10 +77,9 @@ beforeAll(async () => {
       .returning();
     if (!x || !m || !c || !rm || !ra || !ag) throw new Error('seed');
     companyId = x.id;
-    await tx.insert(schema.agencyMembers).values([m, rm].map((u) => ({ agencyId, userId: u.id })));
+    await makeAdmins(tx, [m.id, rm.id], x.id);
     await tx.insert(schema.companyMembers).values(
       [c, ra, ag].map((u) => ({
-        agencyId,
         companyId: x.id,
         userId: u.id,
         role: u === ag ? ('agent' as const) : ('admin' as const),

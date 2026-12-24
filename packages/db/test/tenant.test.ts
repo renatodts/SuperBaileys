@@ -3,9 +3,16 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
 import { assertRestrictedRole } from '../src/roles.js';
-import { agencies, agencyMembers, companies, companyMembers, users } from '../src/schema.js';
+import { companies, companyMembers, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  agencies,
+  agencyMembers,
+  createTestDatabase,
+  insideOrganization,
+  LATER_ORGANIZATION,
+  type TestDatabase,
+} from './helpers.js';
 
 /** Postgres' own message, which drizzle wraps in a `cause`. */
 async function pgError(promise: Promise<unknown>): Promise<string> {
@@ -23,7 +30,6 @@ let owner: DbHandle;
 let app: DbHandle;
 const ids = {
   agencyA: '',
-  agencyB: '',
   companyX: '',
   companyY: '',
   companyZ: '',
@@ -36,13 +42,6 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
     const [u1, u2] = await tx
       .insert(users)
       .values([
@@ -50,24 +49,21 @@ beforeAll(async () => {
         { name: 'Two', email: 'two@example.com', passwordHash: 'x' },
       ])
       .returning();
-    if (!a || !b || !u1 || !u2) throw new Error('seed failed');
+    if (!u1 || !u2) throw new Error('seed failed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed failed');
+    const agencyA = await insideOrganization(tx, { name: 'A' }, x.id, y.id);
+    await insideOrganization(tx, { name: 'B' }, z.id);
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u1.id },
-      { agencyId: a.id, companyId: y.id, userId: u2.id },
-      { agencyId: b.id, companyId: z.id, userId: u2.id },
+      { companyId: x.id, userId: u1.id },
+      { companyId: y.id, userId: u2.id },
+      { companyId: z.id, userId: u2.id },
     ]);
     Object.assign(ids, {
-      agencyA: a.id,
-      agencyB: b.id,
+      agencyA,
       companyX: x.id,
       companyY: y.id,
       companyZ: z.id,
@@ -126,6 +122,34 @@ describe('isolation by company (criterion 9, 118 criterion 3)', () => {
     expect(await names({ 'app.workspace_ids': ids.companyZ })).toEqual(['Z']);
   });
 
+  it('v0.1.0 finds the organization filled in what this version writes (118 criterion 23)', async () => {
+    const [later] = await withSystem(owner.db, (tx) =>
+      tx.insert(companies).values({ name: 'Later' }).returning(),
+    );
+    const of = async (companyId: string | undefined) =>
+      withTenant(app.db, { companyIds: [companyId ?? ''] }, async (tx) => {
+        const [row] = await tx.execute<{ filled: string; expected: string }>(sql`
+          with made as (
+            insert into tags (company_id, name, color) values (${companyId}, 'filled', 'gray')
+            returning agency_id, company_id)
+          select made.agency_id as filled, c.agency_id as expected
+          from made join companies c on c.id = made.company_id`);
+        return row;
+      });
+    expect(await of(ids.companyX)).toEqual({ filled: ids.agencyA, expected: ids.agencyA });
+    expect(await of(later?.id)).toEqual({
+      filled: LATER_ORGANIZATION,
+      expected: LATER_ORGANIZATION,
+    });
+    // going back to v0.1.0 opens them to nobody
+    expect(
+      await owner.db
+        .select()
+        .from(agencyMembers)
+        .where(eq(agencyMembers.agencyId, LATER_ORGANIZATION)),
+    ).toEqual([]);
+  });
+
   it('does not leak the tenant setting to the next query on the pooled connection', async () => {
     const single = createDb(tdb.appUrl, { max: 1 });
     try {
@@ -148,9 +172,9 @@ describe('no tenant set (criterion 10)', () => {
   });
 
   it('rejects inserts', async () => {
-    expect(
-      await pgError(app.db.insert(companies).values({ agencyId: ids.agencyA, name: 'sneaky' })),
-    ).toMatch(/row-level security/);
+    expect(await pgError(app.db.insert(companies).values({ name: 'sneaky' }))).toMatch(
+      /row-level security/,
+    );
   });
 });
 
@@ -159,7 +183,7 @@ describe('writes outside the scope (criterion 11)', () => {
     expect(
       await pgError(
         withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
-          tx.insert(companies).values({ agencyId: ids.agencyB, name: 'sneaky' }),
+          tx.insert(companies).values({ name: 'sneaky' }),
         ),
       ),
     ).toMatch(/row-level security/);
@@ -178,25 +202,11 @@ describe('writes outside the scope (criterion 11)', () => {
     ).toMatch(/row-level security/);
   });
 
-  it('rejects a row whose company and organization do not match', async () => {
-    expect(
-      await pgError(
-        withTenant(app.db, { companyIds: [ids.companyZ] }, (tx) =>
-          tx
-            .insert(companyMembers)
-            .values({ agencyId: ids.agencyA, companyId: ids.companyZ, userId: ids.user1 }),
-        ),
-      ),
-    ).toMatch(/foreign key/);
-  });
-
   it('rejects a write to a company outside the context', async () => {
     expect(
       await pgError(
         withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
-          tx
-            .insert(companyMembers)
-            .values({ agencyId: ids.agencyA, companyId: ids.companyY, userId: ids.user1 }),
+          tx.insert(companyMembers).values({ companyId: ids.companyY, userId: ids.user1 }),
         ),
       ),
     ).toMatch(/row-level security/);

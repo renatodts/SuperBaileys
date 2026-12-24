@@ -17,7 +17,7 @@ import {
 } from '../src/http-credentials.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
-import { agencies, auditLog, companies, httpCredentials, users } from '../src/schema.js';
+import { auditLog, companies, httpCredentials, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -28,12 +28,12 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), HTTP_CIPHER_INFO);
-const id = { agency: '', x: '', y: '', other: '', z: '', user: '' };
+const id = { x: '', y: '', other: '', z: '', user: '' };
 /** Admin of X and Y. */
 let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 
-const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
@@ -41,35 +41,22 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a?.id as string, name: 'X' },
-        { agencyId: a?.id as string, name: 'Y' },
-        { agencyId: b?.id as string, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     Object.assign(id, {
-      agency: a?.id,
-      other: b?.id,
       x: x?.id,
       y: y?.id,
       z: z?.id,
       user: u?.id,
     });
   });
-  const base = { id: id.user, name: 'Ana', agencyId: id.agency };
+  const base = { id: id.user, name: 'Ana' };
   admin = { ...base, roleIn: (c: string) => (c === id.x || c === id.y ? 'admin' : null) };
   agent = { ...base, roleIn: (c: string) => (c === id.x ? 'agent' : null) };
 });
@@ -87,9 +74,9 @@ const bearer = (name: string, over: Partial<HttpCredentialInput> = {}): HttpCred
   ...over,
 });
 const create = (input: HttpCredentialInput, company = id.x, who = admin) =>
-  inAgency((tx) => createHttpCredential(tx, who, cipher, company, input));
+  inScope((tx) => createHttpCredential(tx, who, cipher, company, input));
 const update = (cid: string, input: HttpCredentialInput, who = admin) =>
-  inAgency((tx) => updateHttpCredential(tx, who, cipher, cid, input));
+  inScope((tx) => updateHttpCredential(tx, who, cipher, cid, input));
 const rowOf = async (cid: string) => {
   const [r] = await withSystem(owner.db, (tx) =>
     tx.select().from(httpCredentials).where(eq(httpCredentials.id, cid)),
@@ -124,7 +111,7 @@ describe('the vault', () => {
     const d = await create(bearer('Outra'));
     const other = await rowOf(d.id);
     expect(() => openCredential(cipher, { ...other, secret: row.secret })).toThrow();
-    const listed = await inAgency((tx) => listHttpCredentials(tx, admin, id.x));
+    const listed = await inScope((tx) => listHttpCredentials(tx, admin, id.x));
     expect(JSON.stringify(listed)).not.toMatch(/segredo|secret/);
   });
 
@@ -201,19 +188,19 @@ describe('the vault', () => {
 
   it('a credential a flow uses cannot be deleted nor change site (4)', async () => {
     const c = await create(bearer('Em uso'));
-    const f = await inAgency((tx) => createAgent(tx, admin, { companyId: id.x, name: 'Pedidos' }));
-    await inAgency((tx) => updateAgent(tx, admin, f.id, { flow: flowWith(c.id) }));
+    const f = await inScope((tx) => createAgent(tx, admin, { companyId: id.x, name: 'Pedidos' }));
+    await inScope((tx) => updateAgent(tx, admin, f.id, { flow: flowWith(c.id) }));
     const used = { status: 409, code: 'credential_in_use', detail: { flows: ['Pedidos'] } };
-    await expect(inAgency((tx) => deleteHttpCredential(tx, admin, c.id))).rejects.toMatchObject(
+    await expect(inScope((tx) => deleteHttpCredential(tx, admin, c.id))).rejects.toMatchObject(
       used,
     );
     await expect(update(c.id, bearer('Em uso', { host: 'mau.com' }))).rejects.toMatchObject(used);
     await update(c.id, bearer('Em uso', { secret: { value: 'trocado-ok' } }));
-    const listed = await inAgency((tx) => listHttpCredentials(tx, admin, id.x));
+    const listed = await inScope((tx) => listHttpCredentials(tx, admin, id.x));
     expect(listed.find((x) => x.id === c.id)?.flows).toEqual(['Pedidos']);
     // a flow takes only the company's credentials, on their own site (9)
     const refused = async (flow: Flow) =>
-      inAgency((tx) => updateAgent(tx, admin, f.id, { flow })).then(
+      inScope((tx) => updateAgent(tx, admin, f.id, { flow })).then(
         () => null,
         (e) => e.detail.problems,
       );
@@ -227,7 +214,7 @@ describe('the vault', () => {
   it('only admins of the company; other companies and agencies see nothing (1)', async () => {
     const c = await create(bearer('Privada'));
     await expect(create(bearer('N'), id.x, agent)).rejects.toMatchObject({ status: 403 });
-    await expect(inAgency((tx) => listHttpCredentials(tx, agent, id.x))).rejects.toMatchObject({
+    await expect(inScope((tx) => listHttpCredentials(tx, agent, id.x))).rejects.toMatchObject({
       status: 403,
     });
     await expect(update(c.id, bearer('N'), agent)).rejects.toMatchObject({ status: 403 });
@@ -252,7 +239,7 @@ describe('the vault', () => {
   });
 
   it('stops at the limit of the company (2)', async () => {
-    const n = (await inAgency((tx) => listHttpCredentials(tx, admin, id.y))).length;
+    const n = (await inScope((tx) => listHttpCredentials(tx, admin, id.y))).length;
     for (let i = n; i < HTTP_CREDENTIALS_PER_COMPANY; i++) await create(bearer(`c${i}`), id.y);
     await expect(create(bearer('demais'), id.y)).rejects.toMatchObject({
       code: 'too_many_credentials',

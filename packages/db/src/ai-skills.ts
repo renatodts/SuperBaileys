@@ -179,7 +179,7 @@ export async function createSkill(
   requireAdminOf(a, input.companyId);
   const s = cleanSkill(input);
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, input.companyId))
     .for('update');
@@ -192,11 +192,10 @@ export async function createSkill(
   if (await companyNameTaken(tx, co.id, s.name)) throw new InboxError(409, 'name_taken');
   const [row] = await tx
     .insert(aiSkills)
-    .values({ agencyId: co.agencyId, companyId: co.id, ...s })
+    .values({ companyId: co.id, ...s })
     .returning({ id: aiSkills.id });
   if (!row) throw new Error('skill not stored');
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'ai_skill.create',
     targetType: 'ai_skill',
@@ -230,7 +229,6 @@ export async function updateSkill(
       .set({ ...p, updatedAt: new Date() })
       .where(eq(aiSkills.id, id));
     await audit(tx, a, {
-      agencyId: row.agencyId,
       companyId: row.companyId,
       action: 'ai_skill.update',
       targetType: 'ai_skill',
@@ -246,7 +244,6 @@ export async function deleteSkill(tx: Tx, a: AiActor, id: string): Promise<void>
   const row = await skillRow(tx, a, id, true);
   await tx.delete(aiSkills).where(eq(aiSkills.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'ai_skill.delete',
     targetType: 'ai_skill',
@@ -302,7 +299,6 @@ export async function createGlobalSkill(
   const [row] = await tx.insert(aiGlobalSkills).values(s).returning({ id: aiGlobalSkills.id });
   if (!row) throw new Error('global skill not stored');
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_global_skill.create',
     targetType: 'ai_global_skill',
     targetId: row.id,
@@ -335,7 +331,6 @@ export async function updateGlobalSkill(
       .set({ ...p, updatedAt: new Date() })
       .where(eq(aiGlobalSkills.id, id));
     await audit(tx, a, {
-      agencyId: null,
       action: 'ai_global_skill.update',
       targetType: 'ai_global_skill',
       targetId: id,
@@ -345,12 +340,11 @@ export async function updateGlobalSkill(
   return getGlobalSkill(tx, id);
 }
 
-/** Criterion 25: leaves every agent of every agency (FK cascade). */
+/** Criterion 25: leaves every agent of every company (FK cascade). */
 export async function deleteGlobalSkill(tx: Tx, a: InstanceActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalSkills).where(eq(aiGlobalSkills.id, id));
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_global_skill.delete',
     targetType: 'ai_global_skill',
     targetId: id,

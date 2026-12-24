@@ -21,9 +21,8 @@ import {
   releaseConversation,
   takeConversation,
 } from '../src/inbox.js';
-import { createQueue, deleteQueue, distributeAgency, listQueues } from '../src/queues.js';
+import { createQueue, deleteQueue, distributeQueues, listQueues } from '../src/queues.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   botRuns,
@@ -52,7 +51,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', x: '', y: '', number: '', user: '', ai: '', flow: '' };
+const id = { x: '', y: '', number: '', user: '', ai: '', flow: '' };
 let actor: Actor;
 let sales = '';
 let support = '';
@@ -67,14 +66,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -82,17 +76,16 @@ beforeAll(async () => {
       .returning();
     if (!x || !y || !u) throw new Error('seed');
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.id, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: u.id, role: 'admin' },
+      { companyId: x.id, userId: u.id, role: 'admin' },
+      { companyId: y.id, userId: u.id, role: 'admin' },
     ]);
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Loja', phone: '5511900000000' })
+      .values({ companyId: x.id, label: 'Loja', phone: '5511900000000' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -102,10 +95,9 @@ beforeAll(async () => {
     await allowConnections(tx);
     const [ai] = await tx
       .insert(aiAgents)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
+      .values({ companyId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       user: u.id,
@@ -204,7 +196,6 @@ async function setFlow(flow: Flow, o: { simulate?: boolean; maxMessages?: number
 
 async function customer(text: string, over: Partial<InboundMessage> = {}): Promise<BotOutcome> {
   const e: InboundMessage = {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -242,7 +233,6 @@ const sendAll = async (now?: Date) => {
     await botSayStep(
       app.db,
       {
-        agencyId: id.agency,
         companyId: id.x,
         conversationId: m.conversationId,
         messageId: m.id,
@@ -265,7 +255,6 @@ const route = (name: string) => ({ kind: 'route', name, text: '', vars: {}, summ
 const idle = async () => {
   const [c, r] = [await conv(), await runOf()];
   await botOnIdle(app.db, {
-    agencyId: id.agency,
     companyId: id.x,
     conversationId: c.id,
     runId: r.id,
@@ -294,7 +283,7 @@ describe('the step (3-6)', () => {
     const report = await inX((tx) => botReport(tx, actor, { companyId: id.x, days: 2 }));
     expect(report.totals).toMatchObject({ runs: 1, handedOff: 1 });
 
-    const given = await distributeAgency(app.db, { companyIds: [id.x] }, [id.user], {
+    const given = await distributeQueues(app.db, { companyIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(1);
@@ -583,7 +572,7 @@ describe('groups (9)', () => {
       botHold: true,
       queueHold: true,
     });
-    const given = await distributeAgency(app.db, { companyIds: [id.x] }, [id.user], {
+    const given = await distributeQueues(app.db, { companyIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(0);

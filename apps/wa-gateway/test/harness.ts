@@ -407,12 +407,7 @@ export async function createHarness(): Promise<Harness> {
   await redisReady(lockRedis);
   const prefix = `test-${randomBytes(4).toString('hex')}`;
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'A', slug: `a-${prefix}` })
-      .returning();
-    if (!a) throw new Error('seed');
-    const [c] = await tx.insert(schema.companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     if (!c) throw new Error('seed');
     return c.id;
   });
@@ -478,7 +473,6 @@ export async function waitFor(
 
 export const targetOf = (n: WaNumber) => ({
   id: n.id,
-  agencyId: n.agencyId,
   companyId: n.companyId,
   desiredState: n.desiredState as 'running' | 'logout',
   desiredVersion: n.desiredVersion,

@@ -42,7 +42,7 @@ let app: DbHandle;
 let sim: SimStore;
 let other: SimStore;
 let worker: Worker | undefined;
-const id = { agency: '', x: '', store: '' };
+const id = { x: '', store: '' };
 const seen: RealtimeEvent[] = [];
 const errors: unknown[] = [];
 const options: StoreCheckOptions = {
@@ -58,7 +58,6 @@ const options: StoreCheckOptions = {
 const admin = {
   id: '',
   name: 'Ana',
-  agencyId: '',
   roleIn: () => 'admin' as const,
 };
 const o = { cipher, simHosts: ['127.0.0.1'] };
@@ -99,17 +98,13 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 8 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [x] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const [ana] = await tx
       .insert(schema.users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x' })
       .returning();
-    Object.assign(id, { agency: a?.id, x: x?.id });
-    Object.assign(admin, { id: ana?.id, agencyId: a?.id });
+    Object.assign(id, { x: x?.id });
+    Object.assign(admin, { id: ana?.id });
   });
 });
 afterAll(async () => {
@@ -387,7 +382,7 @@ describe('the check', () => {
     site(1);
     await sweep();
     const [c] = await people();
-    const of = { agencyId: id.agency, companyId: id.x };
+    const of = { companyId: id.x };
     expect(seen).toContainEqual({ ...of, kind: 'order', contactId: c?.id });
     expect(seen).toContainEqual({ ...of, kind: 'contact', contactId: c?.id });
     seen.length = 0;

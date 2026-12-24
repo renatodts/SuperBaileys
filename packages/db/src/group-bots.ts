@@ -529,7 +529,6 @@ export async function setGroupBot(
     .returning();
   if (!row) throw new InboxError(404, 'not_found');
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'group.bot',
     targetType: 'conversation',
@@ -538,7 +537,7 @@ export async function setGroupBot(
   });
   return {
     bot: await groupBotSettings(tx, row),
-    changed: { agencyId: c.agencyId, companyId: c.companyId, conversationId: c.id },
+    changed: { companyId: c.companyId, conversationId: c.id },
     agentChanged: (input.agentId ?? null) !== (g.botAgentId ?? null),
   };
 }

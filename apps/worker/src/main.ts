@@ -12,11 +12,18 @@ import {
   createSecretCipher,
   HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
+  organizationReader,
   SETTINGS_CIPHER_INFO,
   STORE_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
-import { announceFlowReads, createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
+import {
+  announceFlowReads,
+  createS3,
+  type MediaStore,
+  s3MediaStore,
+  setOldOrganizations,
+} from '@superbaileys/shared';
 import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
@@ -53,6 +60,7 @@ runMain(logger, async () => {
     onRetry: (err, delayMs) => logger.warn({ err, delayMs }, 'database not ready, retrying'),
   });
   await assertRestrictedRole(db.sql);
+  setOldOrganizations(organizationReader(db.db));
 
   const worker = startSystemWorker(redis);
   worker.on('completed', (job) => logger.info({ jobId: job.id, name: job.name }, 'job done'));

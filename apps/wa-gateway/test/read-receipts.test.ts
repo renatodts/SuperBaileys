@@ -36,7 +36,7 @@ async function connected(overrides = {}) {
   return ctx;
 }
 
-type N = { id: string; agencyId: string; companyId: string };
+type N = { id: string; companyId: string };
 const KEYS = [
   { chatJid: '5511888887777@s.whatsapp.net', waMessageId: 'IN1' },
   { chatJid: '123456789@lid', waMessageId: 'IN2' },
@@ -44,7 +44,7 @@ const KEYS = [
 const read = (n: N, now?: Date) =>
   enqueueRead(
     h.redis,
-    { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId, keys: KEYS },
+    { numberId: n.id, companyId: n.companyId, keys: KEYS },
     { prefix: h.prefix, ...(now ? { now } : {}) },
   );
 
@@ -66,7 +66,6 @@ describe('read receipts in the gateway', () => {
       h.redis,
       {
         numberId: n.id,
-        agencyId: n.agencyId,
         companyId: n.companyId,
         keys: [{ chatJid: '120363000000000001@g.us', waMessageId: 'G1', participant: '111@lid' }],
       },
@@ -114,7 +113,6 @@ describe('read receipts in the gateway', () => {
         h.redis,
         {
           numberId: n.id,
-          agencyId: n.agencyId,
           companyId: n.companyId,
           to: '5511888887777',
           text: 'olá',

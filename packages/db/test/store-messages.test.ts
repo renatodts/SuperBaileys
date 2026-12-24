@@ -42,7 +42,6 @@ async function addNumber(over: Partial<typeof waNumbers.$inferInsert> = {}, comp
     tx
       .insert(waNumbers)
       .values({
-        agencyId: f.id.agency,
         companyId,
         label: 'N',
         desiredState: 'running',
@@ -57,7 +56,7 @@ const talk = async (contactId: string, waNumberId = number, over = {}) => {
   const [c] = await f.asOwner((tx) =>
     tx
       .insert(conversations)
-      .values({ agencyId: f.id.agency, companyId: f.id.x, contactId, waNumberId, ...over })
+      .values({ companyId: f.id.x, contactId, waNumberId, ...over })
       .returning(),
   );
   return c?.id as string;
@@ -105,7 +104,6 @@ const all = async () => ({
 const update = async (change: 'sent' | 'failed', reason?: string) => {
   const [m] = (await all()).messages;
   return applyMessageUpdate(f.app.db, {
-    agencyId: f.id.agency,
     companyId: f.id.x,
     numberId: m?.waNumberId as string,
     clientMessageId: m?.clientMessageId as string,

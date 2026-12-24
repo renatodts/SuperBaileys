@@ -149,7 +149,6 @@ describe('wa CLI', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.waAuthKeys).values({
         numberId: linked,
-        agencyId: row?.agencyId as string,
         companyId,
         type: 'creds',
         keyId: 'creds',

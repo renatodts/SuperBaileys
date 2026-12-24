@@ -19,9 +19,11 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-// Tenant isolation (AD-003): every table under `agencies` carries `agency_id` and has forced
-// row level security; company-scoped tables also carry `company_id`. Policies live in the
-// hand-written migration `0001_rls.sql`; the rls-coverage test fails if a new table lacks them.
+// Tenant isolation (AD-003, AD-138): every table with `company_id` or `workspace_id` has forced row
+// level security. Policies live in hand-written migrations; the rls-coverage test fails if a new table
+// lacks them. What v0.1.0 kept above a company (`agencies`, the column `agency_id` and the keys that
+// carry it) is still in the database for it, filled by triggers, and only `legacy-organizations.ts`
+// reads it (118-workspaces-only).
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
@@ -39,40 +41,10 @@ const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 
-export const agencyStatus = pgEnum('agency_status', ['active', 'blocked']);
-export const agencyRole = pgEnum('agency_role', ['master']);
 export const companyRole = pgEnum('company_role', ['admin', 'agent']);
 export const companyStatus = pgEnum('company_status', ['active', 'archived']);
 
-export const agencies = pgTable(
-  'agencies',
-  {
-    id: id(),
-    name: text('name').notNull(),
-    slug: text('slug').notNull(),
-    status: agencyStatus('status').notNull().default('active'),
-    limits: jsonb('limits').notNull().default(sql`'{}'::jsonb`),
-    branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
-    /**
-     * The agency's own host (06-white-label door 1): lower-case, set by the super-admin or by a
-     * verified claim of a master (AD-067).
-     */
-    domain: text('domain'),
-    /** A domain being set up and the last check of the live one (52-agency-domains door 1). */
-    domainSetup: jsonb('domain_setup'),
-    /** The installation's own agency (45-default-org door 1): at most one, made by `/setup`. */
-    isDefault: boolean('is_default').notNull().default(false),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    uniqueIndex('agencies_slug_key').on(t.slug),
-    uniqueIndex('agencies_domain_key').on(sql`lower(${t.domain})`),
-    uniqueIndex('agencies_default_key').on(sql`(true)`).where(sql`${t.isDefault}`),
-  ],
-);
-
-/** Instance-level: a user may belong to several agencies/companies. No RLS. */
+/** Instance-level: a user may belong to several companies. No RLS. */
 export const users = pgTable(
   'users',
   {
@@ -105,38 +77,19 @@ export const users = pgTable(
   (t) => [uniqueIndex('users_email_key').on(sql`lower(${t.email})`)],
 );
 
-export const agencyMembers = pgTable(
-  'agency_members',
-  {
-    id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    role: agencyRole('role').notNull().default('master'),
-    createdAt: createdAt(),
-  },
-  (t) => [uniqueIndex('agency_members_agency_user_key').on(t.agencyId, t.userId)],
-);
-
 export const companies = pgTable(
   'companies',
   {
     id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     status: companyStatus('status').notNull().default('active'),
     timezone: text('timezone').notNull().default('America/Sao_Paulo'),
     businessHours: jsonb('business_hours').notNull().default(sql`'{}'::jsonb`),
     /** "AI autofill" (34-ai-extra-tools criterion 9, AD-051). */
     aiAutofill: boolean('ai_autofill').notNull().default(true),
-    /** The agency's first company (45-default-org door 1): at most one per agency. */
+    /** The first company of the installation, or of a former organization (45-default-org door 1). */
     isDefault: boolean('is_default').notNull().default(false),
-    /** The company's own brand and host (80-company-brand door 1), the same shapes as the agency's. */
+    /** The company's own brand and host (80-company-brand door 1). */
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     domain: text('domain'),
     domainSetup: jsonb('domain_setup'),
@@ -153,20 +106,13 @@ export const companies = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    index('companies_agency_idx').on(t.agencyId),
-    uniqueIndex('companies_default_key').on(t.agencyId).where(sql`${t.isDefault}`),
-    uniqueIndex('companies_domain_key').on(sql`lower(${t.domain})`),
-  ],
+  (t) => [uniqueIndex('companies_domain_key').on(sql`lower(${t.domain})`)],
 );
 
 export const companyMembers = pgTable(
   'company_members',
   {
     id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
     companyId: uuid('company_id')
       .notNull()
       .references(() => companies.id, { onDelete: 'cascade' }),
@@ -208,9 +154,6 @@ export const waNumbers = pgTable(
   'wa_numbers',
   {
     id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
     companyId: uuid('company_id')
       .notNull()
       .references(() => companies.id, { onDelete: 'cascade' }),
@@ -251,10 +194,7 @@ export const waNumbers = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    index('wa_numbers_company_idx').on(t.companyId),
-    uniqueIndex('wa_numbers_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [index('wa_numbers_company_idx').on(t.companyId)],
 );
 
 /**
@@ -268,7 +208,6 @@ export const waContactNames = pgTable(
     numberId: uuid('number_id').notNull(),
     /** `<digits>@s.whatsapp.net` or `<n>@lid`. */
     waId: text('wa_id').notNull(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** The same person's id in the other form. */
     altId: text('alt_id'),
@@ -287,7 +226,6 @@ export const waAuthKeys = pgTable(
   'wa_auth_keys',
   {
     numberId: uuid('number_id').notNull(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** `creds` for the creds record, otherwise the Baileys key type. */
     type: text('type').notNull(),
@@ -302,7 +240,7 @@ export const waAuthKeys = pgTable(
 // Shared inbox (03-inbox, AD-015, AD-017, AD-018). Company-scoped RLS lives in the hand-written
 // migration `0005_inbox_rls.sql`.
 
-/** Instance-level, like `users`: no agency_id, no RLS. Only the token's SHA-256 is stored. */
+/** Instance-level, like `users`: no RLS. Only the token's SHA-256 is stored. */
 export const userSessions = pgTable(
   'user_sessions',
   {
@@ -316,9 +254,6 @@ export const userSessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: bytea('token_hash').notNull(),
-    activeAgencyId: uuid('active_agency_id').references(() => agencies.id, {
-      onDelete: 'set null',
-    }),
     createdAt: createdAt(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
@@ -333,7 +268,6 @@ export const contacts = pgTable(
   'contacts',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name'),
     /** Digits of the phone number, when known. */
@@ -373,7 +307,6 @@ export const contacts = pgTable(
     index('contacts_company_phone_idx').on(t.companyId, t.phone).where(sql`${t.phone} is not null`),
     uniqueIndex('contacts_company_jid_key').on(t.companyId, t.jid).where(sql`${t.jid} is not null`),
     uniqueIndex('contacts_company_lid_key').on(t.companyId, t.lid).where(sql`${t.lid} is not null`),
-    uniqueIndex('contacts_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
 );
 
@@ -384,7 +317,6 @@ export const waGroups = pgTable(
   'wa_groups',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
     /** `<id>@g.us` */
@@ -418,10 +350,7 @@ export const waGroups = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex('wa_groups_number_jid_key').on(t.waNumberId, t.jid),
-    uniqueIndex('wa_groups_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('wa_groups_number_jid_key').on(t.waNumberId, t.jid)],
 );
 
 /** A participant of a WhatsApp group, by the id WhatsApp addresses them with (LID or phone JID). */
@@ -429,7 +358,6 @@ export const waGroupParticipants = pgTable(
   'wa_group_participants',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     groupId: uuid('group_id').notNull(),
     jid: text('jid').notNull(),
@@ -451,7 +379,6 @@ export const conversations = pgTable(
   'conversations',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
     /** The person of a one-to-one chat; null for a group (24-wa-groups door 1, AD-043). */
@@ -497,9 +424,7 @@ export const conversations = pgTable(
   (t) => [
     uniqueIndex('conversations_number_contact_key').on(t.waNumberId, t.contactId),
     uniqueIndex('conversations_number_group_key').on(t.waNumberId, t.groupId),
-    uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('conversations_contact_idx').on(t.contactId),
-    index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
     index('conversations_company_list_idx').on(t.companyId, t.status, t.lastMessageAt),
     index('conversations_owner_idx').on(t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
     index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
@@ -532,7 +457,6 @@ export const messages = pgTable(
   'messages',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     conversationId: uuid('conversation_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
@@ -581,9 +505,6 @@ export const invitations = pgTable(
   'invitations',
   {
     id: id(),
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
     /** Null for a `master` invitation. */
     companyId: uuid('company_id'),
     email: text('email').notNull(),
@@ -599,12 +520,11 @@ export const invitations = pgTable(
   },
   (t) => [
     uniqueIndex('invitations_token_hash_key').on(t.tokenHash),
-    index('invitations_agency_idx').on(t.agencyId, t.createdAt),
     index('invitations_company_idx').on(t.companyId, t.createdAt),
   ],
 );
 
-/** Instance-level, like `user_sessions`: no agency_id, no RLS. Only the token's SHA-256 is stored. */
+/** Instance-level, like `user_sessions`: no RLS. Only the token's SHA-256 is stored. */
 export const passwordResets = pgTable(
   'password_resets',
   {
@@ -629,8 +549,6 @@ export const auditLog = pgTable(
   'audit_log',
   {
     id: id(),
-    /** Null for instance events (setup, agency created, a login with no agency). */
-    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
     companyId: uuid('company_id'),
     actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
     actorName: text('actor_name').notNull(),
@@ -641,7 +559,6 @@ export const auditLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id),
     index('audit_log_company_idx').on(t.companyId, t.createdAt.desc(), t.id),
     index('audit_log_actor_idx').on(t.actorUserId, t.createdAt),
     // whether the customer has the link of a sale (92-sales-tabs)
@@ -658,16 +575,12 @@ export const tags = pgTable(
   'tags',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     color: text('color').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex('tags_company_name_key').on(t.companyId, sql`lower(${t.name})`),
-    uniqueIndex('tags_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('tags_company_name_key').on(t.companyId, sql`lower(${t.name})`)],
 );
 
 export const contactTags = pgTable(
@@ -675,7 +588,6 @@ export const contactTags = pgTable(
   {
     contactId: uuid('contact_id').notNull(),
     tagId: uuid('tag_id').notNull(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -695,7 +607,6 @@ export const tagSuggestions = pgTable(
   'tag_suggestions',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     /** `tagKey` of the name: spellings of one name share it. */
@@ -707,7 +618,6 @@ export const tagSuggestions = pgTable(
   },
   (t) => [
     uniqueIndex('tag_suggestions_company_key').on(t.companyId, t.nameKey),
-    uniqueIndex('tag_suggestions_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('tag_suggestions_tag_idx').on(t.tagId),
   ],
 );
@@ -717,7 +627,6 @@ export const tagSuggestionContacts = pgTable(
   {
     suggestionId: uuid('suggestion_id').notNull(),
     contactId: uuid('contact_id').notNull(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     createdAt: createdAt(),
   },
@@ -732,7 +641,6 @@ export const tagMergeSuggestions = pgTable(
   'tag_merge_suggestions',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     tagA: uuid('tag_a').notNull(),
     tagB: uuid('tag_b').notNull(),
@@ -757,7 +665,6 @@ export const contactWaIds = pgTable(
   'contact_wa_ids',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     contactId: uuid('contact_id').notNull(),
     waId: text('wa_id').notNull(),
@@ -775,7 +682,6 @@ export const mergedRecords = pgTable(
   'merged_records',
   {
     oldId: uuid('old_id').primaryKey(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** `contact` or `conversation`. */
     kind: text('kind').notNull(),
@@ -793,7 +699,6 @@ export const erasures = pgTable(
   'erasures',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** The id the contact had: nothing answers to it any more. */
     contactId: uuid('contact_id').notNull(),
@@ -826,7 +731,6 @@ export const privacyRequests = pgTable(
   'privacy_requests',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     contactId: uuid('contact_id'),
     /** `access`, `copy`, `correction`, `erasure`, `objection` or `other`. */
@@ -851,7 +755,6 @@ export const fileDeletions = pgTable(
   'file_deletions',
   {
     key: text('key').primaryKey(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
     /** How many times it was deleted. */
@@ -866,7 +769,6 @@ export const contactDistinct = pgTable(
   {
     contactA: uuid('contact_a').notNull(),
     contactB: uuid('contact_b').notNull(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -893,7 +795,6 @@ export const customFields = pgTable(
   'custom_fields',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** Immutable; `^[a-z][a-z0-9_]{0,39}$`. */
     key: text('key').notNull(),
@@ -916,7 +817,6 @@ export const dealFields = pgTable(
   'deal_fields',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     key: text('key').notNull(),
     label: text('label').notNull(),
@@ -937,7 +837,6 @@ export const pipelines = pgTable(
   'pipelines',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     /** One default funnel per company: where a deal with no funnel named goes (door 1). */
@@ -949,7 +848,6 @@ export const pipelines = pgTable(
   (t) => [
     uniqueIndex('pipelines_company_default_key').on(t.companyId).where(sql`${t.isDefault}`),
     uniqueIndex('pipelines_company_name_key').on(t.companyId, sql`lower(${t.name})`),
-    uniqueIndex('pipelines_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
 );
 
@@ -957,17 +855,13 @@ export const stages = pgTable(
   'stages',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     pipelineId: uuid('pipeline_id').notNull(),
     name: text('name').notNull(),
     position: integer('position').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex('stages_pipeline_name_key').on(t.pipelineId, sql`lower(${t.name})`),
-    uniqueIndex('stages_id_tenant_key').on(t.id, t.pipelineId, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('stages_pipeline_name_key').on(t.pipelineId, sql`lower(${t.name})`)],
 );
 
 export const dealStatus = pgEnum('deal_status', ['open', 'won', 'lost']);
@@ -976,7 +870,6 @@ export const deals = pgTable(
   'deals',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     pipelineId: uuid('pipeline_id').notNull(),
     stageId: uuid('stage_id').notNull(),
@@ -1019,7 +912,6 @@ export const deals = pgTable(
     index('deals_contact_idx').on(t.contactId),
     index('deals_created_by_run_idx').on(t.createdByRunId),
     // target of the tenant FK of deal_items
-    uniqueIndex('deals_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
 );
 
@@ -1033,7 +925,6 @@ export const stores = pgTable(
   'stores',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** Up to the contract's routes, no final slash. */
     baseUrl: text('base_url').notNull(),
@@ -1115,10 +1006,7 @@ export const stores = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    index('stores_company_idx').on(t.companyId),
-    uniqueIndex('stores_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [index('stores_company_idx').on(t.companyId)],
 );
 
 /** A product of the store on a deal, with the name and price of `priced_at` (69 door 1). */
@@ -1126,7 +1014,6 @@ export const dealItems = pgTable(
   'deal_items',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     dealId: uuid('deal_id').notNull(),
     storeId: uuid('store_id').notNull(),
@@ -1161,7 +1048,6 @@ export const dealSales = pgTable(
   'deal_sales',
   {
     dealId: uuid('deal_id').primaryKey(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     /** Grows with every change the store must see. */
@@ -1225,7 +1111,6 @@ export const storeContacts = pgTable(
   'store_contacts',
   {
     contactId: uuid('contact_id').primaryKey(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     version: integer('version').notNull().default(1),
@@ -1261,7 +1146,6 @@ export const storeMessages = pgTable(
   'store_messages',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     requestId: uuid('request_id').notNull(),
@@ -1311,7 +1195,6 @@ export const storeRequests = pgTable(
   'store_requests',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     requestId: uuid('request_id').notNull(),
@@ -1337,7 +1220,6 @@ export const storeOrders = pgTable(
   'store_orders',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     origin: text('origin').notNull(),
@@ -1374,7 +1256,6 @@ export const storeEvents = pgTable(
   'store_events',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     storeId: uuid('store_id').notNull(),
     /** `out` or `in`. */
@@ -1417,7 +1298,6 @@ export const botAgents = pgTable(
   'bot_agents',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     kind: botAgentKind('kind').notNull().default('flow'),
@@ -1448,10 +1328,7 @@ export const botAgents = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    index('bot_agents_company_idx').on(t.companyId),
-    uniqueIndex('bot_agents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [index('bot_agents_company_idx').on(t.companyId)],
 );
 
 /**
@@ -1462,7 +1339,6 @@ export const httpCredentials = pgTable(
   'http_credentials',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     /** `header`, `bearer` or `basic` (CHECK). */
@@ -1493,7 +1369,6 @@ export const botWebhooks = pgTable(
   'bot_webhooks',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     agentId: uuid('agent_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
@@ -1531,7 +1406,6 @@ export const botWebhookCalls = pgTable(
   'bot_webhook_calls',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     /** Null once the webhook is deleted: the call still counts for the number's daily cap. */
     webhookId: uuid('webhook_id').references(() => botWebhooks.id, { onDelete: 'set null' }),
@@ -1562,7 +1436,6 @@ export const botRuns = pgTable(
   'bot_runs',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     conversationId: uuid('conversation_id').notNull(),
     /** Null once the agent is deleted; the run keeps its history (criterion 23). */
@@ -1602,8 +1475,6 @@ export const aiConnections = pgTable(
   'ai_connections',
   {
     id: id(),
-    /** For the version before alone, which sees only its agency's: null when there are several. */
-    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     /** One of `@superbaileys/ai` PRESET_IDS. */
     preset: text('preset').notNull(),
@@ -1627,10 +1498,7 @@ export const aiConnections = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex('ai_connections_name_key').on(t.agencyId, t.name),
-    uniqueIndex('ai_connections_id_agency_key').on(t.id, t.agencyId),
-  ],
+  (t) => [],
 );
 
 /**
@@ -1659,7 +1527,6 @@ export const aiAgents = pgTable(
   'ai_agents',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     connectionId: uuid('connection_id').notNull(),
@@ -1687,20 +1554,18 @@ export const aiAgents = pgTable(
   },
   (t) => [
     uniqueIndex('ai_agents_name_key').on(t.companyId, t.name),
-    uniqueIndex('ai_agents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('ai_agents_connection_idx').on(t.connectionId),
   ],
 );
 
 /**
  * Audio transcription of a company (27-audio-transcription door 1, AD-046): one row per company,
- * composite FKs to the company and the agency's connection in `0028_transcription_rls.sql`.
+ * composite FKs to the company and the connection in `0028_transcription_rls.sql`.
  */
 export const aiTranscription = pgTable(
   'ai_transcription',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     enabled: boolean('enabled').notNull().default(false),
     connectionId: uuid('connection_id').notNull(),
@@ -1719,7 +1584,6 @@ export const aiUsage = pgTable(
   'ai_usage',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     agentId: uuid('agent_id'),
     connectionId: uuid('connection_id'),
@@ -1749,7 +1613,6 @@ export const aiSkills = pgTable(
   'ai_skills',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     when: text('when').notNull(),
@@ -1757,10 +1620,7 @@ export const aiSkills = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex('ai_skills_name_key').on(t.companyId, t.name),
-    uniqueIndex('ai_skills_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('ai_skills_name_key').on(t.companyId, t.name)],
 );
 
 /** Saved answers of a company, inserted with `/` (57-inbox-replies door 1). */
@@ -1768,7 +1628,6 @@ export const quickReplies = pgTable(
   'quick_replies',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     shortcut: text('shortcut').notNull(),
     text: text('text').notNull(),
@@ -1783,7 +1642,6 @@ export const queues = pgTable(
   'queues',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
     /** Round-robin: free conversations go to available members by turns. */
@@ -1796,10 +1654,7 @@ export const queues = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex('queues_name_key').on(t.companyId, sql`lower(${t.name})`),
-    uniqueIndex('queues_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('queues_name_key').on(t.companyId, sql`lower(${t.name})`)],
 );
 
 /** Who works in a queue; `last_assigned_at` is the round-robin's memory (criterion 11). */
@@ -1810,7 +1665,6 @@ export const queueMembers = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
   },
@@ -1820,7 +1674,7 @@ export const queueMembers = pgTable(
   ],
 );
 
-/** Skills published by the super-admin for every agency (criterion 28); no tenant. */
+/** Skills published by the super-admin for every company (criterion 28); no tenant. */
 export const aiGlobalSkills = pgTable(
   'ai_global_skills',
   {
@@ -1839,7 +1693,6 @@ export const aiAgentSkills = pgTable(
   'ai_agent_skills',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     agentId: uuid('agent_id').notNull(),
     skillId: uuid('skill_id'),
@@ -1888,14 +1741,10 @@ export const mcpServers = pgTable(
   'mcp_servers',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     ...mcpColumns(),
   },
-  (t) => [
-    uniqueIndex('mcp_servers_name_key').on(t.companyId, sql`lower(${t.name})`),
-    uniqueIndex('mcp_servers_id_tenant_key').on(t.id, t.agencyId, t.companyId),
-  ],
+  (t) => [uniqueIndex('mcp_servers_name_key').on(t.companyId, sql`lower(${t.name})`)],
 );
 
 /** MCP servers published by the super-admin (criterion 23); no tenant, the runtime role reads. */
@@ -1915,7 +1764,6 @@ export const aiAgentMcpTools = pgTable(
   'ai_agent_mcp_tools',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     agentId: uuid('agent_id').notNull(),
     serverId: uuid('server_id'),
@@ -1933,21 +1781,6 @@ export const aiAgentMcpTools = pgTable(
     index('ai_agent_mcp_tools_server_idx').on(t.serverId),
     index('ai_agent_mcp_tools_global_idx').on(t.globalServerId),
   ],
-);
-
-/** What an agency hid. Read and written only by the version before; a trigger brings it to `workspaceAiHidden`. */
-export const agencyAiHidden = pgTable(
-  'agency_ai_hidden',
-  {
-    agencyId: uuid('agency_id')
-      .notNull()
-      .references(() => agencies.id, { onDelete: 'cascade' }),
-    kind: text('kind').notNull(),
-    /** The id of a server or a skill, or of a tool. */
-    ref: toolId('ref').notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [primaryKey({ columns: [t.agencyId, t.kind, t.ref] })],
 );
 
 /** Global items a workspace hid from its agents (118-workspaces-only): `mcp`, `skill` or `tool`. */
@@ -1986,7 +1819,7 @@ export const aiSettings = pgTable('ai_settings', {
 /** The installation's own settings, one row `id = 1` (91-operation-mode); written on the owner connection only. */
 export const instanceSettings = pgTable('instance_settings', {
   id: integer('id').primaryKey(),
-  /** `individual`, `business` or `agencies` (AD-111). */
+  /** `individual`, `business` or `agencies` (AD-111): the ids of v0.1.0; `mode.ts` has the ones of now. */
   mode: text('mode').notNull().default('agencies'),
   /** One of `CURRENCIES` (AD-121); every stored amount is in it, in hundredths. */
   currency: text('currency').notNull().default('BRL'),
@@ -2005,7 +1838,6 @@ export const kbDocuments = pgTable(
   'kb_documents',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     title: text('title').notNull(),
     /** `text`, `pdf` or `page`. */
@@ -2024,7 +1856,6 @@ export const kbDocuments = pgTable(
   },
   (t) => [
     uniqueIndex('kb_documents_title_key').on(t.companyId, sql`lower(${t.title})`),
-    uniqueIndex('kb_documents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('kb_documents_company_idx').on(t.companyId),
   ],
 );
@@ -2037,7 +1868,6 @@ export const botBuilderApplies = pgTable(
   'bot_builder_applies',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     summary: text('summary').notNull().default(''),
@@ -2054,7 +1884,6 @@ export const kbChunks = pgTable(
   'kb_chunks',
   {
     id: id(),
-    agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     documentId: uuid('document_id').notNull(),
     position: integer('position').notNull(),

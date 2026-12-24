@@ -53,7 +53,7 @@ import type { AuthCipher } from './wa-crypto.js';
 
 export type SoldItem = Omit<
   typeof dealItems.$inferInsert,
-  'id' | 'agencyId' | 'companyId' | 'dealId' | 'pricedAt'
+  'id' | 'companyId' | 'dealId' | 'pricedAt'
 > & {
   /** Absent: the prices are of now. */
   pricedAt?: Date | undefined;
@@ -84,7 +84,7 @@ async function insertDeal(
   sold: SoldItem[],
   detail: Record<string, unknown> = {},
 ): Promise<(DealChanged & { dealId: string }) | null> {
-  const { agencyId, companyId, contactId, title } = values;
+  const { companyId, contactId, title } = values;
   const won = values.status === 'won';
   const [d] = await tx
     .insert(deals)
@@ -104,7 +104,6 @@ async function insertDeal(
     await tx.insert(items).values(
       sold.map((i) => ({
         ...i,
-        agencyId,
         companyId,
         dealId: d.id,
         pricedAt: i.pricedAt ?? sql`clock_timestamp()`,
@@ -112,7 +111,6 @@ async function insertDeal(
     );
   }
   await audit(tx, by, {
-    agencyId,
     companyId,
     targetType: 'deal',
     targetId: d.id,
@@ -126,7 +124,7 @@ async function insertDeal(
       contactId,
     },
   });
-  return { agencyId, companyId, dealId: d.id, contactId };
+  return { companyId, dealId: d.id, contactId };
 }
 
 /** Before the stage's lock, as everybody who makes a deal (57-flow-deal-step criterion 10a). */
@@ -141,7 +139,6 @@ export async function createWonDeal(
   tx: Tx,
   by: { id: string | null; name: string },
   o: {
-    agencyId: string;
     companyId: string;
     contactId: string;
     title: string;
@@ -149,7 +146,7 @@ export async function createWonDeal(
     terms: DealTerms;
   },
 ): Promise<DealChanged & { dealId: string }> {
-  const { agencyId, companyId, contactId, title, terms } = o;
+  const { companyId, contactId, title, terms } = o;
   await holdContact(tx, contactId);
   const stage = await firstStage(tx, companyId);
   await holdStage(tx, stage.id);
@@ -159,7 +156,6 @@ export async function createWonDeal(
     by,
     stage,
     {
-      agencyId,
       companyId,
       contactId,
       title,
@@ -281,7 +277,7 @@ export async function createDeal(
   snap: StoreSnapshot | null = null,
 ): Promise<DealChanged & { dealId: string }> {
   const c = await contactOf(tx, actor, input.contactId);
-  const { agencyId, companyId } = c;
+  const { companyId } = c;
   await assertNew(tx, companyId, input.requestId);
   if (input.fields) await lockDealFields(tx, companyId, 'save');
   // the insert's references take these locks anyway: taken before the stage's, in the order the
@@ -314,7 +310,6 @@ export async function createDeal(
     actor,
     stage,
     {
-      agencyId,
       companyId,
       contactId: c.id,
       conversationId: input.conversationId ?? null,

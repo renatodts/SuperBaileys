@@ -58,7 +58,6 @@ export interface StoreEventInput {
 }
 
 export interface EventOf {
-  agencyId: string;
   companyId: string;
   storeId: string;
 }
@@ -413,7 +412,7 @@ export async function retryStoreEvent(
   if (e.result !== 'failed' || !(kind || isCheck)) throw cannot();
   const [here] = await tx.select().from(stores).where(eq(stores.id, e.storeId));
   if (!here) throw cannot();
-  const of = { agencyId: e.agencyId, companyId: e.companyId, storeId: e.storeId };
+  const of = { companyId: e.companyId, storeId: e.storeId };
   if (isCheck) {
     if (here.active && here.ordersRunId !== e.key) throw cannot();
     await requestOrdersCheck(tx, a, e.storeId);
@@ -470,8 +469,8 @@ export async function noteWaiting(
           ];
   await tx.execute(sql`
     insert into store_events as e
-      (agency_id, company_id, store_id, direction, key, type, record_id, version, result, code)
-    select t.agency_id, t.company_id, t.store_id, 'out', t.message_id::text, ${type}, ${id}, t.version,
+      (company_id, store_id, direction, key, type, record_id, version, result, code)
+    select t.company_id, t.store_id, 'out', t.message_id::text, ${type}, ${id}, t.version,
       'failed', ${code}
     from ${table} t join stores s on s.id = t.store_id
     where t.store_id = ${store.id}::uuid and t.settled_version < t.version

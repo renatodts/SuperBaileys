@@ -80,11 +80,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 3 });
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     return c?.id as string;
   });
   number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
@@ -144,7 +140,6 @@ describe('the bot in the worker', () => {
       {
         type: 'wa.message.inbound',
         numberId: number.id,
-        agencyId: number.agencyId,
         companyId: number.companyId,
         at: new Date().toISOString(),
         waMessageId: `WA-${randomUUID()}`,
@@ -181,7 +176,7 @@ describe('the bot in the worker', () => {
 
   it("an attendant's send waiting with a bot send goes first under the limiter (criterion 42)", async () => {
     const numberId = randomUUID();
-    const tenant = { numberId, agencyId: number.agencyId, companyId: number.companyId };
+    const tenant = { numberId, companyId: number.companyId };
     const name = waSendQueueName(numberId);
     queue(name);
     await enqueueSend(
@@ -221,7 +216,6 @@ describe('the bot in the worker', () => {
         {
           type: 'wa.message.inbound',
           numberId: number.id,
-          agencyId: number.agencyId,
           companyId: number.companyId,
           at: new Date().toISOString(),
           waMessageId: `WA-${randomUUID()}`,

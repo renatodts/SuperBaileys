@@ -1,6 +1,7 @@
 import {
   type BotHook,
   enqueueBotHook,
+  forOldReaders,
   isGroupJid,
   WA_CONTACT_NAMES_PAGE,
   WA_CONTACT_NAMES_QUEUE,
@@ -52,25 +53,28 @@ export class Publisher {
 
   async status(e: WaSessionStatus): Promise<void> {
     const event = waSessionStatusSchema.parse(e);
-    await this.statusQ.add(event.type, event, WA_JOB_OPTIONS);
+    await this.statusQ.add(event.type, await forOldReaders(event), WA_JOB_OPTIONS);
   }
 
   async inbound(e: WaInbound): Promise<void> {
     const event = waInboundSchema.parse(e);
     // Group chatter has its own lane, so it never delays one-to-one customers (AD-043).
     const queue = isGroupJid(event.chatJid) ? this.groupInboundQ : this.inboundQ;
-    await queue.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    await queue.add(event.type, await forOldReaders(event), WA_EVENT_JOB_OPTIONS);
   }
 
   async group(e: WaGroupUpdate): Promise<void> {
     const event = waGroupUpdateSchema.parse(e);
-    await this.groupUpdateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    await this.groupUpdateQ.add(event.type, await forOldReaders(event), WA_EVENT_JOB_OPTIONS);
   }
 
   /** History batches: own lane, retried like inbound (26-history-sync criterion 2). */
   async history(e: WaHistoryBatch): Promise<void> {
     const event = waHistoryBatchSchema.parse(e);
-    await this.historyQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    // v0.1.0 asks for the organization in each message too
+    const messages = await Promise.all(event.messages.map(forOldReaders));
+    const job = await forOldReaders({ ...event, messages });
+    await this.historyQ.add(event.type, job, WA_EVENT_JOB_OPTIONS);
   }
 
   /** Names of synced contacts, a page at a time: own lane (68-contact-names criterion 1). */
@@ -82,13 +86,13 @@ export class Publisher {
         at: new Date().toISOString(),
         entries: entries.slice(i, i + WA_CONTACT_NAMES_PAGE),
       });
-      await this.namesQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+      await this.namesQ.add(event.type, await forOldReaders(event), WA_EVENT_JOB_OPTIONS);
     }
   }
 
   async update(e: WaMessageUpdate): Promise<void> {
     const event = waMessageUpdateSchema.parse(e);
-    await this.updateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    await this.updateQ.add(event.type, await forOldReaders(event), WA_EVENT_JOB_OPTIONS);
   }
 
   /** The answer of a number lookup, back to the webhook call (51-http-integrations door 6). */

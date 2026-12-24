@@ -183,7 +183,6 @@ export async function applyMediaResult(
     const row = rows[0];
     if (row)
       return {
-        agencyId: r.agencyId,
         companyId: r.companyId,
         conversationId: row.conversationId,
         messageId: row.messageId,

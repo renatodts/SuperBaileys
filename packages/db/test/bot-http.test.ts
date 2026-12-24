@@ -16,7 +16,6 @@ import {
   takeConversation,
 } from '../src/inbox.js';
 import {
-  agencies,
   botRuns,
   companies,
   contacts,
@@ -44,7 +43,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), HTTP_CIPHER_INFO);
-const id = { agency: '', x: '', number: '', user: '', cred: '', flow: '' };
+const id = { x: '', number: '', user: '', cred: '', flow: '' };
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
@@ -77,11 +76,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [x] = await tx
-      .insert(companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
@@ -89,13 +84,12 @@ beforeAll(async () => {
     const [n] = await tx
       .insert(waNumbers)
       .values({
-        agencyId: a?.id as string,
         companyId: x?.id as string,
         label: 'Loja',
         phone: '5511900000001',
       })
       .returning();
-    Object.assign(id, { agency: a?.id, x: x?.id, user: u?.id, number: n?.id });
+    Object.assign(id, { x: x?.id, user: u?.id, number: n?.id });
   });
   actor = {
     id: id.user,
@@ -146,7 +140,6 @@ beforeEach(async () => {
 
 async function customer(text: string, over: Partial<InboundMessage> = {}) {
   const e: InboundMessage = {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -187,7 +180,7 @@ async function waiting(): Promise<HttpTurnRef> {
   if (!out.schedule.http) throw new Error('no call queued');
   expect(out.sends.map((s) => s.text)).toEqual(['Vou consultar']);
   const { conversationId, runId, turn } = out.schedule.http;
-  return { agencyId: id.agency, companyId: id.x, conversationId, runId, turn };
+  return { companyId: id.x, conversationId, runId, turn };
 }
 const prepare = (ref: HttpTurnRef, retried = false) =>
   prepareHttpTurn(app.db, cipher, ref, { retried });
@@ -505,7 +498,7 @@ describe('groups (19)', () => {
     const { out } = await inGroup('pedido');
     const http = out.schedule.http;
     if (!http) throw new Error('no call queued');
-    const ref = { ...http, agencyId: id.agency, companyId: id.x };
+    const ref = { ...http, companyId: id.x };
     expect((await prepare(ref)).kind).toBe('call');
     expect((await inGroup('e aí?')).out.sends).toEqual([]);
     const done = await applyHttpTurn(app.db, ref, 'busca', good);

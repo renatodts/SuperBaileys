@@ -81,11 +81,10 @@ export function registerTranscriptionRoutes(
     '/messages/:id/transcription',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const { job, conversationId, agencyId, companyId } = await scoped(auth, async (tx) => {
+      const { job, conversationId, companyId } = await scoped(auth, async (tx) => {
         const [m] = await tx
           .select({
             conversationId: schema.messages.conversationId,
-            agencyId: schema.messages.agencyId,
             companyId: schema.messages.companyId,
           })
           .from(schema.messages)
@@ -95,7 +94,7 @@ export function registerTranscriptionRoutes(
         return { job: queued, ...m };
       });
       await enqueueTranscript(c.redis, job, c.queuePrefix);
-      await c.publish({ agencyId, companyId, conversationId, kind: 'message' });
+      await c.publish({ companyId, conversationId, kind: 'message' });
       return reply.code(202).send({ transcript: { status: 'pending' } });
     }),
   );

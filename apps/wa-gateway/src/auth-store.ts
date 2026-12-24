@@ -21,7 +21,6 @@ const { waAuthKeys } = schema;
 
 export interface NumberRef {
   id: string;
-  agencyId: string;
   companyId: string;
 }
 
@@ -150,7 +149,6 @@ export async function usePostgresAuthState(
               .insert(waAuthKeys)
               .values({
                 numberId: number.id,
-                agencyId: number.agencyId,
                 companyId: number.companyId,
                 type: w.type,
                 keyId: w.keyId,
@@ -221,7 +219,6 @@ export async function usePostgresAuthState(
             .insert(waAuthKeys)
             .values({
               numberId: number.id,
-              agencyId: number.agencyId,
               companyId: number.companyId,
               type: CREDS,
               keyId: CREDS,

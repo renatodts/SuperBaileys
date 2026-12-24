@@ -24,7 +24,6 @@ import {
   mcpServers,
   workspaceAiHidden,
 } from './schema.js';
-import { agencyOfCompany } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // MCP servers of AI agents (35-mcp-servers, AD-052): a company's servers, written by its admins
@@ -244,8 +243,8 @@ function adminView(r: GlobalRow, agents: number): McpServerView {
   };
 }
 
-/** A global server as an agency sees it (criterion 26): never its URL or header names. */
-function agencyView(r: GlobalRow, hidden: boolean): McpServerView {
+/** A global server as a company sees it (criterion 26): never its URL or header names. */
+function globalView(r: GlobalRow, hidden: boolean): McpServerView {
   return {
     id: r.id,
     name: r.name,
@@ -351,7 +350,6 @@ export async function setHidden(
   const after = listsOf(await readHidden(tx, companyId));
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     await audit(tx, a, {
-      agencyId: await agencyOfCompany(tx, companyId),
       companyId,
       action: 'workspace_ai_hidden.update',
       targetType: 'company',
@@ -389,7 +387,7 @@ export async function listMcpServers(
   return {
     items: rows.map((r) => companyView(r, counts.get(r.id) ?? 0)),
     // a hidden one stays in the list, to be shown again
-    globals: glob.map((r) => agencyView(r, hidden.mcp.has(r.id))),
+    globals: glob.map((r) => globalView(r, hidden.mcp.has(r.id))),
   };
 }
 
@@ -450,7 +448,7 @@ export async function createMcpServer(
   const url = companyUrl(input.url, rules);
   const { headers } = mergeHeaders(input.headers ?? [], [], false);
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, input.companyId))
     .for('update');
@@ -466,7 +464,6 @@ export async function createMcpServer(
     .insert(mcpServers)
     .values({
       id,
-      agencyId: co.agencyId,
       companyId: co.id,
       name,
       url,
@@ -475,7 +472,6 @@ export async function createMcpServer(
     .returning();
   if (!row) throw new Error('mcp server not stored');
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'mcp_server.create',
     targetType: 'mcp_server',
@@ -517,7 +513,6 @@ export async function updateMcpServer(
       .set({ ...set.values, updatedAt: new Date() })
       .where(eq(mcpServers.id, id));
     await audit(tx, a, {
-      agencyId: row.agencyId,
       companyId: row.companyId,
       action: 'mcp_server.update',
       targetType: 'mcp_server',
@@ -586,7 +581,6 @@ export async function deleteMcpServer(tx: Tx, a: AiActor, id: string): Promise<v
   const row = await serverRow(tx, a, id, true);
   await tx.delete(mcpServers).where(eq(mcpServers.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'mcp_server.delete',
     targetType: 'mcp_server',
@@ -776,7 +770,6 @@ export async function createGlobalMcp(
     .returning();
   if (!row) throw new Error('global mcp server not stored');
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_global_mcp.create',
     targetType: 'ai_global_mcp',
     targetId: id,
@@ -812,7 +805,6 @@ export async function updateGlobalMcp(
       .set({ ...values, updatedAt: new Date() })
       .where(eq(aiGlobalMcpServers.id, id));
     await audit(tx, a, {
-      agencyId: null,
       action: 'ai_global_mcp.update',
       targetType: 'ai_global_mcp',
       targetId: id,
@@ -830,12 +822,11 @@ export async function updateGlobalMcp(
   };
 }
 
-/** Leaves every agent of every agency (FK cascade); the delete dialog counts them first. */
+/** Leaves every agent of every company (FK cascade); the delete dialog counts them first. */
 export async function deleteGlobalMcp(tx: Tx, a: AuditActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalMcpServers).where(eq(aiGlobalMcpServers.id, id));
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_global_mcp.delete',
     targetType: 'ai_global_mcp',
     targetId: id,
@@ -894,7 +885,7 @@ export interface McpPickView extends McpPick {
  */
 export async function checkAgentMcp(
   tx: Tx,
-  agent: { agencyId: string; companyId: string },
+  agent: { companyId: string },
   picks: McpPick[],
   /** Picks already stored stay even when hidden or gone (criterion 25: unhiding restores). */
   keep: McpPick[] = [],
@@ -940,7 +931,7 @@ interface ServerInfo {
 
 async function usableServers(
   tx: Tx,
-  agent: { agencyId: string; companyId: string },
+  agent: { companyId: string },
   picks: { serverId: string; global: boolean }[],
 ): Promise<Map<string, ServerInfo>> {
   const own = [...new Set(picks.filter((p) => !p.global).map((p) => p.serverId))];
@@ -986,7 +977,7 @@ async function usableServers(
 /** Replaces the agent's MCP picks (criterion 12). */
 export async function setAgentMcp(
   tx: Tx,
-  agent: { id: string; agencyId: string; companyId: string },
+  agent: { id: string; companyId: string },
   picks: McpPick[],
 ): Promise<void> {
   await tx.delete(aiAgentMcpTools).where(eq(aiAgentMcpTools.agentId, agent.id));
@@ -996,7 +987,6 @@ export async function setAgentMcp(
   await tx.insert(aiAgentMcpTools).values(
     picks.map((p, i) => ({
       createdAt: new Date(base + i),
-      agencyId: agent.agencyId,
       companyId: agent.companyId,
       agentId: agent.id,
       serverId: p.global ? null : p.serverId,
@@ -1030,7 +1020,7 @@ export async function agentMcpPicks(tx: Tx, agentId: string): Promise<McpPick[]>
 /** The picks as the agent page shows them (criteria 12, 27): available or why not. */
 export async function agentMcpView(
   tx: Tx,
-  agent: { agencyId: string; companyId: string },
+  agent: { companyId: string },
   picks: McpPick[],
 ): Promise<McpPickView[]> {
   const servers = await usableServers(tx, agent, picks);
@@ -1068,7 +1058,7 @@ export interface McpEntry {
 /** The MCP tools a turn offers (criterion 13): picks still listed, usable and not hidden. */
 export async function mcpSetup(
   tx: Tx,
-  agent: { agencyId: string; companyId: string },
+  agent: { companyId: string },
   picks: McpPick[],
 ): Promise<{ specs: AiToolSpec[]; entries: McpEntry[] }> {
   if (picks.length === 0) return { specs: [], entries: [] };

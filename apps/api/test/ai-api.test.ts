@@ -10,7 +10,7 @@ import {
   schema,
   withSystem,
 } from '@superbaileys/db';
-import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { createTestDatabase, makeAdmins, type TestDatabase } from '@superbaileys/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -46,21 +46,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(schema.agencies)
-      .values([
-        { name: 'Agência', slug: `a-${run}` },
-        { name: 'Outra', slug: `b-${run}` },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, other] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-        { agencyId: b.id, name: 'Alheia' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Alheia' }])
       .returning();
     if (!x || !y || !other) throw new Error('seed');
     const users = await tx
@@ -75,18 +63,14 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.agencyMembers).values([
-      { agencyId: a.id, userId: u.Mara as string },
-      { agencyId: b.id, userId: u.Olga as string },
-    ]);
+    await makeAdmins(tx, [u.Mara], x.id, y.id);
+    await makeAdmins(tx, [u.Olga], other.id);
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     Object.assign(id, {
-      a: a.id,
-      b: b.id,
       x: x.id,
       y: y.id,
       other: other.id,
@@ -508,7 +492,6 @@ describe('S2: AI agents', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.aiAgents).values(
         Array.from({ length: 48 }, (_, i) => ({
-          agencyId: id.a,
           companyId: id.x,
           name: `n${i}`,
           connectionId: connId,
@@ -1126,10 +1109,9 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
       const [x] = await tx.select().from(schema.companies).where(eq(schema.companies.id, id.x));
       const [t] = await tx
         .insert(schema.tags)
-        .values({ agencyId: x?.agencyId as string, companyId: id.x, name: 'Lead', color: 'red' })
+        .values({ companyId: id.x, name: 'Lead', color: 'red' })
         .returning();
       await tx.insert(schema.customFields).values({
-        agencyId: x?.agencyId as string,
         companyId: id.x,
         key: 'email',
         label: 'E-mail',
@@ -1139,7 +1121,6 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
       const [ot] = await tx
         .insert(schema.tags)
         .values({
-          agencyId: o?.agencyId as string,
           companyId: id.other,
           name: 'Lead',
           color: 'red',
@@ -1166,14 +1147,12 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
       );
       await tx.insert(schema.dealFields).values([
         {
-          agencyId: x?.[0]?.agencyId as string,
           companyId: id.x,
           key: 'cep',
           label: 'CEP',
           type: 'text',
         },
         {
-          agencyId: o?.[0]?.agencyId as string,
           companyId: id.other,
           key: 'alheio',
           label: 'A',
@@ -1615,7 +1594,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
     const contactId = await withSystem(owner.db, async (tx) => {
       const [c] = await tx
         .insert(schema.contacts)
-        .values({ agencyId: id.a, companyId: id.x, name: 'Bia', phone: '5511988887777' })
+        .values({ companyId: id.x, name: 'Bia', phone: '5511988887777' })
         .returning();
       return c?.id as string;
     });

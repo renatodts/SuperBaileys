@@ -33,7 +33,7 @@ export async function ensureGroup(
 ): Promise<Group> {
   await tx
     .insert(waGroups)
-    .values({ agencyId: t.agencyId, companyId: t.companyId, waNumberId: t.numberId, jid })
+    .values({ companyId: t.companyId, waNumberId: t.numberId, jid })
     .onConflictDoNothing();
   const [g] = await tx
     .select()
@@ -56,7 +56,6 @@ export async function touchParticipant(
   await tx
     .insert(waGroupParticipants)
     .values({
-      agencyId: g.agencyId,
       companyId: g.companyId,
       groupId: g.id,
       jid: sender.jid,
@@ -103,7 +102,6 @@ async function upsertParticipants(
     await tx
       .insert(waGroupParticipants)
       .values({
-        agencyId: g.agencyId,
         companyId: g.companyId,
         groupId: g.id,
         jid: p.jid,
@@ -161,7 +159,7 @@ export async function applyGroupUpdate(
 ): Promise<Changed[]> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     const at = new Date(e.at);
-    const t = { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId };
+    const t = { companyId: e.companyId, numberId: e.numberId };
     if (e.kind === 'all') {
       // Every group the number is in: the stored ones missing from the list were left (32).
       const jids = e.groupJids ?? [];
@@ -283,12 +281,11 @@ async function conversationsOf(tx: Tx, groupIds: string[]): Promise<Changed[]> {
   const rows = await tx
     .select({
       id: conversations.id,
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
     })
     .from(conversations)
     .where(inArray(conversations.groupId, groupIds));
-  return rows.map((r) => ({ agencyId: r.agencyId, companyId: r.companyId, conversationId: r.id }));
+  return rows.map((r) => ({ companyId: r.companyId, conversationId: r.id }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -554,7 +551,6 @@ export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 // Media fetched when a person asks (criteria 29, 38; 59-inbox-media-v2).
 
 export interface OnDemandFetch {
-  agencyId: string;
   companyId: string;
   numberId: string;
   conversationId: string;
@@ -645,7 +641,6 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     })
     .where(eq(messages.id, m.id));
   return {
-    agencyId: m.agencyId,
     companyId: m.companyId,
     numberId: m.waNumberId,
     conversationId: m.conversationId,

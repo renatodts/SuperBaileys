@@ -24,17 +24,15 @@ import {
 } from '../src/branding.js';
 import { createDb, type DbHandle, type Tx } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
+import { auditLog, companies, companyMembers, instanceSettings, users } from '../src/schema.js';
+import { withSystem, withTenant } from '../src/tenant.js';
 import {
   agencies,
-  agencyMembers,
-  auditLog,
-  companies,
-  companyMembers,
-  instanceSettings,
-  users,
-} from '../src/schema.js';
-import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+  createTestDatabase,
+  insideOrganization,
+  makeAdmins,
+  type TestDatabase,
+} from './helpers.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -68,17 +66,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 3 });
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const us = await tx
       .insert(users)
@@ -88,16 +78,11 @@ beforeAll(async () => {
       .returning();
     const [mario, carla, bea] = us;
     if (!x || !y || !mario || !carla || !bea) throw new Error('seed');
-    await tx.insert(agencyMembers).values([
-      { agencyId: a.id, userId: mario.id },
-      { agencyId: b.id, userId: bea.id },
-    ]);
-    await tx
-      .insert(companyMembers)
-      .values({ agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' });
+    const a = await insideOrganization(tx, {}, x.id, y.id);
+    await makeAdmins(tx, [mario.id], x.id, y.id);
+    await tx.insert(companyMembers).values({ companyId: x.id, userId: carla.id, role: 'admin' });
     Object.assign(id, {
-      a: a.id,
-      b: b.id,
+      a,
       x: x.id,
       y: y.id,
       mario: mario.id,
@@ -228,9 +213,8 @@ describe('brand settings of a company (criteria 3, 7, 9, 11)', () => {
 describe('the default brand (118-workspaces-only criterion 11)', () => {
   const at = (host: string, companyId?: string) =>
     resolveBrand(app.db, { host, ...(companyId ? { companyId } : {}) });
-  it('exactly six keys, and the look of the product while nobody sets one', async () => {
+  it('exactly five keys, and the look of the product while nobody sets one', async () => {
     const def = {
-      agencyId: null,
       companyId: null,
       appName: DEFAULT_APP_NAME,
       color: DEFAULT_COLOR,
@@ -261,7 +245,7 @@ describe('the default brand (118-workspaces-only criterion 11)', () => {
       .select()
       .from(auditLog)
       .where(eq(auditLog.action, 'instance.branding_updated'));
-    expect([row?.agencyId, row?.targetType]).toEqual([null, 'instance']);
+    expect([row?.companyId, row?.targetType]).toEqual([null, 'instance']);
     const casa = { appName: 'Casa', color: '#7a1fa2', logoUrl };
     expect(await at('unknown.example')).toMatchObject({ ...casa, companyId: null });
     expect(await at('unknown.example', id.y)).toMatchObject({ ...casa, companyId: id.y });
@@ -284,13 +268,12 @@ describe('the default brand (118-workspaces-only criterion 11)', () => {
     await status('active');
     await mode('agencies');
   });
-  it('the old domain of an agency keeps its brand, also for a blocked one', async () => {
+  it('the old domain of an organization keeps its brand, also for a blocked one', async () => {
     await owner.db
       .update(agencies)
       .set({ domain: 'painel.sol.com.br', branding: { appName: 'Sol' }, status: 'blocked' })
       .where(eq(agencies.id, id.a));
     expect(await at('painel.sol.com.br')).toMatchObject({
-      agencyId: id.a,
       companyId: null,
       appName: 'Sol',
       pinned: true,
@@ -331,7 +314,7 @@ describe('a logo that several shared since the update (118 criterion 5)', () => 
     const keys = rows.map((c) => readBranding(c.branding).logo?.key);
     expect(keys.toSorted()).toEqual(copied.toSorted());
     expect(rows.every((c) => readBranding(c.branding).appName === 'Sol')).toBe(true);
-    // the agency's own is still there for the version before
+    // the organization's own is still there for the version before
     expect(await sys((tx) => logoInUse(tx, shared))).toBe(true);
     await owner.db.update(agencies).set({ branding: {} });
     expect(await sys((tx) => logoInUse(tx, shared))).toBe(false);

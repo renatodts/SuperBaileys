@@ -11,15 +11,7 @@ import {
 } from '../src/bot-reports.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { type Actor, ingestInbound } from '../src/inbox.js';
-import {
-  agencies,
-  botAgents,
-  botRuns,
-  companies,
-  conversations,
-  users,
-  waNumbers,
-} from '../src/schema.js';
+import { botAgents, botRuns, companies, conversations, users, waNumbers } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -28,7 +20,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', number: '', numberY: '', user: '', triagem: '', vendas: '' };
+const id = { x: '', y: '', number: '', numberY: '', user: '', triagem: '', vendas: '' };
 let admin: Actor;
 let attendant: Actor;
 let seq = 0;
@@ -41,7 +33,6 @@ async function conversation(company: 'x' | 'y' = 'x') {
   const phone = `55119${String(20_000_000 + seq)}`;
   const companyId = company === 'x' ? id.x : id.y;
   await ingestInbound(app.db, {
-    agencyId: id.agency,
     companyId,
     numberId: company === 'x' ? id.number : id.numberY,
     waMessageId: `R-${randomUUID()}`,
@@ -75,7 +66,6 @@ async function run(opts: {
   const c = await conversation(opts.company ?? 'x');
   await withSystem(owner.db, (tx) =>
     tx.insert(botRuns).values({
-      agencyId: id.agency,
       companyId: c.companyId,
       conversationId: c.id,
       agentId: opts.agentId,
@@ -100,14 +90,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X', timezone: 'America/Sao_Paulo' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X', timezone: 'America/Sao_Paulo' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -117,19 +102,18 @@ beforeAll(async () => {
     const [n, ny] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Loja' },
-        { agencyId: a.id, companyId: y.id, label: 'Outra' },
+        { companyId: x.id, label: 'Loja' },
+        { companyId: y.id, label: 'Outra' },
       ])
       .returning();
     const [t, v] = await tx
       .insert(botAgents)
       .values([
-        { agencyId: a.id, companyId: x.id, name: 'Triagem', flow: {}, flowVersion: 1 },
-        { agencyId: a.id, companyId: x.id, name: 'Vendas', flow: {}, flowVersion: 1 },
+        { companyId: x.id, name: 'Triagem', flow: {}, flowVersion: 1 },
+        { companyId: x.id, name: 'Vendas', flow: {}, flowVersion: 1 },
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       number: n?.id,

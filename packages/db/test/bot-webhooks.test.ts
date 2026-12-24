@@ -36,7 +36,6 @@ import {
   takeConversation,
 } from '../src/inbox.js';
 import {
-  agencies,
   auditLog,
   botAgents,
   botRuns,
@@ -51,7 +50,12 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  blockOrganization,
+  createTestDatabase,
+  LATER_ORGANIZATION,
+  type TestDatabase,
+} from './helpers.js';
 
 // 51-http-integrations S3 against Postgres with RLS: the admin's side (21, 22, 31), the receiver's
 // checks and repeats (24, 25), and the start with each reason for not starting (26-32, 37).
@@ -60,7 +64,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), WEBHOOK_CIPHER_INFO);
-const id = { agency: '', x: '', y: '', number: '', other: '', yNumber: '', user: '', flow: '' };
+const id = { x: '', y: '', number: '', other: '', yNumber: '', user: '', flow: '' };
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
@@ -94,14 +98,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await system(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    const agencyId = a?.id as string;
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId, name: 'X' },
-        { agencyId, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -110,13 +109,12 @@ beforeAll(async () => {
     const [n, o, yn] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId, companyId: x?.id as string, label: 'Loja', phone: '5511900000001' },
-        { agencyId, companyId: x?.id as string, label: 'Outro', phone: '5511900000002' },
-        { agencyId, companyId: y?.id as string, label: 'De Y', phone: '5511900000003' },
+        { companyId: x?.id as string, label: 'Loja', phone: '5511900000001' },
+        { companyId: x?.id as string, label: 'Outro', phone: '5511900000002' },
+        { companyId: y?.id as string, label: 'De Y', phone: '5511900000003' },
       ])
       .returning();
     Object.assign(id, {
-      agency: agencyId,
       x: x?.id,
       y: y?.id,
       user: u?.id,
@@ -182,7 +180,7 @@ const hook = (over: Partial<WebhookPatch> = {}, agentId = id.flow) =>
   );
 /** What a call carries in its address. */
 const secrets = new Map<string, string>();
-const tenant = () => ({ agencyId: id.agency, companyId: id.x });
+const tenant = () => ({ companyId: id.x });
 const send = (
   webhookId: string,
   body: unknown = { telefone: phone, pedido: { numero: 77 } },
@@ -456,18 +454,20 @@ describe("the admin's side (21, 22, 31)", () => {
 });
 
 describe('the receiver (24, 25)', () => {
-  it('finds nobody for a wrong id or secret, or a company or agency that is off', async () => {
+  it('finds nobody for a wrong id or secret, or a company that is off', async () => {
     const w = await hook();
     expect(await findWebhook(app.db, w.id, 'errado')).toBeNull();
     expect(await findWebhook(app.db, randomUUID(), w.secret)).toBeNull();
     expect(await findWebhook(app.db, "x' or 1=1", w.secret)).toBeNull();
-    for (const table of [companies, agencies]) {
-      const target = table === companies ? id.x : id.agency;
-      const off = sql`${table === companies ? 'archived' : 'blocked'}`;
-      await system((tx) => tx.update(table).set({ status: off }).where(eq(table.id, target)));
-      expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
-      await system((tx) => tx.update(table).set({ status: 'active' }).where(eq(table.id, target)));
-    }
+    const set = (status: 'active' | 'archived') =>
+      system((tx) => tx.update(companies).set({ status }).where(eq(companies.id, id.x)));
+    await set('archived');
+    expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
+    await set('active');
+    // v0.1.0 blocked its organization
+    await blockOrganization(owner.db, LATER_ORGANIZATION);
+    expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
+    await blockOrganization(owner.db, LATER_ORGANIZATION, false);
     expect(await findWebhook(app.db, w.id, w.secret)).toEqual(tenant());
   });
 

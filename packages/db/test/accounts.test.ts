@@ -32,8 +32,6 @@ import { addNumber, InboxError } from '../src/inbox.js';
 import { verifyPassword } from '../src/password.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
-  agencyMembers,
   auditLog,
   companies,
   companyMembers,
@@ -48,7 +46,13 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { numbersToRun } from '../src/wa.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  blockOrganization,
+  createTestDatabase,
+  insideOrganization,
+  makeAdmins,
+  type TestDatabase,
+} from './helpers.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -83,21 +87,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 3 });
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     const us = await tx
@@ -112,16 +104,14 @@ beforeAll(async () => {
       .returning();
     const [mario, carla, ana, yara, zed] = us;
     if (!mario || !carla || !ana || !yara || !zed) throw new Error('seed');
-    await tx.insert(agencyMembers).values({ agencyId: a.id, userId: mario.id });
+    await makeAdmins(tx, [mario.id], x.id, y.id);
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: yara.id, role: 'agent' },
-      { agencyId: b.id, companyId: z.id, userId: zed.id, role: 'agent' },
+      { companyId: x.id, userId: carla.id, role: 'admin' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: y.id, userId: yara.id, role: 'agent' },
+      { companyId: z.id, userId: zed.id, role: 'agent' },
     ]);
     Object.assign(id, {
-      a: a.id,
-      b: b.id,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -147,7 +137,7 @@ describe('schema guards', () => {
 
   it('the runtime role cannot update or delete audit rows (criterion 34)', async () => {
     await withTenant(app.db, { companyIds: [id.x] }, (tx) =>
-      audit(tx, SUPER, { agencyId: id.a, companyId: id.x, action: 'test.row', targetType: 'test' }),
+      audit(tx, SUPER, { companyId: id.x, action: 'test.row', targetType: 'test' }),
     );
     const upd = await err(
       withTenant(app.db, { companyIds: [id.x] }, (tx) => tx.update(auditLog).set({ action: 'x' })),
@@ -162,7 +152,6 @@ describe('schema guards', () => {
       app.db,
       { id: id.mario, name: 'Mario' },
       {
-        agencyId: null,
         action: 'user.login',
         targetType: 'user',
         targetId: id.mario,
@@ -179,7 +168,6 @@ describe('schema guards', () => {
   it('audit detail drops secret-looking keys (criterion 32)', async () => {
     await withTenant(app.db, { companyIds: [id.x] }, (tx) =>
       audit(tx, SUPER, {
-        agencyId: id.a,
         companyId: id.x,
         action: 'test.secret',
         targetType: 'test',
@@ -282,16 +270,12 @@ describe('the super-admin (118 criteria 24, 27, 28)', () => {
   });
 
   it('brings back a workspace of a blocked organization, and it alone', async () => {
-    const [ag] = await owner.db
-      .insert(agencies)
-      .values({ name: 'Old', slug: 'old', status: 'blocked' })
-      .returning();
-    if (!ag) throw new Error('seed');
     const [o1, o2] = await owner.db
       .insert(companies)
-      .values(['O1', 'O2'].map((name) => ({ agencyId: ag.id, name })))
+      .values(['O1', 'O2'].map((name) => ({ name })))
       .returning();
     if (!o1 || !o2) throw new Error('seed');
+    await blockOrganization(owner.db, await insideOrganization(owner.db, {}, o1.id, o2.id));
     const statuses = async () =>
       (await withSystem(owner.db, (tx) => listWorkspaces(tx)))
         .filter((w) => [o1.id, o2.id].includes(w.id))
@@ -305,18 +289,9 @@ describe('the super-admin (118 criteria 24, 27, 28)', () => {
 
 describe('limits (criteria 13-16)', () => {
   it('each company has its own; what is over it stays (118-workspaces-only criterion 12)', async () => {
-    // what an organization had reaches the companies made in it, as the update gives the older ones
-    const [ag] = await owner.db
-      .insert(agencies)
-      .values({ name: 'U', slug: 'u', limits: { companies: 9, numbers: 1, users: 3 } })
-      .returning();
-    if (!ag) throw new Error('seed');
     const [c1, c2] = await owner.db
       .insert(companies)
-      .values([
-        { agencyId: ag.id, name: 'C1' },
-        { agencyId: ag.id, name: 'C2' },
-      ])
+      .values(['C1', 'C2'].map((name) => ({ name, limits: { numbers: 1, users: 3 } })))
       .returning();
     const [boss, p1, p2] = await owner.db
       .insert(users)
@@ -329,12 +304,9 @@ describe('limits (criteria 13-16)', () => {
       )
       .returning();
     if (!c1 || !c2 || !boss || !p1 || !p2) throw new Error('seed');
-    expect(c1.limits).toEqual({ numbers: 1, users: 3 });
-    await owner.db.insert(agencyMembers).values({ agencyId: ag.id, userId: boss.id });
+    await makeAdmins(owner.db, [boss.id], c1.id, c2.id);
     const put = (companyId: string, userId: string) =>
-      owner.db
-        .insert(companyMembers)
-        .values({ agencyId: ag.id, companyId, userId, role: 'admin' as const });
+      owner.db.insert(companyMembers).values({ companyId, userId, role: 'admin' as const });
     await put(c1.id, p1.id);
     await put(c2.id, p2.id);
     const m = await manager(boss.id);
@@ -373,7 +345,7 @@ describe('limits (criteria 13-16)', () => {
     const number = () =>
       as(admin, async (tx) => {
         await assertNumberRoom(tx, c1.id);
-        await addNumber(tx, ag.id, c1.id, 'N');
+        await addNumber(tx, c1.id, 'N');
       });
     expect((await Promise.all([err(number()), err(number())])).sort()).toEqual([
       '422 limit_reached',
@@ -432,7 +404,7 @@ describe('invitations (criteria 6, 25-29)', () => {
     expect(u?.email).toBe('nova@x.com');
     expect(await verifyPassword('longenoughpass', u?.passwordHash ?? '')).toBe(true);
     const access = await loadAccess(app.db, r.userId);
-    expect(access.companies).toEqual([{ id: id.y, name: 'Y', role: 'agent', agencyId: id.a }]);
+    expect(access.companies).toEqual([{ id: id.y, name: 'Y', role: 'agent' }]);
     expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, inv.token)))).toBe('410 used');
   });
 
@@ -531,13 +503,10 @@ describe('invitations (criteria 6, 25-29)', () => {
   });
 
   it('a link to run an organization says that there is none any more (118)', async () => {
-    await owner.db.insert(invitations).values({
-      agencyId: id.a,
-      email: 'boss@x.com',
-      role: 'master',
-      tokenHash: hashSecret('old-master-link'),
-      expiresAt: new Date(Date.now() + 3600_000),
-    });
+    const organization = await insideOrganization(owner.db, {});
+    await owner.db.execute(sql`
+      insert into invitations (agency_id, email, role, token_hash, expires_at) values
+        (${organization}, 'boss@x.com', 'master', ${hashSecret('old-master-link')}, now() + interval '1 day')`);
     expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, 'old-master-link')))).toBe(
       '410 master_ended',
     );
@@ -570,16 +539,16 @@ describe('people (criteria 23, 24)', () => {
     const [nx, ny] = await owner.db
       .insert(waNumbers)
       .values([
-        { agencyId: id.a, companyId: id.x, label: 'NX' },
-        { agencyId: id.a, companyId: id.y, label: 'NY' },
+        { companyId: id.x, label: 'NX' },
+        { companyId: id.y, label: 'NY' },
       ])
       .returning();
     const [kx, ky] = await owner.db
       .insert(contacts)
       .values([
-        { agencyId: id.a, companyId: id.x, jid: '1@s.whatsapp.net' },
-        { agencyId: id.a, companyId: id.y, jid: '2@s.whatsapp.net' },
-        { agencyId: id.a, companyId: id.x, jid: '3@s.whatsapp.net' },
+        { companyId: id.x, jid: '1@s.whatsapp.net' },
+        { companyId: id.y, jid: '2@s.whatsapp.net' },
+        { companyId: id.x, jid: '3@s.whatsapp.net' },
       ])
       .returning();
     const kx2 = (
@@ -589,16 +558,15 @@ describe('people (criteria 23, 24)', () => {
     // Ana works in X and Y.
     await owner.db
       .insert(companyMembers)
-      .values({ agencyId: id.a, companyId: id.y, userId: id.ana, role: 'agent' })
+      .values({ companyId: id.y, userId: id.ana, role: 'agent' })
       .onConflictDoNothing();
-    const base = { agencyId: id.a, ownerType: 'user' as const, ownerUserId: id.ana };
+    const base = { ownerType: 'user' as const, ownerUserId: id.ana };
     const convs = await owner.db
       .insert(conversations)
       .values([
         { ...base, companyId: id.x, waNumberId: nx.id, contactId: kx.id, status: 'open' },
         { ...base, companyId: id.y, waNumberId: ny.id, contactId: ky.id, status: 'open' },
         {
-          agencyId: id.a,
           companyId: id.x,
           waNumberId: nx.id,
           contactId: kx2.id,
@@ -661,28 +629,22 @@ describe('resets (criterion 30)', () => {
 
 describe('numbers of an archived company (criteria 11, 18, 118 criterion 27)', () => {
   it('stop without touching keys, and go on when it is back', async () => {
-    const [ag] = await owner.db.insert(agencies).values({ name: 'W', slug: 'w' }).returning();
-    if (!ag) throw new Error('seed');
     const [c, c2] = await owner.db
       .insert(companies)
-      .values([
-        { agencyId: ag.id, name: 'W1' },
-        { agencyId: ag.id, name: 'W2' },
-      ])
+      .values([{ name: 'W1' }, { name: 'W2' }])
       .returning();
     if (!c || !c2) throw new Error('seed');
     const nums = await owner.db
       .insert(waNumbers)
       .values([
-        { agencyId: ag.id, companyId: c.id, label: 'r1', desiredState: 'running' },
-        { agencyId: ag.id, companyId: c.id, label: 'r2', desiredState: 'running' },
-        { agencyId: ag.id, companyId: c.id, label: 's', desiredState: 'stopped' },
-        { agencyId: ag.id, companyId: c2.id, label: 'r3', desiredState: 'running' },
+        { companyId: c.id, label: 'r1', desiredState: 'running' },
+        { companyId: c.id, label: 'r2', desiredState: 'running' },
+        { companyId: c.id, label: 's', desiredState: 'stopped' },
+        { companyId: c2.id, label: 'r3', desiredState: 'running' },
       ])
       .returning();
     await owner.db.insert(waAuthKeys).values({
       numberId: nums[0]?.id ?? '',
-      agencyId: ag.id,
       companyId: c.id,
       type: 'creds',
       keyId: '',
@@ -690,7 +652,7 @@ describe('numbers of an archived company (criteria 11, 18, 118 criterion 27)', (
     });
     const mine = async () =>
       (await numbersToRun(app.db))
-        .filter((n) => n.agencyId === ag.id)
+        .filter((n) => [c.id, c2.id].includes(n.companyId))
         .map((n) => n.id)
         .sort();
     expect(await mine()).toHaveLength(3);
@@ -700,9 +662,9 @@ describe('numbers of an archived company (criteria 11, 18, 118 criterion 27)', (
     expect(await mine()).toEqual([nums[3]?.id]);
     await status('active');
     expect(await mine()).toHaveLength(3);
-    const keys = await owner.db.select().from(waAuthKeys).where(eq(waAuthKeys.agencyId, ag.id));
+    const keys = await owner.db.select().from(waAuthKeys).where(eq(waAuthKeys.companyId, c.id));
     expect(keys).toHaveLength(1);
-    const rows = await owner.db.select().from(auditLog).where(eq(auditLog.agencyId, ag.id));
+    const rows = await owner.db.select().from(auditLog).where(eq(auditLog.companyId, c.id));
     expect(rows.map((r) => r.action).sort()).toEqual(['company.archived', 'company.unarchived']);
   });
 });
@@ -720,14 +682,11 @@ describe('audit list (criterion 33)', () => {
   });
 
   it('pages of 50 with a cursor', async () => {
-    const [ag] = await owner.db.insert(agencies).values({ name: 'P', slug: 'p' }).returning();
-    if (!ag) throw new Error('seed');
-    const [c] = await owner.db.insert(companies).values({ agencyId: ag.id, name: 'P' }).returning();
+    const [c] = await owner.db.insert(companies).values({ name: 'P' }).returning();
     if (!c) throw new Error('seed');
     for (let i = 0; i < 55; i++) {
       await withTenant(app.db, { companyIds: [c.id] }, (tx) =>
         audit(tx, SUPER, {
-          agencyId: ag.id,
           companyId: c.id,
           action: `t.${i}`,
           targetType: 'test',
@@ -769,24 +728,22 @@ describe('first install (criteria 1, 2)', () => {
       .select()
       .from(auditLog)
       .where(eq(auditLog.action, 'setup.completed'));
-    expect(row?.agencyId).toBeNull();
+    expect(row?.companyId).toBeNull();
   });
 });
 
 describe('review fixes', () => {
   it('a link made before the person became admin does not demote them (PO Q6)', async () => {
-    const [y2] = await owner.db
-      .insert(companies)
-      .values({ agencyId: id.a, name: 'Y2' })
-      .returning();
+    const [y2] = await owner.db.insert(companies).values({ name: 'Y2' }).returning();
     if (!y2) throw new Error('seed');
+    await makeAdmins(owner.db, [id.mario], y2.id);
     const mario = await manager(id.mario);
     const inv = await as(mario, (tx) =>
       createInvitation(tx, mario, { email: 'yara@x.com', role: 'agent', companyId: y2.id }),
     );
     await owner.db
       .insert(companyMembers)
-      .values({ agencyId: id.a, companyId: y2.id, userId: id.yara, role: 'admin' });
+      .values({ companyId: y2.id, userId: id.yara, role: 'admin' });
     await withSystem(owner.db, (tx) =>
       acceptInvitation(tx, inv.token, { sessionUser: { id: id.yara, email: 'yara@x.com' } }),
     );
@@ -810,16 +767,13 @@ describe('review fixes', () => {
   });
 
   it('audit pages never drop rows that share a timestamp (criterion 33)', async () => {
-    const [ag] = await owner.db.insert(agencies).values({ name: 'Q', slug: 'q' }).returning();
-    if (!ag) throw new Error('seed');
-    const [c] = await owner.db.insert(companies).values({ agencyId: ag.id, name: 'Q' }).returning();
+    const [c] = await owner.db.insert(companies).values({ name: 'Q' }).returning();
     if (!c) throw new Error('seed');
     const scope = { companyIds: [c.id] };
     await withTenant(app.db, scope, async (tx) => {
       // One transaction: every row gets the same now(), with microseconds.
       for (let i = 0; i < 52; i++) {
         await audit(tx, SUPER, {
-          agencyId: ag.id,
           companyId: c.id,
           action: `s.${i}`,
           targetType: 'test',
@@ -827,7 +781,7 @@ describe('review fixes', () => {
       }
     });
     await owner.db.execute(
-      sql`update audit_log set created_at = '2026-01-01 12:00:00.123456+00' where agency_id = ${ag.id}`,
+      sql`update audit_log set created_at = '2026-01-01 12:00:00.123456+00' where company_id = ${c.id}`,
     );
     const p1 = await withTenant(app.db, scope, (tx) => listAudit(tx));
     const p2 = await withTenant(app.db, scope, (tx) => listAudit(tx, p1.nextCursor ?? undefined));
@@ -839,14 +793,9 @@ describe('29-accounts-security', () => {
   /** Companies P and Q; boss is admin of Q; p1, p2 admins of P; agent in both. */
   async function world(slug: string) {
     return withSystem(owner.db, async (tx) => {
-      const [ag] = await tx.insert(agencies).values({ name: slug, slug }).returning();
-      if (!ag) throw new Error('seed');
       const [p, q] = await tx
         .insert(companies)
-        .values([
-          { agencyId: ag.id, name: `${slug}-P` },
-          { agencyId: ag.id, name: `${slug}-Q` },
-        ])
+        .values([{ name: `${slug}-P` }, { name: `${slug}-Q` }])
         .returning();
       if (!p || !q) throw new Error('seed');
       const us = await tx
@@ -862,13 +811,13 @@ describe('29-accounts-security', () => {
       const [boss, p1, p2, agent] = us;
       if (!boss || !p1 || !p2 || !agent) throw new Error('seed');
       await tx.insert(companyMembers).values([
-        { agencyId: ag.id, companyId: q.id, userId: boss.id, role: 'admin' },
-        { agencyId: ag.id, companyId: p.id, userId: p1.id, role: 'admin' },
-        { agencyId: ag.id, companyId: p.id, userId: p2.id, role: 'admin' },
-        { agencyId: ag.id, companyId: p.id, userId: agent.id, role: 'agent' },
-        { agencyId: ag.id, companyId: q.id, userId: agent.id, role: 'agent' },
+        { companyId: q.id, userId: boss.id, role: 'admin' },
+        { companyId: p.id, userId: p1.id, role: 'admin' },
+        { companyId: p.id, userId: p2.id, role: 'admin' },
+        { companyId: p.id, userId: agent.id, role: 'agent' },
+        { companyId: q.id, userId: agent.id, role: 'agent' },
       ]);
-      return { ag: ag.id, p: p.id, q: q.id, boss: boss.id, p1: p1.id, p2: p2.id, agent: agent.id };
+      return { p: p.id, q: q.id, boss: boss.id, p1: p1.id, p2: p2.id, agent: agent.id };
     });
   }
   const roleIn = async (companyId: string, userId: string) =>
@@ -936,7 +885,7 @@ describe('29-accounts-security', () => {
       .select()
       .from(auditLog)
       .where(
-        sql`${auditLog.agencyId} = ${w.ag} and ${auditLog.action} = 'member.role_changed' and ${auditLog.targetId} = ${w.p1}`,
+        sql`${auditLog.companyId} = ${w.p} and ${auditLog.action} = 'member.role_changed' and ${auditLog.targetId} = ${w.p1}`,
       );
     expect(a?.actorUserId).toBe(w.p1);
     expect(a?.detail).toMatchObject({ role: 'agent', self: true, companyName: 'down-P' });
@@ -956,7 +905,7 @@ describe('29-accounts-security', () => {
     const [a] = await owner.db
       .select()
       .from(auditLog)
-      .where(sql`${auditLog.agencyId} = ${w.ag} and ${auditLog.action} = 'member.removed'`);
+      .where(sql`${auditLog.companyId} = ${w.p} and ${auditLog.action} = 'member.removed'`);
     expect(a?.detail).toMatchObject({ self: true, companyName: 'leave-P' });
   });
 

@@ -36,13 +36,12 @@ import { queueEntriesDue } from '../src/queue-bot.js';
 import {
   createQueue,
   deleteQueue,
-  distributeAgency,
+  distributeQueues,
   moveToQueue,
   openedByOwner,
   updateQueue,
 } from '../src/queues.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   auditLog,
@@ -74,7 +73,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', x: '', y: '', number: '', user: '', ai: '' };
+const id = { x: '', y: '', number: '', user: '', ai: '' };
 const bot = { triage: '', seller: '', helper: '', foreign: '' };
 let actor: Actor;
 let sales = '';
@@ -95,14 +94,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -110,17 +104,16 @@ beforeAll(async () => {
       .returning();
     if (!x || !y || !u) throw new Error('seed');
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.id, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: u.id, role: 'admin' },
+      { companyId: x.id, userId: u.id, role: 'admin' },
+      { companyId: y.id, userId: u.id, role: 'admin' },
     ]);
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Loja', phone: '5511900000000' })
+      .values({ companyId: x.id, label: 'Loja', phone: '5511900000000' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -130,9 +123,9 @@ beforeAll(async () => {
     await allowConnections(tx);
     const [ai] = await tx
       .insert(aiAgents)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
+      .values({ companyId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, user: u.id, number: n?.id, ai: ai?.id });
+    Object.assign(id, { x: x.id, y: y.id, user: u.id, number: n?.id, ai: ai?.id });
   });
   actor = { id: id.user, name: 'Ana', roleIn: () => 'admin' };
   bot.foreign = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
@@ -219,7 +212,6 @@ async function customer(
   now?: Date,
 ) {
   const e: InboundMessage = {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -253,7 +245,7 @@ const enter = async (now?: Date) => {
   return out;
 };
 const sweep = (now?: Date) =>
-  distributeAgency(app.db, { companyIds: [id.x] }, [id.user], now ? { now } : {});
+  distributeQueues(app.db, { companyIds: [id.x] }, [id.user], now ? { now } : {});
 /** A customer who went through Triage and now waits for Sales. */
 const triaged = async () => {
   expect(texts(await customer('oi'))).toEqual(['Seu nome?']);
@@ -437,7 +429,6 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
       );
       for (const m of rows) {
         await botSayStep(app.db, {
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: m.conversationId,
           messageId: m.id,
@@ -462,7 +453,6 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     });
     const [s] = (await customer('oi')).sends;
     const step = await botSayStep(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: s?.say?.conversationId,
       messageId: s?.say?.messageId,
@@ -565,7 +555,6 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     await customer('oi');
     const [c, [r]] = [await conv(), await runs()];
     await botOnIdle(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: c.id,
       runId: r?.id as string,
@@ -608,7 +597,6 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
         );
         if (m && on) {
           await botSayStep(app.db, {
-            agencyId: id.agency,
             companyId: id.x,
             conversationId: m.conversationId,
             messageId: m.id,
@@ -819,7 +807,6 @@ describe('around it (8, 12, 13)', () => {
       await tx.update(waNumbers).set({ queueId: sales });
     });
     await ingestInbound(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.number,
       waMessageId: 'WA-look',

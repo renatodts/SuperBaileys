@@ -101,17 +101,17 @@ export function registerOrderRoutes(
     return parsed.data;
   };
   const changed = async (ch: OrderChanged, before?: string | null) => {
-    const { agencyId, companyId, contactId, dealId, created } = ch;
+    const { companyId, contactId, dealId, created } = ch;
     if (created && contactId) {
-      await c.publish({ agencyId, companyId, kind: 'contact', contactId });
+      await c.publish({ companyId, kind: 'contact', contactId });
     }
-    const of = { agencyId, companyId, kind: 'order' as const, ...(dealId ? { dealId } : {}) };
+    const of = { companyId, kind: 'order' as const, ...(dealId ? { dealId } : {}) };
     await c.publish({ ...of, ...(contactId ? { contactId } : {}) });
     if (before && before !== contactId) await c.publish({ ...of, contactId: before });
   };
 
   /** The store page and its events listen to this. */
-  const eventsChanged = (t: { agencyId: string; companyId: string }) =>
+  const eventsChanged = (t: { companyId: string }) =>
     c.publish({ ...t, kind: 'deal' }).catch(() => undefined);
 
   app.get(
@@ -335,11 +335,11 @@ export function registerOrderRoutes(
           const { message: made } = r;
           const screens = async () => {
             if (r.known || !made.changed) return;
-            const { agencyId, companyId } = tenant;
+            const { companyId } = tenant;
             await c.publish({ ...made.changed, kind: 'message' });
             await c.publish({ ...made.changed, kind: 'conversation' });
             if (r.createdContact && made.contactId) {
-              await c.publish({ agencyId, companyId, kind: 'contact', contactId: made.contactId });
+              await c.publish({ companyId, kind: 'contact', contactId: made.contactId });
             }
           };
           const told = soon(screens());

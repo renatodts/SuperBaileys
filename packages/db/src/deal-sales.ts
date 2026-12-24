@@ -71,18 +71,16 @@ const unsettledSale = unsettled(dealSales);
 // ------------------------------------------------------------------ the queue
 
 export interface StoreRef {
-  agencyId: string;
   companyId: string;
   storeId: string;
 }
 
 /** Stores with something to send now, over every tenant; ids only. */
 export async function storesToSend(db: Db): Promise<StoreRef[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string; store_id: string }>(
-    sql`select agency_id, company_id, store_id from stores_to_send()`,
+  const rows = await db.execute<{ company_id: string; store_id: string }>(
+    sql`select company_id, store_id from stores_to_send()`,
   );
   return [...rows].map((r) => ({
-    agencyId: r.agency_id,
     companyId: r.company_id,
     storeId: r.store_id,
   }));
@@ -305,7 +303,6 @@ export async function applySaleAnswer(
   if (o.sent && o.sent.startedAt.getTime() !== r.startedAt.getTime()) return null;
   const { sale, sent } = o;
   const ch: DealChanged = {
-    agencyId: r.agencyId,
     companyId: r.companyId,
     dealId: r.dealId,
     ...(d ? { contactId: d.contactId } : {}),
@@ -401,7 +398,6 @@ async function followPrices(
     tx,
     { id: null, name: store?.name ?? new URL(store?.baseUrl ?? 'https://store').hostname },
     {
-      agencyId: d.agencyId,
       companyId: d.companyId,
       action: 'deal.update',
       targetType: 'deal',
@@ -531,7 +527,7 @@ export async function retryStoreSales(tx: Tx, a: AiActor, storeId: string): Prom
     .update(storeMessages)
     .set(TRY_NOW)
     .where(and(eq(storeMessages.storeId, s.id), unsettled(storeMessages)));
-  return { agencyId: s.agencyId, companyId: s.companyId, storeId: s.id };
+  return { companyId: s.companyId, storeId: s.id };
 }
 
 // ------------------------------------------------------------------ the deal page
@@ -821,7 +817,6 @@ async function lockSale(tx: Tx, actor: Actor, dealId: string) {
 }
 
 const changedOf = (d: typeof deals.$inferSelect): DealChanged => ({
-  agencyId: d.agencyId,
   companyId: d.companyId,
   dealId: d.id,
   contactId: d.contactId,
@@ -847,7 +842,6 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
     })
     .where(eq(dealSales.dealId, dealId));
   await audit(tx, actor, {
-    agencyId: d.agencyId,
     companyId: d.companyId,
     action: 'deal.link_renew',
     targetType: 'deal',
@@ -910,7 +904,6 @@ export async function sendSaleLink(
       .set({ payload: sql`${messages.payload} || ${JSON.stringify({ sale: dealId })}::jsonb` })
       .where(eq(messages.id, post.messageId));
     await audit(tx, actor, {
-      agencyId: d.agencyId,
       companyId: d.companyId,
       action: 'deal.link_send',
       targetType: 'deal',
