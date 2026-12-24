@@ -56,7 +56,7 @@ export const sale = {
   closedDeal: 'The deal is lost. Reopen it to change it.',
   ordered: 'The sale already has an order in the store and can no longer be changed here.',
   productsOfOtherStore:
-    '{name} was picked from the previous store. Take it out and pick the products again.',
+    '{name} was picked before the store or its currency changed. Take it out and pick the products again.',
   // before winning
   winTitle: 'Check before marking as won',
   winAnyway: 'Mark anyway',

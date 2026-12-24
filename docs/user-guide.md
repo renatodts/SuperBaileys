@@ -167,6 +167,22 @@ or PNG, as a photo) on the next press.
 
 </details>
 
+### Remove a WhatsApp number
+
+**Disconnect** on a number's card in **Devices** only pauses it: the conversations stay, and **Connect** brings it back.
+To take a number off for good, an admin opens the three dots of its card and picks **Remove WhatsApp number**. The dialog says
+how many conversations, messages and files go, and which bot, department, webhooks and store messages stop working; it
+asks for a typed word before it goes on.
+
+- Its conversations, messages and files are deleted for ever. There is no way back; a [backup](self-hosting.md) keeps them until it expires.
+- Contacts and deals stay in the workspace. The deals no longer have a conversation to open.
+- The number leaves the panel at once and frees its place in the workspace's limit. What was said on it is deleted in the
+  background, which takes some minutes when there is a lot.
+- The device leaves **Linked devices** on the phone. If the number was disconnected, look there: when WhatsApp could not
+  be reached, the device stays on that list until you remove it on the phone.
+- The messages on the phone itself are not touched. The same phone can be connected again later, as a new number, and WhatsApp may
+  then send its recent history again.
+
 ## Settings
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
@@ -186,7 +202,8 @@ The super-admin says in **Platform → Operation mode** how the installation is 
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
 
 **Platform → Currency** is the currency of every amount in the platform: deals, discounts, fields of an amount and what bots
-write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
+write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency cannot change: the
+store sells in it too. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
 The categories of a workspace show one workspace at a time, picked at the top. In People, who manages several can also pick
@@ -279,7 +296,7 @@ your store; the number on its button is how much is in progress. A deal opens th
 made, closed, sent and followed without leaving the conversation. On a wide screen the panel stays open from one
 conversation to the next. What you typed in a new deal waits for you in its conversation until you close the page.
 
-**New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
+**New deal** opens the same form on the board, in the conversation and on a contact. Type the value or,
 with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
 shipping or money received, and fill in the workspace's own fields. The title, funnel, stage, owner and date
 come filled in, on one line that opens to change them.
@@ -308,7 +325,7 @@ starts, is also in the form of a new deal; none is required.
 
 An admin can connect the workspace's online store in **Settings → Sales → Store**, which **Configure** in Sales opens: the address and the keys the store
 gives, **Test connection**, then **Store on**. Any store that answers the
-[store contract](store-contract.md) can be connected; a secret is never shown again after it is saved.
+[store contract](store-contract.md) can be connected, if it sells in the [currency](store-contract.md#currency) of the platform; a secret is never shown again after it is saved.
 
 With the store on, a deal has **Products and amounts**. One dialog lists what the store sells
 with the price and stock of that moment; the deal's value becomes the total and is no longer typed. Later

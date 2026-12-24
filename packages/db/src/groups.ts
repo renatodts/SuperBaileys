@@ -15,6 +15,7 @@ import {
   waNumbers,
 } from './schema.js';
 import { withTenant } from './tenant.js';
+import { isKept } from './wa.js';
 
 // WhatsApp groups (24-wa-groups, AD-043). A group is a conversation counterpart of its own,
 // never a CRM contact: its participants live in `wa_group_participants`, and nothing here ever
@@ -160,6 +161,12 @@ export async function applyGroupUpdate(
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     const at = new Date(e.at);
     const t = { workspaceId: e.workspaceId, numberId: e.numberId };
+    const [number] = await tx
+      .select({ id: waNumbers.id })
+      .from(waNumbers)
+      .where(and(eq(waNumbers.id, e.numberId), isKept))
+      .for('key share');
+    if (!number) return [];
     if (e.kind === 'all') {
       // Every group the number is in: the stored ones missing from the list were left (32).
       const jids = e.groupJids ?? [];
@@ -593,7 +600,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     .from(messages)
     .innerJoin(waNumbers, eq(waNumbers.id, messages.waNumberId))
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), isKept))
     .for('update', { of: messages });
   if (!row) throw new InboxError(404, 'not_found');
   const m = row.m;

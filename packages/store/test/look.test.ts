@@ -19,7 +19,8 @@ beforeEach(() => {
 
 const look = (readKey: string | null = SIM_READ_KEY, on = true) =>
   storeLook({
-    open: async () => (on ? { id: 's1', workspaceId: 'w1', baseUrl: sim.baseUrl, readKey } : null),
+    open: async () =>
+      on ? { id: 's1', workspaceId: 'w1', baseUrl: sim.baseUrl, readKey, currency: 'BRL' } : null,
     redis: { incr: async () => ++counted, expire: async () => 1 },
     client: { mode: 'test', simHosts: ['127.0.0.1'], timeoutMs: 200 },
     onFail: (id, code) => failed.push(`${id} ${code}`),

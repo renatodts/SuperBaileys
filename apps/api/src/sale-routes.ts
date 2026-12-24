@@ -62,12 +62,12 @@ export function registerSaleRoutes(
       const store = await scoped(auth, (tx) => saleToRefresh(tx, auth.actor, cipher, dealId));
       if (store) {
         await limit('sale', store.workspaceId, SALE_READS_PER_MINUTE);
-        const { baseUrl, readKey } = store;
+        const { baseUrl, readKey, currency } = store;
         if (readKey === null) {
           throw new InboxError(503, 'store_unavailable', { code: 'key_unreadable' });
         }
         const askedAt = new Date();
-        const r = await readSale({ baseUrl, readKey }, dealId, {
+        const r = await readSale({ baseUrl, readKey, currency }, dealId, {
           mode: c.mode,
           simHosts: c.simHosts,
           ...(c.timeoutMs !== undefined ? { timeoutMs: c.timeoutMs } : {}),

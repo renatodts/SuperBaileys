@@ -276,7 +276,7 @@ async function shopPart(
   if (!r.ok) return null;
   const customer = input.request.messages.filter((m) => m.role === 'user').slice(-3);
   const said = withoutImages(customer).map(contentText);
-  return shopList(r.products, [reply, ...said].join(' '));
+  return shopList(r.products, r.currency, [reply, ...said].join(' '));
 }
 
 /** The agent answers once more, from what it already knows, with tools that change nothing. */

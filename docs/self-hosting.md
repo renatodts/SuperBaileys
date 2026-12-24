@@ -394,16 +394,16 @@ terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
 
-| Command                                                                      | What it does                                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev workspace (development only)                                       |
-| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                |
-| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
-| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
-| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
-| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
-| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
-| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+| Command                                                                      | What it does                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev workspace (development only)                                                  |
+| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                           |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>`            |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                                    |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                               |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)                   |
+| `logout <numberId>`                                                          | unlinks the device, connecting first if offline (30 s at most), and deletes its credentials |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                           |
 
 Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
 
@@ -538,6 +538,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     linked devices. Last, send a poll from the panel (the button beside the attach button), vote on the
     other phone and look at the count in the panel. Report any message that still shows as unsupported
     and whether the vote arrived.
+17. Removing a number: link the test number, disconnect it in the panel, then remove it with the three dots of its card. Within a
+    minute the device leaves **Linked devices** on the phone, and the number and its conversations are gone from the panel. Report
+    whether the device left the list. Use a test number only: its history is deleted for good.
 
 ## Continuous deployment (Coolify)
 
@@ -660,6 +663,8 @@ has what the next version will contain.
    or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
    it, compare with the commit production runs, `e52ac4098da7880373ba42ab16afa8e90ffd405a`.
    Then run `pnpm compat:check`: the suites of the version in production on the new database (AD-138).
+   Last, try the update itself: Actions, **update test**, **Run workflow** on `main` (about 10 minutes). The tag runs the same
+   test, and a tag that fails loses its number. See [when the update test fails](#when-the-update-test-fails).
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
@@ -667,13 +672,33 @@ has what the next version will contain.
    one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
    deploy; the run creates it.
 5. The `ci` run of the tag tests the commit again, checks the notes and the version (`infra/coolify/release-gate.sh`:
-   on `main`, highest version) and deploys the four apps. The job `images` then builds the images, installs them in an
+   on `main`, highest version) and deploys the four apps. Beside the tests, the job `update` updates an install that has data from
+   the version before (AD-147); if it fails, nothing is deployed or published. The job `images` then builds the images, installs them in an
    empty folder and publishes them as `vX.Y.Z`, `stable` and `next`. Last, the job `release` creates the GitHub Release when it does
    not exist: installs read it, so it waits for the images. If only these two fail, production is fine: rerun the
-   failed jobs. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
+   failed jobs, before the next tag: the next version is tested from the last one that has images. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.
+
+#### When the update test fails
+
+`infra/images/update.mjs` installs the last published version, fills it with the data of the browser tests of that version and a made-up
+row in every table that they leave empty, updates it as the
+[install guide](../infra/install/README.md#update) says and goes back to its backup. The error lists all that differs, by table and column.
+The summary of the run names a table that no made-up row fitted: nothing watches that one.
+
+- **Something was lost or changed by mistake**: fix the migration or the code. Never edit a migration that already ran in production.
+- **It changes on purpose**: add its line, with the reason, to `infra/images/update-accepted.txt`. If people lose for good something
+  they had, the repository owner decides first.
+- **The old version's seed or api no longer fits the script** (it fails at "Fill it"): fix the script. The old version is a
+  tag and does not change.
+
+- **No published version to update from**: a private copy of the project whose images nobody published yet has nothing to update
+  from. Take the job `update` out of its `ci.yml` for its first version, and put it back for the second.
+
+A run by hand publishes nothing. To run it on your machine (Linux x86-64), build with `infra/images/build.sh` and give `update.mjs` the
+variables in its first lines.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
 so an older tag is refused. Never delete the tag of a published version. The first `v1.0.0` was the one exception: a clone

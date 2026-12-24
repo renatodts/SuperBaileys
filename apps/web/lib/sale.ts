@@ -1,7 +1,7 @@
 import { dateTimeText } from './dates';
 import { errorText } from './format';
 import type { MessageKey, Translate } from './i18n';
-import { isTooHigh, moneyInput, moneyLabel, parseMoney, storeMoneyLabel } from './money';
+import { isTooHigh, moneyInput, moneyLabel, parseMoney } from './money';
 import type { StoreOrder } from './orders';
 import type { DealStatus } from './sales';
 import {
@@ -394,7 +394,7 @@ export function saleLines(
   const here = itemsTotal(items);
   if (sale.won && sale.status === 'settled' && !sale.pending && sale.itemsCents !== null) {
     if (sale.itemsCents !== here) {
-      const store = storeMoneyLabel(tr, sale.itemsCents);
+      const store = moneyLabel(tr, sale.itemsCents);
       const text = tr('sale.storeSum', { store, here: moneyLabel(tr, here) });
       out.push({ key: 'sum', text });
     }

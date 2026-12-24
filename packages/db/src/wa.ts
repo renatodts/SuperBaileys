@@ -17,6 +17,9 @@ export interface WaNumberToRun extends WaTenant {
   desiredVersion: number;
 }
 
+/** Of a number that is not being removed (AD-148): what lists, pickers and routes may find. */
+export const isKept = isNull(waNumbers.removingAt);
+
 const tenantCtx = (t: WaTenant) => ({ workspaceIds: [t.workspaceId] });
 
 /** Operator: registers a number for a workspace (owner connection). Null when the workspace is unknown. */
@@ -40,7 +43,10 @@ export async function createWaNumber(
 
 export async function getWaNumber(ownerDb: Db, id: string): Promise<WaNumber | null> {
   return withSystem(ownerDb, async (tx) => {
-    const [row] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id));
+    const [row] = await tx
+      .select()
+      .from(waNumbers)
+      .where(and(eq(waNumbers.id, id), isKept));
     return row ?? null;
   });
 }
@@ -62,7 +68,7 @@ export async function setDesiredState(
         desiredVersion: sql`${waNumbers.desiredVersion} + 1`,
         updatedAt: new Date(),
       })
-      .where(eq(waNumbers.id, id))
+      .where(and(eq(waNumbers.id, id), isKept))
       .returning();
     return row ?? null;
   });
@@ -191,7 +197,7 @@ export async function listWaNumbers(
   options: { problemsOnly?: boolean; now?: Date } = {},
 ): Promise<WaNumber[]> {
   const rows = await withSystem(ownerDb, (tx) =>
-    tx.select().from(waNumbers).orderBy(asc(waNumbers.createdAt)),
+    tx.select().from(waNumbers).where(isKept).orderBy(asc(waNumbers.createdAt)),
   );
   if (!options.problemsOnly) return rows;
   const now = options.now ?? new Date();

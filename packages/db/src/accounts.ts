@@ -210,7 +210,8 @@ async function workspaceUsage(tx: Tx, workspaceId: string, email = ''): Promise<
     with members as (
       select lower(u.email) as email from workspace_members m join users u on u.id = m.user_id
       where m.workspace_id = ${workspaceId})
-    select (select count(*)::int from wa_numbers where workspace_id = ${workspaceId}) as numbers,
+    select (select count(*)::int from wa_numbers
+        where workspace_id = ${workspaceId} and removing_at is null) as numbers,
       (select count(*)::int from members) as users,
       (select count(distinct lower(i.email))::int from invitations i
         where i.workspace_id = ${workspaceId} and i.accepted_at is null and i.revoked_at is null

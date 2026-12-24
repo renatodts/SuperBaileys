@@ -93,6 +93,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-142 - The customer's typing always shows, on every number, with no option: the number is online while one of its chats is open, and its phone may stop announcing messages meanwhile
 - AD-145 - An inbox queue is a department in screens, code, api and docs; what is stored keeps the old names until v0.1.0 needs no support, behind one map
 - AD-146 - The search of the inbox looks everywhere the person may see; messages only through `search_messages()` (`SECURITY DEFINER`, ids alone), with an index built after the api starts; the words go in a POST body
+- AD-148 - Removing a number deletes its conversations, messages and files, never contacts or deals: hidden in the request (`removing_at`), emptied by the `privacy` sweep, gone once WhatsApp was told or two minutes passed
 - AD-060 - Default agency and workspace: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 - AD-106 - Every agency has a default workspace: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
@@ -155,7 +156,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
 - AD-111 - Operation mode of the installation (`individual`, `business`, `agencies`): hides what exists only for several workspaces or agencies, refuses a second active one, never decides access
-- AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, the store stays in reais, panel fields of an amount use `MoneyInput`
+- AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, panel fields of an amount use `MoneyInput`
 - AD-102 - One Settings page with a few categories in place of Team, Admin and the profile; the old addresses redirect
 
 ## Infra, deploy and tests
@@ -170,6 +171,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment (it shares only LiteLLM); `deploy.sh` strict for versions, `release-gate.sh`
 - AD-103 - Images of each version on ghcr.io, public since 2026-12-23, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
+- AD-147 - Every version tag first updates an install with data from the version before, and goes back; a failure stops production and the images; `infra/images/update-accepted.txt` names what may differ
 - AD-129 - Installs use version tags, never `main`; notes of a version in `CHANGELOG.md` become its GitHub Release, after the images; fixed contract for who reads Releases
 - AD-126 - New versions are read from the public GitHub Releases, with nothing about the installation; told only to the super-admin, in Settings
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; this public repository uses GitHub's and registers no runner of its own
@@ -192,3 +194,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
 - AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
+- AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over

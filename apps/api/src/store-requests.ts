@@ -166,11 +166,11 @@ export async function saleRequested(
   const until = c.arrivedAt + SALE_BY_MS;
   const plan = await c.inTenant((tx) => planSale(tx, o.cipher, c.store, request, { until }));
   if (plan.kind === 'done') return plan;
-  const { baseUrl, readKey } = plan.store;
+  const { baseUrl, readKey, currency } = plan.store;
   const read =
     readKey === null
       ? { ok: false as const, code: 'key_unreadable' }
-      : await readStore({ baseUrl, readKey }, { timeoutMs: STORE_READ_MS, ...o.client });
+      : await readStore({ baseUrl, readKey, currency }, { timeoutMs: STORE_READ_MS, ...o.client });
   if (!read.ok) {
     c.onError(read.code);
     throw new InboxError(503, 'store_unavailable');

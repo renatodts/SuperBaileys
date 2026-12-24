@@ -142,4 +142,5 @@ export const inbox: Record<keyof typeof en, string> = {
   searchTooSlow: 'A busca demorou demais. Tente com mais uma palavra.',
   searchPreparing: 'A busca de mensagens fica pronta em alguns minutos.',
   laterMessages: 'Mensagens seguintes',
+  conversationGone: 'Esta conversa não está mais disponível.',
 };

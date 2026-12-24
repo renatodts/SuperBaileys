@@ -206,7 +206,7 @@ All of them come from `@superbaileys/ui`.
 22. An editor on a canvas takes the whole page, with bars floating over it: zoom, fit, undo and the
     keys people know from other editors (AD-122). A squeezed canvas inside a page is not an editor.
 23. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
-    the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
+    the currency. An amount on screen comes from `moneyLabel`, or `orderMoneyLabel` when it is of an order of the store, which has its own currency.
 24. What an action answers ("Saved.", "Workspace created.") is a toast, never a line that appears in the page:
     nothing on screen moves because of an answer (Renato, 2026-12-23, AD-125). `useToast('success')` from
     `@superbaileys/ui`, called only after the api said OK. In the page stays only what is of the page: the

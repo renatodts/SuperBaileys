@@ -11,7 +11,7 @@ import {
 } from '../../lib/chat-panel';
 import { dateText } from '../../lib/dates';
 import type { DealDrafts, SalesView } from '../../lib/deal-drafts';
-import { moneyLabel, storeMoneyLabel } from '../../lib/money';
+import { moneyLabel, orderMoneyLabel } from '../../lib/money';
 import type { PickedContact } from '../../lib/new-deal';
 import { type DealItem, funnelHref, stageLabel } from '../../lib/sales';
 import { useT } from '../i18n';
@@ -383,7 +383,7 @@ function ClosedRow({ sale: s, show }: { sale: ClosedSale; show: (v: SalesView) =
     s.kind === 'order'
       ? s.order.totalCents === null
         ? null
-        : storeMoneyLabel(tr, s.order.totalCents)
+        : orderMoneyLabel(tr, s.order, s.order.totalCents)
       : s.valueCents === null
         ? null
         : moneyLabel(tr, s.valueCents);

@@ -17,17 +17,16 @@ import {
 } from '@superbaileys/shared';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { type NumberRemovalOptions, removeNumbers } from './number-removal.js';
 
-// Files whose rows were erased (93-privacy criterion 13, AD-113), then what each workspace no longer keeps (S6), whose files go in the next
-// sweep. The database says which are due; each file is deleted twice, an hour apart. Logs workspace ids and counts: a key names a contact or a message.
+// Files whose rows were erased (93-privacy criterion 13, AD-113), then numbers that were removed (128-remove-number, AD-148) and what each
+// workspace no longer keeps (S6), whose files go in the next sweep. The database says which are due; each file is deleted twice, an hour apart. Logs workspace ids and counts: a key names a contact or a message.
 
-export interface PrivacyOptions {
+export interface PrivacyOptions extends NumberRemovalOptions {
   redis: Redis;
   /** Null without object storage: there are no files, and the rest is still deleted. */
   store: Pick<MediaStore, 'delete'> | null;
-  prefix?: string | undefined;
   everyMs?: number;
-  onError?: ((workspaceId: string, err: unknown) => void) | undefined;
   onRetention?: ((workspaceId: string, done: RetentionDone) => void) | undefined;
 }
 
@@ -40,7 +39,7 @@ export interface PrivacyResult {
 export async function processPrivacy(
   db: Db,
   data: unknown,
-  o: Pick<PrivacyOptions, 'store' | 'onError' | 'onRetention'>,
+  o: Omit<PrivacyOptions, 'everyMs'>,
 ): Promise<PrivacyResult> {
   if (!privacySchema.safeParse(data).success) {
     throw new UnrecoverableError('invalid privacy.sweep payload');
@@ -67,6 +66,7 @@ export async function processPrivacy(
       o.onError?.(workspaceId, err);
     }
   }
+  total.failed += await removeNumbers(db, o);
   for (const of of await workspacesWithRetentionDue(db)) {
     const failed = (err: unknown) => {
       total.failed += 1;

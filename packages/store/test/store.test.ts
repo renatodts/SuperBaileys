@@ -11,9 +11,12 @@ beforeAll(async () => {
 afterAll(() => sim.close());
 beforeEach(() => sim.reset());
 
-const read = (over: { readKey?: string; baseUrl?: string } = {}, timeoutMs = 2000) =>
+const read = (
+  over: { readKey?: string; baseUrl?: string; currency?: string } = {},
+  timeoutMs = 2000,
+) =>
   readStore(
-    { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, ...over },
+    { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, currency: 'BRL', ...over },
     { mode: 'test', simHosts: ['127.0.0.1'], timeoutMs },
   );
 
@@ -112,7 +115,7 @@ describe('readStore', () => {
     expect(await read()).toEqual({ ok: false, code: 'other_environment' });
     sim.reset();
     const live = await readStore(
-      { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY },
+      { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, currency: 'BRL' },
       { mode: 'production', simHosts: ['127.0.0.1'] },
     );
     expect(live).toEqual({ ok: false, code: 'other_environment' });
@@ -128,10 +131,17 @@ describe('readStore', () => {
     sim.reset();
     sim.state.info.currency = 'USD';
     expect(await read()).toEqual({ ok: false, code: 'other_currency' });
+    expect((await read({ currency: 'USD' })).ok).toBe(true);
+    // any text is a currency, so what is wrong is said for one that is not accepted at all
+    sim.state.info.currency = 'JPY';
+    expect(await read()).toEqual({ ok: false, code: 'other_currency' });
   });
 
   it('a local address is refused unless the operator named it (11)', async () => {
-    const r = await readStore({ baseUrl: sim.baseUrl, readKey: SIM_READ_KEY }, { mode: 'test' });
+    const r = await readStore(
+      { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, currency: 'BRL' },
+      { mode: 'test' },
+    );
     expect(r).toEqual({ ok: false, code: 'blocked_address' });
     expect(sim.requests).toEqual([]);
   });

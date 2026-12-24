@@ -48,6 +48,7 @@ import {
 } from './schema.js';
 import { dropLooseIds, idsAreLoose, lockConversations } from './start-conversation.js';
 import { CONTROL_CHARS, escapeLike, fold } from './text.js';
+import { isKept } from './wa.js';
 
 export { CONTROL_CHARS, fold };
 
@@ -262,7 +263,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(owners, eq(owners.id, conversations.ownerUserId))
-    .where(eq(conversations.contactId, id))
+    .where(and(eq(conversations.contactId, id), isKept))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
   const tags = await tagsOf(tx, [id]);
   const definitions = await listFields(tx, c.workspaceId);

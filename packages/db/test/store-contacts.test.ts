@@ -47,6 +47,7 @@ const store = async (): Promise<StoreToRead> => {
     revision: s.revision,
     baseUrl: s.baseUrl,
     readKey: '',
+    currency: 'BRL',
   };
 };
 const claim = async () => {

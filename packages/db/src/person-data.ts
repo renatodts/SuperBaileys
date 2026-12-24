@@ -28,6 +28,7 @@ import {
 } from './schema.js';
 import { unsigned } from './signature.js';
 import type { StoredVotes } from './special.js';
+import { currencyOf } from './store-orders.js';
 
 // The copy of what is stored of a person, to hand to them (93-privacy S4, door 7). It reads what the erasure
 // (`erasure.ts`) deletes, except work in progress that ends by itself (a bot's variables, a webhook waiting) and what
@@ -198,6 +199,7 @@ function orderOf(o: typeof storeOrders.$inferSelect, p: Person) {
     stage: d.stage,
     orderedAt: iso(o.orderedAt),
     items: d.items,
+    currency: currencyOf(o),
     totalCents: d.totalCents,
     payment: d.payment,
     delivery: d.delivery,

@@ -15,7 +15,7 @@ import {
   type WorkspaceSales,
 } from '../../lib/closed-sales';
 import { dateText } from '../../lib/dates';
-import { moneyLabel, storeMoneyLabel } from '../../lib/money';
+import { moneyLabel, orderMoneyLabel } from '../../lib/money';
 import type { StoreOrder } from '../../lib/orders';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
@@ -222,22 +222,28 @@ function ClosedSkeleton() {
   );
 }
 
-function Month({ month, store }: { month: { team: number; site: number }; store: boolean }) {
+function Month({ month, store }: { month: NonNullable<WorkspaceSales['month']>; store: boolean }) {
   const tr = useT();
   const all = month.team + month.site;
-  const figures: [string, number, boolean?][] = store
+  const figures: [string, number][] = store
     ? [
         [tr('closedSales.paidThisMonth'), all],
         [tr('closedSales.byTheTeam'), month.team],
-        [tr('closedSales.onTheSite'), month.site, true],
+        [tr('closedSales.onTheSite'), month.site],
       ]
     : [[tr('closedSales.soldThisMonth'), all]];
   return (
     <dl className="sale-month">
-      {figures.map(([name, cents, told]) => (
+      {figures.map(([name, cents], i) => (
         <div key={name}>
           <dt>{name}</dt>
-          <dd>{told ? storeMoneyLabel(tr, cents) : moneyLabel(tr, cents)}</dd>
+          <dd>{moneyLabel(tr, cents)}</dd>
+          {i === 0 &&
+            month.others?.map((o) => (
+              <dd key={o.currency} className="sale-month-other">
+                + {orderMoneyLabel(tr, o, o.cents)}
+              </dd>
+            ))}
         </div>
       ))}
     </dl>
@@ -267,7 +273,9 @@ function SaleRow({
       <span className="closed-worth">
         {s.valueCents !== null && (
           <strong>
-            {s.kind === 'order' ? storeMoneyLabel(tr, s.valueCents) : moneyLabel(tr, s.valueCents)}
+            {s.kind === 'order' && s.order
+              ? orderMoneyLabel(tr, s.order, s.valueCents)
+              : moneyLabel(tr, s.valueCents)}
           </strong>
         )}
         <span>{dateText(tr, s.at)}</span>

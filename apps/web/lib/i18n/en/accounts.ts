@@ -95,6 +95,9 @@ export const accounts = {
   whoTurnedOffTheCustomerTyping:
     '{who} turned off the customer typing notice for the number {label}',
   whoAddedTheNumberLabel: '{who} added the number {label}',
+  whoRemovedTheNumberLabel:
+    '{who} removed the WhatsApp number {label} (ending in {last4}) and its history',
+  whoRemovedTheNumberNeverLinked: '{who} removed the WhatsApp number {label} and its history',
   whoRequestedTheRecentHistoryOf:
     '{who} requested the recent history of {queued} conversations (last {days} days)',
   whoImportedFilenameCreatedNewUpdated:

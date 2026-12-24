@@ -6,6 +6,7 @@ import { erasedUntil, type PersonKeys } from './person-keys.js';
 import { jidDigits, phoneKey, phoneVariants } from './phone.js';
 import { contacts, contactWaIds, conversations, waContactNames, waNumbers } from './schema.js';
 import { type TenantContext, withTenant } from './tenant.js';
+import { isKept } from './wa.js';
 
 // Names and phones WhatsApp gives apart from messages (68-contact-names, AD-087): what is stored
 // of them, how a contact is completed from them, and which name may be said to the customer.
@@ -255,7 +256,7 @@ export async function applyContactNames(
     const [number] = await tx
       .select({ forgottenAt: waNumbers.namesForgottenAt })
       .from(waNumbers)
-      .where(eq(waNumbers.id, numberId));
+      .where(and(eq(waNumbers.id, numberId), isKept));
     if (!number) return false;
     // a batch of the link that ended, still in the queue (criterion 10)
     if (number.forgottenAt && new Date(batch.at) <= number.forgottenAt) return false;

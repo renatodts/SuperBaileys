@@ -25,6 +25,7 @@ import {
   users,
   waNumbers,
 } from './schema.js';
+import { isKept } from './wa.js';
 
 // Merging two contacts of one person (60-contact-merge, AD-079). Everything of the other contact is
 // repointed before its row is deleted; a cascade never does the work.
@@ -197,7 +198,7 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
   const numbers = await tx
     .select({ id: waNumbers.id, label: waNumbers.label })
     .from(waNumbers)
-    .where(eq(waNumbers.workspaceId, keep.workspaceId))
+    .where(and(eq(waNumbers.workspaceId, keep.workspaceId), isKept))
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
   const ownerIds = convs.map((c) => c.ownerUserId).filter((v): v is string => !!v);
   const people = ownerIds.length

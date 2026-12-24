@@ -97,6 +97,9 @@ export const accounts: Record<keyof typeof en, string> = {
   whoTurnedOnTheCustomerTyping: '{who} ligou o aviso de cliente digitando no número {label}',
   whoTurnedOffTheCustomerTyping: '{who} desligou o aviso de cliente digitando no número {label}',
   whoAddedTheNumberLabel: '{who} adicionou o número {label}',
+  whoRemovedTheNumberLabel:
+    '{who} removeu o número do WhatsApp {label} (final {last4}) e o histórico dele',
+  whoRemovedTheNumberNeverLinked: '{who} removeu o número do WhatsApp {label} e o histórico dele',
   whoRequestedTheRecentHistoryOf:
     '{who} pediu o histórico recente de {queued} conversas (últimos {days} dias)',
   whoImportedFilenameCreatedNewUpdated:

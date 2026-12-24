@@ -38,6 +38,7 @@ const store = () => ({
   revision: 1,
   baseUrl: 'https://store.example/api',
   readKey: null,
+  currency: 'BRL' as const,
 });
 const list = (q: Parameters<typeof listStoreEvents>[3] = {}, a: AiActor = f.admin) =>
   f.inX((tx) => listStoreEvents(tx, a, f.id.x, q));

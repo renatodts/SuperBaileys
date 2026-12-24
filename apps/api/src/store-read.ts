@@ -41,7 +41,7 @@ export const storeReader =
     }
     if (s.readKey === null) return { ok: false, code: 'key_unreadable' };
     return readStore(
-      { baseUrl: s.baseUrl, readKey: s.readKey },
+      { baseUrl: s.baseUrl, readKey: s.readKey, currency: s.currency },
       {
         mode: c.mode,
         simHosts: c.simHosts,
@@ -59,10 +59,10 @@ export async function readStoreTeam(
   store: StoreToRead,
   scoped: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
 ): Promise<{ read: boolean; changed: boolean }> {
-  const { baseUrl, readKey } = store;
+  const { baseUrl, readKey, currency } = store;
   if (readKey === null) return { read: false, changed: false };
   const r = await readTeam(
-    { baseUrl, readKey },
+    { baseUrl, readKey, currency },
     {
       mode: c.mode,
       simHosts: c.simHosts,

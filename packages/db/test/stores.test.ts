@@ -129,7 +129,8 @@ const audits = (workspaceId: string) =>
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.targetType, 'store')))
-      .orderBy(desc(auditLog.createdAt)),
+      // lines of one transaction share their time: the name of the action settles their order
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.action)),
   );
 
 describe('the currency of the platform (103-platform-currency)', () => {
@@ -151,18 +152,33 @@ describe('the currency of the platform (103-platform-currency)', () => {
     expect(rows.map((r) => r.detail)).toEqual([{ from: 'BRL', to: 'USD' }]);
   });
 
-  it('a store that is on keeps it in reais, and another currency keeps stores off (5)', async () => {
+  it('stays while a store is on, which goes on in any of them (129-store-currency 3)', async () => {
     const s = await create();
     await turnOn(s.id);
     await expect(set('USD')).rejects.toMatchObject({ code: 'currency_store' });
     await inScope((tx) => turnStoreOff(tx, admin, s.id));
     await set('USD');
-    await expect(turnOn(s.id)).rejects.toMatchObject({ code: 'store_needs_brl' });
+    await turnOn(s.id);
+    await expect(set('BRL')).rejects.toMatchObject({ code: 'currency_store' });
   });
 
-  it('of a change and a store turned on at once, one is refused (5)', async () => {
+  it('refuses a store read before it changed (129-store-currency 4)', async () => {
     const s = await create();
-    const both = await Promise.allSettled([set('USD'), turnOn(s.id)]);
+    const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
+    expect(read.currency).toBe('BRL');
+    await set('USD');
+    await expect(inScope((tx) => turnStoreOn(tx, admin, read, 'Example'))).rejects.toMatchObject({
+      code: 'store_changed',
+    });
+  });
+
+  it('of a change and a store read before it turned on at once, one is refused (129-store-currency 4)', async () => {
+    const s = await create();
+    const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
+    const both = await Promise.allSettled([
+      set('USD'),
+      inScope((tx) => turnStoreOn(tx, admin, read, 'Example')),
+    ]);
     expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   });
 });
