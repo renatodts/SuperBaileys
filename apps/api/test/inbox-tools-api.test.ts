@@ -569,6 +569,9 @@ describe('queues (58-inbox-queues)', () => {
     const ana = api(await login('ana'));
     const me = (await ana.get('/me')).json();
     expect(me.preferences.receiving).toBe(true);
+    // one list for the whole install, and v0.1.0's: another suite on this Redis may have left
+    // somebody there for a minute
+    await redis.del('inbox:online', ...(await redis.keys('inbox:online:*')));
     expect((await ana.post('/me/presence')).statusCode).toBe(204);
     expect(await panelOnline(redis, [id.x])).toEqual([id.ana]);
     expect(await panelOnline(redis, [id.x], Date.now() + 61_000)).toEqual([]);
