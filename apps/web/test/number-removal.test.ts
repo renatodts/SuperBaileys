@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { removedLines, stoppedLines } from '../lib/number-removal';
 import { en, pt } from './tr';
 
-// 126-remove-number criterion 14: what the dialog says goes, and what stops.
+// 127-remove-number criterion 14: what the dialog says goes, and what stops.
 
 describe('removing a number', () => {
   it('counts what goes and leaves out what there is none of', () => {

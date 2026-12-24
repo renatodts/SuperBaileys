@@ -1,3 +1,5 @@
+import { initials } from '../lib/initials';
+
 const paths = {
   chat: 'M6 18 3 21l.9-5A9 9 0 1 1 6 18ZM8 10h8m-8 4h5',
   phone: 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2ZM10 5h4m-3 14h2',
@@ -90,12 +92,9 @@ export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
 }
 
 export function Avatar({ name }: { name: string }) {
-  const words = name.trim().split(/\s+/);
-  const initials =
-    words.length > 1 ? (words[0]?.[0] ?? '') + (words.at(-1)?.[0] ?? '') : name.slice(0, 2);
   return (
     <span className="avatar" aria-hidden="true">
-      {name.startsWith('+') ? <Icon name="phone" /> : initials.toUpperCase()}
+      {name.startsWith('+') ? <Icon name="phone" /> : initials(name)}
     </span>
   );
 }

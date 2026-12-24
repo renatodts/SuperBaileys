@@ -24,8 +24,8 @@ describe('special messages in the bubble (62-special-messages)', () => {
     expect(kindLabel(pt, { kind: 'other' })).toBe('[Mensagem não suportada]');
   });
   it('says votes and dates', () => {
-    expect(votesText(1)).toBe('1 voto');
-    expect(votesText(0)).toBe('0 votos');
+    expect(votesText(pt, 1)).toBe('1 voto');
+    expect(votesText(pt, 0)).toBe('0 votos');
     expect(eventWhen(pt, undefined, undefined)).toBeNull();
     expect(eventWhen(pt, '2026-12-22T12:00:00Z', '2026-12-22T13:00:00Z')).toContain(' até ');
   });

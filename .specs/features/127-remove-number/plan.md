@@ -7,6 +7,8 @@ else running, runs ended in the request, batches by message, the index on deals,
 send that may have left, the filters. Left out: an index on `messages (wa_number_id)`, a cost on every message for one scan at the end of a
 removal; writing in groups as a contact's last activity, since that data is what was asked to go.
 
+**Review:** `review.md` (code: 2 medium, 6 low; screens: 2 must, 5 should), fixed but one low.
+
 ## Problem
 
 Renato, 2026-12-24: "How do I remove a number? Not only disconnect". The panel can only pause a number: it stays on the list, counts in
@@ -133,6 +135,7 @@ Deleting contacts or deals with the number, exporting the history first, undoing
 - An open conversation that answers 404 says "This conversation is no longer available." in place of the chat (15), also for one that went with its contact.
 - The preview's counts leave out event lines; a group that nobody called starts closed, so it is not among the open ones.
 - Counts in the dialog have the thousands mark of the panel's language.
+- What the number left in Redis is cleaned in the transaction that deletes the row, and once more after it.
 
 **Side effects check:** every row of the table is in the diff; the real phone (11) is step 17 of `docs/self-hosting.md`, open.
 **Docs check:** user guide, architecture, privacy, self-hosting, five `AGENTS.md`, AD-147 in `STATE.md` and `docs/decisions.md`.

@@ -12,7 +12,7 @@ import { useT } from '../i18n';
 import { FieldBones } from '../skeletons';
 import { ErrorLine, Modal } from '../ui';
 
-/** "Remove WhatsApp number" (126-remove-number criterion 14): what goes, what stops, and the word that confirms. */
+/** "Remove WhatsApp number" (127-remove-number criterion 14): what goes, what stops, and the word that confirms. */
 export function RemoveNumberDialog({
   number,
   onClose,

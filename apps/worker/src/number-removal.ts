@@ -10,7 +10,7 @@ import {
 import { forgetNumber, publishRealtime, removeSends, takeWaitingSends } from '@superbaileys/shared';
 import type { Redis } from 'ioredis';
 
-// Numbers somebody removed (126-remove-number, AD-147): what was said on them, then the row. Each sweep goes on from
+// Numbers somebody removed (127-remove-number, AD-147): what was said on them, then the row. Each sweep goes on from
 // where the last one stopped. Logs ids and counts only.
 
 export interface NumberRemovalDone {

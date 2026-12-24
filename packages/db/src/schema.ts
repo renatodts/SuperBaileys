@@ -77,8 +77,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
-    /** "Mark as read" (07-read-receipts, AD-027): per person, off by default. */
-    markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(false),
+    /** "Mark as read" (07-read-receipts, AD-027): per person, on until they turn it off (Renato, 2026-12-24). */
+    markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(true),
     /** What "Resolve" does about the bot (12-bot-resolve criterion 5): ask, on or off. */
     botOnResolve: text('bot_on_resolve', { enum: ['ask', 'on', 'off'] })
       .notNull()
@@ -212,7 +212,7 @@ export const waNumbers = pgTable(
     contactsReadAt: timestamp('contacts_read_at', { withTimezone: true }),
     /** When the number was last unlinked: names WhatsApp sent before it are not stored any more. */
     namesForgottenAt: timestamp('names_forgotten_at', { withTimezone: true }),
-    /** Being removed since then (126-remove-number): no list or route finds it (`isKept`), the worker deletes it. */
+    /** Being removed since then (127-remove-number): no list or route finds it (`isKept`), the worker deletes it. */
     removingAt: timestamp('removing_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -939,7 +939,7 @@ export const deals = pgTable(
     index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
     index('deals_order_idx').on(t.stageId, t.status, t.position),
     index('deals_contact_idx').on(t.contactId),
-    // the conversation that goes looks for its deals (126-remove-number)
+    // the conversation that goes looks for its deals (127-remove-number)
     index('deals_conversation_idx').on(t.conversationId),
     index('deals_created_by_run_idx').on(t.createdByRunId),
     // target of the tenant FK of deal_items

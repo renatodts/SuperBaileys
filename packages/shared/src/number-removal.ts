@@ -11,7 +11,7 @@ import {
 } from './wa.js';
 import { waAskQueueName, waPhotoQueueName } from './wa-ask.js';
 
-// What a removed number leaves in Redis (126-remove-number, AD-147).
+// What a removed number leaves in Redis (127-remove-number, AD-147).
 
 interface QueueOptions {
   prefix?: string | undefined;

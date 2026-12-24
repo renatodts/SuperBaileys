@@ -1,6 +1,6 @@
 ALTER TABLE "wa_numbers" ADD COLUMN "removing_at" timestamp with time zone;--> statement-breakpoint
 CREATE INDEX "deals_conversation_idx" ON "deals" USING btree ("conversation_id");--> statement-breakpoint
--- Hand-written from here (126-remove-number, AD-147). A number being removed never runs again, whatever version asks:
+-- Hand-written from here (127-remove-number, AD-147). A number being removed never runs again, whatever version asks:
 -- v0.1.0 does not know the column, and a number it started would lose what it received since.
 CREATE FUNCTION refuse_removed_number() RETURNS trigger
   LANGUAGE plpgsql

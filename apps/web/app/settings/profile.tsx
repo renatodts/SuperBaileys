@@ -107,7 +107,7 @@ function Preferences() {
   const { busy, run } = useRunner('toast');
   // what is being saved shows at once, and goes back if the api refuses it
   const [saving, setSaving] = useState<Choice | null>(null);
-  const now = { markReadOnWhatsApp: false, botOnResolve: 'ask', ...me.preferences, ...saving };
+  const now = { markReadOnWhatsApp: true, botOnResolve: 'ask', ...me.preferences, ...saving };
 
   // one save at a time, in order: a list moved fast with the arrows ends on the last choice
   const queue = useRef({ last: Promise.resolve(), waiting: 0 });

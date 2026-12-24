@@ -44,7 +44,10 @@ for (const p of wanted) {
     process.exit(1);
   }
 }
-const projects = wanted.length > 0 ? [...new Set(wanted)] : PROJECTS;
+// `--demo` (`pnpm screenshots`): the demo workspace instead of the tests' one, and its pictures instead of the tests
+const demo = args[0] === '--demo';
+if (demo) args.shift();
+const projects = demo ? ['demo'] : wanted.length > 0 ? [...new Set(wanted)] : PROJECTS;
 
 const log = (m) => console.log(`e2e: ${m}`);
 
@@ -210,7 +213,7 @@ async function runStack(project) {
   );
 
   log(`${project}: seeding`);
-  const seed = await runAsync('node', ['--import', 'tsx', 'seed.ts'], {
+  const seed = await runAsync('node', ['--import', 'tsx', demo ? 'demo/seed.ts' : 'seed.ts'], {
     cwd: here,
     env: { ...base, DATABASE_OWNER_URL: ownerUrl },
   });
@@ -226,6 +229,22 @@ async function runStack(project) {
     join(root, 'apps/web'),
   );
   await waitFor(`http://127.0.0.1:${webPort}/login`, 60_000);
+
+  if (demo) {
+    log('taking the pictures');
+    const shots = await runAsync('node', ['--import', 'tsx', 'demo/shots.ts', ...args], {
+      cwd: here,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        DATABASE_OWNER_URL: ownerUrl,
+        E2E_BASE_URL: `http://127.0.0.1:${webPort}`,
+        E2E_SEED: seeded,
+      },
+    });
+    ran = true;
+    return shots.status;
+  }
 
   log(`${project}: running the browser tests`);
   const pw = await runAsync(

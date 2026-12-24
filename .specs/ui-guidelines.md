@@ -50,6 +50,8 @@ Added by 65-i18n-web at Renato's request.
 - Icons only from `Icon` in `apps/web/app/visual.tsx` (one stroke path each, 24 px grid).
 - Dialogs use `Modal` from `@superbaileys/ui` (native `<dialog>`, Esc closes, focus inside); the
   phone navigation uses `Drawer` (native modal `<dialog>` from the left, AD-054). See Components.
+  A dialog or menu is drawn inside the row that opens it: `modal.css` sets its own text size, weight, alignment and wrapping, so
+  a cell's `nowrap` never reaches it.
 - Every screen works at 1280x800 and at 390x844 (the two `pnpm e2e` projects).
 
 ## Phone navigation

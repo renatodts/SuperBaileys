@@ -37,7 +37,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE}`);
       // The gateway's only cross-tenant read (AD-009): ids and intent of numbers to run.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION wa_numbers_to_run() TO ${APP_ROLE}`);
-      // Numbers being removed (126-remove-number): ids only.
+      // Numbers being removed (127-remove-number): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION wa_numbers_to_remove() TO ${APP_ROLE}`);
       // Request-time access lookup (AD-018): the given user's own memberships only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION user_access(uuid) TO ${APP_ROLE}`);

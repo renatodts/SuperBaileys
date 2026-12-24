@@ -1,5 +1,5 @@
 {
-  "id": "e59acbd7-c8ae-4419-b5bf-9235f62dc8d3",
+  "id": "676aec40-a9ce-40ca-80ac-ff65a2c322c4",
   "prevId": "86d890ee-dc1e-4d01-a8b8-22d3107982c9",
   "version": "7",
   "dialect": "postgresql",
@@ -3719,21 +3719,6 @@
           "columns": [
             {
               "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "deals_conversation_idx": {
-          "name": "deals_conversation_idx",
-          "columns": [
-            {
-              "expression": "conversation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7549,7 +7534,7 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": true
         },
         "bot_on_resolve": {
           "name": "bot_on_resolve",
@@ -8195,12 +8180,6 @@
         },
         "names_forgotten_at": {
           "name": "names_forgotten_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removing_at": {
-          "name": "removing_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

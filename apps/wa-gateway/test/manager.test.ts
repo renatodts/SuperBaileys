@@ -142,7 +142,7 @@ describe('GatewayManager (criteria 2, 10, 11, 12, 14, 15, 16, 27)', () => {
     });
   });
 
-  it('unlinks numbers that are offline beside each other, and deletes the keys anyway (126 criterion 11)', async () => {
+  it('unlinks numbers that are offline beside each other, and deletes the keys anyway (127 criterion 11)', async () => {
     const [opens, silent, waits] = [
       await pairedNumber(),
       await pairedNumber(),

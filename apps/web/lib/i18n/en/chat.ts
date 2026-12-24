@@ -1,4 +1,5 @@
 export const chat = {
+  nVotes: '{n, plural, one {# vote} other {# votes}}',
   today: 'Today',
   yesterday: 'Yesterday',
   mine: 'Mine',

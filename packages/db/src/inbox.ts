@@ -1820,7 +1820,7 @@ export async function postMessage(
 }
 
 /** Where a conversation's replies go: the contact's JID, or the group's (24-wa-groups criterion 9). */
-/** A chat left open while its number is removed says nothing more (126-remove-number criterion 15). */
+/** A chat left open while its number is removed says nothing more (127-remove-number criterion 15). */
 async function assertKept(tx: Tx, numberId: string): Promise<void> {
   const [n] = await tx
     .select({ id: waNumbers.id })

@@ -1,4 +1,5 @@
 export const groups = {
+  nParticipants: '{n, plural, one {# participant} other {# participants}}',
   thisNumberIsNoLongerIn: 'This number is no longer in the group',
   onlyAdminsCanSendMessagesIn: 'Only admins can send messages in this group',
   everyone: 'Everyone',

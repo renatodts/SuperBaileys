@@ -1,4 +1,4 @@
-// 126-remove-number S1 (AD-147) against Postgres with RLS: what goes with a number, and what stays.
+// 127-remove-number S1 (AD-147) against Postgres with RLS: what goes with a number, and what stays.
 
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -246,12 +246,12 @@ describe('asking', () => {
         'store default',
         (tx) =>
           updateStoreMessageRules(tx, f.admin, cipher, f.id.store, { defaultNumberId: number }),
-        { status: 400 },
+        { status: 400, code: 'invalid_store', detail: { field: 'defaultNumberId' } },
       ],
       [
         'webhook',
         (tx) => createWebhook(tx, f.admin, cipher, agent, { name: 'New', numberId: number }),
-        { status: 422 },
+        { status: 400, code: 'invalid_webhook', detail: { field: 'numberId' } },
       ],
     ];
     for (const [way, use, how] of ways) {
