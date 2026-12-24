@@ -1,4 +1,5 @@
 import {
+  askTeam,
   contactSales,
   type DealChanged,
   InboxError,
@@ -18,7 +19,13 @@ import {
   withTenant,
   workspaceSales,
 } from '@superbaileys/db';
-import { readOrderEvent, readRequest, type StoreRequest, verifyMessage } from '@superbaileys/store';
+import {
+  isTeamChanged,
+  readOrderEvent,
+  readRequest,
+  type StoreRequest,
+  verifyMessage,
+} from '@superbaileys/store';
 import { sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -80,7 +87,7 @@ type Refusal = {
   number?: number;
   version?: number;
   /** What the store's panel asked for, when it was that and not an order. */
-  asked?: StoreRequest['type'];
+  asked?: StoreRequest['type'] | 'team.changed' | undefined;
 };
 
 export function registerOrderRoutes(
@@ -237,8 +244,9 @@ export function registerOrderRoutes(
         if (!signed) return refuse({ status: 401, code: 'bad_signature' });
         message = header('webhook-id');
         await learnPanel(c, req, { ...of, panelHeard: store.panelHeard }, 'message');
-        if (!store.active) return refuse({ status: 503, code: 'store_off' });
         const json = parseJson(body);
+        const team = isTeamChanged(json) ? ('team.changed' as const) : undefined;
+        if (!store.active) return refuse({ status: 503, code: 'store_off', asked: team });
         const asked = readRequest(json);
         if (!asked.ok) {
           const { type, field } = asked;
@@ -351,6 +359,25 @@ export function registerOrderRoutes(
             ...(error ? { error } : {}),
             conversationUrl: made.conversationUrl,
           };
+        }
+        if (team) {
+          const seen = message;
+          let first: boolean;
+          try {
+            first = await inTenant(async (tx) => {
+              await tx.execute(sql`select set_config('lock_timeout', '2s', true)`);
+              const asked = await askTeam(tx, of.storeId);
+              await noteReceived(tx, of, seen, { type: team, result: 'done' });
+              return asked;
+            });
+          } catch (err) {
+            if (!BUSY.includes(databaseCode(err))) throw err;
+            return refuse({ status: 503, code: 'busy', note: false, asked: team });
+          }
+          // without it the next sweep, within a minute, reads the team
+          if (first) c.hintCheck();
+          await soon(eventsChanged(tenant));
+          return { applied: true };
         }
         const event = readOrderEvent(json, c.simHosts);
         if (!event.ok) return refuse({ status: 400, code: 'invalid_order', field: event.field });

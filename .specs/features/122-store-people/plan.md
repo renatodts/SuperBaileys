@@ -68,11 +68,18 @@ States of a person: waiting (nobody chose, or the user is no longer a member), l
 
 ### S3: by e-mail, by itself (P1)
 
-10. The panel SHALL read `GET /team` of the store (`{ people: [{ id, name, email, active }] }`, with the store API key, after the same check of environment as any read) when the store is tested or turned on, on each daily check, and when an admin opens the part "People" (at most as often as "Test connection"). A good answer keeps each person's name, e-mail and `active`. IF it answers anything else (404 while the store has no such route, 401, 429, 503, silence, a broken list) THEN nothing changes, no error shows, and neither the check nor turning on fails. Who is not in the list any more stays. The list is dropped if the connection changed since it was asked for, and one with the same id twice is broken. It is kept in a transaction of its own, after the test or turning on, and a failure to keep it fails nothing.
+10. The panel SHALL read `GET /team` of the store (`{ people: [{ id, name, email, active }] }`, with the store API key, after the same check of environment as any read) when the store is tested or turned on, every hour (15), and when an admin opens the part "People" (at most as often as "Test connection"). A good answer keeps each person's name, e-mail and `active`. IF it answers anything else (404 while the store has no such route, 401, 429, 503, silence, a broken list) THEN nothing changes, no error shows, and neither the check nor turning on fails. Who is not in the list any more stays. The list is dropped if the connection changed since it was asked for, and one with the same id twice is broken. It is kept in a transaction of its own, after the test or turning on, and a failure to keep it fails nothing.
 11. WHEN a good list is kept THEN each person who waits and whose e-mail, ignoring case, is the one of a member SHALL be linked to them, with the effects of 5. The e-mail links only who has no user and no "nobody", so it never changes a choice of an admin, nor who was linked and left the workspace. It never links to a user that another person of the store already has: an e-mail somebody left may be given to another. Two ids may be one user only by hand. WHEN the e-mail of a linked person changes in the store, also to the one of another user, THEN the link SHALL stay, however it was made: the id says who they are. What the e-mail links is in the history as done by e-mail, never by the admin who opened the part. Linked people whose sales have no owner, made while another version ran, get theirs in the same step, also when the store gave no good list.
 12. Who left the store (`active` false) and made no sale there SHALL not wait: no alert. Who left and has sales waits like anybody, and the list says that they left the store.
 13. WHEN the store is turned on in its connection dialog and somebody still waits THEN the dialog SHALL say how many and offer "Link people", which opens the part.
 14. E-mails of the store's people are shown only in that part, to admins, go to no log and no model, and name and e-mail leave with the user they are of when that account is erased; the next list brings them back while the store still has the person.
+
+### S4: always up to date (P1, asked by Renato on 2026-12-24 after the first real reading)
+
+15. WHILE a store is on, its team SHALL be read when it is turned on and every hour, apart from the daily check of the orders, so nobody has to open the part "People" for the links to be made. A reading that fails is tried again in an hour, changes nothing and shows no error. The stores connected before this are read at the first sweep. Nothing changed tells no screen.
+16. WHEN a signed `team.changed` comes from the store THEN the team SHALL be read again at once, also when a reading was under way. Nothing that comes in the message is read, kept or logged; the page of events has a line of it. It is optional for the store, an addition to the contract that Renato asked for and passes on to it.
+
+One-way door 3: `stores.team_due_at timestamptz not null default now()` and `stores_to_read_team()` (ids only), in migration 0088. Rejected: a key in Redis, because which store is due is in the database (AD-093).
 
 ## Out of scope
 
@@ -106,6 +113,8 @@ States of a person: waiting (nobody chose, or the user is no longer a member), l
 | "Nobody" ends the alert for that person             | yes            | a person of the store may not work here; it can be changed                    | proxy      |
 
 ## Sources
+
+- Renato, 2026-12-24 (translated), after opening the part in dev: "from time to time link the right people, when synchronizing; it was out of sync and opening the dialog synchronized it"; "it doesn't need to be so often: at installation and every hour"; "or when the store sends a webhook of it".
 
 - The store's answer, passed on by Renato on 2026-12-24: it accepts `GET /team`; asks that several of its ids may be one user; an e-mail is never given to another person; only `sale.requested` with `saleId: null` says whose a sale is; ids come in every request since the first; 401, 404, 429 and 503 are not an empty list. All confirmed. The same day it corrected one point: a changed e-mail keeps the id, so the same id may come with another e-mail, and a link made by e-mail has to stay (11).
 

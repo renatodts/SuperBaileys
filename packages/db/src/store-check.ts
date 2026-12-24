@@ -41,6 +41,7 @@ export const CHECK_NOW = {
   ordersAttempts: 0,
   ordersRunSince: null,
   ordersCode: null,
+  teamDueAt: sql`clock_timestamp()`,
 } as const;
 
 /** Stores to check now, over every tenant; ids only. */
