@@ -35,7 +35,7 @@ const queuePatch = z
   .strict();
 const queueBody = queuePatch
   .required()
-  .extend({ companyId: uuid, botAgentId: uuid.nullable().optional() })
+  .extend({ workspaceId: uuid, botAgentId: uuid.nullable().optional() })
   .strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, value: unknown, code: string): z.infer<T> {
@@ -47,25 +47,25 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown, code: string):
 export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext): void {
   const { authed, scoped, idParam } = c;
 
-  /** Of one company, or of every company the person sees (the inbox asks without one). */
+  /** Of one workspace, or of every workspace the person sees (the inbox asks without one). */
   app.get(
     '/queues',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(
-        z.object({ companyId: uuid.optional() }),
+      const { workspaceId } = parse(
+        z.object({ workspaceId: uuid.optional() }),
         req.query,
         'invalid_request',
       );
       if (!auth.access.ctx) return [];
-      return scoped(auth, (tx) => listQueues(tx, auth.actor, companyId));
+      return scoped(auth, (tx) => listQueues(tx, auth.actor, workspaceId));
     }),
   );
 
   app.get(
     '/queues/assignees',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(z.object({ companyId: uuid }), req.query, 'invalid_request');
-      return scoped(auth, (tx) => queueAssignees(tx, auth.actor, companyId));
+      const { workspaceId } = parse(z.object({ workspaceId: uuid }), req.query, 'invalid_request');
+      return scoped(auth, (tx) => queueAssignees(tx, auth.actor, workspaceId));
     }),
   );
 
@@ -116,8 +116,8 @@ export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext):
   app.post(
     '/me/presence',
     authed(async (_req, reply, auth) => {
-      const companies = auth.access.companies.map((x) => x.id);
-      await markPanelOnline(c.redis, companies, auth.actor.id);
+      const workspaces = auth.access.workspaces.map((x) => x.id);
+      await markPanelOnline(c.redis, workspaces, auth.actor.id);
       return reply.code(204).send();
     }),
   );

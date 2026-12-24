@@ -2,7 +2,7 @@
 // addresses go. Pure, so the tests reach them; the api refuses on its own.
 
 import type { Translate } from './i18n';
-import { severalCompanies, WORKSPACES_HREF } from './mode';
+import { severalWorkspaces, WORKSPACES_HREF } from './mode';
 import type { Me } from './types';
 
 export type SectionId =
@@ -11,17 +11,17 @@ export type SectionId =
 export interface SettingsSection {
   id: SectionId;
   label: string;
-  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'company' | 'admin';
+  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'workspace' | 'admin';
   tabs: { id: string; label: string }[];
   /**
-   * It works in the company picked at its top. `all` adds an option for who manages several:
+   * It works in the workspace picked at its top. `all` adds an option for who manages several:
    * everybody of all of them.
    */
-  company?: true | 'all';
+  workspace?: true | 'all';
 }
 
 type SettingsMe = Pick<Me, 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
-  Partial<Pick<Me, 'companies'>>;
+  Partial<Pick<Me, 'workspaces'>>;
 
 /** Where the super-admin adds AI connections and says which workspaces may use them. */
 export const AI_CONNECTIONS_HREF = '/settings/platform?tab=connections';
@@ -46,7 +46,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'people',
         label: tr('common.people'),
         icon: 'team',
-        company: 'all',
+        workspace: 'all',
         tabs: [
           { id: 'team', label: tr('settings.team') },
           { id: 'invitations', label: tr('settings.invitations') },
@@ -56,7 +56,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'service',
         label: tr('settings.service'),
         icon: 'chat',
-        company: true,
+        workspace: true,
         tabs: [
           { id: 'queues', label: tr('settings.queues') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
@@ -66,7 +66,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'sales',
         label: tr('sales.sales'),
         icon: 'sales',
-        company: true,
+        workspace: true,
         tabs: [
           { id: 'pipelines', label: tr('sales.pipelines') },
           { id: 'fields', label: tr('sales.fields') },
@@ -77,7 +77,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'brand',
         label: tr('settings.brandAndDomain'),
         icon: 'brand',
-        company: true,
+        workspace: true,
         tabs: [
           { id: 'brand', label: tr('settings.brand') },
           { id: 'domain', label: tr('settings.domain') },
@@ -87,14 +87,14 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'privacy',
         label: tr('privacy.privacy'),
         icon: 'lock',
-        company: true,
+        workspace: true,
         tabs: [{ id: 'privacy', label: tr('privacy.privacy') }],
       },
       {
         id: 'workspace',
-        label: tr('common.company'),
-        icon: 'company',
-        company: true,
+        label: tr('common.workspace'),
+        icon: 'workspace',
+        workspace: true,
         tabs: [
           { id: 'details', label: tr('settings.details') },
           { id: 'audit', label: tr('common.audit') },
@@ -110,10 +110,10 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         { id: 'accounts', label: tr('settings.accounts') },
         // in Personal the one workspace has the one brand, and nobody to limit; archived, the list is
         // where it comes back
-        ...(severalCompanies(me) || me.companies?.length === 0
-          ? [{ id: 'workspaces', label: tr('settings.companies') }]
+        ...(severalWorkspaces(me) || me.workspaces?.length === 0
+          ? [{ id: 'workspaces', label: tr('settings.workspaces') }]
           : []),
-        ...(severalCompanies(me) ? [{ id: 'brand', label: tr('settings.defaultBrand') }] : []),
+        ...(severalWorkspaces(me) ? [{ id: 'brand', label: tr('settings.defaultBrand') }] : []),
         { id: 'connections', label: tr('settings.aiConnections') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
@@ -166,55 +166,55 @@ export function agencyAddress(me: SettingsMe, tab: string | undefined): string {
   return me.isSuperAdmin ? WORKSPACES_HREF : '/settings/workspace';
 }
 
-/** The new address of `/team`, with its tab and company (criterion 4). */
+/** The new address of `/team`, with its tab and workspace (criterion 4). */
 export function teamAddress(query: Query): string {
   const wanted = one(query.tab) ?? '';
   const [section, tab] = (Object.hasOwn(TEAM_TABS, wanted) && TEAM_TABS[wanted]) || [
     'people' as const,
     'team',
   ];
-  const company = one(query.company);
-  const q = new URLSearchParams({ tab, ...(company ? { company } : {}) });
+  const workspace = one(query.workspace);
+  const q = new URLSearchParams({ tab, ...(workspace ? { workspace } : {}) });
   return `/settings/${section}?${q}`;
 }
 
 /**
  * The new address of `/sales/fields`, `/sales/store` and its events (92-sales-tabs criterion 13); who
- * manages no company goes to Sales.
+ * manages no workspace goes to Sales.
  */
 export function salesSettingsAddress(
-  me: Pick<Me, 'companies'>,
+  me: Pick<Me, 'workspaces'>,
   tab: 'fields' | 'store',
   query: Query,
 ): string {
-  if (!me.companies.some((c) => c.role === 'admin')) return '/sales';
-  const company = one(query.companyId);
-  return `/settings/sales?${new URLSearchParams({ tab, ...(company ? { company } : {}) })}`;
+  if (!me.workspaces.some((c) => c.role === 'admin')) return '/sales';
+  const workspace = one(query.workspaceId);
+  return `/settings/sales?${new URLSearchParams({ tab, ...(workspace ? { workspace } : {}) })}`;
 }
 
 export interface Member {
   id: string;
   name: string;
   email: string | null;
-  companies: { id: string; name: string; role: 'admin' | 'agent' }[];
+  workspaces: { id: string; name: string; role: 'admin' | 'agent' }[];
 }
 
-/** Who a company's list shows; with no company, everybody of the ones the person manages. */
-export const peopleOf = (list: Member[], companyId: string | null) =>
-  companyId === null ? list : list.filter((m) => m.companies.some((c) => c.id === companyId));
+/** Who a workspace's list shows; with no workspace, everybody of the ones the person manages. */
+export const peopleOf = (list: Member[], workspaceId: string | null) =>
+  workspaceId === null ? list : list.filter((m) => m.workspaces.some((c) => c.id === workspaceId));
 
-/** What a row says of a person: a role, or in how many companies they work (`all`). */
-export function standing(m: Member, companyId: string | null): 'admin' | 'agent' | number {
-  if (companyId) return m.companies.find((c) => c.id === companyId)?.role ?? 0;
-  return m.companies.length === 1 && m.companies[0] ? m.companies[0].role : m.companies.length;
+/** What a row says of a person: a role, or in how many workspaces they work (`all`). */
+export function standing(m: Member, workspaceId: string | null): 'admin' | 'agent' | number {
+  if (workspaceId) return m.workspaces.find((c) => c.id === workspaceId)?.role ?? 0;
+  return m.workspaces.length === 1 && m.workspaces[0] ? m.workspaces[0].role : m.workspaces.length;
 }
 
-/** The ids of the companies a person manages. */
-export const managedIds = (me: Pick<Me, 'companies'>): string[] =>
-  me.companies.filter((c) => c.role === 'admin').map((c) => c.id);
+/** The ids of the workspaces a person manages. */
+export const managedIds = (me: Pick<Me, 'workspaces'>): string[] =>
+  me.workspaces.filter((c) => c.role === 'admin').map((c) => c.id);
 
-/** The invitations of a list: a company's, or of all of them. */
-export const invitationsOf = <T extends { company: { id: string } }>(
+/** The invitations of a list: a workspace's, or of all of them. */
+export const invitationsOf = <T extends { workspace: { id: string } }>(
   list: T[],
-  companyId: string | null,
-): T[] => list.filter((i) => companyId === null || i.company.id === companyId);
+  workspaceId: string | null,
+): T[] => list.filter((i) => workspaceId === null || i.workspace.id === workspaceId);

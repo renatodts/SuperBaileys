@@ -3,7 +3,7 @@ import type { MessageKey, Translate } from './i18n';
 import { moneyLabel } from './money';
 import { messageRulesText } from './store-messages';
 
-// The company's online store and its products on a deal (69-store-products): browser-side types and
+// The workspace's online store and its products on a deal (69-store-products): browser-side types and
 // presentation helpers. The api decides what a save may do; this only shows it before.
 
 export const STORE_SECRETS = ['readKey', 'sendSecret', 'receiveSecret', 'feedKey'] as const;

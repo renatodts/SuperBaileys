@@ -1,6 +1,7 @@
 'use client';
 
 import { skeletonsSettled } from '@superbaileys/ui';
+import { NAMES } from './names';
 
 /** Browser-side calls to the api through the web proxy, always with the CSRF header (AD-017). */
 export class ApiError extends Error {
@@ -25,6 +26,7 @@ export async function api<T>(
   const res = await fetch(`/api${path}`, {
     method: init.method ?? 'GET',
     headers: {
+      ...NAMES,
       'x-sb-csrf': '1',
       ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
@@ -49,7 +51,7 @@ export async function api<T>(
 export async function downloadFile(path: string, body: unknown, name: string): Promise<number> {
   const res = await fetch(`/api${path}`, {
     method: 'POST',
-    headers: { 'x-sb-csrf': '1', 'content-type': 'application/json' },
+    headers: { ...NAMES, 'x-sb-csrf': '1', 'content-type': 'application/json' },
     body: JSON.stringify(body),
     cache: 'no-store',
   });
@@ -86,7 +88,11 @@ export async function uploadFile<T>(
   const qs = new URLSearchParams(query).toString();
   const res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, {
     method,
-    headers: { 'x-sb-csrf': '1', 'content-type': file.type || 'application/octet-stream' },
+    headers: {
+      ...NAMES,
+      'x-sb-csrf': '1',
+      'content-type': file.type || 'application/octet-stream',
+    },
     body: file,
     cache: 'no-store',
   });

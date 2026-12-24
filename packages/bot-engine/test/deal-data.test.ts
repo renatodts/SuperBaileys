@@ -14,7 +14,7 @@ import type { RunContext } from '../src/run.js';
 import { dealToolSpec, toolArgs, toolSpec } from '../src/tools.js';
 
 // 87-bot-deal-fields: the owner, the expected close date and the deal fields, in the step and in the
-// AI's deal tools, before anything of the company is read.
+// AI's deal tools, before anything of the workspace is read.
 
 const AGENT = '00000000-0000-4000-8000-000000000001';
 const USER = '00000000-0000-4000-8000-000000000002';

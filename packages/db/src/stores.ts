@@ -9,13 +9,13 @@ import type { Tx } from './client.js';
 import { assertStoreCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { normalizePhone } from './phone.js';
-import { companies, customFields, dealSales, stores, waNumbers } from './schema.js';
+import { customFields, dealSales, stores, waNumbers, workspaces } from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
 import { retellContacts } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The online store of a company (69-store-products S2, AD-088): its address and four secrets.
+// The online store of a workspace (69-store-products S2, AD-088): its address and four secrets.
 // A secret goes in and never comes out: no view, audit row or error carries one. Only
 // `storeToRead`, called right before a read of the store, opens the store API key.
 
@@ -78,7 +78,7 @@ export interface StoreRules {
 /** What a read of the store needs; `readKey` null when it can no longer be opened. */
 export interface StoreToRead {
   id: string;
-  companyId: string;
+  workspaceId: string;
   revision: number;
   baseUrl: string;
   readKey: string | null;
@@ -94,8 +94,8 @@ type Secrets = Partial<Record<StoreSecret, string>>;
 const bad = (field: string) => new InboxError(400, 'invalid_store', { field });
 const aadOf = (id: string, key: StoreSecret) => `stores:${id}:${COLUMNS[key]}`;
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -253,9 +253,9 @@ async function resumeWaiting(tx: Tx, a: AiActor, row: Row): Promise<void> {
 // ------------------------------------------------------------------ the connection
 
 /** `GET /stores` (criterion 2). */
-export async function getStore(tx: Tx, a: AiActor, companyId: string): Promise<StoreView | null> {
-  requireAdminOf(a, companyId);
-  const [row] = await tx.select().from(stores).where(eq(stores.companyId, companyId));
+export async function getStore(tx: Tx, a: AiActor, workspaceId: string): Promise<StoreView | null> {
+  requireAdminOf(a, workspaceId);
+  const [row] = await tx.select().from(stores).where(eq(stores.workspaceId, workspaceId));
   return row ? view(row) : null;
 }
 
@@ -264,25 +264,25 @@ export async function createStore(
   tx: Tx,
   a: AiActor,
   o: { cipher: AuthCipher; simHosts: readonly string[] },
-  companyId: string,
+  workspaceId: string,
   input: StoreInput,
 ): Promise<StoreView> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const baseUrl = cleanStoreAddress(input.baseUrl ?? '', o.simHosts);
   const secrets = cleanSecrets(input);
   if (!secrets.readKey) throw new InboxError(400, 'store_key_required');
   refuseEqual(secrets, secrets);
-  // serialises two first saves of the company (criterion 6)
+  // serialises two first saves of the workspace (criterion 6)
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const [taken] = await tx
     .select({ id: stores.id })
     .from(stores)
-    .where(eq(stores.companyId, companyId));
+    .where(eq(stores.workspaceId, workspaceId));
   if (taken) throw new InboxError(409, 'store_exists');
   const id = randomUUID();
   const sealed = (key: StoreSecret) => {
@@ -293,7 +293,7 @@ export async function createStore(
     .insert(stores)
     .values({
       id,
-      companyId,
+      workspaceId,
       baseUrl,
       sendSecret: sealed('sendSecret'),
       receiveSecret: sealed('receiveSecret'),
@@ -302,7 +302,7 @@ export async function createStore(
     })
     .returning();
   await audit(tx, a, {
-    companyId,
+    workspaceId,
     action: 'store.create',
     targetType: 'store',
     targetId: id,
@@ -314,7 +314,7 @@ export async function createStore(
 async function lockStore(tx: Tx, a: AiActor, id: string): Promise<Row> {
   const [row] = await tx.select().from(stores).where(eq(stores.id, id)).for('update');
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
@@ -390,7 +390,7 @@ export async function updateStore(
     .where(eq(stores.id, id))
     .returning();
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'store.update',
     targetType: 'store',
     targetId: id,
@@ -407,7 +407,7 @@ export async function updateStore(
 
 export const toRead = (cipher: AuthCipher, row: Row): StoreToRead => ({
   id: row.id,
-  companyId: row.companyId,
+  workspaceId: row.workspaceId,
   revision: row.revision,
   baseUrl: row.baseUrl,
   readKey: open(cipher, row, 'readKey'),
@@ -422,20 +422,20 @@ export async function storeToTest(
 ): Promise<StoreToRead> {
   const [row] = await tx.select().from(stores).where(eq(stores.id, id));
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return toRead(cipher, row);
 }
 
-/** The company's store when it is on, for whoever already reached the company (criterion 12). */
+/** The workspace's store when it is on, for whoever already reached the workspace (criterion 12). */
 export async function activeStore(
   tx: Tx,
   cipher: AuthCipher,
-  companyId: string,
+  workspaceId: string,
 ): Promise<StoreToRead | null> {
   const [row] = await tx
     .select()
     .from(stores)
-    .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
+    .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
   return row ? toRead(cipher, row) : null;
 }
 
@@ -512,7 +512,7 @@ async function setActive(
     .returning();
   if (changes) {
     await audit(tx, a, {
-      companyId: row.companyId,
+      workspaceId: row.workspaceId,
       action: active ? 'store.on' : 'store.off',
       targetType: 'store',
       targetId: row.id,
@@ -541,7 +541,7 @@ export async function updateStoreRules(
       .select({ type: customFields.type })
       .from(customFields)
       .where(
-        and(eq(customFields.companyId, row.companyId), eq(customFields.key, input.emailField)),
+        and(eq(customFields.workspaceId, row.workspaceId), eq(customFields.key, input.emailField)),
       );
     if (field?.type !== 'email') throw bad('emailField');
   }
@@ -566,9 +566,9 @@ export async function updateStoreRules(
     .set({ ...next, updatedAt: new Date() })
     .where(eq(stores.id, id))
     .returning();
-  if (next.emailField !== now.emailField) await retellContacts(tx, id, row.companyId);
+  if (next.emailField !== now.emailField) await retellContacts(tx, id, row.workspaceId);
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'store.rules',
     targetType: 'store',
     targetId: id,
@@ -594,10 +594,10 @@ export async function updateStoreMessageRules(
   const now = messageRulesOf(row);
   if (input.defaultNumberId) {
     const [n] = await tx
-      .select({ companyId: waNumbers.companyId })
+      .select({ workspaceId: waNumbers.workspaceId })
       .from(waNumbers)
       .where(eq(waNumbers.id, input.defaultNumberId));
-    if (n?.companyId !== row.companyId) throw bad('defaultNumberId');
+    if (n?.workspaceId !== row.workspaceId) throw bad('defaultNumberId');
   }
   let testNumbers = now.testNumbers;
   if (input.testNumbers) {
@@ -634,7 +634,7 @@ export async function updateStoreMessageRules(
     .returning();
   // which settings, never the numbers of people
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'store.messages',
     targetType: 'store',
     targetId: id,
@@ -715,7 +715,7 @@ export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreV
 
 const auditSending = (tx: Tx, a: AiActor, row: Row, action: string) =>
   audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action,
     targetType: 'store',
     targetId: row.id,

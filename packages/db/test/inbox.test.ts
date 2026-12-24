@@ -23,14 +23,14 @@ import {
 } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  companies,
-  companyMembers,
   contacts,
   conversations,
   messages,
   userSessions,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { specialView } from '../src/special.js';
 import { withSystem, withTenant } from '../src/tenant.js';
@@ -69,7 +69,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z, arch] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }, { name: 'Old', status: 'archived' }])
       .returning();
     if (!x || !y || !z || !arch) throw new Error('seed');
@@ -86,22 +86,22 @@ beforeAll(async () => {
       .returning();
     const [ana, bruno, carla, mario, zed, yara] = u;
     if (!ana || !bruno || !carla || !mario || !zed || !yara) throw new Error('seed');
-    await tx.insert(companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: arch.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'agent' },
-      { companyId: x.id, userId: carla.id, role: 'admin' },
-      { companyId: z.id, userId: zed.id, role: 'agent' },
-      { companyId: y.id, userId: yara.id, role: 'agent' },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: arch.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: x.id, userId: carla.id, role: 'admin' },
+      { workspaceId: z.id, userId: zed.id, role: 'agent' },
+      { workspaceId: y.id, userId: yara.id, role: 'agent' },
     ]);
     await makeAdmins(tx, [mario.id], x.id, y.id, arch.id);
     const nums = await tx
       .insert(waNumbers)
       .values([
-        { companyId: x.id, label: 'X1' },
-        { companyId: x.id, label: 'X2' },
-        { companyId: y.id, label: 'Y1' },
-        { companyId: z.id, label: 'Z1' },
+        { workspaceId: x.id, label: 'X1' },
+        { workspaceId: x.id, label: 'X2' },
+        { workspaceId: y.id, label: 'Y1' },
+        { workspaceId: z.id, label: 'Z1' },
       ])
       .returning();
     Object.assign(id, {
@@ -134,7 +134,7 @@ let seq = 0;
 function inbound(over: Partial<InboundMessage> = {}): InboundMessage {
   seq += 1;
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx1,
     waMessageId: `WA${seq}-${randomUUID().slice(0, 8)}`,
     chatJid: '5511999990000@s.whatsapp.net',
@@ -181,27 +181,27 @@ describe('access (criteria 4, 6)', () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
   });
 
-  it('lists active companies with roles; an archived one gives nothing', async () => {
+  it('lists active workspaces with roles; an archived one gives nothing', async () => {
     const ana = await accessOf(id.ana);
-    expect(ana.companies.map((c) => c.name)).toEqual(['X']); // archived company not listed
-    expect(ana.ctx).toEqual({ companyIds: [id.x] });
+    expect(ana.workspaces.map((c) => c.name)).toEqual(['X']); // archived workspace not listed
+    expect(ana.ctx).toEqual({ workspaceIds: [id.x] });
     const mario = await accessOf(id.mario);
-    expect(mario.companies.map((c) => [c.name, c.role])).toEqual([
+    expect(mario.workspaces.map((c) => [c.name, c.role])).toEqual([
       ['X', 'admin'],
       ['Y', 'admin'],
     ]);
-    expect(mario.ctx?.companyIds).toEqual([id.x, id.y]);
+    expect(mario.ctx?.workspaceIds).toEqual([id.x, id.y]);
   });
 
   it('user_access returns only the given user rows', async () => {
     const rows = await app.db.execute(sql`select * from user_access(${id.zed}::uuid)`);
-    expect([...rows].map((r) => r.company_id)).toEqual([id.z]);
+    expect([...rows].map((r) => r.workspace_id)).toEqual([id.z]);
   });
 
-  it('drops the companies of an organization v0.1.0 blocked', async () => {
+  it('drops the workspaces of an organization v0.1.0 blocked', async () => {
     await withSystem(owner.db, (tx) => blockOrganization(tx, id.organization));
     const zed = await accessOf(id.zed);
-    expect(zed.companies).toEqual([]);
+    expect(zed.workspaces).toEqual([]);
     expect(zed.ctx).toBeNull();
     await withSystem(owner.db, (tx) => blockOrganization(tx, id.organization, false));
   });
@@ -441,7 +441,7 @@ describe('ownership (criteria 17, 18, 25-28)', () => {
     expect(events).toEqual(['take', 'transfer', 'release', 'resolve']);
   });
 
-  it('another company or agency is not found (criterion 5)', async () => {
+  it('another workspace is not found (criterion 5)', async () => {
     const r = await ingestInbound(app.db, inbound({ chatJid: '5511900000012@s.whatsapp.net' }));
     const yara = await actorOf(id.yara, 'Yara');
     await expect(
@@ -480,7 +480,7 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     expect(again.messageId).toBe(first.messageId);
     expect(again.send?.clientMessageId).toBe(clientMessageId); // still pending: re-queue
     await applyMessageUpdate(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.nx2,
       change: 'sent',
       clientMessageId,
@@ -598,14 +598,14 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     expect((await conv(cid)).status).toBe('waiting'); // refused before taking
   });
 
-  it('a master does not see an archived company conversations (review finding 2)', async () => {
+  it('a master does not see an archived workspace conversations (review finding 2)', async () => {
     const r = await ingestInbound(app.db, {
       ...inbound({ chatJid: '5511900000099@s.whatsapp.net' }),
-      companyId: id.archived,
+      workspaceId: id.archived,
       numberId: await withSystem(owner.db, async (tx) => {
         const [n] = await tx
           .insert(waNumbers)
-          .values({ companyId: id.archived, label: 'Old' })
+          .values({ workspaceId: id.archived, label: 'Old' })
           .returning();
         return n?.id as string;
       }),
@@ -645,7 +645,7 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
       waSendSchema.safeParse({
         type: 'wa.message.send',
         numberId: id.nx1,
-        companyId: id.x,
+        workspaceId: id.x,
         at: new Date().toISOString(),
         clientMessageId: randomUUID(),
         to: '5511900000024',
@@ -687,8 +687,8 @@ describe('updates (criteria 20, 21)', () => {
     await asUser(id.ana, (tx) => postMessage(tx, cid, ana.actor, { text: 'x', clientMessageId }));
     return { cid, clientMessageId };
   }
-  const base = { companyId: '', numberId: '' };
-  beforeAll(() => Object.assign(base, { companyId: id.x, numberId: id.nx1 }));
+  const base = { workspaceId: '', numberId: '' };
+  beforeAll(() => Object.assign(base, { workspaceId: id.x, numberId: id.nx1 }));
 
   async function statusOf(cid: string) {
     return (await msgs(cid)).find((m) => m.direction === 'out')?.status;
@@ -813,7 +813,7 @@ describe('updates (criteria 20, 21)', () => {
 });
 
 describe('list (criteria 12, 29)', () => {
-  it('filters by view and company, newest first, paginates by cursor', async () => {
+  it('filters by view and workspace, newest first, paginates by cursor', async () => {
     const a = await actorOf(id.mario, 'Mario');
     const all = await asUser(id.mario, (tx) =>
       listConversations(tx, { view: 'all', userId: id.mario }),
@@ -823,17 +823,17 @@ describe('list (criteria 12, 29)', () => {
     expect(all.items.every((i) => i.status !== 'resolved')).toBe(true);
     const yConv = await ingestInbound(
       app.db,
-      inbound({ companyId: id.y, numberId: id.ny, chatJid: '5511900000040@s.whatsapp.net' }),
+      inbound({ workspaceId: id.y, numberId: id.ny, chatJid: '5511900000040@s.whatsapp.net' }),
     );
     const onlyY = await asUser(id.mario, (tx) =>
-      listConversations(tx, { view: 'all', userId: id.mario, companyId: id.y }),
+      listConversations(tx, { view: 'all', userId: id.mario, workspaceId: id.y }),
     );
     expect(onlyY.items.map((i) => i.id)).toEqual([yConv?.conversationId]);
-    expect(onlyY.items[0]?.company.name).toBe('Y');
+    expect(onlyY.items[0]?.workspace.name).toBe('Y');
     const anaList = await asUser(id.ana, (tx) =>
       listConversations(tx, { view: 'all', userId: id.ana }),
     );
-    expect(anaList.items.some((i) => i.company.id === id.y)).toBe(false);
+    expect(anaList.items.some((i) => i.workspace.id === id.y)).toBe(false);
     await asUser(id.mario, (tx) => takeConversation(tx, yConv?.conversationId ?? '', a.actor));
     const mine = await asUser(id.mario, (tx) =>
       listConversations(tx, { view: 'mine', userId: id.mario }),
@@ -864,7 +864,7 @@ describe('list (criteria 12, 29)', () => {
       tx
         .select({ n: sql<number>`count(*)::int` })
         .from(conversations)
-        .where(sql`${conversations.companyId} = ${id.x} and ${conversations.status} = 'waiting'`),
+        .where(sql`${conversations.workspaceId} = ${id.x} and ${conversations.status} = 'waiting'`),
     );
     expect(ids.length).toBe(total[0]?.n);
   });
@@ -875,7 +875,7 @@ describe('phone-only contacts from the CRM (08-crm criteria 45, 45a, 46)', () =>
     const [c] = await withSystem(owner.db, (tx) =>
       tx
         .insert(contacts)
-        .values({ companyId: id.x, phone, ...over })
+        .values({ workspaceId: id.x, phone, ...over })
         .returning(),
     );
     if (!c) throw new Error('seed');
@@ -946,12 +946,12 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
     const [m] = await withSystem(owner.db, async (tx) => {
       const [c] = await tx
         .insert(contacts)
-        .values({ companyId: id.x, phone: '5511900005757' })
+        .values({ workspaceId: id.x, phone: '5511900005757' })
         .returning();
       const [conv] = await tx
         .insert(conversations)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.nx1,
           contactId: c?.id as string,
         })
@@ -959,7 +959,7 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
       return tx
         .insert(messages)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.nx1,
           conversationId: conv?.id as string,
           waMessageId: 'SIGNED-1',
@@ -973,7 +973,7 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
         .returning();
     });
     await applyMessageUpdate(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.nx1,
       change: 'edited',
       waMessageId: 'SIGNED-1',
@@ -1002,7 +1002,7 @@ describe('special messages (62-special-messages)', () => {
   const newChat = () => `55118${String(++chat).padStart(8, '0')}@s.whatsapp.net`;
   const nowS = () => Math.floor(Date.now() / 1000);
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-  const base = () => ({ companyId: id.x, numberId: id.nx1 });
+  const base = () => ({ workspaceId: id.x, numberId: id.nx1 });
 
   async function store(over: Partial<InboundMessage>) {
     const e = inbound({ chatJid: newChat(), timestamp: nowS() - 3600, ...over });

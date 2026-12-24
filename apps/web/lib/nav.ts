@@ -13,7 +13,7 @@ export interface NavItem {
   icon: 'chat' | 'contacts' | 'sales' | 'phone' | 'bot' | 'settings';
 }
 
-type NavMe = Pick<Me, 'companies' | 'isSuperAdmin' | 'canManageTeam'>;
+type NavMe = Pick<Me, 'workspaces' | 'isSuperAdmin' | 'canManageTeam'>;
 
 /**
  * The main navigation of a user, in order: the one list for the side rail, the tablet row and the
@@ -43,14 +43,14 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
 }
 
 /**
- * The name at the top of the phone drawer (criterion 21): the only company's, or on a custom domain
+ * The name at the top of the phone drawer (criterion 21): the only workspace's, or on a custom domain
  * the one it belongs to (80-company-brand criterion 14). With several, none says where one is.
  */
 export function placeName(
-  me: Pick<Me, 'companies'>,
-  brand: Pick<Brand, 'pinned' | 'companyId'>,
+  me: Pick<Me, 'workspaces'>,
+  brand: Pick<Brand, 'pinned' | 'workspaceId'>,
 ): string | null {
-  const pinned = brand.pinned && me.companies.find((c) => c.id === brand.companyId);
+  const pinned = brand.pinned && me.workspaces.find((c) => c.id === brand.workspaceId);
   if (pinned) return pinned.name;
-  return me.companies.length === 1 ? (me.companies[0]?.name ?? null) : null;
+  return me.workspaces.length === 1 ? (me.workspaces[0]?.name ?? null) : null;
 }

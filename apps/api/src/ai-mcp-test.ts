@@ -13,7 +13,7 @@ import {
   type Tx,
 } from '@superbaileys/db';
 
-// MCP tools in "Test" (35-mcp-servers criterion 20): a company server's read-only tool runs
+// MCP tools in "Test" (35-mcp-servers criterion 20): a workspace server's read-only tool runs
 // for real, one session per server per test; any other tool, and every global server's tool,
 // only says what it would call (a global key is not spent on tests, break H2).
 

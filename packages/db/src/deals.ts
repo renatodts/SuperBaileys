@@ -16,18 +16,17 @@ import { getCurrency } from './currency.js';
 import { dealProducts, hasDealItems } from './deal-items.js';
 import { termChanges, termsOf, termsOnStatus } from './deal-terms.js';
 import { parseFieldValue, sameValue } from './field-values.js';
-import { type Actor, InboxError, listCompanyAssignees } from './inbox.js';
+import { type Actor, InboxError, listWorkspaceAssignees } from './inbox.js';
 import {
   cleanText,
-  companyFunnels,
   type DealChanged,
   ensurePipeline,
   lockStage,
   stagesOf,
+  workspaceFunnels,
 } from './pipelines.js';
 import {
   auditLog,
-  companies,
   contacts,
   conversations,
   type customFields,
@@ -36,9 +35,10 @@ import {
   pipelines,
   stages,
   users,
+  workspaces,
 } from './schema.js';
 
-import { companyStore } from './store-orders.js';
+import { workspaceStore } from './store-orders.js';
 import { escapeLike } from './text.js';
 
 // Sales funnel (09-sales, AD-029): every rule that decides what a user sees or may change lives
@@ -58,9 +58,9 @@ export interface DealItem {
   stage: { id: string; name: string };
   /** The funnel its stage is in (63-sales-pipelines criterion 7). */
   pipeline: { id: string; name: string; isDefault: boolean };
-  /** `YYYY-MM-DD`, a day of the company. */
+  /** `YYYY-MM-DD`, a day of the workspace. */
   expectedCloseOn: string | null;
-  /** Open, and that day has passed where the company is (criterion 9). */
+  /** Open, and that day has passed where the workspace is (criterion 9). */
   late: boolean;
   contact: { id: string; name: string | null; phone: string | null };
   owner: { id: string; name: string } | null;
@@ -106,7 +106,7 @@ export const dayIn = (timeZone: string, now = new Date()) =>
     day: '2-digit',
   }).format(now);
 
-/** Whether an open deal's day has passed in the company's time zone (criterion 9). */
+/** Whether an open deal's day has passed in the workspace's time zone (criterion 9). */
 export function isLate(
   d: { status: DealStatus; expectedCloseOn: string | null },
   timeZone: string,
@@ -185,7 +185,7 @@ const DEAL_COLUMNS = sql`d.id, d.title, d.value_cents, d.status, d.stage_id, s.n
   p.name as pipeline_name, p.is_default as pipeline_default,
   d.expected_close_on::text as expected_close_on, co.timezone`;
 const DEAL_FROM = sql`deals d join stages s on s.id = d.stage_id join contacts c on c.id = d.contact_id
-  join pipelines p on p.id = d.pipeline_id join companies co on co.id = d.company_id
+  join pipelines p on p.id = d.pipeline_id join workspaces co on co.id = d.workspace_id
   left join users u on u.id = d.owner_user_id`;
 
 export interface BoardStage {
@@ -206,27 +206,27 @@ export interface BoardStage {
 export async function getBoard(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   filters: DealFilters,
-  /** Absent: the company's default funnel. */
+  /** Absent: the workspace's default funnel. */
   pipelineId?: string,
 ): Promise<{
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   pipeline: { id: string; name: string };
   /** Every funnel, with how many deals match the filters (63-sales-pipelines criterion 5). */
   pipelines: { id: string; name: string; isDefault: boolean; count: number }[];
   stages: BoardStage[];
   canManage: boolean;
-  /** The company has a store: its orders and their filters show (71-store-orders criterion 26). */
+  /** The workspace has a store: its orders and their filters show (71-store-orders criterion 26). */
   store: boolean;
 }> {
-  assertMember(actor, companyId);
+  assertMember(actor, workspaceId);
   const [co] = await tx
-    .select({ id: companies.id, name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ id: workspaces.id, name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
-  const funnels = await companyFunnels(tx, companyId);
+  const funnels = await workspaceFunnels(tx, workspaceId);
   const p = funnels.find((x) => (pipelineId ? x.id === pipelineId : x.isDefault));
   if (!p) throw new InboxError(404, 'pipeline_not_found');
   const list = await stagesOf(tx, p.id);
@@ -235,7 +235,7 @@ export async function getBoard(
   const counts = await tx.execute<{ pipeline_id: string; n: number }>(sql`
     select d.pipeline_id, count(*)::int as n
     from deals d join contacts c on c.id = d.contact_id
-    where d.company_id = ${companyId}::uuid and ${where}
+    where d.workspace_id = ${workspaceId}::uuid and ${where}
     group by d.pipeline_id
   `);
   const totals = await tx.execute<{ stage_id: string; n: number; total: string | number }>(sql`
@@ -261,7 +261,7 @@ export async function getBoard(
     byStage.set(r.stage_id, items);
   }
   return {
-    company: co,
+    workspace: co,
     pipeline: { id: p.id, name: p.name },
     pipelines: funnels.map((x) => ({
       id: x.id,
@@ -282,8 +282,8 @@ export async function getBoard(
         hasMore: count > DEAL_PAGE,
       };
     }),
-    canManage: canManageCrm(actor, companyId),
-    store: (await companyStore(tx, companyId)) !== null,
+    canManage: canManageCrm(actor, workspaceId),
+    store: (await workspaceStore(tx, workspaceId)) !== null,
   };
 }
 
@@ -310,7 +310,7 @@ export async function listDeals(
   if (input.stageId) {
     const [s] = await tx.select().from(stages).where(eq(stages.id, input.stageId));
     if (!s) throw new InboxError(404, 'not_found');
-    assertMember(actor, s.companyId);
+    assertMember(actor, s.workspaceId);
     scope = sql`d.stage_id = ${s.id}::uuid`;
     // 48-screen-layout criterion 24: the manual order of the stage
     order = sql`d.position, d.id`;
@@ -318,7 +318,7 @@ export async function listDeals(
   } else if (input.contactId) {
     const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
     if (!c) throw new InboxError(404, 'not_found');
-    assertMember(actor, c.companyId);
+    assertMember(actor, c.workspaceId);
     scope = sql`d.contact_id = ${c.id}::uuid`;
     order = sql`(d.status <> 'open'), d.updated_at desc, d.id desc`;
   } else {
@@ -373,7 +373,7 @@ export async function topPosition(tx: Tx, stageId: string, exceptId?: string): P
 /**
  * Where `dealId` lands right after `after` in `stageId` (`null` = first), in the stage's order
  * over every status, so each status filter keeps its order (criteria 26-28, 30, 31). `after`
- * must be another deal of that stage, else 409 `order_changed` (a deal of another company is
+ * must be another deal of that stage, else 409 `order_changed` (a deal of another workspace is
  * invisible through RLS, so it answers the same). The caller holds the stage's lock.
  */
 async function positionAfter(
@@ -417,8 +417,8 @@ async function lockDeal(tx: Tx, id: string) {
   return d;
 }
 
-export async function checkOwner(tx: Tx, companyId: string, ownerId: string): Promise<string> {
-  const ok = (await listCompanyAssignees(tx, companyId)).some((u) => u.id === ownerId);
+export async function checkOwner(tx: Tx, workspaceId: string, ownerId: string): Promise<string> {
+  const ok = (await listWorkspaceAssignees(tx, workspaceId)).some((u) => u.id === ownerId);
   if (!ok) throw new InboxError(422, 'invalid_owner');
   return ownerId;
 }
@@ -431,8 +431,8 @@ export async function checkConversation(tx: Tx, contactId: string, conversationI
   if (!c || c.contactId !== contactId) throw new InboxError(422, 'invalid_conversation');
 }
 
-/** A stage of any funnel of the company, with its funnel (63-sales-pipelines criterion 6). */
-async function stageIn(tx: Tx, companyId: string, stageId: string) {
+/** A stage of any funnel of the workspace, with its funnel (63-sales-pipelines criterion 6). */
+async function stageIn(tx: Tx, workspaceId: string, stageId: string) {
   const [s] = await tx
     .select({
       id: stages.id,
@@ -442,7 +442,7 @@ async function stageIn(tx: Tx, companyId: string, stageId: string) {
     })
     .from(stages)
     .innerJoin(pipelines, eq(pipelines.id, stages.pipelineId))
-    .where(and(eq(stages.id, stageId), eq(stages.companyId, companyId)));
+    .where(and(eq(stages.id, stageId), eq(stages.workspaceId, workspaceId)));
   if (!s) throw new InboxError(422, 'invalid_stage');
   return s;
 }
@@ -452,34 +452,34 @@ export async function holdStage(tx: Tx, stageId: string) {
   if (!(await lockStage(tx, stageId))) throw new InboxError(409, 'stage_gone');
 }
 
-export const severalFunnels = async (tx: Tx, companyId: string) =>
+export const severalFunnels = async (tx: Tx, workspaceId: string) =>
   (
     await tx
       .select({ id: pipelines.id })
       .from(pipelines)
-      .where(eq(pipelines.companyId, companyId))
+      .where(eq(pipelines.workspaceId, workspaceId))
       .limit(2)
   ).length > 1;
 
 /** Where a person's new deal starts: the stage named, else the funnel's first one. */
 export async function newDealStage(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   input: { stageId?: string | undefined; pipelineId?: string | undefined } = {},
 ) {
-  await ensurePipeline(tx, companyId);
+  await ensurePipeline(tx, workspaceId);
   const [p] = await tx
     .select()
     .from(pipelines)
     .where(
       and(
-        eq(pipelines.companyId, companyId),
+        eq(pipelines.workspaceId, workspaceId),
         input.pipelineId ? eq(pipelines.id, input.pipelineId) : eq(pipelines.isDefault, true),
       ),
     );
   if (!p) throw new InboxError(422, 'invalid_pipeline');
   if (input.stageId) {
-    const stage = await stageIn(tx, companyId, input.stageId);
+    const stage = await stageIn(tx, workspaceId, input.stageId);
     if (input.pipelineId && stage.pipelineId !== p.id) {
       throw new InboxError(422, 'invalid_pipeline');
     }
@@ -491,13 +491,13 @@ export async function newDealStage(
 }
 
 /** Where a deal that nobody placed begins: the first stage of the default funnel. */
-export const firstStage = (tx: Tx, companyId: string) => newDealStage(tx, companyId);
+export const firstStage = (tx: Tx, workspaceId: string) => newDealStage(tx, workspaceId);
 
-export const dealFieldRows = (tx: Tx, companyId: string) =>
+export const dealFieldRows = (tx: Tx, workspaceId: string) =>
   tx
     .select()
     .from(dealFields)
-    .where(eq(dealFields.companyId, companyId))
+    .where(eq(dealFields.workspaceId, workspaceId))
     .orderBy(asc(dealFields.position), asc(dealFields.id)) as unknown as Promise<
     (typeof customFields.$inferSelect)[]
   >;
@@ -531,21 +531,21 @@ export async function getDeal(tx: Tx, actor: Actor, id: string) {
       received_cents: string | number | null;
     }
   >(sql`
-    select ${DEAL_COLUMNS}, d.created_at, d.lost_reason, d.company_id, d.custom_fields,
+    select ${DEAL_COLUMNS}, d.created_at, d.lost_reason, d.workspace_id, d.custom_fields,
       d.discount_cents, d.shipping_cents, d.received_cents,
-      co.name as company_name
+      co.name as workspace_name
     from ${DEAL_FROM}
     where d.id = ${id}::uuid
   `);
   if (!row) throw new InboxError(404, 'not_found');
-  const companyId = String(row.company_id);
-  assertMember(actor, companyId);
-  const assignees = await listCompanyAssignees(tx, companyId);
+  const workspaceId = String(row.workspace_id);
+  assertMember(actor, workspaceId);
+  const assignees = await listWorkspaceAssignees(tx, workspaceId);
   const item = toItem(row);
-  const funnels = await companyFunnels(tx, companyId);
+  const funnels = await workspaceFunnels(tx, workspaceId);
   return {
     ...item,
-    company: { id: companyId, name: String(row.company_name) },
+    workspace: { id: workspaceId, name: String(row.workspace_name) },
     lostReason: (row.lost_reason as string | null) ?? null,
     createdAt: iso(row.created_at),
     owner: item.owner
@@ -557,16 +557,16 @@ export async function getDeal(tx: Tx, actor: Actor, id: string) {
     // 69-store-products: from the database alone, the store is read apart (criterion 20)
     products: await dealProducts(tx, actor, {
       id,
-      companyId,
+      workspaceId,
       status: item.status,
       discountCents: Number(row.discount_cents),
       shippingCents: row.shipping_cents === null ? null : Number(row.shipping_cents),
       receivedCents: row.received_cents === null ? null : Number(row.received_cents),
     }),
-    definitions: (await dealFieldRows(tx, companyId)).map((f) => toDef(f)),
-    canManage: canManageCrm(actor, companyId),
+    definitions: (await dealFieldRows(tx, workspaceId)).map((f) => toDef(f)),
+    canManage: canManageCrm(actor, workspaceId),
     assignees,
-    canDelete: canManageCrm(actor, companyId),
+    canDelete: canManageCrm(actor, workspaceId),
   };
 }
 
@@ -613,7 +613,7 @@ export async function updateDeal(
   if (patch.after === id) throw new InboxError(400, 'invalid_request');
   if (patch.fields) {
     // before any row, as the deletion of a field does (criterion 14)
-    const [cur] = await tx.select({ co: deals.companyId }).from(deals).where(eq(deals.id, id));
+    const [cur] = await tx.select({ co: deals.workspaceId }).from(deals).where(eq(deals.id, id));
     if (!cur) throw new InboxError(404, 'not_found');
     await lockDealFields(tx, cur.co, 'save');
   }
@@ -622,13 +622,13 @@ export async function updateDeal(
   if (patch.stageId !== undefined || patch.after !== undefined) {
     const [cur] = await tx.select().from(deals).where(eq(deals.id, id));
     if (!cur) throw new InboxError(404, 'not_found');
-    assertMember(actor, cur.companyId);
+    assertMember(actor, cur.workspaceId);
     locked = patch.stageId ?? cur.stageId;
-    await stageIn(tx, cur.companyId, locked);
+    await stageIn(tx, cur.workspaceId, locked);
     await holdStage(tx, locked);
   }
   const d = await lockDeal(tx, id);
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   // the deal changed stage between the read and its lock: its place is no longer known
   if (locked !== undefined && patch.stageId === undefined && d.stageId !== locked) {
     throw new InboxError(409, 'order_changed');
@@ -662,7 +662,7 @@ export async function updateDeal(
   }
   if (patch.ownerUserId !== undefined && patch.ownerUserId !== d.ownerUserId) {
     // An unchanged owner is never re-validated (break H3).
-    if (patch.ownerUserId) await checkOwner(tx, d.companyId, patch.ownerUserId);
+    if (patch.ownerUserId) await checkOwner(tx, d.workspaceId, patch.ownerUserId);
     const names = await tx
       .select({ id: users.id, name: users.name })
       .from(users)
@@ -681,7 +681,7 @@ export async function updateDeal(
   if (Object.keys(changes).length) rows.push({ action: 'deal.update', detail: { changes } });
   if (patch.fields && Object.keys(patch.fields).length > 0) {
     // one line per field, by its label, apart from the built-in changes (criterion 13)
-    const defs = await dealFieldRows(tx, d.companyId);
+    const defs = await dealFieldRows(tx, d.workspaceId);
     const next = { ...(d.customFields as Record<string, unknown>) };
     for (const { def, before, after } of readFields(
       defs,
@@ -702,8 +702,8 @@ export async function updateDeal(
 
   const newStage = patch.stageId !== undefined && patch.stageId !== d.stageId;
   if (newStage) {
-    const to = await stageIn(tx, d.companyId, patch.stageId as string);
-    const from = await stageIn(tx, d.companyId, d.stageId);
+    const to = await stageIn(tx, d.workspaceId, patch.stageId as string);
+    const from = await stageIn(tx, d.workspaceId, d.stageId);
     set.stageId = to.id;
     // the funnel always follows the stage (63-sales-pipelines criterion 6)
     set.pipelineId = to.pipelineId;
@@ -763,7 +763,7 @@ export async function updateDeal(
     if (set.position === undefined || set.position === d.position) return null;
     // a move inside the stage: no audit row and the deal's last change stays (criteria 26, 29)
     await tx.update(deals).set({ position: set.position }).where(eq(deals.id, id));
-    return { companyId: d.companyId, dealId: id, contactId: d.contactId };
+    return { workspaceId: d.workspaceId, dealId: id, contactId: d.contactId };
   }
   await tx
     .update(deals)
@@ -771,30 +771,30 @@ export async function updateDeal(
     .where(eq(deals.id, id));
   for (const r of rows) {
     await audit(tx, actor, {
-      companyId: d.companyId,
+      workspaceId: d.workspaceId,
       action: r.action,
       targetType: 'deal',
       targetId: id,
       detail: r.detail,
     });
   }
-  return { companyId: d.companyId, dealId: id, contactId: d.contactId };
+  return { workspaceId: d.workspaceId, dealId: id, contactId: d.contactId };
 }
 
 /** `DELETE /deals/:id` (criterion 31): admins and masters only. */
 export async function deleteDeal(tx: Tx, actor: Actor, id: string): Promise<DealChanged> {
   const d = await lockDeal(tx, id);
-  assertCanManage(actor, d.companyId);
+  assertCanManage(actor, d.workspaceId);
   await tx.delete(deals).where(eq(deals.id, id));
   await audit(tx, actor, {
-    companyId: d.companyId,
+    workspaceId: d.workspaceId,
     action: 'deal.delete',
     targetType: 'deal',
     targetId: id,
     // `contactId`: the row is found when the contact is erased later (AD-113)
     detail: { title: d.title, contactId: d.contactId },
   });
-  return { companyId: d.companyId, dealId: id, contactId: d.contactId };
+  return { workspaceId: d.workspaceId, dealId: id, contactId: d.contactId };
 }
 
 export interface DealActivity {
@@ -814,7 +814,7 @@ export async function dealActivity(
 ): Promise<{ items: DealActivity[]; nextCursor: string | null }> {
   const [d] = await tx.select().from(deals).where(eq(deals.id, id));
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   const conds = [eq(auditLog.targetType, 'deal'), eq(auditLog.targetId, id)];
   if (before) {
     conds.push(
@@ -841,8 +841,8 @@ export async function dealActivity(
   };
 }
 
-/** `GET /companies/:id/assignees`: who a deal of the company may be owned by. */
-export async function companyAssignees(tx: Tx, actor: Actor, companyId: string) {
-  assertMember(actor, companyId);
-  return listCompanyAssignees(tx, companyId);
+/** `GET /workspaces/:id/assignees`: who a deal of the workspace may be owned by. */
+export async function workspaceAssignees(tx: Tx, actor: Actor, workspaceId: string) {
+  assertMember(actor, workspaceId);
+  return listWorkspaceAssignees(tx, workspaceId);
 }

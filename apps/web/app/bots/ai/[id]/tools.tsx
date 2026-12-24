@@ -53,11 +53,11 @@ const toggle = (list: string[], id: string, on: boolean) =>
   on ? (list.includes(id) ? list : [...list, id]) : list.filter((x) => x !== id);
 
 export function AgentTools({
-  companyId,
+  workspaceId,
   value,
   onChange,
 }: {
-  companyId: string;
+  workspaceId: string;
   value: ToolChoice;
   onChange: (v: ToolChoice) => void;
 }) {
@@ -71,12 +71,15 @@ export function AgentTools({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     Promise.all([
-      api<ToolItem[]>(`/ai-tools?companyId=${companyId}`),
-      api<FieldDef[]>(`/custom-fields?companyId=${companyId}`).catch(() => [] as FieldDef[]),
-      api<TagDef[]>(`/tags?companyId=${companyId}`).catch(() => [] as TagDef[]),
-      api<SkillList>(`/ai-skills?companyId=${companyId}`).catch(() => ({ skills: [], global: [] })),
-      api<FieldDef[]>(`/deal-fields?companyId=${companyId}`).catch(() => [] as FieldDef[]),
-      api<{ enabled: boolean }>(`/companies/${companyId}/ai-autofill`).catch(() => null),
+      api<ToolItem[]>(`/ai-tools?workspaceId=${workspaceId}`),
+      api<FieldDef[]>(`/custom-fields?workspaceId=${workspaceId}`).catch(() => [] as FieldDef[]),
+      api<TagDef[]>(`/tags?workspaceId=${workspaceId}`).catch(() => [] as TagDef[]),
+      api<SkillList>(`/ai-skills?workspaceId=${workspaceId}`).catch(() => ({
+        skills: [],
+        global: [],
+      })),
+      api<FieldDef[]>(`/deal-fields?workspaceId=${workspaceId}`).catch(() => [] as FieldDef[]),
+      api<{ enabled: boolean }>(`/workspaces/${workspaceId}/ai-autofill`).catch(() => null),
     ])
       .then(([c, f, t, s, d, a]) => {
         setAutofill(a?.enabled ?? true);
@@ -87,7 +90,7 @@ export function AgentTools({
         setSkills(s);
       })
       .catch(() => setFailed(true));
-  }, [companyId]);
+  }, [workspaceId]);
 
   if (failed) return <p className="muted">{tr('ai.couldntLoadTheTools')}</p>;
   if (!catalog) {
@@ -163,7 +166,7 @@ export function AgentTools({
                     key={t.id}
                     tool={t}
                     state={toolState(value, t)}
-                    companyOff={!autofill && AUTOFILL_TOOL_IDS.includes(t.id)}
+                    workspaceOff={!autofill && AUTOFILL_TOOL_IDS.includes(t.id)}
                     onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
                   />
                 ))}
@@ -198,7 +201,7 @@ export function AgentTools({
           <div className="tool-group">
             <span className="tool-group-title">{tr('ai.tagsTheAiCanUse')}</span>
             {tags.length === 0 ? (
-              <p className="muted">{tr('ai.theCompanyHasNoTagsYet')}</p>
+              <p className="muted">{tr('ai.theWorkspaceHasNoTagsYet')}</p>
             ) : (
               <>
                 <ChipsInput

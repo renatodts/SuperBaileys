@@ -16,9 +16,9 @@ import { pt } from './tr';
 
 // 58-inbox-queues: the rules behind the inbox filter, the switch and the lines it writes.
 
-const queue = (id: string, companyId: string, over: Partial<Queue> = {}): Queue => ({
+const queue = (id: string, workspaceId: string, over: Partial<Queue> = {}): Queue => ({
   id,
-  companyId,
+  workspaceId,
   name: id,
   autoAssign: true,
   maxOpen: 20,
@@ -32,7 +32,7 @@ const queue = (id: string, companyId: string, over: Partial<Queue> = {}): Queue 
 const list = [queue('Vendas', 'x'), queue('Suporte', 'x'), queue('Vendas2', 'y')];
 
 describe('the filter (criterion 7)', () => {
-  it('offers the queues of the company picked, or all', () => {
+  it('offers the queues of the workspace picked, or all', () => {
     expect(queuesOf(list, 'x').map((q) => q.id)).toEqual(['Vendas', 'Suporte']);
     expect(queuesOf(list, '')).toHaveLength(3);
   });
@@ -40,17 +40,17 @@ describe('the filter (criterion 7)', () => {
     expect(keepFilter('Vendas', list, 'x')).toBe('Vendas');
     expect(keepFilter('Vendas', list, 'y')).toBe('');
     expect(keepFilter('mine', list, 'y')).toBe('mine');
-    // a company with no queues shows no control, so no hidden filter stays on
+    // a workspace with no queues shows no control, so no hidden filter stays on
     expect(keepFilter('none', list, 'z')).toBe('');
   });
-  it('says whose queue it is only when more than one company is listed', () => {
-    const companies = [
+  it('says whose queue it is only when more than one workspace is listed', () => {
+    const workspaces = [
       { id: 'x', name: 'Padaria' },
       { id: 'y', name: 'Oficina' },
     ];
     const [a] = list as [Queue];
-    expect(queueLabel(a, list, companies)).toBe('Vendas · Padaria');
-    expect(queueLabel(a, queuesOf(list, 'x'), companies)).toBe('Vendas');
+    expect(queueLabel(a, list, workspaces)).toBe('Vendas · Padaria');
+    expect(queueLabel(a, queuesOf(list, 'x'), workspaces)).toBe('Vendas');
   });
 });
 

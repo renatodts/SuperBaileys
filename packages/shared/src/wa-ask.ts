@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 
 // One-off questions of the api to the gateway that holds a number (61-crm-tools door 4, AD-080):
 // is this phone on WhatsApp, and which photo does this contact show. The api waits for the answer
@@ -17,7 +17,7 @@ export interface AskRedis {
 const uuid = z.string().uuid();
 const question = {
   numberId: uuid,
-  companyId: uuid,
+  workspaceId: uuid,
   askId: uuid,
   at: z.string().datetime(),
 };
@@ -31,7 +31,7 @@ export const WA_PHOTO_WAIT_MS = 30_000;
 const ANSWER_TTL_S = 60;
 const POLL_MS = 150;
 
-export const waAskSchema = ofCompany(
+export const waAskSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.ask'),
     ...question,
@@ -40,7 +40,7 @@ export const waAskSchema = ofCompany(
 );
 export type WaAsk = z.infer<typeof waAskSchema>;
 
-export const waPhotoSchema = ofCompany(
+export const waPhotoSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.photo'),
     ...question,

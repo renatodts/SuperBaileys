@@ -17,7 +17,6 @@ import {
 } from '../src/inbox.js';
 import {
   botRuns,
-  companies,
   contacts,
   conversations,
   httpCredentials,
@@ -25,6 +24,7 @@ import {
   users,
   waGroups,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -47,7 +47,7 @@ const id = { x: '', number: '', user: '', cred: '', flow: '' };
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 const flow = (http: Record<string, unknown> = {}): Flow =>
   ({
@@ -76,7 +76,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(workspaces).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
@@ -84,7 +84,7 @@ beforeAll(async () => {
     const [n] = await tx
       .insert(waNumbers)
       .values({
-        companyId: x?.id as string,
+        workspaceId: x?.id as string,
         label: 'Loja',
         phone: '5511900000001',
       })
@@ -96,7 +96,7 @@ beforeAll(async () => {
     name: 'Ana',
     roleIn: (c: string) => (c === id.x ? 'admin' : null),
   };
-  id.flow = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Pedidos' }))).id;
+  id.flow = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Pedidos' }))).id;
 });
 afterAll(async () => {
   await app.close();
@@ -140,7 +140,7 @@ beforeEach(async () => {
 
 async function customer(text: string, over: Partial<InboundMessage> = {}) {
   const e: InboundMessage = {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -180,7 +180,7 @@ async function waiting(): Promise<HttpTurnRef> {
   if (!out.schedule.http) throw new Error('no call queued');
   expect(out.sends.map((s) => s.text)).toEqual(['Vou consultar']);
   const { conversationId, runId, turn } = out.schedule.http;
-  return { companyId: id.x, conversationId, runId, turn };
+  return { workspaceId: id.x, conversationId, runId, turn };
 }
 const prepare = (ref: HttpTurnRef, retried = false) =>
   prepareHttpTurn(app.db, cipher, ref, { retried });
@@ -498,7 +498,7 @@ describe('groups (19)', () => {
     const { out } = await inGroup('pedido');
     const http = out.schedule.http;
     if (!http) throw new Error('no call queued');
-    const ref = { ...http, companyId: id.x };
+    const ref = { ...http, workspaceId: id.x };
     expect((await prepare(ref)).kind).toBe('call');
     expect((await inGroup('e aí?')).out.sends).toEqual([]);
     const done = await applyHttpTurn(app.db, ref, 'busca', good);

@@ -30,8 +30,6 @@ import {
 import { distributeQueues } from '../src/queues.js';
 import {
   auditLog,
-  companies,
-  companyMembers,
   contacts,
   contactTags,
   contactWaIds,
@@ -41,6 +39,8 @@ import {
   tags,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { startConversation } from '../src/start-conversation.js';
 import { withSystem, withTenant } from '../src/tenant.js';
@@ -61,7 +61,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const cos = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const people = await tx
@@ -70,8 +70,8 @@ beforeAll(async () => {
         ['Dora', 'Ana', 'Bia'].map((name) => ({ name, email: `${name}@x.com`, passwordHash: 'x' })),
       )
       .returning();
-    const number = (label: string, company: number) => ({
-      companyId: cos[company]?.id as string,
+    const number = (label: string, workspace: number) => ({
+      workspaceId: cos[workspace]?.id as string,
       label,
       desiredState: 'running' as const,
       status: 'connected' as const,
@@ -90,9 +90,9 @@ beforeAll(async () => {
       n2: nums[1]?.id,
       ny: nums[2]?.id,
     });
-    await tx.insert(companyMembers).values(
+    await tx.insert(workspaceMembers).values(
       people.map((p, i) => ({
-        companyId: id.x,
+        workspaceId: id.x,
         userId: p.id,
         role: i === 0 ? ('admin' as const) : ('agent' as const),
       })),
@@ -107,8 +107,8 @@ afterAll(async () => {
 });
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
-const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { companyIds }, fn);
+const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], workspaceIds = [id.x]) =>
+  withTenant(app.db, { workspaceIds }, fn);
 
 beforeEach(async () => {
   await system(async (tx) => {
@@ -136,7 +136,7 @@ const contact = (over: NewContact = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(contacts)
-      .values({ companyId: id.x, ...over })
+      .values({ workspaceId: id.x, ...over })
       .returning();
     return c?.id as string;
   });
@@ -149,7 +149,7 @@ let seq = 0;
 const inbound = (chatJid: string, over: Record<string, unknown> = {}) =>
   inX((tx) =>
     ingestInbound(tx, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.n1,
       waMessageId: `m${++seq}`,
       chatJid,
@@ -210,7 +210,7 @@ describe('S1: start a conversation', () => {
     const c = await contact({ phone: PHONE, jid: JID });
     await start(c);
     await inbound(JID);
-    await distributeQueues(app.db, { companyIds: [id.x] }, [id.bia]);
+    await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.bia]);
     const [conv] = await system((tx) => tx.select().from(conversations));
     expect(conv).toMatchObject({ status: 'open', ownerUserId: id.ana, botHold: true });
   });
@@ -247,7 +247,7 @@ describe('S1: start a conversation', () => {
     if (merged) {
       await system((tx) =>
         tx.insert(contactWaIds).values({
-          companyId: id.x,
+          workspaceId: id.x,
           contactId: other,
           waId: merged,
           seen: true,
@@ -262,7 +262,7 @@ describe('S1: start a conversation', () => {
     expect(await row(c)).toMatchObject({ jid: null, lid: null });
   });
 
-  it('refuses a number of another company, stopped or off, and what the caller cannot see (7)', async () => {
+  it('refuses a number of another workspace, stopped or off, and what the caller cannot see (7)', async () => {
     const c = await contact({ phone: PHONE, jid: JID });
     await expect(start(c, ana, undefined, id.ny)).rejects.toEqual(code('not_found'));
     await expect(inX((tx) => startConversation(tx, ana, c, id.ny), [id.x, id.y])).rejects.toEqual(
@@ -353,7 +353,7 @@ describe('review finding 1: a message being sent while the contact changes', () 
 
 describe('S2: export', () => {
   const read = async (input: { q?: string; tagId?: string } = {}) => {
-    const csv = await inX((tx) => exportContacts(tx, admin, { companyId: id.x, ...input }));
+    const csv = await inX((tx) => exportContacts(tx, admin, { workspaceId: id.x, ...input }));
     return { csv, ...parseCsv(decodeCsv(new TextEncoder().encode(csv))) };
   };
   const field = (
@@ -361,18 +361,18 @@ describe('S2: export', () => {
     label: string,
     type: 'text' | 'multiselect' | 'money' | 'date' | 'select',
     options?: string[],
-  ) => inX((tx) => createField(tx, admin, { companyId: id.x, key, label, type, options }));
+  ) => inX((tx) => createField(tx, admin, { workspaceId: id.x, key, label, type, options }));
 
-  it('has every contact of the company in the order of the list, filtered, and audits (8, 9, 11)', async () => {
+  it('has every contact of the workspace in the order of the list, filtered, and audits (8, 9, 11)', async () => {
     const zeca = await contact({ name: 'zeca', phone: PHONE });
     await contact({ name: 'Álvaro' });
-    await contact({ name: 'De outra', companyId: id.y });
+    await contact({ name: 'De outra', workspaceId: id.y });
     const [vip] = await system((tx) =>
-      tx.insert(tags).values({ companyId: id.x, name: 'VIP', color: 'gray' }).returning(),
+      tx.insert(tags).values({ workspaceId: id.x, name: 'VIP', color: 'gray' }).returning(),
     );
     const tagId = vip?.id as string;
     await system((tx) =>
-      tx.insert(contactTags).values({ companyId: id.x, contactId: zeca, tagId }),
+      tx.insert(contactTags).values({ workspaceId: id.x, contactId: zeca, tagId }),
     );
     expect((await read()).rows.map((r) => r.cells)).toEqual([
       ['Álvaro', '', ''],
@@ -392,8 +392,8 @@ describe('S2: export', () => {
     );
   });
 
-  it('only a company admin or master (8)', async () => {
-    await expect(inX((tx) => exportContacts(tx, ana, { companyId: id.x }))).rejects.toEqual(
+  it('only a workspace admin or master (8)', async () => {
+    await expect(inX((tx) => exportContacts(tx, ana, { workspaceId: id.x }))).rejects.toEqual(
       code('forbidden'),
     );
   });
@@ -431,7 +431,7 @@ describe('S2: export', () => {
     const load = (text: string) =>
       inX((tx) =>
         importContacts(tx, admin, {
-          companyId: id.x,
+          workspaceId: id.x,
           file: new TextEncoder().encode(text),
           dryRun: false,
         }),
@@ -454,10 +454,10 @@ describe('S3: the inbox by tag (12)', () => {
     await start(a);
     await start(b, bia);
     const [vip] = await system((tx) =>
-      tx.insert(tags).values({ companyId: id.x, name: 'VIP', color: 'gray' }).returning(),
+      tx.insert(tags).values({ workspaceId: id.x, name: 'VIP', color: 'gray' }).returning(),
     );
     const tagId = vip?.id as string;
-    await system((tx) => tx.insert(contactTags).values({ companyId: id.x, contactId: a, tagId }));
+    await system((tx) => tx.insert(contactTags).values({ workspaceId: id.x, contactId: a, tagId }));
     const list = async (view: 'all' | 'mine', userId: string, tag?: string) =>
       (
         await inX((tx) => listConversations(tx, { view, userId, ...(tag ? { tagId: tag } : {}) }))
@@ -477,7 +477,7 @@ describe('S4: the photo', () => {
     await start(c, ana, undefined, id.n1);
     const both = await Promise.all([claim(c), claim(c)]);
     expect(both.filter(Boolean)).toEqual([
-      { companyId: id.x, contactId: c, numberId: id.n1, jid: JID },
+      { workspaceId: id.x, contactId: c, numberId: id.n1, jid: JID },
     ]);
     await system((tx) => tx.update(waNumbers).set({ status: 'reconnecting' }));
     await system((tx) => tx.update(contacts).set({ photoCheckedAt: null }));
@@ -532,7 +532,7 @@ describe('S5: the new types where they are stored (17, 18)', () => {
   const plans = (options: string[]) =>
     inX((tx) =>
       createField(tx, admin, {
-        companyId: id.x,
+        workspaceId: id.x,
         key: 'planos',
         label: 'Planos',
         type: 'multiselect',

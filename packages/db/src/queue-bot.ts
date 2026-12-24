@@ -118,7 +118,7 @@ export function entryDue(agent: Agent, enteredAt: Date, now: Date): Date | null 
 export const entryLate = (due: Date, now: Date): boolean => now.getTime() - due.getTime() > DAY_MS;
 
 export interface QueueEntry {
-  companyId: string;
+  workspaceId: string;
   conversationId: string;
   enteredAt: string;
 }
@@ -131,14 +131,14 @@ export interface QueueEntry {
 export async function queueEntriesDue(
   appDb: Db,
   now: Date = new Date(),
-  onError?: (companyId: string, err: unknown) => void,
+  onError?: (workspaceId: string, err: unknown) => void,
 ): Promise<QueueEntry[]> {
-  const companies = await appDb.execute<{ company_id: string }>(
-    sql`select company_id from queue_bot_entries()`,
+  const workspaces = await appDb.execute<{ workspace_id: string }>(
+    sql`select workspace_id from queue_bot_entries()`,
   );
   const out: QueueEntry[] = [];
-  for (const co of companies) {
-    const t = { companyIds: [co.company_id] };
+  for (const co of workspaces) {
+    const t = { workspaceIds: [co.workspace_id] };
     try {
       const rows = await withTenant(appDb, t, (tx) =>
         tx
@@ -165,7 +165,7 @@ export async function queueEntriesDue(
           .leftJoin(botAgents, eq(botAgents.id, queues.botAgentId))
           .where(
             and(
-              eq(conversations.companyId, co.company_id),
+              eq(conversations.workspaceId, co.workspace_id),
               isNotNull(conversations.queueBotAt),
               eq(conversations.status, 'waiting'),
             ),
@@ -180,13 +180,13 @@ export async function queueEntriesDue(
           if (!r.recent || !due || due > now || entryLate(due, now)) continue;
         }
         out.push({
-          companyId: co.company_id,
+          workspaceId: co.workspace_id,
           conversationId: r.id,
           enteredAt: r.at.toISOString(),
         });
       }
     } catch (err) {
-      onError?.(co.company_id, err);
+      onError?.(co.workspace_id, err);
     }
   }
   return out;

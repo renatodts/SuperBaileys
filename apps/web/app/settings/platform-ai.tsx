@@ -34,7 +34,7 @@ interface AdminAi {
     provider: 'tavily' | 'searxng' | null;
     url: string | null;
     keyHint: string | null;
-    dailyPerCompany: number;
+    dailyPerWorkspace: number;
     monthlyInstance: number;
   };
   skills: SkillItem[];
@@ -58,7 +58,7 @@ const errorOf = (tr: Translate, err: unknown) =>
 const PARTS = ['tools', 'search', 'skills', 'mcp'] as const;
 type Part = (typeof PARTS)[number];
 
-/** Platform › AI: what the installation offers to every company, one part at a time. */
+/** Platform › AI: what the installation offers to every workspace, one part at a time. */
 export function PlatformAi() {
   const tr = useT();
   const { me } = useSettings();
@@ -238,7 +238,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
   const [provider, setProvider] = useState<Provider>(s.provider ?? 'none');
   const [key, setKey] = useState('');
   const [url, setUrl] = useState(s.url ?? '');
-  const [daily, setDaily] = useState(String(s.dailyPerCompany));
+  const [daily, setDaily] = useState(String(s.dailyPerWorkspace));
   const [monthly, setMonthly] = useState(String(s.monthlyInstance));
   const [error, setError] = useState<string | null>(null);
   const say = useToast('success');
@@ -256,7 +256,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
       setError(errorTexts(tr).invalid_settings as string);
       return;
     }
-    const search: Record<string, unknown> = { provider, dailyPerCompany: d, monthlyInstance: m };
+    const search: Record<string, unknown> = { provider, dailyPerWorkspace: d, monthlyInstance: m };
     if (provider === 'tavily' && key.trim()) search.key = key.trim();
     if (provider === 'searxng') search.url = url;
     try {
@@ -329,7 +329,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
             </label>
           )}
           <label>
-            {tr('admin.searchesADayPerCompany')}
+            {tr('admin.searchesADayPerWorkspace')}
             <input
               value={daily}
               onChange={(e) => setDaily(e.target.value)}
@@ -489,7 +489,7 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
   );
 }
 
-/** The global MCP servers (35-mcp-servers criteria 23, 24, 24a): offered to every company. */
+/** The global MCP servers (35-mcp-servers criteria 23, 24, 24a): offered to every workspace. */
 function GlobalMcp({
   items,
   reload,

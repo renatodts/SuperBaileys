@@ -4,7 +4,7 @@ import {
   type ModeState,
   modeBlocked,
   modeHelp,
-  severalCompanies,
+  severalWorkspaces,
   WORKSPACES_HREF,
 } from '../lib/mode';
 import { settingsSections } from '../lib/settings';
@@ -15,7 +15,7 @@ import { pt } from './tr';
 const admin = {
   isSuperAdmin: true,
   canManageTeam: true,
-  companies: [{ id: 'c', name: 'Loja', role: 'admin' as const }],
+  workspaces: [{ id: 'c', name: 'Loja', role: 'admin' as const }],
 };
 const platform = (me: Parameters<typeof settingsSections>[1]) =>
   settingsSections(pt, me)
@@ -36,18 +36,18 @@ describe('the Platform category', () => {
       'audit',
       'mode',
     ]);
-    expect(platform({ ...admin, companies: [], mode: 'personal' })).toContain('workspaces');
+    expect(platform({ ...admin, workspaces: [], mode: 'personal' })).toContain('workspaces');
   });
 });
 
 describe('the modes', () => {
-  it('say whether there are several companies', () => {
-    expect(MODES.map((mode) => severalCompanies({ mode }))).toEqual([false, true]);
-    expect(severalCompanies({})).toBe(true);
+  it('say whether there are several workspaces', () => {
+    expect(MODES.map((mode) => severalWorkspaces({ mode }))).toEqual([false, true]);
+    expect(severalWorkspaces({})).toBe(true);
   });
   it('that do not fit say how many there are (criteria 4, 5, 8)', () => {
-    const now = (mode: ModeState['mode'], companies: number) =>
-      MODES.map((m) => modeBlocked(pt, m, { mode, companies }));
+    const now = (mode: ModeState['mode'], workspaces: number) =>
+      MODES.map((m) => modeBlocked(pt, m, { mode, workspaces }));
     expect(now('workspaces', 1)).toEqual([null, null]);
     expect(now('workspaces', 3)).toEqual(['Precisa de um só workspace ativo. Hoje são 3.', null]);
     expect(now('workspaces', 0)).toEqual([
@@ -57,8 +57,8 @@ describe('the modes', () => {
     expect(now('personal', 0)).toEqual([null, null]);
   });
   it('that are blocked say how to free them, and where (criterion 14)', () => {
-    expect(modeHelp(pt, 'personal', { mode: 'workspaces', companies: 1 })).toBeNull();
-    expect(modeHelp(pt, 'personal', { mode: 'workspaces', companies: 3 })).toEqual({
+    expect(modeHelp(pt, 'personal', { mode: 'workspaces', workspaces: 1 })).toBeNull();
+    expect(modeHelp(pt, 'personal', { mode: 'workspaces', workspaces: 3 })).toEqual({
       title: 'Ainda não dá para mudar para Pessoal',
       why: 'Este modo funciona com só um workspace. Há 3 workspaces ativos.',
       how: 'Arquive os workspaces que você não usa, até sobrar só um. As pessoas dos workspaces arquivados perdem o acesso, mas nada é apagado.',

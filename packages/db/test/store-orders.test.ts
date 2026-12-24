@@ -9,7 +9,6 @@ import { getBoard } from '../src/deals.js';
 import { type Actor, findOrCreateContact } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  companies,
   contacts,
   contactWaIds,
   customFields,
@@ -20,6 +19,7 @@ import {
   storeOrders,
   stores,
   users,
+  workspaces,
 } from '../src/schema.js';
 import { noteReceived } from '../src/store-events.js';
 import {
@@ -51,9 +51,9 @@ let master: AiActor & Actor;
 const GONE = '99999999-9999-4999-8999-999999999999';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const inBoth = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -62,14 +62,14 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
-    const of = { companyId: x?.id as string };
+    const of = { workspaceId: x?.id as string };
     await tx.insert(customFields).values({ ...of, key: 'mail', label: 'Mail', type: 'email' });
     const [p] = await tx
       .insert(pipelines)
@@ -102,8 +102,8 @@ beforeEach(async () => {
   await asOwner(async (tx) => {
     await tx.execute(sql`truncate deals, deal_sales, store_orders, stores, merged_records cascade`);
     await tx.delete(contacts);
-    const values = [id.x, id.y].map((companyId) => ({
-      companyId,
+    const values = [id.x, id.y].map((workspaceId) => ({
+      workspaceId,
       baseUrl: 'https://store.example/api',
       active: true,
       readKey: Buffer.from('x'),
@@ -112,8 +112,8 @@ beforeEach(async () => {
       siteSince: new Date(Date.now() - 3600_000),
     }));
     const rows = await tx.insert(stores).values(values).returning();
-    id.store = rows.find((r) => r.companyId === id.x)?.id as string;
-    id.storeY = rows.find((r) => r.companyId === id.y)?.id as string;
+    id.store = rows.find((r) => r.workspaceId === id.x)?.id as string;
+    id.storeY = rows.find((r) => r.workspaceId === id.y)?.id as string;
   });
 });
 
@@ -143,8 +143,8 @@ const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({
   ...over,
 });
 const receive = (over: Partial<StoreOrder> = {}, storeId = id.store) => {
-  const companyIds = [storeId === id.store ? id.x : id.y];
-  return withTenant(app.db, { companyIds }, async (tx) => {
+  const workspaceIds = [storeId === id.store ? id.x : id.y];
+  return withTenant(app.db, { workspaceIds }, async (tx) => {
     const s = await storeToReceive(tx, cipher, storeId);
     if (!s) throw new Error('no store');
     return receiveOrder(tx, s, order(over));
@@ -153,7 +153,7 @@ const receive = (over: Partial<StoreOrder> = {}, storeId = id.store) => {
 const rowOf = async (number = 1042) =>
   (await asOwner((tx) => tx.select().from(storeOrders).where(eq(storeOrders.number, number))))[0];
 const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
-  const values = { companyId: id.x, ...over };
+  const values = { workspaceId: id.x, ...over };
   const [c] = await asOwner((tx) => tx.insert(contacts).values(values).returning());
   if (!c) throw new Error('no contact');
   return c;
@@ -165,7 +165,7 @@ const deal = async (
   sale: Partial<typeof dealSales.$inferInsert> | null = {},
 ) =>
   asOwner(async (tx) => {
-    const of = { companyId: id.x };
+    const of = { workspaceId: id.x };
     const [d] = await tx
       .insert(deals)
       .values({
@@ -202,15 +202,15 @@ const merge = async (keep: string, other: string) =>
 
 describe('receiving', () => {
   it('finds the tenant of a store only while it is active (3)', async () => {
-    expect(await storeForCall(app.db, id.store)).toEqual({ companyId: id.x });
+    expect(await storeForCall(app.db, id.store)).toEqual({ workspaceId: id.x });
     expect(await storeForCall(app.db, GONE)).toBeNull();
     expect(await storeForCall(app.db, "x' or 1=1")).toBeNull();
     await asOwner((tx) =>
-      tx.update(companies).set({ status: 'archived' }).where(eq(companies.id, id.x)),
+      tx.update(workspaces).set({ status: 'archived' }).where(eq(workspaces.id, id.x)),
     );
     expect(await storeForCall(app.db, id.store)).toBeNull();
     await asOwner((tx) =>
-      tx.update(companies).set({ status: 'active' }).where(eq(companies.id, id.x)),
+      tx.update(workspaces).set({ status: 'active' }).where(eq(workspaces.id, id.x)),
     );
   });
 
@@ -295,7 +295,7 @@ describe('receiving', () => {
     // an order that a check brought does not say that the messages work (73-store-check 8)
     await receive();
     expect(await status()).toMatchObject({ receivedAt: null, refused: { code: 'bad_signature' } });
-    const of = { companyId: id.x, storeId: id.store };
+    const of = { workspaceId: id.x, storeId: id.store };
     await inX((tx) => noteReceived(tx, of, 'evt', { result: 'done' }));
     expect(await status()).toMatchObject({ receivedAt: expect.any(String), refused: null });
     await expect(status(agent)).rejects.toMatchObject({ status: 403 });
@@ -304,7 +304,7 @@ describe('receiving', () => {
   it('is closed by RLS', async () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
     await receive();
-    const other = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+    const other = await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
       tx.select().from(storeOrders),
     );
     expect(other).toEqual([]);
@@ -357,7 +357,7 @@ describe('whose order it is', () => {
     const ana = await contact({ phone: '5548911112222', jid: '5548911112222@s.whatsapp.net' });
     await asOwner((tx) =>
       tx.insert(contactWaIds).values({
-        companyId: id.x,
+        workspaceId: id.x,
         contactId: ana.id,
         waId: '554899990000@s.whatsapp.net',
         seen: true,
@@ -409,7 +409,7 @@ describe('whose order it is', () => {
     expect(activity.items[0]).toMatchObject({ action: 'contact.create', actorName: 'Example' });
     const wrote = await inX((tx) =>
       findOrCreateContact(tx, {
-        companyId: id.x,
+        workspaceId: id.x,
         chatJid: '554899990000@s.whatsapp.net',
         fromMe: false,
         pushName: 'Mari',
@@ -453,7 +453,7 @@ describe('whose order it is', () => {
   it('keeps the choice of a person, even of a contact deleted since (13)', async () => {
     const ana = await contact({ phone: PHONE });
     const bia = await contact({ name: 'Bia' });
-    const inY = await contact({ companyId: id.y });
+    const inY = await contact({ workspaceId: id.y });
     await receive();
     const orderId = (await rowOf())?.id as string;
     const link = (contactId: string, a: Actor = agent) =>
@@ -506,7 +506,7 @@ describe('what the screens read', () => {
 
   it('marks a paid order that is being canceled, until it goes on (17)', async () => {
     const state = async () =>
-      (await inX((tx) => listOrders(tx, agent, { companyId: id.x }))).items[0]?.canceling;
+      (await inX((tx) => listOrders(tx, agent, { workspaceId: id.x }))).items[0]?.canceling;
     await receive({ withdrawalAskedAt: '2026-12-22T13:00:00Z' });
     expect(await state()).toBe(true);
     await receive({ version: 2 });
@@ -519,7 +519,7 @@ describe('what the screens read', () => {
     await receive();
     await receive({ number: 2, customer: { name: 'Zé', whatsapp: null, email: null } });
     const read = (unlinked: boolean, a: Actor = agent) =>
-      inX((tx) => listOrders(tx, a, { companyId: id.x, unlinked }));
+      inX((tx) => listOrders(tx, a, { workspaceId: id.x, unlinked }));
     expect(await read(false)).toMatchObject({ total: 2, unlinked: 1 });
     expect((await read(true)).items.map((i) => i.number)).toEqual([2]);
     const stranger = { ...agent, roleIn: () => null };
@@ -551,14 +551,14 @@ describe('what the screens read', () => {
     expect(await shown()).toEqual([3]);
   });
 
-  it("never shows another company's order on a deal", async () => {
+  it("never shows another workspace's order on a deal", async () => {
     const ana = await contact();
     const dealId = await deal(ana.id);
     const got = await receive({ saleId: dealId }, id.storeY);
     expect(got).not.toHaveProperty('dealId');
     const r = await inBoth(async (tx) => ({
       sale: await listOrders(tx, master, { dealId }),
-      all: await listOrders(tx, master, { companyId: id.y }),
+      all: await listOrders(tx, master, { workspaceId: id.y }),
       paid: await getBoard(tx, master, id.x, { status: 'won' }),
     }));
     expect(r.sale.items).toEqual([]);
@@ -577,7 +577,7 @@ describe('a sale that began again', () => {
     expect((await inX((tx) => listOrders(tx, agent, { dealId }))).items).toEqual([]);
   });
 
-  it('a company without a store has no closed sales of one (26)', async () => {
+  it('a workspace without a store has no closed sales of one (26)', async () => {
     await asOwner((tx) => tx.delete(stores).where(eq(stores.id, id.store)));
     expect((await inX((tx) => getBoard(tx, agent, id.x, {}))).store).toBe(false);
   });

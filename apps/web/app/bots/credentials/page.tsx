@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function HttpCredentialsPage() {
   const me = await requireMe();
-  // 51-http-integrations criterion 1: company admins, like MCPs
+  // 51-http-integrations criterion 1: workspace admins, like MCPs
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <CredentialsPage me={me} />;
 }

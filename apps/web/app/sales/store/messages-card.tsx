@@ -11,14 +11,14 @@ import { ErrorLine, Hint } from '../../ui';
 
 /** What the store's panel may ask to be sent on WhatsApp (78-store-messages criteria 6-8). */
 export function MessagesCard({
-  companyId,
+  workspaceId,
   numbers,
   store,
   test,
   onStore,
   onDirty,
 }: {
-  companyId: string;
+  workspaceId: string;
   numbers: NumberItem[] | null;
   store: StoreView;
   /** Nothing is real in this install: only the numbers of the list receive. */
@@ -86,7 +86,7 @@ export function MessagesCard({
               setNumber(e.target.value === (rules.defaultNumberId ?? '') ? null : e.target.value)
             }
           >
-            {numberChoices(tr, numbers, companyId, rules.defaultNumberId).map((o) => (
+            {numberChoices(tr, numbers, workspaceId, rules.defaultNumberId).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>

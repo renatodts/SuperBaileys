@@ -51,7 +51,7 @@ const c = {
   inOther: '',
 };
 const email = (n: string) => `${n}-${run}@x.com`;
-const events: { kind: string; companyId: string; contactId?: string }[] = [];
+const events: { kind: string; workspaceId: string; contactId?: string }[] = [];
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -60,7 +60,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, z, ox] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([
         { name: 'Padaria' },
         { name: 'Oficina' },
@@ -80,23 +80,23 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !carla || !mara) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'admin' },
-      { companyId: y.id, userId: carla.id, role: 'agent' },
-      { companyId: z.id, userId: ana.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'admin' },
+      { workspaceId: y.id, userId: carla.id, role: 'agent' },
+      { workspaceId: z.id, userId: ana.id, role: 'agent' },
     ]);
     await makeAdmins(tx, [mara.id], x.id, y.id, z.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'Balcão' })
+      .values({ workspaceId: x.id, label: 'Balcão' })
       .returning();
     const ins = async (row: typeof schema.contacts.$inferInsert) => {
       const [r] = await tx.insert(schema.contacts).values(row).returning();
       if (!r) throw new Error('seed');
       return r.id;
     };
-    const ax = { companyId: x.id };
+    const ax = { workspaceId: x.id };
     c.ana = await ins({
       ...ax,
       name: 'ana',
@@ -117,10 +117,10 @@ beforeAll(async () => {
     });
     c.alvaro = await ins({ ...ax, name: 'álvaro Silva Souza', phone: '5511987654321' });
     c.lidOnly = await ins({ ...ax, name: 'Zé', lid: '123456@lid' });
-    c.inY = await ins({ companyId: y.id, name: 'Yara', phone: '5521900000001' });
-    c.inZ = await ins({ companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
+    c.inY = await ins({ workspaceId: y.id, name: 'Yara', phone: '5521900000001' });
+    c.inZ = await ins({ workspaceId: z.id, name: 'Zuleica', phone: '5531900000001' });
     c.inOther = await ins({
-      companyId: ox.id,
+      workspaceId: ox.id,
       name: 'Olga',
       phone: '5541900000001',
     });
@@ -194,13 +194,13 @@ const waitFor = async (pred: () => boolean) => {
 };
 
 describe('S1: list and contact page', () => {
-  it('lists the companies the user sees, name A-Z ignoring case and accents, unnamed last (2, 5)', async () => {
+  it('lists the workspaces the user sees, name A-Z ignoring case and accents, unnamed last (2, 5)', async () => {
     const ana = await as('ana');
     const res = await ana.get('/contacts');
     expect(res.statusCode).toBe(200);
     const body = res.json();
     const names = body.items.map((i: { name: string | null }) => i.name);
-    // Zuleica is in an archived company, Yara in a company Ana is not in, Olga in another agency.
+    // Zuleica is in an archived workspace, Yara in a workspace Ana is not in, Olga in a third one.
     expect(names).toEqual(['álvaro Silva Souza', 'ana', 'Bruno', 'Zé', null]);
     expect(body.total).toBe(5);
     expect(body.pageSize).toBe(50);
@@ -209,7 +209,7 @@ describe('S1: list and contact page', () => {
     expect(ze.onWhatsApp).toBe(true);
     const alvaro = body.items[0];
     expect(alvaro.onWhatsApp).toBe(false);
-    expect(alvaro.company).toEqual({ id: id.x, name: 'Padaria' });
+    expect(alvaro.workspace).toEqual({ id: id.x, name: 'Padaria' });
   });
 
   it('searches the name ignoring case and accents, and the phone with 3+ digits (3)', async () => {
@@ -227,16 +227,16 @@ describe('S1: list and contact page', () => {
     expect(await names('50%')).toEqual([]);
   });
 
-  it('a master sees every active company; a company filter narrows it; an invisible one gives nothing (4, 5)', async () => {
+  it('a master sees every active workspace; a workspace filter narrows it; an invisible one gives nothing (4, 5)', async () => {
     const mara = await as('mara');
     const all = (await mara.get('/contacts')).json();
     expect(all.total).toBe(6);
-    const y = (await mara.get(`/contacts?companyId=${id.y}`)).json();
+    const y = (await mara.get(`/contacts?workspaceId=${id.y}`)).json();
     expect(y.items.map((i: { name: string }) => i.name)).toEqual(['Yara']);
     const carla = await as('carla');
-    const none = (await carla.get(`/contacts?companyId=${id.x}`)).json();
+    const none = (await carla.get(`/contacts?workspaceId=${id.x}`)).json();
     expect(none).toMatchObject({ items: [], total: 0 });
-    const other = (await mara.get(`/contacts?companyId=${id.ox}`)).json();
+    const other = (await mara.get(`/contacts?workspaceId=${id.ox}`)).json();
     expect(other.total).toBe(0);
   });
 
@@ -246,7 +246,7 @@ describe('S1: list and contact page', () => {
     expect((await mara.get('/contacts?page=0')).statusCode).toBe(400);
   });
 
-  it('opens a contact; another agency, another company and an archived one answer 404 (5, 8)', async () => {
+  it('opens a contact; another workspace and an archived one answer 404 (5, 8)', async () => {
     const ana = await as('ana');
     const res = await ana.get(`/contacts/${c.ana}`);
     expect(res.statusCode).toBe(200);
@@ -255,7 +255,7 @@ describe('S1: list and contact page', () => {
       name: 'ana',
       phone: '5511900000002',
       onWhatsApp: true,
-      company: { id: id.x, name: 'Padaria' },
+      workspace: { id: id.x, name: 'Padaria' },
       tags: [],
       fields: {},
       conversations: [],
@@ -326,7 +326,7 @@ describe('S1: list and contact page', () => {
     const ana = await as('ana');
     await ana.patch(`/contacts/${c.noName}`, { name: 'Cliente Fiel' });
     await ingestInbound(appDb.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.nx,
       waMessageId: `CRM-${run}-1`,
       chatJid: '5511900000001@s.whatsapp.net',
@@ -360,38 +360,38 @@ describe('S2: tags', () => {
   it('agents may not create, rename or delete tags (14)', async () => {
     const ana = await as('ana');
     expect(
-      (await ana.post('/tags', { companyId: id.x, name: 'VIP', color: 'red' })).statusCode,
+      (await ana.post('/tags', { workspaceId: id.x, name: 'VIP', color: 'red' })).statusCode,
     ).toBe(403);
     const carla = await as('carla');
-    // a company the caller is not in answers 404, not 403
+    // a workspace the caller is not in answers 404, not 403
     expect(
-      (await carla.post('/tags', { companyId: id.x, name: 'VIP', color: 'red' })).statusCode,
+      (await carla.post('/tags', { workspaceId: id.x, name: 'VIP', color: 'red' })).statusCode,
     ).toBe(404);
   });
 
-  it('an admin creates tags; same name ignoring case refused per company; colours limited (15, 20)', async () => {
+  it('an admin creates tags; same name ignoring case refused per workspace; colours limited (15, 20)', async () => {
     const bruno = await as('bruno');
-    const res = await bruno.post('/tags', { companyId: id.x, name: ' VIP ', color: 'red' });
+    const res = await bruno.post('/tags', { workspaceId: id.x, name: ' VIP ', color: 'red' });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ name: 'VIP', color: 'red', companyId: id.x, contacts: 0 });
+    expect(res.json()).toMatchObject({ name: 'VIP', color: 'red', workspaceId: id.x, contacts: 0 });
     tag.vip = res.json().id;
     expect(
-      (await bruno.post('/tags', { companyId: id.x, name: 'vip', color: 'blue' })).json(),
+      (await bruno.post('/tags', { workspaceId: id.x, name: 'vip', color: 'blue' })).json(),
     ).toEqual({ error: 'tag_exists' });
     expect(
-      (await bruno.post('/tags', { companyId: id.x, name: 'Lead', color: 'pink' })).statusCode,
+      (await bruno.post('/tags', { workspaceId: id.x, name: 'Lead', color: 'pink' })).statusCode,
     ).toBe(400);
     expect(
-      (await bruno.post('/tags', { companyId: id.x, name: 'x'.repeat(41), color: 'red' }))
+      (await bruno.post('/tags', { workspaceId: id.x, name: 'x'.repeat(41), color: 'red' }))
         .statusCode,
     ).toBe(400);
     tag.lead = (
-      await bruno.post('/tags', { companyId: id.x, name: 'Lead quente', color: 'orange' })
+      await bruno.post('/tags', { workspaceId: id.x, name: 'Lead quente', color: 'orange' })
     ).json().id;
-    // the same name in another company is fine (master creates it there)
+    // the same name in another workspace is fine (master creates it there)
     const mara = await as('mara');
     expect(
-      (await mara.post('/tags', { companyId: id.y, name: 'VIP', color: 'green' })).statusCode,
+      (await mara.post('/tags', { workspaceId: id.y, name: 'VIP', color: 'green' })).statusCode,
     ).toBe(201);
     const audits = await owner.db
       .select()
@@ -400,13 +400,13 @@ describe('S2: tags', () => {
     expect(audits).toHaveLength(1);
   });
 
-  it('stops at 100 tags per company (15)', async () => {
+  it('stops at 100 tags per workspace (15)', async () => {
     const mara = await as('mara');
     for (let i = 1; i < 100; i++) {
-      const r = await mara.post('/tags', { companyId: id.y, name: `t${i}`, color: 'gray' });
+      const r = await mara.post('/tags', { workspaceId: id.y, name: `t${i}`, color: 'gray' });
       expect(r.statusCode).toBe(201);
     }
-    const over = await mara.post('/tags', { companyId: id.y, name: 'um a mais', color: 'gray' });
+    const over = await mara.post('/tags', { workspaceId: id.y, name: 'um a mais', color: 'gray' });
     expect(over.statusCode).toBe(422);
     expect(over.json()).toMatchObject({ error: 'limit_reached', limit: 'tags' });
   });
@@ -441,9 +441,9 @@ describe('S2: tags', () => {
     expect(removes).toHaveLength(1);
   });
 
-  it('a tag of another company cannot go on the contact (19)', async () => {
+  it('a tag of another workspace cannot go on the contact (19)', async () => {
     const mara = await as('mara');
-    const yTags = (await mara.get(`/tags?companyId=${id.y}`)).json();
+    const yTags = (await mara.get(`/tags?workspaceId=${id.y}`)).json();
     const yVip = yTags.find((t: { name: string }) => t.name === 'VIP').id;
     expect((await mara.put(`/contacts/${c.ana}/tags/${yVip}`)).statusCode).toBe(404);
     const carla = await as('carla');
@@ -455,11 +455,11 @@ describe('S2: tags', () => {
     const list = (await ana.get(`/contacts?tagId=${tag.vip}`)).json();
     expect(list.total).toBe(1);
     expect(list.items[0]).toMatchObject({ id: c.ana, tags: [{ name: 'VIP', color: 'red' }] });
-    const tags = (await ana.get(`/tags?companyId=${id.x}`)).json();
+    const tags = (await ana.get(`/tags?workspaceId=${id.x}`)).json();
     expect(tags.find((t: { id: string }) => t.id === tag.vip)).toMatchObject({ contacts: 1 });
-    // Ana sees no tag of company Y
+    // Ana sees no tag of workspace Y
     expect(
-      (await ana.get('/tags')).json().every((t: { companyId: string }) => t.companyId === id.x),
+      (await ana.get('/tags')).json().every((t: { workspaceId: string }) => t.workspaceId === id.x),
     ).toBe(true);
   });
 
@@ -495,12 +495,12 @@ describe('S2: tags', () => {
 describe('S3: custom fields', () => {
   const f = { cpf: '', plano: '', nasc: '', valor: '', extra: '' };
 
-  it('admins create fields; agents get 403; keys unique per company; key format (22)', async () => {
+  it('admins create fields; agents get 403; keys unique per workspace; key format (22)', async () => {
     const ana = await as('ana');
     expect(
       (
         await ana.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'cpf',
           label: 'CPF',
           type: 'text',
@@ -509,7 +509,7 @@ describe('S3: custom fields', () => {
     ).toBe(403);
     const bruno = await as('bruno');
     const cpf = await bruno.post('/custom-fields', {
-      companyId: id.x,
+      workspaceId: id.x,
       key: 'cpf',
       label: 'CPF',
       type: 'text',
@@ -520,7 +520,7 @@ describe('S3: custom fields', () => {
     expect(
       (
         await bruno.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'cpf',
           label: 'Outro',
           type: 'text',
@@ -530,7 +530,7 @@ describe('S3: custom fields', () => {
     expect(
       (
         await bruno.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: '1cpf',
           label: 'X',
           type: 'text',
@@ -540,7 +540,7 @@ describe('S3: custom fields', () => {
     expect(
       (
         await bruno.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'plano',
           label: 'Plano',
           type: 'select',
@@ -551,7 +551,7 @@ describe('S3: custom fields', () => {
     expect(
       (
         await bruno.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'plano',
           label: 'Plano',
           type: 'select',
@@ -559,7 +559,7 @@ describe('S3: custom fields', () => {
       ).statusCode,
     ).toBe(400);
     const plan = await bruno.post('/custom-fields', {
-      companyId: id.x,
+      workspaceId: id.x,
       key: 'plano',
       label: 'Plano',
       type: 'select',
@@ -569,7 +569,7 @@ describe('S3: custom fields', () => {
     f.plano = plan.json().id;
     f.nasc = (
       await bruno.post('/custom-fields', {
-        companyId: id.x,
+        workspaceId: id.x,
         key: 'data_de_nascimento',
         label: 'Data de nascimento',
         type: 'date',
@@ -577,7 +577,7 @@ describe('S3: custom fields', () => {
     ).json().id;
     f.valor = (
       await bruno.post('/custom-fields', {
-        companyId: id.x,
+        workspaceId: id.x,
         key: 'valor',
         label: 'Valor',
         type: 'number',
@@ -586,7 +586,7 @@ describe('S3: custom fields', () => {
     expect(
       (
         await bruno.post('/custom-fields', {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'n',
           label: 'N',
           type: 'number',
@@ -596,11 +596,11 @@ describe('S3: custom fields', () => {
     ).toBe(400);
   });
 
-  it('stops at 50 fields per company (22)', async () => {
+  it('stops at 50 fields per workspace (22)', async () => {
     const mara = await as('mara');
     for (let i = 0; i < 50; i++) {
       const r = await mara.post('/custom-fields', {
-        companyId: id.y,
+        workspaceId: id.y,
         key: `f${i}`,
         label: `F${i}`,
         type: 'text',
@@ -608,7 +608,7 @@ describe('S3: custom fields', () => {
       expect(r.statusCode).toBe(201);
     }
     const over = await mara.post('/custom-fields', {
-      companyId: id.y,
+      workspaceId: id.y,
       key: 'mais',
       label: 'Mais',
       type: 'text',
@@ -715,14 +715,14 @@ describe('S3: custom fields', () => {
     expect((await ana.get(`/contacts/${c.ana}`)).json().fields.plano).toBe('Prata');
     const moved = await bruno.patch(`/custom-fields/${f.valor}`, { move: 'up' });
     expect(moved.statusCode).toBe(200);
-    const keys = (await bruno.get(`/custom-fields?companyId=${id.x}`))
+    const keys = (await bruno.get(`/custom-fields?workspaceId=${id.x}`))
       .json()
       .map((d: { key: string }) => d.key);
     expect(keys).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
     // moving the first one up changes nothing
     expect((await bruno.patch(`/custom-fields/${f.cpf}`, { move: 'up' })).statusCode).toBe(200);
     expect(
-      (await bruno.get(`/custom-fields?companyId=${id.x}`))
+      (await bruno.get(`/custom-fields?workspaceId=${id.x}`))
         .json()
         .map((d: { key: string }) => d.key),
     ).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
@@ -731,7 +731,7 @@ describe('S3: custom fields', () => {
   it('places a field after another by id; stale, invalid and forbidden moves change nothing (41-base-components 10)', async () => {
     const bruno = await as('bruno');
     const keys = async () =>
-      (await bruno.get(`/custom-fields?companyId=${id.x}`))
+      (await bruno.get(`/custom-fields?workspaceId=${id.x}`))
         .json()
         .map((d: { key: string }) => d.key);
     expect(await keys()).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
@@ -754,12 +754,12 @@ describe('S3: custom fields', () => {
     for (const body of [{ after: f.cpf }, { after: 'x' }, { after: null, move: 'up' }]) {
       expect((await bruno.patch(`/custom-fields/${f.cpf}`, body)).statusCode).toBe(400);
     }
-    // a field of another company is not a sibling: 409, order unchanged
+    // a field of another workspace is not a sibling: 409, order unchanged
     const other = await withSystem(owner.db, async (tx) => {
       const [row] = await tx
         .insert(schema.customFields)
         .values({
-          companyId: id.y,
+          workspaceId: id.y,
           key: 'outra_ordem',
           label: 'Outra',
           type: 'text',
@@ -785,14 +785,14 @@ describe('S3: custom fields', () => {
     await ana.patch(`/contacts/${c.bruno}`, { fields: { data_de_nascimento: '2000-01-01' } });
     expect((await ana.del(`/custom-fields/${f.nasc}`)).statusCode).toBe(403);
     const bruno = await as('bruno');
-    const list = (await bruno.get(`/custom-fields?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/custom-fields?workspaceId=${id.x}`)).json();
     // Ana and Bruno hold a birth date
     expect(list.find((d: { id: string }) => d.id === f.nasc).contacts).toBe(2);
     expect((await bruno.del(`/custom-fields/${f.nasc}`)).statusCode).toBe(204);
     const rows = await owner.db
       .select()
       .from(schema.contacts)
-      .where(eq(schema.contacts.companyId, id.x));
+      .where(eq(schema.contacts.workspaceId, id.x));
     expect(rows.some((r) => 'data_de_nascimento' in (r.customFields as object))).toBe(false);
     const del = await owner.db
       .select()
@@ -809,11 +809,11 @@ describe('S3: custom fields', () => {
 
 describe('S5: CSV import, new and deleted contacts', () => {
   const contactsOfX = () =>
-    owner.db.select().from(schema.contacts).where(eq(schema.contacts.companyId, id.x));
+    owner.db.select().from(schema.contacts).where(eq(schema.contacts.workspaceId, id.x));
   const auditOf = (action: string) =>
     owner.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, action));
-  const importUrl = (companyId: string, dry: boolean) =>
-    `/contacts/import?companyId=${companyId}${dry ? '&dryRun=1' : ''}&fileName=clientes.csv`;
+  const importUrl = (workspaceId: string, dry: boolean) =>
+    `/contacts/import?workspaceId=${workspaceId}${dry ? '&dryRun=1' : ''}&fileName=clientes.csv`;
   // Windows-1252, `;`-separated, as Excel saves it (criterion 41).
   const csv = Buffer.from(
     [
@@ -837,7 +837,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     const [w] = await owner.db
       .insert(schema.contacts)
       .values({
-        companyId: id.x,
+        workspaceId: id.x,
         name: 'Wilson',
         jid: '551187654000@s.whatsapp.net',
       })
@@ -845,7 +845,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     wilson = w?.id ?? '';
     const [n] = await owner.db
       .insert(schema.contacts)
-      .values({ companyId: id.x, phone: '5511933330001' })
+      .values({ workspaceId: id.x, phone: '5511933330001' })
       .returning();
     nameless = n?.id ?? '';
   });
@@ -871,7 +871,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
       skippedCount: 3,
       unknownColumns: ['Cidade'],
       newTags: ['VIP', 'Cliente novo'],
-      company: { id: id.x, name: 'Padaria' },
+      workspace: { id: id.x, name: 'Padaria' },
     });
     expect(report.skipped).toEqual([
       { line: 5, reason: 'telefone repetido (linha 2)', code: 'repeated', first: 2 },
@@ -908,7 +908,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     // matched by the jid's digits under the other 9-digit form (34)
     expect(rows.find((r) => r.id === wilson)?.name).toBe('Wilson');
 
-    const tags = await owner.db.select().from(schema.tags).where(eq(schema.tags.companyId, id.x));
+    const tags = await owner.db.select().from(schema.tags).where(eq(schema.tags.workspaceId, id.x));
     expect(tags.find((t) => t.name === 'Cliente novo')?.color).toBe('gray');
     const links = await owner.db
       .select()
@@ -988,11 +988,11 @@ describe('S5: CSV import, new and deleted contacts', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('"New contact": any member, dedupe in the company only, audited (43, 43a, 44)', async () => {
+  it('"New contact": any member, dedupe in the workspace only, audited (43, 43a, 44)', async () => {
     const ana = await as('ana');
     events.length = 0;
     const res = await ana.post('/contacts', {
-      companyId: id.x,
+      workspaceId: id.x,
       name: ' Carla Nova ',
       phone: '(11) 92222-0001',
     });
@@ -1007,22 +1007,26 @@ describe('S5: CSV import, new and deleted contacts', () => {
     await waitFor(() => events.length > 0);
     expect(events[0]).toMatchObject({ kind: 'contact', contactId: newId });
     // the other 9-digit form of a WhatsApp contact
-    const dup = await ana.post('/contacts', { companyId: id.x, name: 'W', phone: '11 98765-4000' });
+    const dup = await ana.post('/contacts', {
+      workspaceId: id.x,
+      name: 'W',
+      phone: '11 98765-4000',
+    });
     expect(dup.statusCode).toBe(409);
     expect(dup.json()).toMatchObject({ error: 'contact_exists', contactId: wilson });
     expect(
-      (await ana.post('/contacts', { companyId: id.x, name: 'X', phone: '123' })).statusCode,
+      (await ana.post('/contacts', { workspaceId: id.x, name: 'X', phone: '123' })).statusCode,
     ).toBe(422);
     // Carla (agent of Y) may create in Y the same phone a contact of X holds
     const carla = await as('carla');
     const inY = await carla.post('/contacts', {
-      companyId: id.y,
+      workspaceId: id.y,
       name: 'Outra',
       phone: '(11) 92222-0001',
     });
     expect(inY.statusCode).toBe(201);
     expect(
-      (await carla.post('/contacts', { companyId: id.x, name: 'X', phone: '11922220002' }))
+      (await carla.post('/contacts', { workspaceId: id.x, name: 'X', phone: '11922220002' }))
         .statusCode,
     ).toBe(404);
   });
@@ -1030,7 +1034,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
   it('"Delete contact" only for admins and contacts with no WhatsApp history (50, 51)', async () => {
     const ana = await as('ana');
     const created = (
-      await ana.post('/contacts', { companyId: id.x, name: 'Apagar', phone: '11922220003' })
+      await ana.post('/contacts', { workspaceId: id.x, name: 'Apagar', phone: '11922220003' })
     ).json().id;
     expect((await ana.get(`/contacts/${created}`)).json().canDelete).toBe(false);
     expect((await ana.del(`/contacts/${created}`)).statusCode).toBe(403);
@@ -1052,7 +1056,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
     const bruno = await as('bruno');
     const [target] = await owner.db
       .insert(schema.contacts)
-      .values({ companyId: id.x, phone: '5511944440001' })
+      .values({ workspaceId: id.x, phone: '5511944440001' })
       .returning();
     const cid = target?.id ?? '';
     let pending: Promise<{ statusCode: number }> | undefined;
@@ -1100,7 +1104,7 @@ describe('merging contacts (60-contact-merge)', () => {
   const add = async (row: Partial<typeof schema.contacts.$inferInsert>) => {
     const [r] = await owner.db
       .insert(schema.contacts)
-      .values({ companyId: id.x, ...row })
+      .values({ workspaceId: id.x, ...row })
       .returning();
     return (r as { id: string }).id;
   };
@@ -1109,7 +1113,7 @@ describe('merging contacts (60-contact-merge)', () => {
     const [ana, bruno] = [await as('ana'), await as('bruno')];
     const a = await add({ name: 'Lia Prado', lid: '777001@lid' });
     const b = await add({ name: 'lia prado', phone: '5511977770001' });
-    const url = `/contacts/duplicates?companyId=${id.x}`;
+    const url = `/contacts/duplicates?workspaceId=${id.x}`;
     expect((await ana.get(url)).statusCode).toBe(403);
     expect((await bruno.get('/contacts/duplicates')).statusCode).toBe(400);
     const { items } = (await bruno.get(url)).json();
@@ -1146,7 +1150,7 @@ describe('merging contacts (60-contact-merge)', () => {
       (await (await as('ana')).post('/contacts/duplicates/dismiss', { a, b })).statusCode,
     ).toBe(403);
     expect((await bruno.post('/contacts/duplicates/dismiss', { a, b })).statusCode).toBe(204);
-    const list = (await bruno.get(`/contacts/duplicates?companyId=${id.x}`)).body;
+    const list = (await bruno.get(`/contacts/duplicates?workspaceId=${id.x}`)).body;
     expect(list).not.toContain(a);
   });
 
@@ -1168,7 +1172,7 @@ describe('64-tag-suggestions through the api', () => {
   const link = async (suggestionId: string, contactId: string) =>
     withSystem(owner.db, (tx) =>
       tx.insert(schema.tagSuggestionContacts).values({
-        companyId: id.x,
+        workspaceId: id.x,
         suggestionId,
         contactId,
       }),
@@ -1177,15 +1181,15 @@ describe('64-tag-suggestions through the api', () => {
     const [row] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.tagSuggestions)
-        .values({ companyId: id.x, name, nameKey: name.toLowerCase() })
+        .values({ workspaceId: id.x, name, nameKey: name.toLowerCase() })
         .returning(),
     );
     await link(row?.id as string, contactId);
     return row?.id as string;
   }
-  const list = `/tag-suggestions?companyId=`;
+  const list = `/tag-suggestions?workspaceId=`;
 
-  it('is for admins of the company, and so is the filter of the list and the export (8)', async () => {
+  it('is for admins of the workspace, and so is the filter of the list and the export (8)', async () => {
     const [ana, bruno, carla] = [await as('ana'), await as('bruno'), await as('carla')];
     const s = await suggested('Atacado');
     expect((await app.inject({ method: 'GET', url: list + id.x })).statusCode).toBe(401);
@@ -1202,7 +1206,7 @@ describe('64-tag-suggestions through the api', () => {
     expect((await carla.get(filter)).statusCode).toBe(404);
     const found = (await bruno.get(filter)).json();
     expect(found.items.map((i: { id: string }) => i.id)).toEqual([c.bruno]);
-    const csv = { companyId: id.x, suggestionId: s };
+    const csv = { workspaceId: id.x, suggestionId: s };
     expect((await ana.post('/contacts/export', csv)).statusCode).toBe(403);
     const file = await bruno.post('/contacts/export', csv);
     expect(file.statusCode).toBe(200);
@@ -1236,14 +1240,14 @@ describe('64-tag-suggestions through the api', () => {
   it('joins and keeps apart; a flow saved with the tag that went is refused (12-14)', async () => {
     const [ana, bruno] = [await as('ana'), await as('bruno')];
     const make = async (name: string) =>
-      (await bruno.post('/tags', { companyId: id.x, name, color: 'blue' })).json().id as string;
+      (await bruno.post('/tags', { workspaceId: id.x, name, color: 'blue' })).json().id as string;
     const pair = async (one: string, two: string) => {
       const [tagA, tagB] = [one, two].sort();
       const [row] = await withSystem(owner.db, (tx) =>
         tx
           .insert(schema.tagMergeSuggestions)
           .values({
-            companyId: id.x,
+            workspaceId: id.x,
             tagA: tagA as string,
             tagB: tagB as string,
             reason: 'words',
@@ -1258,7 +1262,7 @@ describe('64-tag-suggestions through the api', () => {
       start: 'marca',
       steps: { marca: { type: 'tag', tagId, next: 'fim' }, fim: { type: 'end' } },
     });
-    const bot = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Fluxo' })).json().id;
+    const bot = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Fluxo' })).json().id;
     const save = (tagId: string) => bruno.patch(`/bot-agents/${bot}`, { flow: flowOf(tagId) });
     expect((await save(gone)).statusCode).toBe(200);
 

@@ -14,7 +14,7 @@ import {
 } from './store-outbox.js';
 import type { StoreToRead } from './stores.js';
 
-// The contacts who bought, as the company's store must know them (72-store-contacts, AD-092). The SQL
+// The contacts who bought, as the workspace's store must know them (72-store-contacts, AD-092). The SQL
 // function `track_store_contact` starts a row and writes its versions; here one is taken, sent and
 // settled. A row holds no contact data: it is read when it leaves.
 
@@ -201,9 +201,9 @@ export async function releaseContacts(tx: Tx, storeId: string): Promise<void> {
  * A new choice of the e-mail field, or a new domain, changes what the store sees of whoever has an e-mail
  * or a conversation (criterion 5): those are told again.
  */
-export async function retellContacts(tx: Tx, storeId: string, companyId: string): Promise<void> {
+export async function retellContacts(tx: Tx, storeId: string, workspaceId: string): Promise<void> {
   // joining and importing contacts change several of these rows at once: one of them at a time
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`}))`);
   // a contact changed meanwhile by somebody who still sees the old choice is waited for, and one that
   // comes later waits for this one and sees the new choice
   await tx
@@ -219,7 +219,7 @@ export async function retellContacts(tx: Tx, storeId: string, companyId: string)
     from stores s
       cross join lateral (
         select c.id, md5(store_contact_view(c, s.email_field, s.panel_origin)::text) as shape
-        from contacts c where c.company_id = s.company_id
+        from contacts c where c.workspace_id = s.workspace_id
       ) n
     where s.id = ${storeId}::uuid and t.store_id = s.id and t.contact_id = n.id
       and t.started_at >= s.site_since and t.shape <> n.shape`);
@@ -253,7 +253,7 @@ const RETELL_WAIT = '3s';
  * sender does it, so a sender of the version before never settles an address it does not know. False
  * while somebody works on many contacts: an order must not wait for the store that is held here.
  */
-export async function applyPanel(tx: Tx, storeId: string, companyId: string): Promise<boolean> {
+export async function applyPanel(tx: Tx, storeId: string, workspaceId: string): Promise<boolean> {
   await tx.execute(sql`select set_config('lock_timeout', ${RETELL_WAIT}, true)`);
   await tx
     .select({ id: stores.id })
@@ -261,14 +261,14 @@ export async function applyPanel(tx: Tx, storeId: string, companyId: string): Pr
     .where(eq(stores.id, storeId))
     .for('no key update');
   const [free] = await tx.execute<{ ok: boolean }>(
-    sql`select pg_try_advisory_xact_lock(hashtext(${`contacts:${companyId}`})) as ok`,
+    sql`select pg_try_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`})) as ok`,
   );
   if (!free?.ok) return false;
   await tx
     .update(stores)
     .set({ panelOrigin: sql`${stores.panelHeard}` })
     .where(eq(stores.id, storeId));
-  await retellContacts(tx, storeId, companyId);
+  await retellContacts(tx, storeId, workspaceId);
   return true;
 }
 

@@ -50,7 +50,7 @@ export function createLogger(
         '*.newPassword',
         'currentPassword',
         '*.currentPassword',
-        // 13-ai-agents: an agency's AI key never reaches the logs (criterion 29)
+        // 13-ai-agents: an AI connection's key never reaches the logs (criterion 29)
         'apiKey',
         '*.apiKey',
         'api_key',

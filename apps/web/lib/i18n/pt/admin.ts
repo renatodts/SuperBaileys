@@ -37,7 +37,7 @@ export const admin: Record<keyof typeof en, string> = {
   apiKey: 'Chave da API',
   leaveBlankToKeepTheSaved: 'Deixe em branco para manter a chave salva.',
   searxngAddress: 'Endereço do SearXNG',
-  searchesADayPerCompany: 'Buscas por dia por workspace',
+  searchesADayPerWorkspace: 'Buscas por dia por workspace',
   searchesAMonthInTheInstallation: 'Buscas por mês na instalação',
   noResults: 'Nenhum resultado.',
   newSkill: 'Nova skill',
@@ -58,5 +58,5 @@ export const admin: Record<keyof typeof en, string> = {
   activeSessions: 'Sessões ativas',
   openConversations: 'Conversas em aberto',
   messagesIn30Days: 'Mensagens enviadas em 30 dias',
-  noCompany: 'Nenhum workspace.',
+  noWorkspace: 'Nenhum workspace.',
 };

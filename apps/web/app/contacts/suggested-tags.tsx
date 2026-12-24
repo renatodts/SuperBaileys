@@ -26,32 +26,34 @@ const textOf = (tr: Translate, err: unknown) =>
     ? suggestionErrorText(tr, err.code, err.body)
     : suggestionErrorText(tr, undefined);
 
-/** What waits for a decision in one company (64-tag-suggestions criterion 8), kept fresh. */
-export function useTagSuggestions(companyId: string) {
+/** What waits for a decision in one workspace (64-tag-suggestions criterion 8), kept fresh. */
+export function useTagSuggestions(workspaceId: string) {
   const tr = useT();
   const [read, setRead] = useState<{
     of: string;
     data: TagSuggestions | null;
     error: string | null;
   } | null>(null);
-  // a slower answer, or one of the company shown before, never replaces a newer one
+  // a slower answer, or one of the workspace shown before, never replaces a newer one
   const asked = useRef(0);
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     asked.current += 1;
     const mine = asked.current;
     try {
       const data = await api<TagSuggestions>(
-        `/tag-suggestions?companyId=${encodeURIComponent(companyId)}`,
+        `/tag-suggestions?workspaceId=${encodeURIComponent(workspaceId)}`,
       );
-      if (mine === asked.current) setRead({ of: companyId, data, error: null });
+      if (mine === asked.current) setRead({ of: workspaceId, data, error: null });
     } catch {
       if (mine !== asked.current) return;
       const error = tr('contacts.couldntLoadTheSuggestions');
       // a refresh that failed keeps what is on screen
-      setRead((r) => (r?.of === companyId && r.data ? r : { of: companyId, data: null, error }));
+      setRead((r) =>
+        r?.of === workspaceId && r.data ? r : { of: workspaceId, data: null, error },
+      );
     }
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -61,20 +63,20 @@ export function useTagSuggestions(companyId: string) {
     },
     () => void load(),
   );
-  const mine = read?.of === companyId ? read : null;
+  const mine = read?.of === workspaceId ? read : null;
   return { data: mine?.data ?? null, error: mine?.error ?? null, reload: load };
 }
 
 /** Suggested names and similar tags, to decide one by one (64-tag-suggestions criteria 8-13). */
 export function ReviewTags({
-  companyId,
+  workspaceId,
   data,
   reload,
   onTagsChanged,
   onShowContacts,
   onClose,
 }: {
-  companyId: string;
+  workspaceId: string;
   data: TagSuggestions;
   reload: () => Promise<void>;
   onTagsChanged: () => Promise<void>;
@@ -165,7 +167,7 @@ export function ReviewTags({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onShowContacts({ id: s.id, name: s.name, companyId })}
+                      onClick={() => onShowContacts({ id: s.id, name: s.name, workspaceId })}
                     >
                       {tr('contacts.seeContacts')}
                     </button>
@@ -227,7 +229,7 @@ export function ReviewTags({
       {applying && (
         <ApplyDialog
           suggestion={applying}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setApplying(null)}
           onStale={reload}
           onDone={(text) => {
@@ -255,19 +257,19 @@ export function ReviewTags({
 
 function ApplyDialog({
   suggestion,
-  companyId,
+  workspaceId,
   onClose,
   onStale,
   onDone,
 }: {
   suggestion: SuggestedTag;
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onStale: () => Promise<void>;
   onDone: (text: string) => void;
 }) {
   const tr = useT();
-  const { tags } = useTags(companyId);
+  const { tags } = useTags(workspaceId);
   const [name, setName] = useState(suggestion.name);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

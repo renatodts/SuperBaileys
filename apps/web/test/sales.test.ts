@@ -157,20 +157,20 @@ describe('chat deals helpers', () => {
     expect(hasMoreDeals({ items: [], total: 0 })).toBe(false);
   });
 
-  it('links the funnel by company and contact id', async () => {
+  it('links the funnel by workspace and contact id', async () => {
     const { funnelHref } = await import('../lib/sales');
-    expect(funnelHref('k1', 'c1')).toBe('/sales?companyId=k1&contact=c1');
+    expect(funnelHref('k1', 'c1')).toBe('/sales?workspaceId=k1&contact=c1');
     // 63-sales-pipelines criterion 5a
-    expect(funnelHref('k1', 'c1', 'p1')).toBe('/sales?companyId=k1&contact=c1&pipeline=p1');
+    expect(funnelHref('k1', 'c1', 'p1')).toBe('/sales?workspaceId=k1&contact=c1&pipeline=p1');
   });
 
-  it('starts on the address company only when it is one of the user companies', async () => {
-    const { initialCompany } = await import('../lib/sales');
+  it('starts on the address workspace only when it is one of the user workspaces', async () => {
+    const { initialWorkspace } = await import('../lib/sales');
     const mine = [{ id: 'a' }, { id: 'b' }];
-    expect(initialCompany(mine, 'b')).toBe('b');
-    expect(initialCompany(mine, 'zz')).toBe('a');
-    expect(initialCompany(mine, undefined)).toBe('a');
-    expect(initialCompany([], 'b')).toBe('');
+    expect(initialWorkspace(mine, 'b')).toBe('b');
+    expect(initialWorkspace(mine, 'zz')).toBe('a');
+    expect(initialWorkspace(mine, undefined)).toBe('a');
+    expect(initialWorkspace([], 'b')).toBe('');
   });
 });
 
@@ -260,7 +260,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
   const row = (action: string, detail: Record<string, unknown>) =>
     dealActivityText(pt, { id: '1', action, actorName: 'Ana', detail, createdAt: '' });
 
-  it('names the funnel only in a company with several (1, 7)', () => {
+  it('names the funnel only in a workspace with several (1, 7)', () => {
     const d = { stage: { id: 'a1', name: 'Novo' }, pipeline: funnel('a', true) };
     expect(stageLabel(d, false)).toBe('Novo');
     expect(stageLabel(d, true)).toBe('F a · Novo');

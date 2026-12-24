@@ -75,8 +75,6 @@ describe('runMigrations (criterion 8)', () => {
       'bot_runs',
       'bot_webhook_calls',
       'bot_webhooks',
-      'companies',
-      'company_members',
       'contact_distinct',
       'contact_tags',
       'contact_wa_ids',
@@ -123,6 +121,8 @@ describe('runMigrations (criterion 8)', () => {
       'wa_numbers',
       'workspace_ai_connections',
       'workspace_ai_hidden',
+      'workspace_members',
+      'workspaces',
     ]);
   });
 
@@ -156,11 +156,12 @@ describe('an update beside the version before (118-workspaces-only criterion 20)
       const before = await tables(db.ownerUrl);
       const busy = await sql.reserve();
       await busy`begin`;
-      await busy`lock table agencies in row exclusive mode`;
+      await busy`lock table public.agencies in row exclusive mode`;
       const run = runMigrations(db.ownerUrl, dir);
       await expect
         .poll(async () => {
-          const rows = await sql`select granted, relation::regclass::text as name from pg_locks
+          const rows =
+            await sql`select granted, (select relname from pg_class where oid = relation) as name from pg_locks
             where mode = 'AccessExclusiveLock' and database = (select oid from pg_database
               where datname = current_database()) order by granted desc`;
           return rows.map((r) => [r.name, r.granted]);
@@ -183,17 +184,12 @@ describe('an update beside the version before (118-workspaces-only criterion 20)
   it('reads the tables, not the old names kept in the schema of the role', async () => {
     const db = await createTestDatabase();
     dbs.push(db);
-    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
-    await sql.unsafe(`create schema superbaileys_app;
-      create view superbaileys_app.users as select 'old'::text as name;
-      grant usage on schema superbaileys_app to superbaileys_app;
-      grant select on superbaileys_app.users to superbaileys_app`);
-    await sql.end();
     const old = postgres(db.appUrl, { max: 1 });
     const current = createDb(db.appUrl, { max: 1 });
     try {
-      expect(await old`select name from users`).toEqual([{ name: 'old' }]);
-      expect(await current.sql`select name from users`).toEqual([]);
+      expect(await old`select company_id from contacts`).toEqual([]);
+      expect(await current.sql`select workspace_id from contacts`).toEqual([]);
+      await expect(current.sql`select company_id from contacts`).rejects.toThrow(/company_id/);
     } finally {
       await old.end();
       await current.close();
@@ -496,8 +492,8 @@ describe('access by workspace alone (118-workspaces-only criteria 1, 3, 4)', () 
       await sql`update company_members m set role = 'agent' from companies c, users u
         where c.id = m.company_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
       await sql`set search_path = public`;
-      await sql`delete from company_members m using companies c, users u
-        where c.id = m.company_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
+      await sql`delete from workspace_members m using workspaces c, users u
+        where c.id = m.workspace_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
       await sql`reset search_path`;
       expect((await members())['nina B1']).toBeUndefined();
       expect(
@@ -508,8 +504,9 @@ describe('access by workspace alone (118-workspaces-only criteria 1, 3, 4)', () 
 
       // this version: who is no admin of one of them is no master for v0.1.0, and keeps the others
       await sql`set search_path = public`;
-      await sql`update company_members m set role = 'agent' from companies c, users u
-        where c.id = m.company_id and u.id = m.user_id and c.name = 'A1' and u.name = 'mara'`;
+      await sql`update workspace_members m set role = 'agent' from workspaces c, users u
+        where c.id = m.workspace_id and u.id = m.user_id and c.name = 'A1' and u.name = 'mara'`;
+      await sql`reset search_path`;
       const left =
         await sql`select a.name from agency_members m join agencies a on a.id = m.agency_id`;
       expect(left.map((r) => r.name)).toEqual(['Off']);
@@ -532,12 +529,12 @@ describe('rls coverage (criterion 22)', () => {
     }
   });
 
-  it('reports a new tenant table without forced RLS, policy, company check or grants', async () => {
+  it('reports a new tenant table without forced RLS, policy, workspace check or grants', async () => {
     const db = await createTestDatabase();
     dbs.push(db);
     const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
     try {
-      await sql.unsafe(`
+      await sql.unsafe(`set search_path = public;
         create table leaky (id int, agency_id uuid not null);
         create table half (id int, agency_id uuid not null, company_id uuid not null);
         alter table half enable row level security;
@@ -555,9 +552,9 @@ describe('rls coverage (criterion 22)', () => {
         'fresh: row level security not enabled',
         'fresh: row level security not forced',
         'fresh: no policy',
-        'fresh: has a company but no policy checks app_workspace_visible',
-        'half: has a company but no policy checks app_company_visible',
-        'half: has a company but no policy checks app_workspace_visible',
+        'fresh: has a workspace but no policy checks app_workspace_visible',
+        'half: has a workspace but no policy checks app_company_visible',
+        'half: has a workspace but no policy checks app_workspace_visible',
         'leaky: row level security not enabled',
         'leaky: row level security not forced',
         'leaky: no policy',
@@ -574,7 +571,7 @@ describe('rls coverage (criterion 22)', () => {
     await ensureAppRole(db.ownerUrl, TEST_APP_PASSWORD);
     const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
     try {
-      await sql.unsafe(`create table later (id int)`);
+      await sql.unsafe(`create table public.later (id int)`);
       const [row] = await sql<{ ok: boolean }[]>`
         select has_table_privilege('superbaileys_app', 'public.later', 'INSERT') as ok
       `;

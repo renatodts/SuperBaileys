@@ -32,14 +32,14 @@ import {
 import {
   auditLog,
   botAgents,
-  companies,
-  companyMembers,
   conversations,
   messages,
   queueMembers,
   queues,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import {
@@ -80,7 +80,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -95,14 +95,14 @@ beforeAll(async () => {
     await makeAdmins(tx, [uid.master, uid.master2], x.id, y.id);
     const [agent] = await tx
       .insert(botAgents)
-      .values({ companyId: x.id, name: 'Robô', flow: {} })
+      .values({ workspaceId: x.id, name: 'Robô', flow: {} })
       .returning();
     const nums = await tx
       .insert(waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão' },
-        { companyId: x.id, label: 'Com bot', botAgentId: agent?.id },
-        { companyId: y.id, label: 'Outra' },
+        { workspaceId: x.id, label: 'Balcão' },
+        { workspaceId: x.id, label: 'Com bot', botAgentId: agent?.id },
+        { workspaceId: y.id, label: 'Outra' },
       ])
       .returning();
     Object.assign(id, {
@@ -127,17 +127,17 @@ beforeEach(async () => {
     await tx.delete(messages);
     await tx.delete(conversations);
     await tx.delete(queues);
-    await tx.delete(companyMembers);
+    await tx.delete(workspaceMembers);
     await tx.update(users).set({ receiving: true });
-    await tx.insert(companyMembers).values([
+    await tx.insert(workspaceMembers).values([
       ...all.map((userId) => ({
-        companyId: id.x,
+        workspaceId: id.x,
         userId,
         role: 'agent' as const,
       })),
-      { companyId: id.x, userId: uid.admin, role: 'admin' },
-      { companyId: id.x, userId: uid.master, role: 'admin' },
-      { companyId: id.y, userId: uid.master, role: 'admin' },
+      { workspaceId: id.x, userId: uid.admin, role: 'admin' },
+      { workspaceId: id.x, userId: uid.master, role: 'admin' },
+      { workspaceId: id.y, userId: uid.master, role: 'admin' },
     ]);
   });
 });
@@ -148,14 +148,14 @@ const actor = (who: Who): Actor => ({
   roleIn: (c) =>
     who === 'master' ? 'admin' : c !== id.x ? null : who === 'admin' ? 'admin' : 'agent',
 });
-const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { companyIds }, fn);
+const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], workspaceIds = [id.x]) =>
+  withTenant(app.db, { workspaceIds }, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
 
 const queue = (over: Partial<Parameters<typeof createQueue>[2]> = {}) =>
   inX((tx) =>
     createQueue(tx, actor('admin'), {
-      companyId: id.x,
+      workspaceId: id.x,
       name: 'Vendas',
       autoAssign: true,
       maxOpen: 20,
@@ -170,7 +170,7 @@ let seq = 0;
 async function customer(phone: number, over: Record<string, unknown> = {}) {
   seq += 1;
   const r = await ingestInbound(app.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx,
     waMessageId: `WA${seq}-${randomUUID().slice(0, 8)}`,
     chatJid: `55119${String(phone).padStart(8, '0')}@s.whatsapp.net`,
@@ -196,7 +196,7 @@ const patch = (conversationId: string, set: Partial<typeof conversations.$inferI
     tx.update(conversations).set(set).where(eq(conversations.id, conversationId)),
   );
 const sweep = (online: string[] = all, now?: Date) =>
-  distributeQueues(app.db, { companyIds: [id.x, id.y] }, online, {
+  distributeQueues(app.db, { workspaceIds: [id.x, id.y] }, online, {
     ...(now ? { now } : {}),
   });
 const ownersOf = (ids: string[]) => Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
@@ -208,7 +208,7 @@ const events = async (conversationId: string) =>
     .map((m) => m.event);
 const minutes = (n: number) => new Date(Date.now() + n * 60_000);
 
-describe('queues of a company (criteria 1, 2, 4)', () => {
+describe('queues of a workspace (criteria 1, 2, 4)', () => {
   it('creates, changes and deletes, with one audit row each', async () => {
     const q = await queue({ memberIds: [uid.bruno, uid.ana] });
     expect(q.members.map((m) => m.name)).toEqual(['Ana', 'Bruno']);
@@ -286,7 +286,7 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
     expect(n?.queueId).toBeNull();
   });
 
-  it('a queue of another company is refused', async () => {
+  it('a queue of another workspace is refused', async () => {
     const q = await queue();
     await expect(
       inX((tx) => setNumberQueue(tx, actor('master'), id.ny, q.id), [id.x, id.y]),
@@ -294,9 +294,9 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
     expect(await inX((tx) => listQueues(tx, actor('ana')), [id.y])).toEqual([]);
   });
 
-  it('who stops working in the company leaves its queues', async () => {
+  it('who stops working in the workspace leaves its queues', async () => {
     await queue({ memberIds: [uid.ana, uid.admin] });
-    const m: Manager = { id: uid.master, name: 'Mario', adminCompanyIds: [id.x] };
+    const m: Manager = { id: uid.master, name: 'Mario', adminWorkspaceIds: [id.x] };
     const left = async () =>
       (await withSystem(owner.db, (tx) => tx.select().from(queueMembers))).map((q) => q.userId);
     await inX((tx) => removeMember(tx, m, id.x, uid.ana));
@@ -411,7 +411,7 @@ describe('round-robin (criteria 9-12, 14-16, 18, 22)', () => {
     });
   });
 
-  it('only available people: online, receiving, below the limit, still in the company', async () => {
+  it('only available people: online, receiving, below the limit, still in the workspace', async () => {
     const q = await queue({ maxOpen: 1 });
     await feed(id.nx, q.id);
     const cs = [await customer(1), await customer(2), await customer(3), await customer(4)];
@@ -427,7 +427,7 @@ describe('round-robin (criteria 9-12, 14-16, 18, 22)', () => {
     expect((await sweep([uid.bruno])).assigned).toBe(0);
     await setReceivingPreference(app.db, uid.bruno, true);
     await withSystem(owner.db, (tx) =>
-      tx.delete(companyMembers).where(eq(companyMembers.userId, uid.bruno)),
+      tx.delete(workspaceMembers).where(eq(workspaceMembers.userId, uid.bruno)),
     );
     expect((await sweep([uid.bruno])).assigned).toBe(0);
     // online but not a member of the queue
@@ -507,11 +507,11 @@ describe('round-robin (criteria 9-12, 14-16, 18, 22)', () => {
     expect((await ownersOf(cs)).filter(Boolean)).toHaveLength(4);
   });
 
-  it('one turn and one count for a person of two companies', async () => {
+  it('one turn and one count for a person of two workspaces', async () => {
     const other = await inX(
       (tx) =>
         createQueue(tx, actor('master'), {
-          companyId: id.y,
+          workspaceId: id.y,
           name: 'Outra',
           autoAssign: true,
           maxOpen: 20,
@@ -524,7 +524,7 @@ describe('round-robin (criteria 9-12, 14-16, 18, 22)', () => {
     await inX((tx) => setNumberQueue(tx, actor('master'), id.ny, other.id), [id.x, id.y]);
     for (let i = 1; i <= 4; i += 1) {
       await customer(i);
-      await customer(i, { companyId: id.y, numberId: id.ny });
+      await customer(i, { workspaceId: id.y, numberId: id.ny });
     }
     const got = [];
     for (let i = 0; i < 5; i += 1) got.push((await sweep([uid.master])).assigned);
@@ -569,7 +569,7 @@ describe('the bot and the phone (criteria 13, 21)', () => {
           .delete(messages)
           .where(sql`${messages.conversationId} = ${c} and ${messages.authorType} = 'bot'`);
         await tx.insert(messages).values({
-          companyId: id.x,
+          workspaceId: id.x,
           conversationId: c,
           waNumberId: id.nx,
           direction: 'out',
@@ -605,7 +605,7 @@ describe('the bot and the phone (criteria 13, 21)', () => {
       const c = await conv(conversationId);
       await withSystem(owner.db, (tx) =>
         tx.insert(messages).values({
-          companyId: c.companyId,
+          workspaceId: c.workspaceId,
           conversationId,
           waNumberId: c.waNumberId,
           direction: 'out',
@@ -689,7 +689,7 @@ describe('not opened in 5 minutes (criterion 20)', () => {
     const waMessageId = randomUUID();
     await customer(1, { numberId: id.nbot, fromMe: true, waMessageId });
     await botOnInbound(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.nbot,
       waMessageId,
     });
@@ -711,7 +711,7 @@ describe('not opened in 5 minutes (criterion 20)', () => {
   });
 });
 
-describe('which companies have work (criterion 19)', () => {
+describe('which workspaces have work (criterion 19)', () => {
   it('ids only, active ones, with something waiting or not opened', async () => {
     expect(await queuesToDistribute(app.db)).toEqual([]);
     const q = await queue();
@@ -726,9 +726,9 @@ describe('which companies have work (criterion 19)', () => {
     await patch(c, { status: 'waiting', ownerType: 'none', ownerUserId: null });
     const set = (status: 'active' | 'archived') =>
       owner.db
-        .update(companies)
+        .update(workspaces)
         .set({ status })
-        .where(eq(companies.id, id.x ?? ''));
+        .where(eq(workspaces.id, id.x ?? ''));
     await set('archived');
     expect(await queuesToDistribute(app.db)).toEqual([]);
     await set('active');

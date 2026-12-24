@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_ONLY_ADMIN_EMAIL, E2E_PASSWORD, moreOption } from '../fixtures.js';
 
-// 29-accounts-security in the browser. Nina is the only admin of their company, so
-// their own "Leave the company" is refused with the last-admin message and the seed is never changed.
+// 29-accounts-security in the browser. Nina is the only admin of their workspace, so
+// their own "Leave the workspace" is refused with the last-admin message and the seed is never changed.
 
 const CSRF = { 'x-sb-csrf': '1' };
 

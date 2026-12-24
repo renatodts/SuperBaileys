@@ -4,17 +4,17 @@ import { SidePanel } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
-  companiesToAdd,
   INVITE_ROLES,
   type InviteRole,
   inviteLink,
   onceNote,
   roleLabels,
+  workspacesToAdd,
 } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import { dateText } from '../../lib/dates';
-import { managedCompanies } from '../../lib/quick-replies';
+import { managedWorkspaces } from '../../lib/quick-replies';
 import { invitationsOf, type Member, peopleOf, standing } from '../../lib/settings';
 import { useT } from '../i18n';
 import { ConfirmDialog, ErrorLine, Hint, Modal, MoreMenu, useRunner } from '../ui';
@@ -26,7 +26,7 @@ interface Invitation {
   id: string;
   email: string;
   role: InviteRole;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   invitedBy: string | null;
   expiresAt: string;
   state: 'pending' | 'expired';
@@ -53,18 +53,18 @@ function useList<T>(path: string) {
 /** Shows an invitation's link, with its copy on the domain it also opens on. */
 function useInviteLink() {
   const tr = useT();
-  const { me, companies, showLink } = useSettings();
-  /** A company's people sign in at its own domain. */
-  const domainOf = (companyId: string) =>
-    companies?.find((c) => c.id === companyId)?.linkDomain ?? null;
-  return (token: string, companyId: string, email: string) => {
+  const { me, workspaces, showLink } = useSettings();
+  /** A workspace's people sign in at its own domain. */
+  const domainOf = (workspaceId: string) =>
+    workspaces?.find((c) => c.id === workspaceId)?.linkDomain ?? null;
+  return (token: string, workspaceId: string, email: string) => {
     const url = inviteLink(window.location.origin, token);
-    const name = me.companies.find((c) => c.id === companyId)?.name ?? '';
+    const name = me.workspaces.find((c) => c.id === workspaceId)?.name ?? '';
     showLink({
       url,
       title: tr('settings.linkToInvite', { email, name }),
       note: onceNote(tr),
-      alt: domainLink(domainOf(companyId), url),
+      alt: domainLink(domainOf(workspaceId), url),
     });
   };
 }
@@ -73,11 +73,11 @@ function useInviteLink() {
 function usePeople() {
   const tr = useT();
   const router = useRouter();
-  const { me, companyId } = useSettings();
+  const { me, workspaceId } = useSettings();
   const removal = useRunner('toast');
   const { list: all, failed, load } = useList<Member>('/account/members');
   // who leaves the list also closes their panel
-  const list = all && peopleOf(all, companyId);
+  const list = all && peopleOf(all, workspaceId);
   const [editing, setEditing] = useState<string | null>(null);
   const current = list?.find((m) => m.id === editing) ?? null;
   const openerOf = (m: Member) => ({
@@ -88,16 +88,16 @@ function usePeople() {
       setEditing(editing === m.id ? null : m.id);
     },
   });
-  const here = current?.companies.find((c) => c.id === companyId);
+  const here = current?.workspaces.find((c) => c.id === workspaceId);
   const leaving = current?.id === me.user.id;
   function changed(id: string) {
     // the menu and the pickers follow the person's own access
     if (id === me.user.id) router.refresh();
     void load();
   }
-  async function takeOut(company: string, id: string) {
+  async function takeOut(workspace: string, id: string) {
     const ok = await removal.run(async () => {
-      await api(`/account/companies/${company}/members/${id}`, { method: 'DELETE' });
+      await api(`/account/workspaces/${workspace}/members/${id}`, { method: 'DELETE' });
       return true;
     });
     if (ok) changed(id);
@@ -117,7 +117,7 @@ function usePeople() {
             items={[
               {
                 id: 'delete',
-                label: leaving ? tr('team.leaveTheCompany') : tr('team.removeFromTheCompany'),
+                label: leaving ? tr('team.leaveTheWorkspace') : tr('team.removeFromTheWorkspace'),
                 danger: true,
                 question: leaving
                   ? tr('team.leaveCYouLoseAccessTo', { c: here.name })
@@ -141,14 +141,14 @@ function usePeople() {
 /** People › Team (criterion 8). */
 export function Team() {
   const tr = useT();
-  const { me, companyId } = useSettings();
+  const { me, workspaceId } = useSettings();
   const { list, failed, load, openerOf, panel } = usePeople();
   const [inviting, setInviting] = useState(false);
-  const canInvite = managedCompanies(me).length > 0;
+  const canInvite = managedWorkspaces(me).length > 0;
 
   const state = (m: Member): ReactNode => {
-    const at = standing(m, companyId);
-    return typeof at === 'number' ? tr('settings.nCompanies', { n: at }) : roleLabels(tr)[at];
+    const at = standing(m, workspaceId);
+    return typeof at === 'number' ? tr('settings.nWorkspaces', { n: at }) : roleLabels(tr)[at];
   };
   return (
     <div className="side-panel-host">
@@ -158,7 +158,7 @@ export function Team() {
         )}
         <Rows
           label={tr('settings.team')}
-          head={[tr('team.person'), companyId ? tr('team.role') : tr('admin.access')]}
+          head={[tr('team.person'), workspaceId ? tr('team.role') : tr('admin.access')]}
           empty={tr('team.nobodyInTheTeamYetUse')}
           failed={failed}
           onRetry={() => void load()}
@@ -173,17 +173,17 @@ export function Team() {
             }))
           }
         />
-        {inviting && <InviteDialog companyId={companyId} onClose={() => setInviting(false)} />}
+        {inviting && <InviteDialog workspaceId={workspaceId} onClose={() => setInviting(false)} />}
       </div>
       {panel}
     </div>
   );
 }
 
-/** What can be changed of a person: their role in each company the admin manages (criterion 8). */
+/** What can be changed of a person: their role in each workspace the admin manages (criterion 8). */
 function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () => void }) {
   const tr = useT();
-  const { me, companies, companiesFailed, reloadCompanies } = useSettings();
+  const { me, workspaces, workspacesFailed, reloadWorkspaces } = useSettings();
   const { error, busy, run } = useRunner();
   /** The access that is about to be lost: `agent` is one's own step down from admin. */
   const [asking, setAsking] = useState<{ id: string; name: string; to: 'agent' | null } | null>(
@@ -199,16 +199,16 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
     });
     if (ok) onChanged();
   }
-  const seat = (id: string) => `/account/companies/${id}/members/${m.id}`;
-  const more = companiesToAdd(
-    (companies ?? []).filter((c) => c.status === 'active'),
+  const seat = (id: string) => `/account/workspaces/${id}/members/${m.id}`;
+  const more = workspacesToAdd(
+    (workspaces ?? []).filter((c) => c.status === 'active'),
     m,
   );
   return (
     <div className="stack">
       {m.email && <p className="muted">{m.email}</p>}
       <ErrorLine error={error} />
-      {m.companies.map((c) => (
+      {m.workspaces.map((c) => (
         <label key={c.id}>
           {tr('settings.roleInC', { c: c.name })}
           <select
@@ -227,20 +227,20 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
           </select>
         </label>
       ))}
-      {companiesFailed && !companies && (
+      {workspacesFailed && !workspaces && (
         <p className="error" role="alert">
           {tr('settings.couldntLoadTheList')}{' '}
-          <button type="button" onClick={() => void reloadCompanies()}>
+          <button type="button" onClick={() => void reloadWorkspaces()}>
             {tr('common.tryAgain')}
           </button>
         </p>
       )}
       {more.length > 0 && (
         <div className="field">
-          <label htmlFor="add-company">{tr('team.addToCompany')}</label>
+          <label htmlFor="add-workspace">{tr('team.addToWorkspace')}</label>
           <span className="with-button">
             <select
-              id="add-company"
+              id="add-workspace"
               value={adding}
               disabled={busy}
               onChange={(e) => setAdding(e.target.value)}
@@ -273,12 +273,12 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
               }
             : self
               ? {
-                  label: tr('team.leaveTheCompany'),
+                  label: tr('team.leaveTheWorkspace'),
                   question: tr('team.leaveCYouLoseAccessTo', { c: asking.name }),
                   confirmLabel: tr('team.leave'),
                 }
               : {
-                  label: tr('team.removeFromTheCompany'),
+                  label: tr('team.removeFromTheWorkspace'),
                   question: tr('team.removeMFromCTheConversations', {
                     m: m.name,
                     c: asking.name,
@@ -297,14 +297,14 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
   );
 }
 
-/** Invites to the picked company (criterion 9). */
+/** Invites to the picked workspace (criterion 9). */
 function InviteDialog({
-  companyId,
+  workspaceId,
   onClose,
   onDone,
 }: {
-  /** Null asks for the company. */
-  companyId: string | null;
+  /** Null asks for the workspace. */
+  workspaceId: string | null;
   onClose: () => void;
   onDone?: () => void;
 }) {
@@ -312,25 +312,25 @@ function InviteDialog({
   const { me } = useSettings();
   const showInvite = useInviteLink();
   const { error, busy, run } = useRunner();
-  const options = managedCompanies(me);
-  const company = options.find((c) => c.id === companyId);
+  const options = managedWorkspaces(me);
+  const workspace = options.find((c) => c.id === workspaceId);
   const title =
-    company && options.length > 1
-      ? tr('settings.inviteToC', { c: company.name })
+    workspace && options.length > 1
+      ? tr('settings.inviteToC', { c: workspace.name })
       : tr('team.invitePerson');
 
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const email = String(f.get('email') ?? '');
-    const to = company?.id ?? String(f.get('companyId') ?? '');
+    const to = workspace?.id ?? String(f.get('workspaceId') ?? '');
     const r = await run(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
         body: {
           email,
           role: String(f.get('role') ?? 'agent'),
-          companyId: to,
+          workspaceId: to,
         },
       }),
     );
@@ -362,10 +362,10 @@ function InviteDialog({
           <input name="email" type="email" required aria-describedby="invite-hint" />
           <Hint id="invite-hint">{tr('settings.inviteLinkHint')}</Hint>
         </label>
-        {!company && (
+        {!workspace && (
           <label>
-            {tr('common.company')}
-            <select name="companyId" required>
+            {tr('common.workspace')}
+            <select name="workspaceId" required>
               {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -391,7 +391,7 @@ function InviteDialog({
 }
 
 /** The invitations of a list as rows, with their one action (criteria 10, 12). */
-function useInvitations(companyId: string | null) {
+function useInvitations(workspaceId: string | null) {
   const tr = useT();
   const showInvite = useInviteLink();
   const { list, failed, load } = useList<Invitation>('/account/invitations');
@@ -405,20 +405,20 @@ function useInvitations(companyId: string | null) {
     const r = await run(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
-        body: { email: i.email, role: i.role, companyId: i.company.id },
+        body: { email: i.email, role: i.role, workspaceId: i.workspace.id },
       }),
     );
-    if (r) showInvite(r.token, i.company.id, i.email);
+    if (r) showInvite(r.token, i.workspace.id, i.email);
     await load();
   }
   const items =
     list &&
-    invitationsOf(list, companyId).map((i) => ({
+    invitationsOf(list, workspaceId).map((i) => ({
       id: i.id,
       name: i.email,
       sub: [
         roleLabels(tr)[i.role],
-        companyId === null && i.company.name,
+        workspaceId === null && i.workspace.name,
         tr('settings.invitedByWho', { who: i.invitedBy ?? tr('team.platform') }),
       ]
         .filter(Boolean)
@@ -459,12 +459,12 @@ function useInvitations(companyId: string | null) {
 /** People › Invitations (criterion 10). */
 export function Invitations() {
   const tr = useT();
-  const { me, companyId } = useSettings();
-  const { items, failed, load } = useInvitations(companyId);
+  const { me, workspaceId } = useSettings();
+  const { items, failed, load } = useInvitations(workspaceId);
   const [inviting, setInviting] = useState(false);
   return (
     <>
-      {managedCompanies(me).length > 0 && (
+      {managedWorkspaces(me).length > 0 && (
         <AddButton label={tr('team.invitePerson')} onClick={() => setInviting(true)} />
       )}
       <Rows
@@ -477,7 +477,7 @@ export function Invitations() {
       />
       {inviting && (
         <InviteDialog
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setInviting(false)}
           onDone={() => void load()}
         />

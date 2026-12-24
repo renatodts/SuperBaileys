@@ -45,8 +45,8 @@ const connectionBody = z
     baseUrl: z.string().max(2000).optional(),
     apiKey: z.string().max(5000).nullable().optional(),
     defaultModel: z.string().max(1000).nullable().optional(),
-    monthlyTokensPerCompany: z.number().optional(),
-    monthlyAudioMinutesPerCompany: z.number().optional(),
+    monthlyTokensPerWorkspace: z.number().optional(),
+    monthlyAudioMinutesPerWorkspace: z.number().optional(),
     // the rule of the list answers for its size and names (76-ai-vision criterion 2)
     imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })
@@ -57,8 +57,8 @@ const connectionPatch = z
     baseUrl: z.string().max(2000).optional(),
     apiKey: z.string().max(5000).nullable().optional(),
     defaultModel: z.string().max(1000).nullable().optional(),
-    monthlyTokensPerCompany: z.number().optional(),
-    monthlyAudioMinutesPerCompany: z.number().optional(),
+    monthlyTokensPerWorkspace: z.number().optional(),
+    monthlyAudioMinutesPerWorkspace: z.number().optional(),
     // the rule of the list answers for its size and names (76-ai-vision criterion 2)
     imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })

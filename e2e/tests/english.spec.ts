@@ -33,7 +33,7 @@ async function catalog(language: 'en' | 'pt'): Promise<Record<string, string>> {
   return texts;
 }
 
-/** Names the seeded company gave its number, stages and fields: data, the same in every language. */
+/** Names the seeded workspace gave its number, stages and fields: data, the same in every language. */
 const NAMES = new Set([
   'Loja',
   'Novo',

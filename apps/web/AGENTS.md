@@ -13,7 +13,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
   `/team`, `/admin` and `/profile` only redirect to it
 - `app/settings/version.tsx` - the notice of a new version and the dot on Platform (AD-126); what is newer is decided in the api
-- `lib/mode.ts` - what each operation mode shows (AD-111): `severalCompanies(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
+- `lib/mode.ts` - what each operation mode shows (AD-111): `severalWorkspaces(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
 - `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `useRunner`, `ErrorLine`, `CopyButton`, `Tabs`; `app/visual.tsx` - `Icon`;
@@ -31,9 +31,9 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
 - `app/sales/sales.tsx` - Sales: the head and its three tabs, `board.tsx` (in negotiation and lost) and `closed.tsx` (won, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)
-- `app/sales/funnels.tsx` - the company's funnels: read, picked and remembered (AD-082); `app/settings/pipelines.tsx` and `deal-fields.tsx` manage them and the deal fields
+- `app/sales/funnels.tsx` - the workspace's funnels: read, picked and remembered (AD-082); `app/settings/pipelines.tsx` and `deal-fields.tsx` manage them and the deal fields
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
-- `app/sales/store/` - the company's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
+- `app/sales/store/` - the workspace's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
 - `app/chat-panel/` - the panel of a conversation, Contact and Sales (AD-108); what it remembers and the words of a row in `lib/chat-panel.ts`; new deals being typed and saved, by conversation, in `lib/deal-drafts.ts`
 - `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact, in a dialog or in the panel (`frame`); rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
 - `app/sales/[id]/step.tsx` - the one next step of a deal, with its sale in the store and the link; also in the dialog after a new deal. What it highlights is decided only in `lib/next-step.ts` (AD-105); texts of the sale in `lib/sale.ts` (AD-089). `data.tsx` - the deal's data and fields
@@ -53,8 +53,8 @@ through the api (`lib/server.ts`); client components call the api through the `/
   shortcuts only in `lib/shortcuts.ts`, tooltips via `Tip`, tokens from `base.css`
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
 - AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
-- AD-026, AD-100 - white-label: brand from the host, then from the only company of who is signed in
-- AD-102 - what a person configures goes in a category of Settings, one company at a time
+- AD-026, AD-100 - white-label: brand from the host, then from the only workspace of who is signed in
+- AD-102 - what a person configures goes in a category of Settings, one workspace at a time
 - AD-054 - shared components come from `packages/ui`; phone navigation is the drawer
 - Index and full text: [decisions](../../docs/decisions.md)
 

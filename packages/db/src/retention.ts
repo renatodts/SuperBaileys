@@ -15,15 +15,15 @@ import { lockErasures } from './person-keys.js';
 import {
   botRuns,
   botWebhookCalls,
-  companies,
   contacts,
   conversations,
   messages,
   storeOrders,
+  workspaces,
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// How long a company keeps messages, files and contacts without activity (93-privacy S6, criteria 23 to 26).
+// How long a workspace keeps messages, files and contacts without activity (93-privacy S6, criteria 23 to 26).
 // Off until an admin chooses a time. What is deleted here is not remembered: somebody who writes again is a
 // new contact, and nothing they send is refused.
 
@@ -34,7 +34,7 @@ export const RETENTION_WAIT_MS = 24 * 60 * 60_000;
 
 const MESSAGES_AT_ONCE = 1000;
 const CONTACTS_AT_ONCE = 200;
-/** How long one company may keep the sweep busy; the rest goes in the next one. */
+/** How long one workspace may keep the sweep busy; the rest goes in the next one. */
 export const RETENTION_BUDGET_MS = 20_000;
 
 export interface Retention {
@@ -50,7 +50,7 @@ export interface RetentionPreview {
   contacts: number;
 }
 
-type Row = Pick<typeof companies.$inferSelect, 'retentionMonths' | 'retentionFrom'>;
+type Row = Pick<typeof workspaces.$inferSelect, 'retentionMonths' | 'retentionFrom'>;
 
 const viewOf = (c: Row): Retention => ({
   months: c.retentionMonths as RetentionMonths | null,
@@ -67,34 +67,34 @@ const cutoffOf = (months: number, now: Date): Date => {
   return d;
 };
 
-async function rowOf(tx: Tx, companyId: string, lock = false) {
-  const query = tx.select().from(companies).where(eq(companies.id, companyId));
+async function rowOf(tx: Tx, workspaceId: string, lock = false) {
+  const query = tx.select().from(workspaces).where(eq(workspaces.id, workspaceId));
   const [c] = await (lock ? query.for('update') : query);
   if (!c) throw new InboxError(404, 'not_found');
   return c;
 }
 
-export async function retentionOf(tx: Tx, companyId: string): Promise<Retention> {
-  return viewOf(await rowOf(tx, companyId));
+export async function retentionOf(tx: Tx, workspaceId: string): Promise<Retention> {
+  return viewOf(await rowOf(tx, workspaceId));
 }
 
 /** Nothing older than this is kept, or null: no time was chosen, or its first day has not passed. */
-export async function keptSince(tx: Tx, companyId: string, now: Date): Promise<Date | null> {
-  const c = await rowOf(tx, companyId);
+export async function keptSince(tx: Tx, workspaceId: string, now: Date): Promise<Date | null> {
+  const c = await rowOf(tx, workspaceId);
   if (!c.retentionMonths || !c.retentionFrom || c.retentionFrom > now) return null;
   return cutoffOf(c.retentionMonths, now);
 }
 
-/** `PUT /companies/:id/retention`: a shorter time starts in a day; a longer one, or forever, at once. */
+/** `PUT /workspaces/:id/retention`: a shorter time starts in a day; a longer one, or forever, at once. */
 export async function saveRetention(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   months: RetentionMonths | null,
   now = new Date(),
 ): Promise<Retention> {
-  assertCanManage(actor, companyId);
-  const c = await rowOf(tx, companyId, true);
+  assertCanManage(actor, workspaceId);
+  const c = await rowOf(tx, workspaceId, true);
   const was = c.retentionMonths;
   if (was === months) return viewOf(c);
   const running = !!was && !!c.retentionFrom && c.retentionFrom <= now;
@@ -105,14 +105,14 @@ export async function saveRetention(
         ? c.retentionFrom
         : new Date(now.getTime() + RETENTION_WAIT_MS);
   const [saved] = await tx
-    .update(companies)
+    .update(workspaces)
     .set({
       retentionMonths: months,
       retentionFrom: from,
       retentionDoneAt: null,
       updatedAt: new Date(),
     })
-    .where(eq(companies.id, companyId))
+    .where(eq(workspaces.id, workspaceId))
     .returning();
   if (!saved) throw new InboxError(404, 'not_found');
   if (was && (months === null || months > was)) {
@@ -121,22 +121,25 @@ export async function saveRetention(
       .update(conversations)
       .set({ historyState: 'idle' })
       .where(
-        and(eq(conversations.companyId, companyId), eq(conversations.historyState, 'exhausted')),
+        and(
+          eq(conversations.workspaceId, workspaceId),
+          eq(conversations.historyState, 'exhausted'),
+        ),
       );
   }
   await audit(tx, actor, {
-    companyId,
+    workspaceId,
     action: 'privacy.retention',
-    targetType: 'company',
-    targetId: companyId,
+    targetType: 'workspace',
+    targetId: workspaceId,
     detail: { from: was, to: months },
   });
   return viewOf(saved);
 }
 
-const old = (companyId: string, before: Date) =>
+const old = (workspaceId: string, before: Date) =>
   and(
-    eq(messages.companyId, companyId),
+    eq(messages.workspaceId, workspaceId),
     lt(messages.createdAt, before),
     // still waiting to leave
     sql`${messages.status} is distinct from 'pending'`,
@@ -147,11 +150,11 @@ const old = (companyId: string, before: Date) =>
  * act on them. A deal, an order or an open request keeps them whatever its age, and so does a switch that must
  * still count when they write again. Written as one query, so the number the screen shows is the number that goes;
  * `writers` and `acted` are read once and looked up with `not in`, which hashes them: asked of each contact they take
- * minutes in a big company. Neither has nulls.
+ * minutes in a big workspace. Neither has nulls.
  */
-const idle = (companyId: string, before: Date): SQL => sql`
+const idle = (workspaceId: string, before: Date): SQL => sql`
   from ${contacts}
-  where ${contacts.companyId} = ${companyId}::uuid
+  where ${contacts.workspaceId} = ${workspaceId}::uuid
     and ${contacts.updatedAt} < ${before.toISOString()}::timestamptz
     and ${contacts.createdAt} < ${before.toISOString()}::timestamptz
     and not ${contacts.aiOff} and not ${contacts.botDisabled}
@@ -170,31 +173,31 @@ const idle = (companyId: string, before: Date): SQL => sql`
       where i.contact_id = ${contacts.id})`;
 
 /** Contacts of the log since then. */
-const acted = (companyId: string, before: Date): SQL => sql`
+const acted = (workspaceId: string, before: Date): SQL => sql`
   acted as materialized (
     select distinct a.target_id as id from audit_log a
-    where a.company_id = ${companyId}::uuid
+    where a.workspace_id = ${workspaceId}::uuid
       and a.target_type = 'contact' and a.target_id is not null
       and a.created_at >= ${before.toISOString()}::timestamptz)`;
 
 /** Who wrote in the groups since then, by every id: read once for all contacts. */
-const writers = (companyId: string, before: Date): SQL => sql`
+const writers = (workspaceId: string, before: Date): SQL => sql`
   writers as materialized (
     select distinct s.id from messages m
       join conversations v on v.id = m.conversation_id and v.group_id is not null
       cross join lateral (values (m.payload -> 'sender' ->> 'jid'), (m.payload -> 'sender' ->> 'altJid')) s(id)
-    where m.company_id = ${companyId}::uuid and m.created_at >= ${before.toISOString()}::timestamptz
+    where m.workspace_id = ${workspaceId}::uuid and m.created_at >= ${before.toISOString()}::timestamptz
       and s.id is not null)`;
 
-/** `GET /companies/:id/retention/preview` (criterion 24): what this time would delete today. */
+/** `GET /workspaces/:id/retention/preview` (criterion 24): what this time would delete today. */
 export async function previewRetention(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   months: RetentionMonths,
   now = new Date(),
 ): Promise<RetentionPreview> {
-  assertCanManage(actor, companyId);
+  assertCanManage(actor, workspaceId);
   const before = cutoffOf(months, now);
   const [m] = await tx
     .select({
@@ -202,20 +205,20 @@ export async function previewRetention(
       files: sql<number>`(count(*) filter (where ${messages.payload} -> 'media' ->> 'key' is not null))::int`,
     })
     .from(messages)
-    .where(old(companyId, before));
+    .where(old(workspaceId, before));
   const [c] = await tx.execute<{ n: number }>(
-    sql`with ${writers(companyId, before)}, ${acted(companyId, before)} select count(*)::int as n ${idle(companyId, before)}`,
+    sql`with ${writers(workspaceId, before)}, ${acted(workspaceId, before)} select count(*)::int as n ${idle(workspaceId, before)}`,
   );
   return { messages: m?.messages ?? 0, files: m?.files ?? 0, contacts: c?.n ?? 0 };
 }
 
-export async function companiesWithRetentionDue(db: {
+export async function workspacesWithRetentionDue(db: {
   execute: Tx['execute'];
 }): Promise<InboxTenant[]> {
-  const rows = await db.execute<{ company_id: string }>(
-    sql`select company_id from companies_with_retention_due()`,
+  const rows = await db.execute<{ workspace_id: string }>(
+    sql`select workspace_id from workspaces_with_retention_due()`,
   );
-  return rows.map((r) => ({ companyId: r.company_id }));
+  return rows.map((r) => ({ workspaceId: r.workspace_id }));
 }
 
 /** Who the audit log names; the panel says it in the reader's language. */
@@ -230,7 +233,7 @@ export interface RetentionDone extends RetentionPreview {
 }
 
 /**
- * Deletes what is too old in one company (criteria 25, 26), in short transactions, and says when it is done. The
+ * Deletes what is too old in one workspace (criteria 25, 26), in short transactions, and says when it is done. The
  * setting is read again in each one: turning it off stops a sweep that is running.
  */
 export async function applyRetention(
@@ -239,7 +242,7 @@ export async function applyRetention(
   o: { now?: Date; budgetMs?: number; onError?: (err: unknown) => void } = {},
 ): Promise<RetentionDone> {
   const now = o.now ?? new Date();
-  const { companyId } = of;
+  const { workspaceId } = of;
   const until = Date.now() + (o.budgetMs ?? RETENTION_BUDGET_MS);
   const done: RetentionDone = {
     messages: 0,
@@ -250,8 +253,8 @@ export async function applyRetention(
     finished: false,
   };
   const inTenant = <T>(fn: (tx: Tx, before: Date) => Promise<T>): Promise<T | null> =>
-    withTenant(db, { companyIds: [companyId] }, async (tx) => {
-      const before = await keptSince(tx, companyId, now);
+    withTenant(db, { workspaceIds: [workspaceId] }, async (tx) => {
+      const before = await keptSince(tx, workspaceId, now);
       return before ? fn(tx, before) : null;
     });
   const late = () => Date.now() >= until;
@@ -261,7 +264,7 @@ export async function applyRetention(
     tx
       .select({ id: messages.id })
       .from(messages)
-      .where(old(companyId, before))
+      .where(old(workspaceId, before))
       .orderBy(messages.createdAt)
       .limit(MESSAGES_AT_ONCE * 100),
   );
@@ -281,13 +284,13 @@ export async function applyRetention(
     // what a bot was told, and what another system asked to send
     await tx
       .delete(botRuns)
-      .where(and(eq(botRuns.companyId, companyId), lt(botRuns.endedAt, before)));
+      .where(and(eq(botRuns.workspaceId, workspaceId), lt(botRuns.endedAt, before)));
     await tx
       .update(botWebhookCalls)
       .set({ input: null })
       .where(
         and(
-          eq(botWebhookCalls.companyId, companyId),
+          eq(botWebhookCalls.workspaceId, workspaceId),
           lt(botWebhookCalls.createdAt, before),
           ne(botWebhookCalls.status, 'pending'),
           sql`${botWebhookCalls.input} is not null`,
@@ -300,7 +303,7 @@ export async function applyRetention(
     if (late()) return done;
     const people = await inTenant((tx, before) =>
       tx.execute<{ id: string }>(
-        sql`with ${writers(companyId, before)}, ${acted(companyId, before)} select ${contacts.id} as id ${idle(companyId, before)}
+        sql`with ${writers(workspaceId, before)}, ${acted(workspaceId, before)} select ${contacts.id} as id ${idle(workspaceId, before)}
           and ${contacts.id} <> all(${sql.param(skipped)}::uuid[])
           order by ${contacts.updatedAt} limit ${CONTACTS_AT_ONCE}`,
       ),
@@ -321,7 +324,7 @@ export async function applyRetention(
     }
   }
   await inTenant((tx) =>
-    tx.update(companies).set({ retentionDoneAt: now }).where(eq(companies.id, companyId)),
+    tx.update(workspaces).set({ retentionDoneAt: now }).where(eq(workspaces.id, workspaceId)),
   );
   done.finished = true;
   return done;
@@ -329,10 +332,10 @@ export async function applyRetention(
 
 async function deleteMessages(tx: Tx, of: InboxTenant, ids: string[], before: Date) {
   // a conversation may go below: nothing may be written to it meanwhile
-  await lockErasures(tx, of.companyId, 'exclusive');
+  await lockErasures(tx, of.workspaceId, 'exclusive');
   const gone = await tx
     .delete(messages)
-    .where(and(old(of.companyId, before), inArray(messages.id, ids)))
+    .where(and(old(of.workspaceId, before), inArray(messages.id, ids)))
     .returning();
   const files = gone.flatMap(filesOf);
   await keepFilesToDelete(tx, of, files);
@@ -353,7 +356,7 @@ async function deleteMessages(tx: Tx, of: InboxTenant, ids: string[], before: Da
               conversations.id,
               quiet.map((v) => v.id),
             ),
-            // a group stays: its members and settings are the company's
+            // a group stays: its members and settings are the workspace's
             sql`${conversations.contactId} is not null`,
             ne(conversations.status, 'open'),
             sql`not exists (select 1 from messages m where m.conversation_id = ${conversations.id})`,
@@ -377,11 +380,11 @@ async function eraseIdle(tx: Tx, id: string, before: Date): Promise<boolean> {
   const erased = await erase(tx, actor, id, {
     kind: 'retention',
     check: async (p, shown) => {
-      const { companyId } = p.contact;
+      const { workspaceId } = p.contact;
       const [still] = await tx.execute<{ id: string }>(
         // the groups are read below, only where they may be
-        sql`with writers as (select null::text as id where false), ${acted(companyId, before)}
-          select ${contacts.id} as id ${idle(companyId, before)} and ${contacts.id} = ${id}::uuid`,
+        sql`with writers as (select null::text as id where false), ${acted(workspaceId, before)}
+          select ${contacts.id} as id ${idle(workspaceId, before)} and ${contacts.id} = ${id}::uuid`,
       );
       if (!still) return false;
       // an order that carries their phone would lose its buyer

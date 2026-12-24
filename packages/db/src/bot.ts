@@ -113,7 +113,7 @@ import { withTenant } from './tenant.js';
 
 // Bot by flow (11-bot, AD-032): the entry rule, ownership, limits and persistence of a run. The
 // flow itself runs in `@superbaileys/bot-engine` (pure). Worker functions take the runtime pool
-// and scope themselves to the event's company; api functions (bot-agents.ts) take a transaction.
+// and scope themselves to the event's workspace; api functions (bot-agents.ts) take a transaction.
 
 /** A customer message older than this when processed never starts or advances a run (criterion 17). */
 export const BOT_FRESH_MS = 10 * 60_000;
@@ -145,7 +145,7 @@ export const AI_DEBOUNCE_MS = 4_000;
 
 export interface BotSend {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   to: string;
   text: string;
   clientMessageId: string;
@@ -195,9 +195,9 @@ type Run = typeof botRuns.$inferSelect;
 type Agent = typeof botAgents.$inferSelect;
 type Contact = typeof contacts.$inferSelect;
 
-const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ workspaceIds: [t.workspaceId] });
 export const changedOf = (c: Conversation): Changed => ({
-  companyId: c.companyId,
+  workspaceId: c.workspaceId,
   conversationId: c.id,
 });
 
@@ -309,7 +309,7 @@ export type BotEvent =
       title: string;
       dealId?: string;
       stage?: string;
-      /** The funnel, when the company has two or more (63-sales-pipelines). */
+      /** The funnel, when the workspace has two or more (63-sales-pipelines). */
       pipeline?: string;
       valueCents?: number;
       /** What it was born with; fields by name only (87-bot-deal-fields criterion 7). */
@@ -325,7 +325,7 @@ export type BotEvent =
 
 export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   await tx.insert(messages).values({
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
     direction: 'internal',
@@ -350,7 +350,7 @@ const NO_QUEUE_REASONS: ReadonlySet<string> = new Set([
  */
 export async function queueAtEnd(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   reason: string,
   state: RunState,
 ): Promise<{ id: string; name: string } | 'gone' | null> {
@@ -358,7 +358,7 @@ export async function queueAtEnd(
   const [q] = await tx
     .select({ id: queues.id, name: queues.name })
     .from(queues)
-    .where(and(eq(queues.id, state.queueId), eq(queues.companyId, companyId)))
+    .where(and(eq(queues.id, state.queueId), eq(queues.workspaceId, workspaceId)))
     .for('key share');
   return q ?? 'gone';
 }
@@ -436,7 +436,7 @@ export async function endRun(
   const hold = inGroup ? GROUP_HOLD_REASONS.has(reason) : true;
   if (!resolve) {
     await tx.insert(messages).values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
       direction: 'internal',
@@ -446,7 +446,7 @@ export async function endRun(
       payload: { botRunId: run.id },
     });
   }
-  const queue = resolve ? null : await queueAtEnd(tx, c.companyId, reason, state);
+  const queue = resolve ? null : await queueAtEnd(tx, c.workspaceId, reason, state);
   // only the block starts the queue's own bot; everybody else waits for a person (75-queue-bot 6)
   const entry =
     queue && queue !== 'gone' && reason === 'handoff' && state.queueBot
@@ -565,7 +565,7 @@ export async function endRunsWhere(
 
 /**
  * The flow a run is in (16-ai-step criterion 28): the bridged flow when `state.flowId` is set,
- * read under the conversation's tenant, so another company's flow reads as missing.
+ * read under the conversation's tenant, so another workspace's flow reads as missing.
  */
 export async function flowOfRun(
   tx: Tx,
@@ -580,7 +580,7 @@ export async function flowOfRun(
   const [row] = await tx
     .select()
     .from(botAgents)
-    .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, run.companyId)));
+    .where(and(eq(botAgents.id, flowId), eq(botAgents.workspaceId, run.workspaceId)));
   if (!row) return null;
   const checked = checkFlow(row.flow);
   return checked.ok ? { flow: checked.flow, name: row.name } : null;
@@ -611,7 +611,7 @@ export async function followBridges(
     const [row] = await tx
       .select()
       .from(botAgents)
-      .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, c.companyId)));
+      .where(and(eq(botAgents.id, flowId), eq(botAgents.workspaceId, c.workspaceId)));
     const checked = row ? checkFlow(row.flow) : null;
     if (!row || !checked?.ok) {
       return { ...base, end: { reason: 'flow_changed', resolve: false } };
@@ -643,7 +643,7 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
   const defs = await tx
     .select()
     .from(customFields)
-    .where(eq(customFields.companyId, contact.companyId));
+    .where(eq(customFields.workspaceId, contact.workspaceId));
   const tagRows = await tx
     .select({ tagId: contactTags.tagId })
     .from(contactTags)
@@ -698,23 +698,23 @@ export async function applyEffects(
       const [def] = await tx
         .select()
         .from(customFields)
-        .where(and(eq(customFields.companyId, c.companyId), eq(customFields.key, e.key)));
+        .where(and(eq(customFields.workspaceId, c.workspaceId), eq(customFields.key, e.key)));
       if (!def || sameValue(fields[e.key], e.value)) continue;
       changes.push({ field: def.label, from: cut(fields[e.key] ?? null), to: cut(e.value) });
       fields[e.key] = e.value;
       set.customFields = fields;
     } else if (e.type === 'addTag') {
       const [t] = await tx.select().from(tags).where(eq(tags.id, e.tagId));
-      if (!t || t.companyId !== c.companyId) continue; // deleted meanwhile: a no-op
+      if (!t || t.workspaceId !== c.workspaceId) continue; // deleted meanwhile: a no-op
       const rows = await tx
         .insert(contactTags)
-        .values({ contactId: c.id, tagId: t.id, companyId: c.companyId })
+        .values({ contactId: c.id, tagId: t.id, workspaceId: c.workspaceId })
         .onConflictDoNothing()
         .returning({ tagId: contactTags.tagId });
       if (rows.length > 0) {
         touched = true;
         await audit(tx, actor, {
-          companyId: c.companyId,
+          workspaceId: c.workspaceId,
           action: 'contact.tag_add',
           targetType: 'contact',
           targetId: c.id,
@@ -729,7 +729,7 @@ export async function applyEffects(
       .set({ ...set, updatedAt: new Date() })
       .where(eq(contacts.id, c.id));
     await audit(tx, actor, {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       action: 'contact.update',
       targetType: 'contact',
       targetId: c.id,
@@ -763,7 +763,7 @@ async function storeTexts(
     const id = crypto.randomUUID();
     await tx.insert(messages).values({
       id,
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
       clientMessageId,
@@ -792,7 +792,7 @@ async function storeTexts(
     });
     sends.push({
       numberId: c.waNumberId,
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       to,
       text,
       clientMessageId,
@@ -1033,7 +1033,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       : kept;
   await tx.update(botRuns).set({ state, messagesSent: sent, turn }).where(eq(botRuns.id, run.id));
   out.schedule.idle = {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     conversationId: c.id,
     runId: run.id,
     turn,
@@ -1042,7 +1042,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   if (result.awaitAi) {
     // a customer message just came: wait to join split messages; otherwise the AI speaks now
     out.schedule.ai = {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       runId: run.id,
       turn,
@@ -1231,7 +1231,7 @@ export async function noteNotApplied(
 ): Promise<void> {
   if (failed.length === 0) return;
   await tx.insert(messages).values({
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
     direction: 'internal',
@@ -1265,7 +1265,7 @@ export async function commitDeferred(
 }
 
 const turnRef = (c: Conversation, run: Run) => ({
-  companyId: c.companyId,
+  workspaceId: c.workspaceId,
   conversationId: c.id,
   runId: run.id,
 });
@@ -1290,7 +1290,7 @@ function pendingSend(c: Conversation, p: Message, to: string): BotSend {
         }
       : {}),
     numberId: c.waNumberId,
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     to,
     text: p.text ?? '',
     clientMessageId: p.clientMessageId as string,
@@ -1407,7 +1407,7 @@ export async function startRun(
   const [run] = await tx
     .insert(botRuns)
     .values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       agentId: agent.id,
       agentName: agent.name,
@@ -1655,7 +1655,7 @@ async function requeueAi(
     schedule: {
       ...owed,
       ai: {
-        companyId: c.companyId,
+        workspaceId: c.workspaceId,
         conversationId: c.id,
         runId: run.id,
         turn: run.turn,
@@ -2039,7 +2039,7 @@ export async function botOnInbound(
         ...none(),
         schedule: {
           timeout: {
-            companyId: c.companyId,
+            workspaceId: c.workspaceId,
             conversationId: c.id,
             messageId: msg.id,
             delayMs: (agent.entryMinutes ?? 5) * 60_000,

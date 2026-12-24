@@ -9,7 +9,7 @@ import { dayLabel, type Funnel } from './sales';
 export interface SimDeal {
   title: string;
   stage: string | null;
-  /** The funnel, in a company with several (63-sales-pipelines). */
+  /** The funnel, in a workspace with several (63-sales-pipelines). */
   pipeline?: string;
   valueCents: number | null;
   owner?: string;

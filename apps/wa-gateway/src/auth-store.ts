@@ -21,7 +21,7 @@ const { waAuthKeys } = schema;
 
 export interface NumberRef {
   id: string;
-  companyId: string;
+  workspaceId: string;
 }
 
 export interface PostgresAuthState {
@@ -88,7 +88,7 @@ export async function readCreds(
   return row ? decode<AuthenticationCreds>(cipher, number, CREDS, CREDS, row.value) : null;
 }
 
-const tenantOf = (n: NumberRef) => ({ companyIds: [n.companyId] });
+const tenantOf = (n: NumberRef) => ({ workspaceIds: [n.workspaceId] });
 
 /**
  * Baileys auth state kept in `wa_auth_keys` (AD-010): every value encrypted, every write of the
@@ -149,7 +149,7 @@ export async function usePostgresAuthState(
               .insert(waAuthKeys)
               .values({
                 numberId: number.id,
-                companyId: number.companyId,
+                workspaceId: number.workspaceId,
                 type: w.type,
                 keyId: w.keyId,
                 value: w.value,
@@ -219,7 +219,7 @@ export async function usePostgresAuthState(
             .insert(waAuthKeys)
             .values({
               numberId: number.id,
-              companyId: number.companyId,
+              workspaceId: number.workspaceId,
               type: CREDS,
               keyId: CREDS,
               value,

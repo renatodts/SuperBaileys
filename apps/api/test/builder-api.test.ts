@@ -43,7 +43,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, other] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Alheia' }])
       .returning();
     if (!x || !y || !other) throw new Error('seed');
@@ -61,10 +61,10 @@ beforeAll(async () => {
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
     await makeAdmins(tx, [u.Olga], other.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     Object.assign(id, {
       x: x.id,
@@ -187,7 +187,7 @@ const checks = () => all().filter((b) => offers(b, 'verdict'));
 let model = { connectionId: '', model: 'm1' };
 const send = (over: object = {}, who = 'Mara') =>
   call(who.toLowerCase(), 'POST', '/bot-builder/messages', {
-    companyId: id.x,
+    workspaceId: id.x,
     model,
     messages: [{ role: 'user', content: 'Quero um bot de vendas' }],
     ...over,
@@ -230,7 +230,7 @@ const proposal = {
 
 describe('access and models (criteria 2, 3)', () => {
   it('has no model until a connection has one', async () => {
-    expect((await call('mara', 'GET', `/bot-builder?companyId=${id.x}`)).body).toEqual({
+    expect((await call('mara', 'GET', `/bot-builder?workspaceId=${id.x}`)).body).toEqual({
       models: [],
       suggested: null,
       lastApply: null,
@@ -241,7 +241,7 @@ describe('access and models (criteria 2, 3)', () => {
       baseUrl: p.url,
       apiKey: KEY,
       defaultModel: 'm1',
-      monthlyTokensPerCompany: 1_000_000,
+      monthlyTokensPerWorkspace: 1_000_000,
     });
     expect(conn.status).toBe(201);
     for (const w of [id.x, id.y]) {
@@ -249,7 +249,7 @@ describe('access and models (criteria 2, 3)', () => {
       expect((await call('sara', 'PUT', url, { allowed: true })).status).toBe(204);
     }
     model = { connectionId: conn.body.id, model: 'm1' };
-    const r = await call('bruno', 'GET', `/bot-builder?companyId=${id.x}`);
+    const r = await call('bruno', 'GET', `/bot-builder?workspaceId=${id.x}`);
     expect(r.body.suggested).toEqual({ ...model, connection: 'Fake' });
   });
 
@@ -261,9 +261,9 @@ describe('access and models (criteria 2, 3)', () => {
       ['Olga', 404],
     ] as const) {
       const n = who.toLowerCase();
-      expect((await call(n, 'GET', `/bot-builder?companyId=${id.x}`)).status).toBe(status);
+      expect((await call(n, 'GET', `/bot-builder?workspaceId=${id.x}`)).status).toBe(status);
       expect((await send({}, who)).status).toBe(status);
-      const a = await call(n, 'POST', '/bot-builder/apply', { companyId: id.x, draft });
+      const a = await call(n, 'POST', '/bot-builder/apply', { workspaceId: id.x, draft });
       expect(a.status).toBe(status);
     }
   });
@@ -649,12 +649,12 @@ describe('limits (criterion 4)', () => {
 
   it('stops at its share of the budget, before the turn and inside it', async () => {
     const url = `/admin/ai/connections/${model.connectionId}`;
-    const set = async (monthlyTokensPerCompany: number) => {
+    const set = async (monthlyTokensPerWorkspace: number) => {
       const res = await app.inject({
         method: 'PATCH',
         url,
         headers: { ...CSRF, cookie: await login('sara') },
-        payload: { monthlyTokensPerCompany },
+        payload: { monthlyTokensPerWorkspace },
       });
       expect(res.statusCode).toBe(200);
     };
@@ -680,18 +680,18 @@ describe('apply and undo (criteria 16-23)', () => {
   it('stores the reviewed draft once, then takes it back', async () => {
     script(tool('propose', proposal));
     const { draft } = await turn();
-    const applied = await call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
+    const applied = await call('mara', 'POST', '/bot-builder/apply', { workspaceId: id.x, draft });
     expect(applied.status).toBe(200);
     expect(applied.body.items.map((i: { name: string }) => i.name)).toEqual(['Vendedora', 'Velas']);
-    const again = await call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
+    const again = await call('mara', 'POST', '/bot-builder/apply', { workspaceId: id.x, draft });
     expect(again).toMatchObject({ status: 409, body: { error: 'already_applied' } });
-    const state = await call('bruno', 'GET', `/bot-builder?companyId=${id.x}`);
+    const state = await call('bruno', 'GET', `/bot-builder?workspaceId=${id.x}`);
     expect(state.body.lastApply).toMatchObject({ id: applied.body.applyId, by: 'Mara' });
     const undo = `/bot-builder/applies/${applied.body.applyId}/undo`;
     expect((await call('ana', 'POST', undo)).status).toBe(403);
     expect((await call('yuri', 'POST', undo)).status).toBe(404);
     expect((await call('bruno', 'POST', undo)).status).toBe(200);
-    const list = await call('mara', 'GET', `/bot-agents?companyId=${id.x}`);
+    const list = await call('mara', 'GET', `/bot-agents?workspaceId=${id.x}`);
     expect(list.body.items).toEqual([]);
   });
 
@@ -714,9 +714,9 @@ describe('apply and undo (criteria 16-23)', () => {
       ],
     });
     const apply = (draft: unknown) =>
-      call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
+      call('mara', 'POST', '/bot-builder/apply', { workspaceId: id.x, draft });
     const flows = async () =>
-      (await call('mara', 'GET', `/bot-agents?companyId=${id.x}`)).body.items.length;
+      (await call('mara', 'GET', `/bot-agents?workspaceId=${id.x}`)).body.items.length;
     script(tool('propose', withDeal('new:p', seven)));
     const { draft } = await turn();
     const before = await flows();
@@ -746,7 +746,7 @@ describe('apply and undo (criteria 16-23)', () => {
     const { draft } = await turn();
     draft.items.find((i: { kind: string }) => i.kind === 'flow').patch.active = true;
     expect(
-      await call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft }),
+      await call('mara', 'POST', '/bot-builder/apply', { workspaceId: id.x, draft }),
     ).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
   });
 

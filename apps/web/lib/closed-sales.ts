@@ -1,7 +1,7 @@
 import type { Translate } from './i18n';
 import { orderContactText, orderState, type StoreOrder, type Tone } from './orders';
 
-// What a company sold (92-sales-tabs): browser-side types and what a row says. The state is the api's: the
+// What a workspace sold (92-sales-tabs): browser-side types and what a row says. The state is the api's: the
 // row, its filter and its count never say different things.
 
 export type SaleState =
@@ -16,7 +16,7 @@ export type SaleState =
   | 'other';
 export type SaleFilter = SaleState | 'none';
 
-export interface CompanySale {
+export interface WorkspaceSale {
   kind: 'deal' | 'order';
   id: string;
   at: string;
@@ -33,8 +33,8 @@ export interface CompanySale {
 }
 
 /** `GET /sales`; the last three come with page 1. */
-export interface CompanySales {
-  items: CompanySale[];
+export interface WorkspaceSales {
+  items: WorkspaceSale[];
   total: number;
   page: number;
   pageSize: number;
@@ -44,12 +44,12 @@ export interface CompanySales {
 }
 
 /** Pages 1..n as one list; a row that moved between two reads shows once. */
-export function mergeCompanySales(
-  pages: CompanySales[],
-): (CompanySales & { more: boolean }) | null {
+export function mergeWorkspaceSales(
+  pages: WorkspaceSales[],
+): (WorkspaceSales & { more: boolean }) | null {
   const [first, last] = [pages[0], pages.at(-1)];
   if (!first || !last) return null;
-  const items = new Map<string, CompanySale>();
+  const items = new Map<string, WorkspaceSale>();
   for (const s of pages.flatMap((p) => p.items)) if (!items.has(s.id)) items.set(s.id, s);
   const more = last.page * last.pageSize < first.total;
   return { ...first, items: [...items.values()], more };
@@ -58,7 +58,7 @@ export function mergeCompanySales(
 /** The filters that the person can pick, in order: one with nothing is out, unless it is the one picked. */
 export function saleFilters(
   tr: Translate,
-  counts: NonNullable<CompanySales['counts']>,
+  counts: NonNullable<WorkspaceSales['counts']>,
   picked: SaleFilter | null,
 ): { id: SaleFilter | null; label: string }[] {
   const names: [SaleFilter | null, string][] = [
@@ -78,7 +78,7 @@ export function saleFilters(
     .map(({ id, label, n }) => ({ id, label: tr('closedSales.count', { label, n }) }));
 }
 
-export function saleStateText(tr: Translate, s: CompanySale): { text: string; tone: Tone } {
+export function saleStateText(tr: Translate, s: WorkspaceSale): { text: string; tone: Tone } {
   switch (s.state) {
     case 'link':
       return { text: tr('closedSales.linkToSend'), tone: 'plain' };
@@ -99,7 +99,7 @@ export function saleStateText(tr: Translate, s: CompanySale): { text: string; to
 }
 
 /** Who bought: the contact, or what the store knows of the buyer. */
-export function saleWho(tr: Translate, s: CompanySale): string {
+export function saleWho(tr: Translate, s: WorkspaceSale): string {
   if (s.contact) return orderContactText(tr, s.contact);
   return (
     s.order?.buyer.name ??
@@ -107,13 +107,13 @@ export function saleWho(tr: Translate, s: CompanySale): string {
   );
 }
 
-export const saleWhat = (tr: Translate, s: CompanySale): string =>
+export const saleWhat = (tr: Translate, s: WorkspaceSale): string =>
   s.kind === 'order' && s.order
     ? tr('orders.number', { n: String(s.order.number) })
     : (s.deal?.title ?? '');
 
 /** By whom, or where, it was sold (criterion 8). */
-export function saleFrom(tr: Translate, s: CompanySale): string {
+export function saleFrom(tr: Translate, s: WorkspaceSale): string {
   if (s.site) return tr('closedSales.onTheSite');
   if (s.askedBy) return tr('closedSales.inStorePanel', { name: s.askedBy });
   if (!s.owner) return tr('sales.noOwner');

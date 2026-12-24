@@ -13,7 +13,7 @@ type Busy = 'save' | 'retry' | null;
 
 /** Won deals in the store: what waits, and one form with one save (70-store-sale-link S1, 28; AD-131). */
 export function SalesCard({
-  companyId,
+  workspaceId,
   store,
   queue,
   onStore,
@@ -21,7 +21,7 @@ export function SalesCard({
   onConnection,
   reload,
 }: {
-  companyId: string;
+  workspaceId: string;
   store: StoreView;
   queue: StoreQueue | null;
   onStore: (s: StoreView) => void;
@@ -49,10 +49,10 @@ export function SalesCard({
   const chosen = sales.emailField;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `chosen` may be a field made just now
   useEffect(() => {
-    api<FieldDef[]>(`/custom-fields?companyId=${companyId}`)
+    api<FieldDef[]>(`/custom-fields?workspaceId=${workspaceId}`)
       .then(setFields)
       .catch(() => undefined);
-  }, [companyId, chosen]);
+  }, [workspaceId, chosen]);
 
   const shownSend = send ?? !sales.paused;
   const shownReceive = receive ?? sales.agentsMarkReceived;

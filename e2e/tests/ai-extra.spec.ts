@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 34-ai-extra-tools in the browser, at 1280x800 and 390x844: an AI agent's signed note (5), the
-// contact switch (8, 8a) and the company switch on Bots › AI agents (9).
+// contact switch (8, 8a) and the workspace switch on Bots › AI agents (9).
 
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();
@@ -25,7 +25,7 @@ async function login(page: Page) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
+test('the contact and workspace switches (8, 8a, 9)', async ({ page }) => {
   await login(page);
   await page.goto(`/?c=${s.secondConversationId}`);
   await chatAction(page, 'Contato');
@@ -35,17 +35,17 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await contactSwitch.click();
   await expect(contactSwitch).not.toBeChecked();
 
-  // the company switch turns it off for everyone; the contact's own choice is kept
+  // the workspace switch turns it off for everyone; the contact's own choice is kept
   await page.goto('/bots/ai');
-  const companySwitch = page.getByRole('switch', { name: 'Preenchimento automático pela IA' });
+  const workspaceSwitch = page.getByRole('switch', { name: 'Preenchimento automático pela IA' });
   if ((await page.getByLabel('Workspace').count()) > 0) {
     await page.getByLabel('Workspace').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
-  await expect(companySwitch).toBeChecked();
-  await companySwitch.click();
+  await expect(workspaceSwitch).toBeChecked();
+  await workspaceSwitch.click();
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
-  await expect(companySwitch).not.toBeChecked();
+  await expect(workspaceSwitch).not.toBeChecked();
 
   await page.goto(`/?c=${s.secondConversationId}`);
   await openContact(page);
@@ -63,7 +63,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
     await page.getByLabel('Workspace').selectOption({ label: 'Riviera' });
   }
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
-  await companySwitch.click();
+  await workspaceSwitch.click();
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await page.goto(`/?c=${s.secondConversationId}`);
   await openContact(page);

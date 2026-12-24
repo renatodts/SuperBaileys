@@ -5,17 +5,17 @@ import { api } from '../../lib/client';
 import { type Funnel, pipelineKey } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 
-// The company's funnels in the panel (63-sales-pipelines): read, picked and remembered.
+// The workspace's funnels in the panel (63-sales-pipelines): read, picked and remembered.
 
-/** The company's funnels with their stages; null until they arrive. Follows other people's changes. */
-export function useFunnels(companyId: string) {
+/** The workspace's funnels with their stages; null until they arrive. Follows other people's changes. */
+export function useFunnels(workspaceId: string) {
   const [funnels, setFunnels] = useState<Funnel[] | null>(null);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
   const load = useCallback(async () => {
     const ticket = ++latest.current;
     try {
-      const r = await api<{ pipelines: Funnel[] }>(`/companies/${companyId}/pipelines`);
+      const r = await api<{ pipelines: Funnel[] }>(`/workspaces/${workspaceId}/pipelines`);
       if (ticket === latest.current) {
         setFunnels(r.pipelines);
         setFailed(false);
@@ -25,7 +25,7 @@ export function useFunnels(companyId: string) {
       if (ticket === latest.current) setFailed(true);
       return null;
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     setFunnels(null);
     void load();
@@ -33,14 +33,14 @@ export function useFunnels(companyId: string) {
   useRealtime(
     (e) => {
       // a funnel or stage changed: the event names no deal
-      if (e.kind === 'deal' && !e.dealId && e.companyId === companyId) void load();
+      if (e.kind === 'deal' && !e.dealId && e.workspaceId === workspaceId) void load();
     },
     () => void load(),
   );
   return { funnels, failed: failed && !funnels, reload: load };
 }
 
-/** A stage select's options, grouped by funnel in a company with several (criterion 7). */
+/** A stage select's options, grouped by funnel in a workspace with several (criterion 7). */
 export function StageOptions({
   funnels,
   current,
@@ -72,9 +72,9 @@ export function StageOptions({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function stored(userId: string, companyId: string): string | null {
+function stored(userId: string, workspaceId: string): string | null {
   try {
-    const v = window.localStorage.getItem(pipelineKey(userId, companyId));
+    const v = window.localStorage.getItem(pipelineKey(userId, workspaceId));
     return v && UUID.test(v) ? v : null;
   } catch {
     return null;
@@ -82,36 +82,37 @@ function stored(userId: string, companyId: string): string | null {
 }
 
 /**
- * The board's funnel (criterion 5): the link's, else the one the person picked last in this company,
- * else null, the company's default. `forget` drops one that is gone.
+ * The board's funnel (criterion 5): the link's, else the one the person picked last in this workspace,
+ * else null, the workspace's default. `forget` drops one that is gone.
  */
-export function useFunnelChoice(userId: string, companyId: string, link: string | undefined) {
+export function useFunnelChoice(userId: string, workspaceId: string, link: string | undefined) {
   const [linked, setLinked] = useState(link && UUID.test(link) ? link : null);
   const [picked, setPicked] = useState<Record<string, string | null>>({});
-  // the browser's memory is read only once there is a company, which is after the first render
-  const id = !companyId
+  // the browser's memory is read only once there is a workspace, which is after the first render
+  const id = !workspaceId
     ? null
-    : (linked ?? (companyId in picked ? (picked[companyId] ?? null) : stored(userId, companyId)));
+    : (linked ??
+      (workspaceId in picked ? (picked[workspaceId] ?? null) : stored(userId, workspaceId)));
   const set = useCallback(
     (next: string | null) => {
       setLinked(null);
-      setPicked((p) => ({ ...p, [companyId]: next }));
+      setPicked((p) => ({ ...p, [workspaceId]: next }));
       try {
-        const key = pipelineKey(userId, companyId);
+        const key = pipelineKey(userId, workspaceId);
         if (next) window.localStorage.setItem(key, next);
         else window.localStorage.removeItem(key);
       } catch {
         // private mode: the choice lasts while the page is open
       }
     },
-    [userId, companyId],
+    [userId, workspaceId],
   );
   return {
     id,
     choose: set,
     /** The funnel is gone: a link's is dropped first, and the remembered one is tried next. */
     forget: useCallback(() => (linked ? setLinked(null) : set(null)), [linked, set]),
-    /** Another company: the link's funnel is not of it. */
+    /** Another workspace: the link's funnel is not of it. */
     unlink: useCallback(() => setLinked(null), []),
   };
 }

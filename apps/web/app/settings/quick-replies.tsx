@@ -19,7 +19,7 @@ const errorOf = (tr: Translate, err: unknown) =>
   quickReplyErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
 /** Service › Quick replies (57-inbox-replies criterion 5, 82-settings-page criterion 14). */
-export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
+export function QuickRepliesAdmin({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const [list, setList] = useState<QuickReply[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -28,12 +28,12 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
 
   const load = useCallback(async () => {
     try {
-      setList(await api<QuickReply[]>(`/quick-replies?companyId=${companyId}`));
+      setList(await api<QuickReply[]>(`/quick-replies?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -42,7 +42,7 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
     <>
       <AddButton label={tr('queues.newReply')} onClick={() => setEditing('new')} />
       <Rows
-        label={tr('queues.companyQuickReplies')}
+        label={tr('queues.workspaceQuickReplies')}
         head={[tr('settings.reply')]}
         empty={tr('queues.noQuickRepliesYet')}
         failed={failed && tr('queues.couldntLoadTheQuickReplies')}
@@ -67,7 +67,7 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
       {editing && (
         <ReplyDialog
           reply={editing === 'new' ? null : editing}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
@@ -81,12 +81,12 @@ export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
 
 function ReplyDialog({
   reply,
-  companyId,
+  workspaceId,
   onClose,
   onSaved,
 }: {
   reply: QuickReply | null;
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -107,7 +107,7 @@ function ReplyDialog({
     setError(null);
     try {
       if (reply) await api(`/quick-replies/${reply.id}`, { method: 'PATCH', body });
-      else await api('/quick-replies', { method: 'POST', body: { companyId, ...body } });
+      else await api('/quick-replies', { method: 'POST', body: { workspaceId, ...body } });
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);

@@ -8,7 +8,7 @@ import type { TenantContext } from './tenant.js';
 /** Sessions last 30 days from login, then the user logs in again (AD-017). */
 export const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
-export type CompanyRole = 'admin' | 'agent';
+export type WorkspaceRole = 'admin' | 'agent';
 
 export interface SessionUser {
   id: string;
@@ -21,21 +21,21 @@ export interface Session {
   user: SessionUser;
   /** Read on every request, so turning it off takes effect at once (05-accounts criterion 3). */
   isSuperAdmin: boolean;
-  /** The company whose domain it began on; it only works there (AD-100). */
-  companyId: string | null;
+  /** The workspace whose domain it began on; it only works there (AD-100). */
+  workspaceId: string | null;
   expiresAt: Date;
 }
 
-export interface AccessCompany {
+export interface AccessWorkspace {
   id: string;
   name: string;
-  role: CompanyRole;
+  role: WorkspaceRole;
   /** The organization it came from; its rows still carry it, for v0.1.0. */
 }
 
 export interface Access {
-  /** Every active company the user is in, by name. */
-  companies: AccessCompany[];
+  /** Every active workspace the user is in, by name. */
+  workspaces: AccessWorkspace[];
   /** What every tenant read of the request runs under; null when there is nothing to see. */
   ctx: TenantContext | null;
 }
@@ -68,14 +68,14 @@ export async function createSession(
   appDb: Db,
   userId: string,
   now = new Date(),
-  companyId: string | null = null,
+  workspaceId: string | null = null,
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = newSessionToken();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
   await appDb.insert(userSessions).values({
     userId,
     tokenHash: hashToken(token),
-    companyId,
+    workspaceId,
     createdAt: now,
     expiresAt,
     lastSeenAt: now,
@@ -93,7 +93,7 @@ export async function resolveSession(
   const [row] = await appDb
     .select({
       id: userSessions.id,
-      companyId: userSessions.companyId,
+      workspaceId: userSessions.workspaceId,
       expiresAt: userSessions.expiresAt,
       userId: users.id,
       name: users.name,
@@ -108,7 +108,7 @@ export async function resolveSession(
     id: row.id,
     user: { id: row.userId, name: row.name, email: row.email },
     isSuperAdmin: row.isSuperAdmin,
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     expiresAt: row.expiresAt,
   };
 }
@@ -119,15 +119,15 @@ export async function deleteSession(appDb: Db, sessionId: string): Promise<void>
 
 interface AccessRow {
   agency_id: string;
-  company_id: string | null;
-  company_name: string | null;
-  role: 'master' | CompanyRole;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  role: 'master' | WorkspaceRole;
 }
 
 /**
- * What a user may see right now (criterion 4, AD-018), from `user_access()`: the active companies
+ * What a user may see right now (criterion 4, AD-018), from `user_access()`: the active workspaces
  * they are in, whatever organization each came from (118-workspaces-only criterion 2). The rows
- * `master` are v0.1.0's: every master is an admin of each company of theirs.
+ * `master` are v0.1.0's: every master is an admin of each workspace of theirs.
  */
 export async function loadAccess(
   appDb: Db,
@@ -137,18 +137,21 @@ export async function loadAccess(
   const rows = (await appDb.execute<Record<string, unknown>>(
     sql`select * from user_access(${userId}::uuid)`,
   )) as unknown as AccessRow[];
-  const companies: AccessCompany[] = [];
+  const workspaces: AccessWorkspace[] = [];
   for (const r of rows) {
-    if (!r.company_id || r.role === 'master') continue;
-    if (only?.companyId && r.company_id !== only.companyId) continue;
+    if (!r.workspace_id || r.role === 'master') continue;
+    if (only?.workspaceId && r.workspace_id !== only.workspaceId) continue;
     if (only && 'organizationId' in only && r.agency_id !== only.organizationId) continue;
-    companies.push({ id: r.company_id, name: r.company_name ?? '', role: r.role });
+    workspaces.push({ id: r.workspace_id, name: r.workspace_name ?? '', role: r.role });
   }
-  companies.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  return { companies, ctx: companies.length ? { companyIds: companies.map((c) => c.id) } : null };
+  workspaces.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return {
+    workspaces,
+    ctx: workspaces.length ? { workspaceIds: workspaces.map((c) => c.id) } : null,
+  };
 }
 
-/** The user's role in a company, or null when they are not a member. */
-export function roleIn(access: Access, companyId: string): CompanyRole | null {
-  return access.companies.find((c) => c.id === companyId)?.role ?? null;
+/** The user's role in a workspace, or null when they are not a member. */
+export function roleIn(access: Access, workspaceId: string): WorkspaceRole | null {
+  return access.workspaces.find((c) => c.id === workspaceId)?.role ?? null;
 }

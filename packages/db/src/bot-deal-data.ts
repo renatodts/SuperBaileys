@@ -18,11 +18,11 @@ import {
   optionsOf,
   parseFieldValue,
 } from './field-values.js';
-import { listCompanyAssignees } from './inbox.js';
-import { companies, dealFields, deals, users } from './schema.js';
+import { listWorkspaceAssignees } from './inbox.js';
+import { dealFields, deals, users, workspaces } from './schema.js';
 
 // The owner, the expected close date and the deal fields a bot fills (87-bot-deal-fields): the one
-// reading of them against the company, for the "Deal" step, "Test" and the AI's deal tools.
+// reading of them against the workspace, for the "Deal" step, "Test" and the AI's deal tools.
 
 /** What an AI agent may fill besides the keys of `deal_fields`, which never begin with `$` (door 2). */
 export const OWNER_PICK = '$owner';
@@ -43,12 +43,12 @@ export interface ReadDealData {
   missed: DealNote[];
 }
 
-/** Today where the company is, `YYYY-MM-DD`. */
-export async function companyToday(tx: Tx, companyId: string): Promise<string> {
+/** Today where the workspace is, `YYYY-MM-DD`. */
+export async function workspaceToday(tx: Tx, workspaceId: string): Promise<string> {
   const [co] = await tx
-    .select({ timezone: companies.timezone })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ timezone: workspaces.timezone })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   try {
     return dayIn(co?.timezone ?? DEFAULT_ZONE);
   } catch {
@@ -69,8 +69,8 @@ const isoDay = (raw: string) => {
 };
 
 /** The one person a text names, by name or e-mail; e-mails never leave this query. */
-async function ownerOf(tx: Tx, companyId: string, wanted: NonNullable<DealData['owner']>) {
-  const people = await listCompanyAssignees(tx, companyId);
+async function ownerOf(tx: Tx, workspaceId: string, wanted: NonNullable<DealData['owner']>) {
+  const people = await listWorkspaceAssignees(tx, workspaceId);
   if ('id' in wanted) return people.find((p) => p.id === wanted.id);
   const named = people.filter((p) => foldName(p.name) === foldName(wanted.name));
   if (named.length > 0 || !wanted.name.includes('@')) {
@@ -93,20 +93,20 @@ async function ownerOf(tx: Tx, companyId: string, wanted: NonNullable<DealData['
  */
 export async function readDealData(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   data: DealData | undefined,
-  /** The deal's present values: a choice the company removed is still accepted where it is. */
+  /** The deal's present values: a choice the workspace removed is still accepted where it is. */
   current: Record<string, unknown> = {},
 ): Promise<ReadDealData> {
   const out: ReadDealData = { fields: [], missed: [] };
   if (!data) return out;
   if (data.owner) {
-    const owner = await ownerOf(tx, companyId, data.owner);
+    const owner = await ownerOf(tx, workspaceId, data.owner);
     if (owner) out.owner = owner;
     else out.missed.push('owner');
   }
   if (data.closeOn) {
-    const today = await companyToday(tx, companyId);
+    const today = await workspaceToday(tx, workspaceId);
     if ('days' in data.closeOn) out.closeOn = addDays(today, data.closeOn.days);
     else {
       const day = parseFieldValue({ type: 'date' }, isoDay(data.closeOn.day));
@@ -115,8 +115,8 @@ export async function readDealData(
     }
   }
   if (data.fields?.length) {
-    const held = await tryDealFieldsLock(tx, companyId);
-    const defs = await dealFieldRows(tx, companyId);
+    const held = await tryDealFieldsLock(tx, workspaceId);
+    const defs = await dealFieldRows(tx, workspaceId);
     const currency = await getCurrency(tx);
     for (const f of data.fields) {
       const def = defs.find((d) => d.key === f.key);
@@ -159,10 +159,10 @@ export const datumName = (note: DealNote) =>
 
 const WEEKDAY = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
 
-/** What a model may fill, as the company has it now; undefined when nothing is left of it. */
+/** What a model may fill, as the workspace has it now; undefined when nothing is left of it. */
 export async function dealDataSpec(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   want: {
     owner?: { about?: string | undefined } | undefined;
     closeOn?: { about?: string | undefined } | undefined;
@@ -172,18 +172,18 @@ export async function dealDataSpec(
   if (!want.owner && !want.closeOn && want.fields.length === 0) return undefined;
   const spec: DealDataSpec = { fields: [] };
   if (want.owner) {
-    const names = (await listCompanyAssignees(tx, companyId)).map((p) => p.name);
+    const names = (await listWorkspaceAssignees(tx, workspaceId)).map((p) => p.name);
     // two people with one name can't be told apart, so neither is offered
     const once = names.filter((n) => names.filter((x) => foldName(x) === foldName(n)).length === 1);
     spec.owner = { names: once, about: want.owner.about };
   }
   if (want.closeOn) {
-    const today = await companyToday(tx, companyId);
+    const today = await workspaceToday(tx, workspaceId);
     const weekday = WEEKDAY.format(new Date(`${today}T00:00:00Z`));
     spec.closeOn = { today: `${weekday}, ${today}`, about: want.closeOn.about };
   }
   if (want.fields.length > 0) {
-    const defs = await dealFieldRows(tx, companyId);
+    const defs = await dealFieldRows(tx, workspaceId);
     const currency = await getCurrency(tx);
     spec.fields = defs.flatMap((d) => {
       const f = want.fields.find((w) => w.key === d.key);
@@ -226,15 +226,15 @@ export function dataOfArgs(picks: readonly string[], args: Record<string, string
   return { data, refused };
 }
 
-/** The picks that are of the company, for a check or to drop those deleted since (criterion 9). */
-export async function realPicks(tx: Tx, companyId: string, picks: readonly string[]) {
+/** The picks that are of the workspace, for a check or to drop those deleted since (criterion 9). */
+export async function realPicks(tx: Tx, workspaceId: string, picks: readonly string[]) {
   const keys = picks.filter((k) => !k.startsWith('$'));
   const rows =
     keys.length > 0
       ? await tx
           .select({ key: dealFields.key })
           .from(dealFields)
-          .where(and(eq(dealFields.companyId, companyId), inArray(dealFields.key, keys)))
+          .where(and(eq(dealFields.workspaceId, workspaceId), inArray(dealFields.key, keys)))
       : [];
   const real = new Set([OWNER_PICK, CLOSE_ON_PICK, ...rows.map((r) => r.key)]);
   return picks.filter((k) => real.has(k));

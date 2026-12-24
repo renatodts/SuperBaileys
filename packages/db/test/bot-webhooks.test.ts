@@ -41,12 +41,12 @@ import {
   botRuns,
   botWebhookCalls,
   botWebhooks,
-  companies,
   contacts,
   conversations,
   messages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -68,9 +68,9 @@ const id = { x: '', y: '', number: '', other: '', yNumber: '', user: '', flow: '
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.y] }, fn);
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const asks: Flow = {
@@ -99,7 +99,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await system(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -109,9 +109,9 @@ beforeAll(async () => {
     const [n, o, yn] = await tx
       .insert(waNumbers)
       .values([
-        { companyId: x?.id as string, label: 'Loja', phone: '5511900000001' },
-        { companyId: x?.id as string, label: 'Outro', phone: '5511900000002' },
-        { companyId: y?.id as string, label: 'De Y', phone: '5511900000003' },
+        { workspaceId: x?.id as string, label: 'Loja', phone: '5511900000001' },
+        { workspaceId: x?.id as string, label: 'Outro', phone: '5511900000002' },
+        { workspaceId: y?.id as string, label: 'De Y', phone: '5511900000003' },
       ])
       .returning();
     Object.assign(id, {
@@ -152,7 +152,7 @@ beforeEach(async () => {
 
 async function newFlow(flow: Flow, active = true) {
   const f = await inX((tx) =>
-    createAgent(tx, actor, { companyId: id.x, name: `Fluxo ${randomUUID().slice(0, 8)}` }),
+    createAgent(tx, actor, { workspaceId: id.x, name: `Fluxo ${randomUUID().slice(0, 8)}` }),
   );
   // the webhook that gives `pedido` is made after the flow
   await inX((tx) =>
@@ -180,7 +180,7 @@ const hook = (over: Partial<WebhookPatch> = {}, agentId = id.flow) =>
   );
 /** What a call carries in its address. */
 const secrets = new Map<string, string>();
-const tenant = () => ({ companyId: id.x });
+const tenant = () => ({ workspaceId: id.x });
 const send = (
   webhookId: string,
   body: unknown = { telefone: phone, pedido: { numero: 77 } },
@@ -397,7 +397,7 @@ describe("the admin's side (21, 22, 31)", () => {
     expect(await told()).toEqual({ secret: r.secret });
   });
 
-  it('refuses wrong fields, a repeated name, an eleventh webhook and another company', async () => {
+  it('refuses wrong fields, a repeated name, an eleventh webhook and another workspace', async () => {
     const field = (over: Partial<WebhookPatch>, f: string) =>
       expect(hook({ name: randomUUID(), ...over })).rejects.toMatchObject({
         status: 400,
@@ -454,13 +454,13 @@ describe("the admin's side (21, 22, 31)", () => {
 });
 
 describe('the receiver (24, 25)', () => {
-  it('finds nobody for a wrong id or secret, or a company that is off', async () => {
+  it('finds nobody for a wrong id or secret, or a workspace that is off', async () => {
     const w = await hook();
     expect(await findWebhook(app.db, w.id, 'errado')).toBeNull();
     expect(await findWebhook(app.db, randomUUID(), w.secret)).toBeNull();
     expect(await findWebhook(app.db, "x' or 1=1", w.secret)).toBeNull();
     const set = (status: 'active' | 'archived') =>
-      system((tx) => tx.update(companies).set({ status }).where(eq(companies.id, id.x)));
+      system((tx) => tx.update(workspaces).set({ status }).where(eq(workspaces.id, id.x)));
     await set('archived');
     expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
     await set('active');
@@ -545,10 +545,10 @@ describe('the receiver (24, 25)', () => {
     expect(other.ok && other.id).not.toBe(first.ok && first.id);
   });
 
-  it('another company sees nothing of a call', async () => {
+  it('another workspace sees nothing of a call', async () => {
     const w = await hook();
     const ref = await accepted(w.id);
-    expect(await startWebhookCall(app.db, { ...ref, companyId: id.y })).toEqual({ kind: 'none' });
+    expect(await startWebhookCall(app.db, { ...ref, workspaceId: id.y })).toEqual({ kind: 'none' });
     expect(await inY((tx) => tx.select().from(botWebhookCalls))).toHaveLength(0);
     expect(await inY((tx) => tx.select().from(botWebhooks))).toHaveLength(0);
     expect(await callOf(ref)).toMatchObject({ status: 'pending' });

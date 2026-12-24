@@ -38,7 +38,7 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 ## Where a rule is tested
 
 The layer that holds the rule holds its test (TLC Spec Lean rule 2): a permission or filter in
-`packages/db` is tested there with two companies; the route test checks only status, shape and
+`packages/db` is tested there with two workspaces; the route test checks only status, shape and
 that it calls the rule. A screen behaviour that has logic gets that logic in `apps/web/lib` with a
 unit test; the gesture itself is an e2e test. A retried job is a worker test that processes the
 same job twice.
@@ -69,7 +69,7 @@ same job twice.
 The owner wants only essential tests (AD-114). Before you add one, answer both questions; a test that
 fails either is not written, and one you find that fails is deleted.
 
-1. **Would its failure matter?** It protects one of these: who may see or do something, another company's
+1. **Would its failure matter?** It protects one of these: who may see or do something, another workspace's
    data, money, a message lost, sent twice or sent to the wrong person, data lost, a number's safety on
    WhatsApp, or the main path of an area (sign in, answer, sell, build a bot, connect a store).
 2. **Is this the cheapest layer that proves it?** A rule is proved in `packages/db`, a pure package or its
@@ -87,7 +87,7 @@ Browser tests cost the most, over a second each, so they have a tighter limit:
 ## Writing a test
 
 Write it from the criterion and its concrete value, not from the code: both sides of a filter,
-the boundary of a limit, a tie in a sort, the second company that must not see the row, the
+the boundary of a limit, a tie in a sort, the second workspace that must not see the row, the
 retry that must not act twice. A test changes only with the claim it proves; never edit one to
 make a suite pass.
 

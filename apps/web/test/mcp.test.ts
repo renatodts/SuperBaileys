@@ -67,8 +67,8 @@ describe('draftBody', () => {
 
   it('sends the daily limit of a global server only when typed (24a)', () => {
     const d = { name: 'G', url: 'https://g.com/mcp', headers: [] };
-    expect(draftBody({ ...d, dailyPerCompany: '' }, true).dailyPerCompany).toBeUndefined();
-    expect(draftBody({ ...d, dailyPerCompany: '50' }, true).dailyPerCompany).toBe(50);
-    expect(draftBody({ ...d, dailyPerCompany: '5.5' }, true).dailyPerCompany).toBe(-1);
+    expect(draftBody({ ...d, dailyPerWorkspace: '' }, true).dailyPerWorkspace).toBeUndefined();
+    expect(draftBody({ ...d, dailyPerWorkspace: '50' }, true).dailyPerWorkspace).toBe(50);
+    expect(draftBody({ ...d, dailyPerWorkspace: '5.5' }, true).dailyPerWorkspace).toBe(-1);
   });
 });

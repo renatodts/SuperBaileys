@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { readHidden } from './ai-mcp.js';
 import { globalTools, offeredTools, readAiSettings } from './ai-tools.js';
-import { companyToday } from './bot-deal-data.js';
+import { workspaceToday } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { assertCanManage, CONTROL_CHARS } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
@@ -15,15 +15,15 @@ import {
   aiGlobalMcpServers,
   aiTranscription,
   botAgents,
-  companies,
   contacts,
   mcpServers,
   privacyRequests,
   stores,
   users,
+  workspaces,
 } from './schema.js';
 
-// What people ask about their data and until when the company answers (93-privacy S5), who answers for it,
+// What people ask about their data and until when the workspace answers (93-privacy S5), who answers for it,
 // and which other systems receive data (S7). A request holds no text: it would keep the data again.
 
 export const REQUEST_KINDS = [
@@ -44,7 +44,7 @@ export type LegalBasis = (typeof LEGAL_BASES)[number];
 
 export interface PrivacyDetails {
   law: PrivacyLaw;
-  /** Who answers for the data: the company's legal name. */
+  /** Who answers for the data: the workspace's legal name. */
   controller: string;
   contactEmail: string;
   basis: LegalBasis | null;
@@ -53,59 +53,59 @@ export interface PrivacyDetails {
 const NOTHING: PrivacyDetails = { law: 'lgpd', controller: '', contactEmail: '', basis: null };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function detailsOf(tx: Tx, companyId: string): Promise<PrivacyDetails> {
+async function detailsOf(tx: Tx, workspaceId: string): Promise<PrivacyDetails> {
   const [c] = await tx
-    .select({ privacy: companies.privacy })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ privacy: workspaces.privacy })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!c) throw new InboxError(404, 'not_found');
   return { ...NOTHING, ...(c.privacy as Partial<PrivacyDetails>) };
 }
 
-/** `GET /companies/:id/privacy`: the company's details, how many requests are open, who receives data and for how long it is kept. */
-export async function companyPrivacy(
+/** `GET /workspaces/:id/privacy`: the workspace's details, how many requests are open, who receives data and for how long it is kept. */
+export async function workspacePrivacy(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{
   details: PrivacyDetails;
   open: number;
   recipients: Recipient[];
   retention: Retention;
-  company: string;
+  workspace: string;
 }> {
-  assertCanManage(actor, companyId);
-  const details = await detailsOf(tx, companyId);
+  assertCanManage(actor, workspaceId);
+  const details = await detailsOf(tx, workspaceId);
   const [n] = await tx
     .select({ open: count() })
     .from(privacyRequests)
-    .where(and(eq(privacyRequests.companyId, companyId), isNull(privacyRequests.outcome)));
+    .where(and(eq(privacyRequests.workspaceId, workspaceId), isNull(privacyRequests.outcome)));
   return {
     details,
     open: n?.open ?? 0,
-    recipients: await recipientsOf(tx, companyId),
-    retention: await retentionOf(tx, companyId),
-    company: await nameOf(tx, companyId),
+    recipients: await recipientsOf(tx, workspaceId),
+    retention: await retentionOf(tx, workspaceId),
+    workspace: await nameOf(tx, workspaceId),
   };
 }
 
-async function nameOf(tx: Tx, companyId: string): Promise<string> {
+async function nameOf(tx: Tx, workspaceId: string): Promise<string> {
   const [c] = await tx
-    .select({ name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   return c?.name ?? '';
 }
 
-/** `PUT /companies/:id/privacy` (criterion 28). Deadlines already given do not change with the law. */
+/** `PUT /workspaces/:id/privacy` (criterion 28). Deadlines already given do not change with the law. */
 export async function savePrivacy(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   input: PrivacyDetails,
 ): Promise<PrivacyDetails> {
-  assertCanManage(actor, companyId);
-  const before = await detailsOf(tx, companyId);
+  assertCanManage(actor, workspaceId);
+  const before = await detailsOf(tx, workspaceId);
   const controller = input.controller.trim();
   const contactEmail = input.contactEmail.trim();
   if (controller.length > 200 || CONTROL_CHARS.test(controller))
@@ -118,16 +118,16 @@ export async function savePrivacy(
   );
   if (changed.length === 0) return next;
   const [c] = await tx
-    .update(companies)
+    .update(workspaces)
     .set({ privacy: { ...next }, updatedAt: new Date() })
-    .where(eq(companies.id, companyId))
+    .where(eq(workspaces.id, workspaceId))
     .returning();
   if (!c) throw new InboxError(404, 'not_found');
   await audit(tx, actor, {
-    companyId,
+    workspaceId,
     action: 'privacy.details',
-    targetType: 'company',
-    targetId: companyId,
+    targetType: 'workspace',
+    targetId: workspaceId,
     detail: { changed },
   });
   return next;
@@ -148,19 +148,19 @@ export interface PrivacyRequest {
 
 export const REQUESTS_PAGE = 50;
 
-/** `GET /companies/:id/privacy/requests` (criterion 17): open ones first, by deadline. */
+/** `GET /workspaces/:id/privacy/requests` (criterion 17): open ones first, by deadline. */
 export async function listRequests(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   page = 1,
 ): Promise<{ items: PrivacyRequest[]; total: number; page: number; pageSize: number }> {
-  assertCanManage(actor, companyId);
-  const today = await companyToday(tx, companyId);
+  assertCanManage(actor, workspaceId);
+  const today = await workspaceToday(tx, workspaceId);
   const [n] = await tx
     .select({ total: count() })
     .from(privacyRequests)
-    .where(eq(privacyRequests.companyId, companyId));
+    .where(eq(privacyRequests.workspaceId, workspaceId));
   const rows = await tx
     .select({
       r: privacyRequests,
@@ -170,7 +170,7 @@ export async function listRequests(
     .from(privacyRequests)
     .leftJoin(contacts, eq(contacts.id, privacyRequests.contactId))
     .leftJoin(users, eq(users.id, privacyRequests.closedBy))
-    .where(eq(privacyRequests.companyId, companyId))
+    .where(eq(privacyRequests.workspaceId, workspaceId))
     .orderBy(
       sql`${privacyRequests.outcome} is not null`,
       sql`case when ${privacyRequests.outcome} is null then ${privacyRequests.dueOn} end`,
@@ -201,22 +201,22 @@ export async function listRequests(
 const dueOn = (law: PrivacyLaw, receivedOn: string) =>
   sql<string>`(${receivedOn}::date + ${law === 'gdpr' ? '1 month' : '15 days'}::interval)::date`;
 
-/** `POST /companies/:id/privacy/requests` (criterion 18). */
+/** `POST /workspaces/:id/privacy/requests` (criterion 18). */
 export async function registerRequest(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   input: { contactId: string; kind: RequestKind; receivedOn: string },
 ): Promise<{ id: string }> {
-  assertCanManage(actor, companyId);
+  assertCanManage(actor, workspaceId);
   const [c] = await tx
     .select()
     .from(contacts)
-    .where(and(eq(contacts.id, input.contactId), eq(contacts.companyId, companyId)))
+    .where(and(eq(contacts.id, input.contactId), eq(contacts.workspaceId, workspaceId)))
     // an erasure or a merge at this moment ends first
     .for('share');
   if (!c) throw new InboxError(404, 'not_found');
-  // The day is of who types it: in Europe or Asia it is already tomorrow for a company in Brazil.
+  // The day is of who types it: in Europe or Asia it is already tomorrow for a workspace in Brazil.
   if (input.receivedOn > new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10))
     throw new InboxError(422, 'date_in_future');
   return insert(tx, actor, c, { ...input, outcome: null });
@@ -225,11 +225,11 @@ export async function registerRequest(
 async function insert(
   tx: Tx,
   actor: Actor,
-  c: { id: string; companyId: string },
+  c: { id: string; workspaceId: string },
   r: { kind: RequestKind; receivedOn: string; outcome: RequestOutcome | null },
 ): Promise<{ id: string }> {
-  const { law } = await detailsOf(tx, c.companyId);
-  const of = { companyId: c.companyId };
+  const { law } = await detailsOf(tx, c.workspaceId);
+  const of = { workspaceId: c.workspaceId };
   const [row] = await tx
     .insert(privacyRequests)
     .values({
@@ -259,17 +259,17 @@ export async function closeRequest(
   actor: Actor,
   id: string,
   outcome: RequestOutcome,
-): Promise<{ companyId: string }> {
+): Promise<{ workspaceId: string }> {
   const [r] = await tx
     .select()
     .from(privacyRequests)
     .where(eq(privacyRequests.id, id))
     .for('update');
   if (!r) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, r.companyId);
+  assertCanManage(actor, r.workspaceId);
   if (r.outcome) throw new InboxError(409, 'request_closed');
   await close(tx, actor, r, outcome);
-  return { companyId: r.companyId };
+  return { workspaceId: r.workspaceId };
 }
 
 async function close(
@@ -283,7 +283,7 @@ async function close(
     .set({ outcome, closedAt: new Date(), closedBy: actor.id })
     .where(eq(privacyRequests.id, r.id));
   await audit(tx, actor, {
-    companyId: r.companyId,
+    workspaceId: r.workspaceId,
     action: 'privacy.request_close',
     targetType: 'privacy_request',
     targetId: r.id,
@@ -295,7 +295,7 @@ async function close(
 export async function fulfil(
   tx: Tx,
   actor: Actor,
-  c: { id: string; companyId: string },
+  c: { id: string; workspaceId: string },
   kind: 'copy' | 'erasure',
 ): Promise<void> {
   const open = await tx
@@ -312,7 +312,7 @@ export async function fulfil(
     .for('update');
   for (const r of open) await close(tx, actor, r, 'done');
   if (open.length === 0) {
-    const receivedOn = await companyToday(tx, c.companyId);
+    const receivedOn = await workspaceToday(tx, c.workspaceId);
     await insert(tx, actor, c, { kind, receivedOn, outcome: 'done' });
   }
 }
@@ -321,7 +321,7 @@ export async function fulfil(
 
 export interface Recipient {
   kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
-  /** The name the company gave it; empty when it has none. */
+  /** The name the workspace gave it; empty when it has none. */
   name: string;
   /** Null when the address is only known when it is called. */
   host: string | null;
@@ -350,8 +350,8 @@ function httpUrls(flow: unknown): string[] {
   return out;
 }
 
-/** The systems that receive data of contacts with what the company has on now. Nothing is typed by hand. */
-export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient[]> {
+/** The systems that receive data of contacts with what the workspace has on now. Nothing is typed by hand. */
+export async function recipientsOf(tx: Tx, workspaceId: string): Promise<Recipient[]> {
   const agents = await tx
     .select({
       tools: aiAgents.tools,
@@ -361,13 +361,13 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     })
     .from(aiAgents)
     .innerJoin(aiConnections, eq(aiConnections.id, aiAgents.connectionId))
-    .where(eq(aiAgents.companyId, companyId));
+    .where(eq(aiAgents.workspaceId, workspaceId));
   const [voice] = await tx
     .select({ name: aiConnections.name, url: aiConnections.baseUrl })
     .from(aiTranscription)
     .innerJoin(aiConnections, eq(aiConnections.id, aiTranscription.connectionId))
-    .where(and(eq(aiTranscription.companyId, companyId), eq(aiTranscription.enabled, true)));
-  const hidden = await readHidden(tx, companyId);
+    .where(and(eq(aiTranscription.workspaceId, workspaceId), eq(aiTranscription.enabled, true)));
+  const hidden = await readHidden(tx, workspaceId);
   const servers = await tx
     .select({
       globalId: aiAgentMcpTools.globalServerId,
@@ -377,15 +377,15 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     .from(aiAgentMcpTools)
     .leftJoin(mcpServers, eq(mcpServers.id, aiAgentMcpTools.serverId))
     .leftJoin(aiGlobalMcpServers, eq(aiGlobalMcpServers.id, aiAgentMcpTools.globalServerId))
-    .where(eq(aiAgentMcpTools.companyId, companyId));
+    .where(eq(aiAgentMcpTools.workspaceId, workspaceId));
   const flows = await tx
     .select({ flow: botAgents.flow })
     .from(botAgents)
-    .where(and(eq(botAgents.companyId, companyId), eq(botAgents.active, true)));
+    .where(and(eq(botAgents.workspaceId, workspaceId), eq(botAgents.active, true)));
   const shops = await tx
     .select({ name: stores.storeName, url: stores.baseUrl })
     .from(stores)
-    .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
+    .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
   const instance = await readAiSettings(tx);
   const offered = offeredTools(
     agents.flatMap((a) => resolveTools(a, globalTools(instance))),

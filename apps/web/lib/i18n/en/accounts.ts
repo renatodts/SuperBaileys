@@ -1,6 +1,6 @@
 export const accounts = {
   agencyMaster: 'Organization master',
-  companyAdmin: 'Workspace admin',
+  workspaceAdmin: 'Workspace admin',
   attendant: 'Attendant',
   numbers: 'WhatsApp numbers',
   users: 'people',
@@ -10,7 +10,7 @@ export const accounts = {
     'This invitation has expired, was already used or was canceled. Ask the person who invited you for a new one.',
   aFewDaysFromNow: 'a few days from now',
   thisPersonAlreadyHasThisAccess: 'This person already has this access.',
-  thisCompanyNeedsAtLeastOne:
+  thisWorkspaceNeedsAtLeastOne:
     'This workspace needs at least one admin. Make someone else an admin first.',
   thisInvitationCantBeAcceptedNow2:
     "This invitation can't be accepted now because the workspace was archived. Talk to the person who invited you.",
@@ -49,7 +49,7 @@ export const accounts = {
   thisInvitationIsForEmailSign:
     'This invitation is for {email}. Sign out and sign in with that account.',
   theDomainChangedTooManyTimes: 'The domain has been changed too many times. Try again from {day}.',
-  inCompanyname: ' in {companyName}',
+  inWorkspacename: ' in {workspaceName}',
   peopleList: ' (people: {list})',
   whoCompletedTheFirstInstallation: '{who} completed the first installation',
   whoCreatedTheAgencyName: '{who} created the organization {name}',
@@ -62,21 +62,21 @@ export const accounts = {
   whoCanceledTheRegistrationOfThe: '{who} canceled the registration of the domain {domain}',
   whoBlockedTheAgencyName: '{who} blocked the organization {name}',
   whoUnblockedTheAgencyName: '{who} unblocked the organization {name}',
-  whoCreatedTheCompanyName: '{who} created the workspace {name}',
-  whoRenamedTheCompanyFromTo: '{who} renamed the workspace {from} to {to}',
-  whoChangedTheCompanysLimits: '{who} changed the limits of the workspace {name}',
-  whoArchivedTheCompanyName: '{who} archived the workspace {name}',
-  whoErasedTheCompanyName: '{who} erased the workspace {name} and everything in it',
+  whoCreatedTheWorkspaceName: '{who} created the workspace {name}',
+  whoRenamedTheWorkspaceFromTo: '{who} renamed the workspace {from} to {to}',
+  whoChangedTheWorkspacesLimits: '{who} changed the limits of the workspace {name}',
+  whoArchivedTheWorkspaceName: '{who} archived the workspace {name}',
+  whoErasedTheWorkspaceName: '{who} erased the workspace {name} and everything in it',
   whoErasedTheAccountOf: '{who} erased the account of {name}',
-  whoUnarchivedTheCompanyName: '{who} unarchived the workspace {name}',
+  whoUnarchivedTheWorkspaceName: '{who} unarchived the workspace {name}',
   whoInvitedEmailAsRolewordWhere: '{who} invited {email} as {roleWord}{where}',
   whoCanceledTheInvitationForEmail: '{who} canceled the invitation for {email}',
   whoAcceptedTheInvitationAsRoleword: '{who} accepted the invitation as {roleWord}',
   whoBecameRolewordWhere: '{who} became {roleWord}{where}',
   whoSetNameAsRolewordWhere: '{who} set {name} as {roleWord}{where}',
-  whoLeftCompanyname: '{who} left {companyName}',
-  whoRemovedNameCompanyname: '{who} removed {name}{companyName}',
-  fromCompanyname: ' from {companyName}',
+  whoLeftWorkspacename: '{who} left {workspaceName}',
+  whoRemovedNameWorkspacename: '{who} removed {name}{workspaceName}',
+  fromWorkspacename: ' from {workspaceName}',
   whoMadeNameAnAgencyMaster: '{who} made {name} an organization master',
   whoRemovedNameAsAnAgency: '{who} removed {name} as an organization master',
   whoGeneratedANewPasswordLink: '{who} generated a new password link for {name}',
@@ -200,13 +200,14 @@ export const accounts = {
   whoChangedTheInstallationsAiSettings: "{who} changed the installation's AI settings",
   withTheBot: '{text}, with the bot {bot}',
   withNoBot: '{text}, with no bot',
-  whoChangedTheBrandOfCompany: '{who} changed the brand of the workspace {company}',
-  whoSetTheDomainOfCompanyTo: '{who} set the custom domain of the workspace {company} to {to}',
-  whoRemovedTheDomainOfCompany: '{who} removed the custom domain of the workspace {company}',
-  whoRegisteredTheDomainForCompany:
-    '{who} registered the domain {domain} for the workspace {company}',
-  whoVerifiedTheDomainForCompany: '{who} verified the domain {domain} of the workspace {company}',
-  whoCanceledTheDomainForCompany:
-    '{who} canceled the registration of the domain {domain} of the workspace {company}',
+  whoChangedTheBrandOfWorkspace: '{who} changed the brand of the workspace {workspace}',
+  whoSetTheDomainOfWorkspaceTo: '{who} set the custom domain of the workspace {workspace} to {to}',
+  whoRemovedTheDomainOfWorkspace: '{who} removed the custom domain of the workspace {workspace}',
+  whoRegisteredTheDomainForWorkspace:
+    '{who} registered the domain {domain} for the workspace {workspace}',
+  whoVerifiedTheDomainForWorkspace:
+    '{who} verified the domain {domain} of the workspace {workspace}',
+  whoCanceledTheDomainForWorkspace:
+    '{who} canceled the registration of the domain {domain} of the workspace {workspace}',
   masterInvitationEnded: 'This invitation is no longer valid. Ask who invited you for a new one.',
 } as const;

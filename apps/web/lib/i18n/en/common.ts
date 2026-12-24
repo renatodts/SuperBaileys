@@ -35,7 +35,7 @@ export const common = {
   loading: 'Loading…',
   loadMore: 'Load more',
   deals: 'Deals',
-  company: 'Workspace',
+  workspace: 'Workspace',
   delete: 'Delete',
   contact: 'Contact',
   copy: 'Copy',

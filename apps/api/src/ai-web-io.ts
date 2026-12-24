@@ -5,11 +5,11 @@ import type { Redis } from 'ioredis';
 import type { TestToolIo } from './ai-tools-exec.js';
 
 // "Read page" and "Web search" in "Test" (18-ai-tools criteria 34, 43): read only and for
-// real, the same link rule, and each search counts in the company's daily limit. There is no
+// real, the same link rule, and each search counts in the workspace's daily limit. There is no
 // real contact, so no privacy list.
 
 export function createTestToolIo(o: { redis: Redis; settingsCipher: AuthCipher; web: WebOptions }) {
-  return (companyId: string, links: string[], settings: AiSettingsRow): TestToolIo => ({
+  return (workspaceId: string, links: string[], settings: AiSettingsRow): TestToolIo => ({
     readPage: (url) =>
       readLinkedPage(url, links, async (u) => {
         const r = await readPage(u, o.web);
@@ -20,9 +20,9 @@ export function createTestToolIo(o: { redis: Redis; settingsCipher: AuthCipher; 
       if (!config) return { content: 'erro: ferramenta indisponível', ok: false };
       return limitedSearch({
         query,
-        companyId,
+        workspaceId,
         limits: {
-          dailyPerCompany: settings.searchDailyPerCompany,
+          dailyPerWorkspace: settings.searchDailyPerWorkspace,
           monthlyInstance: settings.searchMonthlyInstance,
         },
         privacy: null,

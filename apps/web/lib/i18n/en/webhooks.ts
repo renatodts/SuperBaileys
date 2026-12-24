@@ -27,7 +27,7 @@ export const webhooks = {
   repeated: 'Repeated',
   inProgress: 'In progress',
   enterANameOfUpTo: 'Enter a name of up to 60 characters.',
-  chooseOneOfTheCompanysNumbers: "Choose one of the workspace's numbers.",
+  chooseOneOfTheWorkspacesNumbers: "Choose one of the workspace's numbers.",
   enterThePhoneFieldLikeCustomer: 'Enter the phone field, like customer.phone.',
   checkTheNameFieldLikeCustomer: 'Check the name field, like customer.name.',
   checkTheVariablesEachOneNeeds:

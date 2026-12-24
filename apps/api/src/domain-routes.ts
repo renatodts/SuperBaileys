@@ -32,8 +32,8 @@ import type { DomainNet } from './domain-net.js';
 import { PANEL_BASE, panelManaging } from './panel-routes.js';
 import { type Auth, requestHost } from './session.js';
 
-// The own domain of a company (52-agency-domains, AD-067; 80-company-brand, AD-100). Rules live in
-// `@superbaileys/db` agency-domains.ts; here are the lookups, which never run inside a transaction.
+// The own domain of a workspace (52-agency-domains, AD-067; 80-company-brand, AD-100). Rules live in
+// `@superbaileys/db` workspace-domains.ts; here are the lookups, which never run inside a transaction.
 
 export interface DomainRouteContext {
   db: Db;
@@ -66,11 +66,12 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     fn: (
       req: FastifyRequest,
       m: Manager,
-      companyId: string,
-      /** A super-admin who also manages this company. */
+      workspaceId: string,
+      /** A super-admin who also manages this workspace. */
       operator: boolean,
     ) => Promise<T>,
-  ) => own((req, _reply, m, companyId, auth) => fn(req, m, companyId, auth.session.isSuperAdmin));
+  ) =>
+    own((req, _reply, m, workspaceId, auth) => fn(req, m, workspaceId, auth.session.isSuperAdmin));
 
   let cached: { at: number; addresses: string[] } | null = null;
   async function target(): Promise<DomainTarget | null> {
@@ -83,18 +84,18 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
   }
   async function view(
     m: Manager,
-    companyId: string,
+    workspaceId: string,
     operator: boolean,
   ): Promise<DomainView & { byHand: boolean }> {
     const t = await target();
-    const row = await as(m, (tx) => getPanelDomain(tx, m, companyId));
+    const row = await as(m, (tx) => getPanelDomain(tx, m, workspaceId));
     return { ...domainView(row, t), byHand: !targetHost && operator };
   }
 
-  async function check(m: Manager, companyId: string): Promise<void> {
-    const row = await as(m, (tx) => getPanelDomain(tx, m, companyId));
+  async function check(m: Manager, workspaceId: string): Promise<void> {
+    const row = await as(m, (tx) => getPanelDomain(tx, m, workspaceId));
     const claim = targetHost ? readDomainSetup(row.domainSetup).claim : undefined;
-    const mine = (b: { companyId: string | null }) => b.companyId === companyId;
+    const mine = (b: { workspaceId: string | null }) => b.workspaceId === workspaceId;
     const checkClaim = async () => {
       if (!claim || claim.domain === row.domain) return;
       const [t, found] = await Promise.all([
@@ -105,43 +106,43 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
       const lookup =
         found && t && t.addresses.length > 0 ? { ...found, target: t.addresses } : null;
       // committed before the probe, because the edge asks for permission during the handshake
-      const verified = await as(m, (tx) => recordClaimDns(tx, m, companyId, claim, lookup));
+      const verified = await as(m, (tx) => recordClaimDns(tx, m, workspaceId, claim, lookup));
       if (!verified || !lookup) return;
       const https = await net.probe(
         claim.domain,
-        (b) => b.companyId === null || mine(b),
+        (b) => b.workspaceId === null || mine(b),
         lookup.addresses,
       );
-      await as(m, (tx) => recordClaimHttps(tx, m, companyId, claim, https));
+      await as(m, (tx) => recordClaimHttps(tx, m, workspaceId, claim, https));
     };
     const checkLive = async () => {
       const live = row.domain;
       if (!live) return;
       const https = await net.probe(live, mine);
-      await as(m, (tx) => recordLiveHttps(tx, m, companyId, live, https));
+      await as(m, (tx) => recordLiveHttps(tx, m, workspaceId, live, https));
     };
     await Promise.all([checkClaim(), checkLive()]);
   }
 
   app.get(
     `${PANEL_BASE}/domain`,
-    managing(async (_req, m, companyId, operator) => view(m, companyId, operator)),
+    managing(async (_req, m, workspaceId, operator) => view(m, workspaceId, operator)),
   );
 
   app.put(
     `${PANEL_BASE}/domain`,
-    managing(async (req, m, companyId, operator) => {
+    managing(async (req, m, workspaceId, operator) => {
       mayChange(operator);
       const b = z.object({ domain: z.string().max(300) }).safeParse(req.body ?? {});
       if (!b.success) throw new InboxError(400, 'invalid_request');
       const domain = normalizeDomain(b.data.domain);
       if (!targetHost) {
-        await as(m, (tx) => setDomainByHand(tx, m, companyId, domain, requestHost(req)));
-        return view(m, companyId, operator);
+        await as(m, (tx) => setDomainByHand(tx, m, workspaceId, domain, requestHost(req)));
+        return view(m, workspaceId, operator);
       }
       const zone = await net.zoneOf(domain);
       await as(m, (tx) =>
-        claimDomain(tx, m, companyId, {
+        claimDomain(tx, m, workspaceId, {
           domain,
           token: randomBytes(16).toString('hex'),
           zone,
@@ -149,29 +150,29 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
           targetHost,
         }),
       );
-      return view(m, companyId, operator);
+      return view(m, workspaceId, operator);
     }),
   );
 
   app.delete(
     `${PANEL_BASE}/domain/:domain`,
-    managing(async (req, m, companyId, operator) => {
+    managing(async (req, m, workspaceId, operator) => {
       mayChange(operator);
       const domain = String((req.params as { domain?: string }).domain ?? '');
-      await as(m, (tx) => removeDomain(tx, m, companyId, domain, requestHost(req)));
-      return view(m, companyId, operator);
+      await as(m, (tx) => removeDomain(tx, m, workspaceId, domain, requestHost(req)));
+      return view(m, workspaceId, operator);
     }),
   );
 
   app.post(
     `${PANEL_BASE}/domain/check`,
-    managing(async (_req, m, companyId, operator) => {
-      const key = `domain:check:${companyId}`;
+    managing(async (_req, m, workspaceId, operator) => {
+      const key = `domain:check:${workspaceId}`;
       if (await takeSlot(redis, `${key}:pace`, 1, CHECK_EVERY_MS)) {
         const release = await takeSlot(redis, `${key}:run`, 1, CHECK_MAX_MS);
-        if (release) await check(m, companyId).finally(release);
+        if (release) await check(m, workspaceId).finally(release);
       }
-      return view(m, companyId, operator);
+      return view(m, workspaceId, operator);
     }),
   );
 
@@ -189,7 +190,7 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     '/admin/domains/waiting',
     superAdmin(async (req, auth) => {
       const b = z
-        .object({ domain: z.string().max(300), companyId: z.string().uuid().nullable() })
+        .object({ domain: z.string().max(300), workspaceId: z.string().uuid().nullable() })
         .strict()
         .safeParse(req.body ?? {});
       if (!b.success) throw new InboxError(400, 'invalid_request');

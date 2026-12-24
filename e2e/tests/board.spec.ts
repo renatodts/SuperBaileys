@@ -3,7 +3,7 @@ import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 48-screen-layout S9: the Sales board's manual card order, dragged by a handle with a mouse, a
 // finger (CDP) or the keyboard, at 1280x800 and 390x844 (criteria 34-37). It works in the second
-// company so the other specs' deals stay where they are.
+// workspace so the other specs' deals stay where they are.
 
 const CSRF = { 'x-sb-csrf': '1' };
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 820;
@@ -16,13 +16,13 @@ async function login(page: Page) {
   expect(res.status()).toBe(200);
 }
 
-/** Three deals on top of the first stage of the second company, newest first. */
+/** Three deals on top of the first stage of the second workspace, newest first. */
 async function setup(page: Page, tag: string) {
-  const { otherCompanyId } = seeded();
+  const { otherWorkspaceId } = seeded();
   const contact = await page.request.post('/api/contacts', {
     headers: CSRF,
     data: {
-      companyId: otherCompanyId,
+      workspaceId: otherWorkspaceId,
       name: `Cliente ${tag}`,
       phone: `55119${String(Date.now()).slice(-8)}`,
     },
@@ -34,7 +34,7 @@ async function setup(page: Page, tag: string) {
     const r = await page.request.post('/api/deals', { headers: CSRF, data: { contactId, title } });
     expect(r.status()).toBe(201);
   }
-  await page.goto(`/sales?companyId=${otherCompanyId}`);
+  await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
   return titles;
 }
 

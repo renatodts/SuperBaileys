@@ -26,16 +26,16 @@ import { EmptyState, Hint, MoreMenu } from './ui';
 import { Icon } from './visual';
 
 // The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
-// 8, 10, 11, 23): one component, `base` picks the company or the global routes.
+// 8, 10, 11, 23): one component, `base` picks the workspace or the global routes.
 
-const EMPTY: McpDraft = { name: '', url: '', headers: [], dailyPerCompany: '' };
+const EMPTY: McpDraft = { name: '', url: '', headers: [], dailyPerWorkspace: '' };
 
 function draftOf(s: McpServer): McpDraft {
   return {
     name: s.name,
     url: s.url ?? '',
     headers: (s.headers ?? []).map((h) => ({ name: h.name, value: '', hint: h.hint })),
-    dailyPerCompany: s.dailyPerCompany === undefined ? '' : String(s.dailyPerCompany),
+    dailyPerWorkspace: s.dailyPerWorkspace === undefined ? '' : String(s.dailyPerWorkspace),
   };
 }
 
@@ -153,12 +153,12 @@ export function McpServerForm({
       </fieldset>
       {global && (
         <label>
-          {tr('mcp.callsADayPerCompany')}
+          {tr('mcp.callsADayPerWorkspace')}
           <input
             aria-describedby="mcp-daily-help"
             inputMode="numeric"
-            value={draft.dailyPerCompany ?? ''}
-            onChange={(e) => set({ dailyPerCompany: e.target.value })}
+            value={draft.dailyPerWorkspace ?? ''}
+            onChange={(e) => set({ dailyPerWorkspace: e.target.value })}
             placeholder={String(MCP_DAILY_DEFAULT)}
           />
           <Hint id="mcp-daily-help">{tr('mcp.from0To1000000')}</Hint>
@@ -204,7 +204,7 @@ type Editing = { id: string | null; draft: McpDraft } | null;
 export function McpServerPanel({
   items,
   base,
-  companyId,
+  workspaceId,
   global,
   onChanged,
   adding,
@@ -213,7 +213,7 @@ export function McpServerPanel({
   items: McpServer[];
   /** `/mcp-servers` or `/admin/ai/mcp`. */
   base: string;
-  companyId?: string;
+  workspaceId?: string;
   global: boolean;
   onChanged: () => Promise<void>;
   /** The dialog of a new server; the button that opens it belongs to the page. */
@@ -240,7 +240,7 @@ export function McpServerPanel({
     } else {
       saved = await api<McpServer>(base, {
         method: 'POST',
-        body: companyId ? { companyId, ...body } : body,
+        body: workspaceId ? { workspaceId, ...body } : body,
       });
     }
     close();
@@ -318,8 +318,8 @@ export function McpServerPanel({
                   <span className="muted">
                     {tr('mcp.agentsAgentS', { agents: s.agents ?? 0 })}
                     {global
-                      ? tr('mcp.dailypercompanyCallsADayPerCompany', {
-                          dailyPerCompany: s.dailyPerCompany ?? MCP_DAILY_DEFAULT,
+                      ? tr('mcp.dailyperworkspaceCallsADayPerWorkspace', {
+                          dailyPerWorkspace: s.dailyPerWorkspace ?? MCP_DAILY_DEFAULT,
                         })
                       : ''}
                   </span>

@@ -57,7 +57,7 @@ export interface McpHeader {
 export interface McpTarget {
   url: string;
   headers: readonly McpHeader[];
-  /** Hosts exempt from the guard: empty for a company server, `AI_PRIVATE_HOSTS` for a global one. */
+  /** Hosts exempt from the guard: empty for a workspace server, `AI_PRIVATE_HOSTS` for a global one. */
   privateHosts: readonly string[];
 }
 

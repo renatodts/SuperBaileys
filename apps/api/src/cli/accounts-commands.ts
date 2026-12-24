@@ -2,22 +2,23 @@ import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import {
   type AuditActor,
-  companyFilePrefixes,
-  companyToErase,
   createUser,
   type Db,
-  eraseCompany,
   eraseUser,
+  eraseWorkspace,
   findUserByEmail,
   InboxError,
-  insertCompany,
+  insertWorkspace,
   MIN_PASSWORD,
   setUserPassword,
-  upsertCompanyMember,
+  upsertWorkspaceMember,
   withSystem,
+  workspaceFilePrefixes,
+  workspaceToErase,
 } from '@superbaileys/db';
+import { currentCommand } from './legacy-names.js';
 
-// Operator CLI for companies and users (03-inbox S6, door 6). Owner connection only.
+// Operator CLI for workspaces and users (03-inbox S6, door 6). Owner connection only.
 // Every command calls the same account functions as the api's routes (`@superbaileys/db`
 // accounts.ts, 05-accounts), so the rules and the audit log are shared; the CLI only parses
 // arguments and words the errors. As the operator, it bypasses the limits.
@@ -38,13 +39,13 @@ export { MIN_PASSWORD };
 const CLI_ACTOR: AuditActor = { id: null, name: 'CLI do operador' };
 
 const USAGE = `usage: accounts <command>
-  company add --name <text>                           create a company
+  workspace add --name <text>                           create a workspace
   user add --email <e-mail> --name <text> [--password-stdin]
                                                       create a user; prints a generated password once
   user password --email <e-mail> [--password-stdin]  set a new password; prints it when generated
-  member add --company <id> --email <e-mail> --role agent|admin
-                                                      give a user access to a company (repeat to change the role)
-  company erase --company <id> --confirm <its name>   delete an archived company with everything in it, files too
+  member add --workspace <id> --email <e-mail> --role agent|admin
+                                                      give a user access to a workspace (repeat to change the role)
+  workspace erase --workspace <id> --confirm <its name>   delete an archived workspace with everything in it, files too
   user erase --email <e-mail> --confirm <the same>    delete a person's account; what they did keeps their name
                                                       both cannot be undone`;
 
@@ -94,6 +95,13 @@ async function shared<T>(fn: () => Promise<T>, words: Partial<Record<string, str
 }
 
 export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): Promise<number> {
+  const current = currentCommand(argv);
+  const code = await runCurrent(current.argv, ctx);
+  if (current.notice) ctx.out(current.notice);
+  return code;
+}
+
+async function runCurrent(argv: string[], ctx: AccountsCliContext): Promise<number> {
   const [group, action, ...rest] = argv;
   try {
     const { values } = parseArgs({
@@ -102,7 +110,7 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
         name: { type: 'string' },
         slug: { type: 'string' },
         agency: { type: 'string' },
-        company: { type: 'string' },
+        workspace: { type: 'string' },
         email: { type: 'string' },
         role: { type: 'string' },
         confirm: { type: 'string' },
@@ -115,24 +123,24 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
     switch (cmd) {
       case 'agency add':
         throw new CliError(
-          'there are no agencies any more: company add --name <text> creates a company on its own',
+          'there are no agencies any more: workspace add --name <text> creates a workspace on its own',
         );
       case 'master add':
         throw new CliError(
-          'there are no masters any more: member add --company <id> --email <e-mail> --role admin, once for each company',
+          'there are no masters any more: member add --workspace <id> --email <e-mail> --role admin, once for each workspace',
         );
-      case 'company add': {
+      case 'workspace add': {
         const name = need(values, 'name');
         const row = await shared(
-          () => withSystem(ctx.ownerDb, (tx) => insertCompany(tx, CLI_ACTOR, name)),
+          () => withSystem(ctx.ownerDb, (tx) => insertWorkspace(tx, CLI_ACTOR, name)),
           {
             invalid_request: 'name must be 1-80 characters',
-            mode_single_company:
-              'the operation mode takes one company; change it in Settings > Platform',
+            mode_single_workspace:
+              'the operation mode takes one workspace; change it in Settings > Platform',
           },
         );
         ctx.out(row.id);
-        if (values.agency) ctx.out('--agency was ignored: a company is on its own now');
+        if (values.agency) ctx.out('--agency was ignored: a workspace is on its own now');
         return EXIT.ok;
       }
       case 'user add': {
@@ -160,54 +168,54 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
         return EXIT.ok;
       }
       case 'member add': {
-        const companyId = need(values, 'company');
+        const workspaceId = need(values, 'workspace');
         const role = need(values, 'role');
         if (role !== 'agent' && role !== 'admin')
           throw new CliError(`role must be agent or admin, got: ${role}`);
-        if (!UUID.test(companyId)) throw new CliError(`unknown company: ${companyId}`);
+        if (!UUID.test(workspaceId)) throw new CliError(`unknown workspace: ${workspaceId}`);
         const user = await userByEmail(ctx, need(values, 'email'));
         const row = await shared(
           () =>
             withSystem(ctx.ownerDb, (tx) =>
-              upsertCompanyMember(tx, CLI_ACTOR, { companyId, userId: user.id, role }),
+              upsertWorkspaceMember(tx, CLI_ACTOR, { workspaceId, userId: user.id, role }),
             ),
-          { not_found: `unknown company: ${companyId}` },
+          { not_found: `unknown workspace: ${workspaceId}` },
         );
         ctx.out(row.id);
         return EXIT.ok;
       }
-      case 'company erase': {
-        const companyId = need(values, 'company');
+      case 'workspace erase': {
+        const workspaceId = need(values, 'workspace');
         const confirm = need(values, 'confirm');
-        if (!UUID.test(companyId)) throw new CliError(`unknown company: ${companyId}`);
+        if (!UUID.test(workspaceId)) throw new CliError(`unknown workspace: ${workspaceId}`);
         const { deleteFiles } = ctx;
         if (!deleteFiles) throw new CliError('the S3 variables are needed to delete the files');
         const words = {
-          not_found: `unknown company: ${companyId}`,
-          company_active: 'archive the company in the panel first',
-          wrong_name: '--confirm must be the name of the company',
+          not_found: `unknown workspace: ${workspaceId}`,
+          workspace_active: 'archive the workspace in the panel first',
+          wrong_name: '--confirm must be the name of the workspace',
         };
         const files = async (prefixes: string[]) => {
           let n = 0;
           for (const prefix of prefixes) n += await deleteFiles(prefix);
           return n;
         };
-        // files first: a failure leaves the company, and the command runs again. The company stays locked
+        // files first: a failure leaves the workspace, and the command runs again. The workspace stays locked
         // meanwhile, so nobody unarchives it without its files
         const { prefixes, first } = await shared(
           () =>
             withSystem(ctx.ownerDb, async (tx) => {
-              await companyToErase(tx, companyId, confirm);
-              const prefixes = await companyFilePrefixes(tx, companyId);
+              await workspaceToErase(tx, workspaceId, confirm);
+              const prefixes = await workspaceFilePrefixes(tx, workspaceId);
               const first = await files(prefixes);
-              await eraseCompany(tx, CLI_ACTOR, companyId, confirm);
+              await eraseWorkspace(tx, CLI_ACTOR, workspaceId, confirm);
               return { prefixes, first };
             }),
           words,
         );
         // what a download under way stored meanwhile
         const deleted = first + (await files(prefixes));
-        ctx.out(`erased: ${companyId}, ${deleted} files`);
+        ctx.out(`erased: ${workspaceId}, ${deleted} files`);
         return EXIT.ok;
       }
       case 'user erase': {
@@ -217,7 +225,7 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
         await shared(() => withSystem(ctx.ownerDb, (tx) => eraseUser(tx, CLI_ACTOR, email)), {
           not_found: `unknown e-mail: ${email}`,
           super_admin: 'the super-admin cannot be erased',
-          last_admin: 'the only admin of a company: make somebody else admin first',
+          last_admin: 'the only admin of a workspace: make somebody else admin first',
         });
         ctx.out('erased');
         return EXIT.ok;

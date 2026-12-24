@@ -17,7 +17,7 @@ export const photoVersion = (c: { photoKey: string | null; photoCheckedAt: Date 
   c.photoKey ? String(c.photoCheckedAt?.getTime() ?? 0) : null;
 
 export interface PhotoAsk {
-  companyId: string;
+  workspaceId: string;
   contactId: string;
   numberId: string;
   jid: string;
@@ -27,11 +27,11 @@ export interface PhotoAsk {
 export async function claimPhoto(tx: Tx, actor: Actor, id: string): Promise<PhotoAsk | null> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   const jid = c.jid ?? c.lid;
   if (!jid) return null;
   if (c.photoCheckedAt && Date.now() - c.photoCheckedAt.getTime() < PHOTO_CHECK_MS) return null;
-  // the connected number that talked to the person last, or any connected one of the company
+  // the connected number that talked to the person last, or any connected one of the workspace
   const [number] = await tx
     .select({ id: waNumbers.id })
     .from(waNumbers)
@@ -41,7 +41,7 @@ export async function claimPhoto(tx: Tx, actor: Actor, id: string): Promise<Phot
     )
     .where(
       and(
-        eq(waNumbers.companyId, c.companyId),
+        eq(waNumbers.workspaceId, c.workspaceId),
         eq(waNumbers.desiredState, 'running'),
         eq(waNumbers.status, 'connected'),
       ),
@@ -50,7 +50,7 @@ export async function claimPhoto(tx: Tx, actor: Actor, id: string): Promise<Phot
     .limit(1);
   if (!number) return null;
   await tx.update(contacts).set({ photoCheckedAt: new Date() }).where(eq(contacts.id, id));
-  return { companyId: c.companyId, contactId: id, numberId: number.id, jid };
+  return { workspaceId: c.workspaceId, contactId: id, numberId: number.id, jid };
 }
 
 /**
@@ -83,7 +83,7 @@ export async function savePhoto(
   return {
     changed:
       photo === 'stored' || (photo === 'none' && c.photoKey)
-        ? { companyId: c.companyId, contactId: c.id }
+        ? { workspaceId: c.workspaceId, contactId: c.id }
         : null,
     remove: photo === 'none' || (photo === 'stored' && c.photoKey !== key) ? c.photoKey : null,
   };
@@ -92,9 +92,9 @@ export async function savePhoto(
 /** The object to serve, for who sees the contact (criterion 14). */
 export async function photoObject(tx: Tx, actor: Actor, id: string): Promise<string> {
   const [c] = await tx
-    .select({ companyId: contacts.companyId, photoKey: contacts.photoKey })
+    .select({ workspaceId: contacts.workspaceId, photoKey: contacts.photoKey })
     .from(contacts)
     .where(eq(contacts.id, id));
-  if (!c?.photoKey || !actor.roleIn(c.companyId)) throw new InboxError(404, 'not_found');
+  if (!c?.photoKey || !actor.roleIn(c.workspaceId)) throw new InboxError(404, 'not_found');
   return c.photoKey;
 }

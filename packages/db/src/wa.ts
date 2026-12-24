@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
-import { companies, waAuthKeys, waNumbers } from './schema.js';
+import { waAuthKeys, waNumbers, workspaces } from './schema.js';
 import { withSystem, withTenant } from './tenant.js';
 
 export type WaNumber = typeof waNumbers.$inferSelect;
@@ -8,7 +8,7 @@ export type WaNumberStatus = WaNumber['status'];
 export type WaDesiredState = WaNumber['desiredState'];
 
 export interface WaTenant {
-  companyId: string;
+  workspaceId: string;
 }
 
 export interface WaNumberToRun extends WaTenant {
@@ -17,22 +17,22 @@ export interface WaNumberToRun extends WaTenant {
   desiredVersion: number;
 }
 
-const tenantCtx = (t: WaTenant) => ({ companyIds: [t.companyId] });
+const tenantCtx = (t: WaTenant) => ({ workspaceIds: [t.workspaceId] });
 
-/** Operator: registers a number for a company (owner connection). Null when the company is unknown. */
+/** Operator: registers a number for a workspace (owner connection). Null when the workspace is unknown. */
 export async function createWaNumber(
   ownerDb: Db,
-  input: { companyId: string; label: string },
+  input: { workspaceId: string; label: string },
 ): Promise<WaNumber | null> {
   return withSystem(ownerDb, async (tx) => {
-    const [company] = await tx
-      .select({ id: companies.id })
-      .from(companies)
-      .where(eq(companies.id, input.companyId));
-    if (!company) return null;
+    const [workspace] = await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.id, input.workspaceId));
+    if (!workspace) return null;
     const [row] = await tx
       .insert(waNumbers)
-      .values({ companyId: input.companyId, label: input.label })
+      .values({ workspaceId: input.workspaceId, label: input.label })
       .returning();
     return row ?? null;
   });
@@ -72,13 +72,13 @@ export async function setDesiredState(
 export async function numbersToRun(appDb: Db): Promise<WaNumberToRun[]> {
   const rows = await appDb.execute<{
     id: string;
-    company_id: string;
+    workspace_id: string;
     desired_state: 'running' | 'logout';
     desired_version: number;
   }>(sql`select * from wa_numbers_to_run()`);
   return [...rows].map((r) => ({
     id: r.id,
-    companyId: r.company_id,
+    workspaceId: r.workspace_id,
     desiredState: r.desired_state,
     desiredVersion: Number(r.desired_version),
   }));

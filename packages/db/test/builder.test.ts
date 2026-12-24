@@ -25,7 +25,6 @@ import {
   botAgents,
   botBuilderApplies,
   botRuns,
-  companies,
   contacts,
   conversations,
   customFields,
@@ -36,6 +35,7 @@ import {
   waGroups,
   waNumbers,
   workspaceAiHidden,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -61,7 +61,7 @@ const id = {
 let actor: AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -69,7 +69,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -77,7 +77,7 @@ beforeAll(async () => {
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !y || !u) throw new Error('seed');
-    const [n] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'Loja' }).returning();
+    const [n] = await tx.insert(waNumbers).values({ workspaceId: x.id, label: 'Loja' }).returning();
     const conn = randomUUID();
     await tx.insert(aiConnections).values([
       {
@@ -101,15 +101,15 @@ beforeAll(async () => {
     const [t, ty] = await tx
       .insert(tags)
       .values([
-        { companyId: x.id, name: 'VIP', color: 'green' },
-        { companyId: y.id, name: 'Alheia', color: 'green' },
+        { workspaceId: x.id, name: 'VIP', color: 'green' },
+        { workspaceId: y.id, name: 'Alheia', color: 'green' },
       ])
       .returning();
     await tx
       .insert(customFields)
-      .values({ companyId: x.id, key: 'cidade', label: 'Cidade', type: 'text' });
+      .values({ workspaceId: x.id, key: 'cidade', label: 'Cidade', type: 'text' });
     await tx.insert(mcpServers).values({
-      companyId: x.id,
+      workspaceId: x.id,
       name: 'Loja MCP',
       url: 'https://mcp.secret-host.test/x',
       tools: [
@@ -209,8 +209,8 @@ const idsOf = (d: BuilderDraft) => ({
   flow: d.items[0]?.id as string,
   agent: d.items[1]?.id as string,
 });
-const apply = (d: BuilderDraft, companyId = id.x) =>
-  inX((tx) => applyDraft(tx, actor, companyId, d));
+const apply = (d: BuilderDraft, workspaceId = id.x) =>
+  inX((tx) => applyDraft(tx, actor, workspaceId, d));
 const refused = async (p: Promise<unknown>) => {
   const err = await p.then(
     () => null,
@@ -248,7 +248,7 @@ async function changeOf(d: BuilderDraft, flowPatch: object, agentPatch: object) 
 }
 
 describe('the catalog', () => {
-  it('has the company only, no secret, and no hidden or unreadable item', async () => {
+  it('has the workspace only, no secret, and no hidden or unreadable item', async () => {
     await apply(newBot());
     const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
     expect(cat.flows.map((f) => f.name)).toEqual(['Bot']);
@@ -265,7 +265,7 @@ describe('the catalog', () => {
 
   it('has every funnel with its stages (63-sales-pipelines criterion 19)', async () => {
     const boss = { ...actor, canSee: () => true } as unknown as Actor;
-    await inX((tx) => createPipeline(tx, boss, { companyId: id.x, name: 'Renovação' }));
+    await inX((tx) => createPipeline(tx, boss, { workspaceId: id.x, name: 'Renovação' }));
     const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
     expect(cat.pipelines.map((p) => [p.name, p.isDefault])).toEqual([
       ['Funil de vendas', true],
@@ -276,7 +276,7 @@ describe('the catalog', () => {
     }
   });
 
-  it('answers 403 for an agent of the company and 404 for one not seen', async () => {
+  it('answers 403 for an agent of the workspace and 404 for one not seen', async () => {
     const as = (role: 'agent' | null): AiActor => ({
       ...actor,
       roleIn: () => role,
@@ -340,7 +340,7 @@ describe('trial and apply', () => {
     });
   });
 
-  it("refuses another company's item and a hidden skill (criterion 18)", async () => {
+  it("refuses another workspace's item and a hidden skill (criterion 18)", async () => {
     const d = newBot();
     await apply(d);
     const change = await changeOf(d, { name: 'Outro' }, { instructions: 'y' });
@@ -394,7 +394,7 @@ it('does not check a step nobody touched, whatever its key order (criterion 18)'
   await apply(d);
   const { flow } = idsOf(d);
   const [gone] = await inX((tx) =>
-    tx.insert(tags).values({ companyId: id.x, name: 'Vai', color: 'green' }).returning(),
+    tx.insert(tags).values({ workspaceId: id.x, name: 'Vai', color: 'green' }).returning(),
   );
   const now = (await flowRow(flow))?.flow as Flow;
   const extra = { type: 'tag' as const, tagId: gone?.id as string, next: 'ia' };
@@ -415,7 +415,7 @@ it('never deadlocks with a save in the editor', async () => {
   await apply(d);
   const { flow, agent } = idsOf(d);
   const change = await changeOf(d, { maxMessages: 7 }, { maxTokens: 700 });
-  // one more item, so the create inside the trial takes its company lock too
+  // one more item, so the create inside the trial takes its workspace lock too
   change.items.push({ ...(newBot({ suffix: ' 3' }).items[1] as BuilderDraft['items'][number]) });
   const runs = Array.from({ length: 60 }, (_, i) => [
     inX((tx) => updateAgent(tx, actor, flow, { maxMessages: 10 + (i % 9) })),
@@ -433,7 +433,7 @@ describe('undo', () => {
     const { flow } = idsOf(d);
     const blocked = { status: 409, code: 'undo_blocked', detail: { items: ['Bot'] } };
     const run = await inX(async (tx) => {
-      const base = { companyId: id.x };
+      const base = { workspaceId: id.x };
       const [ct] = await tx
         .insert(contacts)
         .values({ ...base, name: 'Caio' })
@@ -463,7 +463,7 @@ describe('undo', () => {
       tx
         .insert(waGroups)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.number,
           jid: '120363000000000001@g.us',
           botAgentId: flow,
@@ -474,7 +474,10 @@ describe('undo', () => {
     await inX((tx) => tx.delete(waGroups).where(eq(waGroups.id, g?.id as string)));
     // a queue it answers (75-queue-bot criterion 14)
     const [q] = await inX((tx) =>
-      tx.insert(queues).values({ companyId: id.x, name: 'Pedidos', botAgentId: flow }).returning(),
+      tx
+        .insert(queues)
+        .values({ workspaceId: id.x, name: 'Pedidos', botAgentId: flow })
+        .returning(),
     );
     const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
     expect(cat.flows.find((f) => f.id === flow)?.queues).toEqual(['Pedidos']);
@@ -511,7 +514,7 @@ describe('undo', () => {
     const layout = { v: 1, nodes: { ia: { x: 10, y: 20 } } };
     await inX((tx) => updateAgent(tx, actor, flow, { layout }));
     const [gone] = await inX((tx) =>
-      tx.insert(tags).values({ companyId: id.x, name: 'Some', color: 'green' }).returning(),
+      tx.insert(tags).values({ workspaceId: id.x, name: 'Some', color: 'green' }).returning(),
     );
     const crm = { fields: ['cidade'], tags: [id.tag, gone?.id as string] };
     await inX((tx) => updateAiAgent(tx, actor, agent, { crm }));
@@ -588,7 +591,7 @@ describe('undo', () => {
   });
 
   it('brings back a flow that waited for its AI agent, only while it is off (112-ai-starter-flow)', async () => {
-    const made = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Nova' }));
+    const made = await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Nova' }));
     const change = async () => {
       const row = await flowRow(made.id);
       const steps = { fim: { type: 'handoff' as const } };
@@ -622,7 +625,7 @@ describe('undo', () => {
     await active(true);
     expect(await refused(inX((tx) => undoApply(tx, actor, second.applyId)))).toMatchObject(blocked);
     await active(false);
-    const other = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Ponte' }));
+    const other = await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Ponte' }));
     const steps = { p: { type: 'bridge' as const, flowId: made.id } };
     await inX((tx) =>
       updateAgent(tx, actor, other.id, { flow: { version: 2, start: 'p', steps } }),
@@ -633,7 +636,7 @@ describe('undo', () => {
   it('is blocked when a flow made by hand uses a created agent', async () => {
     const d = newBot();
     const { applyId } = await apply(d);
-    const byHand = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'À mão' }));
+    const byHand = await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'À mão' }));
     const ia = { type: 'ai' as const, agentId: idsOf(d).agent, goal: 'g', routes: [] };
     await inX((tx) =>
       updateAgent(tx, actor, byHand.id, { flow: { version: 2, start: 'ia', steps: { ia } } }),
@@ -664,7 +667,7 @@ describe('undo', () => {
     expect(rows[0]?.detail).toEqual({ deleted: ['Lia'], restored: ['Lia VIP'] });
   });
 
-  it('keeps the newest 20 per company and hides them from other companies', async () => {
+  it('keeps the newest 20 per workspace and hides them from other workspaces', async () => {
     const d = newBot();
     await apply(d);
     for (let i = 0; i < 21; i++) {
@@ -672,7 +675,7 @@ describe('undo', () => {
       await new Promise((r) => setTimeout(r, 2));
     }
     expect((await counts()).applies).toBe(20);
-    const seen = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+    const seen = await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
       tx.select().from(botBuilderApplies),
     );
     expect(seen).toEqual([]);
@@ -790,7 +793,7 @@ describe('tools that follow the global default (96-global-tool-defaults criterio
 describe('the budget share (criterion 4)', () => {
   it('counts only the builder and stops at 30%', async () => {
     const row = {
-      companyId: id.x,
+      workspaceId: id.x,
       agentId: null,
       connectionId: id.conn,
       model: 'm1',

@@ -31,7 +31,7 @@ export function auditActions(code: string): string[] {
 const item = (action: string): AuditItem => ({
   id: '00000000-0000-4000-8000-000000000001',
   at: '2026-12-21T10:00:00.000Z',
-  company: null,
+  workspace: null,
   actorName: 'Renato',
   action,
   targetType: 'x',
@@ -48,16 +48,16 @@ describe('auditActions', () => {
       "audit(tx, a, { action: 'deal.create', detail: {} });",
       "rows.push({ action: 'deal.move', detail: { from } });",
       "x = { action: on ? 'contact.bot_on' : 'contact.bot_off' };",
-      "y = {\n  action:\n    status === 'archived' ? 'company.archived' : 'company.unarchived',\n};",
+      "y = {\n  action:\n    status === 'archived' ? 'workspace.archived' : 'workspace.unarchived',\n};",
       "z = { action: r.action, kind: 'not.an_action' };",
     ].join('\n');
     expect(auditActions(code).sort()).toEqual([
-      'company.archived',
-      'company.unarchived',
       'contact.bot_off',
       'contact.bot_on',
       'deal.create',
       'deal.move',
+      'workspace.archived',
+      'workspace.unarchived',
     ]);
   });
 });
@@ -79,7 +79,7 @@ describe('audit log sentences', () => {
 
   it('finds the actions the code writes', () => {
     expect(actions.length).toBeGreaterThanOrEqual(61);
-    expect(actions).toContain('company.archived');
+    expect(actions).toContain('workspace.archived');
     expect(actions).toContain('deal.move');
   });
 
@@ -154,16 +154,21 @@ describe('audit log sentences', () => {
     const s = (action: string, detail: Record<string, unknown>) =>
       auditSentence(pt, { ...item(action), detail });
     expect(
-      s('member.role_changed', { name: 'Renato', role: 'agent', companyName: 'Loja', self: true }),
+      s('member.role_changed', {
+        name: 'Renato',
+        role: 'agent',
+        workspaceName: 'Loja',
+        self: true,
+      }),
     ).toBe('Renato passou a ser Atendente em Loja');
-    expect(s('member.removed', { name: 'Renato', companyName: 'Loja', self: true })).toBe(
+    expect(s('member.removed', { name: 'Renato', workspaceName: 'Loja', self: true })).toBe(
       'Renato saiu de Loja',
     );
     // someone else's change keeps the old sentences
-    expect(s('member.role_changed', { name: 'Ana', role: 'agent', companyName: 'Loja' })).toBe(
+    expect(s('member.role_changed', { name: 'Ana', role: 'agent', workspaceName: 'Loja' })).toBe(
       'Renato definiu Ana como Atendente em Loja',
     );
-    expect(s('member.removed', { name: 'Ana', companyName: 'Loja' })).toBe(
+    expect(s('member.removed', { name: 'Ana', workspaceName: 'Loja' })).toBe(
       'Renato removeu Ana de Loja',
     );
   });

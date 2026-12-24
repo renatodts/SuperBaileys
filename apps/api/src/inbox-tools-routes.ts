@@ -30,9 +30,9 @@ const viewingKey = (conversationId: string) => `inbox:viewing:${conversationId}`
 
 const uuid = z.string().uuid();
 const replyBody = z
-  .object({ companyId: uuid, shortcut: z.string().max(200), text: z.string().max(20_000) })
+  .object({ workspaceId: uuid, shortcut: z.string().max(200), text: z.string().max(20_000) })
   .strict();
-const replyPatch = replyBody.omit({ companyId: true }).partial().strict();
+const replyPatch = replyBody.omit({ workspaceId: true }).partial().strict();
 /** One browser tab, so closing one of two tabs of a person does not make them leave. */
 const tabBody = z.object({ tab: uuid }).strict();
 const typingBody = z.object({ state: z.enum(['composing', 'paused']) }).strict();
@@ -55,8 +55,8 @@ export function registerInboxToolsRoutes(app: FastifyInstance, c: InboxToolsCont
   app.get(
     '/quick-replies',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(z.object({ companyId: uuid }), req.query);
-      return scoped(auth, (tx) => listQuickReplies(tx, auth.actor, companyId));
+      const { workspaceId } = parse(z.object({ workspaceId: uuid }), req.query);
+      return scoped(auth, (tx) => listQuickReplies(tx, auth.actor, workspaceId));
     }),
   );
 

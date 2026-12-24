@@ -1,5 +1,5 @@
 // The welcome, the tour and the first steps of the panel (95-ux-review S3, AD-117): what one person
-// already saw, and what the companies they manage already have.
+// already saw, and what the workspaces they manage already have.
 import { eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { users } from './schema.js';
@@ -40,35 +40,35 @@ export interface FirstSteps {
 }
 
 /**
- * What the companies already have. Each answer stays true: a conversation resolved is still one that a
+ * What the workspaces already have. Each answer stays true: a conversation resolved is still one that a
  * person took.
  */
 export async function firstSteps(
   tx: Tx,
   userId: string,
-  companyIds: readonly string[],
+  workspaceIds: readonly string[],
 ): Promise<FirstSteps> {
   const none = { number: false, team: false, quickReply: false, flow: false, conversation: false };
-  if (companyIds.length === 0) return none;
+  if (workspaceIds.length === 0) return none;
   const ids = sql`(${sql.join(
-    companyIds.map((c) => sql`${c}::uuid`),
+    workspaceIds.map((c) => sql`${c}::uuid`),
     sql`, `,
   )})`;
   const me = sql`${userId}::uuid`;
   const rows = await tx.execute<Record<keyof FirstSteps, boolean>>(sql`
     select
-      exists (select 1 from wa_numbers where company_id in ${ids} and phone is not null) as "number",
-      exists (select 1 from company_members where company_id in ${ids} and user_id <> ${me})
+      exists (select 1 from wa_numbers where workspace_id in ${ids} and phone is not null) as "number",
+      exists (select 1 from workspace_members where workspace_id in ${ids} and user_id <> ${me})
         or exists (
           select 1 from invitations
-          where company_id in ${ids}
+          where workspace_id in ${ids}
             and revoked_at is null and accepted_user_id is distinct from ${me}
         ) as "team",
-      exists (select 1 from quick_replies where company_id in ${ids}) as "quickReply",
-      exists (select 1 from bot_agents where company_id in ${ids}) as "flow",
+      exists (select 1 from quick_replies where workspace_id in ${ids}) as "quickReply",
+      exists (select 1 from bot_agents where workspace_id in ${ids}) as "flow",
       exists (
         select 1 from messages
-        where author_user_id is not null and company_id in ${ids}
+        where author_user_id is not null and workspace_id in ${ids}
           and (direction = 'out' or (kind = 'event' and payload->>'event' = 'take'))
       ) as "conversation"`);
   return rows[0] ?? none;

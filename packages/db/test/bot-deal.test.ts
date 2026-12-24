@@ -26,19 +26,18 @@ import { createDeal } from '../src/deal-create.js';
 import { updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
 import {
-  companyFunnels,
   createPipeline,
   deletePipeline,
   deleteStage,
   lockStage,
   updatePipeline,
+  workspaceFunnels,
 } from '../src/pipelines.js';
 import {
   aiAgents,
   aiConnections,
   auditLog,
   botRuns,
-  companies,
   contacts,
   conversations,
   deals,
@@ -46,6 +45,7 @@ import {
   stages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -69,7 +69,7 @@ let actor: Actor;
 let mainId = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -77,7 +77,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -86,7 +86,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
@@ -102,14 +102,14 @@ beforeAll(async () => {
       .insert(aiAgents)
       .values([
         {
-          companyId: x?.id as string,
+          workspaceId: x?.id as string,
           name: 'Vendas',
           connectionId: connId,
           model: 'm1',
           instructions: 'Seja breve.',
         },
         {
-          companyId: y?.id as string,
+          workspaceId: y?.id as string,
           name: 'Outra',
           connectionId: connId,
           model: 'm1',
@@ -127,7 +127,7 @@ beforeAll(async () => {
     });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
-  mainId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Principal' }))).id;
+  mainId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Principal' }))).id;
 });
 
 afterAll(async () => {
@@ -175,7 +175,7 @@ async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -225,7 +225,7 @@ const runOf = async (conversationId: string) =>
   ).at(-1);
 
 const refOf = (ai: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: ai.conversationId,
   runId: ai.runId,
   turn: ai.turn,
@@ -253,11 +253,11 @@ const linesOf = async (cid: string) =>
     .map((m) => m.payload as { event?: string; skipped?: string; notes?: string[] })
     .filter((p) => p?.event === 'bot_deal');
 const stageId = async (name: string) =>
-  (await inX((tx) => companyFunnels(tx, id.x)))[0]?.stages.find((s) => s.name === name)
+  (await inX((tx) => workspaceFunnels(tx, id.x)))[0]?.stages.find((s) => s.name === name)
     ?.id as string;
 
 const say = (cid: string, messageId: string, step: 'typing' | 'send') => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: cid,
   messageId,
   step,
@@ -398,8 +398,8 @@ describe('a deal of written fields (5, 6, 8, 10, 12)', () => {
 describe('saving a flow (3, 4)', () => {
   const save = (step: Record<string, unknown>) =>
     inX((tx) => updateAgent(tx, actor, mainId, { flow: flowOf({ neg: step }) }));
-  it("refuses a stage or an AI agent that is not the company's", async () => {
-    const [funnel] = await withSystem(owner.db, (tx) => companyFunnels(tx, id.y));
+  it("refuses a stage or an AI agent that is not the workspace's", async () => {
+    const [funnel] = await withSystem(owner.db, (tx) => workspaceFunnels(tx, id.y));
     const other = funnel?.stages ?? [];
     await expect(save(deal({ stage: { from: 'stage', id: other[0]?.id } }))).rejects.toMatchObject({
       code: 'invalid_flow',
@@ -468,14 +468,14 @@ describe('a deal the AI fills (7, 7a, 7b)', () => {
   ])('%s still creates the deal, with a note', async (_n, patch, note) => {
     await setFlow(flowOf({ neg: aiDeal({ next: 'q' }), q: ask }));
     const { ref } = await start();
-    const away = patch ?? { companyId: id.y };
+    const away = patch ?? { workspaceId: id.y };
     await withSystem(owner.db, (tx) => tx.update(aiAgents).set(away).where(eq(aiAgents.id, id.ai)));
     try {
       const p = await prepareAiTurn(app.db, cipher, ref);
       expect(p.kind === 'done' && p.outcome.sends.map((s) => s.text)).toEqual(['Mais algo?']);
     } finally {
       await withSystem(owner.db, (tx) =>
-        tx.update(aiAgents).set({ model: 'm1', companyId: id.x }).where(eq(aiAgents.id, id.ai)),
+        tx.update(aiAgents).set({ model: 'm1', workspaceId: id.x }).where(eq(aiAgents.id, id.ai)),
       );
     }
     const c = await conv();
@@ -499,7 +499,7 @@ describe('a deal the AI fills (7, 7a, 7b)', () => {
       expect((await linesOf(c.id))[0]?.notes).toEqual(['message_limit', 'title']);
       expect((await runOf(c.id))?.endReason).toBe('limit');
       const tested = await inX((tx) =>
-        simulateFlow(tx, actor, { companyId: id.x, flow, maxMessages: 1 } as never),
+        simulateFlow(tx, actor, { workspaceId: id.x, flow, maxMessages: 1 } as never),
       );
       expect(tested.ended?.reason).toBe('limit');
       expect(tested.deals?.[0]?.notes).toContain('message_limit');
@@ -750,19 +750,19 @@ describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
   let after = '';
   let main = '';
   const funnel = async (pid: string) =>
-    (await inX((tx) => companyFunnels(tx, id.x))).find((p) => p.id === pid);
+    (await inX((tx) => workspaceFunnels(tx, id.x))).find((p) => p.id === pid);
   const stageIn = async (pid: string, name: string) =>
     (await funnel(pid))?.stages.find((s) => s.name === name)?.id as string;
   const add = (name: string) =>
-    inX((tx) => createPipeline(tx, actor, { companyId: id.x, name })).then((r) => r.pipelineId);
+    inX((tx) => createPipeline(tx, actor, { workspaceId: id.x, name })).then((r) => r.pipelineId);
   const places = async (cid: string) => {
     const rows = await dealsOf(cid);
-    const all = await inX((tx) => companyFunnels(tx, id.x));
+    const all = await inX((tx) => workspaceFunnels(tx, id.x));
     return rows.map((r) => [r.d.title, all.find((p) => p.id === r.d.pipelineId)?.name, r.stage]);
   };
 
   beforeAll(async () => {
-    main = (await inX((tx) => companyFunnels(tx, id.x)))[0]?.id as string;
+    main = (await inX((tx) => workspaceFunnels(tx, id.x)))[0]?.id as string;
     after = await add('Pós-venda');
   });
 
@@ -779,7 +779,7 @@ describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
       'Negócio criado: Pedido de Bia (funil Pós-venda, etapa Proposta)',
     ]);
     const tested = await inX((tx) =>
-      simulateFlow(tx, actor, { companyId: id.x, flow, maxMessages: 5 } as never),
+      simulateFlow(tx, actor, { workspaceId: id.x, flow, maxMessages: 5 } as never),
     );
     expect(tested.deals).toMatchObject([{ pipeline: 'Pós-venda', stage: 'Proposta' }]);
   });

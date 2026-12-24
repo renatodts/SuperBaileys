@@ -5,7 +5,7 @@ import { type BotEvent, event } from './bot.js';
 import { filledText, type ReadDealData, readDealData } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { topPosition } from './deals.js';
-import { companyFunnels, lockStage } from './pipelines.js';
+import { lockStage, workspaceFunnels } from './pipelines.js';
 import { contacts, type conversations, deals } from './schema.js';
 
 // Deals a bot creates (57-flow-deal-step, AD-073): the one insert shared by the "Deal" step of a
@@ -20,16 +20,16 @@ type Conversation = typeof conversations.$inferSelect;
 export interface BotDeal {
   /** Set when the deal was tried before and rolled back; absent: a new one. */
   id?: string | undefined;
-  contact: Pick<Contact, 'id' | 'companyId'>;
+  contact: Pick<Contact, 'id' | 'workspaceId'>;
   conversationId: string;
   runId: string;
   actor: { id: null; name: string };
   title: string;
   valueCents: number | null;
   stage: DealEffect['stage'];
-  /** Absent: the company's default funnel. */
+  /** Absent: the workspace's default funnel. */
   pipelineId?: string | undefined;
-  /** Owner, date and fields already read for this company (87-bot-deal-fields). */
+  /** Owner, date and fields already read for this workspace (87-bot-deal-fields). */
   data?: ReadDealData | undefined;
 }
 export type BotDealResult =
@@ -38,7 +38,7 @@ export type BotDealResult =
       dealId: string;
       pipelineId: string;
       stage: string;
-      /** The funnel's name, when the company has two or more. */
+      /** The funnel's name, when the workspace has two or more. */
       pipeline?: string;
       /** What was asked for and is not there; the default funnel or the first stage took its place. */
       missed: ('pipeline' | 'stage')[];
@@ -50,9 +50,13 @@ export type BotDealResult =
  * The stage a bot's deal goes to, locked. The stage or its funnel may be deleted while this waits for
  * the lock: it then picks again from what is left (criterion 11).
  */
-async function holdPlace(tx: Tx, companyId: string, wanted: Pick<BotDeal, 'stage' | 'pipelineId'>) {
+async function holdPlace(
+  tx: Tx,
+  workspaceId: string,
+  wanted: Pick<BotDeal, 'stage' | 'pipelineId'>,
+) {
   for (let round = 0; round < 5; round++) {
-    const funnels = await companyFunnels(tx, companyId);
+    const funnels = await workspaceFunnels(tx, workspaceId);
     const { stage, pipelineId } = wanted;
     const place = pickPlace(funnels, { stage, ...(pipelineId ? { pipelineId } : {}) });
     if (!place?.stage) return null;
@@ -74,7 +78,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .from(deals)
     .where(eq(deals.createdByRunId, d.runId));
   if (Number(n) >= DEALS_PER_RUN) return { ok: false, why: 'limit' };
-  const place = await holdPlace(tx, c.companyId, d);
+  const place = await holdPlace(tx, c.workspaceId, d);
   if (!place) return { ok: false, why: 'no_stage' };
   const { funnel, stage, several } = place;
   // the same open title counts inside the funnel (63-sales-pipelines criterion 17)
@@ -92,7 +96,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .insert(deals)
     .values({
       ...(d.id ? { id: d.id } : {}),
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       pipelineId: funnel.id,
       stageId: stage.id,
       contactId: c.id,
@@ -112,7 +116,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .returning({ id: deals.id });
   if (!row) throw new Error('deal insert returned nothing');
   await audit(tx, d.actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'deal.create',
     targetType: 'deal',
     targetId: row.id,
@@ -182,7 +186,7 @@ export async function applyDeals(
     let line: BotEvent;
     try {
       const { r, data } = await tx.transaction(async (sp) => {
-        const data = await readDealData(sp, c.companyId, e.data);
+        const data = await readDealData(sp, c.workspaceId, e.data);
         const r = await insertBotDeal(sp, {
           contact,
           conversationId: c.id,

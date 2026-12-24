@@ -28,7 +28,7 @@ export const builder: Record<keyof typeof en, string> = {
   thisChangeCanNoLongerBe: 'Não dá mais para desfazer esta aplicação.',
   thisModelIsNoLongerAvailable:
     'Este modelo não está mais disponível. Escolha outro e envie de novo.',
-  theCompanyHasReachedTheLimit:
+  theWorkspaceHasReachedTheLimit:
     'O workspace chegou ao limite de bots (20) ou de agentes de IA (50).',
   theProposalHasAValueThat:
     'A proposta tem um valor que não pode ser salvo. Peça à IA para refazer.',

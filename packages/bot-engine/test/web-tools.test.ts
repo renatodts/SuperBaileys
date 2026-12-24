@@ -52,8 +52,8 @@ describe('readLinkedPage (26a)', () => {
 
 describe('limitedSearch (32, 37, 39)', () => {
   const base = {
-    companyId: 'c1',
-    limits: { dailyPerCompany: 2, monthlyInstance: 3 },
+    workspaceId: 'c1',
+    limits: { dailyPerWorkspace: 2, monthlyInstance: 3 },
     privacy: { phone: '5511998765432', values: ['ana.souza@exemplo.com', 'sp'] },
     now,
     search: async () => ({ ok: true as const, content: '1. A', urls: ['https://a.example/'] }),
@@ -71,15 +71,15 @@ describe('limitedSearch (32, 37, 39)', () => {
     expect((await limitedSearch({ ...base, counter, query: 'velas sp' })).ok).toBe(true);
   });
 
-  it('stops at the daily company limit and the monthly instance limit, same text (32, 37)', async () => {
+  it('stops at the daily workspace limit and the monthly instance limit, same text (32, 37)', async () => {
     const counter = memCounter();
     const q = { ...base, counter, query: 'velas' };
     expect((await limitedSearch(q)).ok).toBe(true);
     expect((await limitedSearch(q)).ok).toBe(true);
     expect(await limitedSearch(q)).toEqual({ content: ERR_SEARCH_LIMIT, ok: false });
-    expect((await limitedSearch({ ...q, companyId: 'c2' })).ok).toBe(true);
+    expect((await limitedSearch({ ...q, workspaceId: 'c2' })).ok).toBe(true);
     // the month holds 3: c2's second search is refused by the instance limit
-    expect(await limitedSearch({ ...q, companyId: 'c2' })).toEqual({
+    expect(await limitedSearch({ ...q, workspaceId: 'c2' })).toEqual({
       content: ERR_SEARCH_LIMIT,
       ok: false,
     });
@@ -89,7 +89,7 @@ describe('limitedSearch (32, 37, 39)', () => {
 
   it('0 blocks; a provider error answers that the search is unavailable (33, 36)', async () => {
     expect(
-      await takeSearch(memCounter(), 'c', { dailyPerCompany: 0, monthlyInstance: 9 }, now),
+      await takeSearch(memCounter(), 'c', { dailyPerWorkspace: 0, monthlyInstance: 9 }, now),
     ).toBe(false);
     const r = await limitedSearch({
       ...base,

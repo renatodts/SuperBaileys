@@ -35,7 +35,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 ## Tenancy and security
 
-- AD-003 - Tenant isolation: `agency_id`/`company_id`, forced RLS, runtime role, `rls-coverage` test
+- AD-003 - Tenant isolation: `agency_id`/`workspace_id`, forced RLS, runtime role, `rls-coverage` test
 - AD-006 - Never log secrets: config errors name variables, `redactSecrets()`, logger redaction
 - AD-010 - Baileys credentials encrypted per value (HKDF from `APP_SECRET`, AES-256-GCM)
 - AD-017 - Browsers reach the api only via the web `/api` proxy; session cookie; CSRF header
@@ -55,9 +55,9 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-043 - WhatsApp groups: group conversations, participants, own inbound lane, images and stickers at once and other files on demand, bots only where a group picks a flow
 - AD-044 - Bots in WhatsApp groups: flow picked per group, mention or keyword, one run per group, limits
 - AD-045 - WhatsApp history: pushed history stored quietly, older messages on demand, paced per number
-- AD-046 - Audio transcription: opt-in per company, agency AI connections, transcript in the message payload, audio budget
+- AD-046 - Audio transcription: opt-in per workspace, agency AI connections, transcript in the message payload, audio budget
 - AD-047 - History sync progress: counters on the number, the gateway's wait reason in Redis, a progress route and the `history` realtime kind
-- AD-048 - Account self-service: an admin steps down or leaves only while another admin stays; 403 outside an admin's companies; invitations into blocked agencies or archived companies refused; per-session password-change throttle
+- AD-048 - Account self-service: an admin steps down or leaves only while another admin stays; 403 outside an admin's workspaces; invitations into blocked agencies or archived workspaces refused; per-session password-change throttle
 
 ## Inbox and media
 
@@ -71,7 +71,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
 - AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
-- AD-100 - Brand and domain of each company, the platform's brand as the default (it was the agency's until 118-workspaces-only); a company's domain opens that company alone
+- AD-100 - Brand and domain of each workspace, the platform's brand as the default (it was the agency's until 118-workspaces-only); a workspace's domain opens that workspace alone
 - AD-124 - A domain is changed in one place and has one owner; a registration holds its host for 7 days
 - AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simulate an attendant" typing; chat states go to the contact's LID
 - AD-071 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
@@ -79,18 +79,18 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-073 - Deal step of flows: one insert shared with the AI tool, created when the turn's messages are sent, the AI fills open fields in the `bot-ai` job, a failed fill still creates the deal
 - AD-077 - Inbox media, second round: one rule for files that can be asked for again, video and sticker sends, the thumbnail stored beside a sent video, contracts that reach the gateway first
 - AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
-- AD-082 - Several sales funnels: the funnel follows the stage, one default, one rule for where a bot's deal lands, deal fields apart from contact fields, late by the company's day
+- AD-082 - Several sales funnels: the funnel follows the stage, one default, one rule for where a bot's deal lands, deal fields apart from contact fields, late by the workspace's day
 - AD-084 - The panel in English and Portuguese: one catalog per language in `apps/web/lib/i18n`, texts by key, the person's choice in `users.locale`, then the browser's language
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
-- AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a company reuse it
+- AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a workspace reuse it
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simulate an attendant"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
-- AD-060 - Default agency and company: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
-- AD-106 - Every agency has a default company: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
+- AD-060 - Default agency and workspace: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
+- AD-106 - Every agency has a default workspace: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
 ## CRM and sales
 
@@ -101,15 +101,15 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-032 - Bot by flow: `bot_agents`, flow JSON v1, one agent per number, runs and handoff
 - AD-033 - Bot after resolve: `bot_off`, `bot_since`, per-user choice
-- AD-034 - AI connections (agency) and AI agents (company); provider client and SSRF guard
+- AD-034 - AI connections (agency) and AI agents (workspace); provider client and SSRF guard
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
 - AD-038 - AI agent tools (CRM, default tools) and skills; Platform › AI
 - AD-115 - English names of the agents' tools and their arguments; the database keeps the old ids until a later version, `tool-names.ts` maps both ways
 - AD-120 - Tools of an AI agent follow the installation's default until forced on or off; `resolveTools` is the only reading
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
-- AD-051 - AI extra tools: signed internal notes (`internal_note`), auto-fill switches per contact and company
-- AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items
-- AD-053 - Knowledge base: company documents (text, PDF, page), Portuguese full-text search, tool `search_knowledge`, PDFs in a memory-capped child process
+- AD-051 - AI extra tools: signed internal notes (`internal_note`), auto-fill switches per contact and workspace
+- AD-052 - Remote MCP servers: hand-written client, workspace and global servers, write-call ledger, hidden global items
+- AD-053 - Knowledge base: workspace documents (text, PDF, page), Portuguese full-text search, tool `search_knowledge`, PDFs in a memory-capped child process
 - AD-054 - Shared React components in `packages/ui`; phone navigation drawer (no bottom bar at 820 px or less), swipe rules in `swipe.ts`
 - AD-055 - Mistral AI connection preset: transcription without `response_format`, 400 `invalid_model` maps to model not found, fallback tool-call ids of 9 letters and digits
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
@@ -125,7 +125,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-070 - Webhooks that start a flow: one secret address each (hash stored, and since 2026-12-23 also sealed), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
 - AD-086 - Automatic replies of WhatsApp Business: only WhatsApp's own stanza mark counts, `payload.automatic`, no rule reads them as a person
 - AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
-- AD-088 - Online stores: neutral contract, the store owns prices and limits, `STORE_MODE`, one connection per company, deal value is the sum of its products, amended by the next one
+- AD-088 - Online stores: neutral contract, the store owns prices and limits, `STORE_MODE`, one connection per workspace, deal value is the sum of its products, amended by the next one
 - AD-089 - Won deals in the store: version by a database trigger, `store-send` queue, the purchase link is a sealed key, discount, shipping and received on the deal
 - AD-090 - Orders of the store: signed public receiver, greatest version wins, how an order finds or makes its contact, never changes a deal, realtime kind `order`
 - AD-092 - Contacts of the store: who bought, version by database triggers after the sales in `store-send`; the store reads changes at `GET /api/stores/{id}/changes`, positions given by the reader
@@ -138,19 +138,19 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-098 - A message the store's panel asks for: one for each `requestId`, 200 always once written, result written only by a trigger, links hidden from the models by hash, test stores only to listed numbers
 - AD-099 - A sale the store's panel asks for: applied once by `requestId`, against the version that last changed what is sold (`changed_version`); `renewed_at` only by a click; a loss leaves a reopened deal open
 - AD-101 - `linkSentAt` of a sale is written by a trigger when the message with `payload.sale` leaves; `quiet_version` keeps the store's answer good meanwhile
-- AD-104 - A person's new deal is one save (products, terms, fields, won) with a `requestId` unique in the company; the store is read before the transaction; the browser never chooses the deal's id
+- AD-104 - A person's new deal is one save (products, terms, fields, won) with a `requestId` unique in the workspace; the store is read before the transaction; the browser never chooses the deal's id
 - AD-105 - One next step of a deal, decided only in `lib/next-step.ts`; products and terms of a deal change in one save, so the store never hears of half of it
 - AD-107 - Bots and AI fill a deal's owner, close date and fields: one reading of them (`readDealData`), an agent's picks in `crm.dealFields`, nothing overwritten unread; the worker announces the flow keys it reads before the api stores them
 - AD-108 - One panel beside a conversation, Contact and Sales; an order stands on its own unless it speaks for a closed deal of the contact; a link sent there goes to the conversation on screen
-- AD-112 - Closed sales are one list of a company with one state for each, read by rows, filters, counts and the month; pipelines, deal fields and the store are a category of Settings, the old addresses redirect
+- AD-112 - Closed sales are one list of a workspace with one state for each, read by rows, filters, counts and the month; pipelines, deal fields and the store are a category of Settings, the old addresses redirect
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
-- AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
+- AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; workspace pickers remember the last workspace per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage
 
 ## Web and UI
 
 - AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
-- AD-111 - Operation mode of the installation (`individual`, `business`, `agencies`): hides what exists only for several companies or agencies, refuses a second active one, never decides access
+- AD-111 - Operation mode of the installation (`individual`, `business`, `agencies`): hides what exists only for several workspaces or agencies, refuses a second active one, never decides access
 - AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, the store stays in reais, panel fields of an amount use `MoneyInput`
 - AD-102 - One Settings page with a few categories in place of Team, Admin and the profile; the old addresses redirect
 

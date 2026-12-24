@@ -4,15 +4,15 @@ import { Bone, Bones, boneWidth, SidePanel, Skeleton, Switch } from '@superbaile
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
-  type CompanySale,
-  type CompanySales,
-  mergeCompanySales,
+  mergeWorkspaceSales,
   type SaleFilter,
   saleFilters,
   saleFrom,
   saleStateText,
   saleWhat,
   saleWho,
+  type WorkspaceSale,
+  type WorkspaceSales,
 } from '../../lib/closed-sales';
 import { dateText } from '../../lib/dates';
 import { moneyLabel, storeMoneyLabel } from '../../lib/money';
@@ -27,9 +27,9 @@ import { usePages } from './pages';
 
 type Opened = { kind: 'deal' | 'order'; id: string };
 
-/** "Closed sales" (92-sales-tabs criteria 8 and 9): what came in this month, then every sale of the company. */
+/** "Closed sales" (92-sales-tabs criteria 8 and 9): what came in this month, then every sale of the workspace. */
 export function ClosedSales({
-  companyId,
+  workspaceId,
   search,
   mine,
   onMine,
@@ -37,7 +37,7 @@ export function ClosedSales({
   query,
   contactChip,
 }: {
-  companyId: string;
+  workspaceId: string;
   search: ReactNode;
   query: string;
   mine: boolean;
@@ -48,20 +48,20 @@ export function ClosedSales({
   const tr = useT();
   const [state, setState] = useState<SaleFilter | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const params = new URLSearchParams({ companyId });
+  const params = new URLSearchParams({ workspaceId });
   if (state) params.set('state', state);
   if (mine) params.set('mine', '1');
   if (query.trim()) params.set('q', query.trim());
   if (contactId) params.set('contact', contactId);
-  const { pages, failed, loadingMore, reload, more } = usePages<CompanySales>(
+  const { pages, failed, loadingMore, reload, more } = usePages<WorkspaceSales>(
     `/sales?${params}`,
     (e) =>
-      e.companyId === companyId &&
+      e.workspaceId === workspaceId &&
       (e.kind === 'deal' || e.kind === 'order' || e.kind === 'contact'),
   );
-  const list = pages && mergeCompanySales(pages);
+  const list = pages && mergeWorkspaceSales(pages);
   // the numbers stay on screen while the list of another filter is read
-  const [head, setHead] = useState<CompanySales | null>(null);
+  const [head, setHead] = useState<WorkspaceSales | null>(null);
   const read = pages?.[0];
   if (read && read !== head) setHead(read);
   const rows = useRef<HTMLUListElement | null>(null);
@@ -157,7 +157,7 @@ export function ClosedSales({
               <OpenedOrder
                 key={opened.id}
                 id={opened.id}
-                companyId={companyId}
+                workspaceId={workspaceId}
                 onChanged={() => void reload()}
               />
             )}
@@ -168,7 +168,7 @@ export function ClosedSales({
   );
 }
 
-/** As for a company with a store, which has the three figures. */
+/** As for a workspace with a store, which has the three figures. */
 function MonthSkeleton() {
   return (
     <Skeleton label="">
@@ -249,7 +249,7 @@ function SaleRow({
   current,
   onOpen,
 }: {
-  sale: CompanySale;
+  sale: WorkspaceSale;
   current: boolean;
   onOpen: () => void;
 }) {
@@ -305,21 +305,21 @@ function OpenedDeal({ id, onChanged }: { id: string; onChanged: () => void }) {
 
 function OpenedOrder({
   id,
-  companyId,
+  workspaceId,
   onChanged,
 }: {
   id: string;
-  companyId: string;
+  workspaceId: string;
   onChanged: () => void;
 }) {
   const tr = useT();
-  const { order, gone, failed, reload } = useOrder(id, companyId);
+  const { order, gone, failed, reload } = useOrder(id, workspaceId);
   if (gone) return <p className="empty">{tr('closedSales.orderGone')}</p>;
   if (order) {
     return (
       <OrderCard
         order={order}
-        companyId={companyId}
+        workspaceId={workspaceId}
         whose
         onLinked={() => {
           void reload();
@@ -346,7 +346,7 @@ function OpenedOrder({
 }
 
 /** One order as it is now, whether or not its row is still on the list. */
-function useOrder(id: string, companyId: string) {
+function useOrder(id: string, workspaceId: string) {
   const [order, setOrder] = useState<StoreOrder | null>(null);
   const [state, setState] = useState<'ok' | 'gone' | 'failed'>('ok');
   const latest = useRef(0);
@@ -367,7 +367,8 @@ function useOrder(id: string, companyId: string) {
   }, [reload]);
   useRealtime(
     (e) => {
-      if (e.companyId === companyId && (e.kind === 'order' || e.kind === 'contact')) void reload();
+      if (e.workspaceId === workspaceId && (e.kind === 'order' || e.kind === 'contact'))
+        void reload();
     },
     () => void reload(),
   );

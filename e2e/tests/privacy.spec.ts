@@ -22,7 +22,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await login(page);
   const res = await page.request.post('/api/contacts', {
     headers: CSRF,
-    data: { companyId: s.companyId, name, phone },
+    data: { workspaceId: s.workspaceId, name, phone },
   });
   expect(res.status()).toBe(201);
   const { id } = (await res.json()) as { id: string };
@@ -44,7 +44,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await expect(out).not.toBeChecked();
   await page.screenshot({ path: info.outputPath('contact.png'), fullPage: true });
 
-  await page.goto(`/settings/privacy?tab=privacy&company=${s.companyId}`);
+  await page.goto(`/settings/privacy?tab=privacy&workspace=${s.workspaceId}`);
   const requests = page.getByRole('button', { name: 'Abrir Pedidos' });
   await requests.click();
   await page.getByRole('button', { name: 'Registrar pedido' }).click();

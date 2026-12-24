@@ -7,26 +7,26 @@ import { type QuickReply, quickOptions } from '../lib/quick-replies';
 import { useT } from './i18n';
 
 /**
- * The company's quick replies for the message box: loaded when the conversation opens, so a fast
+ * The workspace's quick replies for the message box: loaded when the conversation opens, so a fast
  * `/oi` + Enter finds them, and refreshed each time the list opens (57-inbox-replies Shape 1).
  */
-export function useQuickReplies(companyId: string | undefined) {
+export function useQuickReplies(workspaceId: string | undefined) {
   const [list, setList] = useState<QuickReply[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const current = useRef(companyId);
-  current.current = companyId;
+  const current = useRef(workspaceId);
+  current.current = workspaceId;
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     setFailed(false);
     try {
       const r = await api<QuickReply[]>(
-        `/quick-replies?companyId=${encodeURIComponent(companyId)}`,
+        `/quick-replies?workspaceId=${encodeURIComponent(workspaceId)}`,
       );
-      if (current.current === companyId) setList(r);
+      if (current.current === workspaceId) setList(r);
     } catch {
-      if (current.current === companyId) setFailed(true);
+      if (current.current === workspaceId) setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     setList(null);
     void load();

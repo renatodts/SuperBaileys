@@ -5,9 +5,9 @@ import type { Special } from './special';
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  companies: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
+  workspaces: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isSuperAdmin: boolean;
-  /** Admin of at least one company (05-accounts criterion 7). */
+  /** Admin of at least one workspace (05-accounts criterion 7). */
   canManageTeam: boolean;
   /** "Mark as read" (07-read-receipts criterion 2). */
   preferences?: {
@@ -50,7 +50,7 @@ export interface HistoryView {
 
 export interface ConversationItem {
   id: string;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   number: { id: string; label: string };
   /** Null for a group conversation (24-wa-groups). */
   contact: {
@@ -185,7 +185,7 @@ export interface GroupBotSettings {
 }
 
 export interface GroupPanel {
-  companyId: string;
+  workspaceId: string;
   subject: string | null;
   description: string | null;
   size: number | null;
@@ -205,7 +205,7 @@ export interface GroupPanel {
 
 export interface NumberItem {
   id: string;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   label: string;
   phone: string | null;
   status: string;

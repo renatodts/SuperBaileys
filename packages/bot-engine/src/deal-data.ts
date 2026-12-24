@@ -8,7 +8,7 @@ const PEOPLE_MAX = 100;
 /** Longer than any field takes, so a value too long is refused and never cut. */
 const ARG_MAX = 2000;
 
-/** What the model may fill, with what the company has now. */
+/** What the model may fill, with what the workspace has now. */
 export interface DealDataSpec {
   /** Names of the people who may own the deal; absent = the owner is not asked for. */
   owner?: { names: readonly string[]; about?: string | undefined };

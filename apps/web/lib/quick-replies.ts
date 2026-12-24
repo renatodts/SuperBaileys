@@ -7,7 +7,7 @@ import type { StepVariables } from './variables';
 
 export interface QuickReply {
   id: string;
-  companyId: string;
+  workspaceId: string;
   shortcut: string;
   text: string;
 }
@@ -107,7 +107,7 @@ export function quickReplyErrorText(tr: Translate, code: string | undefined): st
     case 'name_taken':
       return tr('inbox.aReplyWithThisShortcutAlready');
     case 'limit_reached':
-      return tr('inbox.thisCompanyAlreadyHas200Quick');
+      return tr('inbox.thisWorkspaceAlreadyHas200Quick');
     case 'forbidden':
       return tr('common.youDontHavePermissionToDo');
     case 'not_found':
@@ -117,6 +117,6 @@ export function quickReplyErrorText(tr: Translate, code: string | undefined): st
   }
 }
 
-/** Companies whose quick replies this person writes (criterion 3). */
-export const managedCompanies = (me: Me): Me['companies'] =>
-  me.companies.filter((c) => c.role === 'admin');
+/** Workspaces whose quick replies this person writes (criterion 3). */
+export const managedWorkspaces = (me: Me): Me['workspaces'] =>
+  me.workspaces.filter((c) => c.role === 'admin');

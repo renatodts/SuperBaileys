@@ -4,10 +4,10 @@ export const queues = {
     'You are at the limit of open conversations. Resolve some to receive new ones.',
   oneOfThePeopleNoLonger: 'One of the people no longer serves this workspace. Refresh the page.',
   aQueueWithThisNameAlready: 'A queue with this name already exists.',
-  thisCompanyAlreadyHas50Queues:
+  thisWorkspaceAlreadyHas50Queues:
     'This workspace already has 50 queues. Delete one to create another.',
   thisQueueNoLongerExistsRefresh: 'This queue no longer exists. Refresh the page.',
-  companyQueues: 'Workspace queues',
+  workspaceQueues: 'Workspace queues',
   automatic: 'Automatic',
   manual: 'Manual',
   noPeople: 'No people',
@@ -17,7 +17,7 @@ export const queues = {
   distributeAutomatically: 'Distribute automatically',
   eachNewConversationGoesToOne:
     'Each new conversation goes to one of the people in the queue who are using the panel, in turns.',
-  companyQuickReplies: 'Workspace quick replies',
+  workspaceQuickReplies: 'Workspace quick replies',
   newQuickReply: 'New quick reply',
   eGHours: 'E.g. hours',
   eGHelloNomeWeAre: 'E.g. Hello, {{nome}}! We are open Monday to Friday, from 8 am to 6 pm.',

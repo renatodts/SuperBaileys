@@ -14,13 +14,13 @@ import { useT } from '../../../i18n';
 export function ToolRow({
   tool,
   state,
-  companyOff,
+  workspaceOff,
   onForce,
 }: {
   tool: ToolItem;
   state: { on: boolean; follows: boolean };
-  /** The company switched off what this tool does ("AI autofill"): it is on and does nothing. */
-  companyOff: boolean;
+  /** The workspace switched off what this tool does ("AI autofill"): it is on and does nothing. */
+  workspaceOff: boolean;
   /** `null` gives the tool back to the global default. */
   onForce: (on: boolean | null) => void;
 }) {
@@ -81,7 +81,9 @@ export function ToolRow({
         <span className="tool-origin">
           {reason || (state.follows ? tr('ai.usingTheGlobalDefault') : tr('ai.setInThisAgent'))}
         </span>
-        {companyOff && state.on && <span className="tool-origin warn">{tr('ai.noEffectNow')}</span>}
+        {workspaceOff && state.on && (
+          <span className="tool-origin warn">{tr('ai.noEffectNow')}</span>
+        )}
       </div>
       {state.follows ? (
         tool.available && (

@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
-import { lacksCompany } from '../../lib/brand';
+import { lacksWorkspace } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
 import { phoneLabel } from '../../lib/crm';
 import { dayTimeText } from '../../lib/dates';
@@ -33,15 +33,15 @@ import {
   historyResumeText,
   historyStateText,
 } from '../../lib/history';
-import { severalCompanies } from '../../lib/mode';
+import { severalWorkspaces } from '../../lib/mode';
 import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { TopBar, useNumbers, useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { FactBones, FieldBones } from '../skeletons';
-import { EmptyState, ErrorLine, Modal, NoCompany, useRunner } from '../ui';
+import { EmptyState, ErrorLine, Modal, NoWorkspace, useRunner } from '../ui';
 import { Icon } from '../visual';
+import { useWorkspaceChoice } from '../workspace-choice';
 
 /** It worked before and will not come back by itself: somebody has to connect it. */
 const needsHand = (n: NumberItem) =>
@@ -68,9 +68,9 @@ export function Numbers({ me }: { me: Me }) {
     },
   );
 
-  const adminCompanies = me.companies.filter((c) => c.role === 'admin');
-  // 48-screen-layout criterion 11: the remembered company is pre-selected
-  const [addCompany, setAddCompany] = useCompanyChoice(me.user.id, adminCompanies);
+  const adminWorkspaces = me.workspaces.filter((c) => c.role === 'admin');
+  // 48-screen-layout criterion 11: the remembered workspace is pre-selected
+  const [addWorkspace, setAddWorkspace] = useWorkspaceChoice(me.user.id, adminWorkspaces);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -146,7 +146,7 @@ export function Numbers({ me }: { me: Me }) {
       <main className="page numbers">
         <div className="page-title">
           <h1>{tr('numbers.devices')}</h1>
-          {adminCompanies.length > 0 && (
+          {adminWorkspaces.length > 0 && (
             <button className="primary" type="button" onClick={() => setAdding(true)}>
               <Icon name="plus" />
 
@@ -159,8 +159,8 @@ export function Numbers({ me }: { me: Me }) {
             {error}
           </p>
         )}
-        {lacksCompany(me) ? (
-          <NoCompany />
+        {lacksWorkspace(me) ? (
+          <NoWorkspace />
         ) : failed ? (
           <p className="empty">{tr('numbers.couldntLoadTheNumbers')}</p>
         ) : numbers === null ? (
@@ -171,7 +171,7 @@ export function Numbers({ me }: { me: Me }) {
             title={tr('numbers.noNumbersRegistered')}
             text={tr('numbers.connectTheFirst')}
           >
-            {adminCompanies.length > 0 && (
+            {adminWorkspaces.length > 0 && (
               <button className="primary" type="button" onClick={() => setAdding(true)}>
                 {tr('numbers.connectANumber')}
               </button>
@@ -181,7 +181,7 @@ export function Numbers({ me }: { me: Me }) {
           <div className="number-cards">
             {ordered.map((n) => {
               const p = progress.byNumber.get(n.id);
-              const own = (queues ?? []).filter((q) => q.companyId === n.company.id);
+              const own = (queues ?? []).filter((q) => q.workspaceId === n.workspace.id);
               const queueBot = own.find((q) => q.id === n.queueId);
               return (
                 <Card
@@ -191,7 +191,7 @@ export function Numbers({ me }: { me: Me }) {
                   icon={<Icon name="phone" size={20} />}
                   description={[
                     n.phone ? phoneLabel(tr, n.phone) : tr('numbers.noPhoneYet'),
-                    ...(severalCompanies(me) ? [n.company.name] : []),
+                    ...(severalWorkspaces(me) ? [n.workspace.name] : []),
                   ].join(' · ')}
                   title={
                     <>
@@ -324,10 +324,10 @@ export function Numbers({ me }: { me: Me }) {
         )}
         {adding && (
           <NewNumberDialog
-            companies={adminCompanies}
-            company={addCompany}
-            asksCompany={severalCompanies(me)}
-            onCompany={setAddCompany}
+            workspaces={adminWorkspaces}
+            workspace={addWorkspace}
+            asksWorkspace={severalWorkspaces(me)}
+            onWorkspace={setAddWorkspace}
             onClose={() => setAdding(false)}
             onAdded={async () => {
               setAdding(false);
@@ -380,7 +380,7 @@ export function Numbers({ me }: { me: Me }) {
           <NumberBotDialog
             number={choosing}
             onClose={() => setChoosing(null)}
-            onCreate={() => setAddCompany(choosing.company.id)}
+            onCreate={() => setAddWorkspace(choosing.workspace.id)}
             onSaved={async () => {
               // another number's dialog may be open by now
               setChoosing((c) => (c?.id === choosing.id ? null : c));
@@ -543,17 +543,17 @@ function HistoryBlock({
 
 /** "New number" (criterion 17): stays open with the error when the api refuses. */
 function NewNumberDialog({
-  companies,
-  company,
-  asksCompany,
-  onCompany,
+  workspaces,
+  workspace,
+  asksWorkspace,
+  onWorkspace,
   onClose,
   onAdded,
 }: {
-  companies: Me['companies'];
-  company: string;
-  asksCompany: boolean;
-  onCompany: (id: string) => void;
+  workspaces: Me['workspaces'];
+  workspace: string;
+  asksWorkspace: boolean;
+  onWorkspace: (id: string) => void;
   onClose: () => void;
   onAdded: () => Promise<void>;
 }) {
@@ -564,7 +564,7 @@ function NewNumberDialog({
     e.preventDefault();
     const label = String(new FormData(e.currentTarget).get('label') ?? '');
     const ok = await run(async () => {
-      await api('/numbers', { method: 'POST', body: { companyId: company, label } });
+      await api('/numbers', { method: 'POST', body: { workspaceId: workspace, label } });
       return true;
     });
     if (ok) await onAdded();
@@ -594,16 +594,16 @@ function NewNumberDialog({
         onSubmit={submit}
         aria-label={tr('numbers.newNumber')}
       >
-        {asksCompany && (
+        {asksWorkspace && (
           <label>
-            {tr('common.company')}
+            {tr('common.workspace')}
             <select
-              name="companyId"
+              name="workspaceId"
               required
-              value={company}
-              onChange={(e) => onCompany(e.target.value)}
+              value={workspace}
+              onChange={(e) => onWorkspace(e.target.value)}
             >
-              {companies.map((c) => (
+              {workspaces.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -630,7 +630,7 @@ function NumberBotDialog({
 }: {
   number: NumberItem;
   onClose: () => void;
-  /** Bots opens on the remembered company: this number's. */
+  /** Bots opens on the remembered workspace: this number's. */
   onCreate: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -640,11 +640,11 @@ function NumberBotDialog({
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const companyId = number.company.id;
+  const workspaceId = number.workspace.id;
 
   useEffect(() => {
     let stop = false;
-    api<AgentList>(`/bot-agents?companyId=${companyId}`)
+    api<AgentList>(`/bot-agents?workspaceId=${workspaceId}`)
       .then((l) => {
         if (stop) return;
         setFlows(l.items);
@@ -657,7 +657,7 @@ function NumberBotDialog({
     return () => {
       stop = true;
     };
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -706,7 +706,7 @@ function NumberBotDialog({
       <form id="number-bot-form" className="stack" onSubmit={submit}>
         {none ? (
           <p>
-            {tr('numbers.thisCompanyHasNoBotsYet')}{' '}
+            {tr('numbers.thisWorkspaceHasNoBotsYet')}{' '}
             <a href="/bots" onClick={onCreate}>
               {tr('numbers.createABot')}
             </a>

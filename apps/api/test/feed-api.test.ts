@@ -64,7 +64,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -79,15 +79,15 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Customer',
         phone: '5548999990000',
         jid: '5548999990000@s.whatsapp.net',
@@ -95,7 +95,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'N' })
+      .values({ workspaceId: x.id, label: 'N' })
       .returning();
     Object.assign(id, { x: x.id, y: y.id, contact: c?.id, number: n?.id });
   });
@@ -176,7 +176,7 @@ async function as(name: string) {
 async function connect(): Promise<string> {
   const bruno = await as('Bruno');
   const secrets = { readKey: SIM_READ_KEY, sendSecret: SIM_SEND_SECRET };
-  const made = await bruno('POST', '/stores', { companyId: id.x, baseUrl: sim.baseUrl, secrets });
+  const made = await bruno('POST', '/stores', { workspaceId: id.x, baseUrl: sim.baseUrl, secrets });
   expect(made.status).toBe(201);
   expect((await bruno('POST', `/stores/${made.body.id}/active`, { active: true })).status).toBe(
     200,
@@ -205,7 +205,7 @@ const setStore = (set: Partial<typeof schema.stores.$inferInsert>) =>
 /** The contact buys two shirts. */
 const buy = () =>
   withSystem(owner.db, async (tx) => {
-    const of = { companyId: id.x };
+    const of = { workspaceId: id.x };
     const [p] = await tx
       .insert(schema.pipelines)
       .values({ ...of, name: `P${Math.random()}` })
@@ -323,10 +323,10 @@ describe('GET /stores/:id/changes', () => {
     expect(await read()).toMatchObject({ status: 429, body: { error: 'rate_limited' } });
   });
 
-  it('is of an active company only (16)', async () => {
-    await withSystem(owner.db, (tx) => tx.update(schema.companies).set({ status: 'archived' }));
+  it('is of an active workspace only (16)', async () => {
+    await withSystem(owner.db, (tx) => tx.update(schema.workspaces).set({ status: 'archived' }));
     expect((await read()).status).toBe(404);
-    await withSystem(owner.db, (tx) => tx.update(schema.companies).set({ status: 'active' }));
+    await withSystem(owner.db, (tx) => tx.update(schema.workspaces).set({ status: 'active' }));
   });
 });
 
@@ -335,7 +335,7 @@ describe('the store page (12, 19)', () => {
     await buy();
     const bruno = await as('Bruno');
     await setStore({ feedReadAt: null });
-    const before = await bruno('GET', `/stores?companyId=${id.x}`);
+    const before = await bruno('GET', `/stores?workspaceId=${id.x}`);
     expect(before.body.contacts).toEqual({
       told: 0,
       waiting: 1,
@@ -346,10 +346,10 @@ describe('the store page (12, 19)', () => {
       readAt: null,
     });
     await read();
-    const after = await bruno('GET', `/stores?companyId=${id.x}`);
+    const after = await bruno('GET', `/stores?workspaceId=${id.x}`);
     expect(after.body.contacts.readAt).not.toBeNull();
-    // an agent of the company, and the admin of another one
-    expect((await (await as('Ana'))('GET', `/stores?companyId=${id.x}`)).status).toBe(403);
-    expect((await (await as('Yuri'))('GET', `/stores?companyId=${id.x}`)).status).toBe(404);
+    // an agent of the workspace, and the admin of another one
+    expect((await (await as('Ana'))('GET', `/stores?workspaceId=${id.x}`)).status).toBe(403);
+    expect((await (await as('Yuri'))('GET', `/stores?workspaceId=${id.x}`)).status).toBe(404);
   });
 });

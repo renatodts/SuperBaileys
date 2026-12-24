@@ -6,6 +6,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { withOldNames } from '../src/legacy-names.js';
 import { prepareSetup, SETUP_KEY } from '../src/setup.js';
 import { versionInfo } from '../src/updates.js';
 
@@ -16,7 +17,7 @@ const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const run = randomBytes(3).toString('hex');
 const email = (n: string) => `${n}-${run}@x.com`;
 const PASSWORD = 'correct horse battery';
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
 let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;
@@ -73,8 +74,8 @@ const tokenOf = (link: { token: string }) => link.token;
 let superCookie = '';
 let defaultId = '';
 let adminCookie = '';
-let companyX = '';
-let companyY = '';
+let workspaceX = '';
+let workspaceY = '';
 
 describe('S1: first install to the first admin', () => {
   it('throttles wrong setup codes per address (criterion 2)', async () => {
@@ -91,7 +92,7 @@ describe('S1: first install to the first admin', () => {
           name: 'R',
           email: email('y'),
           password: PASSWORD,
-          companyName: 'C',
+          workspaceName: 'C',
         },
       });
       last = r.statusCode;
@@ -110,7 +111,7 @@ describe('S1: first install to the first admin', () => {
       name: 'R',
       email: email('root'),
       password: PASSWORD,
-      companyName: 'C',
+      workspaceName: 'C',
     });
     expect(bad.statusCode).toBe(403);
     expect(bad.json()).toEqual({ error: 'invalid_code' });
@@ -119,16 +120,16 @@ describe('S1: first install to the first admin', () => {
       name: 'R',
       email: email('root'),
       password: 'short',
-      companyName: 'C',
+      workspaceName: 'C',
     });
     expect(weak.json()).toEqual({ error: 'weak_password' });
-    // 45-default-org criterion 4: a company name is required
+    // 45-default-org criterion 4: a workspace name is required
     const noName = await as().send('POST', '/setup', {
       code,
       name: 'Renato',
       email: email('root'),
       password: PASSWORD,
-      companyName: '  ',
+      workspaceName: '  ',
     });
     expect(noName.json()).toEqual({ error: 'invalid_request' });
     // 91-operation-mode criterion 2
@@ -137,7 +138,7 @@ describe('S1: first install to the first admin', () => {
       name: 'Renato',
       email: email('root'),
       password: PASSWORD,
-      companyName: 'C',
+      workspaceName: 'C',
       mode: 'reseller',
     });
     expect(badMode.json()).toEqual({ error: 'invalid_request' });
@@ -146,13 +147,13 @@ describe('S1: first install to the first admin', () => {
       name: 'Renato',
       email: email('root'),
       password: PASSWORD,
-      companyName: `Casa ${run}`,
+      workspaceName: `Casa ${run}`,
       mode: 'personal',
       // 103-platform-currency criterion 2
       currency: 'USD',
     });
     expect(ok.statusCode).toBe(201);
-    // 45-default-org criteria 1, 4: admin of the default company
+    // 45-default-org criteria 1, 4: admin of the default workspace
     const setupMe = ok.json();
     expect(setupMe).toMatchObject({
       mode: 'personal',
@@ -160,10 +161,10 @@ describe('S1: first install to the first admin', () => {
       isSuperAdmin: true,
       canManageTeam: true,
     });
-    expect(setupMe.companies).toEqual([
+    expect(setupMe.workspaces).toEqual([
       { id: expect.any(String), name: `Casa ${run}`, role: 'admin', isDefault: true },
     ]);
-    defaultId = setupMe.companies[0].id;
+    defaultId = setupMe.workspaces[0].id;
     superCookie = cookieOf(ok);
     expect(await redis.get(SETUP_KEY)).toBeNull();
     const again = await as().send('POST', '/setup', {
@@ -171,7 +172,7 @@ describe('S1: first install to the first admin', () => {
       name: 'X',
       email: email('x'),
       password: PASSWORD,
-      companyName: 'C',
+      workspaceName: 'C',
     });
     expect(again.json()).toEqual({ error: 'already_set_up' });
     expect(await prepareSetup(appDb.db, redis)).toBeNull();
@@ -180,20 +181,20 @@ describe('S1: first install to the first admin', () => {
   it('only the super-admin changes the operation mode, which refuses what it does not take (91-operation-mode 3 to 6)', async () => {
     expect((await as().get('/admin/mode')).statusCode).toBe(401);
     const get = async () => (await as(superCookie).get('/admin/mode')).json();
-    expect(await get()).toEqual({ mode: 'personal', companies: 1 });
+    expect(await get()).toEqual({ mode: 'personal', workspaces: 1 });
     const add = () => as(superCookie).send('POST', '/admin/workspaces', { name: 'Outra' });
     const second = await add();
-    expect([second.statusCode, second.json()]).toEqual([409, { error: 'mode_single_company' }]);
+    expect([second.statusCode, second.json()]).toEqual([409, { error: 'mode_single_workspace' }]);
 
     const put = (mode: string) => as(superCookie).send('PUT', '/admin/mode', { mode });
     expect((await put('agencies')).statusCode).toBe(400);
-    expect((await put('workspaces')).json()).toEqual({ mode: 'workspaces', companies: 1 });
+    expect((await put('workspaces')).json()).toEqual({ mode: 'workspaces', workspaces: 1 });
     const other = await add();
     expect(other.statusCode).toBe(201);
     const small = await put('personal');
     expect([small.statusCode, small.json()]).toEqual([
       409,
-      { error: 'mode_too_small', companies: 2 },
+      { error: 'mode_too_small', workspaces: 2 },
     ]);
     await as(superCookie).send('POST', `/admin/workspaces/${other.json().id}/archive`);
     expect((await put('personal')).statusCode).toBe(200);
@@ -213,7 +214,7 @@ describe('S1: first install to the first admin', () => {
     const me = (await as(superCookie).get('/me')).json();
     expect(me.currency).toBe('BRL');
     // what the page of v0.1.0 reads, still open while an update runs (118 criterion 23)
-    const [first] = me.companies;
+    const [first] = me.workspaces;
     expect(me).toMatchObject({
       agencies: first ? [{ id: first.id, name: first.name, isMaster: false }] : [],
       activeAgencyId: first?.id ?? null,
@@ -237,7 +238,7 @@ describe('S1: first install to the first admin', () => {
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, 'user.login'));
-    expect(rows.map((r) => r.companyId)).toEqual([null]);
+    expect(rows.map((r) => r.workspaceId)).toEqual([null]);
   });
 
   it('makes a workspace and invites its admin, who joins (118 criteria 27, 28)', async () => {
@@ -245,13 +246,13 @@ describe('S1: first install to the first admin', () => {
     const made = await s.send('POST', '/admin/workspaces', { name: 'Padaria' });
     expect(made.statusCode).toBe(201);
     expect(made.json()).toMatchObject({ name: 'Padaria', status: 'active', limits: {} });
-    companyX = made.json().id;
+    workspaceX = made.json().id;
     // not in it: the super-admin sees nothing of it until they add themselves
     const mine = async () =>
-      (await s.get('/me')).json().companies.map((x: { name: string }) => x.name);
+      (await s.get('/me')).json().workspaces.map((x: { name: string }) => x.name);
     expect(await mine()).toEqual([`Casa ${run}`]);
 
-    const url = `/admin/workspaces/${companyX}`;
+    const url = `/admin/workspaces/${workspaceX}`;
     const inv = await s.send('POST', `${url}/invitations`, {
       email: email('mario'),
       role: 'admin',
@@ -265,7 +266,7 @@ describe('S1: first install to the first admin', () => {
     expect((await s.send('DELETE', `${url}/invitations/${spare.id}`)).statusCode).toBe(204);
     const view = await as().get(`/invitations/${token}`);
     expect(view.json()).toMatchObject({
-      companyName: 'Padaria',
+      workspaceName: 'Padaria',
       role: 'admin',
       email: email('mario'),
       accountExists: false,
@@ -277,7 +278,7 @@ describe('S1: first install to the first admin', () => {
     expect(acc.statusCode).toBe(200);
     expect(acc.json()).toMatchObject({
       canManageTeam: true,
-      companies: [{ name: 'Padaria', role: 'admin' }],
+      workspaces: [{ name: 'Padaria', role: 'admin' }],
     });
     adminCookie = cookieOf(acc);
     const used = await as().get(`/invitations/${token}`);
@@ -309,7 +310,7 @@ describe('S1: first install to the first admin', () => {
     expect(one.json()).toMatchObject({
       name: 'Renato',
       isSuperAdmin: true,
-      companies: [{ id: defaultId, name: `Casa ${run}`, status: 'active', role: 'admin' }],
+      workspaces: [{ id: defaultId, name: `Casa ${run}`, status: 'active', role: 'admin' }],
     });
     expect(one.body).not.toMatch(/hash|token/i);
     expect((await get(`/admin/accounts/${randomUUID()}`)).statusCode).toBe(404);
@@ -325,7 +326,7 @@ describe('S1: first install to the first admin', () => {
       expect((await as().get(path)).statusCode).toBe(401);
     }
     // 118 criterion 27: an admin makes, archives and brings back nothing, theirs included
-    const own = `/admin/workspaces/${companyX}`;
+    const own = `/admin/workspaces/${workspaceX}`;
     for (const [method, path] of [
       ['POST', '/admin/workspaces'],
       ['POST', `${own}/archive`],
@@ -361,46 +362,48 @@ describe('S3/S4: limits and the team', () => {
   it('a person of two workspaces sees both, and renames theirs (criterion 17, 118 criterion 2)', async () => {
     const s = as(superCookie);
     const y = await s.send('POST', '/admin/workspaces', { name: 'Oficina', join: true });
-    companyY = y.json().id;
-    const inv = await s.send('POST', `/admin/workspaces/${companyY}/invitations`, {
+    workspaceY = y.json().id;
+    const inv = await s.send('POST', `/admin/workspaces/${workspaceY}/invitations`, {
       email: email('mario'),
       role: 'admin',
     });
     const m = as(adminCookie);
     const joined = await m.send('POST', `/invitations/${inv.json().token}/accept`);
-    expect(joined.json().companies.map((c: { name: string }) => c.name)).toEqual([
+    expect(joined.json().workspaces.map((c: { name: string }) => c.name)).toEqual([
       'Oficina',
       'Padaria',
     ]);
-    const renamed = await m.send('PATCH', `/account/companies/${companyY}`, { name: 'Oficina 2' });
+    const renamed = await m.send('PATCH', `/account/workspaces/${workspaceY}`, {
+      name: 'Oficina 2',
+    });
     expect(renamed.json()).toMatchObject({ name: 'Oficina 2' });
-    const back = await s.send('PATCH', `/admin/workspaces/${companyY}`, { name: 'Oficina 3' });
+    const back = await s.send('PATCH', `/admin/workspaces/${workspaceY}`, { name: 'Oficina 3' });
     expect(back.json()).toMatchObject({ name: 'Oficina 3' });
-    const list = (await m.get('/account/companies')).json();
+    const list = (await m.get('/account/workspaces')).json();
     expect(list.map((c: { name: string }) => c.name)).toEqual(['Oficina 3', 'Padaria']);
   });
 
   it('the super-admin limits a workspace, and its numbers stop there (118 criterion 12)', async () => {
-    const url = `/admin/workspaces/${companyX}`;
+    const url = `/admin/workspaces/${workspaceX}`;
     const limits = { numbers: 1, users: null };
     expect((await as(adminCookie).send('PATCH', url, { limits })).statusCode).toBe(403);
     expect((await as(adminCookie).get('/admin/workspaces')).statusCode).toBe(403);
     expect(
-      (await as(superCookie).send('PATCH', url, { limits: { companies: 1 } })).statusCode,
+      (await as(superCookie).send('PATCH', url, { limits: { workspaces: 1 } })).statusCode,
     ).toBe(400);
     expect((await as(superCookie).send('PATCH', url, { limits })).json()).toMatchObject({
-      id: companyX,
+      id: workspaceX,
       limits: { numbers: 1 },
     });
     const m = as(adminCookie);
-    const add = (companyId: string, label: string) =>
-      m.send('POST', '/numbers', { companyId, label });
-    expect((await add(companyX, 'Balcão')).statusCode).toBe(201);
-    const two = await add(companyX, 'Outro');
+    const add = (workspaceId: string, label: string) =>
+      m.send('POST', '/numbers', { workspaceId, label });
+    expect((await add(workspaceX, 'Balcão')).statusCode).toBe(201);
+    const two = await add(workspaceX, 'Outro');
     expect(two.statusCode).toBe(422);
     expect(two.json()).toEqual({ error: 'limit_reached', limit: 'numbers', max: 1 });
     const list = (await as(superCookie).get('/admin/workspaces')).json();
-    expect(list.find((w: { id: string }) => w.id === companyX)).toMatchObject({
+    expect(list.find((w: { id: string }) => w.id === workspaceX)).toMatchObject({
       usage: { numbers: 1 },
     });
   });
@@ -410,7 +413,7 @@ describe('S3/S4: limits and the team', () => {
     const inv = await m.send('POST', '/account/invitations', {
       email: email('carla'),
       role: 'admin',
-      companyId: companyX,
+      workspaceId: workspaceX,
     });
     expect(inv.statusCode).toBe(201);
     const carla = cookieOf(
@@ -424,15 +427,15 @@ describe('S3/S4: limits and the team', () => {
     const agentInv = await c.send('POST', '/account/invitations', {
       email: email('ana'),
       role: 'agent',
-      companyId: companyX,
+      workspaceId: workspaceX,
     });
     expect(agentInv.statusCode).toBe(201);
     const other = await c.send('POST', '/account/invitations', {
       email: email('b'),
       role: 'agent',
-      companyId: companyY,
+      workspaceId: workspaceY,
     });
-    // a sibling company answers 403 since 29-accounts-security (criterion 8, AD-048)
+    // a sibling workspace answers 403 since 29-accounts-security (criterion 8, AD-048)
     expect(other.statusCode).toBe(403);
     expect(other.json()).toEqual({ error: 'forbidden' });
     expect((await c.get('/account/audit')).statusCode).toBe(200);
@@ -445,32 +448,36 @@ describe('S3/S4: limits and the team', () => {
     // the admin removes the agent; DELETE works through inject as it will through the proxy
     const members = (await c.get('/account/members')).json() as { id: string; email: string }[];
     const anaId = members.find((x) => x.email === email('ana'))?.id;
-    const del = await c.send('DELETE', `/account/companies/${companyX}/members/${anaId}`);
+    const del = await c.send('DELETE', `/account/workspaces/${workspaceX}/members/${anaId}`);
     expect(del.statusCode).toBe(204);
     const carlaId = members.find((x) => x.email === email('carla'))?.id;
     const marioId = members.find((x) => x.email === email('mario'))?.id;
-    const gone = await c.send('DELETE', `/account/companies/${companyX}/members/${marioId}`);
+    const gone = await c.send('DELETE', `/account/workspaces/${workspaceX}/members/${marioId}`);
     expect(gone.statusCode).toBe(204);
     // Carla is X's only admin now: she cannot leave it (29-accounts-security criterion 14)
-    const self = await c.send('DELETE', `/account/companies/${companyX}/members/${carlaId}`);
+    const self = await c.send('DELETE', `/account/workspaces/${workspaceX}/members/${carlaId}`);
     expect(self.statusCode).toBe(409);
     expect(self.json()).toEqual({ error: 'last_admin' });
     expect(
-      (await c.send('PUT', `/account/companies/${companyX}/members/${carlaId}`, { role: 'agent' }))
-        .statusCode,
+      (
+        await c.send('PUT', `/account/workspaces/${workspaceX}/members/${carlaId}`, {
+          role: 'agent',
+        })
+      ).statusCode,
     ).toBe(409);
-    // removing someone in a sibling company: 403, not 404 (criterion 9)
+    // removing someone in a sibling workspace: 403, not 404 (criterion 9)
     expect(
-      (await c.send('DELETE', `/account/companies/${companyY}/members/${anaId}`)).statusCode,
+      (await c.send('DELETE', `/account/workspaces/${workspaceY}/members/${anaId}`)).statusCode,
     ).toBe(403);
     // out of X, Mario brings nobody from it to Y
     const seat = `/members/${carlaId}`;
     expect(
-      (await m.send('PUT', `/account/companies/${companyY}${seat}`, { role: 'agent' })).statusCode,
+      (await m.send('PUT', `/account/workspaces/${workspaceY}${seat}`, { role: 'agent' }))
+        .statusCode,
     ).toBe(404);
     const s = as(superCookie);
-    await s.send('PUT', `/admin/workspaces/${companyX}/members/${marioId}`, { role: 'admin' });
-    const put = await m.send('PUT', `/account/companies/${companyY}${seat}`, { role: 'agent' });
+    await s.send('PUT', `/admin/workspaces/${workspaceX}/members/${marioId}`, { role: 'admin' });
+    const put = await m.send('PUT', `/account/workspaces/${workspaceY}${seat}`, { role: 'agent' });
     expect(put.json()).toMatchObject({ role: 'agent' });
   });
 
@@ -480,7 +487,7 @@ describe('S3/S4: limits and the team', () => {
       await m.send('POST', '/account/invitations', {
         email: email('zz'),
         role: 'agent',
-        companyId: companyX,
+        workspaceId: workspaceX,
       })
     ).json();
     const list = (await m.get('/account/invitations')).json() as { id: string; state: string }[];
@@ -494,32 +501,34 @@ describe('S3/S4: limits and the team', () => {
     expect(r.statusCode).toBe(200);
     const items = r.json().items as {
       action: string;
-      company: { id: string; name: string } | null;
+      workspace: { id: string; name: string } | null;
     }[];
     expect(items.map((i) => i.action)).toEqual(
-      expect.arrayContaining(['company.created', 'invitation.accepted', 'number.created']),
+      expect.arrayContaining(['workspace.created', 'invitation.accepted', 'number.created']),
     );
-    expect([...new Set(items.map((i) => i.company?.name))].sort()).toEqual([
+    expect([...new Set(items.map((i) => i.workspace?.name))].sort()).toEqual([
       'Oficina 3',
       'Padaria',
     ]);
-    const id = items.find((i) => i.company?.name === 'Padaria')?.company?.id;
-    const one = (await as(adminCookie).get(`/account/audit?companyId=${id}`)).json().items;
-    expect([...new Set(one.map((i: { company: { id: string } }) => i.company.id))]).toEqual([id]);
+    const id = items.find((i) => i.workspace?.name === 'Padaria')?.workspace?.id;
+    const one = (await as(adminCookie).get(`/account/audit?workspaceId=${id}`)).json().items;
+    expect([...new Set(one.map((i: { workspace: { id: string } }) => i.workspace.id))]).toEqual([
+      id,
+    ]);
   });
 });
 
 describe('S2: archive and bring back (criteria 10, 11)', () => {
   it('its people lose it, and have it again', async () => {
     const names = async () =>
-      (await as(adminCookie).get('/me')).json().companies.map((c: { id: string }) => c.id);
-    const url = `/admin/workspaces/${companyY}`;
+      (await as(adminCookie).get('/me')).json().workspaces.map((c: { id: string }) => c.id);
+    const url = `/admin/workspaces/${workspaceY}`;
     const off = await as(superCookie).send('POST', `${url}/archive`);
     expect(off.json()).toMatchObject({ status: 'archived' });
-    expect(await names()).toEqual([companyX]);
+    expect(await names()).toEqual([workspaceX]);
     const on = await as(superCookie).send('POST', `${url}/unarchive`);
     expect(on.json()).toMatchObject({ status: 'active' });
-    expect(await names()).toEqual([companyY, companyX]);
+    expect(await names()).toEqual([workspaceY, workspaceX]);
   });
 });
 
@@ -665,7 +674,7 @@ describe('29-accounts-security', () => {
     await s.send('POST', `${url}/archive`);
     const view = await as().get(`/invitations/${token}`);
     expect(view.statusCode).toBe(409);
-    expect(view.json()).toEqual({ error: 'company_archived' });
+    expect(view.json()).toEqual({ error: 'workspace_archived' });
     const acc = await as().send('POST', `/invitations/${token}/accept`, {
       name: 'F',
       password: PASSWORD,
@@ -673,5 +682,46 @@ describe('29-accounts-security', () => {
     expect(acc.statusCode).toBe(409);
     await s.send('POST', `${url}/unarchive`);
     expect((await as().get(`/invitations/${token}`)).statusCode).toBe(200);
+  });
+
+  it('a page of v0.1.0 still open reads and writes in its names (118 criterion 19)', async () => {
+    const old = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) =>
+      app.inject({
+        method,
+        url,
+        headers: { cookie: superCookie, 'x-sb-csrf': '1' },
+        ...(payload ? { payload } : {}),
+      });
+    const me = (await old('GET', '/me')).json();
+    expect(me.companies).toEqual(me.workspaces);
+    const { id, name } = me.companies[0];
+    const field = await old('POST', '/custom-fields', {
+      companyId: id,
+      key: 'company',
+      label: 'Company',
+      type: 'text',
+    });
+    expect(field.json()).toMatchObject({ key: 'company' });
+    const contact = await old('POST', '/contacts', {
+      companyId: id,
+      name: 'Old page',
+      phone: '5511988887777',
+    });
+    expect(contact.statusCode).toBe(201);
+    const at = `/contacts/${contact.json().id}`;
+    await old('PATCH', at, { fields: { company: 'Acme' } });
+    expect((await old('GET', at)).json()).toMatchObject({
+      company: { id, name },
+      fields: { company: 'Acme' },
+    });
+    // the names a flow gives its variables are the person's, and the log reads in its old words
+    const vars = { company: 'Acme', workspace: 'X' };
+    expect(withOldNames({ vars, action: 'workspace.renamed' })).toEqual({
+      vars,
+      action: 'company.renamed',
+    });
+    expect((await old('GET', `/custom-fields?companyId=${id}`)).json()).toHaveLength(1);
+    expect((await old('GET', `/companies/${id}/assignees`)).statusCode).toBe(200);
+    expect((await old('PATCH', `/account/companies/${id}`, { name })).statusCode).toBe(200);
   });
 });

@@ -10,18 +10,18 @@ import {
   INVITE_TTL_MS,
   insertReset,
   listAudit,
-  listCompanies,
   listInvitations,
   listMembers,
+  listOwnWorkspaces,
   listWorkspaces,
   type Manager,
   manageCtx,
   managerOf,
   removeMember,
   revokeInvitation,
-  setCompanyStatus,
   setMemberRole,
   setWorkspaceLimits,
+  setWorkspaceStatus,
   useReset,
   viewInvitation,
 } from '../src/accounts.js';
@@ -33,8 +33,6 @@ import { verifyPassword } from '../src/password.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
   auditLog,
-  companies,
-  companyMembers,
   contacts,
   conversations,
   invitations,
@@ -43,6 +41,8 @@ import {
   users,
   waAuthKeys,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { numbersToRun } from '../src/wa.js';
@@ -88,7 +88,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
@@ -105,11 +105,11 @@ beforeAll(async () => {
     const [mario, carla, ana, yara, zed] = us;
     if (!mario || !carla || !ana || !yara || !zed) throw new Error('seed');
     await makeAdmins(tx, [mario.id], x.id, y.id);
-    await tx.insert(companyMembers).values([
-      { companyId: x.id, userId: carla.id, role: 'admin' },
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: y.id, userId: yara.id, role: 'agent' },
-      { companyId: z.id, userId: zed.id, role: 'agent' },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x.id, userId: carla.id, role: 'admin' },
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: y.id, userId: yara.id, role: 'agent' },
+      { workspaceId: z.id, userId: zed.id, role: 'agent' },
     ]);
     Object.assign(id, {
       x: x.id,
@@ -136,13 +136,17 @@ describe('schema guards', () => {
   });
 
   it('the runtime role cannot update or delete audit rows (criterion 34)', async () => {
-    await withTenant(app.db, { companyIds: [id.x] }, (tx) =>
-      audit(tx, SUPER, { companyId: id.x, action: 'test.row', targetType: 'test' }),
+    await withTenant(app.db, { workspaceIds: [id.x] }, (tx) =>
+      audit(tx, SUPER, { workspaceId: id.x, action: 'test.row', targetType: 'test' }),
     );
     const upd = await err(
-      withTenant(app.db, { companyIds: [id.x] }, (tx) => tx.update(auditLog).set({ action: 'x' })),
+      withTenant(app.db, { workspaceIds: [id.x] }, (tx) =>
+        tx.update(auditLog).set({ action: 'x' }),
+      ),
     );
-    const del = await err(withTenant(app.db, { companyIds: [id.x] }, (tx) => tx.delete(auditLog)));
+    const del = await err(
+      withTenant(app.db, { workspaceIds: [id.x] }, (tx) => tx.delete(auditLog)),
+    );
     expect(upd).toMatch(/permission denied/);
     expect(del).toMatch(/permission denied/);
   });
@@ -157,7 +161,7 @@ describe('schema guards', () => {
         targetId: id.mario,
       },
     );
-    const seen = await withTenant(app.db, { companyIds: [id.x] }, (tx) =>
+    const seen = await withTenant(app.db, { workspaceIds: [id.x] }, (tx) =>
       tx.select().from(auditLog).where(eq(auditLog.action, 'user.login')),
     );
     expect(seen).toHaveLength(0);
@@ -166,9 +170,9 @@ describe('schema guards', () => {
   });
 
   it('audit detail drops secret-looking keys (criterion 32)', async () => {
-    await withTenant(app.db, { companyIds: [id.x] }, (tx) =>
+    await withTenant(app.db, { workspaceIds: [id.x] }, (tx) =>
       audit(tx, SUPER, {
-        companyId: id.x,
+        workspaceId: id.x,
         action: 'test.secret',
         targetType: 'test',
         detail: { email: 'e@x.com', token: 't', password: 'p', setupCode: 'c' },
@@ -185,35 +189,35 @@ describe('roles (criteria 20, 22, 118 criterion 13)', () => {
     expect(managerOf(access, { id: id.ana, name: 'Ana' })).toBeNull();
   });
 
-  it('an admin invites admins and agents, only to their companies', async () => {
+  it('an admin invites admins and agents, only to their workspaces', async () => {
     const carla = await manager(id.carla);
-    const invite = (email: string, companyId: string, role: 'admin' | 'agent') =>
-      as(carla, (tx) => createInvitation(tx, carla, { email, role, companyId }));
+    const invite = (email: string, workspaceId: string, role: 'admin' | 'agent') =>
+      as(carla, (tx) => createInvitation(tx, carla, { email, role, workspaceId }));
     expect((await invite('new1@x.com', id.x, 'agent')).token.length).toBeGreaterThan(40);
     expect((await invite('new2@x.com', id.x, 'admin')).role).toBe('admin');
-    // any company she does not admin -> 403, whatever the id (29 criterion 8, AD-048): sibling Y,
+    // any workspace she does not admin -> 403, whatever the id (29 criterion 8, AD-048): sibling Y,
     // Z of another organization, and an id that does not exist
-    for (const companyId of [id.y, id.z, '00000000-0000-4000-8000-000000000000']) {
-      expect(await err(invite('n4@x.com', companyId, 'agent'))).toBe('403 forbidden');
+    for (const workspaceId of [id.y, id.z, '00000000-0000-4000-8000-000000000000']) {
+      expect(await err(invite('n4@x.com', workspaceId, 'agent'))).toBe('403 forbidden');
     }
   });
 
-  it('sees the invitations and the people of their companies alone (RLS)', async () => {
+  it('sees the invitations and the people of their workspaces alone (RLS)', async () => {
     const mario = await manager(id.mario);
     await as(mario, (tx) =>
-      createInvitation(tx, mario, { email: 'yy@x.com', role: 'agent', companyId: id.y }),
+      createInvitation(tx, mario, { email: 'yy@x.com', role: 'agent', workspaceId: id.y }),
     );
     const carla = await manager(id.carla);
     const seen = await as(carla, (tx) => listInvitations(tx));
     expect(seen.length).toBeGreaterThan(0);
-    expect(seen.every((i) => i.company.id === id.x)).toBe(true);
+    expect(seen.every((i) => i.workspace.id === id.x)).toBe(true);
     const raw = await as(carla, (tx) => tx.select().from(invitations));
-    expect(raw.every((i) => i.companyId === id.x)).toBe(true);
+    expect(raw.every((i) => i.workspaceId === id.x)).toBe(true);
     expect((await as(mario, (tx) => listInvitations(tx))).map((i) => i.email)).toContain(
       'yy@x.com',
     );
     const list = await as(carla, (tx) => listMembers(tx));
-    expect(list.map((x) => [x.name, x.companies.map((c) => c.name)])).toEqual([
+    expect(list.map((x) => [x.name, x.workspaces.map((c) => c.name)])).toEqual([
       ['Ana', ['X']],
       ['Carla', ['X']],
       ['Mario', ['X']],
@@ -223,13 +227,15 @@ describe('roles (criteria 20, 22, 118 criterion 13)', () => {
     expect(full.find((x) => x.id === id.zed)).toBeUndefined();
   });
 
-  it('brings in who is in another company of theirs, and finds nobody else', async () => {
+  it('brings in who is in another workspace of theirs, and finds nobody else', async () => {
     const mario = await manager(id.mario);
     await as(mario, (tx) => setMemberRole(tx, mario, id.y, id.ana, 'agent'));
     const [cm] = await owner.db
       .select()
-      .from(companyMembers)
-      .where(sql`${companyMembers.companyId} = ${id.y} and ${companyMembers.userId} = ${id.ana}`);
+      .from(workspaceMembers)
+      .where(
+        sql`${workspaceMembers.workspaceId} = ${id.y} and ${workspaceMembers.userId} = ${id.ana}`,
+      );
     expect(cm?.role).toBe('agent');
     for (const u of [id.zed, '00000000-0000-4000-8000-000000000000']) {
       expect(await err(as(mario, (tx) => setMemberRole(tx, mario, id.y, u, 'agent')))).toBe(
@@ -256,14 +262,14 @@ describe('the super-admin (118 criteria 24, 27, 28)', () => {
     const sara = await boss();
     const made = await withSystem(owner.db, (tx) => createWorkspace(tx, sara, { name: ' Nova ' }));
     expect(made).toMatchObject({ name: 'Nova', status: 'active', usage: { users: 0 } });
-    const m: Manager = { id: sara.id, name: 'Sara', adminCompanyIds: [made.id], platform: true };
-    expect((await loadAccess(app.db, sara.id)).companies).toEqual([]);
+    const m: Manager = { id: sara.id, name: 'Sara', adminWorkspaceIds: [made.id], platform: true };
+    expect((await loadAccess(app.db, sara.id)).workspaces).toEqual([]);
     await as(m, (tx) => setMemberRole(tx, m, made.id, sara.id, 'admin'));
-    expect((await loadAccess(app.db, sara.id)).companies.map((c) => c.name)).toEqual(['Nova']);
+    expect((await loadAccess(app.db, sara.id)).workspaces.map((c) => c.name)).toEqual(['Nova']);
     const log = await as(m, (tx) => listAudit(tx));
-    expect(log.items.map((i) => [i.action, i.company?.name])).toEqual([
+    expect(log.items.map((i) => [i.action, i.workspace?.name])).toEqual([
       ['member.role_changed', 'Nova'],
-      ['company.created', 'Nova'],
+      ['workspace.created', 'Nova'],
     ]);
     expect(log.items[0]?.detail).toMatchObject({ self: true, role: 'admin' });
     await owner.db.delete(users).where(eq(users.id, sara.id));
@@ -271,7 +277,7 @@ describe('the super-admin (118 criteria 24, 27, 28)', () => {
 
   it('brings back a workspace of a blocked organization, and it alone', async () => {
     const [o1, o2] = await owner.db
-      .insert(companies)
+      .insert(workspaces)
       .values(['O1', 'O2'].map((name) => ({ name })))
       .returning();
     if (!o1 || !o2) throw new Error('seed');
@@ -282,15 +288,15 @@ describe('the super-admin (118 criteria 24, 27, 28)', () => {
         .map((w) => w.status);
     // as v0.1.0 leaves it: shut by the organization alone
     expect(await statuses()).toEqual(['archived', 'archived']);
-    await withSystem(owner.db, (tx) => setCompanyStatus(tx, SUPER, o1.id, 'active'));
+    await withSystem(owner.db, (tx) => setWorkspaceStatus(tx, SUPER, o1.id, 'active'));
     expect(await statuses()).toEqual(['active', 'archived']);
   });
 });
 
 describe('limits (criteria 13-16)', () => {
-  it('each company has its own; what is over it stays (118-workspaces-only criterion 12)', async () => {
+  it('each workspace has its own; what is over it stays (118-workspaces-only criterion 12)', async () => {
     const [c1, c2] = await owner.db
-      .insert(companies)
+      .insert(workspaces)
       .values(['C1', 'C2'].map((name) => ({ name, limits: { numbers: 1, users: 3 } })))
       .returning();
     const [boss, p1, p2] = await owner.db
@@ -305,13 +311,13 @@ describe('limits (criteria 13-16)', () => {
       .returning();
     if (!c1 || !c2 || !boss || !p1 || !p2) throw new Error('seed');
     await makeAdmins(owner.db, [boss.id], c1.id, c2.id);
-    const put = (companyId: string, userId: string) =>
-      owner.db.insert(companyMembers).values({ companyId, userId, role: 'admin' as const });
+    const put = (workspaceId: string, userId: string) =>
+      owner.db.insert(workspaceMembers).values({ workspaceId, userId, role: 'admin' as const });
     await put(c1.id, p1.id);
     await put(c2.id, p2.id);
     const m = await manager(boss.id);
-    const invite = (email: string, companyId = c1.id, by = m) =>
-      as(by, (tx) => createInvitation(tx, by, { email, role: 'agent', companyId }));
+    const invite = (email: string, workspaceId = c1.id, by = m) =>
+      as(by, (tx) => createInvitation(tx, by, { email, role: 'agent', workspaceId }));
     // two in it, the former master is one, and one invited: full, for its own admin too; the same e-mail again takes no place
     const link = await invite('q1@x.com');
     const admin = await manager(p1.id);
@@ -320,7 +326,7 @@ describe('limits (criteria 13-16)', () => {
     expect(await err(as(m, (tx) => setMemberRole(tx, m, c1.id, p2.id, 'agent')))).toBe(
       '422 limit_reached',
     );
-    // the other company has its own room
+    // the other workspace has its own room
     await invite('q2@x.com', c2.id);
 
     const limit = (limits: { numbers?: number; users?: number }) =>
@@ -376,11 +382,11 @@ describe('invitations (criteria 6, 25-29)', () => {
   it('a new account takes the invited e-mail and gets the role', async () => {
     const mario = await manager(id.mario);
     const inv = await as(mario, (tx) =>
-      createInvitation(tx, mario, { email: 'Nova@X.com', role: 'agent', companyId: id.y }),
+      createInvitation(tx, mario, { email: 'Nova@X.com', role: 'agent', workspaceId: id.y }),
     );
     const view = await withSystem(owner.db, (tx) => viewInvitation(tx, inv.token));
     expect(view).toMatchObject({
-      companyName: 'Y',
+      workspaceName: 'Y',
       role: 'agent',
       email: 'nova@x.com',
       accountExists: false,
@@ -404,14 +410,14 @@ describe('invitations (criteria 6, 25-29)', () => {
     expect(u?.email).toBe('nova@x.com');
     expect(await verifyPassword('longenoughpass', u?.passwordHash ?? '')).toBe(true);
     const access = await loadAccess(app.db, r.userId);
-    expect(access.companies).toEqual([{ id: id.y, name: 'Y', role: 'agent' }]);
+    expect(access.workspaces).toEqual([{ id: id.y, name: 'Y', role: 'agent' }]);
     expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, inv.token)))).toBe('410 used');
   });
 
   it('an existing account must be logged in as itself (criterion 26)', async () => {
     const mario = await manager(id.mario);
     const inv = await as(mario, (tx) =>
-      createInvitation(tx, mario, { email: 'yara@x.com', role: 'admin', companyId: id.x }),
+      createInvitation(tx, mario, { email: 'yara@x.com', role: 'admin', workspaceId: id.x }),
     );
     expect(
       await err(
@@ -429,7 +435,7 @@ describe('invitations (criteria 6, 25-29)', () => {
       acceptInvitation(tx, inv.token, { sessionUser: { id: id.yara, email: 'yara@x.com' } }),
     );
     const access = await loadAccess(app.db, id.yara);
-    expect(access.companies.map((c) => [c.name, c.role])).toEqual([
+    expect(access.workspaces.map((c) => [c.name, c.role])).toEqual([
       ['X', 'admin'],
       ['Y', 'agent'],
     ]);
@@ -438,7 +444,7 @@ describe('invitations (criteria 6, 25-29)', () => {
   it('two accepts at once: exactly one wins (criterion 27)', async () => {
     const mario = await manager(id.mario);
     const inv = await as(mario, (tx) =>
-      createInvitation(tx, mario, { email: 'twice@x.com', role: 'agent', companyId: id.x }),
+      createInvitation(tx, mario, { email: 'twice@x.com', role: 'agent', workspaceId: id.x }),
     );
     const go = () =>
       err(
@@ -462,7 +468,7 @@ describe('invitations (criteria 6, 25-29)', () => {
       createInvitation(
         tx,
         mario,
-        { companyId: id.x, email: 'old@x.com', role: 'agent' },
+        { workspaceId: id.x, email: 'old@x.com', role: 'agent' },
         new Date(now.getTime() - INVITE_TTL_MS),
       ),
     );
@@ -470,7 +476,7 @@ describe('invitations (criteria 6, 25-29)', () => {
       createInvitation(
         tx,
         mario,
-        { companyId: id.x, email: 'almost@x.com', role: 'agent' },
+        { workspaceId: id.x, email: 'almost@x.com', role: 'agent' },
         new Date(now.getTime() - INVITE_TTL_MS + 60_000),
       ),
     );
@@ -493,7 +499,7 @@ describe('invitations (criteria 6, 25-29)', () => {
     const mario = await manager(id.mario);
     const make = () =>
       as(mario, (tx) =>
-        createInvitation(tx, mario, { companyId: id.y, email: 'm2@x.com', role: 'admin' }),
+        createInvitation(tx, mario, { workspaceId: id.y, email: 'm2@x.com', role: 'admin' }),
       );
     const r1 = await make();
     await make();
@@ -526,7 +532,7 @@ describe('invitations (criteria 6, 25-29)', () => {
   it('is in it already -> 409; an agent may be invited as admin (criterion 19)', async () => {
     const mario = await manager(id.mario);
     const invite = (email: string, role: 'admin' | 'agent') =>
-      err(as(mario, (tx) => createInvitation(tx, mario, { email, role, companyId: id.x })));
+      err(as(mario, (tx) => createInvitation(tx, mario, { email, role, workspaceId: id.x })));
     expect(await invite('ana@x.com', 'agent')).toBe('409 already_member');
     expect(await invite('CARLA@x.com', 'agent')).toBe('409 already_member');
     expect(await invite('carla@x.com', 'admin')).toBe('409 already_member');
@@ -535,20 +541,20 @@ describe('invitations (criteria 6, 25-29)', () => {
 });
 
 describe('people (criteria 23, 24)', () => {
-  it('removing a member releases their open conversations of that company only', async () => {
+  it('removing a member releases their open conversations of that workspace only', async () => {
     const [nx, ny] = await owner.db
       .insert(waNumbers)
       .values([
-        { companyId: id.x, label: 'NX' },
-        { companyId: id.y, label: 'NY' },
+        { workspaceId: id.x, label: 'NX' },
+        { workspaceId: id.y, label: 'NY' },
       ])
       .returning();
     const [kx, ky] = await owner.db
       .insert(contacts)
       .values([
-        { companyId: id.x, jid: '1@s.whatsapp.net' },
-        { companyId: id.y, jid: '2@s.whatsapp.net' },
-        { companyId: id.x, jid: '3@s.whatsapp.net' },
+        { workspaceId: id.x, jid: '1@s.whatsapp.net' },
+        { workspaceId: id.y, jid: '2@s.whatsapp.net' },
+        { workspaceId: id.x, jid: '3@s.whatsapp.net' },
       ])
       .returning();
     const kx2 = (
@@ -557,17 +563,17 @@ describe('people (criteria 23, 24)', () => {
     if (!nx || !ny || !kx || !ky || !kx2) throw new Error('seed');
     // Ana works in X and Y.
     await owner.db
-      .insert(companyMembers)
-      .values({ companyId: id.y, userId: id.ana, role: 'agent' })
+      .insert(workspaceMembers)
+      .values({ workspaceId: id.y, userId: id.ana, role: 'agent' })
       .onConflictDoNothing();
     const base = { ownerType: 'user' as const, ownerUserId: id.ana };
     const convs = await owner.db
       .insert(conversations)
       .values([
-        { ...base, companyId: id.x, waNumberId: nx.id, contactId: kx.id, status: 'open' },
-        { ...base, companyId: id.y, waNumberId: ny.id, contactId: ky.id, status: 'open' },
+        { ...base, workspaceId: id.x, waNumberId: nx.id, contactId: kx.id, status: 'open' },
+        { ...base, workspaceId: id.y, waNumberId: ny.id, contactId: ky.id, status: 'open' },
         {
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: nx.id,
           contactId: kx2.id,
           status: 'resolved',
@@ -593,14 +599,16 @@ describe('people (criteria 23, 24)', () => {
     expect(hist[0]?.payload).toMatchObject({ event: 'release', actorName: 'Carla' });
     const left = await owner.db
       .select()
-      .from(companyMembers)
-      .where(sql`${companyMembers.companyId} = ${id.x} and ${companyMembers.userId} = ${id.ana}`);
+      .from(workspaceMembers)
+      .where(
+        sql`${workspaceMembers.workspaceId} = ${id.x} and ${workspaceMembers.userId} = ${id.ana}`,
+      );
     expect(left).toHaveLength(0);
     const [row] = await owner.db
       .select()
       .from(auditLog)
       .where(eq(auditLog.action, 'member.removed'));
-    expect(row).toMatchObject({ actorName: 'Carla', companyId: id.x, targetId: id.ana });
+    expect(row).toMatchObject({ actorName: 'Carla', workspaceId: id.x, targetId: id.ana });
   });
 });
 
@@ -627,73 +635,78 @@ describe('resets (criterion 30)', () => {
   });
 });
 
-describe('numbers of an archived company (criteria 11, 18, 118 criterion 27)', () => {
+describe('numbers of an archived workspace (criteria 11, 18, 118 criterion 27)', () => {
   it('stop without touching keys, and go on when it is back', async () => {
     const [c, c2] = await owner.db
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'W1' }, { name: 'W2' }])
       .returning();
     if (!c || !c2) throw new Error('seed');
     const nums = await owner.db
       .insert(waNumbers)
       .values([
-        { companyId: c.id, label: 'r1', desiredState: 'running' },
-        { companyId: c.id, label: 'r2', desiredState: 'running' },
-        { companyId: c.id, label: 's', desiredState: 'stopped' },
-        { companyId: c2.id, label: 'r3', desiredState: 'running' },
+        { workspaceId: c.id, label: 'r1', desiredState: 'running' },
+        { workspaceId: c.id, label: 'r2', desiredState: 'running' },
+        { workspaceId: c.id, label: 's', desiredState: 'stopped' },
+        { workspaceId: c2.id, label: 'r3', desiredState: 'running' },
       ])
       .returning();
     await owner.db.insert(waAuthKeys).values({
       numberId: nums[0]?.id ?? '',
-      companyId: c.id,
+      workspaceId: c.id,
       type: 'creds',
       keyId: '',
       value: Buffer.from([1]),
     });
     const mine = async () =>
       (await numbersToRun(app.db))
-        .filter((n) => [c.id, c2.id].includes(n.companyId))
+        .filter((n) => [c.id, c2.id].includes(n.workspaceId))
         .map((n) => n.id)
         .sort();
     expect(await mine()).toHaveLength(3);
     const status = (s: 'active' | 'archived') =>
-      withSystem(owner.db, (tx) => setCompanyStatus(tx, SUPER, c.id, s));
+      withSystem(owner.db, (tx) => setWorkspaceStatus(tx, SUPER, c.id, s));
     await status('archived');
     expect(await mine()).toEqual([nums[3]?.id]);
     await status('active');
     expect(await mine()).toHaveLength(3);
-    const keys = await owner.db.select().from(waAuthKeys).where(eq(waAuthKeys.companyId, c.id));
+    const keys = await owner.db.select().from(waAuthKeys).where(eq(waAuthKeys.workspaceId, c.id));
     expect(keys).toHaveLength(1);
-    const rows = await owner.db.select().from(auditLog).where(eq(auditLog.companyId, c.id));
-    expect(rows.map((r) => r.action).sort()).toEqual(['company.archived', 'company.unarchived']);
+    const rows = await owner.db.select().from(auditLog).where(eq(auditLog.workspaceId, c.id));
+    expect(rows.map((r) => r.action).sort()).toEqual([
+      'workspace.archived',
+      'workspace.unarchived',
+    ]);
   });
 });
 
 describe('audit list (criterion 33)', () => {
-  it('an admin reads only their companies, newest first; the platform, every row (118 criterion 17)', async () => {
+  it('an admin reads only their workspaces, newest first; the platform, every row (118 criterion 17)', async () => {
     const mario = await manager(id.mario);
     const page = await as(mario, (tx) => listAudit(tx));
     expect(page.items.length).toBeGreaterThan(0);
-    expect(page.items.every((i) => i.company && [id.x, id.y].includes(i.company.id))).toBe(true);
+    expect(page.items.every((i) => i.workspace && [id.x, id.y].includes(i.workspace.id))).toBe(
+      true,
+    );
     const times = page.items.map((i) => i.at);
     expect([...times].sort().reverse()).toEqual(times);
     const all = await withSystem(owner.db, (tx) => listAudit(tx));
-    expect(all.items.some((i) => i.company === null)).toBe(true);
+    expect(all.items.some((i) => i.workspace === null)).toBe(true);
   });
 
   it('pages of 50 with a cursor', async () => {
-    const [c] = await owner.db.insert(companies).values({ name: 'P' }).returning();
+    const [c] = await owner.db.insert(workspaces).values({ name: 'P' }).returning();
     if (!c) throw new Error('seed');
     for (let i = 0; i < 55; i++) {
-      await withTenant(app.db, { companyIds: [c.id] }, (tx) =>
+      await withTenant(app.db, { workspaceIds: [c.id] }, (tx) =>
         audit(tx, SUPER, {
-          companyId: c.id,
+          workspaceId: c.id,
           action: `t.${i}`,
           targetType: 'test',
         }),
       );
     }
-    const scope = { companyIds: [c.id] };
+    const scope = { workspaceIds: [c.id] };
     const p1 = await withTenant(app.db, scope, (tx) => listAudit(tx));
     expect(p1.items).toHaveLength(50);
     const p2 = await withTenant(app.db, scope, (tx) => listAudit(tx, p1.nextCursor ?? undefined));
@@ -711,13 +724,13 @@ describe('first install (criteria 1, 2)', () => {
         name: 'Renato',
         email: 'r@x.com',
         password: 'longenoughpass',
-        companyName: 'Renato Ltda',
+        workspaceName: 'Renato Ltda',
       }),
       completeSetup(owner.db, {
         name: 'Other',
         email: 'o@x.com',
         password: 'longenoughpass',
-        companyName: 'Other Ltda',
+        workspaceName: 'Other Ltda',
       }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['created', 'exists']);
@@ -728,60 +741,62 @@ describe('first install (criteria 1, 2)', () => {
       .select()
       .from(auditLog)
       .where(eq(auditLog.action, 'setup.completed'));
-    expect(row?.companyId).toBeNull();
+    expect(row?.workspaceId).toBeNull();
   });
 });
 
 describe('review fixes', () => {
   it('a link made before the person became admin does not demote them (PO Q6)', async () => {
-    const [y2] = await owner.db.insert(companies).values({ name: 'Y2' }).returning();
+    const [y2] = await owner.db.insert(workspaces).values({ name: 'Y2' }).returning();
     if (!y2) throw new Error('seed');
     await makeAdmins(owner.db, [id.mario], y2.id);
     const mario = await manager(id.mario);
     const inv = await as(mario, (tx) =>
-      createInvitation(tx, mario, { email: 'yara@x.com', role: 'agent', companyId: y2.id }),
+      createInvitation(tx, mario, { email: 'yara@x.com', role: 'agent', workspaceId: y2.id }),
     );
     await owner.db
-      .insert(companyMembers)
-      .values({ companyId: y2.id, userId: id.yara, role: 'admin' });
+      .insert(workspaceMembers)
+      .values({ workspaceId: y2.id, userId: id.yara, role: 'admin' });
     await withSystem(owner.db, (tx) =>
       acceptInvitation(tx, inv.token, { sessionUser: { id: id.yara, email: 'yara@x.com' } }),
     );
     const [row] = await owner.db
-      .select({ role: companyMembers.role })
-      .from(companyMembers)
-      .where(sql`${companyMembers.companyId} = ${y2.id} and ${companyMembers.userId} = ${id.yara}`);
+      .select({ role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .where(
+        sql`${workspaceMembers.workspaceId} = ${y2.id} and ${workspaceMembers.userId} = ${id.yara}`,
+      );
     expect(row?.role).toBe('admin');
   });
 
-  it("companies list counts each company's people (criterion 17)", async () => {
+  it("workspaces list counts each workspace's people (criterion 17)", async () => {
     const mario = await manager(id.mario);
-    const list = await as(mario, (tx) => listCompanies(tx));
+    const list = await as(mario, (tx) => listOwnWorkspaces(tx));
     const x = list.find((c) => c.id === id.x);
     const [n] = await owner.db
       .select({ n: sql<number>`count(*)::int` })
-      .from(companyMembers)
-      .where(eq(companyMembers.companyId, id.x));
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.workspaceId, id.x));
     expect(x?.members).toBe(n?.n);
     expect(x?.members).toBeGreaterThan(0);
   });
 
   it('audit pages never drop rows that share a timestamp (criterion 33)', async () => {
-    const [c] = await owner.db.insert(companies).values({ name: 'Q' }).returning();
+    const [c] = await owner.db.insert(workspaces).values({ name: 'Q' }).returning();
     if (!c) throw new Error('seed');
-    const scope = { companyIds: [c.id] };
+    const scope = { workspaceIds: [c.id] };
     await withTenant(app.db, scope, async (tx) => {
       // One transaction: every row gets the same now(), with microseconds.
       for (let i = 0; i < 52; i++) {
         await audit(tx, SUPER, {
-          companyId: c.id,
+          workspaceId: c.id,
           action: `s.${i}`,
           targetType: 'test',
         });
       }
     });
     await owner.db.execute(
-      sql`update audit_log set created_at = '2026-01-01 12:00:00.123456+00' where company_id = ${c.id}`,
+      sql`update audit_log set created_at = '2026-01-01 12:00:00.123456+00' where workspace_id = ${c.id}`,
     );
     const p1 = await withTenant(app.db, scope, (tx) => listAudit(tx));
     const p2 = await withTenant(app.db, scope, (tx) => listAudit(tx, p1.nextCursor ?? undefined));
@@ -790,11 +805,11 @@ describe('review fixes', () => {
 });
 
 describe('29-accounts-security', () => {
-  /** Companies P and Q; boss is admin of Q; p1, p2 admins of P; agent in both. */
+  /** Workspaces P and Q; boss is admin of Q; p1, p2 admins of P; agent in both. */
   async function world(slug: string) {
     return withSystem(owner.db, async (tx) => {
       const [p, q] = await tx
-        .insert(companies)
+        .insert(workspaces)
         .values([{ name: `${slug}-P` }, { name: `${slug}-Q` }])
         .returning();
       if (!p || !q) throw new Error('seed');
@@ -810,23 +825,23 @@ describe('29-accounts-security', () => {
         .returning();
       const [boss, p1, p2, agent] = us;
       if (!boss || !p1 || !p2 || !agent) throw new Error('seed');
-      await tx.insert(companyMembers).values([
-        { companyId: q.id, userId: boss.id, role: 'admin' },
-        { companyId: p.id, userId: p1.id, role: 'admin' },
-        { companyId: p.id, userId: p2.id, role: 'admin' },
-        { companyId: p.id, userId: agent.id, role: 'agent' },
-        { companyId: q.id, userId: agent.id, role: 'agent' },
+      await tx.insert(workspaceMembers).values([
+        { workspaceId: q.id, userId: boss.id, role: 'admin' },
+        { workspaceId: p.id, userId: p1.id, role: 'admin' },
+        { workspaceId: p.id, userId: p2.id, role: 'admin' },
+        { workspaceId: p.id, userId: agent.id, role: 'agent' },
+        { workspaceId: q.id, userId: agent.id, role: 'agent' },
       ]);
       return { p: p.id, q: q.id, boss: boss.id, p1: p1.id, p2: p2.id, agent: agent.id };
     });
   }
-  const roleIn = async (companyId: string, userId: string) =>
+  const roleIn = async (workspaceId: string, userId: string) =>
     (
       await owner.db
         .select()
-        .from(companyMembers)
+        .from(workspaceMembers)
         .where(
-          sql`${companyMembers.companyId} = ${companyId} and ${companyMembers.userId} = ${userId}`,
+          sql`${workspaceMembers.workspaceId} = ${workspaceId} and ${workspaceMembers.userId} = ${userId}`,
         )
     )[0]?.role ?? null;
   const accept = (token: string, sessionUser: { id: string; email: string } | null = null) =>
@@ -834,42 +849,44 @@ describe('29-accounts-security', () => {
       acceptInvitation(tx, token, { sessionUser, name: 'Nova', password: 'longenoughpass' }),
     );
 
-  it('archived company: 409, nothing is written, and the link works after it is back (criteria 5, 6)', async () => {
+  it('archived workspace: 409, nothing is written, and the link works after it is back (criteria 5, 6)', async () => {
     const w = await world('arc');
     const boss = await manager(w.boss);
     const invite = (email: string) =>
-      as(boss, (tx) => createInvitation(tx, boss, { email, role: 'admin', companyId: w.q }));
+      as(boss, (tx) => createInvitation(tx, boss, { email, role: 'admin', workspaceId: w.q }));
     const inv = await invite('new@arc.com');
     const zed = await invite('zed@x.com');
     const status = (s: 'active' | 'archived') =>
-      withSystem(owner.db, (tx) => setCompanyStatus(tx, SUPER, w.q, s));
+      withSystem(owner.db, (tx) => setWorkspaceStatus(tx, SUPER, w.q, s));
     await status('archived');
     expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, inv.token)))).toBe(
-      '409 company_archived',
+      '409 workspace_archived',
     );
-    expect(await err(accept(inv.token))).toBe('409 company_archived');
+    expect(await err(accept(inv.token))).toBe('409 workspace_archived');
     expect(await err(accept(zed.token, { id: id.zed, email: 'zed@x.com' }))).toBe(
-      '409 company_archived',
+      '409 workspace_archived',
     );
     expect(await owner.db.select().from(users).where(eq(users.email, 'new@arc.com'))).toEqual([]);
     expect(await roleIn(w.q, id.zed)).toBeNull();
     await status('active');
     const r = await accept(inv.token);
-    expect(r).toMatchObject({ created: true, companyId: w.q });
+    expect(r).toMatchObject({ created: true, workspaceId: w.q });
     expect(await roleIn(w.q, r.userId)).toBe('admin');
   });
 
-  it('an admin gets 403 for any company they do not admin (criteria 8-10)', async () => {
+  it('an admin gets 403 for any workspace they do not admin (criteria 8-10)', async () => {
     const w = await world('scope');
     const p1 = await manager(w.p1);
     const nobody = '00000000-0000-4000-8000-000000000000';
-    for (const companyId of [w.q, id.z, nobody]) {
+    for (const workspaceId of [w.q, id.z, nobody]) {
       expect(
         await err(
-          as(p1, (tx) => createInvitation(tx, p1, { email: 'a@s.com', role: 'agent', companyId })),
+          as(p1, (tx) =>
+            createInvitation(tx, p1, { email: 'a@s.com', role: 'agent', workspaceId }),
+          ),
         ),
       ).toBe('403 forbidden');
-      expect(await err(as(p1, (tx) => removeMember(tx, p1, companyId, w.agent)))).toBe(
+      expect(await err(as(p1, (tx) => removeMember(tx, p1, workspaceId, w.agent)))).toBe(
         '403 forbidden',
       );
     }
@@ -885,10 +902,10 @@ describe('29-accounts-security', () => {
       .select()
       .from(auditLog)
       .where(
-        sql`${auditLog.companyId} = ${w.p} and ${auditLog.action} = 'member.role_changed' and ${auditLog.targetId} = ${w.p1}`,
+        sql`${auditLog.workspaceId} = ${w.p} and ${auditLog.action} = 'member.role_changed' and ${auditLog.targetId} = ${w.p1}`,
       );
     expect(a?.actorUserId).toBe(w.p1);
-    expect(a?.detail).toMatchObject({ role: 'agent', self: true, companyName: 'down-P' });
+    expect(a?.detail).toMatchObject({ role: 'agent', self: true, workspaceName: 'down-P' });
     const p2 = await manager(w.p2);
     expect(await err(as(p2, (tx) => setMemberRole(tx, p2, w.p, w.p2, 'agent')))).toBe(
       '409 last_admin',
@@ -905,8 +922,8 @@ describe('29-accounts-security', () => {
     const [a] = await owner.db
       .select()
       .from(auditLog)
-      .where(sql`${auditLog.companyId} = ${w.p} and ${auditLog.action} = 'member.removed'`);
-    expect(a?.detail).toMatchObject({ self: true, companyName: 'leave-P' });
+      .where(sql`${auditLog.workspaceId} = ${w.p} and ${auditLog.action} = 'member.removed'`);
+    expect(a?.detail).toMatchObject({ self: true, workspaceName: 'leave-P' });
   });
 
   it('two admins stepping down at once: exactly one succeeds, the other gets 409 (criterion 14)', async () => {
@@ -930,8 +947,10 @@ describe('29-accounts-security', () => {
       expect(r.sort()).toEqual(['409 last_admin', 'ok']);
       const admins = await owner.db
         .select()
-        .from(companyMembers)
-        .where(sql`${companyMembers.companyId} = ${w.p} and ${companyMembers.role} = 'admin'`);
+        .from(workspaceMembers)
+        .where(
+          sql`${workspaceMembers.workspaceId} = ${w.p} and ${workspaceMembers.role} = 'admin'`,
+        );
       expect(admins).toHaveLength(1);
     }
   });
@@ -950,7 +969,7 @@ describe('29-accounts-security', () => {
     // no longer a manager of P at all
     expect(managerOf(await loadAccess(app.db, w.p1), { id: w.p1, name: 'p1' })).toBeNull();
     // the super-admin does not leave it without one either
-    const boss: Manager = { id: w.boss, name: 'S', adminCompanyIds: [w.p], platform: true };
+    const boss: Manager = { id: w.boss, name: 'S', adminWorkspaceIds: [w.p], platform: true };
     expect(await err(as(boss, (tx) => removeMember(tx, boss, w.p, w.agent)))).toBe(
       '409 last_admin',
     );

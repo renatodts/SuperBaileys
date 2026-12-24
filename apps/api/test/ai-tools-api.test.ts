@@ -42,7 +42,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -58,10 +58,10 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [conn] = await tx
       .insert(schema.aiConnections)
@@ -72,13 +72,13 @@ beforeAll(async () => {
       .insert(schema.aiAgents)
       .values([
         {
-          companyId: x.id,
+          workspaceId: x.id,
           name: 'Vendas',
           connectionId: conn?.id as string,
           model: 'm',
         },
         {
-          companyId: y.id,
+          workspaceId: y.id,
           name: 'Oficina',
           connectionId: conn?.id as string,
           model: 'm',
@@ -171,25 +171,25 @@ describe('18-ai-tools S3: skills', () => {
   let skillId = '';
   let globalId = '';
 
-  it('creates, lists and edits a company skill; names are unique ignoring case (20, 21)', async () => {
+  it('creates, lists and edits a workspace skill; names are unique ignoring case (20, 21)', async () => {
     const bruno = await as('bruno');
-    const empty = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    const empty = (await bruno.get(`/ai-skills?workspaceId=${id.x}`)).json();
     expect(empty).toEqual({ skills: [], global: [] });
-    const res = await bruno.post('/ai-skills', { companyId: id.x, ...skill('Entrega') });
+    const res = await bruno.post('/ai-skills', { workspaceId: id.x, ...skill('Entrega') });
     expect(res.statusCode).toBe(201);
     skillId = res.json().id;
-    const dup = await bruno.post('/ai-skills', { companyId: id.x, ...skill('ENTREGA') });
+    const dup = await bruno.post('/ai-skills', { workspaceId: id.x, ...skill('ENTREGA') });
     expect([dup.statusCode, dup.json().error]).toEqual([409, 'name_taken']);
     for (const bad of [
-      { ...skill(''), companyId: id.x },
-      { ...skill('x'.repeat(61)), companyId: id.x },
-      { ...skill('Ok'), when: '', companyId: id.x },
-      { ...skill('Ok'), content: 'x'.repeat(20_001), companyId: id.x },
+      { ...skill(''), workspaceId: id.x },
+      { ...skill('x'.repeat(61)), workspaceId: id.x },
+      { ...skill('Ok'), when: '', workspaceId: id.x },
+      { ...skill('Ok'), content: 'x'.repeat(20_001), workspaceId: id.x },
     ]) {
       const r = await bruno.post('/ai-skills', bad);
       expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_skill']);
     }
-    const list = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/ai-skills?workspaceId=${id.x}`)).json();
     expect(list.skills).toEqual([
       expect.objectContaining({
         id: skillId,
@@ -200,12 +200,12 @@ describe('18-ai-tools S3: skills', () => {
     ]);
     const patched = await bruno.patch(`/ai-skills/${skillId}`, { content: 'Novo texto' });
     expect(patched.json()).toMatchObject({ name: 'Entrega', content: 'Novo texto', size: 10 });
-    // another company's admin and an agent of the company get nothing
+    // another workspace's admin and an agent of the workspace get nothing
     expect((await (await as('yuri')).get(`/ai-skills/${skillId}`)).statusCode).toBe(404);
-    expect((await (await as('ana')).get(`/ai-skills?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await (await as('ana')).get(`/ai-skills?workspaceId=${id.x}`)).statusCode).toBe(403);
   });
 
-  it('only the super-admin writes global skills; agents tick them next to company ones (23, 28)', async () => {
+  it('only the super-admin writes global skills; agents tick them next to workspace ones (23, 28)', async () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
     expect((await bruno.get('/admin/ai/skills')).statusCode).toBe(403);
@@ -213,12 +213,12 @@ describe('18-ai-tools S3: skills', () => {
     const res = await sara.post('/admin/ai/skills', skill('Tom de voz'));
     expect(res.statusCode).toBe(201);
     globalId = res.json().id;
-    const list = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/ai-skills?workspaceId=${id.x}`)).json();
     expect(list.global).toEqual([expect.objectContaining({ id: globalId, name: 'Tom de voz' })]);
     const ok = await bruno.patch(`/ai-agents/${id.agent}`, { skillIds: [skillId, globalId] });
     expect(ok.statusCode).toBe(200);
     expect([...ok.json().skillIds].sort()).toEqual([skillId, globalId].sort());
-    // Yuri's agent may tick the global skill, never Bruno's company skill
+    // Yuri's agent may tick the global skill, never Bruno's workspace skill
     const yuri = await as('yuri');
     const bad = await yuri.patch(`/ai-agents/${id.agentY}`, { skillIds: [skillId] });
     expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_skills']);
@@ -227,14 +227,16 @@ describe('18-ai-tools S3: skills', () => {
     );
     const g = (await sara.get('/admin/ai/skills')).json();
     expect(g).toEqual([expect.objectContaining({ id: globalId, agents: 2 })]);
-    expect((await bruno.get(`/ai-skills?companyId=${id.x}`)).json().skills[0].agents).toBe(1);
+    expect((await bruno.get(`/ai-skills?workspaceId=${id.x}`)).json().skills[0].agents).toBe(1);
   });
 
   it('refuses more than 20 skills on one agent (23)', async () => {
     const bruno = await as('bruno');
     const ids: string[] = [];
     for (let i = 0; i < 21; i++) {
-      ids.push((await bruno.post('/ai-skills', { companyId: id.x, ...skill(`S${i}`) })).json().id);
+      ids.push(
+        (await bruno.post('/ai-skills', { workspaceId: id.x, ...skill(`S${i}`) })).json().id,
+      );
     }
     const bad = await bruno.patch(`/ai-agents/${id.agent}`, { skillIds: ids });
     expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_skills']);
@@ -281,7 +283,7 @@ describe('18-ai-tools S3: skills', () => {
     p.requests.length = 0;
     const res = (
       await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agentId: id.agent,
         agent: {
           connectionId: id.conn,
@@ -328,7 +330,7 @@ describe('18-ai-tools S3: skills', () => {
         },
       }));
       const res = await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agent: {
           connectionId: id.conn,
           model: 'm',
@@ -390,7 +392,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
         provider: null,
         url: null,
         keyHint: null,
-        dailyPerCompany: 20,
+        dailyPerWorkspace: 20,
         monthlyInstance: 1000,
       },
     });
@@ -405,9 +407,9 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     expect(ok.json().search).toMatchObject({ provider: 'tavily', keyHint: '1a2b' });
     expect(ok.body).not.toContain('SECRET');
     const again = await sara.patch('/admin/ai', {
-      search: { provider: 'tavily', dailyPerCompany: 5 },
+      search: { provider: 'tavily', dailyPerWorkspace: 5 },
     });
-    expect(again.json().search).toMatchObject({ keyHint: '1a2b', dailyPerCompany: 5 });
+    expect(again.json().search).toMatchObject({ keyHint: '1a2b', dailyPerWorkspace: 5 });
     const row = await withSystem(owner.db, async (tx) => {
       const [r] = await tx.select().from(schema.aiSettings);
       const audits = await tx
@@ -419,7 +421,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     expect(row.r?.searchKey?.toString('latin1')).not.toContain('SECRET');
     expect(JSON.stringify(row.audits)).not.toContain('SECRET');
     expect(JSON.stringify(row.audits)).not.toContain('1a2b');
-    const tools = (await (await as('bruno')).get(`/ai-tools?companyId=${id.x}`)).json();
+    const tools = (await (await as('bruno')).get(`/ai-tools?workspaceId=${id.x}`)).json();
     expect(tools.find((t: { id: string }) => t.id === 'search_web').available).toBe(true);
   });
 
@@ -450,7 +452,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     const sara = await as('sara');
     for (const search of [
       { provider: 'tavily', monthlyInstance: 1_000_001 },
-      { provider: 'tavily', dailyPerCompany: -1 },
+      { provider: 'tavily', dailyPerWorkspace: -1 },
     ]) {
       const r = await sara.patch('/admin/ai', { search });
       expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_settings']);
@@ -487,7 +489,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
       disabledTools: ['calculator'],
       crmTools: ['read_contact'],
     });
-    const tools = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
+    const tools = (await bruno.get(`/ai-tools?workspaceId=${id.x}`)).json();
     const global = (toolId: string) => {
       const t = tools.find((x: { id: string }) => x.id === toolId);
       return [t.available, t.globalOn];
@@ -526,7 +528,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
     await sara.patch('/admin/ai', {
-      search: { provider: 'tavily', key: KEY, dailyPerCompany: 2, monthlyInstance: 1000 },
+      search: { provider: 'tavily', key: KEY, dailyPerWorkspace: 2, monthlyInstance: 1000 },
     });
     p.on('/tavily', tavilyHits());
     p.on('/page', {
@@ -589,7 +591,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     });
     const res = (
       await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agentId: id.agent,
         agent: {
           connectionId: id.conn,
@@ -628,7 +630,7 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
   it('"Test search" counts in the month (review 5)', async () => {
     const sara = await as('sara');
     await sara.patch('/admin/ai', {
-      search: { provider: 'tavily', key: KEY, dailyPerCompany: 5, monthlyInstance: 1 },
+      search: { provider: 'tavily', key: KEY, dailyPerWorkspace: 5, monthlyInstance: 1 },
     });
     await redis.del(`ai-search:month:${new Date().toISOString().slice(0, 7)}`);
     p.on('/tavily', tavilyHits());
@@ -651,11 +653,11 @@ describe('18-ai-tools S4: Admin › AI, "Read page" and "Web search"', () => {
     const made = await withSystem(owner.db, async (tx) => {
       const [f] = await tx
         .insert(schema.customFields)
-        .values({ companyId: id.x, key: 'cpf', label: 'CPF', type: 'text' })
+        .values({ workspaceId: id.x, key: 'cpf', label: 'CPF', type: 'text' })
         .returning();
       const [t] = await tx
         .insert(schema.tags)
-        .values({ companyId: id.x, name: 'Quente', color: 'red' })
+        .values({ workspaceId: id.x, name: 'Quente', color: 'red' })
         .returning();
       return { field: f?.id as string, tag: t?.id as string };
     });

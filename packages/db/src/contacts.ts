@@ -31,7 +31,6 @@ import { jidDigits, normalizePhone, phoneKey, phoneVariants } from './phone.js';
 import {
   aiAgents,
   auditLog,
-  companies,
   contacts,
   contactTags,
   conversations,
@@ -45,6 +44,7 @@ import {
   tags,
   users,
   waNumbers,
+  workspaces,
 } from './schema.js';
 import { dropLooseIds, idsAreLoose, lockConversations } from './start-conversation.js';
 import { CONTROL_CHARS, escapeLike, fold } from './text.js';
@@ -63,20 +63,20 @@ const FOLD_FROM = 'áàâãäåéèêëíìîïóòôõöúùûüçñýÿ';
 const FOLD_TO = 'aaaaaaeeeeiiiiooooouuuucnyy';
 export const foldSql = (col: unknown) => sql`translate(lower(${col}), ${FOLD_FROM}, ${FOLD_TO})`;
 
-/** Admin of the company. PO Q1. */
-export function canManageCrm(actor: Actor, companyId: string): boolean {
-  return actor.roleIn(companyId) === 'admin';
+/** Admin of the workspace. PO Q1. */
+export function canManageCrm(actor: Actor, workspaceId: string): boolean {
+  return actor.roleIn(workspaceId) === 'admin';
 }
 
-export function assertCanManage(actor: Pick<Actor, 'roleIn'>, companyId: string): void {
-  const role = actor.roleIn(companyId);
+export function assertCanManage(actor: Pick<Actor, 'roleIn'>, workspaceId: string): void {
+  const role = actor.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
 
-/** A member of the company (any role); 404 otherwise. */
-export function assertMember(actor: Actor, companyId: string): void {
-  if (!actor.roleIn(companyId)) throw new InboxError(404, 'not_found');
+/** A member of the workspace (any role); 404 otherwise. */
+export function assertMember(actor: Actor, workspaceId: string): void {
+  if (!actor.roleIn(workspaceId)) throw new InboxError(404, 'not_found');
 }
 
 export const cut = (raw: unknown): unknown => {
@@ -92,7 +92,7 @@ export interface TagView {
 
 export interface ContactItem {
   id: string;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   name: string | null;
   phone: string | null;
   onWhatsApp: boolean;
@@ -100,7 +100,7 @@ export interface ContactItem {
 }
 
 export interface ContactChanged {
-  companyId: string;
+  workspaceId: string;
   contactId: string;
   /** A stored photo nothing shows any more, to delete after the commit (61-crm-tools S4). */
   removedPhoto?: string | null;
@@ -132,7 +132,7 @@ async function tagsOf(tx: Tx, contactIds: string[]): Promise<Map<string, TagView
 }
 
 export interface ContactFilter {
-  companyId?: string;
+  workspaceId?: string;
   q?: string;
   tagId?: string;
   /** Contacts an AI suggested this name for; the caller checks who may ask (64 criterion 8). */
@@ -141,7 +141,7 @@ export interface ContactFilter {
 
 function contactFilter(input: ContactFilter) {
   const conds = [];
-  if (input.companyId) conds.push(eq(contacts.companyId, input.companyId));
+  if (input.workspaceId) conds.push(eq(contacts.workspaceId, input.workspaceId));
   const q = (input.q ?? '').trim();
   if (q) {
     const name = sql`${foldSql(contacts.name)} like ${`%${escapeLike(fold(q))}%`}`;
@@ -172,7 +172,7 @@ const contactOrder = () => [
 
 /**
  * The contacts list (criteria 2-7, 21): name A-Z ignoring case and accents, unnamed last by phone,
- * ties by id; search on the name or, with 3+ digits, on the phone; optional company and tag.
+ * ties by id; search on the name or, with 3+ digits, on the phone; optional workspace and tag.
  */
 export async function listContacts(
   tx: Tx,
@@ -184,8 +184,8 @@ export async function listContacts(
   const rows = await tx
     .select({
       id: contacts.id,
-      companyId: companies.id,
-      companyName: companies.name,
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
       name: contacts.name,
       savedName: contacts.savedName,
       pushName: contacts.pushName,
@@ -194,7 +194,7 @@ export async function listContacts(
       lid: contacts.lid,
     })
     .from(contacts)
-    .innerJoin(companies, eq(companies.id, contacts.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, contacts.workspaceId))
     .where(where)
     .orderBy(...contactOrder())
     .limit(CONTACT_PAGE)
@@ -206,7 +206,7 @@ export async function listContacts(
   return {
     items: rows.map((r) => ({
       id: r.id,
-      company: { id: r.companyId, name: r.companyName },
+      workspace: { id: r.workspaceId, name: r.workspaceName },
       name: r.name,
       customerName: customerName(r),
       phone: r.phone,
@@ -230,9 +230,13 @@ export interface ContactConversation {
 
 export async function loadContact(tx: Tx, id: string) {
   const [row] = await tx
-    .select({ c: contacts, companyName: companies.name, companyAutofill: companies.aiAutofill })
+    .select({
+      c: contacts,
+      workspaceName: workspaces.name,
+      workspaceAutofill: workspaces.aiAutofill,
+    })
     .from(contacts)
-    .innerJoin(companies, eq(companies.id, contacts.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, contacts.workspaceId))
     .where(eq(contacts.id, id));
   if (!row) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
   return row;
@@ -240,8 +244,8 @@ export async function loadContact(tx: Tx, id: string) {
 
 /** The contact page (criteria 8, 28). */
 export async function getContact(tx: Tx, id: string, actor: Actor) {
-  const { c, companyName, companyAutofill } = await loadContact(tx, id);
-  assertMember(actor, c.companyId);
+  const { c, workspaceName, workspaceAutofill } = await loadContact(tx, id);
+  assertMember(actor, c.workspaceId);
   const owners = alias(users, 'owners');
   const convs = await tx
     .select({
@@ -261,14 +265,14 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     .where(eq(conversations.contactId, id))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
   const tags = await tagsOf(tx, [id]);
-  const definitions = await listFields(tx, c.companyId);
+  const definitions = await listFields(tx, c.workspaceId);
   const loose = await idsAreLoose(tx, c);
-  const canManage = canManageCrm(actor, c.companyId);
+  const canManage = canManageCrm(actor, c.workspaceId);
   const canDelete =
     canManage && (loose || (!c.jid && !c.lid && convs.length === 0)) && !(await hasDeals(tx, id));
   return {
     id: c.id,
-    company: { id: c.companyId, name: companyName },
+    workspace: { id: c.workspaceId, name: workspaceName },
     name: c.name,
     /** The name a text to the customer may say (68-contact-names criterion 9). */
     customerName: customerName(c),
@@ -282,10 +286,10 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     phoneOfWhatsApp: jidDigits(c.jid) !== null && !loose,
     /** "Don't use bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
-    /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
+    /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the workspace's. */
     aiAutofillOff: c.aiAutofillOff,
     aiOff: c.aiOff,
-    companyAiAutofill: companyAutofill,
+    workspaceAiAutofill: workspaceAutofill,
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,
     definitions,
@@ -349,7 +353,7 @@ async function newPhone(
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, c.companyId),
+        eq(contacts.workspaceId, c.workspaceId),
         ne(contacts.id, c.id),
         or(
           inArray(contacts.phone, forms),
@@ -380,13 +384,13 @@ export async function updateContact(
     // the lock of the import, "New contact" and the merge, always before the row's
     const { c: before } = await loadContact(tx, id);
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.workspaceId}`}))`,
     );
     await lockConversations(tx, id);
   }
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   const changes: { field: string; from: unknown; to: unknown }[] = [];
   const set: Partial<typeof contacts.$inferInsert> = {};
   let removedPhoto: string | null = null;
@@ -415,7 +419,7 @@ export async function updateContact(
     const defs = await tx
       .select()
       .from(customFields)
-      .where(eq(customFields.companyId, c.companyId));
+      .where(eq(customFields.workspaceId, c.workspaceId));
     const next = { ...(c.customFields as Record<string, unknown>) };
     const currency = await getCurrency(tx);
     let fieldsChanged = false;
@@ -439,13 +443,13 @@ export async function updateContact(
     .set({ ...set, updatedAt: new Date() })
     .where(eq(contacts.id, id));
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'contact.update',
     targetType: 'contact',
     targetId: id,
     detail: { changes },
   });
-  return { companyId: c.companyId, contactId: id, removedPhoto };
+  return { workspaceId: c.workspaceId, contactId: id, removedPhoto };
 }
 
 export interface ActivityItem {
@@ -464,7 +468,7 @@ export async function contactActivity(
   before?: string,
 ): Promise<{ items: ActivityItem[]; nextCursor: string | null }> {
   const { c } = await loadContact(tx, id);
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   // with the activity of the contacts merged into it (60-contact-merge criterion 10)
   const merged = await tx
     .select({ id: mergedRecords.oldId })
@@ -514,7 +518,7 @@ export const TAG_COLORS = [
 export type TagColor = (typeof TAG_COLORS)[number];
 
 export interface TagDef extends TagView {
-  companyId: string;
+  workspaceId: string;
   contacts: number;
 }
 
@@ -534,35 +538,35 @@ function assertColor(color: string): TagColor {
   return color as TagColor;
 }
 
-/** Tags of one company, or of every company in scope; A-Z ignoring case and accents. */
-export async function listTags(tx: Tx, companyId?: string): Promise<TagDef[]> {
+/** Tags of one workspace, or of every workspace in scope; A-Z ignoring case and accents. */
+export async function listTags(tx: Tx, workspaceId?: string): Promise<TagDef[]> {
   const rows = await tx.execute<{
     id: string;
-    company_id: string;
+    workspace_id: string;
     name: string;
     color: string;
     contacts: number;
   }>(sql`
-    select t.id, t.company_id, t.name, t.color,
+    select t.id, t.workspace_id, t.name, t.color,
       (select count(*)::int from contact_tags ct where ct.tag_id = t.id) as contacts
     from tags t
-    ${companyId ? sql`where t.company_id = ${companyId}::uuid` : sql``}
+    ${workspaceId ? sql`where t.workspace_id = ${workspaceId}::uuid` : sql``}
     order by ${foldSql(sql`t.name`)}, t.id
   `);
   return rows.map((r) => ({
     id: r.id,
-    companyId: r.company_id,
+    workspaceId: r.workspace_id,
     name: r.name,
     color: r.color,
     contacts: r.contacts,
   }));
 }
 
-async function companyOf(tx: Tx, companyId: string) {
+async function workspaceOf(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
   return co;
 }
@@ -584,32 +588,32 @@ async function unique<T>(tx: Tx, code: string, fn: (tx: Tx) => Promise<T>): Prom
 export async function createTag(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; name: string; color: string },
+  input: { workspaceId: string; name: string; color: string },
 ): Promise<TagDef> {
-  assertCanManage(actor, input.companyId);
-  const co = await companyOf(tx, input.companyId);
+  assertCanManage(actor, input.workspaceId);
+  const co = await workspaceOf(tx, input.workspaceId);
   const name = cleanTagName(input.name);
   const color = assertColor(input.color);
-  // Serialise creations of one company so the limit holds under concurrency.
+  // Serialise creations of one workspace so the limit holds under concurrency.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${co.id}`}))`);
   const [n] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(tags)
-    .where(eq(tags.companyId, co.id));
+    .where(eq(tags.workspaceId, co.id));
   if ((n?.n ?? 0) >= TAG_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'tags' });
   const tag = await unique(tx, 'tag_exists', async (sp) => {
-    const [t] = await sp.insert(tags).values({ companyId: co.id, name, color }).returning();
+    const [t] = await sp.insert(tags).values({ workspaceId: co.id, name, color }).returning();
     if (!t) throw new Error('tag insert returned nothing');
     return t;
   });
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'tag.create',
     targetType: 'tag',
     targetId: tag.id,
     detail: { name, color },
   });
-  return { id: tag.id, companyId: co.id, name, color, contacts: 0 };
+  return { id: tag.id, workspaceId: co.id, name, color, contacts: 0 };
 }
 
 async function loadTag(tx: Tx, id: string) {
@@ -618,15 +622,15 @@ async function loadTag(tx: Tx, id: string) {
   return t;
 }
 
-/** Rename or recolour (criterion 16); returns the company it touched, or null when unchanged. */
+/** Rename or recolour (criterion 16); returns the workspace it touched, or null when unchanged. */
 export async function updateTag(
   tx: Tx,
   id: string,
   actor: Actor,
   patch: { name?: string; color?: string },
-): Promise<{ companyId: string } | null> {
+): Promise<{ workspaceId: string } | null> {
   const t = await loadTag(tx, id);
-  assertCanManage(actor, t.companyId);
+  assertCanManage(actor, t.workspaceId);
   const set: { name?: string; color?: string } = {};
   if (patch.name !== undefined) {
     const name = cleanTagName(patch.name);
@@ -645,24 +649,24 @@ export async function updateTag(
       .where(or(eq(tagMergeSuggestions.tagA, id), eq(tagMergeSuggestions.tagB, id)));
   }
   await audit(tx, actor, {
-    companyId: t.companyId,
+    workspaceId: t.workspaceId,
     action: 'tag.update',
     targetType: 'tag',
     targetId: id,
     detail: { from: { name: t.name, color: t.color }, to: set },
   });
-  return { companyId: t.companyId };
+  return { workspaceId: t.workspaceId };
 }
 
 /**
- * Every agent of the company, by id, before a pick is taken out of them. All of them, not only those
+ * Every agent of the workspace, by id, before a pick is taken out of them. All of them, not only those
  * that have the pick: one saved with it in the meantime would be locked out of order.
  */
-async function lockAgents(tx: Tx, companyId: string) {
+async function lockAgents(tx: Tx, workspaceId: string) {
   await tx
     .select({ id: aiAgents.id })
     .from(aiAgents)
-    .where(eq(aiAgents.companyId, companyId))
+    .where(eq(aiAgents.workspaceId, workspaceId))
     .orderBy(asc(aiAgents.id))
     .for('update');
 }
@@ -670,7 +674,7 @@ async function lockAgents(tx: Tx, companyId: string) {
 /** Takes a deleted field key or tag id out of every AI agent's CRM picks (18-ai-tools 13a). */
 async function dropFromAgentCrm(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   list: 'fields' | 'tags' | 'dealFields',
   v: string,
 ) {
@@ -679,36 +683,40 @@ async function dropFromAgentCrm(
     set crm = jsonb_set(crm, ${`{${list}}`}::text[], coalesce(
       (select jsonb_agg(e) from jsonb_array_elements(crm -> ${list}::text) e
         where e <> to_jsonb(${v}::text)), '[]'::jsonb))
-    where company_id = ${companyId}::uuid and crm -> ${list}::text ? ${v}::text
+    where workspace_id = ${workspaceId}::uuid and crm -> ${list}::text ? ${v}::text
   `);
 }
 
 /** Deletes the tag and its links; the contacts stay (criterion 17). */
-export async function deleteTag(tx: Tx, id: string, actor: Actor): Promise<{ companyId: string }> {
+export async function deleteTag(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+): Promise<{ workspaceId: string }> {
   const [seen] = await tx.select().from(tags).where(eq(tags.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, seen.companyId);
+  assertCanManage(actor, seen.workspaceId);
   // the agents before the tag, in the order `mergeTags` takes them: the tag is locked only after
-  await lockAgents(tx, seen.companyId);
+  await lockAgents(tx, seen.workspaceId);
   const t = await loadTag(tx, id);
   const [n] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(contactTags)
     .where(eq(contactTags.tagId, id));
   await tx.delete(tags).where(eq(tags.id, id));
-  await dropFromAgentCrm(tx, t.companyId, 'tags', id);
+  await dropFromAgentCrm(tx, t.workspaceId, 'tags', id);
   await audit(tx, actor, {
-    companyId: t.companyId,
+    workspaceId: t.workspaceId,
     action: 'tag.delete',
     targetType: 'tag',
     targetId: id,
     detail: { name: t.name, contacts: n?.n ?? 0 },
   });
-  return { companyId: t.companyId };
+  return { workspaceId: t.workspaceId };
 }
 
 /**
- * Puts a tag on a contact or takes it off (criteria 18-20). A tag of another company answers 404;
+ * Puts a tag on a contact or takes it off (criteria 18-20). A tag of another workspace answers 404;
  * adding twice or removing an absent one changes nothing (null).
  */
 export async function setContactTag(
@@ -720,9 +728,9 @@ export async function setContactTag(
 ): Promise<ContactChanged | null> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   const [t] = await tx.select().from(tags).where(eq(tags.id, tagId));
-  if (!t || t.companyId !== c.companyId) throw new InboxError(404, 'not_found');
+  if (!t || t.workspaceId !== c.workspaceId) throw new InboxError(404, 'not_found');
   let changed: boolean;
   if (on) {
     const rows = await tx
@@ -730,7 +738,7 @@ export async function setContactTag(
       .values({
         contactId,
         tagId,
-        companyId: c.companyId,
+        workspaceId: c.workspaceId,
         createdBy: actor.id,
       })
       .onConflictDoNothing()
@@ -745,13 +753,13 @@ export async function setContactTag(
   }
   if (!changed) return null;
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: on ? 'contact.tag_add' : 'contact.tag_remove',
     targetType: 'contact',
     targetId: contactId,
     detail: { tag: t.name },
   });
-  return { companyId: c.companyId, contactId };
+  return { workspaceId: c.workspaceId, contactId };
 }
 
 // ------------------------------------------------------------------ custom fields (S3, 22-27a)
@@ -778,7 +786,7 @@ const FIELD_TABLES = {
 
 export interface FieldDef {
   id: string;
-  companyId: string;
+  workspaceId: string;
   key: string;
   label: string;
   type: FieldType;
@@ -825,7 +833,7 @@ export const toDef = (
   uses = 0,
 ): FieldDef => ({
   id: f.id,
-  companyId: f.companyId,
+  workspaceId: f.workspaceId,
   key: f.key,
   label: f.label,
   type: f.type,
@@ -836,21 +844,21 @@ export const toDef = (
   ...(f.showOnCreate === undefined ? {} : { showOnCreate: f.showOnCreate }),
 });
 
-/** Fields of one company (or every company in scope) in position order, with how many hold one. */
+/** Fields of one workspace (or every workspace in scope) in position order, with how many hold one. */
 export async function listFields(
   tx: Tx,
-  companyId?: string,
+  workspaceId?: string,
   on: FieldOwner = 'contact',
 ): Promise<FieldDef[]> {
   const { defs, holders } = FIELD_TABLES[on];
   const rows = await tx
     .select({
       f: defs,
-      uses: sql<number>`(select count(*)::int from ${holders} k where k.company_id = ${defs.companyId} and k.custom_fields ? ${defs.key})`,
+      uses: sql<number>`(select count(*)::int from ${holders} k where k.workspace_id = ${defs.workspaceId} and k.custom_fields ? ${defs.key})`,
     })
     .from(defs)
-    .where(companyId ? eq(defs.companyId, companyId) : undefined)
-    .orderBy(asc(defs.companyId), asc(defs.position), asc(defs.id));
+    .where(workspaceId ? eq(defs.workspaceId, workspaceId) : undefined)
+    .orderBy(asc(defs.workspaceId), asc(defs.position), asc(defs.id));
   return rows.map((r) => toDef(r.f, r.uses));
 }
 
@@ -858,7 +866,7 @@ export async function createField(
   tx: Tx,
   actor: Actor,
   input: {
-    companyId: string;
+    workspaceId: string;
     key: string;
     label: string;
     type: FieldType;
@@ -868,8 +876,8 @@ export async function createField(
   on: FieldOwner = 'contact',
 ): Promise<FieldDef> {
   const { defs, audit: entity } = FIELD_TABLES[on];
-  assertCanManage(actor, input.companyId);
-  const co = await companyOf(tx, input.companyId);
+  assertCanManage(actor, input.workspaceId);
+  const co = await workspaceOf(tx, input.workspaceId);
   if (!FIELD_KEY.test(input.key)) throw new InboxError(400, 'invalid_request');
   const label = cleanLabel(input.label);
   const options = cleanOptions(input.type, input.options);
@@ -882,13 +890,13 @@ export async function createField(
       max: sql<number>`coalesce(max(${defs.position}), -1)::int`,
     })
     .from(defs)
-    .where(eq(defs.companyId, co.id));
+    .where(eq(defs.workspaceId, co.id));
   if ((n?.n ?? 0) >= FIELD_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'fields' });
   const f = await unique(tx, 'field_exists', async (sp) => {
     const [row] = await sp
       .insert(defs)
       .values({
-        companyId: co.id,
+        workspaceId: co.id,
         key: input.key,
         label,
         type: input.type,
@@ -901,7 +909,7 @@ export async function createField(
     return row;
   });
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: `${entity}.create`,
     targetType: entity,
     targetId: f.id,
@@ -930,12 +938,12 @@ export async function updateField(
     showOnCreate?: boolean;
   },
   on: FieldOwner = 'contact',
-): Promise<{ companyId: string } | null> {
+): Promise<{ workspaceId: string } | null> {
   const { defs, audit: entity } = FIELD_TABLES[on];
   if (patch.move !== undefined && patch.after !== undefined)
     throw new InboxError(400, 'invalid_request');
   const f = await loadField(tx, id, on);
-  assertCanManage(actor, f.companyId);
+  assertCanManage(actor, f.workspaceId);
   const set: Partial<typeof customFields.$inferInsert> & { showOnCreate?: boolean } = {};
   if (on === 'deal' && patch.showOnCreate !== undefined) {
     if (patch.showOnCreate !== toDef(f).showOnCreate) set.showOnCreate = patch.showOnCreate;
@@ -955,7 +963,7 @@ export async function updateField(
     const siblings = await tx
       .select()
       .from(defs)
-      .where(eq(defs.companyId, f.companyId))
+      .where(eq(defs.workspaceId, f.workspaceId))
       .orderBy(asc(defs.position), asc(defs.id))
       .for('update');
     const order = placeAfter(
@@ -977,7 +985,7 @@ export async function updateField(
     const siblings = await tx
       .select()
       .from(defs)
-      .where(eq(defs.companyId, f.companyId))
+      .where(eq(defs.workspaceId, f.workspaceId))
       .orderBy(asc(defs.position), asc(defs.id))
       .for('update');
     const i = siblings.findIndex((s) => s.id === id);
@@ -998,7 +1006,7 @@ export async function updateField(
     await tx.update(defs).set(set).where(eq(defs.id, id));
   }
   await audit(tx, actor, {
-    companyId: f.companyId,
+    workspaceId: f.workspaceId,
     action: `${entity}.update`,
     targetType: entity,
     targetId: id,
@@ -1009,19 +1017,19 @@ export async function updateField(
       ...(afterKey !== undefined ? { after: afterKey } : {}),
     },
   });
-  return { companyId: f.companyId };
+  return { workspaceId: f.workspaceId };
 }
 
-const dealFieldsKey = (companyId: string) => sql`hashtext(${`deal-field-values:${companyId}`})`;
+const dealFieldsKey = (workspaceId: string) => sql`hashtext(${`deal-field-values:${workspaceId}`})`;
 
 /**
  * The save lock below for a bot, which already holds the conversation and the contact: it never waits
  * in line, so it can't close a circle with a person's save. False after a second of trying.
  */
-export async function tryDealFieldsLock(tx: Tx, companyId: string): Promise<boolean> {
+export async function tryDealFieldsLock(tx: Tx, workspaceId: string): Promise<boolean> {
   for (let round = 0; round < 10; round++) {
     const [r] = await tx.execute<{ ok: boolean }>(
-      sql`select pg_try_advisory_xact_lock_shared(${dealFieldsKey(companyId)}) as ok`,
+      sql`select pg_try_advisory_xact_lock_shared(${dealFieldsKey(workspaceId)}) as ok`,
     );
     if (r?.ok) return true;
     await tx.execute(sql`select pg_sleep(0.1)`);
@@ -1030,11 +1038,11 @@ export async function tryDealFieldsLock(tx: Tx, companyId: string): Promise<bool
 }
 
 /**
- * Every save of a deal's fields holds this company lock shared and a deletion holds it alone, so no
+ * Every save of a deal's fields holds this workspace lock shared and a deletion holds it alone, so no
  * save leaves a value of a field that is gone (63-sales-pipelines criterion 14). Taken before any row.
  */
-export async function lockDealFields(tx: Tx, companyId: string, mode: 'save' | 'delete') {
-  const key = dealFieldsKey(companyId);
+export async function lockDealFields(tx: Tx, workspaceId: string, mode: 'save' | 'delete') {
+  const key = dealFieldsKey(workspaceId);
   await tx.execute(
     mode === 'save'
       ? sql`select pg_advisory_xact_lock_shared(${key})`
@@ -1043,59 +1051,59 @@ export async function lockDealFields(tx: Tx, companyId: string, mode: 'save' | '
 }
 
 /**
- * Then the company's funnels, which every change of their stages locks first, and its stages: a card
+ * Then the workspace's funnels, which every change of their stages locks first, and its stages: a card
  * move locks one before it renumbers its deals.
  */
 async function lockForDealFieldDelete(tx: Tx, id: string, actor: Actor) {
   const [seen] = await tx
-    .select({ companyId: dealFields.companyId })
+    .select({ workspaceId: dealFields.workspaceId })
     .from(dealFields)
     .where(eq(dealFields.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, seen.companyId);
-  await lockDealFields(tx, seen.companyId, 'delete');
+  assertCanManage(actor, seen.workspaceId);
+  await lockDealFields(tx, seen.workspaceId, 'delete');
   await tx
     .select({ id: pipelines.id })
     .from(pipelines)
-    .where(eq(pipelines.companyId, seen.companyId))
+    .where(eq(pipelines.workspaceId, seen.workspaceId))
     .orderBy(asc(pipelines.id))
     .for('update');
   await tx
     .select({ id: stages.id })
     .from(stages)
-    .where(eq(stages.companyId, seen.companyId))
+    .where(eq(stages.workspaceId, seen.workspaceId))
     .orderBy(asc(stages.id))
     .for('update');
 }
 
-/** Deletes the definition and its values on every contact (or deal) of the company (criterion 25). */
+/** Deletes the definition and its values on every contact (or deal) of the workspace (criterion 25). */
 export async function deleteField(
   tx: Tx,
   id: string,
   actor: Actor,
   on: FieldOwner = 'contact',
-): Promise<{ companyId: string }> {
+): Promise<{ workspaceId: string }> {
   const { defs, holders, audit: entity } = FIELD_TABLES[on];
   if (on === 'deal') await lockForDealFieldDelete(tx, id, actor);
   const f = await loadField(tx, id, on);
-  assertCanManage(actor, f.companyId);
+  assertCanManage(actor, f.workspaceId);
   const cleared = await tx.execute(sql`
     update ${holders} set custom_fields = custom_fields - ${f.key}::text
-    where company_id = ${f.companyId}::uuid and custom_fields ? ${f.key}
+    where workspace_id = ${f.workspaceId}::uuid and custom_fields ? ${f.key}
     returning id
   `);
   await tx.delete(defs).where(eq(defs.id, id));
   // a field recreated later with the same key is not picked for the AI again (review 2)
-  await lockAgents(tx, f.companyId);
-  await dropFromAgentCrm(tx, f.companyId, on === 'deal' ? 'dealFields' : 'fields', f.key);
+  await lockAgents(tx, f.workspaceId);
+  await dropFromAgentCrm(tx, f.workspaceId, on === 'deal' ? 'dealFields' : 'fields', f.key);
   await audit(tx, actor, {
-    companyId: f.companyId,
+    workspaceId: f.workspaceId,
     action: `${entity}.delete`,
     targetType: entity,
     targetId: id,
     detail: { key: f.key, label: f.label, [on === 'deal' ? 'deals' : 'contacts']: cleared.length },
   });
-  return { companyId: f.companyId };
+  return { workspaceId: f.workspaceId };
 }
 
 // ------------------------------------------------------------------ import and new (S5, 32-46, 50-51)
@@ -1117,30 +1125,30 @@ export interface ImportReport {
   skippedCount: number;
   unknownColumns: string[];
   newTags: string[];
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
 }
 
 export const SKIPPED_LISTED = 100;
 export const EXPORT_MAX_ROWS = 50_000;
 
 /**
- * The company's contacts as a CSV the import reads back, with the list's search, tag and order
+ * The workspace's contacts as a CSV the import reads back, with the list's search, tag and order
  * (61-crm-tools criteria 8-11). The audit row says how many left, never what was searched.
  */
 export async function exportContacts(
   tx: Tx,
   actor: Actor,
   input: {
-    companyId: string;
+    workspaceId: string;
     q?: string | undefined;
     tagId?: string | undefined;
     suggestionId?: string | undefined;
   },
 ): Promise<string> {
-  assertCanManage(actor, input.companyId);
-  const co = await companyOf(tx, input.companyId);
+  assertCanManage(actor, input.workspaceId);
+  const co = await workspaceOf(tx, input.workspaceId);
   const filter: ContactFilter = {
-    companyId: co.id,
+    workspaceId: co.id,
     ...(input.q?.trim() ? { q: input.q } : {}),
     ...(input.tagId ? { tagId: input.tagId } : {}),
     ...(input.suggestionId ? { suggestionId: input.suggestionId } : {}),
@@ -1166,12 +1174,12 @@ export async function exportContacts(
   const defs = await tx
     .select({ key: customFields.key, label: customFields.label })
     .from(customFields)
-    .where(eq(customFields.companyId, co.id))
+    .where(eq(customFields.workspaceId, co.id))
     .orderBy(asc(customFields.position), asc(customFields.id));
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'contacts.export',
-    targetType: 'company',
+    targetType: 'workspace',
     targetId: co.id,
     detail: {
       count: rows.length,
@@ -1185,8 +1193,8 @@ export async function exportContacts(
   );
 }
 
-/** Company contacts by phone and jid digits, each under its Brazilian variants too. */
-async function phoneIndex(tx: Tx, companyId: string) {
+/** Workspace contacts by phone and jid digits, each under its Brazilian variants too. */
+async function phoneIndex(tx: Tx, workspaceId: string) {
   const rows = await tx
     .select({
       id: contacts.id,
@@ -1197,7 +1205,7 @@ async function phoneIndex(tx: Tx, companyId: string) {
       createdAt: contacts.createdAt,
     })
     .from(contacts)
-    .where(eq(contacts.companyId, companyId))
+    .where(eq(contacts.workspaceId, workspaceId))
     .orderBy(asc(contacts.createdAt), asc(contacts.id));
   const byPhone = new Map<string, (typeof rows)[number]>();
   for (const r of rows) {
@@ -1234,25 +1242,25 @@ interface PlannedRow {
 export async function importContacts(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; file: Uint8Array; fileName?: string; dryRun: boolean },
+  input: { workspaceId: string; file: Uint8Array; fileName?: string; dryRun: boolean },
 ): Promise<ImportReport> {
-  assertCanManage(actor, input.companyId);
-  const co = await companyOf(tx, input.companyId);
+  assertCanManage(actor, input.workspaceId);
+  const co = await workspaceOf(tx, input.workspaceId);
   const [coRow] = await tx
-    .select({ name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, co.id));
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, co.id));
   if (input.file.byteLength > IMPORT_MAX_BYTES) throw new InboxError(413, 'too_large');
   const { header, rows, tooMany } = parseCsv(decodeCsv(input.file));
   if (tooMany) throw new InboxError(422, 'too_many_rows');
   if (header.length === 0 || rows.length === 0) {
     throw new InboxError(400, 'invalid_csv', { reason: 'empty' });
   }
-  // One import (or new contact) per company at a time, so dedupe sees every earlier write.
+  // One import (or new contact) per workspace at a time, so dedupe sees every earlier write.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${co.id}`}))`);
-  const defs = (await tx.select().from(customFields).where(eq(customFields.companyId, co.id))).map(
-    (f) => toDef(f),
-  );
+  const defs = (
+    await tx.select().from(customFields).where(eq(customFields.workspaceId, co.id))
+  ).map((f) => toDef(f));
   const currency = await getCurrency(tx);
   const cols = mapColumns(header, defs);
   if (cols.phones.length === 0) {
@@ -1264,7 +1272,7 @@ export async function importContacts(
   const existingTags = await tx
     .select({ id: tags.id, name: tags.name })
     .from(tags)
-    .where(eq(tags.companyId, co.id));
+    .where(eq(tags.workspaceId, co.id));
   const tagByFold = new Map(existingTags.map((t) => [fold(t.name), t]));
   const newTags = new Map<string, string>();
 
@@ -1349,7 +1357,7 @@ export async function importContacts(
     skippedCount: skipped.length,
     unknownColumns: cols.unknown,
     newTags: [...newTags.values()],
-    company: { id: co.id, name: coRow?.name ?? '' },
+    workspace: { id: co.id, name: coRow?.name ?? '' },
   };
   if (input.dryRun) return report;
 
@@ -1357,7 +1365,7 @@ export async function importContacts(
   for (const name of newTags.values()) {
     const [t] = await tx
       .insert(tags)
-      .values({ companyId: co.id, name, color: 'gray' })
+      .values({ workspaceId: co.id, name, color: 'gray' })
       .returning({ id: tags.id, name: tags.name });
     if (t) tagByFold.set(fold(name), t);
   }
@@ -1365,7 +1373,7 @@ export async function importContacts(
   const links: (typeof contactTags.$inferInsert)[] = [];
   const audits: (typeof auditLog.$inferInsert)[] = [];
   const auditRow = (contactId: string, created: boolean): typeof auditLog.$inferInsert => ({
-    companyId: co.id,
+    workspaceId: co.id,
     actorUserId: actor.id,
     actorName: actor.name,
     action: 'contact.import',
@@ -1380,7 +1388,7 @@ export async function importContacts(
         links.push({
           contactId,
           tagId: t.id,
-          companyId: co.id,
+          workspaceId: co.id,
           createdBy: actor.id,
         });
       }
@@ -1393,7 +1401,7 @@ export async function importContacts(
       .insert(contacts)
       .values(
         chunk.map((p) => ({
-          companyId: co.id,
+          workspaceId: co.id,
           name: p.name,
           phone: p.phone,
           customFields: p.fields,
@@ -1436,9 +1444,9 @@ export async function importContacts(
     await tx.insert(auditLog).values(audits.slice(i, i + 1000));
   }
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'contacts.import',
-    targetType: 'company',
+    targetType: 'workspace',
     targetId: co.id,
     detail: {
       fileName: (input.fileName ?? '').slice(0, 200),
@@ -1452,14 +1460,14 @@ export async function importContacts(
   return report;
 }
 
-/** "New contact" (criteria 43, 43a, 44): any member; dedupes in the chosen company only. */
+/** "New contact" (criteria 43, 43a, 44): any member; dedupes in the chosen workspace only. */
 export async function createContact(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; name: string; phone: string },
+  input: { workspaceId: string; name: string; phone: string },
 ): Promise<ContactChanged> {
-  assertMember(actor, input.companyId);
-  const co = await companyOf(tx, input.companyId);
+  assertMember(actor, input.workspaceId);
+  const co = await workspaceOf(tx, input.workspaceId);
   const phone = normalizePhone(input.phone);
   if (!phone) throw new InboxError(422, 'invalid_phone');
   const name = cleanName(input.name);
@@ -1468,17 +1476,17 @@ export async function createContact(
   if (hit) throw new InboxError(409, 'contact_exists', { contactId: hit.id });
   const [c] = await tx
     .insert(contacts)
-    .values({ companyId: co.id, name, phone })
+    .values({ workspaceId: co.id, name, phone })
     .returning({ id: contacts.id });
   if (!c) throw new Error('contact insert returned nothing');
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'contact.create',
     targetType: 'contact',
     targetId: c.id,
     detail: {},
   });
-  return { companyId: co.id, contactId: c.id };
+  return { workspaceId: co.id, contactId: c.id };
 }
 
 /** Whether "Delete contact" applies: never on WhatsApp and no conversation (criteria 50, 51). */
@@ -1504,13 +1512,15 @@ async function hasDeals(tx: Tx, contactId: string): Promise<boolean> {
 
 export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<ContactChanged> {
   const { c: before } = await loadContact(tx, id);
-  assertCanManage(actor, before.companyId);
+  assertCanManage(actor, before.workspaceId);
   // no conversation is started meanwhile, and a message being written is waited for
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`);
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.workspaceId}`}))`,
+  );
   await lockConversations(tx, id);
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, c.companyId);
+  assertCanManage(actor, c.workspaceId);
   if (!(await idsAreLoose(tx, c)) && (await hasHistory(tx, c)))
     throw new InboxError(409, 'contact_has_history');
   if (await hasDeals(tx, c.id)) throw new InboxError(409, 'contact_has_deals');
@@ -1527,7 +1537,7 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
   await tx.delete(contacts).where(eq(contacts.id, id));
   // the log keeps that somebody was deleted, not who (93-privacy criterion 9, AD-113)
   await recordErasure(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     kind: 'delete',
     counts: {},
     contactIds: [id, ...old.map((o) => o.id)],
@@ -1537,11 +1547,11 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
     names: [],
   });
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'contact.delete',
     targetType: 'contact',
     targetId: id,
     detail: { erased: true },
   });
-  return { companyId: c.companyId, contactId: id, removedPhoto: c.photoKey };
+  return { workspaceId: c.workspaceId, contactId: id, removedPhoto: c.photoKey };
 }

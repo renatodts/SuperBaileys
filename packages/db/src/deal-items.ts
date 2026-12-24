@@ -44,7 +44,7 @@ export interface DealProduct {
 
 /** What the deal page needs without reading the store (criteria 12, 20). */
 export interface DealProducts {
-  /** The company's store when it is on. */
+  /** The workspace's store when it is on. */
   store: { name: string | null } | null;
   items: DealProduct[];
   /** What the store charges for these products, while it is known and not what they say here. */
@@ -81,7 +81,7 @@ export interface StoreSnapshot {
 }
 
 type ItemRow = typeof dealItems.$inferSelect;
-export type NewItem = Omit<typeof dealItems.$inferInsert, 'id' | 'companyId' | 'dealId'>;
+export type NewItem = Omit<typeof dealItems.$inferInsert, 'id' | 'workspaceId' | 'dealId'>;
 
 const refused = (reason: string, detail: Record<string, unknown> = {}) =>
   new InboxError(422, 'invalid_items', { reason, ...detail });
@@ -100,13 +100,13 @@ const itemRows = (tx: Tx, dealId: string) =>
 export async function dealProducts(
   tx: Tx,
   actor: Actor,
-  deal: { id: string; companyId: string; status: 'open' | 'won' | 'lost' } & DealTerms,
+  deal: { id: string; workspaceId: string; status: 'open' | 'won' | 'lost' } & DealTerms,
 ): Promise<DealProducts> {
-  const { id: dealId, companyId } = deal;
+  const { id: dealId, workspaceId } = deal;
   const [store] = await tx
     .select({ name: stores.storeName, sending: stores.sending })
     .from(stores)
-    .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
+    .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
   const sale = await currentSale(tx, dealId);
   const rows = await itemRows(tx, dealId);
   const sum = itemsSum(deal, rows, sale);
@@ -114,7 +114,7 @@ export async function dealProducts(
     store: store ? { name: store.name } : null,
     storeCents: sum === sumOfItems(rows) ? null : sum,
     terms: termsOf(deal),
-    can: await termsPower(tx, actor, companyId),
+    can: await termsPower(tx, actor, workspaceId),
     sending: store?.sending ?? false,
     // one that was lost before it ever left was never a sale of the store
     hasSale: !!sale && (sale.won || sale.triedAt !== null),
@@ -147,22 +147,22 @@ export async function dealStore(
   dealId: string,
 ): Promise<StoreToRead> {
   const [d] = await tx
-    .select({ companyId: deals.companyId })
+    .select({ workspaceId: deals.workspaceId })
     .from(deals)
     .where(eq(deals.id, dealId));
   if (!d) throw new InboxError(404, 'not_found');
-  return companyStoreToRead(tx, actor, cipher, d.companyId);
+  return workspaceStoreToRead(tx, actor, cipher, d.workspaceId);
 }
 
 /** The same for a deal that does not exist yet (84-new-deal-form criterion 2). */
-export async function companyStoreToRead(
+export async function workspaceStoreToRead(
   tx: Tx,
   actor: Actor,
   cipher: AuthCipher,
-  companyId: string,
+  workspaceId: string,
 ): Promise<StoreToRead> {
-  assertMember(actor, companyId);
-  const store = await activeStore(tx, cipher, companyId);
+  assertMember(actor, workspaceId);
+  const store = await activeStore(tx, cipher, workspaceId);
   if (!store) throw new InboxError(409, 'store_off');
   return store;
 }
@@ -227,17 +227,17 @@ export async function prepareDealItems(
 ): Promise<StoreToRead | null> {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId));
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   const rows = await itemRows(tx, dealId);
   if (onlyTerms(rows, input)) return null;
   await checkOpen(tx, d);
   checkSave(rows, input);
-  assertUnlocked(d, await termsPower(tx, actor, d.companyId));
+  assertUnlocked(d, await termsPower(tx, actor, d.workspaceId));
   const now = byVariant(rows);
   if (!input.items.some((i) => takesPrice(now.get(i.variantId), i, input.refresh ?? false))) {
     return null;
   }
-  const store = await activeStore(tx, cipher, d.companyId);
+  const store = await activeStore(tx, cipher, d.workspaceId);
   if (!store) throw new InboxError(409, 'store_off');
   return store;
 }
@@ -306,11 +306,15 @@ export function priceNew(items: DealItemsInput['items'], snap: StoreSnapshot): N
 }
 
 /** A slow read may land on a store that was edited or turned off meanwhile (criterion 5). */
-export async function holdSnapshot(tx: Tx, companyId: string, snap: StoreSnapshot): Promise<void> {
+export async function holdSnapshot(
+  tx: Tx,
+  workspaceId: string,
+  snap: StoreSnapshot,
+): Promise<void> {
   const [store] = await tx
     .select({ revision: stores.revision, active: stores.active })
     .from(stores)
-    .where(and(eq(stores.id, snap.store.id), eq(stores.companyId, companyId)))
+    .where(and(eq(stores.id, snap.store.id), eq(stores.workspaceId, workspaceId)))
     .for('share');
   if (!store?.active) throw new InboxError(409, 'store_off');
   if (store.revision !== snap.store.revision) throw new InboxError(409, 'store_changed');
@@ -378,7 +382,7 @@ export async function setDealItems(
 ): Promise<DealChanged | null> {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId)).for('update');
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   const rows = await itemRows(tx, dealId);
   if (input.terms && onlyTerms(rows, input)) {
     checkSave(rows, input);
@@ -386,9 +390,9 @@ export async function setDealItems(
   }
   await checkOpen(tx, d);
   checkSave(rows, input);
-  const power = await termsPower(tx, actor, d.companyId);
+  const power = await termsPower(tx, actor, d.workspaceId);
   assertUnlocked(d, power);
-  if (snap) await holdSnapshot(tx, d.companyId, snap);
+  if (snap) await holdSnapshot(tx, d.workspaceId, snap);
   const next = priced(rows, input, snap);
   const changes = changesOf(rows, next);
   if (changes.length === 0) {
@@ -406,14 +410,16 @@ export async function setDealItems(
   await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, dealId));
   await tx.delete(dealItems).where(eq(dealItems.dealId, dealId));
   if (next.length) {
-    await tx.insert(dealItems).values(next.map((n) => ({ ...n, companyId: d.companyId, dealId })));
+    await tx
+      .insert(dealItems)
+      .values(next.map((n) => ({ ...n, workspaceId: d.workspaceId, dealId })));
   }
   await tx
     .update(deals)
     .set({ ...terms, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
   await audit(tx, actor, {
-    companyId: d.companyId,
+    workspaceId: d.workspaceId,
     action: 'deal.items',
     targetType: 'deal',
     targetId: dealId,
@@ -424,5 +430,5 @@ export async function setDealItems(
       ...(Object.keys(changedTerms).length ? { terms: changedTerms } : {}),
     },
   });
-  return { companyId: d.companyId, dealId, contactId: d.contactId };
+  return { workspaceId: d.workspaceId, dealId, contactId: d.contactId };
 }

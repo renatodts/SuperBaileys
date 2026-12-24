@@ -21,7 +21,7 @@ export interface BotArea {
 }
 
 /**
- * The categories of Bots with their tabs (95-ux-review criterion 9, AD-116). Company admins and
+ * The categories of Bots with their tabs (95-ux-review criterion 9, AD-116). Workspace admins and
  * masters open them all.
  */
 export function botAreas(tr: Translate): BotArea[] {

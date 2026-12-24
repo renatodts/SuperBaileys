@@ -56,7 +56,7 @@ export interface CrmRouteContext {
 const uuid = z.string().uuid();
 
 const listQuery = z.object({
-  companyId: uuid.optional(),
+  workspaceId: uuid.optional(),
   q: z.string().max(100).optional(),
   tagId: uuid.optional(),
   suggestionId: uuid.optional(),
@@ -90,17 +90,17 @@ const patchBody = z
   .strict();
 
 const newContactBody = z
-  .object({ companyId: uuid, name: z.string().max(1000), phone: z.string().max(100) })
+  .object({ workspaceId: uuid, name: z.string().max(1000), phone: z.string().max(100) })
   .strict();
 const importQuery = z.object({
-  companyId: uuid,
+  workspaceId: uuid,
   dryRun: z.enum(['0', '1']).optional(),
   fileName: z.string().max(1000).optional(),
 });
 
 const exportBody = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     q: z.string().max(200).optional(),
     tagId: uuid.optional(),
     suggestionId: uuid.optional(),
@@ -111,7 +111,7 @@ const mergeBody = z.object({ otherId: uuid, version: z.string().max(100) }).stri
 const pairBody = z.object({ a: uuid, b: uuid }).strict();
 
 const tagBody = z
-  .object({ companyId: uuid, name: z.string().max(200), color: z.string() })
+  .object({ workspaceId: uuid, name: z.string().max(200), color: z.string() })
   .strict();
 const tagPatch = z
   .object({ name: z.string().max(200).optional(), color: z.string().optional() })
@@ -120,10 +120,10 @@ const suggestionBody = z
   .object({ name: z.string().max(200).optional(), color: z.string().max(20).optional() })
   .strict();
 const keepBody = z.object({ keepId: uuid }).strict();
-export const companyQuery = z.object({ companyId: uuid.optional() });
+export const workspaceQuery = z.object({ workspaceId: uuid.optional() });
 export const fieldBody = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     key: z.string().max(60),
     label: z.string().max(200),
     type: z.enum(FIELD_TYPES),
@@ -150,9 +150,9 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     return parsed.data;
   };
 
-  /** One event per company after a definition change: every list and panel of it refetches. */
-  const changedCompany = (ch: { companyId: string } | null) =>
-    ch ? c.publish({ companyId: ch.companyId, kind: 'contact' }) : undefined;
+  /** One event per workspace after a definition change: every list and panel of it refetches. */
+  const changedWorkspace = (ch: { workspaceId: string } | null) =>
+    ch ? c.publish({ workspaceId: ch.workspaceId, kind: 'contact' }) : undefined;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
@@ -163,8 +163,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   const changedContact = async (ch: ContactChanged | null) => {
     if (!ch) return;
     if (ch.removedPhoto) await c.removePhoto?.(ch.removedPhoto);
-    const { companyId, contactId } = ch;
-    await c.publish({ companyId, kind: 'contact', contactId });
+    const { workspaceId, contactId } = ch;
+    await c.publish({ workspaceId, kind: 'contact', contactId });
   };
 
   app.get(
@@ -175,7 +175,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       return scoped(auth, async (tx) => {
         if (q.suggestionId) await assertSuggestionFilter(tx, auth.actor, q.suggestionId);
         return listContacts(tx, {
-          ...(q.companyId ? { companyId: q.companyId } : {}),
+          ...(q.workspaceId ? { workspaceId: q.workspaceId } : {}),
           ...(q.q ? { q: q.q } : {}),
           ...(q.tagId ? { tagId: q.tagId } : {}),
           ...(q.suggestionId ? { suggestionId: q.suggestionId } : {}),
@@ -222,7 +222,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         const dryRun = q.dryRun === '1';
         const report = await scoped(auth, (tx) =>
           importContacts(tx, auth.actor, {
-            companyId: q.companyId,
+            workspaceId: q.workspaceId,
             file,
             dryRun,
             ...(q.fileName ? { fileName: q.fileName } : {}),
@@ -236,8 +236,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         });
         // After the commit only, so a failed import publishes nothing (criterion 39).
         if (!dryRun && (report.created > 0 || report.updated > 0)) {
-          await changedCompany({
-            companyId: report.company.id,
+          await changedWorkspace({
+            workspaceId: report.workspace.id,
           });
         }
         return report;
@@ -267,8 +267,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   app.get(
     '/contacts/duplicates',
     authed(async (req, _reply, auth) => {
-      const q = parse(z.object({ companyId: uuid }), req.query);
-      return scoped(auth, (tx) => listDuplicates(tx, auth.actor, q.companyId));
+      const q = parse(z.object({ workspaceId: uuid }), req.query);
+      return scoped(auth, (tx) => listDuplicates(tx, auth.actor, q.workspaceId));
     }),
   );
 
@@ -302,8 +302,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       await changedContact({ ...done, contactId: done.removedId, removedPhoto: null });
       for (const conv of done.conversations) await c.publish({ ...conv, kind: 'conversation' });
       if (done.dealsMoved) {
-        const { companyId } = done;
-        await c.publish({ companyId, kind: 'deal', contactId: id });
+        const { workspaceId } = done;
+        await c.publish({ workspaceId, kind: 'deal', contactId: id });
       }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
     }),
@@ -347,7 +347,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       if (autofill) await changedContact(autofill);
       if (ai) await changedContact(ai);
       if (bot) {
-        await changedContact({ companyId: bot.companyId, contactId: id });
+        await changedContact({ workspaceId: bot.workspaceId, contactId: id });
         for (const conv of bot.conversations) await c.publish({ ...conv, kind: 'message' });
       }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
@@ -370,9 +370,9 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   app.get(
     '/tags',
     authed(async (req, _reply, auth) => {
-      const q = parse(companyQuery, req.query);
+      const q = parse(workspaceQuery, req.query);
       if (!auth.access.ctx) return [];
-      return scoped(auth, (tx) => listTags(tx, q.companyId));
+      return scoped(auth, (tx) => listTags(tx, q.workspaceId));
     }),
   );
 
@@ -381,8 +381,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, reply, auth) => {
       const body = parse(tagBody, req.body);
       const tag = await scoped(auth, (tx) => createTag(tx, auth.actor, body));
-      await changedCompany({
-        companyId: tag.companyId,
+      await changedWorkspace({
+        workspaceId: tag.workspaceId,
       });
       return reply.code(201).send(tag);
     }),
@@ -399,7 +399,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
           ...(body.color !== undefined ? { color: body.color } : {}),
         }),
       );
-      await changedCompany(changed);
+      await changedWorkspace(changed);
       const all = await scoped(auth, (tx) => listTags(tx));
       return all.find((t) => t.id === id) ?? { id };
     }),
@@ -409,7 +409,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     '/tags/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      await changedCompany(await scoped(auth, (tx) => deleteTag(tx, id, auth.actor)));
+      await changedWorkspace(await scoped(auth, (tx) => deleteTag(tx, id, auth.actor)));
       return reply.code(204).send();
     }),
   );
@@ -436,8 +436,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   app.get(
     '/tag-suggestions',
     authed(async (req, _reply, auth) => {
-      const q = parse(z.object({ companyId: uuid }), req.query);
-      return scoped(auth, (tx) => listTagSuggestions(tx, auth.actor, q.companyId));
+      const q = parse(z.object({ workspaceId: uuid }), req.query);
+      return scoped(auth, (tx) => listTagSuggestions(tx, auth.actor, q.workspaceId));
     }),
   );
 
@@ -447,7 +447,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const id = idParam(req);
       const body = parse(suggestionBody, req.body ?? {});
       const r = await scoped(auth, (tx) => applyTagSuggestion(tx, auth.actor, id, body));
-      await changedCompany(r);
+      await changedWorkspace(r);
       return { tagId: r.tagId, name: r.name, contacts: r.contacts };
     }),
   );
@@ -458,7 +458,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const id = idParam(req);
       const { keepId } = parse(keepBody, req.body);
       const r = await scoped(auth, (tx) => mergeTags(tx, auth.actor, id, keepId));
-      await changedCompany(r);
+      await changedWorkspace(r);
       return { tagId: r.tagId, name: r.name, contacts: r.contacts };
     }),
   );
@@ -470,7 +470,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     app.post(
       path,
       authed(async (req, reply, auth) => {
-        await changedCompany(await scoped(auth, (tx) => dismiss(tx, auth.actor, idParam(req))));
+        await changedWorkspace(await scoped(auth, (tx) => dismiss(tx, auth.actor, idParam(req))));
         return reply.code(204).send();
       }),
     );
@@ -481,9 +481,9 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
   app.get(
     '/custom-fields',
     authed(async (req, _reply, auth) => {
-      const q = parse(companyQuery, req.query);
+      const q = parse(workspaceQuery, req.query);
       if (!auth.access.ctx) return [];
-      return scoped(auth, (tx) => listFields(tx, q.companyId));
+      return scoped(auth, (tx) => listFields(tx, q.workspaceId));
     }),
   );
 
@@ -492,8 +492,8 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, reply, auth) => {
       const body = parse(fieldBody, req.body);
       const field = await scoped(auth, (tx) => createField(tx, auth.actor, body));
-      await changedCompany({
-        companyId: field.companyId,
+      await changedWorkspace({
+        workspaceId: field.workspaceId,
       });
       return reply.code(201).send(field);
     }),
@@ -512,7 +512,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
           ...(body.after !== undefined ? { after: body.after } : {}),
         }),
       );
-      await changedCompany(changed);
+      await changedWorkspace(changed);
       const all = await scoped(auth, (tx) => listFields(tx));
       return all.find((f) => f.id === id) ?? { id };
     }),
@@ -522,7 +522,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     '/custom-fields/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      await changedCompany(await scoped(auth, (tx) => deleteField(tx, id, auth.actor)));
+      await changedWorkspace(await scoped(auth, (tx) => deleteField(tx, id, auth.actor)));
       return reply.code(204).send();
     }),
   );

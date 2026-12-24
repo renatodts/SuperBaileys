@@ -22,8 +22,8 @@ export default async function SettingsPage({
   if (!isSection(section)) redirect('/settings');
   // Privacy was a tab of Service on its first day, and the address of an open page was kept
   if (section === 'service' && one(query.tab) === 'privacy') {
-    const company = one(query.company);
-    redirect(`/settings/privacy${company ? `?${new URLSearchParams({ company })}` : ''}`);
+    const workspace = one(query.workspace);
+    redirect(`/settings/privacy${workspace ? `?${new URLSearchParams({ workspace })}` : ''}`);
   }
   const current = settingsSections(tr, me).find((s) => s.id === section);
   if (!current) redirect('/');
@@ -32,7 +32,7 @@ export default async function SettingsPage({
       me={me}
       section={section}
       tab={one(query.tab) ?? ''}
-      company={one(query.company) ?? null}
+      workspace={one(query.workspace) ?? null}
       version={section === 'platform' ? await loadVersion() : null}
     />
   );

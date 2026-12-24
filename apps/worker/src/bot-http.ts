@@ -6,12 +6,12 @@ import type { Redis } from 'ioredis';
 import { type BotDeliveryOptions, deliverBot, wasRetried } from './wa.js';
 
 // The "HTTP request" turn (51-http-integrations criteria 10, 12, 16, 17): the only place of the
-// worker that calls a system a company typed. The result is applied by `applyHttpTurn`, which
+// worker that calls a system a workspace typed. The result is applied by `applyHttpTurn`, which
 // re-checks the run under lock.
 
-/** Calls in flight per company, so one slow system never holds every company's calls. */
-export const HTTP_IN_FLIGHT_PER_COMPANY = 5;
-/** Calls per minute per company; above it the flow takes "Failed" (criterion 17). */
+/** Calls in flight per workspace, so one slow system never holds every workspace's calls. */
+export const HTTP_IN_FLIGHT_PER_WORKSPACE = 5;
+/** Calls per minute per workspace; above it the flow takes "Failed" (criterion 17). */
 export const HTTP_PER_MINUTE = 60;
 export const HTTP_BUSY_RETRY_MS = 1_000;
 const HTTP_SLOT_LIFETIME_MS = 60_000;
@@ -27,8 +27,8 @@ export interface BotHttpOptions extends BotDeliveryOptions {
 
 export type BotHttpStatus = 'busy' | 'skip' | 'done' | 'ok' | 'error';
 
-async function withinMinute(redis: Redis, companyId: string): Promise<boolean> {
-  const key = `bot-http:minute:${companyId}:${Math.floor(Date.now() / 60_000)}`;
+async function withinMinute(redis: Redis, workspaceId: string): Promise<boolean> {
+  const key = `bot-http:minute:${workspaceId}:${Math.floor(Date.now() / 60_000)}`;
   const [[, n] = [null, 0]] = (await redis.multi().incr(key).expire(key, 120).exec()) ?? [];
   return Number(n) <= HTTP_PER_MINUTE;
 }
@@ -44,8 +44,8 @@ export async function processBotHttp(
   const ref: BotHttp = parsed.data;
   const release = await takeSlot(
     options.redis,
-    `bot-http:slots:${ref.companyId}`,
-    HTTP_IN_FLIGHT_PER_COMPANY,
+    `bot-http:slots:${ref.workspaceId}`,
+    HTTP_IN_FLIGHT_PER_WORKSPACE,
     HTTP_SLOT_LIFETIME_MS,
   );
   if (!release) return { status: 'busy' };
@@ -67,7 +67,7 @@ export async function processBotHttp(
     const answer =
       prepared.kind === 'refused'
         ? failed(prepared.code)
-        : !(await withinMinute(options.redis, ref.companyId))
+        : !(await withinMinute(options.redis, ref.workspaceId))
           ? failed('http_rate')
           : await (options.send ?? sendHttp)(prepared.request, prepared.auth, {
               privateHosts: parsePrivateHosts(options.privateHostsEnv),
@@ -84,7 +84,7 @@ export async function processBotHttp(
   }
 }
 
-/** The `bot-http` consumer; a busy company's job goes back to delayed. */
+/** The `bot-http` consumer; a busy workspace's job goes back to delayed. */
 export function startBotHttpWorker(
   db: Db,
   options: BotHttpOptions & { concurrency?: number },

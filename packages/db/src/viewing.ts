@@ -8,7 +8,7 @@ import { contacts, conversations, users, waGroups, waNumbers } from './schema.js
 // Who is viewing a conversation and whether the customer is typing (57-inbox-replies S3, S4).
 
 export interface ViewingTarget {
-  companyId: string;
+  workspaceId: string;
   /** The chat to watch for typing; null when the number or the conversation has none (21). */
   watch: { numberId: string; jids: string[] } | null;
 }
@@ -17,7 +17,7 @@ export interface ViewingTarget {
 export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<ViewingTarget> {
   const [row] = await tx
     .select({
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
       groupId: conversations.groupId,
       numberId: waNumbers.id,
       showTyping: waNumbers.showTyping,
@@ -29,18 +29,18 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .where(eq(conversations.id, id));
-  if (!row || !actor.roleIn(row.companyId)) throw new InboxError(404, 'not_found');
+  if (!row || !actor.roleIn(row.workspaceId)) throw new InboxError(404, 'not_found');
   const jids = [row.jid, row.lid].filter((j): j is string => !!j);
   const watchable = row.showTyping && row.status === 'connected' && !row.groupId && jids.length > 0;
   return {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     watch: watchable ? { numberId: row.numberId, jids } : null,
   };
 }
 
 /** Where an attendant's own "typing…" goes (AD-078), or null when it should not go at all. */
 export interface TypingTarget {
-  companyId: string;
+  workspaceId: string;
   numberId: string;
   to: string;
 }
@@ -60,7 +60,7 @@ export async function typingTarget(
 ): Promise<TypingTarget | null> {
   const [row] = await tx
     .select({
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
       status: conversations.status,
       ownerType: conversations.ownerType,
       ownerUserId: conversations.ownerUserId,
@@ -75,7 +75,7 @@ export async function typingTarget(
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
     .where(eq(conversations.id, id));
-  if (!row || !actor.roleIn(row.companyId)) throw new InboxError(404, 'not_found');
+  if (!row || !actor.roleIn(row.workspaceId)) throw new InboxError(404, 'not_found');
   if (row.numberStatus !== 'connected') return null;
   if (state === 'composing') {
     if (row.status === 'resolved' || row.ownerType === 'bot') return null;
@@ -83,7 +83,7 @@ export async function typingTarget(
   }
   const to = row.groupJid ?? row.lid ?? row.jid;
   if (!to) return null;
-  return { companyId: row.companyId, numberId: row.numberId, to };
+  return { workspaceId: row.workspaceId, numberId: row.numberId, to };
 }
 
 /** Names of the people viewing, A-Z. */
@@ -103,19 +103,19 @@ export async function viewerNames(
 export async function setNumberTyping(tx: Tx, actor: Actor, id: string, on: boolean) {
   const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id)).for('update');
   if (!n) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, n.companyId);
+  assertCanManage(actor, n.workspaceId);
   if (n.showTyping !== on) {
     await tx
       .update(waNumbers)
       .set({ showTyping: on, updatedAt: new Date() })
       .where(eq(waNumbers.id, id));
     await audit(tx, actor, {
-      companyId: n.companyId,
+      workspaceId: n.workspaceId,
       action: 'number.typing',
       targetType: 'number',
       targetId: id,
       detail: { label: n.label, on },
     });
   }
-  return { companyId: n.companyId, changed: n.showTyping !== on };
+  return { workspaceId: n.workspaceId, changed: n.showTyping !== on };
 }

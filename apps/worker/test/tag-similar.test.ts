@@ -1,5 +1,5 @@
 // 64-tag-suggestions criterion 11 in the worker: the daily sweep stores the similar tags of every
-// company once, tells the browsers only when the list changed, and one bad company stops nobody.
+// workspace once, tells the browsers only when the list changed, and one bad workspace stops nobody.
 
 import { randomBytes } from 'node:crypto';
 import { createDb, type DbHandle, schema, withSystem } from '@superbaileys/db';
@@ -21,7 +21,7 @@ const seen: RealtimeEvent[] = [];
 const realtime = async (e: RealtimeEvent) => {
   seen.push(e);
 };
-const companies: { companyId: string }[] = [];
+const workspaces: { workspaceId: string }[] = [];
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -29,10 +29,10 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
     for (const slug of ['a', 'b']) {
-      const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+      const [x] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
       if (!x) throw new Error('seed');
-      const tenant = { companyId: x.id };
-      companies.push(tenant);
+      const tenant = { workspaceId: x.id };
+      workspaces.push(tenant);
       await tx
         .insert(schema.tags)
         .values(['VIP', 'Cliente VIP'].map((name) => ({ ...tenant, name, color: 'gray' })));
@@ -60,17 +60,17 @@ it('refuses a job it does not know', async () => {
   );
 });
 
-it('sweeps every agency when started, and again without a change', async () => {
+it('sweeps every workspace when started, and again without a change', async () => {
   worker = await startTagSimilarWorker(app.db, { redis, realtime, prefix });
   for (let i = 0; i < 100 && seen.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
-  const byCompany = (a: { companyId: string }, b: { companyId: string }) =>
-    a.companyId.localeCompare(b.companyId);
-  expect([...seen].sort(byCompany)).toEqual(
-    companies.map((t) => ({ ...t, kind: 'contact' as const })).sort(byCompany),
+  const byWorkspace = (a: { workspaceId: string }, b: { workspaceId: string }) =>
+    a.workspaceId.localeCompare(b.workspaceId);
+  expect([...seen].sort(byWorkspace)).toEqual(
+    workspaces.map((t) => ({ ...t, kind: 'contact' as const })).sort(byWorkspace),
   );
   expect(await pairs()).toHaveLength(2);
   expect(await processTagSimilar(app.db, { type: 'tag.similar' }, { realtime })).toEqual({
-    companies: 2,
+    workspaces: 2,
     changed: 0,
     failed: 0,
   });

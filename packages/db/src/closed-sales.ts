@@ -2,19 +2,19 @@ import { eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { assertMember, fold, foldSql } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
-import { companies, contacts, storeOrders } from './schema.js';
+import { contacts, storeOrders, workspaces } from './schema.js';
 import {
-  companyStore,
   goingOn,
   type OrderView,
   ofSale,
   orderViews,
   saleRank,
   saleReturned,
+  workspaceStore,
 } from './store-orders.js';
 import { escapeLike } from './text.js';
 
-// What a contact bought (88-chat-sales-panel, AD-108) and what a company sold (92-sales-tabs, AD-112): the
+// What a contact bought (88-chat-sales-panel, AD-108) and what a workspace sold (92-sales-tabs, AD-112): the
 // deals that ended and the orders of the store in one list. An order stands on its own unless it is the
 // one that speaks for a closed deal of the list.
 
@@ -76,7 +76,7 @@ const SALE = sql`
     coalesce(r.code, case when r.settled_version < r.version and s.hold_until > now()
       then s.hold_code end) as code,
     -- as dealSale tells it: with its order given back, a sale that does not match it is no trouble
-    case when r.problem = 'changed_after_order' and ${saleReturned(sql`d.id`, sql`d.company_id`)}
+    case when r.problem = 'changed_after_order' and ${saleReturned(sql`d.id`, sql`d.workspace_id`)}
       then null else r.problem end as problem) x
   where r.deal_id = d.id and (r.won or r.tried_at is not null)`;
 
@@ -89,16 +89,16 @@ export async function contactSales(
 ): Promise<ClosedSales> {
   const page = Math.max(1, Math.floor(pageNumber));
   const [c] = await tx
-    .select({ companyId: contacts.companyId })
+    .select({ workspaceId: contacts.workspaceId })
     .from(contacts)
     .where(eq(contacts.id, contactId));
   if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   const mine = sql`mine as (
-    select d.*, (select o.id from store_orders o where ${ofSale(sql`d.id`, sql`d.company_id`)}
+    select d.*, (select o.id from store_orders o where ${ofSale(sql`d.id`, sql`d.workspace_id`)}
       order by ${saleRank} limit 1) as order_id
     from deals d where d.contact_id = ${contactId}::uuid)`;
-  const ordersOf = sql`from store_orders where company_id = ${c.companyId}::uuid
+  const ordersOf = sql`from store_orders where workspace_id = ${c.workspaceId}::uuid
     and contact_id = ${contactId}::uuid`;
   const spokenFor = (which: 'open' | 'closed') =>
     sql`exists (select 1 from mine d where d.order_id = store_orders.id
@@ -145,7 +145,7 @@ export async function contactSales(
   return { goingOn: n?.going_on ?? 0, items, total: n?.total ?? 0, page, pageSize: SALES_PAGE };
 }
 
-// ------------------------------------------------------------------ of a company (92-sales-tabs)
+// ------------------------------------------------------------------ of a workspace (92-sales-tabs)
 
 export const SALE_STATES = [
   'attention',
@@ -162,7 +162,7 @@ export type SaleState = (typeof SALE_STATES)[number];
 /** `none`: orders somebody can give a contact, whatever their state; not the ones whose buyer was erased. */
 export type SaleFilter = SaleState | 'none';
 
-export interface CompanySale {
+export interface WorkspaceSale {
   kind: 'deal' | 'order';
   id: string;
   at: string;
@@ -183,20 +183,20 @@ export interface CompanySale {
   order: OrderView | null;
 }
 
-export interface CompanySales {
-  items: CompanySale[];
+export interface WorkspaceSales {
+  items: WorkspaceSale[];
   total: number;
   page: number;
   pageSize: number;
   /** These three with page 1 only. */
   counts?: Record<SaleFilter | 'all', number>;
-  /** What came in this month where the company is; the filters do not change it. */
+  /** What came in this month where the workspace is; the filters do not change it. */
   month?: { team: number; site: number };
-  /** The company has a store; one that is removed takes its orders with it. */
+  /** The workspace has a store; one that is removed takes its orders with it. */
   store?: boolean;
 }
 
-export interface CompanySaleFilters {
+export interface WorkspaceSaleFilters {
   state?: SaleFilter;
   ownerId?: string;
   contact?: string;
@@ -218,7 +218,7 @@ const LINK_SENT = sql`(
     where a.target_id = d.id and a.action = 'deal.link_send' and a.target_type = 'deal'
       and m.status is distinct from 'failed' and a.created_at >= n.news)
   or exists (select 1 from store_messages t join messages m on m.id = t.chat_message_id
-    where t.company_id = d.company_id and t.sale_id = d.id::text and t.purpose = 'sale_link'
+    where t.workspace_id = d.workspace_id and t.sale_id = d.id::text and t.purpose = 'sale_link'
       and t.status = 'sent' and m.created_at >= n.news))`;
 
 const paidOrder = (o: SQL) => sql`${o}.status = 'paid'`;
@@ -231,10 +231,10 @@ const orderEnd = (o: SQL) => sql`
   when ${o}.status in ('expired', 'canceled') then 'canceled'`;
 
 /**
- * Every row of the list of a company, with the one state that the row, the filters and the counts use
+ * Every row of the list of a workspace, with the one state that the row, the filters and the counts use
  * (criteria 2 and 3).
  */
-const companyRows = (companyId: string) => sql`
+const workspaceRows = (workspaceId: string) => sql`
   closed as materialized (
     select d.id, d.title, d.status, d.value_cents, d.contact_id, d.owner_user_id, d.conversation_id,
       d.closed_at, coalesce(d.closed_at, d.updated_at) as at, o.id as order_id, o.contact_id as order_contact,
@@ -253,11 +253,11 @@ const companyRows = (companyId: string) => sql`
     from deals d
     left join lateral (${SALE}) sale on true
     left join lateral (select o.* from store_orders o
-      where ${ofSale(sql`d.id`, sql`d.company_id`)} order by ${saleRank} limit 1) o on true
+      where ${ofSale(sql`d.id`, sql`d.workspace_id`)} order by ${saleRank} limit 1) o on true
     cross join lateral (select coalesce(greatest(d.closed_at,
       (select r.renewed_at from deal_sales r where r.deal_id = d.id)), '-infinity') as news) n
     left join lateral (select true as open, ${LINK_SENT} as sent where ${LINK_OPEN}) link on true
-    where d.company_id = ${companyId}::uuid
+    where d.workspace_id = ${workspaceId}::uuid
       and (d.status = 'won' or d.status = 'lost' and coalesce(sale.trouble, false))),
   listed as materialized (
     select 'deal' as kind, id, at, state, id as deal_id, title, status, value_cents, contact_id,
@@ -273,12 +273,12 @@ const companyRows = (companyId: string) => sql`
       d.id, d.title, d.status, (o.data ->> 'totalCents')::bigint, o.contact_id,
       null, d.owner_user_id, d.conversation_id, o.id, o.sale_id is null, false
     from store_orders o
-    left join deals d on d.id::text = o.sale_id and d.company_id = o.company_id
-    where o.company_id = ${companyId}::uuid
+    left join deals d on d.id::text = o.sale_id and d.workspace_id = o.workspace_id
+    where o.workspace_id = ${workspaceId}::uuid
       and not exists (select 1 from closed where closed.order_id = o.id))`;
 
 /** Everything but the state, over `listed l`, its order `o` and its contact `c`. */
-function saleFilters(f: CompanySaleFilters): SQL {
+function saleFilters(f: WorkspaceSaleFilters): SQL {
   const conds = [sql`true`];
   if (f.ownerId) conds.push(sql`l.owner_user_id = ${f.ownerId}::uuid`);
   if (f.contact) {
@@ -312,7 +312,7 @@ const stateSql = (state: SaleFilter) =>
     ? sql`(l.kind = 'order' and l.contact_id is null and o.contact_via is distinct from 'erased')`
     : sql`l.state = ${state}`;
 
-interface CompanyRow extends Record<string, unknown> {
+interface WorkspaceRow extends Record<string, unknown> {
   kind: 'deal' | 'order';
   id: string;
   at: string | Date;
@@ -333,21 +333,21 @@ interface CompanyRow extends Record<string, unknown> {
   total: number;
 }
 
-/** `GET /sales`: what a company sold, with what each sale still needs. */
-export async function companySales(
+/** `GET /sales`: what a workspace sold, with what each sale still needs. */
+export async function workspaceSales(
   tx: Tx,
   actor: Actor,
-  companyId: string,
-  filters: CompanySaleFilters = {},
+  workspaceId: string,
+  filters: WorkspaceSaleFilters = {},
   pageNumber = 1,
-): Promise<CompanySales> {
-  assertMember(actor, companyId);
+): Promise<WorkspaceSales> {
+  assertMember(actor, workspaceId);
   const page = Math.max(1, Math.floor(pageNumber));
   const from = sql`listed l
     left join contacts c on c.id = l.contact_id
     left join store_orders o on o.id = l.order_id`;
   const others = saleFilters(filters);
-  const rows = await tx.execute<CompanyRow>(sql`with ${companyRows(companyId)},
+  const rows = await tx.execute<WorkspaceRow>(sql`with ${workspaceRows(workspaceId)},
     page as (
       select l.*, c.name as contact_name, c.phone as contact_phone, (count(*) over ())::int as total
       from ${from}
@@ -361,7 +361,7 @@ export async function companySales(
     order by page.at desc, page.id desc`);
   const countSales = async () => {
     const [n] = await tx.execute<Record<SaleFilter | 'all', number>>(sql`
-      with ${companyRows(companyId)}
+      with ${workspaceRows(workspaceId)}
       select count(*)::int as "all", ${sql.join(
         [...SALE_STATES, 'none' as const].map(
           (s) => sql`(count(*) filter (where ${stateSql(s)}))::int as ${sql.identifier(s)}`,
@@ -377,8 +377,8 @@ export async function companySales(
     page === 1
       ? {
           counts: await countSales(),
-          month: await monthOf(tx, companyId),
-          store: (await companyStore(tx, companyId)) !== null,
+          month: await monthOf(tx, workspaceId),
+          store: (await workspaceStore(tx, workspaceId)) !== null,
         }
       : {};
   return {
@@ -411,27 +411,27 @@ export async function companySales(
  * What is paid now, by the day it was paid (criterion 5). A sale without an order here counts by the day it
  * closed, unless another order of it is paid: that one already counts.
  */
-async function monthOf(tx: Tx, companyId: string): Promise<{ team: number; site: number }> {
+async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; site: number }> {
   const [co] = await tx
-    .select({ timezone: companies.timezone })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ timezone: workspaces.timezone })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   const zone = co?.timezone ?? 'UTC';
   const inMonth = (at: SQL) =>
     sql`${at} >= (date_trunc('month', now() at time zone ${zone}::text) at time zone ${zone}::text)
       and ${at} < ((date_trunc('month', now() at time zone ${zone}::text) + interval '1 month') at time zone ${zone}::text)`;
   const [r] = await tx.execute<{ team: string | number; site: string | number }>(sql`
-    with ${companyRows(companyId)},
+    with ${workspaceRows(workspaceId)},
     paid as (
       select o.sale_id is null as site, greatest(0, coalesce((o.data ->> 'totalCents')::bigint, 0)
         - coalesce((o.data -> 'refund' ->> 'cents')::bigint, 0)) as cents
-      from store_orders o where o.company_id = ${companyId}::uuid and o.status = 'paid'
+      from store_orders o where o.workspace_id = ${workspaceId}::uuid and o.status = 'paid'
         and ${inMonth(sql`coalesce((o.data ->> 'paidAt')::timestamptz, o.ordered_at)`)}
       union all
       select false, coalesce(value_cents, 0) from closed
       where status = 'won' and order_id is null and (sale_state = 'ordered' or not in_store)
         and ${inMonth(sql`closed_at`)}
-        and not exists (select 1 from store_orders p where p.company_id = ${companyId}::uuid
+        and not exists (select 1 from store_orders p where p.workspace_id = ${workspaceId}::uuid
           and p.sale_id = closed.id::text and p.status = 'paid'))
     select coalesce(sum(cents) filter (where not site), 0) as team,
       coalesce(sum(cents) filter (where site), 0) as site from paid`);

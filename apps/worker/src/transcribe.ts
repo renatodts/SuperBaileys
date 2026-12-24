@@ -25,16 +25,16 @@ import type { AudioToMp3 } from './ffmpeg.js';
 import { conversationEvent, type RealtimeSink } from './wa.js';
 
 // Audio transcription jobs (27-audio-transcription, AD-046): read the stored file, call the
-// company's connection, write the transcript once. Logs carry ids, codes and counts only.
+// workspace's connection, write the transcript once. Logs carry ids, codes and counts only.
 
-/** Calls per company in flight (criterion 15). */
-export const TRANSCRIBE_IN_FLIGHT_PER_COMPANY = 2;
+/** Calls per workspace in flight (criterion 15). */
+export const TRANSCRIBE_IN_FLIGHT_PER_WORKSPACE = 2;
 export const TRANSCRIBE_BUSY_RETRY_MS = 3_000;
 /** One provider call never waits longer than this (criterion 12). */
 export const TRANSCRIBE_TIMEOUT_MS = 60_000;
 // above the slowest call plus the file read
 const SLOT_LIFETIME_MS = 150_000;
-const slotsKey = (companyId: string) => `transcribe:slots:${companyId}`;
+const slotsKey = (workspaceId: string) => `transcribe:slots:${workspaceId}`;
 
 export interface TranscribeOptions {
   redis: Redis;
@@ -89,8 +89,8 @@ export async function processTranscribe(
   const job: TranscribeJobRef = parsed.data;
   const release = await takeSlot(
     options.redis,
-    slotsKey(job.companyId),
-    TRANSCRIBE_IN_FLIGHT_PER_COMPANY,
+    slotsKey(job.workspaceId),
+    TRANSCRIBE_IN_FLIGHT_PER_WORKSPACE,
     SLOT_LIFETIME_MS,
   );
   if (!release) return { status: 'busy' };
@@ -165,7 +165,7 @@ export async function processTranscribe(
 
 async function publish(
   options: TranscribeOptions,
-  changed: { companyId: string; conversationId: string },
+  changed: { workspaceId: string; conversationId: string },
 ): Promise<void> {
   if (!options.realtime) return;
   await options.realtime(conversationEvent(changed, 'message')).catch(() => undefined);
@@ -184,7 +184,7 @@ export class TranscribeRetry extends Error {
   }
 }
 
-/** The `transcribe` consumer; a busy company's job goes back to delayed (criterion 15). */
+/** The `transcribe` consumer; a busy workspace's job goes back to delayed (criterion 15). */
 export function startTranscribeWorker(
   db: Db,
   options: TranscribeOptions & { concurrency?: number },

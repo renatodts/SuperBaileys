@@ -14,36 +14,36 @@ import {
 import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { EmptyState, ErrorLine, Modal, MoreMenu } from '../ui';
 import { Icon } from '../visual';
+import { useWorkspaceChoice } from '../workspace-choice';
 import { ReviewTags, useTagSuggestions } from './suggested-tags';
 
-type CompanyTag = TagDef & { companyId: string };
-const NO_TAGS: CompanyTag[] = [];
+type WorkspaceTag = TagDef & { workspaceId: string };
+const NO_TAGS: WorkspaceTag[] = [];
 
-/** Tags of one company, or of every company in view, refetched on `contact` events. */
-export function useTags(companyId: string | null) {
-  // what was read and for which company: the tags of another one never stand in for this one's
-  const [read, setRead] = useState<{ of: string | null; tags: CompanyTag[] | null } | null>(null);
+/** Tags of one workspace, or of every workspace in view, refetched on `contact` events. */
+export function useTags(workspaceId: string | null) {
+  // what was read and for which workspace: the tags of another one never stand in for this one's
+  const [read, setRead] = useState<{ of: string | null; tags: WorkspaceTag[] | null } | null>(null);
   const asked = useRef(0);
   const load = useCallback(async () => {
-    // '' = the page's company is not chosen yet (48-screen-layout criterion 11); null = every company
-    if (companyId === '') return;
+    // '' = the page's workspace is not chosen yet (48-screen-layout criterion 11); null = every workspace
+    if (workspaceId === '') return;
     asked.current += 1;
     const mine = asked.current;
     try {
-      const tags = await api<CompanyTag[]>(
-        companyId ? `/tags?companyId=${encodeURIComponent(companyId)}` : '/tags',
+      const tags = await api<WorkspaceTag[]>(
+        workspaceId ? `/tags?workspaceId=${encodeURIComponent(workspaceId)}` : '/tags',
       );
-      if (mine === asked.current) setRead({ of: companyId, tags });
+      if (mine === asked.current) setRead({ of: workspaceId, tags });
     } catch {
       // a refresh that failed keeps what is on screen
       if (mine === asked.current)
-        setRead((r) => (r?.of === companyId && r.tags ? r : { of: companyId, tags: null }));
+        setRead((r) => (r?.of === workspaceId && r.tags ? r : { of: workspaceId, tags: null }));
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -53,7 +53,7 @@ export function useTags(companyId: string | null) {
     },
     () => void load(),
   );
-  const mine = read?.of === companyId ? read : null;
+  const mine = read?.of === workspaceId ? read : null;
   const failed = mine !== null && mine.tags === null;
   return { tags: failed ? NO_TAGS : (mine?.tags ?? null), failed, reload: load };
 }
@@ -67,20 +67,20 @@ export function errorOf(tr: Translate, err: unknown, deleting?: string): string 
     : text;
 }
 
-/** A contact's tags with remove buttons and a picker of the company's other tags (criterion 18). */
+/** A contact's tags with remove buttons and a picker of the workspace's other tags (criterion 18). */
 export function TagEditor({
   contactId,
-  companyId,
+  workspaceId,
   tags,
   onChanged,
 }: {
   contactId: string;
-  companyId: string;
+  workspaceId: string;
   tags: TagView[];
   onChanged: () => void;
 }) {
   const tr = useT();
-  const { tags: all } = useTags(companyId);
+  const { tags: all } = useTags(workspaceId);
   const setError = useToast('error');
   const [busy, setBusy] = useState(false);
 
@@ -101,7 +101,7 @@ export function TagEditor({
   return (
     <div className="tag-editor">
       {all && all.length === 0 && tags.length === 0 ? (
-        <span className="muted">{tr('contacts.theCompanyHasNoTagsYet')}</span>
+        <span className="muted">{tr('contacts.theWorkspaceHasNoTagsYet')}</span>
       ) : (
         // 48-screen-layout criterion 10: restricted chips with the tags' ids; each change saves
         <ChipsInput
@@ -125,21 +125,21 @@ export function TagEditor({
 
 /**
  * The "Tags" tab (criteria 14-17), with the suggestions that wait for a decision in one notice over the
- * list (114-tags-one-tab): company admins and masters only.
+ * list (114-tags-one-tab): workspace admins and masters only.
  */
 export function TagsAdmin({
-  companies,
+  workspaces,
   userId,
   onShowContacts,
 }: {
-  companies: Me['companies'];
+  workspaces: Me['workspaces'];
   userId: string;
   onShowContacts: (filter: SuggestionFilter) => void;
 }) {
   const tr = useT();
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
-  const { tags, failed, reload } = useTags(companyId);
-  const suggestions = useTagSuggestions(companyId);
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(userId, workspaces);
+  const { tags, failed, reload } = useTags(workspaceId);
+  const suggestions = useTagSuggestions(workspaceId);
   const waiting = suggestions.data && reviewText(tr, suggestions.data);
   // the notice sits over the list: both show at once, so the list never moves down
   const ready = tags !== null && (suggestions.data !== null || suggestions.error !== null);
@@ -201,7 +201,7 @@ export function TagsAdmin({
         api('/tags', {
           method: 'POST',
           body: {
-            companyId,
+            workspaceId,
             name: String(data.get('name') ?? ''),
             color: String(data.get('color') ?? 'gray'),
           },
@@ -227,18 +227,18 @@ export function TagsAdmin({
   }
 
   return (
-    <section aria-label={tr('contacts.companyTags')}>
+    <section aria-label={tr('contacts.workspaceTags')}>
       <div className="contact-filters">
-        {companies.length > 1 && (
+        {workspaces.length > 1 && (
           <select
-            aria-label={tr('common.company')}
-            value={companyId}
+            aria-label={tr('common.workspace')}
+            value={workspaceId}
             onChange={(e) => {
               edit(null);
-              setCompanyId(e.target.value);
+              setWorkspaceId(e.target.value);
             }}
           >
-            {companies.map((c) => (
+            {workspaces.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -284,7 +284,7 @@ export function TagsAdmin({
       )}
       {reviewing && suggestions.data && (
         <ReviewTags
-          companyId={companyId}
+          workspaceId={workspaceId}
           data={suggestions.data}
           reload={suggestions.reload}
           onTagsChanged={reload}

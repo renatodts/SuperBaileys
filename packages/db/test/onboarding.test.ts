@@ -8,14 +8,14 @@ import { type Actor, resolveConversation, takeConversation } from '../src/inbox.
 import { firstSteps } from '../src/onboarding.js';
 import {
   botAgents,
-  companies,
-  companyMembers,
   contacts,
   conversations,
   invitations,
   quickReplies,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -34,10 +34,10 @@ const person = async (name: string) => {
   return u?.id as string;
 };
 const admin = () =>
-  withTenant(app.db, { companyIds: [ids.x] }, (tx) => firstSteps(tx, ids.dora, [ids.x]));
+  withTenant(app.db, { workspaceIds: [ids.x] }, (tx) => firstSteps(tx, ids.dora, [ids.x]));
 const other = () =>
-  withTenant(app.db, { companyIds: [ids.y] }, (tx) => firstSteps(tx, ids.mario, [ids.y]));
-const invite = (v: { companyId: string; role: string; acceptedUserId?: string }) =>
+  withTenant(app.db, { workspaceIds: [ids.y] }, (tx) => firstSteps(tx, ids.mario, [ids.y]));
+const invite = (v: { workspaceId: string; role: string; acceptedUserId?: string }) =>
   owner.db
     .insert(invitations)
     .values({
@@ -53,16 +53,16 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   const made = await owner.db
-    .insert(companies)
+    .insert(workspaces)
     .values(['X', 'Y'].map((name) => ({ name })))
     .returning();
   ids.x = made[0]?.id as string;
   ids.y = made[1]?.id as string;
   ids.dora = await person('dora');
   ids.mario = await person('mario');
-  await owner.db.insert(companyMembers).values([
-    { companyId: ids.x, userId: ids.dora, role: 'admin' },
-    { companyId: ids.y, userId: ids.mario, role: 'admin' },
+  await owner.db.insert(workspaceMembers).values([
+    { workspaceId: ids.x, userId: ids.dora, role: 'admin' },
+    { workspaceId: ids.y, userId: ids.mario, role: 'admin' },
   ]);
 });
 afterAll(async () => {
@@ -71,13 +71,13 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-it('starts with nothing done, and what another company has does not count', async () => {
-  await owner.db.insert(quickReplies).values({ companyId: ids.y, shortcut: 'oi', text: 'Oi' });
+it('starts with nothing done, and what another workspace has does not count', async () => {
+  await owner.db.insert(quickReplies).values({ workspaceId: ids.y, shortcut: 'oi', text: 'Oi' });
   expect(await admin()).toEqual(none);
 });
 
 it('counts a number once it connected, a quick reply and a flow', async () => {
-  const own = { companyId: ids.x };
+  const own = { workspaceId: ids.x };
   const [n] = await owner.db
     .insert(waNumbers)
     .values({ ...own, label: 'Loja' })
@@ -94,24 +94,24 @@ it('counts a number once it connected, a quick reply and a flow', async () => {
 
 it('counts a team only with somebody else', async () => {
   // the invitation this admin came by
-  await invite({ companyId: ids.x, role: 'admin', acceptedUserId: ids.dora });
+  await invite({ workspaceId: ids.x, role: 'admin', acceptedUserId: ids.dora });
   expect((await admin()).team).toBe(false);
-  const [sent] = await invite({ companyId: ids.x, role: 'agent' });
+  const [sent] = await invite({ workspaceId: ids.x, role: 'agent' });
   expect((await admin()).team).toBe(true);
   await owner.db
     .update(invitations)
     .set({ revokedAt: new Date() })
     .where(eq(invitations.id, sent?.id as string));
   expect((await admin()).team).toBe(false);
-  // an invitation to another company counts there alone
+  // an invitation to another workspace counts there alone
   expect((await other()).team).toBe(false);
-  await invite({ companyId: ids.y, role: 'admin' });
+  await invite({ workspaceId: ids.y, role: 'admin' });
   expect((await other()).team).toBe(true);
   expect((await admin()).team).toBe(false);
 });
 
 it('keeps a conversation as taken after it is resolved', async () => {
-  const own = { companyId: ids.x };
+  const own = { workspaceId: ids.x };
   const [n] = await owner.db.select().from(waNumbers);
   const [k] = await owner.db
     .insert(contacts)
@@ -124,7 +124,7 @@ it('keeps a conversation as taken after it is resolved', async () => {
   expect((await admin()).conversation).toBe(false);
   const dora: Actor = { id: ids.dora, name: 'Dora', roleIn: () => 'admin' };
   const act = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { companyIds: [ids.x] }, fn);
+    withTenant(app.db, { workspaceIds: [ids.x] }, fn);
   await act((tx) => takeConversation(tx, id, dora));
   await act((tx) => resolveConversation(tx, id, dora));
   expect((await admin()).conversation).toBe(true);

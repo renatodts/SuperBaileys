@@ -17,7 +17,7 @@ import type { DomainNet } from '../src/domain-net.js';
 import { RealtimeHub } from '../src/realtime.js';
 import { THROTTLE } from '../src/session.js';
 
-// 80-company-brand through the api: what a company's domain opens, and to whom.
+// 80-company-brand through the api: what a workspace's domain opens, and to whom.
 
 const redis = new Redis(
   process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379',
@@ -36,7 +36,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
-let answers = { companyId: null as string | null };
+let answers = { workspaceId: null as string | null };
 const looked: string[] = [];
 const net: DomainNet = {
   zoneOf: async (d) => {
@@ -57,7 +57,7 @@ beforeAll(async () => {
   await withSystem(owner.db, async (tx) => {
     for (const c of ['x', 'y', 'w']) {
       const [r] = await tx
-        .insert(schema.companies)
+        .insert(schema.workspaces)
         .values({
           name: c.toUpperCase(),
           domain: c === 'x' ? X : null,
@@ -91,7 +91,7 @@ beforeAll(async () => {
     }
     await makeAdmins(tx, [id.master], id.x, id.y, id.w);
     await makeAdmins(tx, [id.rootmaster], id.x, id.y);
-    await tx.insert(schema.companyMembers).values(
+    await tx.insert(schema.workspaceMembers).values(
       (
         [
           ['x', 'adminx', 'admin'],
@@ -101,7 +101,7 @@ beforeAll(async () => {
           ['y', 'both', 'agent'],
         ] as const
       ).map(([c, u, role]) => ({
-        companyId: id[c] ?? '',
+        workspaceId: id[c] ?? '',
         userId: id[u] ?? '',
         role,
       })),
@@ -159,10 +159,10 @@ const cookieOf = async (n: string, host = MAIN) => {
   return r.cookie as string;
 };
 
-describe('signing in on a company domain (criteria 6, 7)', () => {
-  it('shows the company brand before login', async () => {
+describe('signing in on a workspace domain (criteria 6, 7)', () => {
+  it('shows the workspace brand before login', async () => {
     expect((await call('GET', '/branding', { host: X })).body).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       appName: 'Loja X',
       pinned: true,
     });
@@ -175,25 +175,25 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
     for (const n of ['agentx', 'adminx', 'both', 'master', 'rootmaster']) {
       const { status, body } = await login(n, X);
       expect([n, status]).toEqual([n, 200]);
-      expect(body.companies.map((c: { id: string }) => c.id)).toEqual([id.x]);
+      expect(body.workspaces.map((c: { id: string }) => c.id)).toEqual([id.x]);
       expect(body.isSuperAdmin).toBe(false);
     }
   });
-  it('a super-admin has no power over the installation there, nor an admin over another company', async () => {
+  it('a super-admin has no power over the installation there, nor an admin over another workspace', async () => {
     const cookie = await cookieOf('rootmaster', X);
     const o = { cookie, host: X };
     expect((await call('GET', '/me', o)).body.isSuperAdmin).toBe(false);
     expect((await call('GET', '/admin/workspaces', o)).status).toBe(403);
     expect((await call('GET', '/admin/domains/waiting', o)).status).toBe(403);
     expect((await call('GET', '/admin/branding', o)).status).toBe(403);
-    expect((await call('GET', `/account/companies/${id.y}/branding`, o)).status).toBe(403);
-    expect((await call('GET', `/account/companies/${id.x}/branding`, o)).status).toBe(200);
-    const listed = (await call('GET', '/account/companies', o)).body as { id: string }[];
+    expect((await call('GET', `/account/workspaces/${id.y}/branding`, o)).status).toBe(403);
+    expect((await call('GET', `/account/workspaces/${id.x}/branding`, o)).status).toBe(200);
+    const listed = (await call('GET', '/account/workspaces', o)).body as { id: string }[];
     expect(listed.map((c) => c.id)).toEqual([id.x]);
     const log = (await call('GET', '/account/audit', o)).body.items as {
-      company: { id: string };
+      workspace: { id: string };
     }[];
-    expect(log.every((i) => i.company.id === id.x)).toBe(true);
+    expect(log.every((i) => i.workspace.id === id.x)).toBe(true);
   });
   it('a session is worth nothing on another host (break C1)', async () => {
     const there = await cookieOf('rootmaster', X);
@@ -204,13 +204,13 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
     expect((await call('GET', '/me', { cookie: main })).body.isSuperAdmin).toBe(true);
     expect((await call('GET', '/me', { cookie: main, host: X })).status).toBe(401);
   });
-  it('ends when the company is archived', async () => {
+  it('ends when the workspace is archived', async () => {
     const cookie = await cookieOf('agentx', X);
     const set = (status: 'archived' | 'active') =>
       owner.db
-        .update(schema.companies)
+        .update(schema.workspaces)
         .set({ status })
-        .where(eq(schema.companies.id, id.x ?? ''));
+        .where(eq(schema.workspaces.id, id.x ?? ''));
     await set('archived');
     expect((await call('GET', '/me', { cookie, host: X })).status).toBe(401);
     expect((await login('master', X)).status).toBe(401);
@@ -219,37 +219,37 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
 });
 
 describe('the agency domain and the main address (criteria 4, 10)', () => {
-  it('the old domain of an agency serves all the companies it held', async () => {
+  it('the old domain of an agency serves all the workspaces it held', async () => {
     const { body } = await login('both', AGENCY);
-    expect(body.companies).toHaveLength(2);
-    expect((await login('master', AGENCY)).body.companies).toHaveLength(2);
+    expect(body.workspaces).toHaveLength(2);
+    expect((await login('master', AGENCY)).body.workspaces).toHaveLength(2);
   });
-  it('the brand after login: the only company, or the default', async () => {
+  it('the brand after login: the only workspace, or the default', async () => {
     const brand = async (n: string) =>
-      (await call('GET', '/branding', { cookie: await cookieOf(n) })).body.companyId;
+      (await call('GET', '/branding', { cookie: await cookieOf(n) })).body.workspaceId;
     expect(await brand('agentx')).toBe(id.x);
     expect(await brand('both')).toBeNull();
     expect(await brand('master')).toBeNull();
     const there = { cookie: await cookieOf('agentx', AGENCY), host: AGENCY };
     expect((await call('GET', '/branding', there)).body).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       pinned: true,
     });
   });
 });
 
-describe('who edits a company brand and domain (criterion 2)', () => {
+describe('who edits a workspace brand and domain (criterion 2)', () => {
   it('refuses before any lookup', async () => {
     const urls = (c: string) =>
       [
-        ['GET', `/account/companies/${c}/branding`],
-        ['PATCH', `/account/companies/${c}/branding`],
-        ['PUT', `/account/companies/${c}/branding/logo`],
-        ['DELETE', `/account/companies/${c}/branding/logo`],
-        ['GET', `/account/companies/${c}/domain`],
-        ['PUT', `/account/companies/${c}/domain`],
-        ['POST', `/account/companies/${c}/domain/check`],
-        ['DELETE', `/account/companies/${c}/domain/a.example.com`],
+        ['GET', `/account/workspaces/${c}/branding`],
+        ['PATCH', `/account/workspaces/${c}/branding`],
+        ['PUT', `/account/workspaces/${c}/branding/logo`],
+        ['DELETE', `/account/workspaces/${c}/branding/logo`],
+        ['GET', `/account/workspaces/${c}/domain`],
+        ['PUT', `/account/workspaces/${c}/domain`],
+        ['POST', `/account/workspaces/${c}/domain/check`],
+        ['DELETE', `/account/workspaces/${c}/domain/a.example.com`],
       ] as const;
     const statuses = async (c: string, cookie?: string) =>
       new Set(
@@ -263,18 +263,18 @@ describe('who edits a company brand and domain (criterion 2)', () => {
     expect(await statuses('nope', master)).toEqual(new Set([404]));
     expect(looked).toEqual([]);
   });
-  it('the live check tells this company from its siblings', async () => {
+  it('the live check tells this workspace from its siblings', async () => {
     const cookie = await cookieOf('adminx');
     const check = async () => {
       await redis.del(`domain:check:${id.x}:pace`);
-      const r = await call('POST', `/account/companies/${id.x}/domain/check`, { cookie });
+      const r = await call('POST', `/account/workspaces/${id.x}/domain/check`, { cookie });
       return r.body.live.status;
     };
-    answers = { companyId: id.x ?? '' };
+    answers = { workspaceId: id.x ?? '' };
     expect(await check()).toBe('active');
-    answers = { companyId: id.y ?? '' };
+    answers = { workspaceId: id.y ?? '' };
     expect(await check()).toBe('error');
-    answers = { companyId: null };
+    answers = { workspaceId: null };
     expect(await check()).toBe('error');
   });
 });
@@ -284,12 +284,12 @@ describe('invitations there (criteria 8, 9)', () => {
     const cookie = await cookieOf('master');
     const r = await call('POST', '/account/invitations', {
       cookie,
-      payload: { email, role, companyId: id[c] },
+      payload: { email, role, workspaceId: id[c] },
     });
     expect(r.status).toBe(201);
     return r.body.token as string;
   };
-  it('another company is not found; the brand is the company', async () => {
+  it('another workspace is not found; the brand is the workspace', async () => {
     const y = await invite(mail('new1'), 'agent', 'y');
     const w = await invite(mail('new2'), 'admin', 'w');
     for (const t of [y, w]) {
@@ -301,12 +301,12 @@ describe('invitations there (criteria 8, 9)', () => {
     }
     const x = await invite(mail('new3'), 'agent', 'x');
     const view = (await call('GET', `/invitations/${x}`)).body;
-    expect(view.brand).toMatchObject({ companyId: id.x, appName: 'Loja X' });
+    expect(view.brand).toMatchObject({ workspaceId: id.x, appName: 'Loja X' });
     expect(view.passwordHere).toBe(false);
     const payload = { name: 'New', password: PASSWORD };
     const r = await call('POST', `/invitations/${x}/accept`, { host: X, payload });
     expect(r.status).toBe(200);
-    expect((await call('GET', '/me', { host: X, cookie: r.cookie })).body.companies).toHaveLength(
+    expect((await call('GET', '/me', { host: X, cookie: r.cookie })).body.workspaces).toHaveLength(
       1,
     );
     expect((await call('GET', '/me', { cookie: r.cookie })).status).toBe(401);
@@ -326,7 +326,7 @@ describe('invitations there (criteria 8, 9)', () => {
     expect((await accept(PASSWORD, MAIN)).body.error).toBe('login_required');
     const ok = await accept(PASSWORD);
     expect(ok.status).toBe(200);
-    expect(ok.body.companies.map((c: { id: string }) => c.id)).toEqual([id.x]);
+    expect(ok.body.workspaces.map((c: { id: string }) => c.id)).toEqual([id.x]);
   });
   it('counts wrong passwords there with those of the login', async () => {
     const t = await invite(mail('agenty'), 'agent', 'x');
@@ -342,7 +342,7 @@ describe('invitations there (criteria 8, 9)', () => {
 });
 
 describe('live events there (criterion 7)', () => {
-  it('carry that company alone, for an admin of several too, and end when it is archived', async () => {
+  it('carry that workspace alone, for an admin of several too, and end when it is archived', async () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const { port } = app.server.address() as AddressInfo;
     const res = await fetch(`http://127.0.0.1:${port}/events`, {
@@ -358,8 +358,8 @@ describe('live events there (criterion 7)', () => {
       }
       ended = true;
     })();
-    const event = (companyId: string | undefined) => ({
-      companyId: companyId ?? '',
+    const event = (workspaceId: string | undefined) => ({
+      workspaceId: workspaceId ?? '',
       kind: 'conversation' as const,
       conversationId: randomUUID(),
     });
@@ -368,9 +368,9 @@ describe('live events there (criterion 7)', () => {
     await expect.poll(() => text.includes(id.x ?? '-')).toBe(true);
     expect(text).not.toContain(id.y);
     await owner.db
-      .update(schema.companies)
+      .update(schema.workspaces)
       .set({ status: 'archived' })
-      .where(eq(schema.companies.id, id.x ?? ''));
+      .where(eq(schema.workspaces.id, id.x ?? ''));
     await publishRealtime(redis, event(id.x));
     await expect.poll(() => ended, { timeout: 5000 }).toBe(true);
   });

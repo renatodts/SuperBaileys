@@ -1,6 +1,12 @@
 import { eq, isNull, or } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Manager, manageCtx, setCompanyStatus } from '../src/accounts.js';
+import { type Manager, manageCtx, setWorkspaceStatus } from '../src/accounts.js';
+import { pinnedPanel } from '../src/branding.js';
+import { createDb, type DbHandle } from '../src/client.js';
+import { InboxError } from '../src/inbox.js';
+import { settleWaitingDomain, waitingDomains } from '../src/legacy-organizations.js';
+import { auditLog, users, workspaces } from '../src/schema.js';
+import { withSystem, withTenant } from '../src/tenant.js';
 import {
   addressResult,
   claimDomain,
@@ -14,13 +20,7 @@ import {
   setDomainByHand,
   tlsAllowed,
   txtResult,
-} from '../src/agency-domains.js';
-import { pinnedPanel } from '../src/branding.js';
-import { createDb, type DbHandle } from '../src/client.js';
-import { InboxError } from '../src/inbox.js';
-import { settleWaitingDomain, waitingDomains } from '../src/legacy-organizations.js';
-import { auditLog, companies, users } from '../src/schema.js';
-import { withSystem, withTenant } from '../src/tenant.js';
+} from '../src/workspace-domains.js';
 import { agencies, createTestDatabase, insideOrganization, type TestDatabase } from './helpers.js';
 
 // 52-agency-domains: claim, DNS proof, HTTPS, going live and the edge's permission.
@@ -28,7 +28,7 @@ import { agencies, createTestDatabase, insideOrganization, type TestDatabase } f
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-/** The admin of a company, and the organization the database still keeps for it. */
+/** The admin of a workspace, and the organization the database still keeps for it. */
 type Owner = Manager & { co: string; organizationId: string };
 let mA: Owner;
 let mB: Owner;
@@ -78,7 +78,7 @@ const actions = async (m: Owner) =>
     await owner.db
       .select()
       .from(auditLog)
-      .where(or(eq(auditLog.companyId, m.co), isNull(auditLog.companyId)))
+      .where(or(eq(auditLog.workspaceId, m.co), isNull(auditLog.workspaceId)))
       .orderBy(auditLog.createdAt)
   ).map((r) => r.action);
 async function golive(m: Owner, domain: string, token: string) {
@@ -89,7 +89,7 @@ async function golive(m: Owner, domain: string, token: string) {
 async function reset() {
   const none = { domain: null, domainSetup: null, status: 'active' as const };
   await owner.db.update(agencies).set(none);
-  await owner.db.update(companies).set(none);
+  await owner.db.update(workspaces).set(none);
   await owner.db.delete(auditLog);
 }
 
@@ -102,10 +102,10 @@ beforeAll(async () => {
       .insert(users)
       .values({ name: n, email: `${n}@x.com`, passwordHash: 'x' })
       .returning();
-    const [c] = await owner.db.insert(companies).values({ name: n }).returning();
+    const [c] = await owner.db.insert(workspaces).values({ name: n }).returning();
     if (!u || !c) throw new Error('seed');
     const organizationId = await insideOrganization(owner.db, { name: n }, c.id);
-    return { id: u.id, name: n, adminCompanyIds: [c.id], co: c.id, organizationId };
+    return { id: u.id, name: n, adminWorkspaceIds: [c.id], co: c.id, organizationId };
   };
   mA = await make('sol');
   mB = await make('lua');
@@ -189,11 +189,11 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
 
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'ok'));
     expect(await view(mA)).toMatchObject({ claim: null, live: { domain: d, status: 'active' } });
-    expect(await pinnedPanel(app.db, d)).toEqual({ companyId: mA.co });
+    expect(await pinnedPanel(app.db, d)).toEqual({ workspaceId: mA.co });
     expect(await actions(mA)).toEqual([
-      'company.domain_requested',
-      'company.domain_verified',
-      'company.domain_set',
+      'workspace.domain_requested',
+      'workspace.domain_verified',
+      'workspace.domain_set',
     ]);
   });
 
@@ -221,7 +221,7 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
     await as(mA, (tx) => recordClaimDns(tx, mA, mA.co, of, good('n')));
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'unreachable'));
     expect(await pinnedPanel(app.db, 'old.sol.com.br')).toEqual({
-      companyId: mA.co,
+      workspaceId: mA.co,
     });
     expect(await tlsAllowed(app.db, 'old.sol.com.br')).toBe(true);
     expect((await view(mA)).live?.domain).toBe('old.sol.com.br');
@@ -257,7 +257,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       live: null,
       claim: { status: 'error', problems: ['taken'] },
     });
-    // the real probe sees the other company's brand there (review finding 2)
+    // the real probe sees the other workspace's brand there (review finding 2)
     const later = new Date(Date.now() + 11 * 60_000);
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'other_site', later));
     const row = await as(mA, (tx) => getPanelDomain(tx, mA, mA.co));
@@ -266,7 +266,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       problems: ['taken'],
     });
     expect(await pinnedPanel(app.db, of.domain)).toEqual({
-      companyId: mB.co,
+      workspaceId: mB.co,
     });
   });
   it('a registration holds the host for a week; whoever proves it first has it', async () => {
@@ -303,7 +303,9 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     expect(await err(claim(mA, 'app.example.com', 't'))).toBe('422 domain_in_use');
     expect(await err(claim(mA, TARGET.host, 't'))).toBe('422 domain_in_use');
     expect(await err(claim(mA, 'https://x.com', 't'))).toBe('400 invalid_domain');
-    expect(await err(claim({ ...mA, adminCompanyIds: [] }, 'a.b.com', 't'))).toBe('403 forbidden');
+    expect(await err(claim({ ...mA, adminWorkspaceIds: [] }, 'a.b.com', 't'))).toBe(
+      '403 forbidden',
+    );
   });
   it('five verified domains in seven days', async () => {
     await reset();
@@ -314,7 +316,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     const [first] = await owner.db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.action, 'company.domain_verified'))
+      .where(eq(auditLog.action, 'workspace.domain_verified'))
       .orderBy(auditLog.createdAt);
     await owner.db
       .update(auditLog)
@@ -336,8 +338,8 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     expect(await view(mA)).toMatchObject({ claim: null, live: null });
     expect(await tlsAllowed(app.db, 'a.sol.com.br')).toBe(false);
     expect((await actions(mA)).slice(-2)).toEqual([
-      'company.domain_cancelled',
-      'company.domain_set',
+      'workspace.domain_cancelled',
+      'workspace.domain_set',
     ]);
   });
 });
@@ -360,20 +362,20 @@ describe('the operator and the edge (criteria 2, 10, 11)', () => {
     expect(domainView(row, null)).toMatchObject({ enabled: false, claim: null });
     expect(domainView(row, null).live?.domain).toBe('op.sol.com.br');
   });
-  it('an archived company gets no certificate; unknown hosts neither', async () => {
-    await sys((tx) => setCompanyStatus(tx, mA, mA.co, 'archived'));
+  it('an archived workspace gets no certificate; unknown hosts neither', async () => {
+    await sys((tx) => setWorkspaceStatus(tx, mA, mA.co, 'archived'));
     expect(await tlsAllowed(app.db, 'op.sol.com.br')).toBe(false);
-    await sys((tx) => setCompanyStatus(tx, mA, mA.co, 'active'));
+    await sys((tx) => setWorkspaceStatus(tx, mA, mA.co, 'active'));
     expect(await tlsAllowed(app.db, 'op.sol.com.br')).toBe(true);
     expect(await tlsAllowed(app.db, 'unknown.example')).toBe(false);
     expect(await tlsAllowed(app.db, '')).toBe(false);
   });
 });
 
-describe('domains with no company yet (118-workspaces-only criterion 10)', () => {
+describe('domains with no workspace yet (118-workspaces-only criterion 10)', () => {
   const H = 'antigo.sol.com.br';
-  const settle = (companyId: string | null, host = 'app.example.com') =>
-    sys((tx) => settleWaitingDomain(tx, SUPER, { domain: H, companyId }, host));
+  const settle = (workspaceId: string | null, host = 'app.example.com') =>
+    sys((tx) => settleWaitingDomain(tx, SUPER, { domain: H, workspaceId }, host));
   const wait = async () => {
     await reset();
     const live = { domain: H, check: { at: T0.toISOString(), https: 'ok' } };
@@ -385,11 +387,11 @@ describe('domains with no company yet (118-workspaces-only criterion 10)', () =>
   it('lists what its people open there, and gives it live to the one picked', async () => {
     await wait();
     const [other] = await owner.db
-      .insert(companies)
+      .insert(workspaces)
       .values({ name: 'outra', domain: 'outra.sol.com.br' })
       .returning();
     const id = String(other?.id);
-    await owner.sql`update companies set agency_id = ${mA.organizationId} where id = ${id}`;
+    await owner.sql`update workspaces set agency_id = ${mA.organizationId} where id = ${id}`;
     expect(await sys(waitingDomains)).toEqual([
       {
         domain: H,
@@ -407,28 +409,28 @@ describe('domains with no company yet (118-workspaces-only criterion 10)', () =>
     expect(await err(settle(mA.co, H))).toBe('422 domain_in_use');
     // an old registration of the same host, which can never finish, does not hold it
     const old = { domain: H, token: 't', at: new Date().toISOString() };
-    await owner.sql`alter table companies disable trigger companies_panel_domain`;
+    await owner.sql`alter table workspaces disable trigger workspaces_panel_domain`;
     await owner.db
-      .update(companies)
+      .update(workspaces)
       .set({ domainSetup: { claim: old } })
-      .where(eq(companies.id, mB.co));
-    await owner.sql`alter table companies enable trigger companies_panel_domain`;
+      .where(eq(workspaces.id, mB.co));
+    await owner.sql`alter table workspaces enable trigger workspaces_panel_domain`;
     // refused, it goes on opening for everybody
     expect(await pinnedPanel(app.db, H)).toEqual({
-      companyId: null,
+      workspaceId: null,
       organizationId: mA.organizationId,
     });
     await settle(mA.co);
-    expect(await pinnedPanel(app.db, H)).toEqual({ companyId: mA.co });
+    expect(await pinnedPanel(app.db, H)).toEqual({ workspaceId: mA.co });
     expect((await view(mA)).live).toMatchObject({ domain: H, status: 'active' });
     expect(await sys(waitingDomains)).toEqual([]);
     expect(await err(settle(mA.co))).toBe('404 not_found');
-    expect(await actions(mA)).toEqual(['company.domain_set']);
-    await owner.db.delete(companies).where(eq(companies.id, id));
+    expect(await actions(mA)).toEqual(['workspace.domain_set']);
+    await owner.db.delete(workspaces).where(eq(workspaces.id, id));
   });
   it('lets it go; with nobody active it can only do that', async () => {
     await wait();
-    await owner.db.update(companies).set({ status: 'archived' }).where(eq(companies.id, mA.co));
+    await owner.db.update(workspaces).set({ status: 'archived' }).where(eq(workspaces.id, mA.co));
     expect((await sys(waitingDomains))[0]?.workspaces).toEqual([]);
     expect(await err(settle(mA.co))).toBe('404 not_found');
     await settle(null);

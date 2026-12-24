@@ -38,8 +38,8 @@ export const sales = {
   thePipelineNeedsAtLeastOne: 'The pipeline needs at least one stage.',
   theListChangedWhileYouWere:
     'The list changed while you were moving the item. Check the order and try again.',
-  theCompanyAlreadyHasTheMaximum: 'The workspace already has the maximum of 10 pipelines.',
-  limitOf50FieldsPerCompany: 'Limit of 50 fields per workspace reached.',
+  theWorkspaceAlreadyHasTheMaximum: 'The workspace already has the maximum of 10 pipelines.',
+  limitOf50FieldsPerWorkspace: 'Limit of 50 fields per workspace reached.',
   thePipelineAlreadyHasTheMaximum: 'The pipeline already has the maximum of 20 stages.',
   onlyAdminsCanDoThis: 'Only admins can do this.',
   notFoundItMayHaveBeen: 'Not found. It may have been deleted.',

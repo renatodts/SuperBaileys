@@ -15,7 +15,7 @@ import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
 import { EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
 type Preset = '7' | '30' | '90' | 'custom';
 
@@ -24,15 +24,15 @@ function reportErrorText(tr: Translate, code: string | undefined): string {
   if (code === 'invalid_request') {
     return tr('reports.invalidPeriodUseStartAndEnd');
   }
-  if (code === 'forbidden') return tr('reports.onlyCompanyAdminsSeeTheReports');
+  if (code === 'forbidden') return tr('reports.onlyWorkspaceAdminsSeeTheReports');
   return tr('reports.couldntLoadTheReportTryAgain');
 }
 
 /** "Bots › Reports" (33-bot-fixes-reports criteria 18-21): runs per flow and period. */
 export function BotReports({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [preset, setPreset] = useState<Preset>('7');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -45,7 +45,7 @@ export function BotReports({ me }: { me: Me }) {
 
   const load = useCallback(
     async (q: { preset: Preset; from: string; to: string; by: 'start' | 'end' }) => {
-      if (!companyId) return;
+      if (!workspaceId) return;
       const ask = ++latest.current;
       const period =
         q.preset === 'custom'
@@ -53,7 +53,9 @@ export function BotReports({ me }: { me: Me }) {
           : `days=${q.preset}`;
       setLoading(true);
       try {
-        const r = await api<BotReport>(`/bot-reports?companyId=${companyId}&${period}&by=${q.by}`);
+        const r = await api<BotReport>(
+          `/bot-reports?workspaceId=${workspaceId}&${period}&by=${q.by}`,
+        );
         if (ask !== latest.current) return;
         setReport(r);
         setError(null);
@@ -70,10 +72,10 @@ export function BotReports({ me }: { me: Me }) {
         if (ask === latest.current) setLoading(false);
       }
     },
-    [companyId, tr],
+    [workspaceId, tr],
   );
 
-  // a new company, period preset or grouping reloads at once, a custom period too (with the dates
+  // a new workspace, period preset or grouping reloads at once, a custom period too (with the dates
   // shown); typing a date waits for "Apply" (criterion 19, review F2)
   // biome-ignore lint/correctness/useExhaustiveDependencies: from/to only apply on "Apply"
   useEffect(() => {
@@ -133,7 +135,7 @@ export function BotReports({ me }: { me: Me }) {
   };
 
   return (
-    <BotArea me={me} page="reports" company={company} className="bot-reports">
+    <BotArea me={me} page="reports" workspace={workspace} className="bot-reports">
       <form
         className="report-filters"
         aria-label={tr('reports.reportFilters')}
@@ -178,16 +180,16 @@ export function BotReports({ me }: { me: Me }) {
       <ErrorLine error={error} />
       {report && (
         <p className="muted report-period">
-          {tr('reports.companyDayToDay2', {
-            company: report.company.name,
+          {tr('reports.workspaceDayToDay2', {
+            workspace: report.workspace.name,
             day: dayLabel(report.from),
             day2: dayLabel(report.to),
           })}
-          {report.company.timezone})
+          {report.workspace.timezone})
         </p>
       )}
       {report === null ? (
-        loading || !companyId ? (
+        loading || !workspaceId ? (
           <>
             <p className="muted report-period">
               <Bone w={220} /> <Bone w={130} />

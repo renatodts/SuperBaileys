@@ -3,7 +3,7 @@ import type { MessageKey, Translate } from './i18n';
 import { storeMoneyLabel } from './money';
 import type { StoreView } from './store';
 
-// Orders of the company's store (71-store-orders): browser-side types and what the panel says of them.
+// Orders of the workspace's store (71-store-orders): browser-side types and what the panel says of them.
 // A store may send words this version does not know; those are said in general words.
 
 export interface StoreOrder {
@@ -34,7 +34,7 @@ export interface OrderPage {
   total: number;
   /** Still going on (criterion 15). */
   active: number;
-  /** Without contact, in the whole company (criterion 20). */
+  /** Without contact, in the whole workspace (criterion 20). */
   unlinked: number;
   page: number;
   pageSize: number;

@@ -56,7 +56,7 @@ export const mcp: Record<keyof typeof en, string> = {
   toolsToolS: '{tools, plural, one {# ferramenta} other {# ferramentas}}',
   theAddressChangedToAnotherSite:
     'O endereço de “{name}” mudou de site: informe de novo o valor de {dropped}.',
-  dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} chamadas por workspace por dia',
+  dailyperworkspaceCallsADayPerWorkspace: ' · {dailyPerWorkspace} chamadas por workspace por dia',
   toolsTools: 'Ferramentas ({tools})',
   serverAddress: 'Endereço do servidor MCP',
   remoteMcpServersStreamableHttp: 'Servidores MCP remotos (Streamable HTTP).',
@@ -64,7 +64,7 @@ export const mcp: Record<keyof typeof en, string> = {
   addHeader: 'Adicionar cabeçalho',
   valuesAreStoredEncryptedAndAre:
     'Os valores ficam guardados com segurança e não aparecem de novo.',
-  callsADayPerCompany: 'Chamadas por workspace por dia',
+  callsADayPerWorkspace: 'Chamadas por workspace por dia',
   from0To1000000: 'De 0 a 100.000; 0 bloqueia o servidor MCP.',
   noTools: 'Nenhuma ferramenta.',
   readOnly: 'Somente leitura',

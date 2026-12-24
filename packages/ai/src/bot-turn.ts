@@ -49,7 +49,7 @@ const VERDICT_TOKENS = 2_000;
 export interface BotTurnInput extends Omit<LoopInput, 'followUp' | 'rename' | 'closes'> {
   /** Absent: the agent's switch is off. */
   check?: {
-    /** Tokens the company may still spend this month before checks stop (criterion 6). */
+    /** Tokens the workspace may still spend this month before checks stop (criterion 6). */
     tokensLeft: number;
     /** MCP tools that change nothing, by model name. */
     readOnlyMcp: ReadonlySet<string>;

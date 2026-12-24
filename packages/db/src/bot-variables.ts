@@ -9,24 +9,24 @@ import { eq } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { botAgents, botWebhooks, customFields } from './schema.js';
 
-// The variables of a flow against its company (96-flow-variables): what other flows and webhooks
+// The variables of a flow against its workspace (96-flow-variables): what other flows and webhooks
 // bring to it, and the check of a save. A run never calls this: a stored flow keeps running.
 
 /** What reaches a flow from outside. `flow` stands for the stored one when it is not saved yet. */
 export async function flowOutside(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   flowId: string,
   flow?: Flow,
 ): Promise<Outside> {
   const flows = await tx
     .select({ id: botAgents.id, name: botAgents.name, flow: botAgents.flow })
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId));
+    .where(eq(botAgents.workspaceId, workspaceId));
   const webhooks = await tx
     .select({ agentId: botWebhooks.agentId, name: botWebhooks.name, vars: botWebhooks.vars })
     .from(botWebhooks)
-    .where(eq(botWebhooks.companyId, companyId));
+    .where(eq(botWebhooks.workspaceId, workspaceId));
   return outsideVariables(
     flowId,
     flows
@@ -42,7 +42,7 @@ export async function flowOutside(
  */
 export async function flowVariableProblems(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   flowId: string,
   flow: Flow,
   stored: Flow | null,
@@ -51,13 +51,13 @@ export async function flowVariableProblems(
     await tx
       .select({ key: customFields.key })
       .from(customFields)
-      .where(eq(customFields.companyId, companyId))
+      .where(eq(customFields.workspaceId, workspaceId))
   ).map((f) => f.key);
-  const missing = missingVariables(flow, await flowOutside(tx, companyId, flowId, flow), keys);
+  const missing = missingVariables(flow, await flowOutside(tx, workspaceId, flowId, flow), keys);
   if (missing.length === 0) return [];
   const old = new Set(
     stored
-      ? missingVariables(stored, await flowOutside(tx, companyId, flowId, stored), keys).map(
+      ? missingVariables(stored, await flowOutside(tx, workspaceId, flowId, stored), keys).map(
           (m) => `${m.stepId} ${m.name}`,
         )
       : [],

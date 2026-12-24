@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
 import type { MessageKey } from '../lib/i18n';
-import { severalCompanies } from '../lib/mode';
+import { severalWorkspaces } from '../lib/mode';
 import { navItems, placeName } from '../lib/nav';
 import { listenRealtime } from '../lib/realtime';
 import type { Theme } from '../lib/theme';
@@ -28,7 +28,7 @@ export interface RealtimeEvent {
     | 'history'
     | 'viewing'
     | 'typing';
-  companyId: string;
+  workspaceId: string;
   dealId?: string;
   conversationId?: string;
   contactId?: string;
@@ -193,7 +193,7 @@ export function TopBar({
   );
 }
 
-/** Numbers of the user's companies, refetched on `number` events and every 60 s (criterion 35). */
+/** Numbers of the user's workspaces, refetched on `number` events and every 60 s (criterion 35). */
 export function useNumbers() {
   const [numbers, setNumbers] = useState<NumberItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -221,8 +221,11 @@ export function NumbersBanner({ me, numbers }: { me: Me; numbers: NumberItem[] |
     <div className="banner" role="status">
       {problems.map((n) => (
         <p key={n.id}>
-          {severalCompanies(me)
-            ? tr('shell.theNumberNCompanyIsDisconnected', { n: n.label, company: n.company.name })
+          {severalWorkspaces(me)
+            ? tr('shell.theNumberNWorkspaceIsDisconnected', {
+                n: n.label,
+                workspace: n.workspace.name,
+              })
             : tr('shell.theNumberNIsDisconnected', { n: n.label })}{' '}
           <a href="/numbers">{tr('shell.seeNumbers')}</a>
         </p>

@@ -64,7 +64,7 @@ beforeAll(async () => {
   const passwordHash = await hashPassword('correct horse battery');
   await system(async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values(['Padaria', 'Oficina'].map((name) => ({ name })))
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -79,15 +79,15 @@ beforeAll(async () => {
       )
       .returning();
     const [ana, bruno, carla] = people.map((p) => p.id) as [string, string, string];
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana, role: 'agent' },
-      { companyId: x.id, userId: bruno, role: 'admin' },
-      { companyId: y.id, userId: carla, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana, role: 'agent' },
+      { workspaceId: x.id, userId: bruno, role: 'admin' },
+      { workspaceId: y.id, userId: carla, role: 'agent' },
     ]);
     const [n] = await tx
       .insert(schema.waNumbers)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         label: 'Balcão',
         desiredState: 'running',
         status: 'connected',
@@ -177,7 +177,7 @@ const contact = (over: Partial<typeof schema.contacts.$inferInsert> = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(schema.contacts)
-      .values({ companyId: id.x, name: 'Zé', ...over })
+      .values({ workspaceId: id.x, name: 'Zé', ...over })
       .returning();
     return c?.id as string;
   });
@@ -241,7 +241,7 @@ describe('POST /contacts/:id/conversations', () => {
     expect((await start(known)).statusCode).toBe(200);
   });
 
-  it('is hidden from who is not of the company; a bad body is refused (7)', async () => {
+  it('is hidden from who is not of the workspace; a bad body is refused (7)', async () => {
     const c = await contact({ jid: '5511966665555@s.whatsapp.net' });
     expect((await start(c, 'carla')).statusCode).toBe(404);
     const bad = await call('ana', 'POST', `/contacts/${c}/conversations`, { numberId: 'x' });
@@ -255,9 +255,9 @@ describe('the photo (13-15)', () => {
     expect((await call('ana', 'POST', `/contacts/${c}/photo`)).json()).toEqual({ checking: true });
   const again = () => system((tx) => tx.update(schema.contacts).set({ photoCheckedAt: null }));
   const photoKey = async (c: string) => (await row(c))?.photoKey;
-  const key = (c: string) => contactPhotoKey({ companyId: id.x }, c);
+  const key = (c: string) => contactPhotoKey({ workspaceId: id.x }, c);
 
-  it('is asked on opening, once a day, and served to the company only', async () => {
+  it('is asked on opening, once a day, and served to the workspace only', async () => {
     photo = 'stored';
     const c = await contact({ jid: JID });
     expect((await call('ana', 'GET', `/contacts/${c}/photo`)).statusCode).toBe(404);
@@ -315,7 +315,7 @@ describe('the photo (13-15)', () => {
 describe('export, tag filter and field types', () => {
   it('downloads the CSV as a file for admins; agents get 403 (8)', async () => {
     await contact({ name: 'Ana Maria', phone: '5511988887777' });
-    const body = { companyId: id.x, q: 'ana' };
+    const body = { workspaceId: id.x, q: 'ana' };
     const res = await call('bruno', 'POST', '/contacts/export', body);
     expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect(res.headers['content-disposition']).toContain('attachment');
@@ -328,13 +328,13 @@ describe('export, tag filter and field types', () => {
     const c = await contact({ jid: '5511966665555@s.whatsapp.net' });
     await start(c);
     const tagId = (
-      await call('bruno', 'POST', '/tags', { companyId: id.x, name: 'VIP', color: 'gray' })
+      await call('bruno', 'POST', '/tags', { workspaceId: id.x, name: 'VIP', color: 'gray' })
     ).json().id;
     const list = async (t: string) =>
       (await call('ana', 'GET', `/conversations?tagId=${t}`)).json();
     expect((await list(tagId)).items).toHaveLength(0);
     await system((tx) =>
-      tx.insert(schema.contactTags).values({ companyId: id.x, contactId: c, tagId }),
+      tx.insert(schema.contactTags).values({ workspaceId: id.x, contactId: c, tagId }),
     );
     expect((await list(tagId)).items).toHaveLength(1);
     expect((await call('ana', 'GET', '/conversations?tagId=x')).statusCode).toBe(400);
@@ -343,7 +343,7 @@ describe('export, tag filter and field types', () => {
   it('creates and saves the new field types (17)', async () => {
     const field = (key: string, type: string, options?: string[]) =>
       call('bruno', 'POST', '/custom-fields', {
-        companyId: id.x,
+        workspaceId: id.x,
         key,
         label: key,
         type,

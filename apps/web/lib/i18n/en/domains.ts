@@ -55,7 +55,7 @@ export const domains = {
   domainGiven: '{domain} now opens {workspace}.',
   domainLetGo: '{domain} no longer opens the panel.',
   continue: 'Continue',
-  panelYourcompanyCom: 'panel.yourdomain.com',
+  panelYourworkspaceCom: 'panel.yourdomain.com',
   theDomainPointsToAnotherAddress:
     'The domain points to another address{found}. Change it to the value shown and delete the old records of this name.',
   removeDomainItStopsOpeningYour:
@@ -73,7 +73,7 @@ export const domains = {
     'Some providers complete the name with your domain. In that case, type only the part that comes before it.',
   state: 'State',
   domain: 'Domain',
-  useASubdomainLikePanelYourcompany:
+  useASubdomainLikePanelYourworkspace:
     'Use a subdomain, like panel.yourdomain.com. Your site stays where it is.',
   thisLooksLikeYourSitesAddress:
     "This looks like your site's address. If you continue, the site on it stops opening when you change the DNS.",
@@ -82,5 +82,5 @@ export const domains = {
   byHandHint:
     'It takes effect as soon as you save. Its DNS and HTTPS must be set up on the server, as the installation guide explains.',
   byHandReplaces: '{current} stops opening this panel as soon as you save.',
-  companyDomainsUnavailable: 'Custom domains are not available on this installation yet.',
+  workspaceDomainsUnavailable: 'Custom domains are not available on this installation yet.',
 } as const;

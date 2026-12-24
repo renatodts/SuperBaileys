@@ -24,7 +24,7 @@ const details = (page: Page) =>
     .getByRole('button', { name: 'Detalhes' })
     .click();
 
-test('a company admin syncs a number’s recent history (criterion 23)', async ({ page }) => {
+test('a workspace admin syncs a number’s recent history (criterion 23)', async ({ page }) => {
   await login(page);
   await page.goto('/numbers');
   await details(page);

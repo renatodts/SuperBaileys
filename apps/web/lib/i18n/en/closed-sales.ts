@@ -1,4 +1,4 @@
-/** Texts of the won sales of a company (92-sales-tabs). */
+/** Texts of the won sales of a workspace (92-sales-tabs). */
 export const closedSales = {
   sale: 'Sale',
   negotiation: 'In negotiation',

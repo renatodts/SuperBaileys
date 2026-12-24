@@ -59,7 +59,7 @@ const support: Flow = { version: 2, start: 'a', steps: { a: { type: 'handoff' } 
 
 function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
   return {
-    company: 'Velas',
+    workspace: 'Velas',
     dealFields: [
       { key: 'cep', label: 'CEP', type: 'text', options: [] },
       { key: 'origem', label: 'Origem', type: 'select', options: ['Site', 'Loja'] },
@@ -260,7 +260,7 @@ describe('mergeProposal (criterion 7)', () => {
     expect(!r.ok && r.errors[0]).toContain('more');
   });
 
-  it('keeps a stored pick the agency hid when a list changes', () => {
+  it('keeps a stored pick the workspace hid when a list changes', () => {
     const d = ok(merge({ summary: 'x', agents: [{ target: 'A1', skills: { add: ['S1'] } }] }));
     expect(d.items[0]?.patch).toEqual({ skillIds: [u(39), u(31)] });
   });
@@ -569,7 +569,7 @@ describe('the "Deal" step (57-flow-deal-step criterion 14)', () => {
   });
 
   // 87-bot-deal-fields criterion 16
-  it('fills the owner, the close date and the fields with what the company has', () => {
+  it('fills the owner, the close date and the fields with what the workspace has', () => {
     const cat = catalog();
     const draft = ok(
       merge(
@@ -691,7 +691,7 @@ describe('the "Deal" step (57-flow-deal-step criterion 14)', () => {
       });
     });
 
-    it('never names the only funnel of a company', () => {
+    it('never names the only funnel of a workspace', () => {
       const draft = ok(merge(bot({ title: 'a', pipelineId: 'V1' })));
       const item = draft.items[0];
       expect(item?.kind === 'flow' && item.patch.flow?.steps.neg).not.toHaveProperty('pipelineId');

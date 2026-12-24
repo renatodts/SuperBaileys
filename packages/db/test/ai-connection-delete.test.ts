@@ -19,10 +19,10 @@ import {
   aiConnections,
   aiTranscription,
   auditLog,
-  companies,
   instanceSettings,
   users,
   workspaceAiConnections,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { getTranscriptionSetting, putTranscriptionSetting } from '../src/transcription.js';
@@ -31,7 +31,7 @@ import { allowConnections, createTestDatabase, type TestDatabase } from './helpe
 
 // 46-aiconn-delete: a connection held only by switched-off transcription settings can be deleted;
 // live holders refuse with their names. The super-admin deletes, so what archived
-// companies hold is named too (118-workspaces-only).
+// workspaces hold is named too (118-workspaces-only).
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -45,7 +45,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'Loja X' }, { name: 'Loja Y' }, { name: 'Loja Z', status: 'archived' }])
       .returning();
     const [u] = await tx
@@ -80,19 +80,19 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const setting = (companyId: string, enabled: boolean) =>
+const setting = (workspaceId: string, enabled: boolean) =>
   withSystem(owner.db, (tx) =>
     tx.insert(aiTranscription).values({
-      companyId,
+      workspaceId,
       enabled,
       connectionId: id.conn,
       model: 'voxtral-mini-latest',
     }),
   );
 
-const agent = (companyId: string, name: string) =>
+const agent = (workspaceId: string, name: string) =>
   withSystem(owner.db, (tx) =>
-    tx.insert(aiAgents).values({ companyId, name, connectionId: id.conn }),
+    tx.insert(aiAgents).values({ workspaceId, name, connectionId: id.conn }),
   );
 
 const state = () =>
@@ -130,9 +130,9 @@ describe('deleting a connection (46-aiconn-delete)', () => {
       (r) =>
         r.action === 'transcription.update' &&
         (r.detail as { cleared?: boolean }).cleared === true &&
-        (r.companyId === id.x || r.companyId === id.y),
+        (r.workspaceId === id.x || r.workspaceId === id.y),
     );
-    expect(cleared.map((r) => r.companyId).sort()).toEqual([id.x, id.y].sort());
+    expect(cleared.map((r) => r.workspaceId).sort()).toEqual([id.x, id.y].sort());
     expect(rows.some((r) => r.action === 'ai_connection.delete' && r.targetId === id.conn)).toBe(
       true,
     );
@@ -144,7 +144,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
       roleIn: (c) => (c === id.x ? 'admin' : null),
     };
     const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { companyIds: [id.x] }, fn);
+      withTenant(app.db, { workspaceIds: [id.x] }, fn);
     await inX((tx) =>
       putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
@@ -167,7 +167,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     });
   });
 
-  it('refuses while a company transcribes with it, naming the company (criterion 2)', async () => {
+  it('refuses while a workspace transcribes with it, naming the workspace (criterion 2)', async () => {
     await setting(id.y, true);
     await setting(id.x, true);
     await expect(del()).rejects.toMatchObject({
@@ -177,7 +177,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
         agents: 0,
         transcriptions: 2,
         agentNames: [],
-        companies: ['Loja X', 'Loja Y'],
+        workspaces: ['Loja X', 'Loja Y'],
         archived: [],
       },
     });
@@ -195,10 +195,10 @@ describe('deleting a connection (46-aiconn-delete)', () => {
         agents: 2,
         transcriptions: 1,
         agentNames: [
-          { name: 'Suporte', company: 'Loja X' },
-          { name: 'Vendas', company: 'Loja Y' },
+          { name: 'Suporte', workspace: 'Loja X' },
+          { name: 'Vendas', workspace: 'Loja Y' },
         ],
-        companies: ['Loja X'],
+        workspaces: ['Loja X'],
       },
     });
     expect(await state()).toEqual({ connection: 1, settings: 2 });
@@ -217,13 +217,13 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     );
   });
 
-  it('an archived company holds it too, by name, and nothing changes (criterion 5)', async () => {
+  it('an archived workspace holds it too, by name, and nothing changes (criterion 5)', async () => {
     await setting(id.x, false);
     await setting(id.z, true);
     await expect(del()).rejects.toMatchObject({
       status: 409,
       code: 'connection_in_use',
-      detail: { agents: 0, companies: ['Loja Z'], archived: ['Loja Z'] },
+      detail: { agents: 0, workspaces: ['Loja Z'], archived: ['Loja Z'] },
     });
     expect(await state()).toEqual({ connection: 1, settings: 2 });
   });
@@ -242,7 +242,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     const savedP = new Promise<void>((r) => {
       saved = r;
     });
-    const save = withTenant(app.db, { companyIds: [id.x] }, async (tx) => {
+    const save = withTenant(app.db, { workspaceIds: [id.x] }, async (tx) => {
       await putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
         connectionId: id.conn,
@@ -260,7 +260,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     await new Promise((r) => setTimeout(r, 150));
     release();
     await save;
-    expect(await deleting).toMatchObject({ transcriptions: 1, companies: ['Loja X'] });
+    expect(await deleting).toMatchObject({ transcriptions: 1, workspaces: ['Loja X'] });
     expect(await state()).toEqual({ connection: 1, settings: 1 });
   });
 });
@@ -290,7 +290,7 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
     await deletedP;
     const start = new Date();
     const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { companyIds: [id.x] }, fn);
+      withTenant(app.db, { workspaceIds: [id.x] }, fn);
     const saving = inX((tx) =>
       putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
@@ -313,7 +313,7 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
       tx
         .select()
         .from(auditLog)
-        .where(and(eq(auditLog.companyId, id.x), gte(auditLog.createdAt, start))),
+        .where(and(eq(auditLog.workspaceId, id.x), gte(auditLog.createdAt, start))),
     );
     expect(rows).toEqual([]);
   });
@@ -321,18 +321,18 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
 
 describe('the workspaces that may use a connection (118-workspaces-only criteria 6, 7)', () => {
   beforeEach(clean);
-  const allow = (companyId: string, allowed: boolean) =>
-    withSystem(owner.db, (tx) => allowConnection(tx, master, id.conn, companyId, allowed));
+  const allow = (workspaceId: string, allowed: boolean) =>
+    withSystem(owner.db, (tx) => allowConnection(tx, master, id.conn, workspaceId, allowed));
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { companyIds: [id.x] }, fn);
+    withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
   it('a workspace neither sees nor chooses one it may not use', async () => {
     await setting(id.x, false);
     await allow(id.x, false);
     expect((await state()).settings).toBe(0);
-    const seen = (companyId: string) =>
-      withTenant(app.db, { companyIds: [companyId] }, (tx) =>
-        listConnections(tx, master, [companyId]),
+    const seen = (workspaceId: string) =>
+      withTenant(app.db, { workspaceIds: [workspaceId] }, (tx) =>
+        listConnections(tx, master, [workspaceId]),
       ).then((l) => l.some((c) => c.id === id.conn));
     expect([await seen(id.x), await seen(id.y)]).toEqual([false, true]);
     const choose = { enabled: true, connectionId: id.conn, model: 'm' };
@@ -367,7 +367,7 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     await expect(allow(id.x, false)).rejects.toMatchObject({
       status: 409,
       code: 'connection_in_use',
-      detail: { agents: 1, agentNames: [{ name: 'Vendas', company: 'Loja X' }] },
+      detail: { agents: 1, agentNames: [{ name: 'Vendas', workspace: 'Loja X' }] },
     });
     await allow(id.y, false);
     expect((await state()).connection).toBe(1);
@@ -375,11 +375,11 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
 
   it('one organization uses what came from another, or from none (criterion 25)', async () => {
     const [w] = await withSystem(owner.db, async (tx) => {
-      return tx.insert(companies).values({ name: 'Loja W' }).returning();
+      return tx.insert(workspaces).values({ name: 'Loja W' }).returning();
     });
     if (!w) throw new Error('seed');
     const inW = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { companyIds: [w.id] }, fn);
+      withTenant(app.db, { workspaceIds: [w.id] }, fn);
     const cfg = { cipher: createSecretCipher('k'.repeat(40), 't/v1'), privateHosts: [] };
     const input = { name: 'Da plataforma', preset: 'openai', apiKey: 'sk-1' };
     const made = await withSystem(owner.db, (tx) => createConnection(tx, master, cfg, input));
@@ -393,7 +393,7 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     }
     // an agent and the transcription, saved and read by the runtime role
     await inW(async (tx) => {
-      const agentId = (await createAiAgent(tx, own, { companyId: w.id, name: 'Lia' })).id;
+      const agentId = (await createAiAgent(tx, own, { workspaceId: w.id, name: 'Lia' })).id;
       const [row] = await tx.select().from(aiAgents).where(eq(aiAgents.id, agentId));
       if (!row) throw new Error('no agent');
       const opened = await agentConnection(tx, cfg.cipher, w.id, { ...row, model: 'm' });
@@ -406,7 +406,7 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     });
     // whoever runs both sees it only in the one that may use it
     expect(await inX((tx) => builderModels(tx, master, cfg, id.x))).toEqual([]);
-    await withSystem(owner.db, (tx) => tx.delete(companies).where(eq(companies.id, w.id)));
+    await withSystem(owner.db, (tx) => tx.delete(workspaces).where(eq(workspaces.id, w.id)));
   });
 
   it('in Personal the active workspaces use a new one at once', async () => {
@@ -448,7 +448,7 @@ describe('clearing the transcription connection (46-aiconn-delete criterion 7)',
     roleIn: (c) => (c === id.x ? 'admin' : null),
   });
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { companyIds: [id.x] }, fn);
+    withTenant(app.db, { workspaceIds: [id.x] }, fn);
   const clear = () =>
     inX((tx) =>
       putTranscriptionSetting(tx, admin(), id.x, { enabled: false, connectionId: null, model: '' }),
@@ -458,7 +458,7 @@ describe('clearing the transcription connection (46-aiconn-delete criterion 7)',
       tx
         .select()
         .from(auditLog)
-        .where(and(eq(auditLog.companyId, id.x), eq(auditLog.action, 'transcription.update'))),
+        .where(and(eq(auditLog.workspaceId, id.x), eq(auditLog.action, 'transcription.update'))),
     ).then((rows) => rows.filter((r) => (r.detail as { cleared?: boolean }).cleared));
 
   it('deletes the row once and audits once; again writes nothing', async () => {

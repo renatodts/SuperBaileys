@@ -38,7 +38,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
 }) => {
   test.slow();
   const s = seeded();
-  const { companyId } = s;
+  const { workspaceId } = s;
   const project = test.info().project.name;
   const shot = (name: string, fullPage = false) =>
     page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage });
@@ -62,7 +62,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
 
   const { store } = await call<{ store: { id: string } | null }>(
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -74,7 +74,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
   };
   const { id: storeId } = store
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   await call('POST', `/stores/${storeId}/active`, { active: true });
   const to = `${baseURL}/api/stores/${storeId}/events`;
   const tell = async (order: SimOrder) => {
@@ -84,9 +84,9 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     Object.assign(order, over, { version: order.version + 1 });
     return tell(order);
   };
-  const numbers = await call<{ id: string; company: { id: string } }[]>('GET', '/numbers');
+  const numbers = await call<{ id: string; workspace: { id: string } }[]>('GET', '/numbers');
   const conversation = await call<{ id: string }>('POST', `/contacts/${contactId}/conversations`, {
-    numberId: numbers.find((n) => n.company.id === companyId)?.id,
+    numberId: numbers.find((n) => n.workspace.id === workspaceId)?.id,
   });
   const deal = await call<{ id: string }>('POST', '/deals', {
     contactId,
@@ -95,13 +95,13 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
   let made: string | null = null;
   try {
     // the address to give the store, and what is wrong while it is wrong (criterion 6)
-    const card = await openStorePart(page, companyId, 'Pedidos');
+    const card = await openStorePart(page, workspaceId, 'Pedidos');
     await expect(card.getByLabel('URL do webhook de entrada')).toHaveValue(to);
     await expect(card.getByText('Os pedidos desta loja estão sendo recebidos.')).toBeVisible();
     const first = sim.order({ customer: { name: 'Bruna C.', whatsapp: phone, email: null } });
     const other = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
     expect((await sendOrder(to, first, { secret: other })).status).toBe(401);
-    await openStorePart(page, companyId, 'Pedidos');
+    await openStorePart(page, workspaceId, 'Pedidos');
     await expect(card.getByText(/A assinatura estava errada/)).toBeVisible();
     await fits(page);
     await shot('store', true);
@@ -168,10 +168,10 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(box).toHaveValue('rascunho');
     await box.fill('');
 
-    // without a phone it waits in the company's page for a person (criterion 20)
+    // without a phone it waits in the workspace's page for a person (criterion 20)
     const lost = sim.order({ customer: { name: 'Sem Fone', whatsapp: '12', email: null } });
     // it arrives while an admin types in the store's part, whose read then fails: nothing typed is lost
-    await openStorePart(page, companyId, 'Conexão');
+    await openStorePart(page, workspaceId, 'Conexão');
     await page.getByRole('button', { name: 'Editar dados' }).click();
     const typing = page.getByLabel('Segredo do webhook de entrada');
     await typing.fill('whsec_pela_metade');
@@ -182,7 +182,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(typing).toHaveValue('whsec_pela_metade');
     await page.unroute('**/api/stores?*');
     // the address there was before leads to the closed sales (92-sales-tabs)
-    await page.goto(`/sales/orders?companyId=${companyId}`);
+    await page.goto(`/sales/orders?workspaceId=${workspaceId}`);
     await expect(page).toHaveURL(/\/sales\?tab=closed/);
     const closed = page.getByRole('list', { name: 'Ganhos' });
     const sale = (n: number) =>
@@ -261,7 +261,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
 
     // among the closed sales it waits for its payment, until the order comes (criteria 23-26)
     const mine = closed.getByRole('listitem').filter({ hasText: `Pedido ${project}` });
-    await page.goto(`/sales?companyId=${companyId}&tab=closed`);
+    await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
     await expect(mine).toContainText(/Falta enviar o link|Aguardando pagamento/);
     await fits(page);
     await shot('waiting');
@@ -277,7 +277,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     ).toBeVisible();
     await fits(page);
     await shot('deal', true);
-    await page.goto(`/sales?companyId=${companyId}&tab=closed`);
+    await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
     await page.getByRole('button', { name: /^Pagos · \d+$/ }).click();
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();

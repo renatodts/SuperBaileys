@@ -3,7 +3,7 @@ import type { MessageKey, Translate } from './i18n';
 import { type SaleLine, sendFailureText } from './sale';
 import type { StoreView } from './store';
 
-// The contacts of the company's store on its page (72-store-contacts criteria 12, 19).
+// The contacts of the workspace's store on its page (72-store-contacts criteria 12, 19).
 
 export interface StoreContacts {
   told: number;

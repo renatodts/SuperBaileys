@@ -19,9 +19,9 @@ import {
 import { openReceiveSecret } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
-// Orders of the company's store (71-store-orders, AD-090): what a signed message writes, whose order it
+// Orders of the workspace's store (71-store-orders, AD-090): what a signed message writes, whose order it
 // is, and what the screens read. An order never changes a deal. Locks, in this order: the store
-// (shared), the contacts of the company, the order.
+// (shared), the contacts of the workspace, the order.
 
 export const ORDER_PAGE = 20;
 /** The longest wait for the contacts, which an import may hold (criterion 8). */
@@ -43,10 +43,10 @@ export const NO_BUYER = {
 /** Whose store a message is for; null for an unknown one or a suspended tenant (criterion 3). */
 export async function storeForCall(db: Db, id: string): Promise<InboxTenant | null> {
   if (!UUID.test(id)) return null;
-  const [r] = await db.execute<{ company_id: string }>(
-    sql`select company_id from store_for_call(${id}::uuid)`,
+  const [r] = await db.execute<{ workspace_id: string }>(
+    sql`select workspace_id from store_for_call(${id}::uuid)`,
   );
-  return r ? { companyId: r.company_id } : null;
+  return r ? { workspaceId: r.workspace_id } : null;
 }
 
 /** The connection a message was checked against. */
@@ -82,7 +82,7 @@ export async function noteStoreRefusal(tx: Tx, storeId: string, code: string): P
 
 export interface OrderChanged extends InboxTenant {
   contactId?: string;
-  /** The deal of its sale, when it is one of the company. */
+  /** The deal of its sale, when it is one of the workspace. */
   dealId?: string;
   /** A contact was made for it. */
   created?: boolean;
@@ -101,7 +101,7 @@ export async function receiveOrder(
   const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id)).for('share');
   // another address or secret since the signature was checked: the store tries again
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
-  await lockContacts(tx, s.companyId);
+  await lockContacts(tx, s.workspaceId);
   const origin = new URL(s.baseUrl).origin;
   const same = and(eq(storeOrders.storeId, s.id), eq(storeOrders.number, order.number));
   const [here] = await tx
@@ -154,15 +154,15 @@ export async function receiveOrder(
   if (old) await tx.update(storeOrders).set(set).where(eq(storeOrders.id, old.id));
   else {
     await tx.insert(storeOrders).values({
-      companyId: s.companyId,
+      workspaceId: s.workspaceId,
       storeId: s.id,
       number,
       ...set,
     });
   }
-  const dealId = await dealIdOf(tx, s.companyId, saleId);
+  const dealId = await dealIdOf(tx, s.workspaceId, saleId);
   return {
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     ...(link.contactId ? { contactId: link.contactId } : {}),
     ...(dealId ? { dealId } : {}),
     ...(link.via === 'created' && !old?.contactVia ? { created: true } : {}),
@@ -177,12 +177,12 @@ async function erasedBuyer(
   personKeys: PersonKeys | undefined,
 ): Promise<boolean> {
   const [s] = await tx
-    .select({ companyId: stores.companyId })
+    .select({ workspaceId: stores.workspaceId })
     .from(stores)
     .where(eq(stores.id, storeId));
   if (!s) return false;
   const phone = buyerPhone(order);
-  const until = await erasedUntil(tx, s.companyId, personKeys, [
+  const until = await erasedUntil(tx, s.workspaceId, personKeys, [
     ...(phone ? phoneVariants(phone).map((p) => `${p}@s.whatsapp.net`) : []),
     order.customer.email,
   ]);
@@ -194,7 +194,7 @@ async function erasedBuyer(
     .from(erasures)
     .where(
       and(
-        eq(erasures.companyId, s.companyId),
+        eq(erasures.workspaceId, s.workspaceId),
         eq(erasures.contactId, order.contactId),
         eq(erasures.kind, 'request'),
       ),
@@ -202,12 +202,12 @@ async function erasedBuyer(
   return !!named && placed <= named.at.getTime();
 }
 
-async function dealIdOf(tx: Tx, companyId: string, saleId: string | null) {
+async function dealIdOf(tx: Tx, workspaceId: string, saleId: string | null) {
   if (!saleId || !UUID.test(saleId)) return null;
   const [d] = await tx
     .select({ id: deals.id })
     .from(deals)
-    .where(and(eq(deals.id, saleId), eq(deals.companyId, companyId)));
+    .where(and(eq(deals.id, saleId), eq(deals.workspaceId, workspaceId)));
   return d?.id ?? null;
 }
 
@@ -249,19 +249,19 @@ async function contactFor(
 
 /** The first match wins (criterion 10). The caller holds the contacts. */
 async function knownContact(tx: Tx, s: StoreRow, order: StoreOrder): Promise<Link | null> {
-  const { companyId } = s;
-  const named = await contactById(tx, companyId, order.contactId);
+  const { workspaceId } = s;
+  const named = await contactById(tx, workspaceId, order.contactId);
   if (named) return { contactId: named, via: 'contact' };
   if (order.saleId && UUID.test(order.saleId)) {
     const [d] = await tx
       .select({ contactId: deals.contactId })
       .from(deals)
-      .where(and(eq(deals.id, order.saleId), eq(deals.companyId, companyId)));
+      .where(and(eq(deals.id, order.saleId), eq(deals.workspaceId, workspaceId)));
     if (d) return { contactId: d.contactId, via: 'sale' };
   }
   const phone = buyerPhone(order);
   if (phone) {
-    const contactId = await contactByPhone(tx, companyId, phone);
+    const contactId = await contactByPhone(tx, workspaceId, phone);
     if (contactId) return { contactId, via: 'phone' };
   }
   // two people may share an address: neither is chosen
@@ -296,7 +296,7 @@ async function buyerWasDeleted(tx: Tx, s: StoreRow, order: StoreOrder): Promise<
     .from(storeOrders)
     .where(
       and(
-        eq(storeOrders.companyId, s.companyId),
+        eq(storeOrders.workspaceId, s.workspaceId),
         isNull(storeOrders.contactId),
         // one without a phone never had a contact, and says nothing of who shares its e-mail
         sql`length(regexp_replace(${customer('whatsapp')}, '[^0-9]', '', 'g')) between 8 and 15`,
@@ -334,13 +334,13 @@ export interface OrderView {
 }
 
 export interface OrderPage {
-  /** The company's store, on or off; its name is null until a good read of it. */
+  /** The workspace's store, on or off; its name is null until a good read of it. */
   store: { name: string | null } | null;
   items: OrderView[];
   total: number;
   /** Orders of the same scope that are still going on (criterion 15). */
   active: number;
-  /** Of the whole company (criterion 20). */
+  /** Of the whole workspace (criterion 20). */
   unlinked: number;
   page: number;
   pageSize: number;
@@ -361,8 +361,8 @@ export const saleRank = sql`case
  * The orders of a deal's sale since it began in its present store: one that starts over in another
  * store leaves the old one's orders behind.
  */
-export const ofSale = (deal: SQL, company: SQL) => sql`
-  o.company_id = ${company} and o.sale_id = ${deal}::text
+export const ofSale = (deal: SQL, workspace: SQL) => sql`
+  o.workspace_id = ${workspace} and o.sale_id = ${deal}::text
   and o.received_at >= coalesce(
     (select r.started_at from deal_sales r where r.deal_id = ${deal}), '-infinity')`;
 
@@ -371,8 +371,8 @@ export const ofSale = (deal: SQL, company: SQL) => sql`
  * open between them any more (111-deal-actions criterion 9). Money received outside the store is given back
  * by hand, so only the store's word closes it. The store may stop naming the order by then.
  */
-export const saleReturned = (deal: SQL, company: SQL) => sql`exists (
-  select 1 from deal_sales q join store_orders o on ${ofSale(deal, company)}
+export const saleReturned = (deal: SQL, workspace: SQL) => sql`exists (
+  select 1 from deal_sales q join store_orders o on ${ofSale(deal, workspace)}
   where q.deal_id = ${deal} and q.state in ('ordered', 'canceled')
     and (o.number::text = q.order_number or (q.order_number is null and q.state = 'canceled'))
     and o.status = 'canceled' and o.was_paid
@@ -382,27 +382,27 @@ export const saleReturned = (deal: SQL, company: SQL) => sql`exists (
 /** What the order that speaks for a sale says of its money; null when none arrived (79-store-sales). */
 export async function saleOrderState(
   tx: Tx,
-  sale: { dealId: string; companyId: string },
+  sale: { dealId: string; workspaceId: string },
 ): Promise<'paid' | 'given_back' | null> {
   const [o] = await tx.execute<{ status: string; was_paid: boolean }>(sql`
     select o.status, o.was_paid from store_orders o
-    where ${ofSale(sql`${sale.dealId}::uuid`, sql`${sale.companyId}::uuid`)}
+    where ${ofSale(sql`${sale.dealId}::uuid`, sql`${sale.workspaceId}::uuid`)}
     order by ${saleRank} limit 1`);
   if (o?.status === 'paid') return 'paid';
   return o?.status === 'canceled' && o.was_paid ? 'given_back' : null;
 }
 
-/** Whether a company has a store, which is what shows orders and their filters (criteria 20, 26). */
-export async function companyStore(tx: Tx, companyId: string): Promise<OrderPage['store']> {
+/** Whether a workspace has a store, which is what shows orders and their filters (criteria 20, 26). */
+export async function workspaceStore(tx: Tx, workspaceId: string): Promise<OrderPage['store']> {
   const [s] = await tx
     .select({ name: stores.storeName })
     .from(stores)
-    .where(eq(stores.companyId, companyId));
+    .where(eq(stores.workspaceId, workspaceId));
   return s ?? null;
 }
 
 export type OrderScope =
-  { contactId: string } | { dealId: string } | { companyId: string; unlinked?: boolean };
+  { contactId: string } | { dealId: string } | { workspaceId: string; unlinked?: boolean };
 
 export async function listOrders(
   tx: Tx,
@@ -411,7 +411,7 @@ export async function listOrders(
   pageNumber = 1,
 ): Promise<OrderPage> {
   const page = Math.max(1, Math.floor(pageNumber));
-  const { companyId, where } = await scopeOf(tx, actor, scope);
+  const { workspaceId, where } = await scopeOf(tx, actor, scope);
   const [n] = await tx
     .select({ total: count(), active: sql<number>`(count(*) filter (where ${goingOn}))::int` })
     .from(storeOrders)
@@ -419,13 +419,13 @@ export async function listOrders(
   const [u] = await tx
     .select({ n: count() })
     .from(storeOrders)
-    .where(and(eq(storeOrders.companyId, companyId), nobodyYet));
+    .where(and(eq(storeOrders.workspaceId, workspaceId), nobodyYet));
   const items = await orderViews(tx, where, {
     limit: ORDER_PAGE,
     offset: (page - 1) * ORDER_PAGE,
   });
   return {
-    store: await companyStore(tx, companyId),
+    store: await workspaceStore(tx, workspaceId),
     items,
     total: n?.total ?? 0,
     active: n?.active ?? 0,
@@ -438,11 +438,11 @@ export async function listOrders(
 /** `GET /store-orders/:id`: one order, for a screen that has it open (92-sales-tabs criterion 9). */
 export async function readOrder(tx: Tx, actor: Actor, id: string): Promise<OrderView> {
   const [o] = await tx
-    .select({ companyId: storeOrders.companyId })
+    .select({ workspaceId: storeOrders.workspaceId })
     .from(storeOrders)
     .where(eq(storeOrders.id, id));
   if (!o) throw new InboxError(404, 'not_found');
-  assertMember(actor, o.companyId);
+  assertMember(actor, o.workspaceId);
   const [view] = await orderViews(tx, eq(storeOrders.id, id));
   if (!view) throw new InboxError(404, 'not_found');
   return view;
@@ -466,7 +466,7 @@ export async function orderViews(
       deals,
       and(
         eq(sql`${deals.id}::text`, storeOrders.saleId),
-        eq(deals.companyId, storeOrders.companyId),
+        eq(deals.workspaceId, storeOrders.workspaceId),
       ),
     )
     .where(where)
@@ -483,34 +483,34 @@ const nobodyYet = and(
 );
 
 async function scopeOf(tx: Tx, actor: Actor, scope: OrderScope) {
-  if ('companyId' in scope) {
-    assertMember(actor, scope.companyId);
+  if ('workspaceId' in scope) {
+    assertMember(actor, scope.workspaceId);
     const where = and(
-      eq(storeOrders.companyId, scope.companyId),
+      eq(storeOrders.workspaceId, scope.workspaceId),
       ...(scope.unlinked ? [nobodyYet] : []),
     );
-    return { companyId: scope.companyId, where };
+    return { workspaceId: scope.workspaceId, where };
   }
   const [r] =
     'contactId' in scope
       ? await tx
-          .select({ companyId: contacts.companyId })
+          .select({ workspaceId: contacts.workspaceId })
           .from(contacts)
           .where(eq(contacts.id, scope.contactId))
       : await tx
-          .select({ companyId: deals.companyId })
+          .select({ workspaceId: deals.workspaceId })
           .from(deals)
           .where(eq(deals.id, scope.dealId));
   if (!r) throw new InboxError(404, 'not_found');
-  assertMember(actor, r.companyId);
-  const { companyId } = r;
+  assertMember(actor, r.workspaceId);
+  const { workspaceId } = r;
   const where =
     'contactId' in scope
-      ? and(eq(storeOrders.companyId, companyId), eq(storeOrders.contactId, scope.contactId))
+      ? and(eq(storeOrders.workspaceId, workspaceId), eq(storeOrders.contactId, scope.contactId))
       : sql`${storeOrders.id} = (select o.id from store_orders o
-          where ${ofSale(sql`${scope.dealId}::uuid`, sql`${companyId}::uuid`)}
+          where ${ofSale(sql`${scope.dealId}::uuid`, sql`${workspaceId}::uuid`)}
           order by ${saleRank} limit 1)`;
-  return { companyId, where };
+  return { workspaceId, where };
 }
 
 function toView(o: Row, contact: OrderView['contact'], dealId: string | null): OrderView {
@@ -547,10 +547,10 @@ export interface OrdersStatus {
 export async function ordersStatus(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<OrdersStatus | null> {
-  if (a.roleIn(companyId) !== 'admin') throw new InboxError(403, 'forbidden');
-  const [s] = await tx.select().from(stores).where(eq(stores.companyId, companyId));
+  if (a.roleIn(workspaceId) !== 'admin') throw new InboxError(403, 'forbidden');
+  const [s] = await tx.select().from(stores).where(eq(stores.workspaceId, workspaceId));
   if (!s) return null;
   // of a message, never of a check: a wrong secret must not look right because the check works
   const { refusedAt, refusedCode, heardAt } = s;
@@ -571,17 +571,17 @@ export async function linkOrder(
   contactId: string,
 ): Promise<OrderChanged & { before: string | null }> {
   const [seen] = await tx
-    .select({ companyId: storeOrders.companyId })
+    .select({ workspaceId: storeOrders.workspaceId })
     .from(storeOrders)
     .where(eq(storeOrders.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  assertMember(actor, seen.companyId);
-  await lockContacts(tx, seen.companyId);
+  assertMember(actor, seen.workspaceId);
+  await lockContacts(tx, seen.workspaceId);
   const [o] = await tx.select().from(storeOrders).where(eq(storeOrders.id, id)).for('update');
   const [c] = await tx
     .select({ id: contacts.id })
     .from(contacts)
-    .where(and(eq(contacts.id, contactId), eq(contacts.companyId, seen.companyId)));
+    .where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, seen.workspaceId)));
   if (!o || !c) throw new InboxError(404, 'not_found');
   // who bought was erased: nobody is put there again (93-privacy criterion 7)
   if (o.contactVia === 'erased') throw new InboxError(409, 'order_erased');
@@ -589,7 +589,7 @@ export async function linkOrder(
     .update(storeOrders)
     .set({ contactId: c.id, contactVia: 'person' })
     .where(eq(storeOrders.id, id));
-  const of = { companyId: o.companyId };
+  const of = { workspaceId: o.workspaceId };
   if (o.contactId !== c.id) {
     await audit(tx, actor, {
       ...of,
@@ -599,6 +599,6 @@ export async function linkOrder(
       detail: { number: o.number },
     });
   }
-  const dealId = await dealIdOf(tx, o.companyId, o.saleId);
+  const dealId = await dealIdOf(tx, o.workspaceId, o.saleId);
   return { ...of, contactId: c.id, before: o.contactId, ...(dealId ? { dealId } : {}) };
 }

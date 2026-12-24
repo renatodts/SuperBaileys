@@ -37,7 +37,7 @@ beforeEach(async () => {
     ),
   );
   await f.reset();
-  const of = { companyId: f.id.x };
+  const of = { workspaceId: f.id.x };
   const who = await f.contact({ jid: JID, phone: '5548999990000' });
   [number, conversationId] = await f.asOwner(async (tx) => {
     const [n] = await tx
@@ -94,7 +94,7 @@ const click = () => f.inX((tx) => sendSaleLink(tx, f.admin, cipher, dealId, cryp
 const update = async (messageId: string, change: 'sent' | 'failed' | 'delivered') => {
   const [m] = await f.asOwner((tx) => tx.select().from(messages).where(eq(messages.id, messageId)));
   return applyMessageUpdate(f.app.db, {
-    companyId: f.id.x,
+    workspaceId: f.id.x,
     numberId: number,
     ...(change === 'delivered' ? {} : { clientMessageId: m?.clientMessageId as string }),
     change,
@@ -204,14 +204,14 @@ describe('when the link leaves', () => {
     expect((await view()).sent).toMatchObject({ by: 'Bia', store: true, conversationId });
   });
 
-  it('changes nothing of a sale that is lost, of another company or of another store (1)', async () => {
+  it('changes nothing of a sale that is lost, of another workspace or of another store (1)', async () => {
     await told();
     const ids = [await asked(), await asked(), await asked()];
     const away = (set: Partial<typeof dealSales.$inferInsert>) =>
       f.asOwner((tx) => tx.update(dealSales).set(set));
-    await away({ companyId: f.id.y, storeId: f.id.storeY });
+    await away({ workspaceId: f.id.y, storeId: f.id.storeY });
     await update(ids[0] as string, 'sent');
-    await away({ companyId: f.id.x, storeId: f.id.store, startedAt: new Date(0) });
+    await away({ workspaceId: f.id.x, storeId: f.id.store, startedAt: new Date(0) });
     await update(ids[1] as string, 'sent');
     await away({ startedAt: new Date() });
     await f.setDeal(dealId, { status: 'lost' });

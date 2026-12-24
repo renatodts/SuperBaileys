@@ -30,11 +30,11 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
   page,
 }, info) => {
   const phone = info.project.name === 'phone';
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
   const created = await page.request.post('/api/bot-agents', {
     headers: CSRF,
-    data: { companyId, name: `Quadro ${info.project.name}` },
+    data: { workspaceId, name: `Quadro ${info.project.name}` },
   });
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
@@ -229,11 +229,11 @@ test('the flow opens as a board, is edited on it and "Test" lights the path', as
 test('a variable is picked from the list and an unknown one is refused on save @phone', async ({
   page,
 }, info) => {
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
   const created = await page.request.post('/api/bot-agents', {
     headers: CSRF,
-    data: { companyId, name: `Variáveis ${info.project.name}` },
+    data: { workspaceId, name: `Variáveis ${info.project.name}` },
   });
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };

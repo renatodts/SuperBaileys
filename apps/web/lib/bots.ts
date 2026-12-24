@@ -66,7 +66,7 @@ export type Step =
       type: 'deal';
       title: DealFill;
       value?: DealFill;
-      /** Absent = the company's default funnel (63-sales-pipelines). */
+      /** Absent = the workspace's default funnel (63-sales-pipelines). */
       pipelineId?: string;
       /** Absent = the funnel's first stage. */
       stage?: { from: 'stage'; id: string } | DealFill;
@@ -131,13 +131,13 @@ export interface AgentItem {
 }
 
 export interface AgentList {
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   items: AgentItem[];
   canManage: boolean;
 }
 
 export interface AgentDetail extends AgentItem {
-  companyId: string;
+  workspaceId: string;
   flow: Flow;
   maxMessages: number;
   reentryHours: number;
@@ -331,7 +331,7 @@ export interface BotReportRow {
 }
 
 export interface BotReport {
-  company: { id: string; name: string; timezone: string };
+  workspace: { id: string; name: string; timezone: string };
   from: string;
   to: string;
   by: 'start' | 'end';
@@ -381,8 +381,8 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   invalid_variable: tr('bots.invalidVariableName'),
   invalid_ai_step: tr('bots.enterTheGoalUpTo2000'),
   invalid_route: tr('bots.eachRouteNeedsAUniqueName'),
-  missing_agent: tr('bots.chooseOneOfThisCompanysAi'),
-  missing_flow: tr('bots.chooseAnotherFlowOfThisCompany'),
+  missing_agent: tr('bots.chooseOneOfThisWorkspacesAi'),
+  missing_flow: tr('bots.chooseAnotherFlowOfThisWorkspace'),
   missing_tag: tr('bots.chooseATagThatExists'),
   missing_field: tr('bots.chooseAFieldThatExists'),
   invalid_http_url: tr('bots.useAnAddressThatStartsWith'),
@@ -395,7 +395,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   missing_stage: tr('bots.chooseAPipelineStageThatExists'),
   missing_pipeline: tr('bots.chooseAPipelineThatExists'),
   missing_queue: tr('bots.chooseAQueueThatExists'),
-  missing_owner: tr('bots.chooseAPersonOfThisCompany'),
+  missing_owner: tr('bots.chooseAPersonOfThisWorkspace'),
   unknown_variable: tr('bots.unknownVariable'),
 });
 
@@ -695,9 +695,9 @@ export function botErrorText(tr: Translate, code: string | undefined): string {
     case 'invalid_reply_delay':
       return tr('bots.enterAWaitOf1To');
     case 'limit_reached':
-      return tr('bots.theCompanyAlreadyHas20Agents');
+      return tr('bots.theWorkspaceAlreadyHas20Agents');
     case 'forbidden':
-      return tr('bots.onlyCompanyAdminsCanChangeBots');
+      return tr('bots.onlyWorkspaceAdminsCanChangeBots');
     case 'not_found':
       return tr('bots.agentNotFound');
     case 'invalid_request':

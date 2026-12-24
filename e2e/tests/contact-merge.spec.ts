@@ -37,7 +37,7 @@ test('an admin joins two contacts; the chat open on the other one follows with i
   await page.goto('/contacts');
   await page.getByRole('button', { name: 'Duplicados' }).click();
   const area = page.getByRole('region', { name: 'Contatos duplicados' });
-  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
   const row = area.getByRole('listitem').filter({ hasText: `Clara Repetida ${info.project.name}` });
   await expect(row).toContainText('Mesmo nome');
   await noSideScroll(page);

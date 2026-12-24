@@ -22,8 +22,8 @@ import { assertWorkerReads } from './flow-guard.js';
 // commit: `number` when links change, `message` for each conversation whose run ended.
 
 const uuid = z.string().uuid();
-const listQuery = z.object({ companyId: uuid.optional() });
-const newAgent = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
+const listQuery = z.object({ workspaceId: uuid.optional() });
+const newAgent = z.object({ workspaceId: uuid, name: z.string().max(1000) }).strict();
 const entry = z
   .object({
     mode: z.enum(['always', 'off_hours', 'after_minutes']),
@@ -55,7 +55,7 @@ const agentPatch = z
 // 33-bot-fixes-reports criteria 14-17: `from` + `to`, or `days` (default 7) ending today
 const reportQuery = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     from: z.string().max(10).optional(),
     to: z.string().max(10).optional(),
     days: z.coerce.number().int().optional(),
@@ -116,7 +116,7 @@ export const simState = z
   .strict();
 export const simulateBody = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     flow: z.unknown(),
     state: simState.optional(),
     text: z.string().max(4096).optional(),
@@ -144,17 +144,17 @@ export function registerBotRoutes(
 
   const publish = async (ch: AgentChanged) => {
     for (const conv of ch.conversations) await c.publish({ ...conv, kind: 'message' });
-    if (ch.numbers) await c.publish({ companyId: ch.companyId, kind: 'number' });
+    if (ch.numbers) await c.publish({ workspaceId: ch.workspaceId, kind: 'number' });
   };
 
   app.get(
     '/bot-agents',
     authed(async (req, _reply, auth) => {
       const q = parse(listQuery, req.query);
-      // Default: the caller's first company by name (criterion 1).
-      const companyId = q.companyId ?? auth.access.companies[0]?.id;
-      if (!companyId) throw new InboxError(404, 'not_found');
-      return scoped(auth, (tx) => listAgents(tx, auth.actor, companyId));
+      // Default: the caller's first workspace by name (criterion 1).
+      const workspaceId = q.workspaceId ?? auth.access.workspaces[0]?.id;
+      if (!workspaceId) throw new InboxError(404, 'not_found');
+      return scoped(auth, (tx) => listAgents(tx, auth.actor, workspaceId));
     }),
   );
 
@@ -180,7 +180,7 @@ export function registerBotRoutes(
           : { days: q.days ?? 7 };
       return scoped(auth, (tx) =>
         botReport(tx, auth.actor, {
-          companyId: q.companyId,
+          workspaceId: q.workspaceId,
           ...period,
           ...(q.by ? { by: q.by } : {}),
         }),

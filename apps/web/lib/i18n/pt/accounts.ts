@@ -2,7 +2,7 @@ import type { accounts as en } from '../en/accounts';
 
 export const accounts: Record<keyof typeof en, string> = {
   agencyMaster: 'Master da organização',
-  companyAdmin: 'Admin do workspace',
+  workspaceAdmin: 'Admin do workspace',
   attendant: 'Atendente',
   numbers: 'números do WhatsApp',
   users: 'pessoas',
@@ -12,7 +12,7 @@ export const accounts: Record<keyof typeof en, string> = {
     'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.',
   aFewDaysFromNow: 'alguns dias',
   thisPersonAlreadyHasThisAccess: 'Essa pessoa já tem esse acesso.',
-  thisCompanyNeedsAtLeastOne:
+  thisWorkspaceNeedsAtLeastOne:
     'Este workspace precisa de pelo menos um admin. Torne outra pessoa admin primeiro.',
   thisInvitationCantBeAcceptedNow2:
     'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',
@@ -52,7 +52,7 @@ export const accounts: Record<keyof typeof en, string> = {
   thisInvitationIsForEmailSign: 'Este convite é para {email}. Saia e entre com essa conta.',
   theDomainChangedTooManyTimes:
     'O domínio foi trocado muitas vezes. Tente de novo a partir de {day}.',
-  inCompanyname: ' em {companyName}',
+  inWorkspacename: ' em {workspaceName}',
   peopleList: ' (pessoas: {list})',
   whoCompletedTheFirstInstallation: '{who} concluiu a primeira instalação',
   whoCreatedTheAgencyName: '{who} criou a organização {name}',
@@ -65,21 +65,21 @@ export const accounts: Record<keyof typeof en, string> = {
   whoCanceledTheRegistrationOfThe: '{who} cancelou o cadastro do domínio {domain}',
   whoBlockedTheAgencyName: '{who} bloqueou a organização {name}',
   whoUnblockedTheAgencyName: '{who} desbloqueou a organização {name}',
-  whoCreatedTheCompanyName: '{who} criou o workspace {name}',
-  whoRenamedTheCompanyFromTo: '{who} renomeou o workspace {from} para {to}',
-  whoChangedTheCompanysLimits: '{who} alterou os limites do workspace {name}',
-  whoArchivedTheCompanyName: '{who} arquivou o workspace {name}',
-  whoErasedTheCompanyName: '{who} apagou o workspace {name} e tudo o que havia nele',
+  whoCreatedTheWorkspaceName: '{who} criou o workspace {name}',
+  whoRenamedTheWorkspaceFromTo: '{who} renomeou o workspace {from} para {to}',
+  whoChangedTheWorkspacesLimits: '{who} alterou os limites do workspace {name}',
+  whoArchivedTheWorkspaceName: '{who} arquivou o workspace {name}',
+  whoErasedTheWorkspaceName: '{who} apagou o workspace {name} e tudo o que havia nele',
   whoErasedTheAccountOf: '{who} apagou a conta de {name}',
-  whoUnarchivedTheCompanyName: '{who} desarquivou o workspace {name}',
+  whoUnarchivedTheWorkspaceName: '{who} desarquivou o workspace {name}',
   whoInvitedEmailAsRolewordWhere: '{who} convidou {email} como {roleWord}{where}',
   whoCanceledTheInvitationForEmail: '{who} cancelou o convite de {email}',
   whoAcceptedTheInvitationAsRoleword: '{who} aceitou o convite como {roleWord}',
   whoBecameRolewordWhere: '{who} passou a ser {roleWord}{where}',
   whoSetNameAsRolewordWhere: '{who} definiu {name} como {roleWord}{where}',
-  whoLeftCompanyname: '{who} saiu de {companyName}',
-  whoRemovedNameCompanyname: '{who} removeu {name}{companyName}',
-  fromCompanyname: ' de {companyName}',
+  whoLeftWorkspacename: '{who} saiu de {workspaceName}',
+  whoRemovedNameWorkspacename: '{who} removeu {name}{workspaceName}',
+  fromWorkspacename: ' de {workspaceName}',
   whoMadeNameAnAgencyMaster: '{who} tornou {name} master da organização',
   whoRemovedNameAsAnAgency: '{who} tirou {name} de master da organização',
   whoGeneratedANewPasswordLink: '{who} gerou um link de nova senha para {name}',
@@ -201,12 +201,13 @@ export const accounts: Record<keyof typeof en, string> = {
   whoChangedTheInstallationsAiSettings: '{who} alterou as configurações de IA da instalação',
   withTheBot: '{text}, com o bot {bot}',
   withNoBot: '{text}, sem bot',
-  whoChangedTheBrandOfCompany: '{who} alterou a marca do workspace {company}',
-  whoSetTheDomainOfCompanyTo: '{who} definiu o domínio próprio do workspace {company}: {to}',
-  whoRemovedTheDomainOfCompany: '{who} removeu o domínio próprio do workspace {company}',
-  whoRegisteredTheDomainForCompany: '{who} cadastrou o domínio {domain} para o workspace {company}',
-  whoVerifiedTheDomainForCompany: '{who} verificou o domínio {domain} do workspace {company}',
-  whoCanceledTheDomainForCompany:
-    '{who} cancelou o cadastro do domínio {domain} do workspace {company}',
+  whoChangedTheBrandOfWorkspace: '{who} alterou a marca do workspace {workspace}',
+  whoSetTheDomainOfWorkspaceTo: '{who} definiu o domínio próprio do workspace {workspace}: {to}',
+  whoRemovedTheDomainOfWorkspace: '{who} removeu o domínio próprio do workspace {workspace}',
+  whoRegisteredTheDomainForWorkspace:
+    '{who} cadastrou o domínio {domain} para o workspace {workspace}',
+  whoVerifiedTheDomainForWorkspace: '{who} verificou o domínio {domain} do workspace {workspace}',
+  whoCanceledTheDomainForWorkspace:
+    '{who} cancelou o cadastro do domínio {domain} do workspace {workspace}',
   masterInvitationEnded: 'Este convite não vale mais. Peça um novo a quem convidou você.',
 };

@@ -10,29 +10,29 @@ import { leaving } from '../form-dialog';
 import { useT } from '../i18n';
 import { EmptyState } from '../ui';
 import { Icon } from '../visual';
-import { BotArea, useBotCompany } from './area';
+import { BotArea, useBotWorkspace } from './area';
 import { BuilderButton, BuilderHost } from './builder';
 import { NameDialog } from './name-dialog';
 
-/** "Bots" (11-bot criteria 1, 2): the company's flows. */
+/** "Bots" (11-bot criteria 1, 2): the workspace's flows. */
 export function BotList({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [list, setList] = useState<AgentList | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [builder, setBuilder] = useState(false);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      setList(await api<AgentList>(`/bot-agents?companyId=${companyId}`));
+      setList(await api<AgentList>(`/bot-agents?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -40,7 +40,7 @@ export function BotList({ me }: { me: Me }) {
 
   useRealtime(
     (e) => {
-      if (e.kind === 'number' && e.companyId === companyId) void load();
+      if (e.kind === 'number' && e.workspaceId === workspaceId) void load();
     },
     () => void load(),
   );
@@ -49,7 +49,7 @@ export function BotList({ me }: { me: Me }) {
     try {
       const { id } = await api<{ id: string }>('/bot-agents', {
         method: 'POST',
-        body: { companyId, name },
+        body: { workspaceId, name },
       });
       window.location.href = `/bots/${id}`;
       return leaving();
@@ -62,10 +62,10 @@ export function BotList({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="flows"
-      company={company}
+      workspace={workspace}
       action={
         (list ? list.canManage : !failed) &&
-        company.list.length > 0 && (
+        workspace.list.length > 0 && (
           <>
             <BuilderButton disabled={!list} open={builder} onOpen={() => setBuilder(true)} />
             <button
@@ -90,7 +90,7 @@ export function BotList({ me }: { me: Me }) {
       )}
       <BuilderHost
         me={me}
-        companyId={companyId}
+        workspaceId={workspaceId}
         open={builder && !!list?.canManage}
         onOpenChange={setBuilder}
         onStored={load}

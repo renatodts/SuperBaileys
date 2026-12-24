@@ -28,7 +28,7 @@ async function makeQueue(page: Page, name: string, over: Record<string, unknown>
   const res = await page.request.post('/api/queues', {
     headers: CSRF,
     data: {
-      companyId: s.companyId,
+      workspaceId: s.workspaceId,
       name,
       autoAssign: false,
       maxOpen: 20,
@@ -53,7 +53,7 @@ test('an admin creates, edits and deletes a queue; a number feeds it (1, 3, 4)',
   await login(page);
   await page.goto('/settings/service?tab=queues');
   const area = page.getByRole('main');
-  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+  await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
   const name = `Vendas ${info.project.name} ${info.retry}`;
   await area.getByRole('button', { name: 'Nova fila' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nova fila' });
@@ -153,7 +153,7 @@ test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion
   const create = async (path: string, data: object) => {
     const r = await page.request.post(`/api${path}`, {
       headers: CSRF,
-      data: { companyId: s.companyId, ...data },
+      data: { workspaceId: s.workspaceId, ...data },
       failOnStatusCode: true,
     });
     return ((await r.json()) as { id: string }).id;
@@ -216,7 +216,7 @@ test('a flow sends customers to a queue: block, AI chat, "Test" and the deletion
 
     await page.goto('/settings/service?tab=queues');
     const area = page.getByRole('main');
-    await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+    await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
     await area
       .getByRole('row', { name: new RegExp(queue) })
       .getByRole('button', { name: `Editar ${queue}` })
@@ -248,7 +248,7 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
   const queueId = await makeQueue(page, queue);
   const made = await page.request.post('/api/bot-agents', {
     headers: CSRF,
-    data: { companyId: s.companyId, name },
+    data: { workspaceId: s.workspaceId, name },
     failOnStatusCode: true,
   });
   const bot = ((await made.json()) as { id: string }).id;
@@ -256,7 +256,7 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
   try {
     await page.goto('/settings/service?tab=queues');
     const area = page.getByRole('main');
-    await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+    await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
     const row = area.getByRole('row', { name: new RegExp(queue) });
     await row.getByRole('button', { name: `Editar ${queue}` }).click();
     const edit = page.getByRole('dialog', { name: `Editar ${queue}` });
@@ -288,7 +288,7 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
       `Fila ${queue}`,
     );
     await page.goto('/bots');
-    await page.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+    await page.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
     await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText(queue);
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath('queue-bot-bots.png') });

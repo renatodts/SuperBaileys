@@ -108,7 +108,7 @@ export interface BuilderProgress {
 }
 
 export interface TurnInput {
-  companyId: string;
+  workspaceId: string;
   focus: BuilderFocus | null;
   pair: { connectionId: string; model: string };
   messages: TestMessage[];

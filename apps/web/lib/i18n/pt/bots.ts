@@ -55,8 +55,8 @@ export const bots: Record<keyof typeof en, string> = {
     'Escolha o objetivo (até 2000 caracteres) e um máximo de respostas da IA entre 1 e 50.',
   eachRouteNeedsAUniqueName:
     'Cada rota precisa de um nome com letras minúsculas, números e _ (não "atendente" nem "sem_decisao"), único, com "Quando usar" de até 300 caracteres e até 5 campos; no máximo 10 rotas.',
-  chooseOneOfThisCompanysAi: 'Escolha um agente de IA deste workspace.',
-  chooseAnotherFlowOfThisCompany: 'Escolha outro fluxo deste workspace.',
+  chooseOneOfThisWorkspacesAi: 'Escolha um agente de IA deste workspace.',
+  chooseAnotherFlowOfThisWorkspace: 'Escolha outro fluxo deste workspace.',
   chooseATagThatExists: 'Escolha uma etiqueta que exista.',
   chooseAFieldThatExists: 'Escolha um campo que exista.',
   useAnAddressThatStartsWith:
@@ -91,15 +91,15 @@ export const bots: Record<keyof typeof en, string> = {
   enter1To168HoursAs: 'Informe de 1 a 168 horas, em número inteiro.',
   enterAWaitOf1To:
     'Informe a espera de 1 a 120 segundos, em número inteiro, com o início menor ou igual ao fim.',
-  theCompanyAlreadyHas20Agents: 'O workspace já tem 20 fluxos.',
-  onlyCompanyAdminsCanChangeBots: 'Só administradores do workspace podem alterar bots.',
+  theWorkspaceAlreadyHas20Agents: 'O workspace já tem 20 fluxos.',
+  onlyWorkspaceAdminsCanChangeBots: 'Só administradores do workspace podem alterar bots.',
   agentNotFound: 'Fluxo não encontrado.',
   botInThisConversation: 'Bot nesta conversa',
   botAnswersThisContact: 'Bot responde este contato',
   offOnlyPeopleAnswer: 'Se desligar, só a equipe responde.',
   aiCanChangeThisContact: 'IA pode alterar este contato',
   savesFieldsAndTags: 'Preenche campos e muda etiquetas sozinha.',
-  turnedOffForTheWholeCompany:
+  turnedOffForTheWholeWorkspace:
     'Desligado para todo o workspace em Bots › Agentes de IA › Configurações.',
   flows: 'Fluxos',
   skills: 'Skills',
@@ -115,7 +115,7 @@ export const bots: Record<keyof typeof en, string> = {
   couldntLoadTheBots: 'Não foi possível carregar os bots.',
   queueBotLimit:
     '{reason}. Os bots das filas já atenderam 3 vezes em 24 horas, então uma pessoa precisa atender',
-  chooseAPersonOfThisCompany: 'Escolha uma pessoa deste workspace.',
+  chooseAPersonOfThisWorkspace: 'Escolha uma pessoa deste workspace.',
   updatingTryAgain: 'O sistema está sendo atualizado. Tente de novo em um minuto.',
   integrations: 'Integrações',
   externalTools: 'Ferramentas externas',

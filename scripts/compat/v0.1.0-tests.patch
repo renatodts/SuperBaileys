@@ -1,3 +1,25 @@
+diff --git a/apps/api/test/crm-api.test.ts b/apps/api/test/crm-api.test.ts
+index 4a13c454..7e7d4d42 100644
+--- a/apps/api/test/crm-api.test.ts
++++ b/apps/api/test/crm-api.test.ts
+@@ -985,7 +985,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
+     const bruno = await as('bruno');
+     const file = 'nome,telefone\nFalha,11911110060\n';
+     const imports = (await auditOf('contacts.import')).length;
+-    await owner.db.execute(sql`revoke insert on audit_log from superbaileys_app`);
++    await owner.db.execute(sql`revoke insert on public.audit_log from superbaileys_app`);
+     events.length = 0;
+     try {
+       const res = await bruno.raw(importUrl(id.x, false), file);
+@@ -993,7 +993,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
+       // the error that reaches the log names no cell (42a)
+       expect(res.body).not.toContain('Falha');
+     } finally {
+-      await owner.db.execute(sql`grant insert on audit_log to superbaileys_app`);
++      await owner.db.execute(sql`grant insert on public.audit_log to superbaileys_app`);
+     }
+     const rows = await owner.db
+       .select()
 diff --git a/apps/worker/test/bot-hooks.test.ts b/apps/worker/test/bot-hooks.test.ts
 index 7913f44d..9daab02f 100644
 --- a/apps/worker/test/bot-hooks.test.ts
@@ -41,6 +63,24 @@ index 4d2620f1..ed55fe3e 100644
          for each row execute function no_two()`),
      );
      try {
+diff --git a/packages/db/test/account-list.test.ts b/packages/db/test/account-list.test.ts
+index e5c49580..898ac00a 100644
+--- a/packages/db/test/account-list.test.ts
++++ b/packages/db/test/account-list.test.ts
+@@ -1,4 +1,5 @@
+ import { randomUUID } from 'node:crypto';
++import { sql } from 'drizzle-orm';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { ACCOUNTS_PAGE, getAccount, listAccounts, SENT_DAYS } from '../src/account-list.js';
+ import type { Tx } from '../src/client.js';
+@@ -39,6 +40,7 @@ beforeAll(async () => {
+   tdb = await createTestDatabase();
+   owner = createDb(tdb.ownerUrl, { max: 2 });
+   await sys(async (tx) => {
++    await tx.execute(sql`set local session_replication_role = replica`);
+     const add = async (names: string[], make: (n: string) => Promise<{ id: string }[]>) => {
+       for (const n of names) id[n] = (await make(n))[0]?.id ?? '';
+     };
 diff --git a/packages/db/test/bot-deal.test.ts b/packages/db/test/bot-deal.test.ts
 index 8e45b0ed..36918b5f 100644
 --- a/packages/db/test/bot-deal.test.ts
@@ -72,12 +112,12 @@ index c18dee8c..ada6739c 100644
        sql.raw(`create function fail_company() returns trigger language plpgsql as $f$
          begin raise exception 'boom'; end $f$;
 -        create trigger fail_company before insert on companies
-+        create trigger fail_company before insert on public.companies
++        create trigger fail_company before insert on public.workspaces
          for each row execute function fail_company();`),
      );
      expect(await err(setup())).toContain('boom');
 diff --git a/packages/db/test/erasure.test.ts b/packages/db/test/erasure.test.ts
-index 6fac0fc6..811777fb 100644
+index 6fac0fc6..77c47c6b 100644
 --- a/packages/db/test/erasure.test.ts
 +++ b/packages/db/test/erasure.test.ts
 @@ -90,7 +90,7 @@ afterAll(() => f.stop());
@@ -89,6 +129,35 @@ index 6fac0fc6..811777fb 100644
      ),
    );
    await f.reset();
+@@ -932,13 +932,13 @@ describe('erasing a company (31)', () => {
+         const rows = await tx.execute<{ name: string }>(
+           sql`select c.table_name as name from information_schema.columns c
+               join information_schema.tables t using (table_schema, table_name)
+-              where c.table_schema = 'public' and c.column_name = 'company_id'
++              where c.table_schema = 'public' and c.column_name = 'workspace_id'
+                 and t.table_type = 'BASE TABLE' order by 1`,
+         );
+         const counts: Record<string, number> = {};
+         for (const { name } of rows) {
+           const n = await tx.execute<{ n: number }>(
+-            sql`select count(*)::int as n from ${sql.identifier(name)} where company_id = ${companyId}`,
++            sql`select count(*)::int as n from public.${sql.identifier(name)} where workspace_id = ${companyId}`,
+           );
+           if (n[0]?.n) counts[name] = n[0].n;
+         }
+diff --git a/packages/db/test/migrate.test.ts b/packages/db/test/migrate.test.ts
+index 21ae695b..5ed805a8 100644
+--- a/packages/db/test/migrate.test.ts
++++ b/packages/db/test/migrate.test.ts
+@@ -227,7 +227,7 @@ describe('rls coverage (criterion 22)', () => {
+     await ensureAppRole(db.ownerUrl, TEST_APP_PASSWORD);
+     const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+     try {
+-      await sql.unsafe(`create table later (id int)`);
++      await sql.unsafe(`create table public.later (id int)`);
+       const [row] = await sql<{ ok: boolean }[]>`
+         select has_table_privilege('superbaileys_app', 'public.later', 'INSERT') as ok
+       `;
 diff --git a/packages/db/test/privacy-requests.test.ts b/packages/db/test/privacy-requests.test.ts
 index 0693bc0f..b9c36fa7 100644
 --- a/packages/db/test/privacy-requests.test.ts
@@ -197,24 +266,6 @@ index 4fed1467..a8e9bb8c 100644
  });
  
  const PHONE = '5548999990000';
-diff --git a/packages/db/test/account-list.test.ts b/packages/db/test/account-list.test.ts
-index e5c49580..898ac00a 100644
---- a/packages/db/test/account-list.test.ts
-+++ b/packages/db/test/account-list.test.ts
-@@ -1,4 +1,5 @@
- import { randomUUID } from 'node:crypto';
-+import { sql } from 'drizzle-orm';
- import { afterAll, beforeAll, describe, expect, it } from 'vitest';
- import { ACCOUNTS_PAGE, getAccount, listAccounts, SENT_DAYS } from '../src/account-list.js';
- import type { Tx } from '../src/client.js';
-@@ -39,6 +40,7 @@ beforeAll(async () => {
-   tdb = await createTestDatabase();
-   owner = createDb(tdb.ownerUrl, { max: 2 });
-   await sys(async (tx) => {
-+    await tx.execute(sql`set local session_replication_role = replica`);
-     const add = async (names: string[], make: (n: string) => Promise<{ id: string }[]>) => {
-       for (const n of names) id[n] = (await make(n))[0]?.id ?? '';
-     };
 diff --git a/packages/db/test/tenant.test.ts b/packages/db/test/tenant.test.ts
 index 69d1da7a..73331b81 100644
 --- a/packages/db/test/tenant.test.ts

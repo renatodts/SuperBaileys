@@ -6,12 +6,12 @@ import {
   accountStats,
   auditSentence,
   auditTime,
-  companiesToAdd,
   inviteLink,
   limitText,
   parseLimitInput,
   permissionText,
   safeNext,
+  workspacesToAdd,
 } from '../lib/accounts';
 import { forward } from '../lib/proxy';
 import { pt } from './tr';
@@ -60,7 +60,7 @@ describe('account wording (05-accounts)', () => {
     const base = {
       id: '1',
       at: '2026-12-20T17:05:00Z',
-      company: null,
+      workspace: null,
       targetType: 'x',
       targetId: null,
     };
@@ -69,14 +69,14 @@ describe('account wording (05-accounts)', () => {
         ...base,
         actorName: 'Ana',
         action: 'invitation.created',
-        detail: { email: 'bruno@ex.com', role: 'agent', companyName: 'Loja Centro' },
+        detail: { email: 'bruno@ex.com', role: 'agent', workspaceName: 'Loja Centro' },
       }),
     ).toBe('Ana convidou bruno@ex.com como Atendente em Loja Centro');
     expect(
       auditSentence(pt, {
         ...base,
         actorName: 'Ana',
-        action: 'company.renamed',
+        action: 'workspace.renamed',
         detail: { from: 'A', to: 'B' },
       }),
     ).toBe('Ana renomeou o workspace A para B');
@@ -123,7 +123,7 @@ describe('29-accounts-security wording', () => {
     expect(accountErrorText(pt, 'master_ended')).toBe(
       'Este convite não vale mais. Peça um novo a quem convidou você.',
     );
-    expect(accountErrorText(pt, 'company_archived')).toBe(
+    expect(accountErrorText(pt, 'workspace_archived')).toBe(
       'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',
     );
     expect(accountErrorText(pt, 'last_admin')).toBe(
@@ -135,12 +135,12 @@ describe('29-accounts-security wording', () => {
   });
 });
 
-describe('the companies a person can still join (45-default-org criterion 11)', () => {
-  it('lists only the active companies a person is not in', () => {
+describe('the workspaces a person can still join (45-default-org criterion 11)', () => {
+  it('lists only the active workspaces a person is not in', () => {
     const active = [{ id: 'a' }, { id: 'b' }];
-    expect(companiesToAdd(active, { companies: [{ id: 'a' }] })).toEqual([{ id: 'b' }]);
-    expect(companiesToAdd(active, { companies: [{ id: 'a' }, { id: 'b' }] })).toEqual([]);
-    expect(companiesToAdd(active, { companies: [] })).toEqual(active);
+    expect(workspacesToAdd(active, { workspaces: [{ id: 'a' }] })).toEqual([{ id: 'b' }]);
+    expect(workspacesToAdd(active, { workspaces: [{ id: 'a' }, { id: 'b' }] })).toEqual([]);
+    expect(workspacesToAdd(active, { workspaces: [] })).toEqual(active);
   });
 });
 
@@ -151,7 +151,7 @@ describe('90-account-list', () => {
     email: 'ana@x.com',
     isSuperAdmin: false,
     createdAt: '2026-12-01T15:00:00Z',
-    companies: [],
+    workspaces: [],
     stats: { lastSignInAt: null, sessions: 0, openConversations: 2, messagesSent: 1234 },
   };
 

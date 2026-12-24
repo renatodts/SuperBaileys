@@ -1,7 +1,7 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 
-// The daily check of the orders of the companies' stores (73-store-check door 4). Which store is due is
+// The daily check of the orders of the workspaces' stores (73-store-check door 4). Which store is due is
 // in the database (`stores`); a job only says "look now".
 
 export const STORE_CHECK_QUEUE = 'store-check';

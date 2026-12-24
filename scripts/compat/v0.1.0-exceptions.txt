@@ -1,6 +1,8 @@
 # Tests of v0.1.0 that cannot pass on this branch's database, and why (118-workspaces-only).
 # Compares the exact list of tables: `workspace_ai_hidden` is new.
 db | runMigrations (criterion 8) applies every migration to an empty database
+# Makes tables that break the rules and looks for them in `public`; a name alone means the schema of old names now.
+db | rls coverage (criterion 22) reports a new tenant table without forced RLS, policy, company check or grants
 # A master is an admin of every workspace of their organization as well (migration 0084). So each has
 # another admin and somebody else in the team, and the master can be found among its people. The
 # tests after one of these miss the person that it could remove.

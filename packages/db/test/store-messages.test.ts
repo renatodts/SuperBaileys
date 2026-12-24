@@ -37,12 +37,12 @@ beforeEach(async () => {
   await f.setStore({ panelHeard: 'https://panel.example', defaultNumberId: number });
 });
 
-async function addNumber(over: Partial<typeof waNumbers.$inferInsert> = {}, companyId = f.id.x) {
+async function addNumber(over: Partial<typeof waNumbers.$inferInsert> = {}, workspaceId = f.id.x) {
   const [n] = await f.asOwner((tx) =>
     tx
       .insert(waNumbers)
       .values({
-        companyId,
+        workspaceId,
         label: 'N',
         desiredState: 'running',
         status: 'connected',
@@ -56,7 +56,7 @@ const talk = async (contactId: string, waNumberId = number, over = {}) => {
   const [c] = await f.asOwner((tx) =>
     tx
       .insert(conversations)
-      .values({ companyId: f.id.x, contactId, waNumberId, ...over })
+      .values({ workspaceId: f.id.x, contactId, waNumberId, ...over })
       .returning(),
   );
   return c?.id as string;
@@ -104,7 +104,7 @@ const all = async () => ({
 const update = async (change: 'sent' | 'failed', reason?: string) => {
   const [m] = (await all()).messages;
   return applyMessageUpdate(f.app.db, {
-    companyId: f.id.x,
+    workspaceId: f.id.x,
     numberId: m?.waNumberId as string,
     clientMessageId: m?.clientMessageId as string,
     change,
@@ -259,9 +259,9 @@ describe('one click, one message', () => {
     expect(await send(d)).toMatchObject({ send: null, message: { status: 'sent', error: null } });
   });
 
-  it('is not seen by another company', async () => {
+  it('is not seen by another workspace', async () => {
     await send(data());
-    const ctx = { companyIds: [f.id.y] };
+    const ctx = { workspaceIds: [f.id.y] };
     const { withTenant } = await import('../src/tenant.js');
     expect(await withTenant(f.app.db, ctx, (tx) => tx.select().from(storeMessages))).toEqual([]);
   });

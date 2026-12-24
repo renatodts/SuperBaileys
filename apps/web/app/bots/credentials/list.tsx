@@ -21,7 +21,7 @@ import { useT } from '../../i18n';
 import { ItemsSkeleton } from '../../skeletons';
 import { EmptyState, ErrorLine, Hint, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
 const errorOf = (tr: Translate, err: unknown) =>
   credentialErrorText(
@@ -142,29 +142,29 @@ function CredentialForm({
   );
 }
 
-/** "Bots › Credentials" (51-http-integrations criteria 1-4): the company's vault. */
+/** "Bots › Credentials" (51-http-integrations criteria 1-4): the workspace's vault. */
 export function CredentialsPage({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [items, setItems] = useState<Credential[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ current: Credential | null } | null>(null);
-  const shown = useRef(companyId);
-  shown.current = companyId;
+  const shown = useRef(workspaceId);
+  shown.current = workspaceId;
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      const r = await api<{ items: Credential[] }>(`/http-credentials?companyId=${companyId}`);
-      if (shown.current !== companyId) return;
+      const r = await api<{ items: Credential[] }>(`/http-credentials?workspaceId=${workspaceId}`);
+      if (shown.current !== workspaceId) return;
       setItems(r.items);
       setFailed(false);
     } catch {
-      if (shown.current === companyId) setFailed(true);
+      if (shown.current === workspaceId) setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     setItems(null);
@@ -177,7 +177,7 @@ export function CredentialsPage({ me }: { me: Me }) {
     const body = credentialBody(d);
     if (editing?.current) {
       await api(`/http-credentials/${editing.current.id}`, { method: 'PATCH', body });
-    } else await api('/http-credentials', { method: 'POST', body: { companyId, ...body } });
+    } else await api('/http-credentials', { method: 'POST', body: { workspaceId, ...body } });
     setEditing(null);
     await load();
   }
@@ -196,7 +196,7 @@ export function CredentialsPage({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="credentials"
-      company={company}
+      workspace={workspace}
       action={
         <button
           type="button"

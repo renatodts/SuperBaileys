@@ -24,9 +24,9 @@ export interface Connection {
   keyState: KeyState;
   keyHint: string | null;
   defaultModel: string | null;
-  monthlyTokensPerCompany: number;
+  monthlyTokensPerWorkspace: number;
   /** 27-audio-transcription criterion 25 */
-  monthlyAudioMinutesPerCompany: number;
+  monthlyAudioMinutesPerWorkspace: number;
   /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
   imageModels: string[];
   knownImageModels: string[];
@@ -58,8 +58,8 @@ export const seesImages = (
 ): boolean => c.imageModels.includes(model) || (said ?? c.knownImageModels).includes(model);
 
 export interface UsageRow {
-  companyId: string;
-  companyName: string;
+  workspaceId: string;
+  workspaceName: string;
   connectionId: string | null;
   connectionName: string | null;
   calls: number;
@@ -73,11 +73,11 @@ export interface UsageRow {
 
 export interface AiAgentItem {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   connection: { id: string; name: string };
   model: string;
-  /** The tools that fill contacts and can act, once the company's "AI autofill" is on. */
+  /** The tools that fill contacts and can act, once the workspace's "AI autofill" is on. */
   autofillTools: string[];
   /** What a tool that is on still needs: with no field or tag picked it changes nothing. */
   autofillMissing: ('fields' | 'tags')[];
@@ -86,7 +86,7 @@ export interface AiAgentItem {
 
 export interface AiAgentDetail {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   connectionId: string;
   model: string;
@@ -159,7 +159,7 @@ export interface ToolLine {
 export const toolLineText = (tr: Translate, t: ToolLine) =>
   `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
 
-/** What the company's "AI autofill" switches off for every agent (34-ai-extra-tools criterion 7). */
+/** What the workspace's "AI autofill" switches off for every agent (34-ai-extra-tools criterion 7). */
 export const AUTOFILL_TOOL_IDS = ['save_field', 'add_tag', 'remove_tag', 'suggest_tag'];
 
 export const CRM_TOOL_IDS = [
@@ -256,11 +256,11 @@ export function inUseText(
   const agents = Number(body.agents ?? 0);
   const transcriptions = Number(body.transcriptions ?? 0);
   const agentNames = Array.isArray(body.agentNames)
-    ? (body.agentNames as { name?: unknown; company?: unknown }[]).map(
-        (x) => `${String(x.name ?? '')} (${String(x.company ?? '')})`,
+    ? (body.agentNames as { name?: unknown; workspace?: unknown }[]).map(
+        (x) => `${String(x.name ?? '')} (${String(x.workspace ?? '')})`,
       )
     : [];
-  const companies = Array.isArray(body.companies) ? body.companies.map(String) : [];
+  const workspaces = Array.isArray(body.workspaces) ? body.workspaces.map(String) : [];
   const parts: string[] = [];
   if (agents > 0) {
     parts.push(
@@ -271,9 +271,9 @@ export function inUseText(
   }
   if (transcriptions > 0) {
     parts.push(
-      companies.length > 0
+      workspaces.length > 0
         ? tr('ai.byTheAudioTranscriptionOfListed', {
-            listed: listed(tr, companies, transcriptions),
+            listed: listed(tr, workspaces, transcriptions),
           })
         : tr('ai.byTheAudioTranscriptionOfTranscriptions', { transcriptions }),
     );
@@ -361,7 +361,7 @@ export function aiErrorText(
     case 'test_busy':
       return tr('ai.waitForThePreviousTestTo');
     case 'budget_exhausted':
-      return tr('ai.thisCompanyHasReachedTheMonthly');
+      return tr('ai.thisWorkspaceHasReachedTheMonthly');
     case 'invalid_messages':
       return tr('ai.theTestConversationIsOverThe');
     case 'forbidden':
@@ -398,7 +398,7 @@ export function parseMaxTokens(tr: Translate, raw: string): number | undefined {
   return wholeNumber(raw.trim(), tr.locale);
 }
 
-/** "Monthly token limit per company": digits, with or without thousands dots (criterion 33). */
+/** "Monthly token limit per workspace": digits, with or without thousands dots (criterion 33). */
 export function parseBudget(tr: Translate, raw: string): number | undefined {
   return wholeNumber(raw.replace(/\s/g, ''), tr.locale);
 }

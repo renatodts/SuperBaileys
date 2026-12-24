@@ -9,15 +9,15 @@ import { erasures } from './schema.js';
 // keyed hashes of their WhatsApp ids and e-mails. A plain hash of a phone is guessed in minutes, so the key
 // comes from APP_SECRET and is never in the database. A new APP_SECRET forgets every erasure.
 
-/** The keyed hash of a WhatsApp id or an e-mail, within one company. */
-export type PersonKeys = (companyId: string, id: string) => string;
+/** The keyed hash of a WhatsApp id or an e-mail, within one workspace. */
+export type PersonKeys = (workspaceId: string, id: string) => string;
 
 export function createPersonKeys(appSecret: string): PersonKeys {
   const key = Buffer.from(
     hkdfSync('sha256', appSecret, 'superbaileys', 'erasures/v1', 32) as ArrayBuffer,
   );
-  return (companyId, id) =>
-    createHmac('sha256', key).update(`${companyId}:${id.trim().toLowerCase()}`).digest('hex');
+  return (workspaceId, id) =>
+    createHmac('sha256', key).update(`${workspaceId}:${id.trim().toLowerCase()}`).digest('hex');
 }
 
 /**
@@ -26,10 +26,10 @@ export function createPersonKeys(appSecret: string): PersonKeys {
  */
 export async function lockErasures(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   mode: 'share' | 'exclusive',
 ): Promise<void> {
-  const key = sql`hashtextextended(${`erase:${companyId}`}, 0)`;
+  const key = sql`hashtextextended(${`erase:${workspaceId}`}, 0)`;
   await tx.execute(
     mode === 'share'
       ? sql`select pg_advisory_xact_lock_shared(${key})`
@@ -43,19 +43,20 @@ export async function lockErasures(
  */
 export async function erasedUntil(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   keys: PersonKeys | undefined,
   ids: (string | null | undefined)[],
 ): Promise<Map<string, Date>> {
-  await lockErasures(tx, companyId, 'share');
+  await lockErasures(tx, workspaceId, 'share');
   const out = new Map<string, Date>();
   const list = [...new Set(ids.filter((v): v is string => !!v))];
   if (list.length === 0) return out;
-  const asked = and(eq(erasures.companyId, companyId), eq(erasures.kind, 'request'));
+  const asked = and(eq(erasures.workspaceId, workspaceId), eq(erasures.kind, 'request'));
   const [some] = await tx.select({ id: erasures.id }).from(erasures).where(asked).limit(1);
   if (!some) return out;
-  if (!keys) throw new Error('this company has erasures: the person keys are needed to store more');
-  const byKey = new Map(list.map((id) => [keys(companyId, id), id]));
+  if (!keys)
+    throw new Error('this workspace has erasures: the person keys are needed to store more');
+  const byKey = new Map(list.map((id) => [keys(workspaceId, id), id]));
   const rows = await tx
     .select({ keys: erasures.personKeys, at: erasures.erasedAt })
     .from(erasures)

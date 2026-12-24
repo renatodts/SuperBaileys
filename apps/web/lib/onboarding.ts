@@ -2,7 +2,7 @@
 
 import type { TourStep } from '@superbaileys/ui';
 import type { MessageKey, Translate } from './i18n';
-import { severalCompanies } from './mode';
+import { severalWorkspaces } from './mode';
 import type { Me } from './types';
 
 type Part = 'tour' | 'steps';
@@ -57,7 +57,7 @@ const ALL: readonly Omit<FirstStep, 'done'>[] = [
 
 /** Who works alone has no team to invite (91-operation-mode). */
 export const firstStepsOf = (me: Pick<Me, 'mode'>, done: FirstSteps): FirstStep[] =>
-  ALL.filter((s) => s.id !== 'team' || severalCompanies(me)).map((s) => ({
+  ALL.filter((s) => s.id !== 'team' || severalWorkspaces(me)).map((s) => ({
     ...s,
     done: done[s.id],
   }));

@@ -1,5 +1,13 @@
 /** Request headers passed to the api; everything else (host, origin, x-forwarded-*) is dropped. */
-const PASS_REQUEST = ['cookie', 'content-type', 'x-sb-csrf', 'accept', 'last-event-id', 'range'];
+const PASS_REQUEST = [
+  'cookie',
+  'content-type',
+  'x-sb-csrf',
+  'x-sb-names',
+  'accept',
+  'last-event-id',
+  'range',
+];
 /**
  * A webhook's sender chooses its signature header (51-http-integrations criterion 23), so `/hooks/*`
  * passes every header but the session's, the connection's and the ones only a proxy may set.
@@ -66,7 +74,7 @@ export async function forward(
   }
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) headers.set('x-forwarded-for', fwd.split(',')[0]?.trim() ?? '');
-  // 06-white-label criterion 25: the host the browser used decides the agency's brand and pin.
+  // 06-white-label criterion 25: the host the browser used decides the workspace's brand and pin.
   const host = req.headers.get('host')?.replace(/:\d+$/, '').toLowerCase();
   if (host) headers.set('x-forwarded-host', host);
   const proto = req.headers.get('x-forwarded-proto') ?? incoming.protocol.replace(':', '');

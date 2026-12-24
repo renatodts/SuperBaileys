@@ -19,13 +19,13 @@ import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
   auditLog,
-  companies,
   contacts,
   dealItems,
   deals,
   instanceSettings,
   stores,
   users,
+  workspaces,
 } from '../src/schema.js';
 import {
   activeStore,
@@ -62,7 +62,7 @@ const KEY = 'store-read-key-0001';
 const ADDRESS = 'https://store.example/api/integration';
 
 const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -70,7 +70,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
@@ -81,8 +81,8 @@ beforeAll(async () => {
     const [cx, cz] = await tx
       .insert(contacts)
       .values([
-        { companyId: x.id, name: 'Cx' },
-        { companyId: z.id, name: 'Cz' },
+        { workspaceId: x.id, name: 'Cx' },
+        { workspaceId: z.id, name: 'Cz' },
       ])
       .returning();
     Object.assign(id, {
@@ -115,20 +115,20 @@ const input = (secrets: StoreInput['secrets'] = {}, baseUrl = ADDRESS): StoreInp
   baseUrl,
   secrets: { readKey: KEY, ...secrets },
 });
-const create = (i: StoreInput = input(), company = id.x, who = admin) =>
-  inScope((tx) => createStore(tx, who, o, company, i));
+const create = (i: StoreInput = input(), workspace = id.x, who = admin) =>
+  inScope((tx) => createStore(tx, who, o, workspace, i));
 const update = (sid: string, i: StoreInput, who = admin) =>
   inScope((tx) => updateStore(tx, who, o, sid, i));
 const turnOn = async (sid: string) => {
   const read = await inScope((tx) => storeToTest(tx, admin, cipher, sid));
   return inScope((tx) => turnStoreOn(tx, admin, read, 'Example'));
 };
-const audits = (companyId: string) =>
+const audits = (workspaceId: string) =>
   withSystem(owner.db, (tx) =>
     tx
       .select()
       .from(auditLog)
-      .where(and(eq(auditLog.companyId, companyId), eq(auditLog.targetType, 'store')))
+      .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.targetType, 'store')))
       .orderBy(desc(auditLog.createdAt)),
   );
 
@@ -208,7 +208,7 @@ describe('the values of a connection', () => {
   });
 });
 
-describe('the connection of a company', () => {
+describe('the connection of a workspace', () => {
   it('saves with only the read key, sealed, and says what is filled in (2, 3, 10)', async () => {
     const s = await create(input({ sendSecret: whsec(1) }));
     expect(s).toEqual({
@@ -237,7 +237,7 @@ describe('the connection of a company', () => {
     });
   });
 
-  it('is only for who manages the company, and never seen by another (2)', async () => {
+  it('is only for who manages the workspace, and never seen by another (2)', async () => {
     const s = await create();
     await expect(inScope((tx) => getStore(tx, agent, id.x))).rejects.toMatchObject({
       status: 403,
@@ -247,14 +247,14 @@ describe('the connection of a company', () => {
     });
     await expect(update(s.id, input(), agent)).rejects.toMatchObject({ status: 403 });
     await expect(
-      withTenant(app.db, { companyIds: [id.z] }, (tx) =>
+      withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
         updateStore(tx, { ...admin, roleIn: () => 'admin' }, o, s.id, input()),
       ),
     ).rejects.toMatchObject({ status: 404 });
     expect(await findRlsGaps(owner.sql)).toEqual([]);
   });
 
-  it('takes one connection per company, also when two saves race (6)', async () => {
+  it('takes one connection per workspace, also when two saves race (6)', async () => {
     const both = await Promise.allSettled([create(), create()]);
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     await expect(create()).rejects.toMatchObject({ code: 'store_exists' });
@@ -557,7 +557,7 @@ describe('products on a deal', () => {
     ).rejects.toMatchObject({ code: 'store_off' });
   });
 
-  it('changes only an open deal, for a member of the company (12, 13, 19)', async () => {
+  it('changes only an open deal, for a member of the workspace (12, 13, 19)', async () => {
     const one = { base: [], items: [item('a', 1, 1000)] };
     await expect(
       inScope((tx) => prepareDealItems(tx, stranger, cipher, dealId, one)),
@@ -581,7 +581,7 @@ describe('products on a deal', () => {
   it('is isolated by tenant keys', async () => {
     await save([item('a', 1, 1000)], [product('a')]);
     const row = {
-      companyId: id.z,
+      workspaceId: id.z,
       dealId,
       storeId,
       variantId: 'x',
@@ -592,7 +592,7 @@ describe('products on a deal', () => {
       pricedAt: new Date(),
     };
     await expect(withSystem(owner.db, (tx) => tx.insert(dealItems).values(row))).rejects.toThrow();
-    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) =>
+    const other = await withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
       Promise.all([tx.select().from(dealItems), activeStore(tx, cipher, id.x)]),
     );
     expect(other).toEqual([[], null]);

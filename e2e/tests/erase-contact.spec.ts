@@ -25,7 +25,7 @@ test('an admin erases a person who has a deal', async ({ page }, info) => {
   const phone = info.project.name.includes('phone') ? '5548977770002' : '5548977770001';
   await login(page);
   const name = `Apagada ${info.project.name}`;
-  const id = await post(page, '/contacts', { companyId: s.companyId, name, phone });
+  const id = await post(page, '/contacts', { workspaceId: s.workspaceId, name, phone });
 
   // nothing but the contact: it is deleted as before, and there is one button only
   await page.goto(`/contacts/${id}`);

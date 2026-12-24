@@ -37,7 +37,7 @@ export const transcription: Record<keyof typeof en, string> = {
   addConnection: 'Abrir Conexões de IA',
   thisProviderDoesntOfferAudioTranscription:
     'Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM ou um servidor compatível.',
-  theCompanysAudioIsSentTo:
+  theWorkspacesAudioIsSentTo:
     'Os áudios do workspace são enviados ao provedor da conexão escolhida para virar texto.',
   usedThisMonthMinutesusedOfLimitminutes: 'Usados este mês: {minutesUsed} de {limitMinutes} min',
 };

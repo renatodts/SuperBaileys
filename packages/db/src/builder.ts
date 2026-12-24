@@ -56,8 +56,8 @@ import { dealFieldRows } from './deals.js';
 import { optionsOf } from './field-values.js';
 import type { FlowLayout } from './flow-layout.js';
 import { type HttpCredentialKind, listHttpCredentials } from './http-credentials.js';
-import { InboxError, listCompanyAssignees } from './inbox.js';
-import { companyFunnels } from './pipelines.js';
+import { InboxError, listWorkspaceAssignees } from './inbox.js';
+import { workspaceFunnels } from './pipelines.js';
 import {
   aiAgents,
   aiGlobalSkills,
@@ -66,7 +66,6 @@ import {
   botBuilderApplies,
   botRuns,
   botWebhooks,
-  companies,
   customFields,
   kbDocuments,
   queues,
@@ -74,20 +73,21 @@ import {
   users,
   waGroups,
   waNumbers,
+  workspaces,
 } from './schema.js';
 
 // The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
 // of a proposal (always rolled back), "Apply" and its undo. Everything goes through the editors'
 // own functions, so a proposal can never store what a person could not save.
 
-/** The builder's share of a connection's monthly budget per company: the rest is the live bots'. */
+/** The builder's share of a connection's monthly budget per workspace: the rest is the live bots'. */
 export const BUILDER_BUDGET_SHARE = 0.3;
-/** Applies kept per company for the undo (door 1). */
+/** Applies kept per workspace for the undo (door 1). */
 export const BUILDER_APPLIES_KEPT = 20;
 
-/** Admin of the company (masters: any); 404 when not visible, 403 when not admin (criterion 2). */
-export function requireBuilder(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+/** Admin of the workspace (masters: any); 404 when not visible, 403 when not admin (criterion 2). */
+export function requireBuilder(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -135,7 +135,7 @@ async function agentSettings(
 const pairId = (m: { connectionId: string; model: string }) => `${m.connectionId} ${m.model}`;
 
 /**
- * The (connection, model) pairs the builder may run on (criterion 3): those of the company's AI
+ * The (connection, model) pairs the builder may run on (criterion 3): those of the workspace's AI
  * agents, most used first, then each connection's default model by name; only connections whose
  * key can be read now.
  */
@@ -143,14 +143,14 @@ export async function builderModels(
   tx: Tx,
   a: AiActor,
   cfg: AiConfig,
-  companyId: string,
+  workspaceId: string,
 ): Promise<CatalogModel[]> {
-  requireBuilder(a, companyId);
-  const conns = await allowedConnections(tx, [companyId]);
+  requireBuilder(a, workspaceId);
+  const conns = await allowedConnections(tx, [workspaceId]);
   const usable = new Map<string, string>();
   for (const c of conns) {
     try {
-      await useConnection(tx, a, cfg, c.id, [companyId]);
+      await useConnection(tx, a, cfg, c.id, [workspaceId]);
       usable.set(c.id, c.name);
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
@@ -159,7 +159,7 @@ export async function builderModels(
   const used = await tx
     .select({ connectionId: aiAgents.connectionId, model: aiAgents.model })
     .from(aiAgents)
-    .where(eq(aiAgents.companyId, companyId));
+    .where(eq(aiAgents.workspaceId, workspaceId));
   const times = new Map<string, number>();
   for (const u of used) times.set(pairId(u), (times.get(pairId(u)) ?? 0) + 1);
   const out = new Map<string, CatalogModel>();
@@ -186,38 +186,38 @@ const CREDENTIAL_KIND: Record<HttpCredentialKind, string> = {
   basic: 'usuário e senha',
 };
 
-/** Everything the company has that a proposal may use (criterion 6): no key, secret, URL or contact. */
+/** Everything the workspace has that a proposal may use (criterion 6): no key, secret, URL or contact. */
 export async function builderCatalog(
   tx: Tx,
   a: AiActor,
   cfg: AiConfig,
-  companyId: string,
+  workspaceId: string,
 ): Promise<BuilderCatalog> {
-  requireBuilder(a, companyId);
+  requireBuilder(a, workspaceId);
   const [co] = await tx
-    .select({ name: companies.name, timezone: companies.timezone })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ name: workspaces.name, timezone: workspaces.timezone })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
   const nums = await tx
     .select({ label: waNumbers.label, agentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.companyId, companyId))
+    .where(eq(waNumbers.workspaceId, workspaceId))
     .orderBy(asc(waNumbers.label));
   const queueRows = await tx
     .select({ id: queues.id, name: queues.name, agentId: queues.botAgentId })
     .from(queues)
-    .where(eq(queues.companyId, companyId))
+    .where(eq(queues.workspaceId, workspaceId))
     .orderBy(sql`lower(${queues.name})`, asc(queues.id));
   const flowRows = await tx
     .select()
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId))
+    .where(eq(botAgents.workspaceId, workspaceId))
     .orderBy(asc(botAgents.name), asc(botAgents.id));
   const agentRows = await tx
     .select()
     .from(aiAgents)
-    .where(eq(aiAgents.companyId, companyId))
+    .where(eq(aiAgents.workspaceId, workspaceId))
     .orderBy(asc(aiAgents.name), asc(aiAgents.id));
   const flows: CatalogFlow[] = flowRows.map((r) => ({
     id: r.id,
@@ -240,12 +240,12 @@ export async function builderCatalog(
       settings: await agentSettings(tx, r, defaults),
     });
   }
-  const hidden = await readHidden(tx, companyId);
-  const skills = await listSkills(tx, a, companyId);
-  const mcp = await listMcpServers(tx, a, companyId);
+  const hidden = await readHidden(tx, workspaceId);
+  const skills = await listSkills(tx, a, workspaceId);
+  const mcp = await listMcpServers(tx, a, workspaceId);
   const pickNames: Record<string, string> = {};
   for (const s of skills.global) if (s.hidden) pickNames[s.id] = s.name;
-  const conns = await allowedConnections(tx, [companyId]);
+  const conns = await allowedConnections(tx, [workspaceId]);
   for (const c of conns) pickNames[c.id] = c.name;
   const servers = [
     ...mcp.items.map((s) => ({ s, global: false })),
@@ -256,35 +256,35 @@ export async function builderCatalog(
       .filter((t) => t.usable)
       .map((t) => ({ serverId: s.id, global, tool: t.name, description: t.description })),
   );
-  const views = await agentMcpView(tx, { companyId }, picks);
+  const views = await agentMcpView(tx, { workspaceId }, picks);
   // labels of stored picks that are hidden or gone, for the preview only
   const stored = agents.flatMap((x) => x.settings.mcpTools);
-  for (const v of await agentMcpView(tx, { companyId }, stored)) {
+  for (const v of await agentMcpView(tx, { workspaceId }, stored)) {
     pickNames[mcpKey(v)] = v.label;
   }
   const fields = await tx
     .select()
     .from(customFields)
-    .where(eq(customFields.companyId, companyId))
+    .where(eq(customFields.workspaceId, workspaceId))
     .orderBy(asc(customFields.position), asc(customFields.id));
   const tagRows = await tx
     .select({ id: tags.id, name: tags.name })
     .from(tags)
-    .where(eq(tags.companyId, companyId))
+    .where(eq(tags.workspaceId, workspaceId))
     .orderBy(sql`lower(${tags.name})`, asc(tags.id));
   // 63-sales-pipelines criterion 19: every funnel with its stages
-  const funnels = await companyFunnels(tx, companyId);
+  const funnels = await workspaceFunnels(tx, workspaceId);
   const docs = await tx
     .select({ title: kbDocuments.title })
     .from(kbDocuments)
-    .where(eq(kbDocuments.companyId, companyId))
+    .where(eq(kbDocuments.workspaceId, workspaceId))
     .orderBy(sql`lower(${kbDocuments.title})`);
   return {
-    company: co.name,
+    workspace: co.name,
     timezone: co.timezone,
     flows,
     agents,
-    models: await builderModels(tx, a, cfg, companyId),
+    models: await builderModels(tx, a, cfg, workspaceId),
     tools: toolCatalog(settings, hidden.tool)
       // a default tool the workspace hid is not offered at all; one that lacks setup says why
       .filter((t) => !t.hidden)
@@ -315,13 +315,13 @@ export async function builderCatalog(
       options: Array.isArray(f.options) ? (f.options as string[]) : [],
     })),
     tags: tagRows,
-    dealFields: (await dealFieldRows(tx, companyId)).map((f) => ({
+    dealFields: (await dealFieldRows(tx, workspaceId)).map((f) => ({
       key: f.key,
       label: f.label,
       type: f.type,
       options: optionsOf(f),
     })),
-    people: await listCompanyAssignees(tx, companyId),
+    people: await listWorkspaceAssignees(tx, workspaceId),
     pipelines: funnels.map(({ id, name, isDefault }) => ({ id, name, isDefault })),
     stages: funnels.flatMap((f) =>
       f.stages.map((s) => ({ id: s.id, name: s.name, pipelineId: f.id })),
@@ -329,7 +329,7 @@ export async function builderCatalog(
     queues: queueRows.map(({ id, name }) => ({ id, name })),
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
-    credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({
+    credentials: (await listHttpCredentials(tx, a, workspaceId)).map((c) => ({
       id: c.id,
       name: c.name,
       kind: CREDENTIAL_KIND[c.kind],
@@ -359,14 +359,14 @@ export function freshDraft(
 
 // ------------------------------------------------------------------ budget (criterion 4)
 
-/** Refuses once the builder used its share of the company's month on this connection. */
+/** Refuses once the builder used its share of the workspace's month on this connection. */
 export async function assertBuilderBudget(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   connectionId: string,
   budget: number,
 ): Promise<void> {
-  const used = await usedThisMonth(tx, companyId, connectionId, new Date(), 'builder');
+  const used = await usedThisMonth(tx, workspaceId, connectionId, new Date(), 'builder');
   if (used >= Math.floor(budget * BUILDER_BUDGET_SHARE)) {
     throw new InboxError(429, 'builder_budget');
   }
@@ -394,7 +394,7 @@ const refuse = (
   extra: Record<string, unknown> = {},
 ) => new InboxError(status, code, { item, ...extra });
 
-async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; id: string }[]) {
+async function lockItems(tx: Tx, workspaceId: string, items: { kind: BuilderKind; id: string }[]) {
   const of = (kind: BuilderKind) => items.filter((i) => i.kind === kind).map((i) => i.id);
   const flowIds = of('flow');
   const agentIds = of('agent');
@@ -403,7 +403,7 @@ async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; 
     ? await tx
         .select()
         .from(aiAgents)
-        .where(and(eq(aiAgents.companyId, companyId), inArray(aiAgents.id, agentIds)))
+        .where(and(eq(aiAgents.workspaceId, workspaceId), inArray(aiAgents.id, agentIds)))
         .orderBy(asc(aiAgents.id))
         .for('update')
     : [];
@@ -411,7 +411,7 @@ async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; 
     ? await tx
         .select()
         .from(botAgents)
-        .where(and(eq(botAgents.companyId, companyId), inArray(botAgents.id, flowIds)))
+        .where(and(eq(botAgents.workspaceId, workspaceId), inArray(botAgents.id, flowIds)))
         .orderBy(asc(botAgents.id))
         .for('update')
     : [];
@@ -424,10 +424,10 @@ async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; 
 /** Key order aside: jsonb and the draft's schema order a step's keys differently. */
 const sameStep = (a: Step | undefined, b: Step) => canon(a) === canon(b);
 
-/** Tags and fields named by new or changed steps must exist in the company (criterion 18). */
+/** Tags and fields named by new or changed steps must exist in the workspace (criterion 18). */
 async function stepPickProblems(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   flow: Flow,
   before: Flow | null,
 ): Promise<Problem[]> {
@@ -447,7 +447,7 @@ async function stepPickProblems(
   }
   if (wanted.length === 0) return [];
   const tagIds = new Set(
-    (await tx.select({ id: tags.id }).from(tags).where(eq(tags.companyId, companyId))).map(
+    (await tx.select({ id: tags.id }).from(tags).where(eq(tags.workspaceId, workspaceId))).map(
       (t) => t.id,
     ),
   );
@@ -456,7 +456,7 @@ async function stepPickProblems(
       await tx
         .select({ key: customFields.key })
         .from(customFields)
-        .where(eq(customFields.companyId, companyId))
+        .where(eq(customFields.workspaceId, workspaceId))
     ).map((f) => f.key),
   );
   return wanted.flatMap((w): Problem[] => {
@@ -481,7 +481,7 @@ export async function assertFlowTags(tx: Tx, flowId: string, raw: unknown): Prom
   const [row] = await tx.select().from(botAgents).where(eq(botAgents.id, flowId)).for('update');
   if (!row) return;
   const problems = (
-    await stepPickProblems(tx, row.companyId, checked.flow, row.flow as Flow)
+    await stepPickProblems(tx, row.workspaceId, checked.flow, row.flow as Flow)
   ).filter((p) => p.code === 'missing_tag');
   if (problems.length > 0) throw new InboxError(422, 'invalid_flow', { problems });
 }
@@ -489,13 +489,13 @@ export async function assertFlowTags(tx: Tx, flowId: string, raw: unknown): Prom
 /** A pick the workspace hid or that is not set up cannot be added (criterion 7); a stored one stays. */
 async function assertAddedPicks(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   patch: AgentItem['patch'],
   had: readonly string[],
   stored: AgentSettings | null,
   settings: AiSettingsRow,
 ): Promise<void> {
-  const hidden = await readHidden(tx, companyId);
+  const hidden = await readHidden(tx, workspaceId);
   const added = (patch.skillIds ?? []).filter((s) => !stored?.skillIds.includes(s));
   if (added.some((s) => hidden.skill.has(s))) throw new InboxError(400, 'invalid_skills');
   const offered = new Set<string>(
@@ -531,19 +531,19 @@ async function named<T>(item: string, fn: () => Promise<T>): Promise<T> {
 async function storeDraft(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   draft: BuilderDraft,
 ): Promise<StoredItem[]> {
-  requireBuilder(a, companyId);
+  requireBuilder(a, workspaceId);
   if (draft.items.length === 0) throw new InboxError(400, 'invalid_request');
-  // the company row first, as the creates take it too: two applies never cross. NO KEY, because the
-  // editors lock an item and then write an audit row, whose foreign key needs the company
+  // the workspace row first, as the creates take it too: two applies never cross. NO KEY, because the
+  // editors lock an item and then write an audit row, whose foreign key needs the workspace
   await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('no key update');
-  const rows = await lockItems(tx, companyId, draft.items);
+  const rows = await lockItems(tx, workspaceId, draft.items);
   const rowOf = (i: BuilderItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
   for (const i of draft.items) {
     const row = rowOf(i);
@@ -570,7 +570,7 @@ async function storeDraft(
       const stored = row ? await agentSettings(tx, row, defaults) : null;
       await assertAddedPicks(
         tx,
-        companyId,
+        workspaceId,
         i.patch,
         stored?.tools ?? [...defaults],
         stored,
@@ -583,7 +583,7 @@ async function storeDraft(
         stored ? { ...previous(stored, i.patch), ...(i.patch.tools ? choice : {}) } : null,
       );
       if (i.isNew)
-        await createAiAgent(tx, a, { companyId, name: i.patch.name as string, id: i.id });
+        await createAiAgent(tx, a, { workspaceId, name: i.patch.name as string, id: i.id });
       await updateAiAgent(tx, a, i.id, {
         ...(definedOnly(i.patch) as AiAgentPatch),
         ...(i.patch.tools ? chooseTools(i.patch.tools, choice, defaults) : {}),
@@ -593,7 +593,7 @@ async function storeDraft(
   for (const i of flowItems) {
     if (!i.isNew) continue;
     await named(label(i), () =>
-      createAgent(tx, a, { companyId, name: i.patch.name as string, id: i.id }),
+      createAgent(tx, a, { workspaceId, name: i.patch.name as string, id: i.id }),
     );
   }
   for (const i of flowItems) {
@@ -604,7 +604,7 @@ async function storeDraft(
       }
       if (i.patch.flow) {
         const stored = row ? (row.flow as Flow) : null;
-        const problems = await stepPickProblems(tx, companyId, i.patch.flow, stored);
+        const problems = await stepPickProblems(tx, workspaceId, i.patch.flow, stored);
         if (problems.length > 0) throw new InboxError(422, 'invalid_flow', { problems });
       }
       before.set(
@@ -624,10 +624,10 @@ async function storeDraft(
     const flow = i.patch.flow ? checkFlow(i.patch.flow) : null;
     if (!flow?.ok) continue;
     const stored = (rows.flows.get(i.id)?.flow as Flow | undefined) ?? null;
-    const problems = await flowVariableProblems(tx, companyId, i.id, flow.flow, stored);
+    const problems = await flowVariableProblems(tx, workspaceId, i.id, flow.flow, stored);
     if (problems.length > 0) throw refuse(422, 'invalid_flow', label(i), { problems });
   }
-  const after = await lockItems(tx, companyId, draft.items);
+  const after = await lockItems(tx, workspaceId, draft.items);
   return [...agentItems, ...flowItems].map((i) => {
     const row = (i.kind === 'flow' ? after.flows : after.agents).get(i.id);
     if (!row) throw new Error('builder item not stored');
@@ -666,11 +666,11 @@ const isUnique = (err: unknown) => {
 export async function tryDraft(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   draft: BuilderDraft,
 ): Promise<InboxError | null> {
   try {
-    await onTrial(tx, (sp) => storeDraft(sp, a, companyId, draft));
+    await onTrial(tx, (sp) => storeDraft(sp, a, workspaceId, draft));
     return null;
   } catch (err) {
     if (err instanceof InboxError) return err;
@@ -683,12 +683,12 @@ export async function tryDraft(
 export async function applyDraft(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   draft: BuilderDraft,
 ): Promise<{ applyId: string; items: AppliedItem[] }> {
   let stored: StoredItem[];
   try {
-    stored = await storeDraft(tx, a, companyId, draft);
+    stored = await storeDraft(tx, a, workspaceId, draft);
   } catch (err) {
     if (isUnique(err)) throw new InboxError(409, 'already_applied');
     throw err;
@@ -696,7 +696,7 @@ export async function applyDraft(
   const [row] = await tx
     .insert(botBuilderApplies)
     .values({
-      companyId,
+      workspaceId,
       userId: a.id,
       summary: draft.summary,
       items: stored,
@@ -706,12 +706,12 @@ export async function applyDraft(
   const keep = await tx
     .select({ id: botBuilderApplies.id })
     .from(botBuilderApplies)
-    .where(eq(botBuilderApplies.companyId, companyId))
+    .where(eq(botBuilderApplies.workspaceId, workspaceId))
     .orderBy(desc(botBuilderApplies.createdAt), desc(botBuilderApplies.id))
     .limit(BUILDER_APPLIES_KEPT);
   await tx.delete(botBuilderApplies).where(
     and(
-      eq(botBuilderApplies.companyId, companyId),
+      eq(botBuilderApplies.workspaceId, workspaceId),
       notInArray(
         botBuilderApplies.id,
         keep.map((k) => k.id),
@@ -719,7 +719,7 @@ export async function applyDraft(
     ),
   );
   await audit(tx, a, {
-    companyId,
+    workspaceId,
     action: 'bot_builder.apply',
     targetType: 'bot_builder_apply',
     targetId: row.id,
@@ -751,7 +751,7 @@ export interface Dropped {
 async function restorable(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   row: AgentRow,
   before: Record<string, unknown>,
 ): Promise<{ patch: AiAgentPatch; dropped: DroppedKind[] }> {
@@ -769,7 +769,7 @@ async function restorable(
     const own = await tx
       .select({ id: aiSkills.id })
       .from(aiSkills)
-      .where(and(eq(aiSkills.companyId, companyId), inArray(aiSkills.id, patch.skillIds)));
+      .where(and(eq(aiSkills.workspaceId, workspaceId), inArray(aiSkills.id, patch.skillIds)));
     const glob = await tx
       .select({ id: aiGlobalSkills.id })
       .from(aiGlobalSkills)
@@ -786,11 +786,11 @@ async function restorable(
         await tx
           .select({ key: customFields.key })
           .from(customFields)
-          .where(eq(customFields.companyId, companyId))
+          .where(eq(customFields.workspaceId, workspaceId))
       ).map((f) => f.key),
     ]);
     const ids = new Set(
-      (await tx.select({ id: tags.id }).from(tags).where(eq(tags.companyId, companyId))).map(
+      (await tx.select({ id: tags.id }).from(tags).where(eq(tags.workspaceId, workspaceId))).map(
         (t) => t.id,
       ),
     );
@@ -798,7 +798,7 @@ async function restorable(
       fields: patch.crm.fields.filter((k) => keys.has(k)),
       tags: patch.crm.tags.filter((t) => ids.has(t)),
       ...(patch.crm.dealFields
-        ? { dealFields: await realPicks(tx, companyId, patch.crm.dealFields) }
+        ? { dealFields: await realPicks(tx, workspaceId, patch.crm.dealFields) }
         : {}),
     };
     if ((crm.dealFields?.length ?? 0) < (patch.crm.dealFields?.length ?? 0)) {
@@ -810,7 +810,7 @@ async function restorable(
   }
   if (patch.mcpTools?.length) {
     const current = new Set((await agentMcpPicks(tx, row.id)).map(mcpKey));
-    const views = await agentMcpView(tx, { companyId }, patch.mcpTools);
+    const views = await agentMcpView(tx, { workspaceId }, patch.mcpTools);
     const kept: BuilderMcpPick[] = views
       .filter((v) => v.available || current.has(mcpKey(v)))
       .map((v) => ({ serverId: v.serverId, global: v.global, tool: v.tool }));
@@ -823,15 +823,15 @@ async function restorable(
 async function undoStored(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   items: StoredItem[],
 ): Promise<Dropped[]> {
   await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('no key update');
-  const rows = await lockItems(tx, companyId, items);
+  const rows = await lockItems(tx, workspaceId, items);
   const rowOf = (i: StoredItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
   const block = (names: string[]) =>
     new InboxError(409, 'undo_blocked', { items: [...new Set(names)] });
@@ -845,22 +845,22 @@ async function undoStored(
     const nums = await tx
       .select({ id: waNumbers.botAgentId })
       .from(waNumbers)
-      .where(and(eq(waNumbers.companyId, companyId), inArray(waNumbers.botAgentId, newFlows)));
+      .where(and(eq(waNumbers.workspaceId, workspaceId), inArray(waNumbers.botAgentId, newFlows)));
     const groups = await tx
       .select({ id: waGroups.botAgentId })
       .from(waGroups)
-      .where(and(eq(waGroups.companyId, companyId), inArray(waGroups.botAgentId, newFlows)));
+      .where(and(eq(waGroups.workspaceId, workspaceId), inArray(waGroups.botAgentId, newFlows)));
     const linked = await tx
       .select({ id: queues.botAgentId })
       .from(queues)
-      .where(and(eq(queues.companyId, companyId), inArray(queues.botAgentId, newFlows)));
+      .where(and(eq(queues.workspaceId, workspaceId), inArray(queues.botAgentId, newFlows)));
     const inside = sql<string | null>`${botRuns.state}->>'flowId'`;
     const runs = await tx
       .select({ agentId: botRuns.agentId, flowId: inside })
       .from(botRuns)
       .where(
         and(
-          eq(botRuns.companyId, companyId),
+          eq(botRuns.workspaceId, workspaceId),
           isNull(botRuns.endedAt),
           or(inArray(botRuns.agentId, newFlows), inArray(inside, newFlows)),
         ),
@@ -910,7 +910,7 @@ async function undoStored(
     if (i.created || i.kind !== 'agent' || !i.before) continue;
     const before = i.before;
     await restore(i, async () => {
-      const r = await restorable(tx, a, companyId, rows.agents.get(i.id) as AgentRow, before);
+      const r = await restorable(tx, a, workspaceId, rows.agents.get(i.id) as AgentRow, before);
       if (r.dropped.length > 0) dropped.push({ name: i.name, kinds: r.dropped });
       await updateAiAgent(tx, a, i.id, r.patch);
     });
@@ -939,7 +939,7 @@ async function undoStored(
     const others = await tx
       .select({ id: botAgents.id, flow: botAgents.flow })
       .from(botAgents)
-      .where(eq(botAgents.companyId, companyId));
+      .where(eq(botAgents.workspaceId, workspaceId));
     const named = new Set<string>();
     for (const f of others) {
       if (gone.has(f.id)) continue;
@@ -960,11 +960,11 @@ async function undoStored(
   return dropped;
 }
 
-async function newestApply(tx: Tx, companyId: string, lock = false) {
+async function newestApply(tx: Tx, workspaceId: string, lock = false) {
   const q = tx
     .select()
     .from(botBuilderApplies)
-    .where(and(eq(botBuilderApplies.companyId, companyId), isNull(botBuilderApplies.undoneAt)))
+    .where(and(eq(botBuilderApplies.workspaceId, workspaceId), isNull(botBuilderApplies.undoneAt)))
     .orderBy(desc(botBuilderApplies.createdAt), desc(botBuilderApplies.id))
     .limit(1);
   const [row] = lock ? await q.for('update') : await q;
@@ -979,13 +979,17 @@ export interface LastApply {
 }
 
 /** The apply "Undo" would undo now; null when there is none or it would be refused. */
-export async function lastApply(tx: Tx, a: AiActor, companyId: string): Promise<LastApply | null> {
-  requireBuilder(a, companyId);
-  const row = await newestApply(tx, companyId);
+export async function lastApply(
+  tx: Tx,
+  a: AiActor,
+  workspaceId: string,
+): Promise<LastApply | null> {
+  requireBuilder(a, workspaceId);
+  const row = await newestApply(tx, workspaceId);
   if (!row) return null;
   const items = row.items as StoredItem[];
   try {
-    await onTrial(tx, (sp) => undoStored(sp, a, companyId, items));
+    await onTrial(tx, (sp) => undoStored(sp, a, workspaceId, items));
   } catch (err) {
     if (err instanceof InboxError) return null;
     throw err;
@@ -1001,29 +1005,29 @@ export async function lastApply(tx: Tx, a: AiActor, companyId: string): Promise<
   };
 }
 
-/** `POST /bot-builder/applies/:id/undo`: only the company's newest apply (criterion 21). */
+/** `POST /bot-builder/applies/:id/undo`: only the workspace's newest apply (criterion 21). */
 export async function undoApply(
   tx: Tx,
   a: AiActor,
   id: string,
-): Promise<{ companyId: string; items: AppliedItem[]; dropped: Dropped[] }> {
+): Promise<{ workspaceId: string; items: AppliedItem[]; dropped: Dropped[] }> {
   const [found] = await tx
-    .select({ companyId: botBuilderApplies.companyId })
+    .select({ workspaceId: botBuilderApplies.workspaceId })
     .from(botBuilderApplies)
     .where(eq(botBuilderApplies.id, id));
   if (!found) throw new InboxError(404, 'not_found');
-  const { companyId } = found;
-  requireBuilder(a, companyId);
-  const row = await newestApply(tx, companyId, true);
+  const { workspaceId } = found;
+  requireBuilder(a, workspaceId);
+  const row = await newestApply(tx, workspaceId, true);
   if (!row || row.id !== id) throw new InboxError(409, 'undo_blocked', { items: [] });
   const items = row.items as StoredItem[];
-  const dropped = await undoStored(tx, a, companyId, items);
+  const dropped = await undoStored(tx, a, workspaceId, items);
   await tx
     .update(botBuilderApplies)
     .set({ undoneAt: new Date() })
     .where(eq(botBuilderApplies.id, id));
   await audit(tx, a, {
-    companyId,
+    workspaceId,
     action: 'bot_builder.undo',
     targetType: 'bot_builder_apply',
     targetId: id,
@@ -1032,7 +1036,7 @@ export async function undoApply(
       restored: items.filter((i) => !i.created).map((i) => i.name),
     },
   });
-  return { companyId, items: items.map(publicItem), dropped };
+  return { workspaceId, items: items.map(publicItem), dropped };
 }
 
 // ------------------------------------------------------------------ refusals for the model

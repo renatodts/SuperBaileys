@@ -99,7 +99,7 @@ describe('what comes filled in (10, 13)', () => {
     expect(isPlaceError(undefined)).toBe(false);
   });
 
-  it("sends only the company's fields that were filled in", () => {
+  it("sends only the workspace's fields that were filled in", () => {
     const def = { id: '1', key: 'size', label: 'Size', type: 'text', options: [], position: 0 };
     const defs = [def, { ...def, key: 'n', label: 'N', type: 'number' }] as never;
     expect(newFields(en, defs, { size: 'G', n: '' })).toEqual({ ok: true, fields: { size: 'G' } });

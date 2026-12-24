@@ -44,7 +44,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -59,14 +59,14 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !mara) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'agent' },
     ]);
     await makeAdmins(tx, [mara.id], x.id, y.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'Balcão' })
+      .values({ workspaceId: x.id, label: 'Balcão' })
       .returning();
     Object.assign(id, {
       x: x.id,
@@ -122,7 +122,7 @@ let seq = 0;
 async function inbound(over: { chatJid?: string; fromMe?: boolean } = {}) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx,
     waMessageId: `RR-${run}-${seq}`,
     chatJid: over.chatJid ?? '5511900000001@s.whatsapp.net',
@@ -374,8 +374,8 @@ describe('who marks (criteria 1, 3-9, 17)', () => {
         .values({ name: 'Out', email: email('out'), passwordHash: await hashPassword(PASSWORD) })
         .returning();
       await tx
-        .insert(schema.companyMembers)
-        .values({ companyId: id.y, userId: u?.id as string, role: 'agent' });
+        .insert(schema.workspaceMembers)
+        .values({ workspaceId: id.y, userId: u?.id as string, role: 'agent' });
       return u?.id as string;
     });
     expect(outsider).toBeTruthy();

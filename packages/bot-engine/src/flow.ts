@@ -126,7 +126,7 @@ const dealStep = z
         dealAi,
       ])
       .optional(),
-    /** The funnel; absent = the company's default one (63-sales-pipelines door 4). */
+    /** The funnel; absent = the workspace's default one (63-sales-pipelines door 4). */
     pipelineId: z.string().uuid().optional(),
     /** Who owns the deal, when it should close and its fields (87-bot-deal-fields door 1). */
     owner: z

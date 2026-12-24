@@ -11,7 +11,7 @@ import type { Me } from '../lib/types';
 import { useT } from './i18n';
 import { Icon, type IconName } from './visual';
 
-/** Criterion 7: someone with no company left. */
+/** Criterion 7: someone with no workspace left. */
 export function NoAccess({ me }: { me: Me }) {
   const tr = useT();
   async function logout() {
@@ -32,17 +32,17 @@ export function NoAccess({ me }: { me: Me }) {
   );
 }
 
-/** What a page of a company shows to who has none (`lacksCompany`); only a super-admin gets there. */
-export function NoCompany() {
+/** What a page of a workspace shows to who has none (`lacksWorkspace`); only a super-admin gets there. */
+export function NoWorkspace() {
   const tr = useT();
   return (
     <EmptyState
-      icon="company"
-      title={tr('team.noActiveCompany')}
-      text={tr('team.createOrUnarchiveACompany')}
+      icon="workspace"
+      title={tr('team.noActiveWorkspace')}
+      text={tr('team.createOrUnarchiveAWorkspace')}
     >
       <a className="button primary" href={WORKSPACES_HREF}>
-        {tr('team.goToCompanies')}
+        {tr('team.goToWorkspaces')}
       </a>
     </EmptyState>
   );
@@ -139,7 +139,7 @@ export function OnceLink({
   title?: string;
   note: string;
   onClose: () => void;
-  /** The same link on the company's own domain (06-white-label criteria 20, 24). */
+  /** The same link on the workspace's own domain (06-white-label criteria 20, 24). */
   altUrl?: string | null;
 }) {
   const tr = useT();

@@ -172,7 +172,7 @@ export interface AiCall {
   /** "Simulate an attendant" is on: tool writes wait for the reply (56-bot-reevaluate S3). */
   simulate?: boolean;
   /**
-   * 76-ai-vision criterion 8: how many more tokens the company may spend this month before its
+   * 76-ai-vision criterion 8: how many more tokens the workspace may spend this month before its
    * photos stay out of the calls; `messages` name the photos in `image`.
    */
   photoTokensLeft: number;
@@ -202,7 +202,7 @@ export type Prepared =
 type Conversation = Awaited<ReturnType<typeof lockConversation>> & object;
 type Run = Awaited<ReturnType<typeof activeRun>> & object;
 
-const ctxOf = (r: InboxTenant) => ({ companyIds: [r.companyId] });
+const ctxOf = (r: InboxTenant) => ({ workspaceIds: [r.workspaceId] });
 
 /** Locks the conversation and answers the run if it is still on the job's turn. */
 export async function loadTurn(tx: Tx, ref: AiTurnRef) {
@@ -239,7 +239,7 @@ type AiAgentRow = typeof aiAgents.$inferSelect;
 export async function agentConnection(
   tx: Tx,
   cipher: AuthCipher,
-  companyId: string,
+  workspaceId: string,
   aiAgent: AiAgentRow,
 ): Promise<
   | { conn: Connection; photoTokensLeft: number; checkTokensLeft: number; readsImages: boolean }
@@ -260,8 +260,8 @@ export async function agentConnection(
       return { code: 'ai_key_unreadable' };
     }
   }
-  const budget = conn.monthlyTokensPerCompany;
-  const used = budget > 0 ? await usedThisMonth(tx, companyId, conn.id) : 0;
+  const budget = conn.monthlyTokensPerWorkspace;
+  const used = budget > 0 ? await usedThisMonth(tx, workspaceId, conn.id) : 0;
   if (used >= budget) return { code: 'ai_budget' };
   return {
     conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
@@ -284,13 +284,13 @@ export const agentTemperature = (
 export async function turnTools(
   tx: Tx,
   aiAgent: AiAgentRow,
-  companyId: string,
+  workspaceId: string,
   state: RunState,
   options: { group?: boolean; contactAutofillOff?: boolean; values?: unknown } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
   const crm = agentCrmOf(aiAgent.crm);
-  const setup = await toolSetup(tx, companyId, aiAgent, skills, {
+  const setup = await toolSetup(tx, workspaceId, aiAgent, skills, {
     noCrm: options.group === true,
     contactAutofillOff: options.contactAutofillOff === true,
     dealFields: crm.dealFields,
@@ -308,7 +308,7 @@ export async function turnTools(
     extras: {
       memory: crmMemoryOf(
         setup.offered,
-        await pickedNames(tx, companyId, crm, (options.values ?? {}) as Record<string, unknown>),
+        await pickedNames(tx, workspaceId, crm, (options.values ?? {}) as Record<string, unknown>),
       ),
       skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
       actions: state.aiActions ?? [],
@@ -407,7 +407,7 @@ export async function prepareAiTurn(
     const { agent, contact, group } = who;
     // before anything of theirs is waited for or read (93-privacy criterion 30)
     const person = group ? { waIds: [group.participant] } : { contactId: c.contactId };
-    const off = await aiIsOff(tx, c.companyId, person);
+    const off = await aiIsOff(tx, c.workspaceId, person);
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
     const deal = current && !group ? dealStepOf(current.flow, state) : null;
@@ -415,7 +415,7 @@ export async function prepareAiTurn(
       return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_off'));
     }
     // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
-    if (!off && (await audioNotReady(tx, c.companyId, c.id))) return { kind: 'wait' };
+    if (!off && (await audioNotReady(tx, c.workspaceId, c.id))) return { kind: 'wait' };
     const groupPart = group ? { group } : {};
     // a "Deal" step whose fields the AI fills (57-flow-deal-step criterion 7)
     if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal, off);
@@ -427,7 +427,7 @@ export async function prepareAiTurn(
     const [aiAgent] = await tx
       .select()
       .from(aiAgents)
-      .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.companyId, c.companyId)));
+      .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.workspaceId, c.workspaceId)));
     if (!aiAgent) {
       await endRun(tx, c, run, 'agent_off');
       return done({ ...none(), changed: changedOf(c) });
@@ -472,7 +472,7 @@ export async function prepareAiTurn(
     if (group && (await aiCallsSpent(tx, c, new Date()))) {
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
-    const link = await agentConnection(tx, cipher, c.companyId, aiAgent);
+    const link = await agentConnection(tx, cipher, c.workspaceId, aiAgent);
     if ('code' in link) {
       return done(
         link.code === 'ai_budget'
@@ -493,8 +493,8 @@ export async function prepareAiTurn(
           )
         : new Map<string, string>();
     if (!photos) return { kind: 'wait' };
-    const context = await contextFrom(tx, c.companyId, rows, { photos, earlier });
-    const t = await turnTools(tx, aiAgent, c.companyId, state, {
+    const context = await contextFrom(tx, c.workspaceId, rows, { photos, earlier });
+    const t = await turnTools(tx, aiAgent, c.workspaceId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
       values: contact?.customFields,
@@ -515,7 +515,7 @@ export async function prepareAiTurn(
         messages: aiMessages(
           aiAgent.instructions,
           step,
-          await hideSaleLinks(tx, c.companyId, state.vars),
+          await hideSaleLinks(tx, c.workspaceId, state.vars),
           context,
           { ...t.extras, images: photos.size > 0 },
         ),
@@ -575,7 +575,7 @@ export async function contextOf(
   const rows = await contextRows(tx, conversationId);
   if (!rows[0]) return [];
   const earlier = await earlierOf(tx, conversationId, run, rows);
-  return contextFrom(tx, rows[0].companyId, rows, { earlier });
+  return contextFrom(tx, rows[0].workspaceId, rows, { earlier });
 }
 
 type ContextRow = Pick<
@@ -586,7 +586,7 @@ type ContextRow = Pick<
 /** The rows as the model reads them; `photos` are the storage keys of the ones it also sees. */
 async function contextFrom(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   rows: ContextRow[],
   o: { photos?: ReadonlyMap<string, string>; earlier: ReadonlyMap<string, Earlier> },
 ): Promise<ContextMessage[]> {
@@ -596,7 +596,7 @@ async function contextFrom(
     return { ...asContext(m), ...(image ? { image } : {}), ...(earlier ? { earlier } : {}) };
   });
   // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
-  return hideSaleLinks(tx, companyId, context);
+  return hideSaleLinks(tx, workspaceId, context);
 }
 
 /**
@@ -661,7 +661,7 @@ async function contextRows(tx: Tx, conversationId: string) {
       createdAt: messages.createdAt,
       botTurnAt: messages.botTurnAt,
       status: messages.status,
-      companyId: messages.companyId,
+      workspaceId: messages.workspaceId,
       direction: messages.direction,
       kind: messages.kind,
       text: messages.text,
@@ -706,7 +706,7 @@ function beforeTheirWords<T extends { direction: string; payload: unknown }>(row
 }
 
 export interface BotUsage {
-  companyId: string;
+  workspaceId: string;
   aiAgentId: string;
   connectionId: string;
   runId: string;
@@ -717,7 +717,7 @@ export interface BotUsage {
   outcome: string;
 }
 
-/** One `ai_usage` row per call (criterion 23), and the company's rows past 90 days go. */
+/** One `ai_usage` row per call (criterion 23), and the workspace's rows past 90 days go. */
 export async function recordBotUsage(
   appDb: Db,
   u: BotUsage,
@@ -726,7 +726,7 @@ export async function recordBotUsage(
 ): Promise<void> {
   await withTenant(appDb, ctxOf(u), async (tx) => {
     await tx.insert(aiUsage).values({
-      companyId: u.companyId,
+      workspaceId: u.workspaceId,
       agentId: u.aiAgentId,
       connectionId: u.connectionId,
       source,
@@ -740,7 +740,7 @@ export async function recordBotUsage(
     const cutoff = new Date(now.getTime() - AI_USAGE_KEEP_DAYS * 86_400_000);
     await tx
       .delete(aiUsage)
-      .where(and(eq(aiUsage.companyId, u.companyId), lt(aiUsage.createdAt, cutoff)));
+      .where(and(eq(aiUsage.workspaceId, u.workspaceId), lt(aiUsage.createdAt, cutoff)));
   });
 }
 
@@ -899,7 +899,7 @@ export async function prepareSimAi(
   const [aiAgent] = await tx
     .select()
     .from(aiAgents)
-    .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.companyId, input.companyId)));
+    .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.workspaceId, input.workspaceId)));
   if (!aiAgent) {
     throw new InboxError(422, 'invalid_flow', {
       problems: [{ stepId: input.state.run.stepId, code: 'missing_agent' }],
@@ -913,9 +913,9 @@ export async function prepareSimAi(
     return { looped: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
-  const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [input.companyId]);
-  await assertWithinBudget(tx, input.companyId, aiAgent.connectionId, used.budget);
-  const t = await turnTools(tx, aiAgent, input.companyId, input.state.run, {
+  const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [input.workspaceId]);
+  await assertWithinBudget(tx, input.workspaceId, aiAgent.connectionId, used.budget);
+  const t = await turnTools(tx, aiAgent, input.workspaceId, input.state.run, {
     values: input.state.fields,
   });
   return {
@@ -948,7 +948,7 @@ export async function prepareSimAi(
       ? {
           checkTokensLeft: checkTokensLeft(
             used.budget,
-            await usedThisMonth(tx, input.companyId, aiAgent.connectionId),
+            await usedThisMonth(tx, input.workspaceId, aiAgent.connectionId),
           ),
         }
       : {}),
@@ -975,13 +975,13 @@ async function simFill(
     context: ContextMessage[];
   },
 ) {
-  const aiAgent = await fillAgent(tx, o.companyId, o.step);
+  const aiAgent = await fillAgent(tx, o.workspaceId, o.step);
   if (!aiAgent) return { noFill: 'missing_agent', aiAgentName: '' };
   const without = (code: string) => ({ noFill: code, aiAgentName: aiAgent.name });
   if (!aiAgent.model.trim()) return without('no_model');
   try {
-    const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [o.companyId]);
-    await assertWithinBudget(tx, o.companyId, aiAgent.connectionId, used.budget);
+    const used = await useConnection(tx, a, cfg, aiAgent.connectionId, [o.workspaceId]);
+    await assertWithinBudget(tx, o.workspaceId, aiAgent.connectionId, used.budget);
     return {
       fill: await fillRequest(tx, {
         step: o.step,

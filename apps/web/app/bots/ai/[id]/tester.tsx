@@ -50,12 +50,12 @@ const noAnswerText = (tr: Translate) => tr('ai.theModelDidntAnswerWithText');
 
 /** "Test" (13-ai-agents criteria 22-27): the draft as it is on screen; the transcript stays in the page. */
 export function AiTester({
-  companyId,
+  workspaceId,
   agentId,
   draft,
   problem,
 }: {
-  companyId: string;
+  workspaceId: string;
   agentId: string;
   /** Null while a field of the editor is typed wrong; `problem` then says which. */
   draft: AgentDraft | null;
@@ -87,7 +87,7 @@ export function AiTester({
     try {
       const r = await api<ChatResult>('/ai-agents/test', {
         method: 'POST',
-        body: { companyId, agentId, agent: draft, messages: asked },
+        body: { workspaceId, agentId, agent: draft, messages: asked },
       });
       if (r.ok) {
         const reply = r.reply.trim()

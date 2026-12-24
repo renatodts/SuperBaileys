@@ -26,9 +26,9 @@ const event = (over: Partial<StoreEvent>): StoreEvent => ({
   ...over,
 });
 
-it('offers the numbers of the company, and the saved one when it is gone', () => {
-  const n = (id: string, company: string) =>
-    ({ id, label: `N ${id}`, company: { id: company, name: '' } }) as NumberItem;
+it('offers the numbers of the workspace, and the saved one when it is gone', () => {
+  const n = (id: string, workspace: string) =>
+    ({ id, label: `N ${id}`, workspace: { id: workspace, name: '' } }) as NumberItem;
   const list = [n('1', 'x'), n('2', 'y')];
   expect(numberChoices(en, list, 'x', '1').map((o) => o.value)).toEqual(['', '1']);
   expect(numberChoices(en, list, 'x', '9').at(-1)).toEqual({

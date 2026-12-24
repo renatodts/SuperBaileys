@@ -20,16 +20,16 @@ import { rich, useT } from '../../../i18n';
 import { ToolBones } from '../../../skeletons';
 import { GlobalList, type GlobalListItem } from './global-list';
 
-// "MCP tools" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
+// "MCP tools" of the agent page (35-mcp-servers criteria 12, 19, 27): each workspace server
 // and each global server the workspace did not hide, its tools as checkboxes. Rules stay in the api.
 
 export function AgentMcpTools({
-  companyId,
+  workspaceId,
   value,
   saved,
   onChange,
 }: {
-  companyId: string;
+  workspaceId: string;
   value: McpPick[];
   /** The stored picks with why each is unavailable, if it is. */
   saved: McpPickView[];
@@ -40,10 +40,10 @@ export function AgentMcpTools({
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    api<McpLists>(`/mcp-servers?companyId=${companyId}`)
+    api<McpLists>(`/mcp-servers?workspaceId=${workspaceId}`)
       .then(setLists)
       .catch(() => setFailed(true));
-  }, [companyId]);
+  }, [workspaceId]);
 
   const ticked = new Set(value.map(pickKey));
   const modeOf = new Map(value.map((p) => [pickKey(p), p.runMode ?? 'after_send']));

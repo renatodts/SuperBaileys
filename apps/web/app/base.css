@@ -1,4 +1,4 @@
-/* Daylight and slate. The agency supplies --brand on the document or invitation. */
+/* Daylight and slate. The workspace supplies --brand on the document or invitation. */
 :root {
   color-scheme: light dark;
   --ink: light-dark(#202a32, #f2f6f8);

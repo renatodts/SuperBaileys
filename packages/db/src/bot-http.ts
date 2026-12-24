@@ -67,7 +67,7 @@ export type PreparedCall =
 export async function buildHttpCall(
   tx: Tx,
   cipher: AuthCipher,
-  companyId: string,
+  workspaceId: string,
   step: HttpStep,
   ctx: RunContext,
   vars: Record<string, string>,
@@ -77,12 +77,12 @@ export async function buildHttpCall(
   const request = buildRequest(step, requestValue(ctx, vars));
   if (!request) return refuse('http_address');
   if (!step.credentialId) return { ok: true, request, auth: null, site };
-  // by company, not only by tenant: a master's scope may hold several companies
+  // by workspace, not only by tenant: a master's scope may hold several workspaces
   const [row] = await tx
     .select()
     .from(httpCredentials)
     .where(
-      and(eq(httpCredentials.id, step.credentialId), eq(httpCredentials.companyId, companyId)),
+      and(eq(httpCredentials.id, step.credentialId), eq(httpCredentials.workspaceId, workspaceId)),
     );
   if (!row) return refuse('credential_missing');
   if (row.host !== site) return refuse('credential_host');
@@ -107,7 +107,7 @@ export type PreparedHttp =
       auth: OpenCredential | null;
     };
 
-const ctxOf = (r: HttpTurnRef) => ({ companyIds: [r.companyId] });
+const ctxOf = (r: HttpTurnRef) => ({ workspaceIds: [r.workspaceId] });
 
 /**
  * Reads what the call needs and records it in the run before it leaves (criterion 16): a retried
@@ -145,7 +145,7 @@ export async function prepareHttpTurn(
     } else if ((state.httpCalls ?? 0) >= HTTP_CALLS_PER_RUN) {
       return ended('loop');
     }
-    const call = await buildHttpCall(tx, cipher, c.companyId, step, who.ctx, state.vars);
+    const call = await buildHttpCall(tx, cipher, c.workspaceId, step, who.ctx, state.vars);
     if (!call.ok) return { kind: 'refused', stepId, code: call.code };
     if (state.httpSent !== run.turn) {
       const next: RunState = {

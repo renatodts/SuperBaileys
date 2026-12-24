@@ -194,7 +194,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   // a retry meets what the first try left behind: its names are its own
   const tag = info.retry ? `${info.project.name}-r${info.retry}` : info.project.name;
   const phone = info.project.name === 'phone';
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
   await addConnection({
     name: `Builder ${tag}`,
@@ -205,7 +205,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
 
   await page.goto('/bots');
   const picker = page.getByRole('combobox', { name: 'Workspace' });
-  if (await picker.isVisible()) await picker.selectOption(companyId);
+  if (await picker.isVisible()) await picker.selectOption(workspaceId);
   let panel = await openBuilder(page);
   await expect(panel).toContainText('Conte como o bot deve atender.');
   // other specs leave connections behind: pick this one's model
@@ -301,7 +301,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
 
   // the agent's own page: "~" with today's text and the new one (criterion 11)
   const agents = (await (
-    await page.request.get(`/api/ai-agents?companyId=${companyId}`)
+    await page.request.get(`/api/ai-agents?workspaceId=${workspaceId}`)
   ).json()) as { id: string; name: string }[];
   const agentId = agents.find((a) => a.name === `Vendedora ${tag}`)?.id;
   await page.goto(`/bots/ai/${agentId}`);

@@ -53,7 +53,7 @@ const settingsPatch = z
         provider: z.enum(['none', 'tavily', 'searxng']),
         url: z.string().max(1000).optional(),
         key: z.string().max(2000).optional(),
-        dailyPerCompany: z.number().int().optional(),
+        dailyPerWorkspace: z.number().int().optional(),
         monthlyInstance: z.number().int().optional(),
       })
       .strict()

@@ -4,9 +4,9 @@ import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { companies, kbChunks, kbDocuments, users } from './schema.js';
+import { kbChunks, kbDocuments, users, workspaces } from './schema.js';
 
-// Knowledge base of AI agents (36-knowledge-base, AD-053): a company's documents, split into
+// Knowledge base of AI agents (36-knowledge-base, AD-053): a workspace's documents, split into
 // passages searched by the `search_knowledge` tool with Postgres full-text search. Every rule that
 // changes what a user or the model sees (cleaning, limits, chunking, the search form of a text,
 // ranking, the result text) lives here, where the db tests reach it.
@@ -49,8 +49,8 @@ export interface KbUsage {
   maxChars: number;
 }
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -260,14 +260,14 @@ const itemOf = (r: ItemRow): KbDocumentItem => ({
   updatedAt: r.updatedAt.toISOString(),
 });
 
-async function usageOf(tx: Tx, companyId: string, except?: string): Promise<KbUsage> {
+async function usageOf(tx: Tx, workspaceId: string, except?: string): Promise<KbUsage> {
   const [row] = await tx
     .select({ n: count(), chars: sum(kbDocuments.chars) })
     .from(kbDocuments)
     .where(
       except
-        ? and(eq(kbDocuments.companyId, companyId), ne(kbDocuments.id, except))
-        : eq(kbDocuments.companyId, companyId),
+        ? and(eq(kbDocuments.workspaceId, workspaceId), ne(kbDocuments.id, except))
+        : eq(kbDocuments.workspaceId, workspaceId),
     );
   return {
     documents: Number(row?.n ?? 0),
@@ -277,20 +277,20 @@ async function usageOf(tx: Tx, companyId: string, except?: string): Promise<KbUs
   };
 }
 
-/** `GET /kb/documents` (criterion 1): title order, with the company's usage. */
+/** `GET /kb/documents` (criterion 1): title order, with the workspace's usage. */
 export async function listDocuments(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{ documents: KbDocumentItem[]; usage: KbUsage }> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const rows = await tx
     .select(itemColumns)
     .from(kbDocuments)
     .leftJoin(users, eq(users.id, kbDocuments.updatedBy))
-    .where(eq(kbDocuments.companyId, companyId))
+    .where(eq(kbDocuments.workspaceId, workspaceId))
     .orderBy(sql`lower(${kbDocuments.title})`, asc(kbDocuments.id));
-  return { documents: rows.map(itemOf), usage: await usageOf(tx, companyId) };
+  return { documents: rows.map(itemOf), usage: await usageOf(tx, workspaceId) };
 }
 
 async function documentRow(tx: Tx, a: AiActor, id: string, lock = false) {
@@ -298,7 +298,7 @@ async function documentRow(tx: Tx, a: AiActor, id: string, lock = false) {
   const q = tx.select().from(kbDocuments).where(eq(kbDocuments.id, id));
   const [row] = lock ? await q.for('update') : await q;
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
@@ -316,50 +316,53 @@ export async function getDocument(tx: Tx, a: AiActor, id: string): Promise<KbDoc
 
 // ------------------------------------------------------------------ writes (criteria 2-7, 15)
 
-async function lockCompany(tx: Tx, companyId: string) {
+async function lockWorkspace(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('update');
   if (!co) throw new InboxError(404, 'not_found');
   return co;
 }
 
-/** Criterion 4: under the company lock, the change keeps 200 documents and 2,000,000 characters. */
-async function assertRoom(tx: Tx, companyId: string, chars: number, except?: string) {
-  const u = await usageOf(tx, companyId, except);
+/** Criterion 4: under the workspace lock, the change keeps 200 documents and 2,000,000 characters. */
+async function assertRoom(tx: Tx, workspaceId: string, chars: number, except?: string) {
+  const u = await usageOf(tx, workspaceId, except);
   if (!except && u.documents + 1 > KB_DOCUMENTS_MAX) throw new InboxError(409, 'kb_limit');
   if (u.chars + chars > KB_CHARS_MAX) throw new InboxError(409, 'kb_limit');
 }
 
-async function titleTaken(tx: Tx, companyId: string, title: string, except?: string) {
+async function titleTaken(tx: Tx, workspaceId: string, title: string, except?: string) {
   const rows = await tx
     .select({ id: kbDocuments.id })
     .from(kbDocuments)
     .where(
-      and(eq(kbDocuments.companyId, companyId), sql`lower(${kbDocuments.title}) = lower(${title})`),
+      and(
+        eq(kbDocuments.workspaceId, workspaceId),
+        sql`lower(${kbDocuments.title}) = lower(${title})`,
+      ),
     );
   return rows.some((r) => r.id !== except);
 }
 
 /** A derived title not taken yet: "X", then "X (2)", "X (3)"... (criteria 16, 19). */
-async function freeTitle(tx: Tx, companyId: string, base: string): Promise<string> {
-  if (!(await titleTaken(tx, companyId, base))) return base;
+async function freeTitle(tx: Tx, workspaceId: string, base: string): Promise<string> {
+  if (!(await titleTaken(tx, workspaceId, base))) return base;
   for (let n = 2; n <= KB_DOCUMENTS_MAX + 1; n++) {
     const suffix = ` (${n})`;
     // the title with its suffix stays within 120 characters (review notes)
     const room = KB_TITLE_MAX - suffix.length;
     const cps = Array.from(base);
     const t = `${cps.length > room ? cps.slice(0, room).join('').trim() : base}${suffix}`;
-    if (!(await titleTaken(tx, companyId, t))) return t;
+    if (!(await titleTaken(tx, workspaceId, t))) return t;
   }
   throw new InboxError(409, 'title_taken');
 }
 
 async function writeChunks(
   tx: Tx,
-  doc: { id: string; companyId: string },
+  doc: { id: string; workspaceId: string },
   title: string,
   content: string,
 ): Promise<number> {
@@ -368,7 +371,7 @@ async function writeChunks(
   for (let i = 0; i < parts.length; i += 100) {
     await tx.insert(kbChunks).values(
       parts.slice(i, i + 100).map((text, k) => ({
-        companyId: doc.companyId,
+        workspaceId: doc.workspaceId,
         documentId: doc.id,
         position: i + k,
         text,
@@ -380,7 +383,7 @@ async function writeChunks(
 }
 
 export interface NewDocument {
-  companyId: string;
+  workspaceId: string;
   source: KbSource;
   /** Typed by the admin: a taken one is 409 `title_taken`. */
   title?: string;
@@ -398,13 +401,13 @@ export async function createDocument(
   a: AiActor,
   input: NewDocument,
 ): Promise<{ id: string }> {
-  requireAdminOf(a, input.companyId);
+  requireAdminOf(a, input.workspaceId);
   const content = input.source === 'text' ? cleanContent(input.content) : input.content;
   if (content.length < 1 || charCount(content) > KB_CONTENT_MAX) throw invalid();
   const typed =
     input.title !== undefined && input.title.trim() !== '' ? cleanTitle(input.title) : null;
   if (!typed && !input.fallbackTitle) throw invalid();
-  const co = await lockCompany(tx, input.companyId);
+  const co = await lockWorkspace(tx, input.workspaceId);
   await assertRoom(tx, co.id, charCount(content));
   let title: string;
   if (typed) {
@@ -416,7 +419,7 @@ export async function createDocument(
   const [row] = await tx
     .insert(kbDocuments)
     .values({
-      companyId: co.id,
+      workspaceId: co.id,
       title,
       source: input.source,
       fileName: input.fileName ?? null,
@@ -430,10 +433,10 @@ export async function createDocument(
     })
     .returning({ id: kbDocuments.id });
   if (!row) throw new Error('document not stored');
-  const n = await writeChunks(tx, { id: row.id, companyId: co.id }, title, content);
+  const n = await writeChunks(tx, { id: row.id, workspaceId: co.id }, title, content);
   await tx.update(kbDocuments).set({ chunks: n }).where(eq(kbDocuments.id, row.id));
   await audit(tx, a, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'kb_document.create',
     targetType: 'kb_document',
     targetId: row.id,
@@ -463,7 +466,7 @@ export async function updateDocument(
   }
   const title = patch.title !== undefined ? cleanTitle(patch.title) : undefined;
   const content = patch.content !== undefined ? cleanContent(patch.content) : undefined;
-  await lockCompany(tx, peek.companyId);
+  await lockWorkspace(tx, peek.workspaceId);
   const row = await documentRow(tx, a, id, true);
   const changed: string[] = [];
   if (title !== undefined && title !== row.title) changed.push('title');
@@ -471,11 +474,11 @@ export async function updateDocument(
   if (changed.length === 0) return getDocument(tx, a, id);
   const nextTitle = title ?? row.title;
   const nextContent = content ?? row.content;
-  if (changed.includes('title') && (await titleTaken(tx, row.companyId, nextTitle, id))) {
+  if (changed.includes('title') && (await titleTaken(tx, row.workspaceId, nextTitle, id))) {
     throw new InboxError(409, 'title_taken');
   }
   if (changed.includes('content')) {
-    await assertRoom(tx, row.companyId, charCount(nextContent), id);
+    await assertRoom(tx, row.workspaceId, charCount(nextContent), id);
   }
   // the title is in every chunk's index (door 1): a rename rewrites them too
   const n = await writeChunks(tx, row, nextTitle, nextContent);
@@ -491,7 +494,7 @@ export async function updateDocument(
     })
     .where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'kb_document.update',
     targetType: 'kb_document',
     targetId: id,
@@ -517,9 +520,9 @@ export async function refreshDocument(
   const peek = await documentRow(tx, a, id);
   if (peek.source !== 'page') throw new InboxError(400, 'not_page');
   if (read.content.length < 1 || charCount(read.content) > KB_CONTENT_MAX) throw invalid();
-  await lockCompany(tx, peek.companyId);
+  await lockWorkspace(tx, peek.workspaceId);
   const row = await documentRow(tx, a, id, true);
-  await assertRoom(tx, row.companyId, charCount(read.content), id);
+  await assertRoom(tx, row.workspaceId, charCount(read.content), id);
   const n = await writeChunks(tx, row, row.title, read.content);
   await tx
     .update(kbDocuments)
@@ -533,7 +536,7 @@ export async function refreshDocument(
     })
     .where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'kb_document.refresh',
     targetType: 'kb_document',
     targetId: id,
@@ -547,7 +550,7 @@ export async function deleteDocument(tx: Tx, a: AiActor, id: string): Promise<vo
   const row = await documentRow(tx, a, id, true);
   await tx.delete(kbDocuments).where(eq(kbDocuments.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'kb_document.delete',
     targetType: 'kb_document',
     targetId: id,
@@ -557,22 +560,22 @@ export async function deleteDocument(tx: Tx, a: AiActor, id: string): Promise<vo
 
 // ------------------------------------------------------------------ the tool (criteria 8-13)
 
-/** Up to 20 document titles of the company, alphabetical; empty = the tool is not offered. */
-export async function knowledgeTitles(tx: Tx, companyId: string): Promise<string[]> {
+/** Up to 20 document titles of the workspace, alphabetical; empty = the tool is not offered. */
+export async function knowledgeTitles(tx: Tx, workspaceId: string): Promise<string[]> {
   const rows = await tx
     .select({ title: kbDocuments.title })
     .from(kbDocuments)
-    .where(eq(kbDocuments.companyId, companyId))
+    .where(eq(kbDocuments.workspaceId, workspaceId))
     .orderBy(sql`lower(${kbDocuments.title})`)
     .limit(TITLES_IN_SPEC);
   return rows.map((r) => r.title);
 }
 
 /**
- * `search_knowledge` (criteria 9, 12): the company's 5 best passages for the query, as the model
+ * `search_knowledge` (criteria 9, 12): the workspace's 5 best passages for the query, as the model
  * reads them. Read only; the query is never stored or logged.
  */
-export async function searchKnowledge(tx: Tx, companyId: string, query: string): Promise<string> {
+export async function searchKnowledge(tx: Tx, workspaceId: string, query: string): Promise<string> {
   const words = queryWords(query);
   if (words.length === 0) return NO_PASSAGE;
   const q = sql`to_tsquery('portuguese', ${words.join(' | ')})`;
@@ -581,7 +584,7 @@ export async function searchKnowledge(tx: Tx, companyId: string, query: string):
     .select({ title: kbDocuments.title, text: kbChunks.text })
     .from(kbChunks)
     .innerJoin(kbDocuments, eq(kbDocuments.id, kbChunks.documentId))
-    .where(and(eq(kbChunks.companyId, companyId), sql`${kbChunks.tsv} @@ ${q}`))
+    .where(and(eq(kbChunks.workspaceId, workspaceId), sql`${kbChunks.tsv} @@ ${q}`))
     .orderBy(desc(rank), sql`lower(${kbDocuments.title})`, asc(kbChunks.position))
     .limit(SEARCH_RESULTS);
   if (rows.length === 0) return NO_PASSAGE;

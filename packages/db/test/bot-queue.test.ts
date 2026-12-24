@@ -26,14 +26,14 @@ import {
   aiAgents,
   aiConnections,
   botRuns,
-  companies,
-  companyMembers,
   conversations,
   messages,
   queues,
   users,
   waGroups,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -58,7 +58,7 @@ let support = '';
 let foreign = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -67,7 +67,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -75,13 +75,13 @@ beforeAll(async () => {
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !y || !u) throw new Error('seed');
-    await tx.insert(companyMembers).values([
-      { companyId: x.id, userId: u.id, role: 'admin' },
-      { companyId: y.id, userId: u.id, role: 'admin' },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x.id, userId: u.id, role: 'admin' },
+      { workspaceId: y.id, userId: u.id, role: 'admin' },
     ]);
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x.id, label: 'Loja', phone: '5511900000000' })
+      .values({ workspaceId: x.id, label: 'Loja', phone: '5511900000000' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
@@ -95,7 +95,7 @@ beforeAll(async () => {
     await allowConnections(tx);
     const [ai] = await tx
       .insert(aiAgents)
-      .values({ companyId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
+      .values({ workspaceId: x.id, name: 'Lia', connectionId: connId, model: 'm1' })
       .returning();
     Object.assign(id, {
       x: x.id,
@@ -106,8 +106,8 @@ beforeAll(async () => {
     });
   });
   actor = { id: id.user, name: 'Ana', roleIn: () => 'admin' };
-  id.flow = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Triagem' }))).id;
-  foreign = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+  id.flow = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Triagem' }))).id;
+  foreign = await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
     makeQueue(tx, id.y, 'De outra'),
   );
 });
@@ -118,10 +118,14 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const makeQueue = async (tx: Parameters<typeof createQueue>[0], companyId: string, name: string) =>
+const makeQueue = async (
+  tx: Parameters<typeof createQueue>[0],
+  workspaceId: string,
+  name: string,
+) =>
   (
     await createQueue(tx, actor, {
-      companyId,
+      workspaceId,
       name,
       autoAssign: true,
       maxOpen: 20,
@@ -138,8 +142,8 @@ beforeEach(async () => {
     await tx.delete(botRuns);
     await tx.delete(messages);
     await tx.delete(conversations);
-    // a company has a limit of queues
-    await tx.delete(queues).where(eq(queues.companyId, id.x));
+    // a workspace has a limit of queues
+    await tx.delete(queues).where(eq(queues.workspaceId, id.x));
   });
   sales = await inX((tx) => makeQueue(tx, id.x, `Vendas ${seq}`));
   support = await inX((tx) => makeQueue(tx, id.x, `Suporte ${seq}`));
@@ -196,7 +200,7 @@ async function setFlow(flow: Flow, o: { simulate?: boolean; maxMessages?: number
 
 async function customer(text: string, over: Partial<InboundMessage> = {}): Promise<BotOutcome> {
   const e: InboundMessage = {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -233,7 +237,7 @@ const sendAll = async (now?: Date) => {
     await botSayStep(
       app.db,
       {
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId: m.conversationId,
         messageId: m.id,
         step: 'send',
@@ -255,7 +259,7 @@ const route = (name: string) => ({ kind: 'route', name, text: '', vars: {}, summ
 const idle = async () => {
   const [c, r] = [await conv(), await runOf()];
   await botOnIdle(app.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     conversationId: c.id,
     runId: r.id,
     turn: r.turn,
@@ -280,10 +284,10 @@ describe('the step (3-6)', () => {
     expect(await runOf()).toMatchObject({ endReason: 'handoff' });
     expect(await endLine()).toMatchObject({ reason: 'handoff', queueName: queueName('Suporte') });
     expect((await timeline()).some((m) => m.kind === 'note')).toBe(true);
-    const report = await inX((tx) => botReport(tx, actor, { companyId: id.x, days: 2 }));
+    const report = await inX((tx) => botReport(tx, actor, { workspaceId: id.x, days: 2 }));
     expect(report.totals).toMatchObject({ runs: 1, handedOff: 1 });
 
-    const given = await distributeQueues(app.db, { companyIds: [id.x] }, [id.user], {
+    const given = await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(1);
@@ -311,7 +315,7 @@ describe('the step (3-6)', () => {
     expect(await endLine()).toMatchObject({ reason: 'handoff', queueGone: true });
   });
 
-  it('a save refuses a queue of another company, a missing one and an empty one', async () => {
+  it('a save refuses a queue of another workspace, a missing one and an empty one', async () => {
     const save = (flow: Flow) =>
       inX((tx) => updateAgent(tx, actor, id.flow, { flow })).then(
         () => null,
@@ -325,7 +329,7 @@ describe('the step (3-6)', () => {
     expect(await save(chatFlow())).toBeNull();
   });
 
-  it('a queue of another company in a stored flow is never used', async () => {
+  it('a queue of another workspace in a stored flow is never used', async () => {
     await setFlow(menuFlow());
     await customer('oi');
     await asOwner(async (tx) => {
@@ -514,7 +518,7 @@ describe('the queue of an AI chat (2, 8)', () => {
 
   it('a bridge to another flow leaves it behind too', async () => {
     const other = await inX((tx) =>
-      createAgent(tx, actor, { companyId: id.x, name: `Outro ${seq}` }),
+      createAgent(tx, actor, { workspaceId: id.x, name: `Outro ${seq}` }),
     );
     await inX((tx) =>
       updateAgent(tx, actor, other.id, {
@@ -572,7 +576,7 @@ describe('groups (9)', () => {
       botHold: true,
       queueHold: true,
     });
-    const given = await distributeQueues(app.db, { companyIds: [id.x] }, [id.user], {
+    const given = await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(0);
@@ -595,7 +599,7 @@ describe('groups (9)', () => {
 
 describe('around it (11, 14)', () => {
   it('"Test" names the queue and changes nothing', async () => {
-    const run = (flow: Flow) => inX((tx) => simulate(tx, actor, { companyId: id.x, flow }));
+    const run = (flow: Flow) => inX((tx) => simulate(tx, actor, { workspaceId: id.x, flow }));
     const r = await run(flowOf({ f: toQueue() }, 'f'));
     expect(r).toMatchObject({
       replies: ['Já chamo o suporte'],
@@ -610,7 +614,7 @@ describe('around it (11, 14)', () => {
     expect(first).toMatchObject({ awaitingAi: true });
     const asked = await inX((tx) =>
       simulate(tx, actor, {
-        companyId: id.x,
+        workspaceId: id.x,
         flow: chatFlow(),
         state: first.state,
         text: 'atendente',
@@ -619,7 +623,7 @@ describe('around it (11, 14)', () => {
     expect(asked.ended).toEqual({ reason: 'customer_asked', queue: queueName('Vendas') });
   });
 
-  it('a queue tells which flows send to it, only for one company', async () => {
+  it('a queue tells which flows send to it, only for one workspace', async () => {
     await setFlow(chatFlow());
     const one = await inX((tx) => listQueues(tx, actor, id.x));
     expect(one.find((q) => q.id === sales)?.flows).toEqual(['Triagem']);

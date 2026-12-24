@@ -5,7 +5,7 @@ import {
   createWaNumber,
   type Db,
   getWaNumber,
-  insertCompany,
+  insertWorkspace,
   listWaNumbers,
   readAuthRow,
   schema,
@@ -16,6 +16,7 @@ import {
 import { enqueueSend, toRecipientJid, WA_KEYS, WA_PAIR_TTL_S } from '@superbaileys/shared';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
+import { currentCommand } from './legacy-names.js';
 
 export interface WaCliContext {
   ownerDb: Db;
@@ -33,8 +34,8 @@ export const EXIT = { ok: 0, invalid: 1, timeout: 2 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const USAGE = `usage: wa <command>
-  seed                                   create a dev company (not in production)
-  add --company <id> --label <text>      register a WhatsApp number for a company
+  seed                                   create a dev workspace (not in production)
+  add --workspace <id> --label <text>      register a WhatsApp number for a workspace
   connect <numberId> [--timeout 180]     start the session; prints the QR, waits for connected
   pair <numberId> --phone <digits>       link by pairing code instead of QR
   send <numberId> --to <digits|jid> --text <text> [--quote <waMessageId>]
@@ -136,13 +137,20 @@ function formatRow(n: WaNumber): string {
 }
 
 export async function runWaCli(argv: string[], ctx: WaCliContext): Promise<number> {
+  const current = currentCommand(argv);
+  const code = await runCurrent(current.argv, ctx);
+  if (current.notice) ctx.out(current.notice);
+  return code;
+}
+
+async function runCurrent(argv: string[], ctx: WaCliContext): Promise<number> {
   const [command, ...rest] = argv;
   try {
     const { values, positionals } = parseArgs({
       args: rest,
       allowPositionals: true,
       options: {
-        company: { type: 'string' },
+        workspace: { type: 'string' },
         label: { type: 'string' },
         timeout: { type: 'string' },
         phone: { type: 'string' },
@@ -155,21 +163,22 @@ export async function runWaCli(argv: string[], ctx: WaCliContext): Promise<numbe
     switch (command) {
       case 'seed': {
         if (ctx.production) throw new CliError('seed is for development only', EXIT.invalid);
-        const company = await withSystem(ctx.ownerDb, async (tx) => {
-          const [found] = await tx.select().from(schema.companies).limit(1);
-          return (found ?? (await insertCompany(tx, { id: null, name: 'CLI' }, 'Demo company'))).id;
+        const workspace = await withSystem(ctx.ownerDb, async (tx) => {
+          const [found] = await tx.select().from(schema.workspaces).limit(1);
+          return (found ?? (await insertWorkspace(tx, { id: null, name: 'CLI' }, 'Demo workspace')))
+            .id;
         });
-        ctx.out(`company ${company}`);
+        ctx.out(`workspace ${workspace}`);
         return EXIT.ok;
       }
       case 'add': {
-        const companyId = values.company;
+        const workspaceId = values.workspace;
         const label = values.label?.trim();
         if (!label) throw new CliError('--label is required', EXIT.invalid);
-        if (!companyId || !UUID.test(companyId))
-          throw new CliError('company not found', EXIT.invalid);
-        const n = await createWaNumber(ctx.ownerDb, { companyId, label });
-        if (!n) throw new CliError('company not found', EXIT.invalid);
+        if (!workspaceId || !UUID.test(workspaceId))
+          throw new CliError('workspace not found', EXIT.invalid);
+        const n = await createWaNumber(ctx.ownerDb, { workspaceId, label });
+        if (!n) throw new CliError('workspace not found', EXIT.invalid);
         ctx.out(n.id);
         return EXIT.ok;
       }
@@ -211,7 +220,7 @@ export async function runWaCli(argv: string[], ctx: WaCliContext): Promise<numbe
           ctx.redis,
           {
             numberId: n.id,
-            companyId: n.companyId,
+            workspaceId: n.workspaceId,
             to,
             text,
             quotedId: values.quote,

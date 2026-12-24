@@ -1,13 +1,13 @@
 import {
   applyRetention,
   claimFiles,
-  companiesWithFilesDue,
-  companiesWithRetentionDue,
   type Db,
   FILES_AT_ONCE,
   filesDeleted,
   type RetentionDone,
   withTenant,
+  workspacesWithFilesDue,
+  workspacesWithRetentionDue,
 } from '@superbaileys/db';
 import {
   type MediaStore,
@@ -18,8 +18,8 @@ import {
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 
-// Files whose rows were erased (93-privacy criterion 13, AD-113), then what each company no longer keeps (S6), whose files go in the next
-// sweep. The database says which are due; each file is deleted twice, an hour apart. Logs company ids and counts: a key names a contact or a message.
+// Files whose rows were erased (93-privacy criterion 13, AD-113), then what each workspace no longer keeps (S6), whose files go in the next
+// sweep. The database says which are due; each file is deleted twice, an hour apart. Logs workspace ids and counts: a key names a contact or a message.
 
 export interface PrivacyOptions {
   redis: Redis;
@@ -27,8 +27,8 @@ export interface PrivacyOptions {
   store: Pick<MediaStore, 'delete'> | null;
   prefix?: string | undefined;
   everyMs?: number;
-  onError?: ((companyId: string, err: unknown) => void) | undefined;
-  onRetention?: ((companyId: string, done: RetentionDone) => void) | undefined;
+  onError?: ((workspaceId: string, err: unknown) => void) | undefined;
+  onRetention?: ((workspaceId: string, done: RetentionDone) => void) | undefined;
 }
 
 export interface PrivacyResult {
@@ -36,7 +36,7 @@ export interface PrivacyResult {
   failed: number;
 }
 
-/** One sweep over every company. A file that failed is due again in five minutes. */
+/** One sweep over every workspace. A file that failed is due again in five minutes. */
 export async function processPrivacy(
   db: Db,
   data: unknown,
@@ -48,33 +48,33 @@ export async function processPrivacy(
   const total: PrivacyResult = { deleted: 0, failed: 0 };
   // files of who was erased first: nobody else's long day delays them
   const { store } = o;
-  for (const { companyId } of store ? await companiesWithFilesDue(db) : []) {
-    const ctx = { companyIds: [companyId] };
+  for (const { workspaceId } of store ? await workspacesWithFilesDue(db) : []) {
+    const ctx = { workspaceIds: [workspaceId] };
     try {
       for (;;) {
-        const keys = await withTenant(db, ctx, (tx) => claimFiles(tx, companyId));
+        const keys = await withTenant(db, ctx, (tx) => claimFiles(tx, workspaceId));
         const results = await Promise.allSettled(keys.map((key) => store?.delete(key)));
         const done = keys.filter((_, i) => results[i]?.status === 'fulfilled');
         await withTenant(db, ctx, (tx) => filesDeleted(tx, done));
         total.deleted += done.length;
         total.failed += keys.length - done.length;
         const failure = results.find((r) => r.status === 'rejected');
-        if (failure) o.onError?.(companyId, failure.reason);
+        if (failure) o.onError?.(workspaceId, failure.reason);
         if (keys.length < FILES_AT_ONCE || failure) break;
       }
     } catch (err) {
       total.failed += 1;
-      o.onError?.(companyId, err);
+      o.onError?.(workspaceId, err);
     }
   }
-  for (const of of await companiesWithRetentionDue(db)) {
+  for (const of of await workspacesWithRetentionDue(db)) {
     const failed = (err: unknown) => {
       total.failed += 1;
-      o.onError?.(of.companyId, err);
+      o.onError?.(of.workspaceId, err);
     };
     try {
       const done = await applyRetention(db, of, { onError: failed });
-      if (done.messages || done.contacts || done.failed) o.onRetention?.(of.companyId, done);
+      if (done.messages || done.contacts || done.failed) o.onRetention?.(of.workspaceId, done);
     } catch (err) {
       failed(err);
     }

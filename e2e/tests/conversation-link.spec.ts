@@ -32,7 +32,7 @@ test('the link of a contact signs in and opens the latest conversation (5, 6)', 
   const res = await page.request.post('/api/contacts', {
     headers: CSRF,
     data: {
-      companyId: s.companyId,
+      workspaceId: s.workspaceId,
       name: 'Sem conversa',
       phone: `+55 48 9${String(Date.now()).slice(-8)}`,
     },

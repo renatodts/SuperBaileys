@@ -25,7 +25,7 @@ import {
   changed,
   history,
   InboxError,
-  listCompanyAssignees,
+  listWorkspaceAssignees,
   lockInboxConversation,
   roleOf,
   setOwner,
@@ -34,20 +34,20 @@ import { entryAfterMove } from './queue-bot.js';
 import {
   botAgents,
   botRuns,
-  companies,
-  companyMembers,
   conversations,
   queueMembers,
   queues,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// Queues or departments of a company and their round-robin (58-inbox-queues, AD-076). A queue is
+// Queues or departments of a workspace and their round-robin (58-inbox-queues, AD-076). A queue is
 // a filter, never a permission: it changes nothing in who sees or takes a conversation.
 
-export const QUEUES_PER_COMPANY = 50;
+export const QUEUES_PER_WORKSPACE = 50;
 export const QUEUE_NAME_MAX = 60;
 export const QUEUE_MEMBERS_MAX = 500;
 export const MAX_OPEN_DEFAULT = 20;
@@ -61,7 +61,7 @@ export const UNOPENED_MAX = 3;
 
 export interface QueueView {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   autoAssign: boolean;
   maxOpen: number;
@@ -76,7 +76,7 @@ export interface QueueView {
     entryMode: (typeof botAgents.$inferSelect)['entryMode'];
     entryMinutes: number | null;
   } | null;
-  /** Flows that send conversations here, by name; only when one company is asked for. */
+  /** Flows that send conversations here, by name; only when one workspace is asked for. */
   flows?: string[];
   /** The person asking works in it. */
   mine: boolean;
@@ -106,42 +106,42 @@ function cleanMax(v: number): number {
   return v;
 }
 
-/** Whether `queue_members` still works in the company: a member of it (criterion 10). */
-const worksThere = sql`exists (select 1 from ${companyMembers} cm where cm.company_id = ${queueMembers.companyId} and cm.user_id = ${queueMembers.userId})`;
+/** Whether `queue_members` still works in the workspace: a member of it (criterion 10). */
+const worksThere = sql`exists (select 1 from ${workspaceMembers} cm where cm.workspace_id = ${queueMembers.workspaceId} and cm.user_id = ${queueMembers.userId})`;
 
-const openOf = (tx: Tx, userId: string, companyIds: string[]) =>
+const openOf = (tx: Tx, userId: string, workspaceIds: string[]) =>
   tx
-    .select({ companyId: conversations.companyId, n: count() })
+    .select({ workspaceId: conversations.workspaceId, n: count() })
     .from(conversations)
     .where(
       and(
-        inArray(conversations.companyId, companyIds),
+        inArray(conversations.workspaceId, workspaceIds),
         eq(conversations.status, 'open'),
         eq(conversations.ownerUserId, userId),
       ),
     )
-    .groupBy(conversations.companyId);
+    .groupBy(conversations.workspaceId);
 
-/** `GET /queues`: of one company, or of every company the person sees; by name. */
+/** `GET /queues`: of one workspace, or of every workspace the person sees; by name. */
 export async function listQueues(
   tx: Tx,
   actor: Actor,
-  companyId?: string,
+  workspaceId?: string,
   only?: string,
 ): Promise<QueueView[]> {
-  if (companyId) assertMember(actor, companyId);
+  if (workspaceId) assertMember(actor, workspaceId);
   const rows = (
     await tx
       .select()
       .from(queues)
       .where(
         and(
-          ...(companyId ? [eq(queues.companyId, companyId)] : []),
+          ...(workspaceId ? [eq(queues.workspaceId, workspaceId)] : []),
           ...(only ? [eq(queues.id, only)] : []),
         ),
       )
       .orderBy(asc(sql`lower(${queues.name})`), asc(queues.id))
-  ).filter((q) => actor.roleIn(q.companyId));
+  ).filter((q) => actor.roleIn(q.workspaceId));
   if (rows.length === 0) return [];
   const ids = rows.map((q) => q.id);
   const members = await tx
@@ -175,17 +175,17 @@ export async function listQueues(
         .where(inArray(botAgents.id, linked))
     : [];
   const open = new Map(
-    (await openOf(tx, actor.id, [...new Set(rows.map((q) => q.companyId))])).map((r) => [
-      r.companyId,
+    (await openOf(tx, actor.id, [...new Set(rows.map((q) => q.workspaceId))])).map((r) => [
+      r.workspaceId,
       Number(r.n),
     ]),
   );
   // the delete question names them (74-flow-queue-step criterion 13)
-  const bots = companyId
+  const bots = workspaceId
     ? await tx
         .select({ name: botAgents.name, flow: botAgents.flow })
         .from(botAgents)
-        .where(eq(botAgents.companyId, companyId))
+        .where(eq(botAgents.workspaceId, workspaceId))
         .orderBy(asc(sql`lower(${botAgents.name})`), asc(botAgents.id))
     : null;
   const sendsTo = (flow: unknown, queueId: string) =>
@@ -197,7 +197,7 @@ export async function listQueues(
     const mine = people.some((p) => p.id === actor.id);
     return {
       id: q.id,
-      companyId: q.companyId,
+      workspaceId: q.workspaceId,
       name: q.name,
       autoAssign: q.autoAssign,
       maxOpen: q.maxOpen,
@@ -208,36 +208,36 @@ export async function listQueues(
       bot: own.find((b) => b.id === q.botAgentId) ?? null,
       ...(bots ? { flows: bots.filter((b) => sendsTo(b.flow, q.id)).map((b) => b.name) } : {}),
       mine,
-      full: mine && q.autoAssign && (open.get(q.companyId) ?? 0) >= q.maxOpen,
+      full: mine && q.autoAssign && (open.get(q.workspaceId) ?? 0) >= q.maxOpen,
     };
   });
 }
 
-/** Who an admin may put in a queue of the company. */
-export async function queueAssignees(tx: Tx, actor: Actor, companyId: string) {
-  assertCanManage(actor, companyId);
-  return listCompanyAssignees(tx, companyId);
+/** Who an admin may put in a queue of the workspace. */
+export async function queueAssignees(tx: Tx, actor: Actor, workspaceId: string) {
+  assertCanManage(actor, workspaceId);
+  return listWorkspaceAssignees(tx, workspaceId);
 }
 
-async function lockCompany(tx: Tx, companyId: string) {
+async function lockWorkspace(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
-    // NO KEY: enough for one change at a time, and rows that reference the company do not wait for
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    // NO KEY: enough for one change at a time, and rows that reference the workspace do not wait for
     // it, so a bot turn never deadlocks with a queue being saved (75-queue-bot Shape 7)
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   return co;
 }
 
-async function assertFree(tx: Tx, companyId: string, name: string, except?: string) {
+async function assertFree(tx: Tx, workspaceId: string, name: string, except?: string) {
   const [taken] = await tx
     .select({ id: queues.id })
     .from(queues)
     .where(
       and(
-        eq(queues.companyId, companyId),
+        eq(queues.workspaceId, workspaceId),
         sql`lower(${queues.name}) = lower(${name})`,
         ...(except ? [ne(queues.id, except)] : []),
       ),
@@ -248,12 +248,14 @@ async function assertFree(tx: Tx, companyId: string, name: string, except?: stri
 /** Sets who works in the queue; who stays keeps their turn. Returns the names. */
 async function setMembers(
   tx: Tx,
-  q: { id: string; companyId: string },
+  q: { id: string; workspaceId: string },
   memberIds: string[],
 ): Promise<string[]> {
   const wanted = [...new Set(memberIds)];
   if (wanted.length > QUEUE_MEMBERS_MAX) throw bad();
-  const people = new Map((await listCompanyAssignees(tx, q.companyId)).map((p) => [p.id, p.name]));
+  const people = new Map(
+    (await listWorkspaceAssignees(tx, q.workspaceId)).map((p) => [p.id, p.name]),
+  );
   if (wanted.some((u) => !people.has(u))) throw new InboxError(422, 'invalid_assignee');
   await tx
     .delete(queueMembers)
@@ -270,7 +272,7 @@ async function setMembers(
         wanted.map((userId) => ({
           queueId: q.id,
           userId,
-          companyId: q.companyId,
+          workspaceId: q.workspaceId,
         })),
       )
       .onConflictDoNothing();
@@ -286,7 +288,7 @@ async function auditQueue(
   detail: Record<string, unknown> = {},
 ) {
   await audit(tx, actor, {
-    companyId: q.companyId,
+    workspaceId: q.workspaceId,
     action,
     targetType: 'queue',
     targetId: q.id,
@@ -294,18 +296,18 @@ async function auditQueue(
   });
 }
 
-const one = async (tx: Tx, actor: Actor, q: { id: string; companyId: string }) => {
-  const [view] = await listQueues(tx, actor, q.companyId, q.id);
+const one = async (tx: Tx, actor: Actor, q: { id: string; workspaceId: string }) => {
+  const [view] = await listQueues(tx, actor, q.workspaceId, q.id);
   if (!view) throw new InboxError(404, 'not_found');
   return view;
 };
 
-/** The flow a queue may have: one of its company, locked so it is not deleted meanwhile. */
-async function linkable(tx: Tx, companyId: string, agentId: string) {
+/** The flow a queue may have: one of its workspace, locked so it is not deleted meanwhile. */
+async function linkable(tx: Tx, workspaceId: string, agentId: string) {
   const [a] = await tx
     .select({ id: botAgents.id, name: botAgents.name, kind: botAgents.kind })
     .from(botAgents)
-    .where(and(eq(botAgents.id, agentId), eq(botAgents.companyId, companyId)))
+    .where(and(eq(botAgents.id, agentId), eq(botAgents.workspaceId, workspaceId)))
     .for('update');
   if (a?.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
   return a;
@@ -314,23 +316,23 @@ async function linkable(tx: Tx, companyId: string, agentId: string) {
 export async function createQueue(
   tx: Tx,
   actor: Actor,
-  input: QueueInput & { companyId: string },
+  input: QueueInput & { workspaceId: string },
 ): Promise<QueueView> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const name = cleanName(input.name);
   const maxOpen = cleanMax(input.maxOpen);
-  const co = await lockCompany(tx, input.companyId);
+  const co = await lockWorkspace(tx, input.workspaceId);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(queues)
-    .where(eq(queues.companyId, co.id));
-  if (Number(n) >= QUEUES_PER_COMPANY) throw new InboxError(409, 'limit_reached');
+    .where(eq(queues.workspaceId, co.id));
+  if (Number(n) >= QUEUES_PER_WORKSPACE) throw new InboxError(409, 'limit_reached');
   await assertFree(tx, co.id, name);
   const bot = input.botAgentId ? await linkable(tx, co.id, input.botAgentId) : null;
   const [q] = await tx
     .insert(queues)
     .values({
-      companyId: co.id,
+      workspaceId: co.id,
       name,
       autoAssign: input.autoAssign,
       maxOpen,
@@ -346,9 +348,9 @@ export async function createQueue(
 async function ownQueue(tx: Tx, actor: Actor, id: string) {
   const [seen] = await tx.select().from(queues).where(eq(queues.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, seen.companyId);
-  // names and members of one company change one at a time
-  await lockCompany(tx, seen.companyId);
+  assertCanManage(actor, seen.workspaceId);
+  // names and members of one workspace change one at a time
+  await lockWorkspace(tx, seen.workspaceId);
   const [q] = await tx.select().from(queues).where(eq(queues.id, id));
   if (!q) throw new InboxError(404, 'not_found');
   return q;
@@ -371,10 +373,11 @@ export async function updateQueue(
   const maxOpen = patch.maxOpen === undefined ? q.maxOpen : cleanMax(patch.maxOpen);
   const autoAssign = patch.autoAssign ?? q.autoAssign;
   const before = await one(tx, actor, q);
-  if (name !== q.name) await assertFree(tx, q.companyId, name, id);
+  if (name !== q.name) await assertFree(tx, q.workspaceId, name, id);
   // the flow, then its conversations, then the queue: the order of `setNumberBot` (AD-069)
   const newBot = patch.botAgentId !== undefined && patch.botAgentId !== q.botAgentId;
-  const bot = newBot && patch.botAgentId ? await linkable(tx, q.companyId, patch.botAgentId) : null;
+  const bot =
+    newBot && patch.botAgentId ? await linkable(tx, q.workspaceId, patch.botAgentId) : null;
   const ended = newBot && q.botAgentId ? await endRunsWhere(tx, { queueId: q.id }) : [];
   const members = patch.memberIds ? await setMembers(tx, q, patch.memberIds) : null;
   const changes: string[] = [];
@@ -447,12 +450,12 @@ export async function deleteQueue(tx: Tx, actor: Actor, id: string): Promise<Cha
   return ended;
 }
 
-/** The queue as a target of a number or a conversation of `companyId`; 422 otherwise. */
-async function targetQueue(tx: Tx, companyId: string, queueId: string) {
+/** The queue as a target of a number or a conversation of `workspaceId`; 422 otherwise. */
+async function targetQueue(tx: Tx, workspaceId: string, queueId: string) {
   const [q] = await tx
     .select()
     .from(queues)
-    .where(and(eq(queues.id, queueId), eq(queues.companyId, companyId)));
+    .where(and(eq(queues.id, queueId), eq(queues.workspaceId, workspaceId)));
   if (!q) throw new InboxError(422, 'invalid_queue');
   return q;
 }
@@ -461,19 +464,19 @@ async function targetQueue(tx: Tx, companyId: string, queueId: string) {
 export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: string | null) {
   const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id)).for('update');
   if (!n) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, n.companyId);
-  const q = queueId ? await targetQueue(tx, n.companyId, queueId) : null;
+  assertCanManage(actor, n.workspaceId);
+  const q = queueId ? await targetQueue(tx, n.workspaceId, queueId) : null;
   if (n.queueId !== queueId) {
     await tx.update(waNumbers).set({ queueId, updatedAt: new Date() }).where(eq(waNumbers.id, id));
     await audit(tx, actor, {
-      companyId: n.companyId,
+      workspaceId: n.workspaceId,
       action: 'number.queue',
       targetType: 'number',
       targetId: id,
       detail: { label: n.label, queueName: q?.name ?? null },
     });
   }
-  return { companyId: n.companyId, changed: n.queueId !== queueId };
+  return { workspaceId: n.workspaceId, changed: n.queueId !== queueId };
 }
 
 /**
@@ -487,10 +490,10 @@ export async function moveToQueue(
   queueId: string,
 ): Promise<Changed> {
   const c = await lockInboxConversation(tx, id);
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (c.status === 'resolved') throw new InboxError(409, 'already_resolved');
   if (!can.queue) throw new InboxError(403, 'forbidden');
-  const q = await targetQueue(tx, c.companyId, queueId);
+  const q = await targetQueue(tx, c.workspaceId, queueId);
   if (c.status === 'waiting' && c.queueId === q.id) return changed(c);
   const entry = await entryAfterMove(tx, c, await activeRun(tx, id), q.id);
   await setOwner(tx, id, {
@@ -534,12 +537,12 @@ export async function getReceivingPreference(db: Db | Tx, userId: string): Promi
 // ---------------------------------------------------------------------------------------------
 // Worker: the round-robin sweep (S2).
 
-/** Active companies with something to hand out or to take back (door 2). */
+/** Active workspaces with something to hand out or to take back (door 2). */
 export async function queuesToDistribute(db: Db): Promise<string[]> {
-  const rows = await db.execute<{ company_id: string }>(
-    sql`select company_id from queues_to_distribute()`,
+  const rows = await db.execute<{ workspace_id: string }>(
+    sql`select workspace_id from queues_to_distribute()`,
   );
-  return rows.map((r) => r.company_id);
+  return rows.map((r) => r.workspace_id);
 }
 
 export interface Distributed {
@@ -553,44 +556,44 @@ const waitingFree = sql`c.status = 'waiting' and c.owner_type = 'none' and c.gro
 
 /**
  * One sweep (criteria 9-15, 19-22): takes back what nobody opened, then gives free conversations to
- * available people, one transaction each. `companyIds` is every company from `queuesToDistribute`,
+ * available people, one transaction each. `workspaceIds` is every workspace from `queuesToDistribute`,
  * together, because a person who works in several has one turn and one count of unopened
  * conversations. `online` is who is using the panel right now. What fails is told to `onError` and the
  * rest goes on; the next sweep tries again.
  */
 export async function distributeQueues(
   appDb: Db,
-  t: { companyIds: string[] },
+  t: { workspaceIds: string[] },
   online: string[],
-  options: { now?: Date; onError?: ((companyId: string, err: unknown) => void) | undefined } = {},
+  options: { now?: Date; onError?: ((workspaceId: string, err: unknown) => void) | undefined } = {},
 ): Promise<Distributed> {
   const now = options.now ?? new Date();
   const scope = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(appDb, t, fn);
   const out: Distributed = { changed: [], assigned: 0, returned: 0, failed: 0 };
-  const guard = async (companyId: string, fn: () => Promise<void>) => {
+  const guard = async (workspaceId: string, fn: () => Promise<void>) => {
     try {
       await fn();
     } catch (err) {
       out.failed += 1;
-      options.onError?.(companyId, err);
+      options.onError?.(workspaceId, err);
     }
   };
 
   const late = new Date(now.getTime() - UNOPENED_MS);
   const unopened = await scope((tx) =>
     tx
-      .select({ id: conversations.id, companyId: conversations.companyId })
+      .select({ id: conversations.id, workspaceId: conversations.workspaceId })
       .from(conversations)
       .where(
         and(
-          inArray(conversations.companyId, t.companyIds),
+          inArray(conversations.workspaceId, t.workspaceIds),
           lte(conversations.autoAssignedAt, late),
         ),
       )
       .orderBy(asc(conversations.id)),
   );
   for (const u of unopened) {
-    await guard(u.companyId, async () => {
+    await guard(u.workspaceId, async () => {
       const back = await scope((tx) => takeBack(tx, u.id, late));
       if (!back) return;
       out.changed.push(back);
@@ -600,16 +603,16 @@ export async function distributeQueues(
   if (online.length === 0) return out;
 
   const waiting = await scope((tx) =>
-    tx.execute<{ id: string; company_id: string }>(sql`
-      select q.id, q.company_id from ${queues} q
+    tx.execute<{ id: string; workspace_id: string }>(sql`
+      select q.id, q.workspace_id from ${queues} q
       join ${conversations} c on c.queue_id = q.id and ${waitingFree}
       where q.auto_assign
       group by q.id order by min(c.last_message_at), q.id`),
   );
-  // one conversation per person per sweep, whatever the queue or company (criterion 22)
+  // one conversation per person per sweep, whatever the queue or workspace (criterion 22)
   const served: string[] = [];
   for (const q of [...waiting]) {
-    await guard(q.company_id, async () => {
+    await guard(q.workspace_id, async () => {
       for (;;) {
         const at = new Date(now.getTime() + served.length);
         const free = online.filter((u) => !served.includes(u));
@@ -684,7 +687,7 @@ async function giveNext(
         inArray(queueMembers.userId, online),
         eq(users.receiving, true),
         worksThere,
-        sql`(select count(*) from ${conversations} o where o.company_id = ${q.companyId} and o.status = 'open' and o.owner_user_id = ${queueMembers.userId}) < ${q.maxOpen}`,
+        sql`(select count(*) from ${conversations} o where o.workspace_id = ${q.workspaceId} and o.status = 'open' and o.owner_user_id = ${queueMembers.userId}) < ${q.maxOpen}`,
         sql`(select count(*) from ${conversations} o where o.auto_assigned_at is not null and o.owner_user_id = ${queueMembers.userId}) < ${UNOPENED_MAX}`,
       ),
     )

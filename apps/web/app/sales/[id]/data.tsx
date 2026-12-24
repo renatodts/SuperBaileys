@@ -88,7 +88,7 @@ export function DataCard({
       {deal.canManage && deal.definitions.length === 0 && (
         <p>
           <a
-            href={`/settings/sales?tab=fields&company=${deal.company.id}`}
+            href={`/settings/sales?tab=fields&workspace=${deal.workspace.id}`}
             {...(newTab ? { target: '_blank', rel: 'noopener' } : {})}
           >
             {tr('sales.createDealFields')}

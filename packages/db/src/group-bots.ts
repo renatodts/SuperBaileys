@@ -111,7 +111,7 @@ const digitsOf = (jid: string | null | undefined) => {
   return m?.[1] ?? null;
 };
 
-/** The sender is one of the company's own WhatsApp numbers (criterion 12). */
+/** The sender is one of the workspace's own WhatsApp numbers (criterion 12). */
 export async function isOwnNumber(tx: Tx, g: Group, ids: readonly string[]): Promise<boolean> {
   const rows = await tx
     .select({ altJid: waGroupParticipants.altJid, jid: waGroupParticipants.jid })
@@ -124,7 +124,7 @@ export async function isOwnNumber(tx: Tx, g: Group, ids: readonly string[]): Pro
   const numbers = await tx
     .select({ phone: waNumbers.phone })
     .from(waNumbers)
-    .where(and(eq(waNumbers.companyId, g.companyId), isNotNull(waNumbers.phone)));
+    .where(and(eq(waNumbers.workspaceId, g.workspaceId), isNotNull(waNumbers.phone)));
   return numbers.some((n) => phones.has((n.phone ?? '').replace(/\D/g, '')));
 }
 
@@ -480,8 +480,8 @@ export function cleanKeywords(raw: readonly string[]): string[] | null {
 const JID_RE = /^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/;
 
 /**
- * Saves a group's bot (criteria 2, 30): only who manages the company's CRM; the flow must be one of
- * the company's; picking or changing it moves `bot_since` so older messages never call it.
+ * Saves a group's bot (criteria 2, 30): only who manages the workspace's CRM; the flow must be one of
+ * the workspace's; picking or changing it moves `bot_since` so older messages never call it.
  */
 export async function setGroupBot(
   tx: Tx,
@@ -491,7 +491,7 @@ export async function setGroupBot(
 ): Promise<{ bot: GroupBotSettings; changed: Changed; agentChanged: boolean }> {
   const [c] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!c?.groupId) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, c.companyId);
+  assertCanManage(actor, c.workspaceId);
   const keywords = cleanKeywords(input.keywords);
   const participants = [...new Set(input.participants)];
   if (
@@ -509,7 +509,7 @@ export async function setGroupBot(
     const [a] = await tx
       .select({ id: botAgents.id, name: botAgents.name, kind: botAgents.kind })
       .from(botAgents)
-      .where(and(eq(botAgents.id, input.agentId), eq(botAgents.companyId, c.companyId)));
+      .where(and(eq(botAgents.id, input.agentId), eq(botAgents.workspaceId, c.workspaceId)));
     if (!a || a.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
     agentName = a.name;
   }
@@ -529,7 +529,7 @@ export async function setGroupBot(
     .returning();
   if (!row) throw new InboxError(404, 'not_found');
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'group.bot',
     targetType: 'conversation',
     targetId: c.id,
@@ -537,7 +537,7 @@ export async function setGroupBot(
   });
   return {
     bot: await groupBotSettings(tx, row),
-    changed: { companyId: c.companyId, conversationId: c.id },
+    changed: { workspaceId: c.workspaceId, conversationId: c.id },
     agentChanged: (input.agentId ?? null) !== (g.botAgentId ?? null),
   };
 }

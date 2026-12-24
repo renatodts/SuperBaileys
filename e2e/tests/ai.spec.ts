@@ -137,7 +137,7 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await expect(tabs.getByRole('link', { name: 'Fluxos' })).toHaveAttribute('aria-current', 'page');
   await tabs.getByRole('link', { name: 'Agentes de IA' }).click();
   await expect(page).toHaveURL(/\/bots\/ai$/);
-  await page.getByLabel('Workspace').selectOption(seeded().companyId);
+  await page.getByLabel('Workspace').selectOption(seeded().workspaceId);
   await page.getByRole('button', { name: 'Novo agente de IA' }).click();
   const create = page.getByRole('dialog', { name: 'Novo agente de IA' });
   await create.getByLabel('Nome').fill(`Vendas ${tag}`);

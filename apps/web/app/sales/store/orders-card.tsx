@@ -15,13 +15,13 @@ import { StoreAddress } from './address';
  * check that brings those that did not (73-store-check criterion 8).
  */
 export function OrdersCard({
-  companyId,
+  workspaceId,
   store,
   orders,
   check,
   reload,
 }: {
-  companyId: string;
+  workspaceId: string;
   store: StoreView;
   orders: OrdersStatus | null;
   check: CheckStatus | null;
@@ -78,7 +78,7 @@ export function OrdersCard({
         label={tr('orders.address')}
         hint={tr('orders.addressHint')}
       >
-        <a className="button" href={`/sales?tab=closed&companyId=${companyId}`}>
+        <a className="button" href={`/sales?tab=closed&workspaceId=${workspaceId}`}>
           {tr('closedSales.seeClosed')}
         </a>
       </StoreAddress>

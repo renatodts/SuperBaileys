@@ -71,7 +71,7 @@ const admin = {
   roleIn: () => 'admin' as const,
 };
 const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const sweep = (over: Partial<StoreSendOptions> = {}) =>
   processStoreSend(app.db, { type: 'store.send' }, { ...options, ...over });
@@ -83,7 +83,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 8 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [ana] = await tx
@@ -92,7 +92,7 @@ beforeAll(async () => {
       .returning();
     if (!x || !y || !ana) throw new Error('seed');
     for (const c of [x, y]) {
-      const of = { companyId: c.id };
+      const of = { workspaceId: c.id };
       const [p] = await tx
         .insert(schema.pipelines)
         .values({ ...of, name: 'P', isDefault: true })
@@ -123,10 +123,10 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-async function connect(companyId: string, to: SimStore): Promise<string> {
+async function connect(workspaceId: string, to: SimStore): Promise<string> {
   const o = { cipher, simHosts: ['127.0.0.1'] };
   const s = await inScope((tx) =>
-    createStore(tx, admin, o, companyId, {
+    createStore(tx, admin, o, workspaceId, {
       baseUrl: to.baseUrl,
       secrets: { readKey: SIM_READ_KEY, sendSecret: SIM_SEND_SECRET },
     }),
@@ -154,17 +154,17 @@ beforeEach(async () => {
 });
 
 /** A won deal with two shirts, whose contact the store already has: most tests are about the sale. */
-async function wonDeal(companyId = id.x, store = storeId): Promise<string> {
-  const dealId = await boughtBy(id.stage[companyId]?.[2] as string, companyId, store);
+async function wonDeal(workspaceId = id.x, store = storeId): Promise<string> {
+  const dealId = await boughtBy(id.stage[workspaceId]?.[2] as string, workspaceId, store);
   await asOwner((tx) =>
     tx.update(schema.storeContacts).set({ settledVersion: schema.storeContacts.version }),
   );
   return dealId;
 }
 /** The same, for a contact the store never heard of. */
-async function boughtBy(contactId: string, companyId = id.x, store = storeId): Promise<string> {
-  const [pipelineId, stageId] = id.stage[companyId] as [string, string, string];
-  const of = { companyId };
+async function boughtBy(contactId: string, workspaceId = id.x, store = storeId): Promise<string> {
+  const [pipelineId, stageId] = id.stage[workspaceId] as [string, string, string];
+  const of = { workspaceId };
   return inScope(async (tx) => {
     const [d] = await tx
       .insert(schema.deals)
@@ -206,7 +206,7 @@ describe('processStoreSend', () => {
     expect(sim.requests.map((r) => r.split('/').pop())).toEqual(['info', 'events']);
     expect(await view(d)).toMatchObject({ status: 'settled', state: 'waiting' });
     expect((await view(d))?.link).toContain(`/venda/${d}#`);
-    expect(seen).toEqual([expect.objectContaining({ kind: 'deal', dealId: d, companyId: id.x })]);
+    expect(seen).toEqual([expect.objectContaining({ kind: 'deal', dealId: d, workspaceId: id.x })]);
     expect(await sweep()).toEqual({ sent: 0, refused: 0, failed: 0 });
     await inScope((tx) => updateDeal(tx, admin, d, { status: 'open' }));
     await sweep();
@@ -343,7 +343,7 @@ describe('processStoreSend', () => {
 
 describe('the contacts who bought (72-store-contacts S3)', () => {
   const person = async (name = 'Rita') => {
-    const values = { companyId: id.x, name, phone: null };
+    const values = { workspaceId: id.x, name, phone: null };
     const [c] = await asOwner((tx) => tx.insert(schema.contacts).values(values).returning());
     return c?.id as string;
   };
@@ -490,7 +490,7 @@ describe('what became of the messages a store asked for (78-store-messages 8)', 
   const ended = (over: Partial<typeof schema.storeMessages.$inferInsert> = {}) =>
     asOwner(async (tx) => {
       await tx.insert(schema.storeMessages).values({
-        companyId: id.x,
+        workspaceId: id.x,
         storeId,
         requestId,
         chatMessageId: randomUUID(),
@@ -565,7 +565,7 @@ describe('the queue', () => {
 
 it('tells again who has a conversation when the store calls another domain (77 criterion 3)', async () => {
   const [pipelineId, stageId, contactId] = id.stage[id.x] as [string, string, string];
-  const of = { companyId: id.x };
+  const of = { workspaceId: id.x };
   await asOwner(async (tx) => {
     const [n] = await tx
       .insert(schema.waNumbers)

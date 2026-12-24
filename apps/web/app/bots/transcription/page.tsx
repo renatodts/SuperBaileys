@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function TranscriptionPage() {
   const me = await requireMe();
-  // 27-audio-transcription criterion 1: company admins, like AI agents
+  // 27-audio-transcription criterion 1: workspace admins, like AI agents
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <TranscriptionSettings me={me} />;
 }

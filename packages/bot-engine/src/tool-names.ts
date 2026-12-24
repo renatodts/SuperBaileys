@@ -2,7 +2,7 @@
 // database keeps the old ids of the agents' tools until a later version converts them (AD-085), and
 // panels, drafts and planned turns from before may still send them.
 
-/** Old id -> id of the tools an agent, the installation or an agency stores. */
+/** Old id -> id of the tools an agent, the installation or a workspace stores. */
 const STORED: Readonly<Record<string, string>> = {
   ler_contato: 'read_contact',
   salvar_campo: 'save_field',

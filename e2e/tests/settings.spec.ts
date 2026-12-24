@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MANAGER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
-// 82-settings-page: one page with a menu of categories, a company at the top and tabs.
+// 82-settings-page: one page with a menu of categories, a workspace at the top and tabs.
 
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();
@@ -72,7 +72,7 @@ test("an admin changes a person's roles in the panel, and links show at the top 
   expect(accepted.status()).toBeLessThan(300);
   await guest.dispose();
 
-  await page.goto('/settings/people?company=all');
+  await page.goto('/settings/people?workspace=all');
   const row = page.getByRole('row').filter({ hasText: email });
   await expect(row).toContainText('Atendente');
   await check(page, 'people');
@@ -104,7 +104,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
     data: {
       email: `att-${test.info().project.name}-${test.info().retry}@e2e.test`,
       role: 'agent',
-      companyId: s.otherCompanyId,
+      workspaceId: s.otherWorkspaceId,
     },
   });
   const { token } = (await sent.json()) as { token: string };
@@ -138,7 +138,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
   await expect(own.locator('.topbar')).toContainText('Caio Lima');
   const me = (await (await own.request.get('/api/me')).json()) as { user: { id: string } };
   await context.close();
-  await page.request.delete(`/api/account/companies/${s.otherCompanyId}/members/${me.user.id}`, {
+  await page.request.delete(`/api/account/workspaces/${s.otherWorkspaceId}/members/${me.user.id}`, {
     headers: CSRF,
   });
 });

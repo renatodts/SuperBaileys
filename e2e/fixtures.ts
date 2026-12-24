@@ -4,11 +4,11 @@ import { type Locator, type Page, request } from '@playwright/test';
 
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
-/** The other admin of both companies (13-ai-agents). */
+/** The other admin of both workspaces (13-ai-agents). */
 export const E2E_MANAGER_EMAIL = 'mara@e2e.test';
-/** The one admin of a company of their own. */
+/** The one admin of a workspace of their own. */
 export const E2E_ONLY_ADMIN_EMAIL = 'nina@e2e.test';
-/** The admin of another company, who signs in for the first time (95-ux-review criteria 13-16). */
+/** The admin of another workspace, who signs in for the first time (95-ux-review criteria 13-16). */
 export const E2E_FIRST_TIME_EMAIL = 'duda@e2e.test';
 /** The instance's super-admin (18-ai-tools): Platform › AI and AI connections. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';
@@ -30,8 +30,8 @@ export const FIELD_LABELS = [
 ];
 
 export interface Seeded {
-  companyId: string;
-  otherCompanyId: string;
+  workspaceId: string;
+  otherWorkspaceId: string;
   contactId: string;
   conversationId: string;
   secondConversationId: string;
@@ -99,8 +99,8 @@ export async function chatAction(page: Page, name: string | RegExp) {
 }
 
 /** Opens a part of the store in Settings, Sales, Store (92-sales-tabs) and answers its dialog. */
-export async function openStorePart(page: Page, companyId: string, name: string) {
-  await page.goto(`/settings/sales?tab=store&company=${companyId}`);
+export async function openStorePart(page: Page, workspaceId: string, name: string) {
+  await page.goto(`/settings/sales?tab=store&workspace=${workspaceId}`);
   await page.getByRole('button', { name: new RegExp(`^(Abrir|Open) ${name}$`) }).click();
   const part = page.getByRole('dialog', { name, exact: true });
   await part.waitFor();
@@ -121,7 +121,7 @@ export async function closeSale(form: Locator, name: string) {
 
 /**
  * Adds an AI connection as the super-admin, apart from who is signed in on the page, and lets the
- * two companies of the seed use it (118-workspaces-only).
+ * two workspaces of the seed use it (118-workspaces-only).
  */
 export async function addConnection(data: Record<string, unknown>): Promise<string> {
   const headers = { 'x-sb-csrf': '1' };
@@ -146,8 +146,8 @@ export async function addConnection(data: Record<string, unknown>): Promise<stri
     const { connections } = (await list.json()) as { connections: { id: string; name: string }[] };
     const id = connections.find((c) => c.name === data.name)?.id;
     if (!id) throw new Error('the connection was not added');
-    const { companyId, otherCompanyId } = seeded();
-    for (const w of [companyId, otherCompanyId]) {
+    const { workspaceId, otherWorkspaceId } = seeded();
+    for (const w of [workspaceId, otherWorkspaceId]) {
       await ok(
         await api.put(`/api/admin/ai/connections/${id}/workspaces/${w}`, {
           headers,

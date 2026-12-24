@@ -14,7 +14,7 @@ import { runBuilderTurn, type TurnDeps } from '../src/builder-turn.js';
 
 const catalog = (skills = 0) =>
   ({
-    company: 'P',
+    workspace: 'P',
     timezone: 'America/Sao_Paulo',
     flows: [],
     agents: [],
@@ -104,7 +104,7 @@ async function turn(
   const { draft = emptyDraft(), ...deps } = o;
   const { result } = await runBuilderTurn(
     {
-      companyId: 'c',
+      workspaceId: 'c',
       focus: null,
       pair: { connectionId: 'c', model: 'm' },
       messages: [{ role: 'user', content: 'Quero vendas' }],

@@ -13,7 +13,7 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
 **Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 went in two: brand and
-domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens (190). S4 took them out of the code. See the notes at
+domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens (190). S4 took them out of the code (191). S5 is the rename. See the notes at
 the end.
 
 ## Request
@@ -132,9 +132,10 @@ One file per side, `legacy-names.ts`, deleted in the version after:
 
 - **Queues and realtime:** what is read takes both names; what is written carries both, with the old `agencyId` from a map the api and
   the worker load at boot. Needed because the api of the new version works for minutes with the old worker and gateway.
-- **api:** a request without the header `x-sb-names: 2`, or `?names=2` where a page cannot send one (the live stream, images,
-  downloads), is an old page still open: addresses, bodies and answers are translated, and `/me` answers in the old shape. Only for a
-  written list of panel routes, never `/hooks` or the store's. Old logo addresses keep working.
+- **api:** a request without the header `x-sb-names: 2` is of an old page still open. Old addresses and `companyId` in the query work for
+  every request, as nothing new uses them, so the live stream, images and downloads, which cannot send a header, need nothing. Bodies are
+  read in the old names, and answers carry the old names beside the new ones: a page of this version whose header an old web container
+  drops still reads them. The live stream always carries both. Never for `/hooks` or the store's addresses.
 - **Panel addresses:** `/settings/agency` and `?company=` go to the new ones.
 - **Commands:** `company add|erase`, `--company` keep working and say the new name; `--agency` is ignored with a notice. `agency add`
   and `master add` stop with what to use instead.
@@ -169,9 +170,10 @@ is restored and migrates at boot.
    version. What came in after the backup is lost.
 4. **What v0.1.0 changes in the brand of an organization** after the update is not taken in when this version comes back: the brand is set
    again in it. A domain registration v0.1.0 starts for an organization is not carried on either, and lets its host go after 7 days.
-5. **Files stored after the update** are under a path v0.1.0 does not know. It shows them, but its `company erase` leaves them in the
+5. **The activity log** in v0.1.0 shows the code of what this version did to a workspace (`workspace.renamed`) and not a sentence.
+6. **Files stored after the update** are under a path v0.1.0 does not know. It shows them, but its `company erase` leaves them in the
    storage: erase a workspace after updating again.
-6. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
+7. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
 
 ## Criteria
 
@@ -368,3 +370,19 @@ ids. It still needs Renato's yes, and S7 works without it.
 - New files are stored under `<kind>/<workspace>/`; the ones stored before keep their key. Erasing looks in both places.
 - The schema of the code no longer declares the composite keys with the organization; the database keeps them. S7 writes the new ones.
 - S5 must write the body of `legacy_organization()` again, for the renamed columns.
+
+## S5, what was built
+
+- Migration 0086 renames tables, columns, constraints, indexes, policies, triggers, types and functions, and rewrites the bodies of the
+  functions. The old names live in two schemas called as the owner role and the runtime role, which v0.1.0's `search_path` reads first:
+  views with `security_invoker` and one function for each old one. `queues` and `tag_suggestions` keep a `company_id` for v0.1.0's upserts.
+- Triggers refuse changes of the runtime role to `audit_log`, `erasures` and the settings of the installation: v0.1.0's boot grants them
+  again on the views (criterion 26).
+- Jobs and events are written in v0.1.0's shape and read in both (`packages/shared/src/legacy-names.ts`). The entry of an MCP call keeps
+  the name `dailyPerCompany`, since a run and a job of either version hold it.
+- `apps/api/src/legacy-names.ts` for pages of v0.1.0, `apps/api/src/cli/legacy-names.ts` for commands, redirects in
+  `apps/web/next.config.ts`, and `packages/db/src/legacy-names.ts`, which reads the old rows of the activity log in the new names.
+- Rehearsed with v0.1.0's code reading, writing and keeping WhatsApp keys while the migrations ran: 360 ms, no operation failed, the
+  slowest took 338 ms. v0.1.0 boots again on the new database, a second boot of this version changes nothing, and a dump restores.
+- Kept: the contract with the store, webhook payloads, environment variables, cookies, storage keys, `empresa` in what customers and the
+  model read, "company" in `docs/privacy*`, where it is the business that answers by law.

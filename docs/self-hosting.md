@@ -154,7 +154,6 @@ must not run in two places.
 
 A **workspace** is the space that holds numbers, contacts and conversations. You start with one.
 To keep groups of conversations apart, create a workspace for each one and assign access separately.
-The commands, the addresses and the database still call it `company`.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
    code from the API's `first-install` log line, how you will use it, your account details and a name.
@@ -209,20 +208,20 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 (`pnpm accounts <command>` in development,
 `docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
 
-| Command                                                          | What it does                                            |
-| ---------------------------------------------------------------- | ------------------------------------------------------- |
-| `company add --name <text>`                                      | creates a workspace, prints its id                      |
-| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once        |
-| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions        |
-| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a workspace (repeat to change the role) |
-| `company erase --company <id> --confirm <name>`                  | deletes an archived workspace, see below                |
-| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                   |
+| Command                                                            | What it does                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------- |
+| `workspace add --name <text>`                                      | creates a workspace, prints its id                      |
+| `user add --email <e-mail> --name <text> [--password-stdin]`       | creates a user; prints a generated password once        |
+| `user password --email <e-mail> [--password-stdin]`                | sets a new password and ends the user's sessions        |
+| `member add --workspace <id> --email <e-mail> --role agent\|admin` | gives access to a workspace (repeat to change the role) |
+| `workspace erase --workspace <id> --confirm <name>`                | deletes an archived workspace, see below                |
+| `user erase --email <e-mail> --confirm <e-mail>`                   | deletes a person's account, see below                   |
 
 </details>
 
 ### Erase a workspace or an account
 
-When a workspace is no longer needed, archive it in the panel and run `company erase` with its exact name. It deletes the files first, then
+When a workspace is no longer needed, archive it in the panel and run `workspace erase` with its exact name. It deletes the files first, then
 contacts, conversations, deals, bots, settings and the workspace's part of the audit log; one line that it happened stays. It needs the `S3_*` variables, which the
 api container has. If it stops halfway, run it again.
 
@@ -396,7 +395,7 @@ terminal with the `wa` CLI (used by the go-live check below). In development run
 | Command                                                                      | What it does                                                                     |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `seed`                                                                       | creates a dev workspace (development only)                                       |
-| `add --company <id> --label <text>`                                          | registers a number for a workspace, prints its id                                |
+| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                |
 | `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
 | `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
 | `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
@@ -435,7 +434,7 @@ queued is reported `failed` (`expired`).
 The automated tests drive the gateway with a fake socket; nothing in CI talks to WhatsApp. Before
 linking a live number, and after every Baileys upgrade, run this on a test number:
 
-1. In development, run `pnpm wa seed`, then `pnpm wa add --company <id> --label test` and
+1. In development, run `pnpm wa seed`, then `pnpm wa add --workspace <id> --label test` and
    `pnpm wa connect <numberId>`. Scan the QR with WhatsApp → Linked devices and wait for
    `connected <phone>`. On a Compose installation, use an existing test workspace and the CLI
    prefix above in place of `pnpm wa` for this checklist. The seed command is development-only.

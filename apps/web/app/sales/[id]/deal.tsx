@@ -133,7 +133,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
           <DealBody
             deal={read.deal}
             version={read.version}
-            severalCompanies={me.companies.length > 1}
+            severalWorkspaces={me.workspaces.length > 1}
             reload={read.reload}
           />
         )}
@@ -175,14 +175,14 @@ function useAction(reload: () => void) {
 export function DealBody({
   deal,
   version,
-  severalCompanies = false,
+  severalWorkspaces = false,
   conversationId,
   beside = conversationId !== undefined,
   reload,
 }: {
   deal: DealDetail;
   version: number;
-  severalCompanies?: boolean;
+  severalWorkspaces?: boolean;
   /** In a panel beside a conversation or over a list (92-sales-tabs criterion 9). */
   beside?: boolean;
   /** The conversation the deal is shown beside (88-chat-sales-panel criterion 12). */
@@ -265,7 +265,7 @@ export function DealBody({
                 {personLabel(tr, deal.contact)}
               </a>
             )}
-            {severalCompanies && <span>{deal.company.name}</span>}
+            {severalWorkspaces && <span>{deal.workspace.name}</span>}
             {beside && (
               <a href={`/sales/${deal.id}`} target="_blank" rel="noopener">
                 {tr('chatPanel.openPage')}

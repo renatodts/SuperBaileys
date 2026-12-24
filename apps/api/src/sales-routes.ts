@@ -1,6 +1,4 @@
 import {
-  companyAssignees,
-  companyStoreToRead,
   createDeal,
   createField,
   createPipeline,
@@ -27,10 +25,12 @@ import {
   updateField,
   updatePipeline,
   updateStage,
+  workspaceAssignees,
+  workspaceStoreToRead,
 } from '@superbaileys/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { type CrmRouteContext, companyQuery, fieldBody, fieldPatch } from './crm-routes.js';
+import { type CrmRouteContext, fieldBody, fieldPatch, workspaceQuery } from './crm-routes.js';
 import type { Auth } from './session.js';
 import { type StoreReadContext, storeCatalog, storeSnapshot } from './store-read.js';
 import { pickedItems, terms } from './store-routes.js';
@@ -49,7 +49,7 @@ const filters = {
   contact: uuid.optional(),
 };
 const boardQuery = z.object({
-  companyId: uuid.optional(),
+  workspaceId: uuid.optional(),
   pipelineId: uuid.optional(),
   ...filters,
 });
@@ -103,7 +103,7 @@ const dealPatch = z
     fields: fieldValues.optional(),
   })
   .strict();
-const newPipeline = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
+const newPipeline = z.object({ workspaceId: uuid, name: z.string().max(1000) }).strict();
 const pipelinePatch = z
   .object({
     name: z.string().max(1000).optional(),
@@ -149,7 +149,7 @@ export function registerSalesRoutes(
   const changed = (ch: DealChanged | null) =>
     ch
       ? c.publish({
-          companyId: ch.companyId,
+          workspaceId: ch.workspaceId,
           kind: 'deal',
           ...(ch.dealId ? { dealId: ch.dealId } : {}),
           ...(ch.contactId ? { contactId: ch.contactId } : {}),
@@ -158,12 +158,12 @@ export function registerSalesRoutes(
 
   /** After the commit; the sweep of the worker finds it anyway. */
   const tellStore = async (auth: Auth, ch: DealChanged | null) => {
-    if (c.hint && ch && (await scoped(auth, (tx) => sendsSales(tx, ch.companyId)))) c.hint();
+    if (c.hint && ch && (await scoped(auth, (tx) => sendsSales(tx, ch.workspaceId)))) c.hint();
   };
 
   // the default funnel's stages, read by the panel of the previous release (57-flow-deal-step 2)
   app.get(
-    '/companies/:id/stages',
+    '/workspaces/:id/stages',
     authed(async (req, _reply, auth) =>
       scoped(auth, (tx) => listStages(tx, auth.actor, idParam(req))),
     ),
@@ -173,14 +173,14 @@ export function registerSalesRoutes(
     '/board',
     authed(async (req, _reply, auth) => {
       const q = parse(boardQuery, req.query);
-      // Default: the caller's first company by name (criterion 6).
-      const companyId = q.companyId ?? auth.access.companies[0]?.id;
-      if (!companyId) throw new InboxError(404, 'not_found');
+      // Default: the caller's first workspace by name (criterion 6).
+      const workspaceId = q.workspaceId ?? auth.access.workspaces[0]?.id;
+      if (!workspaceId) throw new InboxError(404, 'not_found');
       return scoped(auth, (tx) =>
         getBoard(
           tx,
           auth.actor,
-          companyId,
+          workspaceId,
           defined({
             status: q.status,
             ownerId: q.mine === '1' ? auth.session.user.id : undefined,
@@ -272,38 +272,38 @@ export function registerSalesRoutes(
 
   // what the form of a new deal shows (84-new-deal-form criteria 1, 2)
   app.get(
-    '/companies/:id/deal-form',
+    '/workspaces/:id/deal-form',
     authed(async (req, _reply, auth) =>
       scoped(auth, (tx) => dealForm(tx, auth.actor, idParam(req))),
     ),
   );
 
   app.get(
-    '/companies/:id/store-products',
+    '/workspaces/:id/store-products',
     authed(async (req, _reply, auth) => {
       const { store } = c;
       if (!store) throw new InboxError(409, 'store_off');
       const toRead = await scoped(auth, (tx) =>
-        companyStoreToRead(tx, auth.actor, store.cipher, idParam(req)),
+        workspaceStoreToRead(tx, auth.actor, store.cipher, idParam(req)),
       );
       const catalog = await storeCatalog(store, toRead, (fn) => scoped(auth, fn));
       // after the read, which may have changed the store's limit
-      const can = await scoped(auth, (tx) => termsPower(tx, auth.actor, toRead.companyId));
+      const can = await scoped(auth, (tx) => termsPower(tx, auth.actor, toRead.workspaceId));
       return { ...catalog, can };
     }),
   );
 
   app.get(
-    '/companies/:id/assignees',
+    '/workspaces/:id/assignees',
     authed(async (req, _reply, auth) =>
-      scoped(auth, (tx) => companyAssignees(tx, auth.actor, idParam(req))),
+      scoped(auth, (tx) => workspaceAssignees(tx, auth.actor, idParam(req))),
     ),
   );
 
   // ---------------------------------------------------------------- funnels (63-sales-pipelines S1)
 
   app.get(
-    '/companies/:id/pipelines',
+    '/workspaces/:id/pipelines',
     authed(async (req, _reply, auth) =>
       scoped(auth, (tx) => listPipelines(tx, auth.actor, idParam(req))),
     ),
@@ -350,9 +350,9 @@ export function registerSalesRoutes(
   app.get(
     '/deal-fields',
     authed(async (req, _reply, auth) => {
-      const q = parse(companyQuery, req.query);
+      const q = parse(workspaceQuery, req.query);
       if (!auth.access.ctx) return [];
-      return scoped(auth, (tx) => listFields(tx, q.companyId, 'deal'));
+      return scoped(auth, (tx) => listFields(tx, q.workspaceId, 'deal'));
     }),
   );
 
@@ -362,7 +362,7 @@ export function registerSalesRoutes(
       const body = parse(dealFieldBody, req.body);
       const field = await scoped(auth, (tx) => createField(tx, auth.actor, defined(body), 'deal'));
       await changed({
-        companyId: field.companyId,
+        workspaceId: field.workspaceId,
       });
       return reply.code(201).send(field);
     }),

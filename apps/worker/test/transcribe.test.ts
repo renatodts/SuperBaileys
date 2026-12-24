@@ -72,8 +72,8 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     const connId = randomUUID();
     await tx.insert(schema.aiConnections).values({
       id: connId,
@@ -88,14 +88,14 @@ beforeAll(async () => {
     });
     await allowConnections(tx);
     await tx.insert(schema.aiTranscription).values({
-      companyId: c?.id as string,
+      workspaceId: c?.id as string,
       enabled: true,
       connectionId: connId,
       model: 'whisper-large-v3-turbo',
     });
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   transcribeQ = new Queue(TRANSCRIBE_QUEUE, { connection: redis, prefix });
 });
 
@@ -116,7 +116,7 @@ beforeEach(() => {
 
 const tenant = () => ({
   numberId: number.id,
-  companyId: number.companyId,
+  workspaceId: number.workspaceId,
 });
 let seq = 0;
 
@@ -182,7 +182,7 @@ describe('a received voice note (criteria 3, 4, 11, 22)', () => {
     expect(job?.data).toMatchObject({
       type: 'transcribe',
       messageId: m.id,
-      companyId: number.companyId,
+      companyId: number.workspaceId, // as v0.1.0 reads it
     });
     await processWaUpdate(app.db, update, { realtime, transcribe: { connection: redis, prefix } });
     const jobs = (await transcribeQ.getJobs(['waiting', 'delayed'])).filter(
@@ -206,7 +206,7 @@ describe('a received voice note (criteria 3, 4, 11, 22)', () => {
     expect(sent?.body).toContain('filename="audio.ogg"');
     expect(sent?.body).toContain(`OggS-${m.waMessageId}`);
     expect(events.at(-1)).toEqual({
-      companyId: number.companyId,
+      workspaceId: number.workspaceId,
       conversationId: m.conversationId,
       kind: 'message',
     });
@@ -301,8 +301,8 @@ describe('failures and retries (criteria 12, 15)', () => {
     expect(retryable('ai_rate_limited', 429, 2)).toBe(true);
   });
 
-  it('a third job of one company while two are in flight is busy', async () => {
-    const key = `transcribe:slots:${number.companyId}`;
+  it('a third job of one workspace while two are in flight is busy', async () => {
+    const key = `transcribe:slots:${number.workspaceId}`;
     await redis.del(key);
     const now = Date.now();
     await redis.zadd(key, now + 60_000, 'a', now + 60_000, 'b');

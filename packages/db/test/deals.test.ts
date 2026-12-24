@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
 import { canTransition, checkValue, POSITION_EPSILON, positionBetween } from '../src/deals.js';
 import { cleanText, ensurePipeline } from '../src/pipelines.js';
-import { companies, contacts, deals, pipelines, stages } from '../src/schema.js';
+import { contacts, deals, pipelines, stages, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -22,15 +22,15 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     const [cx, cy] = await tx
       .insert(contacts)
       .values([
-        { companyId: x.id, name: 'Cx' },
-        { companyId: y.id, name: 'Cy' },
+        { workspaceId: x.id, name: 'Cx' },
+        { workspaceId: y.id, name: 'Cy' },
       ])
       .returning();
     Object.assign(ids, {
@@ -50,17 +50,17 @@ afterAll(async () => {
 });
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [ids.x] }, fn);
+  withTenant(app.db, { workspaceIds: [ids.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [ids.y] }, fn);
+  withTenant(app.db, { workspaceIds: [ids.y] }, fn);
 
 describe('funnel tables', () => {
-  it('a tenant scoped to company X reads no pipeline, stage or deal of company Y (33)', async () => {
+  it('a tenant scoped to workspace X reads no pipeline, stage or deal of workspace Y (33)', async () => {
     const py = await inY((tx) => ensurePipeline(tx, ids.y));
     await inY(async (tx) => {
       const [s] = await tx.select().from(stages).where(eq(stages.pipelineId, py.id));
       await tx.insert(deals).values({
-        companyId: ids.y,
+        workspaceId: ids.y,
         pipelineId: py.id,
         stageId: s?.id ?? '',
         contactId: ids.cy,
@@ -76,7 +76,7 @@ describe('funnel tables', () => {
     await expect(inX((tx) => ensurePipeline(tx, ids.y))).rejects.toThrow();
   });
 
-  it('refuses a deal on a contact of another company or a stage of another funnel (door 1)', async () => {
+  it('refuses a deal on a contact of another workspace or a stage of another funnel (door 1)', async () => {
     const px = await withSystem(owner.db, (tx) => ensurePipeline(tx, ids.x));
     const py = await withSystem(owner.db, (tx) => ensurePipeline(tx, ids.y));
     const [sx] = await withSystem(owner.db, (tx) =>
@@ -85,7 +85,7 @@ describe('funnel tables', () => {
     const [sy] = await withSystem(owner.db, (tx) =>
       tx.select().from(stages).where(eq(stages.pipelineId, py.id)),
     );
-    const base = { companyId: ids.x, pipelineId: px.id, title: 'T' };
+    const base = { workspaceId: ids.x, pipelineId: px.id, title: 'T' };
     const insert = (row: Partial<typeof deals.$inferInsert>) =>
       withSystem(owner.db, (tx) =>
         tx.insert(deals).values({ ...base, stageId: sx?.id ?? '', contactId: ids.cx, ...row }),
@@ -105,10 +105,10 @@ describe('funnel tables', () => {
     ).rejects.toThrow();
   });
 
-  it('keeps one default funnel per company', async () => {
+  it('keeps one default funnel per workspace', async () => {
     await expect(
       withSystem(owner.db, (tx) =>
-        tx.insert(pipelines).values({ companyId: ids.x, name: 'Dup', isDefault: true }),
+        tx.insert(pipelines).values({ workspaceId: ids.x, name: 'Dup', isDefault: true }),
       ),
     ).rejects.toThrow();
   });
@@ -161,7 +161,7 @@ describe('deal order (48-screen-layout, AD-064)', () => {
       const [s] = await tx.select().from(stages).where(eq(stages.pipelineId, px.id));
       await tx.insert(deals).values(
         [3, 1, 2].map((m) => ({
-          companyId: ids.x,
+          workspaceId: ids.x,
           pipelineId: px.id,
           stageId: s?.id ?? '',
           contactId: ids.cx,
@@ -174,7 +174,7 @@ describe('deal order (48-screen-layout, AD-064)', () => {
       const rows = await tx
         .select({ title: deals.title, position: deals.position })
         .from(deals)
-        .where(eq(deals.companyId, ids.x))
+        .where(eq(deals.workspaceId, ids.x))
         .orderBy(asc(deals.position));
       expect(rows.filter((r) => r.title.startsWith('Antigo')).map((r) => r.title)).toEqual([
         'Antigo 3',

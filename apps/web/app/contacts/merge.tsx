@@ -18,10 +18,10 @@ import {
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { PairsSkeleton } from '../skeletons';
 import { EmptyState, ErrorLine, Modal } from '../ui';
+import { useWorkspaceChoice } from '../workspace-choice';
 import { errorOf } from './tags';
 
 /**
@@ -30,13 +30,13 @@ import { errorOf } from './tags';
  */
 export function MergeDialog({
   contactId,
-  companyId,
+  workspaceId,
   otherId: given,
   onClose,
   onMerged,
 }: {
   contactId: string;
-  companyId: string;
+  workspaceId: string;
   otherId?: string;
   onClose: () => void;
   onMerged: (keptId: string) => void;
@@ -61,7 +61,7 @@ export function MergeDialog({
         />
       ) : (
         <PickContact
-          companyId={companyId}
+          workspaceId={workspaceId}
           except={contactId}
           onPick={(other) => setPair({ keep: contactId, other })}
         />
@@ -71,11 +71,11 @@ export function MergeDialog({
 }
 
 function PickContact({
-  companyId,
+  workspaceId,
   except,
   onPick,
 }: {
-  companyId: string;
+  workspaceId: string;
   except: string;
   onPick: (id: string) => void;
 }) {
@@ -87,7 +87,7 @@ function PickContact({
     let live = true;
     const t = setTimeout(async () => {
       try {
-        const p = new URLSearchParams({ companyId });
+        const p = new URLSearchParams({ workspaceId });
         if (q.trim()) p.set('q', q.trim());
         const page = await api<ContactPage>(`/contacts?${p}`);
         if (!live) return;
@@ -101,7 +101,7 @@ function PickContact({
       live = false;
       clearTimeout(t);
     };
-  }, [q, companyId, except, tr]);
+  }, [q, workspaceId, except, tr]);
   return (
     <div className="merge-pick">
       <input
@@ -286,24 +286,30 @@ function Side({
   );
 }
 
-/** The "Duplicates" tab (criteria 14-16): company admins and masters only. */
-export function Duplicates({ companies, userId }: { companies: Me['companies']; userId: string }) {
+/** The "Duplicates" tab (criteria 14-16): workspace admins and masters only. */
+export function Duplicates({
+  workspaces,
+  userId,
+}: {
+  workspaces: Me['workspaces'];
+  userId: string;
+}) {
   const tr = useT();
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(userId, workspaces);
   const [data, setData] = useState<{ items: DuplicatePair[]; more: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [comparing, setComparing] = useState<DuplicatePair | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      setData(await api(`/contacts/duplicates?companyId=${encodeURIComponent(companyId)}`));
+      setData(await api(`/contacts/duplicates?workspaceId=${encodeURIComponent(workspaceId)}`));
       setError(null);
     } catch (err) {
       setError(errorOf(tr, err));
     }
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
   useEffect(() => {
     setData(null);
     void load();
@@ -332,14 +338,14 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
 
   return (
     <section aria-label={tr('contacts.duplicateContacts')}>
-      {companies.length > 1 && (
+      {workspaces.length > 1 && (
         <div className="contact-filters">
           <select
-            aria-label={tr('common.company')}
-            value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
+            aria-label={tr('common.workspace')}
+            value={workspaceId}
+            onChange={(e) => setWorkspaceId(e.target.value)}
           >
-            {companies.map((c) => (
+            {workspaces.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -408,7 +414,7 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
         <MergeDialog
           contactId={comparing.a.id}
           otherId={comparing.b.id}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setComparing(null)}
           onMerged={() => {
             setComparing(null);

@@ -34,7 +34,7 @@ import type { StoreToRead } from './stores.js';
 // A WhatsApp message the store's panel asked for (78-store-messages, AD-098). Each comes from somebody's
 // click: one `requestId` is one message, and none is tried again by itself. The trigger
 // `messages_store_status` writes what became of it. Locks, in this order: the store (shared), the contacts
-// of the company, the conversation, the contact. Nothing here logs; the text may open a purchase.
+// of the workspace, the conversation, the contact. Nothing here logs; the text may open a purchase.
 
 /** From the click: after it nobody expects the message any more (criterion 5). */
 export const MESSAGE_LIFE_MS = 10 * 60_000;
@@ -54,7 +54,7 @@ export interface StoreMessage extends MessageState {
 /** What the gateway of the number is asked to send. */
 export interface StoreMessageSend {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   to: string;
   text: string;
   clientMessageId: string;
@@ -74,7 +74,7 @@ export type RequestedMessage =
   | { kind: 'ask'; numberId: string; phone: string };
 
 export interface RequestOptions {
-  /** The company's store is one where nothing is real (criterion 6). */
+  /** The workspace's store is one where nothing is real (criterion 6). */
   test: boolean;
   /** By `Date.now()`: no lock is waited for, and nothing is written, after it. */
   until: number;
@@ -104,7 +104,7 @@ export async function requestMessage(
   const expiresAt = new Date(Math.min(r.askedAt.getTime(), now.getTime()) + MESSAGE_LIFE_MS);
   if (expiresAt <= now) throw refused('expired');
   await patience(tx, o.until);
-  await lockContacts(tx, s.companyId);
+  await lockContacts(tx, s.workspaceId);
   // the same request at the same time: the other one was faster
   const meanwhile = await knownMessage(tx, s, r.data.requestId, now, o.test);
   if (meanwhile) return meanwhile;
@@ -123,7 +123,7 @@ export async function requestMessage(
     const { jid, lid } = answer.found;
     if (!jid) throw refused('not_on_whatsapp', 'data.contact.whatsapp');
     if (o.test) assertListed(s, jidDigits(jid));
-    const ids = contact ?? ({ id: NIL_UUID, companyId: s.companyId } as Contact);
+    const ids = contact ?? ({ id: NIL_UUID, workspaceId: s.workspaceId } as Contact);
     const holder = await holderOf(tx, ids, jid, lid);
     if (holder) {
       // that account is somebody we already talk to, under another phone
@@ -148,7 +148,7 @@ export async function requestMessage(
   const to = contact.jid ?? contact.lid;
   if (!to) throw refused('no_whatsapp', 'data.contact.whatsapp');
 
-  const of = { companyId: s.companyId };
+  const of = { workspaceId: s.workspaceId };
   const conversationId = way.conversationId ?? (await closedConversation(tx, contact, number));
   await patience(tx, o.until);
   await lockInboxConversation(tx, conversationId);
@@ -230,7 +230,7 @@ async function knownMessage(tx: Tx, s: StoreRow, requestId: string, now: Date, t
     send: waits
       ? {
           numberId: m.waNumberId,
-          companyId: m.companyId,
+          workspaceId: m.workspaceId,
           to: to as string,
           text: m.text as string,
           clientMessageId: m.clientMessageId as string,
@@ -251,7 +251,7 @@ const toMessage = (
   status: t.status as MessageState['status'],
   error: t.error as MessageState['error'],
   contactId,
-  changed: conversationId ? { companyId: t.companyId, conversationId } : null,
+  changed: conversationId ? { workspaceId: t.workspaceId, conversationId } : null,
   conversationUrl: panel && contactId ? `${panel}/c/${contactId}` : null,
 });
 
@@ -282,11 +282,11 @@ export async function answeredMessage(tx: Tx, id: string, version: number): Prom
 /** Messages of every tenant whose send was lost; the trigger writes their end (criterion 4). */
 export async function expireStoreMessages(db: Db): Promise<Changed[]> {
   const rows = await db.execute<{
-    company_id: string;
+    workspace_id: string;
     conversation_id: string;
-  }>(sql`select company_id, conversation_id from expire_store_messages()`);
+  }>(sql`select workspace_id, conversation_id from expire_store_messages()`);
   return [...rows].map((r) => ({
-    companyId: r.company_id,
+    workspaceId: r.workspace_id,
     conversationId: r.conversation_id,
   }));
 }
@@ -305,7 +305,7 @@ async function receiverOf(
   s: StoreRow,
   data: MessageRequest,
 ): Promise<{ contact: Contact | null; phone: string }> {
-  const named = await contactById(tx, s.companyId, data.contact.id);
+  const named = await contactById(tx, s.workspaceId, data.contact.id);
   const contact = named ? await contactOf(tx, named) : null;
   // the number of our contact wins over the one that came
   if (contact && (contact.jid || contact.lid || contact.phone)) {
@@ -313,7 +313,7 @@ async function receiverOf(
   }
   const phone = storePhone(data.contact.whatsapp);
   if (!phone) throw refused('no_whatsapp', 'data.contact.whatsapp');
-  const other = await contactByPhone(tx, s.companyId, phone);
+  const other = await contactByPhone(tx, s.workspaceId, phone);
   if (!other) return { contact, phone };
   const found = await contactOf(tx, other);
   return { contact: found, phone: found.phone ?? phone };
@@ -359,7 +359,7 @@ async function closedConversation(
   await tx
     .insert(conversations)
     .values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       waNumberId: n.id,
       contactId: c.id,
       status: 'resolved',

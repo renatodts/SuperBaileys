@@ -53,8 +53,8 @@ export const bots = {
     'Enter the goal (up to 2000 characters) and a maximum of AI answers between 1 and 50.',
   eachRouteNeedsAUniqueName:
     'Each route needs a unique name with lowercase letters, numbers and _ (not "atendente" or "sem_decisao"), with a "When to use" of up to 300 characters and up to 5 fields; at most 10 routes.',
-  chooseOneOfThisCompanysAi: "Choose one of this workspace's AI agents.",
-  chooseAnotherFlowOfThisCompany: 'Choose another flow of this workspace.',
+  chooseOneOfThisWorkspacesAi: "Choose one of this workspace's AI agents.",
+  chooseAnotherFlowOfThisWorkspace: 'Choose another flow of this workspace.',
   chooseATagThatExists: 'Choose a tag that exists.',
   chooseAFieldThatExists: 'Choose a field that exists.',
   useAnAddressThatStartsWith:
@@ -89,15 +89,16 @@ export const bots = {
   enter1To168HoursAs: 'Enter 1 to 168 hours, as a whole number.',
   enterAWaitOf1To:
     'Enter a wait of 1 to 120 seconds, in whole numbers, with the minimum less than or equal to the maximum.',
-  theCompanyAlreadyHas20Agents: 'The workspace already has 20 flows.',
-  onlyCompanyAdminsCanChangeBots: 'Only workspace admins can change bots.',
+  theWorkspaceAlreadyHas20Agents: 'The workspace already has 20 flows.',
+  onlyWorkspaceAdminsCanChangeBots: 'Only workspace admins can change bots.',
   agentNotFound: 'Flow not found.',
   botInThisConversation: 'Bot in this conversation',
   botAnswersThisContact: 'Bot answers this contact',
   offOnlyPeopleAnswer: 'If you turn it off, only the team answers.',
   aiCanChangeThisContact: 'AI can change this contact',
   savesFieldsAndTags: 'Fills in fields and changes tags by itself.',
-  turnedOffForTheWholeCompany: 'Turned off for the whole workspace in Bots › AI agents › Settings.',
+  turnedOffForTheWholeWorkspace:
+    'Turned off for the whole workspace in Bots › AI agents › Settings.',
   flows: 'Flows',
   skills: 'Skills',
   knowledgeBase: 'Knowledge base',
@@ -112,7 +113,7 @@ export const bots = {
   couldntLoadTheBots: "Couldn't load the bots.",
   queueBotLimit:
     '{reason}. Queue bots already answered 3 times in 24 hours, so a person must answer',
-  chooseAPersonOfThisCompany: 'Choose a person of this workspace.',
+  chooseAPersonOfThisWorkspace: 'Choose a person of this workspace.',
   updatingTryAgain: 'The system is being updated. Try again in a minute.',
   integrations: 'Integrations',
   externalTools: 'External tools',

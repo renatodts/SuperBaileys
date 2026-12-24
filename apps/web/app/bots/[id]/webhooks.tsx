@@ -36,12 +36,12 @@ type Made = Webhook & { secret: string };
 /** "Webhooks" in the trigger block's panel (51-http-integrations criteria 21, 22, 31). */
 export function Webhooks({
   agentId,
-  companyId,
+  workspaceId,
   items,
   onChanged,
 }: {
   agentId: string;
-  companyId: string;
+  workspaceId: string;
   /** Null while loading; 'failed' when the list could not be read. */
   items: Webhook[] | null | 'failed';
   onChanged: () => Promise<void>;
@@ -51,14 +51,14 @@ export function Webhooks({
   /** The webhook whose address is on screen, with its secret when it was just made. */
   const [shown, setShown] = useState<(Webhook & { secret?: string }) | null>(null);
   const setError = useToast('error');
-  /** The company's WhatsApp numbers. */
+  /** The workspace's WhatsApp numbers. */
   const [numbers, setNumbers] = useState<{ id: string; label: string }[] | null | 'failed'>(null);
   useEffect(() => {
     api<NumberItem[]>('/numbers').then(
-      (all) => setNumbers(all.filter((n) => n.company.id === companyId)),
+      (all) => setNumbers(all.filter((n) => n.workspace.id === workspaceId)),
       () => setNumbers('failed'),
     );
-  }, [companyId]);
+  }, [workspaceId]);
 
   async function save(d: WebhookDraft) {
     const body = webhookBody(d);

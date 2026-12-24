@@ -63,20 +63,20 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const passwordHash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
-    const companyId = x?.id as string;
+    const [x] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
+    const workspaceId = x?.id as string;
     const [u] = await tx
       .insert(schema.users)
       .values({ name: 'Bruno', email: `b-${run}@x.com`, passwordHash })
       .returning();
     await tx
-      .insert(schema.companyMembers)
-      .values({ companyId, userId: u?.id as string, role: 'admin' });
+      .insert(schema.workspaceMembers)
+      .values({ workspaceId, userId: u?.id as string, role: 'admin' });
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId, label: 'N', desiredState: 'running', status: 'connected' })
+      .values({ workspaceId, label: 'N', desiredState: 'running', status: 'connected' })
       .returning();
-    Object.assign(id, { x: companyId, number: n?.id });
+    Object.assign(id, { x: workspaceId, number: n?.id });
   });
   app = buildApp({
     checks: {},
@@ -108,7 +108,7 @@ beforeAll(async () => {
     receiveSecret: SIM_RECEIVE_SECRET,
     sendSecret: SIM_SEND_SECRET,
   };
-  const made = await panel('POST', '/stores', { companyId: id.x, baseUrl: sim.baseUrl, secrets });
+  const made = await panel('POST', '/stores', { workspaceId: id.x, baseUrl: sim.baseUrl, secrets });
   storeId = made.body.id;
   expect((await panel('POST', `/stores/${storeId}/active`, { active: true })).status).toBe(200);
   const rules = { defaultNumberId: id.number, testNumbers: [PHONE] };
@@ -189,7 +189,7 @@ function gateway(result: 'sent' | 'failed' | 'silent' = 'sent') {
 }
 const settle = (m: WaSend, change: 'sent' | 'failed') =>
   applyMessageUpdate(appDb.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     clientMessageId: m.clientMessageId,
     change,
@@ -217,7 +217,7 @@ describe('a message the store asks for', () => {
     expect(sent.map((s) => s.text)).toEqual([m.text]);
     expect(await rows()).toHaveLength(1);
     // kept with it, and neither the link nor the person in a log or an event
-    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    const list = (await panel('GET', `/store-events?workspaceId=${id.x}`)).body.items;
     expect(list).toMatchObject([
       { type: 'message.requested', record: { kind: 'conversation', exists: true } },
       { type: 'message.requested' },
@@ -270,7 +270,7 @@ describe('a message the store asks for', () => {
     // the same request goes when it can; an unknown field is no problem
     await withSystem(owner.db, (tx) => tx.update(schema.waNumbers).set({ status: 'connected' }));
     expect(await ask({ ...m, extra: 1 })).toMatchObject({ body: { status: 'sent' } });
-    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    const list = (await panel('GET', `/store-events?workspaceId=${id.x}`)).body.items;
     const results = new Set(
       list.map((e: { result: string; code: string }) => `${e.result} ${e.code}`),
     );
@@ -327,7 +327,7 @@ describe('a sale the store asks for (79-store-sales)', () => {
     expect(await loss({ saleId })).toEqual({ status: 200, body: { applied: true } });
     expect(await sale(d)).toMatchObject({ status: 422, body: { error: 'sale_not_won' } });
     expect((await deals()).map((x) => x.status)).toEqual(['lost']);
-    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    const list = (await panel('GET', `/store-events?workspaceId=${id.x}`)).body.items;
     expect(list).toContainEqual(
       expect.objectContaining({
         type: 'sale.loss_requested',

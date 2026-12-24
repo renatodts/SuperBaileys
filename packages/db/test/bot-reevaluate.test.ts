@@ -18,13 +18,13 @@ import {
   aiTranscription,
   aiUsage,
   botRuns,
-  companies,
   contacts,
   conversations,
   deals,
   messages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -43,7 +43,7 @@ let mainId = '';
 let supportId = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -51,7 +51,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -60,7 +60,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
@@ -76,14 +76,14 @@ beforeAll(async () => {
       .insert(aiAgents)
       .values([
         {
-          companyId: x?.id as string,
+          workspaceId: x?.id as string,
           name: 'Vendas',
           connectionId: connId,
           model: 'm1',
           instructions: 'Seja breve.',
         },
         {
-          companyId: y?.id as string,
+          workspaceId: y?.id as string,
           name: 'Outra',
           connectionId: connId,
           model: 'm1',
@@ -101,8 +101,9 @@ beforeAll(async () => {
     });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
-  mainId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Principal' }))).id;
-  supportId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Suporte' }))).id;
+  mainId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Principal' }))).id;
+  supportId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Suporte' })))
+    .id;
 });
 
 afterAll(async () => {
@@ -183,7 +184,7 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -233,7 +234,7 @@ const runOf = async (conversationId: string) =>
   ).at(-1);
 
 const refOf = (ai: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: ai.conversationId,
   runId: ai.runId,
   turn: ai.turn,
@@ -262,7 +263,7 @@ const botOut = async (cid: string) =>
   (await timeline(cid)).filter((m) => m.authorType === 'bot' && m.direction === 'out');
 
 const say = (cid: string, messageId: string, step: 'typing' | 'send') => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: cid,
   messageId,
   step,
@@ -651,7 +652,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
   });
 
   it('an MCP pick takes a run mode; a wrong one is refused (13)', async () => {
-    const agent = { companyId: id.x };
+    const agent = { workspaceId: id.x };
     const sid = randomUUID();
     const code = await inX((tx) =>
       checkAgentMcp(tx, agent, [

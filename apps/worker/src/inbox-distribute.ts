@@ -19,8 +19,8 @@ export interface DistributeOptions {
   realtime: RealtimeSink;
   prefix?: string | undefined;
   everyMs?: number;
-  /** A company that failed: the others still get theirs, and the next sweep tries it again. */
-  onError?: ((companyId: string, err: unknown) => void) | undefined;
+  /** A workspace that failed: the others still get theirs, and the next sweep tries it again. */
+  onError?: ((workspaceId: string, err: unknown) => void) | undefined;
 }
 
 export async function processInboxDistribute(
@@ -34,9 +34,9 @@ export async function processInboxDistribute(
   const total = { assigned: 0, returned: 0, failed: 0, bots: 0 };
   try {
     const at = new Date();
-    const entries = await queueEntriesDue(db, at, (companyId, err) => {
+    const entries = await queueEntriesDue(db, at, (workspaceId, err) => {
       total.failed += 1;
-      options.onError?.(companyId, err);
+      options.onError?.(workspaceId, err);
     });
     for (const e of entries) {
       const job = { type: 'bot.enter' as const, ...e, at: at.toISOString() };
@@ -48,10 +48,10 @@ export async function processInboxDistribute(
     total.failed += 1;
     options.onError?.('', err);
   }
-  const companyIds = await queuesToDistribute(db);
-  if (companyIds.length === 0) return total;
-  const online = await panelOnline(options.redis, companyIds);
-  const r = await distributeQueues(db, { companyIds }, online, { onError: options.onError });
+  const workspaceIds = await queuesToDistribute(db);
+  if (workspaceIds.length === 0) return total;
+  const online = await panelOnline(options.redis, workspaceIds);
+  const r = await distributeQueues(db, { workspaceIds }, online, { onError: options.onError });
   total.assigned += r.assigned;
   total.returned += r.returned;
   total.failed += r.failed;

@@ -28,12 +28,12 @@ async function post<T>(page: Page, url: string, data: object): Promise<T> {
 }
 
 test('new field types are filled in and exported (8, 11, 17)', async ({ page }, info) => {
-  // in the other company, so the first one keeps the fields the other specs count
-  const companyId = s.otherCompanyId;
+  // in the other workspace, so the first one keeps the fields the other specs count
+  const workspaceId = s.otherWorkspaceId;
   const run = `${info.project.name}_${info.retry}`;
   const field = (key: string, label: string, type: string, options?: string[]) =>
     post(page, '/custom-fields', {
-      companyId,
+      workspaceId,
       key: `${key}_${run}`,
       label: `${label} ${run}`,
       type,
@@ -46,7 +46,7 @@ test('new field types are filled in and exported (8, 11, 17)', async ({ page }, 
   const k = `${info.project.name === 'phone' ? 1 : 0}${info.retry}`;
   const name = `Bruna ${run}`;
   const c = await post<{ id: string }>(page, '/contacts', {
-    companyId,
+    workspaceId,
     name,
     phone: `(48) 97777-10${k}`,
   });
@@ -72,7 +72,7 @@ test('new field types are filled in and exported (8, 11, 17)', async ({ page }, 
   const link = page.getByRole('link', { name: 'www.bruna.com.br' });
   await expect(link).toHaveAttribute('href', 'https://www.bruna.com.br');
   await expect(link).toHaveAttribute('rel', /noopener/);
-  // this company has no number
+  // this workspace has no number
   await expect(page.getByRole('button', { name: 'Iniciar conversa' })).toBeDisabled();
   await page.screenshot({ path: info.outputPath('contact.png') });
 
@@ -82,7 +82,7 @@ test('new field types are filled in and exported (8, 11, 17)', async ({ page }, 
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Exportar CSV' }).click();
   const dialog = page.getByRole('dialog', { name: 'Exportar CSV' });
-  await dialog.getByLabel('Workspace').selectOption(companyId);
+  await dialog.getByLabel('Workspace').selectOption(workspaceId);
   await expect(dialog).toContainText(`1 contato de Outra Empresa, com a busca “${name}”.`);
   await page.screenshot({ path: info.outputPath('export.png') });
   const [file] = await Promise.all([
@@ -104,7 +104,7 @@ test('a conversation starts from the contact and is found by its tag (1, 3, 4, 1
   const k = `${info.project.name === 'phone' ? 1 : 0}${info.retry}`;
   const name = `Davi ${run}`;
   const c = await post<{ id: string }>(page, '/contacts', {
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     name,
     phone: `(48) 97777-20${k}`,
   });
@@ -142,7 +142,7 @@ test('a conversation starts from the contact and is found by its tag (1, 3, 4, 1
   await page.screenshot({ path: info.outputPath('started.png') });
 
   const tag = await post<{ id: string }>(page, '/tags', {
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     name: `VIP ${run}`,
     color: 'gray',
   });

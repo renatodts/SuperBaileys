@@ -5,7 +5,7 @@ import { createAgent, getAgent, simulate, updateAgent } from '../src/bot-agents.
 import { createDb, type DbHandle } from '../src/client.js';
 import { checkLayout, sameLayout, TRIGGER_KEY } from '../src/flow-layout.js';
 import type { Actor } from '../src/inbox.js';
-import { auditLog, botAgents, companies, users } from '../src/schema.js';
+import { auditLog, botAgents, users, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -19,14 +19,14 @@ const id = { x: '', user: '' };
 let actor: Actor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(workspaces).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
@@ -102,8 +102,9 @@ describe('checkLayout (door 1)', () => {
 
 describe('layout on the agent (criterion 13)', () => {
   it('stores, returns, prunes and clears the layout without bumping the flow version', async () => {
-    const agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Canvas' })))
-      .id;
+    const agentId = (
+      await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Canvas' }))
+    ).id;
     expect((await inX((tx) => getAgent(tx, actor, agentId))).layout).toBeNull();
     await inX((tx) => updateAgent(tx, actor, agentId, { flow }));
     const version = async () =>
@@ -158,14 +159,14 @@ describe('layout on the agent (criterion 13)', () => {
 
 describe('simulate path (criterion 11)', () => {
   it('lists the steps of each turn with the output taken; a retry and a keyword add nothing', async () => {
-    const first = await inX((tx) => simulate(tx, actor, { companyId: id.x, flow }));
+    const first = await inX((tx) => simulate(tx, actor, { workspaceId: id.x, flow }));
     expect(first.path).toEqual([{ id: 'menu' }]);
     const retry = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow, state: first.state, text: 'banana' }),
+      simulate(tx, actor, { workspaceId: id.x, flow, state: first.state, text: 'banana' }),
     );
     expect(retry.path).toEqual([]);
     const second = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow, state: first.state, text: '2' }),
+      simulate(tx, actor, { workspaceId: id.x, flow, state: first.state, text: '2' }),
     );
     expect(second.path).toEqual([
       { id: 'menu', via: 'opt:1' },
@@ -173,13 +174,13 @@ describe('simulate path (criterion 11)', () => {
       { id: 'pergunta' },
     ]);
     const asked = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow, state: first.state, text: 'atendente' }),
+      simulate(tx, actor, { workspaceId: id.x, flow, state: first.state, text: 'atendente' }),
     );
     expect(asked.path).toEqual([]);
   });
 
   it('never lists the steps of a flow reached by a bridge', async () => {
-    const other = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Outro' })))
+    const other = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Outro' })))
       .id;
     const saved: Flow = {
       version: 2,
@@ -199,12 +200,12 @@ describe('simulate path (criterion 11)', () => {
         b: { type: 'handoff' },
       },
     };
-    const r = await inX((tx) => simulate(tx, actor, { companyId: id.x, flow: draft }));
+    const r = await inX((tx) => simulate(tx, actor, { workspaceId: id.x, flow: draft }));
     expect(r.bridges).toEqual(['Outro']);
     expect(r.path).toEqual([{ id: 'a', via: 'next' }, { id: 'ponte' }]);
     // the next turn runs in the other flow: no path
     const next = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow: draft, state: r.state, text: 'oi' }),
+      simulate(tx, actor, { workspaceId: id.x, flow: draft, state: r.state, text: 'oi' }),
     );
     expect(next.path).toEqual([]);
   });

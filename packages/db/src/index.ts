@@ -1,6 +1,5 @@
 export * from './account-list.js';
 export * from './accounts.js';
-export * from './agency-domains.js';
 export * from './ai.js';
 export * from './ai-crm.js';
 export * from './ai-mcp.js';
@@ -28,14 +27,14 @@ export * from './client.js';
 export {
   type ClosedSale,
   type ClosedSales,
-  type CompanySale,
-  type CompanySaleFilters,
-  type CompanySales,
-  companySales,
   contactSales,
   SALE_STATES,
   type SaleFilter,
   type SaleState,
+  type WorkspaceSale,
+  type WorkspaceSaleFilters,
+  type WorkspaceSales,
+  workspaceSales,
 } from './closed-sales.js';
 export * from './contact-merge.js';
 export * from './contact-names.js';
@@ -118,3 +117,4 @@ export * from './transcription.js';
 export * from './viewing.js';
 export * from './wa.js';
 export * from './wa-crypto.js';
+export * from './workspace-domains.js';

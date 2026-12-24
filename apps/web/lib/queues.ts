@@ -14,7 +14,7 @@ export interface QueueBot {
 
 export interface Queue {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   /** Round-robin: free conversations go to who is available. */
   autoAssign: boolean;
@@ -24,7 +24,7 @@ export interface Queue {
   numbers: { id: string; label: string; bot?: string }[];
   /** Answers who enters the queue until a person takes over (75-queue-bot). */
   bot: QueueBot | null;
-  /** Flows that send conversations here; only in the list of one company. */
+  /** Flows that send conversations here; only in the list of one workspace. */
   flows?: string[];
   /** I work in it. */
   mine: boolean;
@@ -41,30 +41,30 @@ export const PRESENCE_BEAT_MS = 25_000;
 /** The inbox's queue filter: '' is every conversation. */
 export type QueueFilter = '' | 'mine' | 'none' | (string & {});
 
-/** The queues the filter offers for the company picked, or for all of them (criterion 7). */
-export const queuesOf = (queues: readonly Queue[], companyId: string): Queue[] =>
-  queues.filter((q) => !companyId || q.companyId === companyId);
+/** The queues the filter offers for the workspace picked, or for all of them (criterion 7). */
+export const queuesOf = (queues: readonly Queue[], workspaceId: string): Queue[] =>
+  queues.filter((q) => !workspaceId || q.workspaceId === workspaceId);
 
-/** Changing the company keeps a filter that still means something there. */
+/** Changing the workspace keeps a filter that still means something there. */
 export function keepFilter(
   filter: QueueFilter,
   queues: readonly Queue[],
-  companyId: string,
+  workspaceId: string,
 ): QueueFilter {
-  const offered = queuesOf(queues, companyId);
+  const offered = queuesOf(queues, workspaceId);
   if (offered.length === 0) return '';
   if (filter === '' || filter === 'mine' || filter === 'none') return filter;
   return offered.some((q) => q.id === filter) ? filter : '';
 }
 
-/** Queues (and tags) of two companies may share a name: with more than one in the list, it says whose. */
+/** Queues (and tags) of two workspaces may share a name: with more than one in the list, it says whose. */
 export function queueLabel(
-  q: { name: string; companyId: string },
-  offered: readonly { companyId: string }[],
-  companies: readonly { id: string; name: string }[],
+  q: { name: string; workspaceId: string },
+  offered: readonly { workspaceId: string }[],
+  workspaces: readonly { id: string; name: string }[],
 ): string {
-  if (offered.every((o) => o.companyId === q.companyId)) return q.name;
-  const co = companies.find((c) => c.id === q.companyId)?.name;
+  if (offered.every((o) => o.workspaceId === q.workspaceId)) return q.name;
+  const co = workspaces.find((c) => c.id === q.workspaceId)?.name;
   return co ? `${q.name} · ${co}` : q.name;
 }
 
@@ -133,7 +133,7 @@ export function queueErrorText(tr: Translate, code: string | undefined): string 
     case 'name_taken':
       return tr('queues.aQueueWithThisNameAlready');
     case 'limit_reached':
-      return tr('queues.thisCompanyAlreadyHas50Queues');
+      return tr('queues.thisWorkspaceAlreadyHas50Queues');
     case 'forbidden':
       return tr('common.youDontHavePermissionToDo');
     case 'not_found':

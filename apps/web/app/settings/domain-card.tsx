@@ -21,7 +21,7 @@ const CHECK_EVERY_MS = 15_000;
 
 /**
  * "Custom domain" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
- * is `/account/companies/<id>` (80-company-brand); the page draws it again for another company, so
+ * is `/account/workspaces/<id>` (80-company-brand); the page draws it again for another workspace, so
  * that it starts clean.
  */
 export function DomainCard({ base }: { base: string }) {
@@ -113,7 +113,7 @@ export function DomainCard({ base }: { base: string }) {
       )}
       {!live && !claim && (
         <p className="empty">
-          {canEdit ? tr('domains.noDomainRegistered') : tr('domains.companyDomainsUnavailable')}
+          {canEdit ? tr('domains.noDomainRegistered') : tr('domains.workspaceDomainsUnavailable')}
         </p>
       )}
       {claim && (
@@ -354,7 +354,7 @@ function AddDomain({
           <input
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
-            placeholder={tr('domains.panelYourcompanyCom')}
+            placeholder={tr('domains.panelYourworkspaceCom')}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -363,7 +363,7 @@ function AddDomain({
             required
           />
           <span className="muted">
-            {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourcompany')}
+            {byHand ? tr('domains.byHandHint') : tr('domains.useASubdomainLikePanelYourworkspace')}
           </span>
         </label>
         <ErrorLine error={error} />

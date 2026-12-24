@@ -6,19 +6,20 @@ import { accountErrorText, type InviteRole, inviteGone, roleLabels } from '../..
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
 import { clearSessions } from '../../../lib/builder';
 import { ApiError, api } from '../../../lib/client';
+import { NAMES } from '../../../lib/names';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
 import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
 interface InvitationView {
-  /** 06-white-label criterion 23: the brand of the company. */
+  /** 06-white-label criterion 23: the brand of the workspace. */
   brand?: Brand;
-  companyName: string;
+  workspaceName: string;
   role: InviteRole;
   email: string;
   accountExists: boolean;
-  /** On a company's domain the account's password goes here (80-company-brand). */
+  /** On a workspace's domain the account's password goes here (80-company-brand). */
   passwordHere?: boolean;
 }
 
@@ -46,7 +47,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
         );
       });
     // a plain fetch: a 401 here only means "not logged in"
-    fetch('/api/me', { cache: 'no-store' })
+    fetch('/api/me', { headers: NAMES, cache: 'no-store' })
       .then(async (r) => setMe(r.ok ? ((await r.json()) as MeLite) : null))
       .catch(() => setMe(null));
   }, [token, tr]);
@@ -112,7 +113,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const header = (
     <>
       <BrandMark brand={brand} size="login" />
-      <h1>{tr('auth.invitationToWhere', { where: view.companyName })}</h1>
+      <h1>{tr('auth.invitationToWhere', { where: view.workspaceName })}</h1>
       <p>
         {rich(
           tr,

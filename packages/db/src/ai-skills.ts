@@ -5,15 +5,15 @@ import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { aiAgentSkills, aiGlobalSkills, aiSkills, companies } from './schema.js';
+import { aiAgentSkills, aiGlobalSkills, aiSkills, workspaces } from './schema.js';
 
-// Skills of AI agents (18-ai-tools S3, criteria 20-25): a company's library, written by its admins
+// Skills of AI agents (18-ai-tools S3, criteria 20-25): a workspace's library, written by its admins
 // and masters, and the instance's global skills, written by the super-admin through the owner pool.
 
 export const SKILL_NAME_MAX = 60;
 export const SKILL_WHEN_MAX = 300;
 export const SKILL_CONTENT_MAX = 20_000;
-export const SKILLS_PER_COMPANY = 100;
+export const SKILLS_PER_WORKSPACE = 100;
 
 export interface SkillInput {
   name: string;
@@ -34,8 +34,8 @@ export interface SkillDetail extends SkillItem {
   updatedAt: string;
 }
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -75,7 +75,7 @@ function cleanPatch(p: Partial<SkillInput>): Partial<SkillInput> {
 
 const fold = (s: string) => s.toLocaleLowerCase('pt-BR');
 
-async function companyAgentCounts(tx: Tx, ids: string[]) {
+async function workspaceAgentCounts(tx: Tx, ids: string[]) {
   if (ids.length === 0) return new Map<string, number>();
   const rows = await tx
     .select({ id: aiAgentSkills.skillId, n: count() })
@@ -111,27 +111,27 @@ const detailOf = (r: SkillRow, agents: number): SkillDetail => ({
   updatedAt: r.updatedAt.toISOString(),
 });
 
-// ------------------------------------------------------------------ company skills (20-23)
+// ------------------------------------------------------------------ workspace skills (20-23)
 
 /**
- * `GET /ai-skills` (criterion 20): the company's skills with how many of its agents ticked each,
- * and the global skills (read only; `agents` counts this company's agents).
+ * `GET /ai-skills` (criterion 20): the workspace's skills with how many of its agents ticked each,
+ * and the global skills (read only; `agents` counts this workspace's agents).
  */
 export async function listSkills(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{
   skills: SkillItem[];
   global: (Omit<SkillItem, 'agents'> & { hidden?: boolean })[];
 }> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const rows = await tx
     .select()
     .from(aiSkills)
-    .where(eq(aiSkills.companyId, companyId))
+    .where(eq(aiSkills.workspaceId, workspaceId))
     .orderBy(asc(aiSkills.name), asc(aiSkills.id));
-  const counts = await companyAgentCounts(
+  const counts = await workspaceAgentCounts(
     tx,
     rows.map((r) => r.id),
   );
@@ -140,7 +140,7 @@ export async function listSkills(
     .from(aiGlobalSkills)
     .orderBy(asc(aiGlobalSkills.name), asc(aiGlobalSkills.id));
   // 35-mcp-servers criteria 25, 27: what the workspace hid stays in the list, to be shown again
-  const hidden = (await readHidden(tx, companyId)).skill;
+  const hidden = (await readHidden(tx, workspaceId)).skill;
   return {
     skills: rows.map((r) => itemOf(r, counts.get(r.id) ?? 0)),
     global: glob.map((r) => ({
@@ -158,45 +158,47 @@ async function skillRow(tx: Tx, a: AiActor, id: string, lock = false) {
   const q = tx.select().from(aiSkills).where(eq(aiSkills.id, id));
   const [row] = lock ? await q.for('update') : await q;
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
-async function companyNameTaken(tx: Tx, companyId: string, name: string, except?: string) {
+async function workspaceNameTaken(tx: Tx, workspaceId: string, name: string, except?: string) {
   const rows = await tx
     .select({ id: aiSkills.id })
     .from(aiSkills)
-    .where(and(eq(aiSkills.companyId, companyId), sql`lower(${aiSkills.name}) = ${fold(name)}`));
+    .where(
+      and(eq(aiSkills.workspaceId, workspaceId), sql`lower(${aiSkills.name}) = ${fold(name)}`),
+    );
   return rows.some((r) => r.id !== except);
 }
 
-/** `POST /ai-skills` (criterion 21): 409 `name_taken` (case ignored), 100 per company. */
+/** `POST /ai-skills` (criterion 21): 409 `name_taken` (case ignored), 100 per workspace. */
 export async function createSkill(
   tx: Tx,
   a: AiActor,
-  input: SkillInput & { companyId: string },
+  input: SkillInput & { workspaceId: string },
 ): Promise<{ id: string }> {
-  requireAdminOf(a, input.companyId);
+  requireAdminOf(a, input.workspaceId);
   const s = cleanSkill(input);
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, input.companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, input.workspaceId))
     .for('update');
   if (!co) throw new InboxError(404, 'not_found');
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(aiSkills)
-    .where(eq(aiSkills.companyId, co.id));
-  if (Number(n) >= SKILLS_PER_COMPANY) throw new InboxError(409, 'limit_reached');
-  if (await companyNameTaken(tx, co.id, s.name)) throw new InboxError(409, 'name_taken');
+    .where(eq(aiSkills.workspaceId, co.id));
+  if (Number(n) >= SKILLS_PER_WORKSPACE) throw new InboxError(409, 'limit_reached');
+  if (await workspaceNameTaken(tx, co.id, s.name)) throw new InboxError(409, 'name_taken');
   const [row] = await tx
     .insert(aiSkills)
-    .values({ companyId: co.id, ...s })
+    .values({ workspaceId: co.id, ...s })
     .returning({ id: aiSkills.id });
   if (!row) throw new Error('skill not stored');
   await audit(tx, a, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'ai_skill.create',
     targetType: 'ai_skill',
     targetId: row.id,
@@ -207,7 +209,7 @@ export async function createSkill(
 
 export async function getSkill(tx: Tx, a: AiActor, id: string): Promise<SkillDetail> {
   const row = await skillRow(tx, a, id);
-  const counts = await companyAgentCounts(tx, [row.id]);
+  const counts = await workspaceAgentCounts(tx, [row.id]);
   return detailOf(row, counts.get(row.id) ?? 0);
 }
 
@@ -219,7 +221,11 @@ export async function updateSkill(
 ): Promise<SkillDetail> {
   const row = await skillRow(tx, a, id, true);
   const p = cleanPatch(patch);
-  if (p.name && p.name !== row.name && (await companyNameTaken(tx, row.companyId, p.name, id))) {
+  if (
+    p.name &&
+    p.name !== row.name &&
+    (await workspaceNameTaken(tx, row.workspaceId, p.name, id))
+  ) {
     throw new InboxError(409, 'name_taken');
   }
   const changed = (Object.keys(p) as (keyof SkillInput)[]).filter((k) => p[k] !== row[k]);
@@ -229,7 +235,7 @@ export async function updateSkill(
       .set({ ...p, updatedAt: new Date() })
       .where(eq(aiSkills.id, id));
     await audit(tx, a, {
-      companyId: row.companyId,
+      workspaceId: row.workspaceId,
       action: 'ai_skill.update',
       targetType: 'ai_skill',
       targetId: id,
@@ -244,7 +250,7 @@ export async function deleteSkill(tx: Tx, a: AiActor, id: string): Promise<void>
   const row = await skillRow(tx, a, id, true);
   await tx.delete(aiSkills).where(eq(aiSkills.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'ai_skill.delete',
     targetType: 'ai_skill',
     targetId: id,
@@ -294,7 +300,7 @@ export async function createGlobalSkill(
   // one writer at a time keeps the name check honest
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_global_skills'))`);
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiGlobalSkills);
-  if (Number(n) >= SKILLS_PER_COMPANY) throw new InboxError(409, 'limit_reached');
+  if (Number(n) >= SKILLS_PER_WORKSPACE) throw new InboxError(409, 'limit_reached');
   if (await globalNameTaken(tx, s.name)) throw new InboxError(409, 'name_taken');
   const [row] = await tx.insert(aiGlobalSkills).values(s).returning({ id: aiGlobalSkills.id });
   if (!row) throw new Error('global skill not stored');
@@ -340,7 +346,7 @@ export async function updateGlobalSkill(
   return getGlobalSkill(tx, id);
 }
 
-/** Criterion 25: leaves every agent of every company (FK cascade). */
+/** Criterion 25: leaves every agent of every workspace (FK cascade). */
 export async function deleteGlobalSkill(tx: Tx, a: InstanceActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalSkills).where(eq(aiGlobalSkills.id, id));

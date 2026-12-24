@@ -72,7 +72,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Mercado' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -89,10 +89,10 @@ beforeAll(async () => {
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
     await makeAdmins(tx, [u.Olga], z?.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     Object.assign(id, { x: x.id, y: y.id });
   });
@@ -170,7 +170,7 @@ async function as(name: string) {
 }
 
 const credential = (name: string, over: Record<string, unknown> = {}) => ({
-  companyId: id.x,
+  workspaceId: id.x,
   name,
   kind: 'bearer',
   host: 'api.loja.com',
@@ -179,19 +179,19 @@ const credential = (name: string, over: Record<string, unknown> = {}) => ({
 });
 
 describe('the vault', () => {
-  it('admins and masters manage it; agents, other companies and agencies do not (1)', async () => {
+  it('admins manage it; agents and other workspaces do not (1)', async () => {
     const bruno = await as('Bruno');
     const made = await bruno.post('/http-credentials', credential('Loja'));
     expect(made.statusCode).toBe(201);
     const cid = made.json().id as string;
-    const list = `/http-credentials?companyId=${id.x}`;
+    const list = `/http-credentials?workspaceId=${id.x}`;
     expect((await bruno.get(list)).json().items).toHaveLength(1);
     expect((await (await as('Mara')).get(list)).statusCode).toBe(200);
     expect((await (await as('Ana')).get(list)).statusCode).toBe(403);
     expect((await (await as('Yuri')).get(list)).statusCode).toBe(404);
     expect((await (await as('Olga')).get(list)).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: list })).statusCode).toBe(401);
-    const { companyId: _, ...body } = credential('Nova');
+    const { workspaceId: _, ...body } = credential('Nova');
     for (const [who, status] of [
       ['Ana', 403],
       ['Yuri', 404],
@@ -216,10 +216,10 @@ describe('the vault', () => {
       }),
     );
     const cid = made.json().id as string;
-    const { companyId: _, secret: __, ...blank } = credential('Senha 2', { kind: 'basic' });
+    const { workspaceId: _, secret: __, ...blank } = credential('Senha 2', { kind: 'basic' });
     const edited = await mara.patch(`/http-credentials/${cid}`, blank);
     expect(edited.statusCode).toBe(200);
-    const listed = await mara.get(`/http-credentials?companyId=${id.x}`);
+    const listed = await mara.get(`/http-credentials?workspaceId=${id.x}`);
     for (const r of [made, edited, listed]) expect(r.body).not.toMatch(/segredo|loja-user/);
     const moved = await mara.patch(`/http-credentials/${cid}`, { ...blank, host: 'mau.com' });
     expect([moved.statusCode, moved.json().error]).toEqual([400, 'secret_required']);
@@ -251,12 +251,15 @@ describe('"Test" of a call (20)', () => {
       },
     }) as Flow;
   const start = async (f: Flow) => {
-    const r = await (await as('Bruno')).post('/bot-agents/simulate', { companyId: id.x, flow: f });
+    const r = await (await as('Bruno')).post('/bot-agents/simulate', {
+      workspaceId: id.x,
+      flow: f,
+    });
     expect(r.statusCode).toBe(200);
     return r.json();
   };
   const test = async (f: Flow, state: unknown, send = true, who = 'Bruno') =>
-    (await as(who)).post('/bot-agents/simulate-http', { companyId: id.x, flow: f, state, send });
+    (await as(who)).post('/bot-agents/simulate-http', { workspaceId: id.x, flow: f, state, send });
 
   beforeAll(async () => {
     cid = (await (await as('Bruno')).post('/http-credentials', credential('Teste'))).json().id;
@@ -300,7 +303,7 @@ describe('"Test" of a call (20)', () => {
 
   it('traces a call, the condition after it and a bridge, and never shows a kept secret (116: 5, 6, 8)', async () => {
     const bruno = await as('Bruno');
-    const made = await bruno.post('/bot-agents', { companyId: id.x, name: 'Pós-venda' });
+    const made = await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Pós-venda' });
     const other = made.json().id as string;
     await bruno.patch(`/bot-agents/${other}`, {
       flow: {
@@ -336,7 +339,7 @@ describe('"Test" of a call (20)', () => {
     expect(r.state.run.vars.acesso).toBe('planted-77');
     expect(r.call.saved).toEqual({ acesso: '••••' });
     const next = await bruno.post('/bot-agents/simulate', {
-      companyId: id.x,
+      workspaceId: id.x,
       flow: f,
       state: r.state,
       text: 'é planted-77',
@@ -366,7 +369,7 @@ describe('"Test" of a call (20)', () => {
     } as unknown as Flow;
     const bruno = await as('Bruno');
     const go = async (more: Record<string, unknown>) =>
-      (await bruno.post('/bot-agents/simulate', { companyId: id.x, flow: f, ...more })).json();
+      (await bruno.post('/bot-agents/simulate', { workspaceId: id.x, flow: f, ...more })).json();
     const { state } = await start(f);
     const called = await go({ state, text: 'quero um humano' });
     expect(called.trace.map((e: { why: unknown }) => e.why)).toEqual([
@@ -388,7 +391,7 @@ describe('"Test" of a call (20)', () => {
     expect(seen).toEqual([]);
   });
 
-  it('refuses agents, other companies and a run that waits on nothing', async () => {
+  it('refuses agents, other workspaces and a run that waits on nothing', async () => {
     const first = await start(flow());
     expect((await test(flow(), first.state, true, 'Ana')).statusCode).toBe(403);
     expect((await test(flow(), first.state, true, 'Yuri')).statusCode).toBe(404);
@@ -397,7 +400,7 @@ describe('"Test" of a call (20)', () => {
     expect(seen).toEqual([]);
   });
 
-  it('stops at 20 calls a minute per company', () =>
+  it('stops at 20 calls a minute per workspace', () =>
     inOneMinute(async () => {
       const { state } = await start(flow());
       let last = 200;

@@ -15,9 +15,9 @@ const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? salesErrorText(tr, err.code, err.body) : salesErrorText(tr, undefined);
 
 /** Sales › Pipelines (63-sales-pipelines 2-4a, 09-sales 27-29, 92-sales-tabs criterion 12). */
-export function Pipelines({ companyId }: { companyId: string }) {
+export function Pipelines({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
-  const { funnels, failed, reload } = useFunnels(companyId);
+  const { funnels, failed, reload } = useFunnels(workspaceId);
   const setError = useToast('error');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export function Pipelines({ companyId }: { companyId: string }) {
       />
       {creating && (
         <NewPipeline
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setCreating(false)}
           onCreated={async (id) => {
             await reload();
@@ -90,11 +90,11 @@ export function Pipelines({ companyId }: { companyId: string }) {
 }
 
 function NewPipeline({
-  companyId,
+  workspaceId,
   onClose,
   onCreated,
 }: {
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onCreated: (id: string) => Promise<void>;
 }) {
@@ -109,7 +109,7 @@ function NewPipeline({
     setBusy(true);
     setError(null);
     try {
-      const body = { companyId, name: name.trim() };
+      const body = { workspaceId, name: name.trim() };
       const { id } = await api<{ id: string }>('/pipelines', { method: 'POST', body });
       await onCreated(id);
     } catch (err) {

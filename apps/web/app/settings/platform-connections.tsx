@@ -30,7 +30,7 @@ import {
 import { ApiError, api } from '../../lib/client';
 import { monthLabel } from '../../lib/dates';
 import type { Translate } from '../../lib/i18n';
-import { severalCompanies } from '../../lib/mode';
+import { severalWorkspaces } from '../../lib/mode';
 import { addressExample, providerName } from '../../lib/server-text';
 import { minutesUsed } from '../../lib/transcription';
 import { FormDialog } from '../form-dialog';
@@ -113,7 +113,7 @@ export function PlatformConnections() {
   }, [load]);
 
   // in Personal the one workspace uses them all
-  const several = severalCompanies(me);
+  const several = severalWorkspaces(me);
   const shared = list?.find((c) => c.id === sharing);
 
   const presetOf = (id: string) => presets.find((p) => p.id === id);
@@ -129,8 +129,8 @@ export function PlatformConnections() {
       baseUrl: c.baseUrl,
       apiKey: '',
       defaultModel: c.defaultModel ?? '',
-      budget: formatTokens(tr, c.monthlyTokensPerCompany),
-      audioMinutes: String(c.monthlyAudioMinutesPerCompany),
+      budget: formatTokens(tr, c.monthlyTokensPerWorkspace),
+      audioMinutes: String(c.monthlyAudioMinutesPerWorkspace),
       imageModels: c.imageModels,
       hasKey: c.keyState !== 'none',
     });
@@ -149,7 +149,7 @@ export function PlatformConnections() {
     if (form.audioMinutes.trim() !== '' && (audio === undefined || audio > 100_000)) {
       return aiErrorText(tr, 'invalid_audio_minutes', {}, 'connection');
     }
-    const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerCompany: audio };
+    const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerWorkspace: audio };
     try {
       if (form.id) {
         const saved = await api<Connection>(`/admin/ai/connections/${form.id}`, {
@@ -159,7 +159,7 @@ export function PlatformConnections() {
             baseUrl: form.baseUrl,
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
-            monthlyTokensPerCompany: budget,
+            monthlyTokensPerWorkspace: budget,
             imageModels: form.imageModels,
             ...audioPart,
           },
@@ -176,7 +176,7 @@ export function PlatformConnections() {
             baseUrl: form.baseUrl,
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
-            monthlyTokensPerCompany: budget,
+            monthlyTokensPerWorkspace: budget,
             imageModels: form.imageModels,
             ...audioPart,
           },
@@ -392,10 +392,10 @@ export function PlatformConnections() {
               </div>
             </Fields>
           </FieldGroup>
-          <FieldGroup title={tr('connections.monthlyLimitPerCompany')}>
+          <FieldGroup title={tr('connections.monthlyLimitPerWorkspace')}>
             <Fields>
               <label>
-                {tr('connections.monthlyTokenLimitPerCompany')}
+                {tr('connections.monthlyTokenLimitPerWorkspace')}
                 <WithUnit unit={tr('connections.unitTokens')}>
                   <input
                     inputMode="numeric"
@@ -405,7 +405,7 @@ export function PlatformConnections() {
                 </WithUnit>
               </label>
               <label>
-                {tr('connections.audioMinutesPerCompanyAMonth')}
+                {tr('connections.audioMinutesPerWorkspaceAMonth')}
                 <WithUnit unit={tr('connections.unitMinutes')}>
                   <input
                     inputMode="numeric"
@@ -527,7 +527,7 @@ export function PlatformConnections() {
               <table>
                 <thead>
                   <tr>
-                    <th>{tr('common.company')}</th>
+                    <th>{tr('common.workspace')}</th>
                     <th>{tr('common.connection')}</th>
                     <th>{tr('connections.calls')}</th>
                     <th>{tr('connections.inputTokens')}</th>
@@ -538,8 +538,8 @@ export function PlatformConnections() {
                 </thead>
                 <tbody>
                   {usage.rows.map((r) => (
-                    <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
-                      <td data-label={tr('common.company')}>{r.companyName}</td>
+                    <tr key={`${r.workspaceId}:${r.connectionId ?? '-'}`}>
+                      <td data-label={tr('common.workspace')}>{r.workspaceName}</td>
                       <td data-label={tr('common.connection')}>
                         {r.connectionName ?? tr('connections.deletedConnection')}
                       </td>

@@ -11,7 +11,7 @@ import {
 } from '../fixtures.js';
 
 // 35-mcp-servers in the browser (criterion 31): a global MCP server added and discovered in
-// Platform › AI, a company server with a blocked address refused on Bots › MCPs, a global tool ticked
+// Platform › AI, a workspace server with a blocked address refused on Bots › MCPs, a global tool ticked
 // on an agent and simulated in "Test", at 1280x800 and 390x844. A fake MCP server answers on
 // 127.0.0.1 (allowed for global servers through AI_PRIVATE_HOSTS) and a fake provider calls it.
 
@@ -128,7 +128,7 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
   page,
 }, info) => {
   const tag = info.project.name;
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page, E2E_SUPER_EMAIL);
   const created = await page.request.post('/api/admin/ai/mcp', {
     headers: CSRF,
@@ -148,7 +148,7 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
     });
     const agent = await page.request.post('/api/ai-agents', {
       headers: CSRF,
-      data: { companyId, name: `Estoquista ${tag}` },
+      data: { workspaceId, name: `Estoquista ${tag}` },
     });
     const { id } = (await agent.json()) as { id: string };
     await page.request.patch(`/api/ai-agents/${id}`, {

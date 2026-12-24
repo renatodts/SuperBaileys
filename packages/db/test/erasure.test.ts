@@ -5,19 +5,19 @@ import type { StoreOrder } from '@superbaileys/store/contract';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { audit } from '../src/accounts.js';
-import { companySales } from '../src/closed-sales.js';
+import { workspaceSales } from '../src/closed-sales.js';
 import { dismissDuplicate } from '../src/contact-merge.js';
 import { applyContactNames } from '../src/contact-names.js';
 import { createContact, deleteContact, getContact, updateContact } from '../src/contacts.js';
 import { createWonDeal } from '../src/deal-create.js';
 import { deleteDeal } from '../src/deals.js';
-import { eraseCompany } from '../src/erase-account.js';
+import { eraseWorkspace } from '../src/erase-account.js';
 import {
   claimFiles,
-  companiesWithFilesDue,
   eraseContact,
   filesDeleted,
   previewErasure,
+  workspacesWithFilesDue,
 } from '../src/erasure.js';
 import { applyGroupUpdate } from '../src/groups.js';
 import { ingestHistoryBatch } from '../src/history.js';
@@ -27,7 +27,6 @@ import {
   auditLog,
   botRuns,
   botWebhookCalls,
-  companies,
   contacts,
   contactWaIds,
   conversations,
@@ -40,6 +39,7 @@ import {
   waGroupParticipants,
   waGroups,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { linkOrder, listOrders, receiveOrder, storeToReceive } from '../src/store-orders.js';
 import { cipher, type Fixture, startFixture } from './store-fixture.js';
@@ -78,10 +78,10 @@ beforeAll(async () => {
   await f.asOwner(async (tx) => {
     const rows = await tx
       .insert(waNumbers)
-      .values([f.id.x, f.id.y].map((companyId) => ({ companyId, label: 'N' })))
+      .values([f.id.x, f.id.y].map((workspaceId) => ({ workspaceId, label: 'N' })))
       .returning();
-    number = rows.find((r) => r.companyId === f.id.x)?.id as string;
-    numberY = rows.find((r) => r.companyId === f.id.y)?.id as string;
+    number = rows.find((r) => r.workspaceId === f.id.x)?.id as string;
+    numberY = rows.find((r) => r.workspaceId === f.id.y)?.id as string;
   });
 });
 afterAll(() => f.stop());
@@ -107,7 +107,7 @@ async function said(
   return ingestInbound(
     f.app.db,
     {
-      companyId: f.id.x,
+      workspaceId: f.id.x,
       numberId: number,
       waMessageId: `M${seq}`,
       chatJid,
@@ -130,7 +130,7 @@ const contactOf = async (jid: string) =>
         .select()
         .from(contacts)
         .where(
-          and(eq(contacts.companyId, f.id.x), sql`${jid} in (${contacts.jid}, ${contacts.lid})`),
+          and(eq(contacts.workspaceId, f.id.x), sql`${jid} in (${contacts.jid}, ${contacts.lid})`),
         ),
     )
   )[0];
@@ -199,7 +199,7 @@ const orderRow = async (n = 500) =>
 
 /** The person in every place where the system keeps somebody. */
 async function everywhere() {
-  const of = { companyId: f.id.x };
+  const of = { workspaceId: f.id.x };
   await applyContactNames(
     f.app.db,
     {
@@ -410,16 +410,16 @@ async function everywhere() {
 
 describe('erasing a person', () => {
   it('leaves nothing of them in any column of the database, and everything of others (4 to 9)', async () => {
-    // the same person in another company
+    // the same person in another workspace
     await ingestInbound(f.app.db, {
-      companyId: f.id.y,
+      workspaceId: f.id.y,
       numberId: numberY,
       waMessageId: 'Y1',
       chatJid: '5511955556666@s.whatsapp.net',
       fromMe: false,
       timestamp: now(),
       kind: 'text',
-      text: 'stays in the other company',
+      text: 'stays in the other workspace',
     });
     const s = await everywhere();
     const before = await traces(TRACES);
@@ -477,7 +477,7 @@ describe('erasing a person', () => {
       payload: { special: { contacts: [{ name: 'Paula' }] } },
     });
     expect(rest.map((m) => m.text)).toEqual(
-      expect.arrayContaining(['from another', 'ok', 'stays in the other company']),
+      expect.arrayContaining(['from another', 'ok', 'stays in the other workspace']),
     );
     expect(await f.asOwner((tx) => tx.$count(contacts))).toBe(2);
     const [group] = await f.asOwner((tx) => tx.select().from(waGroups));
@@ -542,7 +542,7 @@ describe('erasing a person', () => {
     expect(own).toMatchObject({ targetId: s.id, actorName: 'Ana', detail: { conversations: 1 } });
   });
 
-  it('refuses an attendant, another company and a contact that changed (1, 2)', async () => {
+  it('refuses an attendant, another workspace and a contact that changed (1, 2)', async () => {
     const id = await f.contact({ name: 'A', phone: PHONE });
     const agent = { ...f.admin, roleIn: () => 'agent' as const };
     await expect(f.inX((tx) => previewErasure(tx, agent, id))).rejects.toMatchObject({
@@ -554,7 +554,7 @@ describe('erasing a person', () => {
     await expect(erased({ name: 'B', phone: PHONE })).rejects.toMatchObject({
       code: 'contact_changed',
     });
-    const y = await f.contact({ companyId: f.id.y });
+    const y = await f.contact({ workspaceId: f.id.y });
     await expect(f.inX((tx) => previewErasure(tx, f.admin, y))).rejects.toMatchObject({
       status: 404,
     });
@@ -582,7 +582,7 @@ describe('beside other work', () => {
     applyMessageUpdate(
       f.app.db,
       {
-        companyId: f.id.x,
+        workspaceId: f.id.x,
         numberId: number,
         waMessageId: 'B1',
         change: 'reaction',
@@ -660,7 +660,7 @@ describe('the audit log function', () => {
   const deleted = (title: string) =>
     f.asOwner((tx) =>
       audit(tx, f.admin, {
-        companyId: f.id.x,
+        workspaceId: f.id.x,
         action: 'deal.delete',
         targetType: 'deal',
         targetId: randomUUID(),
@@ -675,7 +675,7 @@ describe('the audit log function', () => {
   it('does not hide an old deal behind a contact named after it later (9)', async () => {
     await deleted('Town hall contract');
     const { contactId: id } = await f.inX((tx) =>
-      createContact(tx, f.admin, { companyId: f.id.x, name: 'Town hall contract', phone: PHONE }),
+      createContact(tx, f.admin, { workspaceId: f.id.x, name: 'Town hall contract', phone: PHONE }),
     );
     await f.inX((tx) => deleteContact(tx, id, f.admin));
     const other = await f.contact({ name: 'Zed' });
@@ -692,21 +692,21 @@ describe('the audit log function', () => {
     expect(await titles()).toEqual(['Maria Souza']);
   });
 
-  const run = (company: string, contact: string, deal: string[] = []) =>
+  const run = (workspace: string, contact: string, deal: string[] = []) =>
     f.inX((tx) =>
-      tx.execute(sql`select anonymize_audit(${company}::uuid, array[${contact}]::uuid[],
+      tx.execute(sql`select anonymize_audit(${workspace}::uuid, array[${contact}]::uuid[],
         ${sql.param(deal)}::uuid[], '{}', '{}', '{}')`),
     );
   const refused = { cause: { code: '42501' } };
 
-  it('refuses who exists, who was not erased and another company (9)', async () => {
+  it('refuses who exists, who was not erased and another workspace (9)', async () => {
     const id = await f.contact();
     await expect(run(f.id.x, randomUUID())).rejects.toMatchObject(refused);
     const of = { erasedByName: 'A', kind: 'delete' };
     await f.asOwner((tx) =>
       tx.insert(erasures).values([
-        { ...of, companyId: f.id.x, contactId: id },
-        { ...of, companyId: f.id.y, contactId: id },
+        { ...of, workspaceId: f.id.x, contactId: id },
+        { ...of, workspaceId: f.id.y, contactId: id },
       ]),
     );
     await expect(run(f.id.x, id)).rejects.toMatchObject(refused);
@@ -755,12 +755,12 @@ describe('it stays erased', () => {
     expect(await inGroup(LID)).toBeNull();
     const batch = {
       type: 'wa.history.batch',
-      companyId: f.id.x,
+      workspaceId: f.id.x,
       numberId: number,
       at: new Date().toISOString(),
       messages: [JID, OTHER].map((chatJid, i) => ({
         type: 'wa.message.inbound',
-        companyId: f.id.x,
+        workspaceId: f.id.x,
         numberId: number,
         at: new Date().toISOString(),
         waMessageId: `H${i}`,
@@ -799,7 +799,7 @@ describe('it stays erased', () => {
     await gone();
     await expect(
       ingestInbound(f.app.db, {
-        companyId: f.id.x,
+        workspaceId: f.id.x,
         numberId: number,
         waMessageId: 'NOKEY',
         chatJid: JID,
@@ -817,7 +817,7 @@ describe('it stays erased', () => {
         f.app.db,
         {
           type: 'wa.contact.names',
-          companyId: f.id.x,
+          workspaceId: f.id.x,
           numberId: number,
           at: new Date().toISOString(),
           entries: [{ waId: JID, saved: 'Mari amiga' }],
@@ -828,7 +828,7 @@ describe('it stays erased', () => {
       applyGroupUpdate(
         f.app.db,
         {
-          companyId: f.id.x,
+          workspaceId: f.id.x,
           numberId: number,
           at: new Date().toISOString(),
           kind: 'snapshot',
@@ -862,10 +862,10 @@ describe('it stays erased', () => {
       data: { customer: { name: null }, tracking: null },
     });
     const list = await f.inX((tx) =>
-      listOrders(tx, f.admin, { companyId: f.id.x, unlinked: true }),
+      listOrders(tx, f.admin, { workspaceId: f.id.x, unlinked: true }),
     );
     expect(list).toMatchObject({ total: 0, unlinked: 0 });
-    const sales = await f.inX((tx) => companySales(tx, f.admin, f.id.x));
+    const sales = await f.inX((tx) => workspaceSales(tx, f.admin, f.id.x));
     expect(sales.counts).toMatchObject({ all: 1, none: 0 });
     const id = await f.contact();
     await expect(
@@ -889,13 +889,13 @@ describe('it stays erased', () => {
 describe('files (13)', () => {
   it('go twice, an hour apart, and one that failed comes back', async () => {
     await f.asOwner((tx) =>
-      tx.insert(fileDeletions).values(['a', 'b'].map((key) => ({ key, companyId: f.id.x }))),
+      tx.insert(fileDeletions).values(['a', 'b'].map((key) => ({ key, workspaceId: f.id.x }))),
     );
     const due = (interval: string) =>
       f.asOwner((tx) =>
         tx.execute(sql`update file_deletions set due_at = due_at - ${interval}::interval`),
       );
-    expect(await companiesWithFilesDue(f.app.db)).toEqual([{ companyId: f.id.x }]);
+    expect(await workspacesWithFilesDue(f.app.db)).toEqual([{ workspaceId: f.id.x }]);
     expect((await f.inX((tx) => claimFiles(tx, f.id.x))).sort()).toEqual(['a', 'b']);
     expect(await f.inX((tx) => claimFiles(tx, f.id.x))).toEqual([]);
     await f.inX((tx) => filesDeleted(tx, ['a']));
@@ -910,21 +910,21 @@ describe('files (13)', () => {
   });
 });
 
-describe('erasing a company (31)', () => {
-  it('leaves no row of it in any table, and the other companies whole', async () => {
+describe('erasing a workspace (31)', () => {
+  it('leaves no row of it in any table, and the other workspaces whole', async () => {
     await everywhere();
-    const rowsOf = (companyId: string) =>
+    const rowsOf = (workspaceId: string) =>
       f.asOwner(async (tx) => {
         const rows = await tx.execute<{ name: string }>(
           sql`select c.table_name as name from information_schema.columns c
               join information_schema.tables t using (table_schema, table_name)
-              where c.table_schema = 'public' and c.column_name = 'company_id'
+              where c.table_schema = 'public' and c.column_name = 'workspace_id'
                 and t.table_type = 'BASE TABLE' order by 1`,
         );
         const counts: Record<string, number> = {};
         for (const { name } of rows) {
           const n = await tx.execute<{ n: number }>(
-            sql`select count(*)::int as n from ${sql.identifier(name)} where company_id = ${companyId}`,
+            sql`select count(*)::int as n from ${sql.identifier(name)} where workspace_id = ${workspaceId}`,
           );
           if (n[0]?.n) counts[name] = n[0].n;
         }
@@ -936,10 +936,14 @@ describe('erasing a company (31)', () => {
     );
     const other = await rowsOf(f.id.y);
     const [x] = await f.asOwner((tx) =>
-      tx.update(companies).set({ status: 'archived' }).where(eq(companies.id, f.id.x)).returning(),
+      tx
+        .update(workspaces)
+        .set({ status: 'archived' })
+        .where(eq(workspaces.id, f.id.x))
+        .returning(),
     );
     await f.asOwner((tx) =>
-      eraseCompany(tx, { id: null, name: 'Operator' }, f.id.x, x?.name as string),
+      eraseWorkspace(tx, { id: null, name: 'Operator' }, f.id.x, x?.name as string),
     );
     expect(await rowsOf(f.id.x)).toEqual({});
     expect(await rowsOf(f.id.y)).toEqual(other);

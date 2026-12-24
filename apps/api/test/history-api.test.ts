@@ -43,7 +43,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -58,16 +58,16 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bia || !caio) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bia.id, role: 'admin' },
-      { companyId: y.id, userId: caio.id, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bia.id, role: 'admin' },
+      { workspaceId: y.id, userId: caio.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão', status: 'connected' },
-        { companyId: y.id, label: 'Oficina', status: 'disconnected' },
+        { workspaceId: x.id, label: 'Balcão', status: 'connected' },
+        { workspaceId: y.id, label: 'Oficina', status: 'disconnected' },
       ])
       .returning();
     Object.assign(id, { x: x.id, y: y.id, nx: nx?.id, ny: ny?.id });
@@ -107,10 +107,10 @@ const api = (cookie: string) => ({
 });
 
 let seq = 0;
-async function conversation(companyId = id.x, numberId = id.nx) {
+async function conversation(workspaceId = id.x, numberId = id.nx) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    companyId,
+    workspaceId,
     numberId,
     waMessageId: `HA-${run}-${seq}`,
     chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
@@ -145,7 +145,7 @@ describe('POST /conversations/:id/history (criteria 14, 19, 20)', () => {
     expect(detail.json().history.state).toBe('requested');
   });
 
-  it('404 for a conversation of another company; 401 without a session', async () => {
+  it('404 for a conversation of another workspace; 401 without a session', async () => {
     const cid = await conversation(id.y, id.ny);
     const ana = api(await login('ana'));
     expect((await ana.post(`/conversations/${cid}/history`)).statusCode).toBe(404);
@@ -173,7 +173,7 @@ describe('POST /conversations/:id/history (criteria 14, 19, 20)', () => {
 });
 
 describe('POST /numbers/:id/history-sync (criteria 24, 25)', () => {
-  it('a company admin queues admin jobs and writes the audit row', async () => {
+  it('a workspace admin queues admin jobs and writes the audit row', async () => {
     await conversation();
     const bia = api(await login('bia'));
     const res = await bia.post(`/numbers/${id.nx}/history-sync`, { days: 30, conversations: 20 });

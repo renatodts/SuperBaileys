@@ -55,7 +55,7 @@ export const numbers = {
   noPhoneYet: 'Not connected yet',
   addNumber: 'Add number',
   numberNickname: 'Number nickname',
-  thisCompanyHasNoBotsYet: 'This workspace has no bots yet.',
+  thisWorkspaceHasNoBotsYet: 'This workspace has no bots yet.',
   createABot: 'Create a bot',
   turnOffTheGreetingAndAway:
     "Turn off the greeting and away messages of the WhatsApp Business app on this number so the bot isn't interrupted.",

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { companySales, contactSales } from '../src/closed-sales.js';
+import { contactSales, workspaceSales } from '../src/closed-sales.js';
 import { dealSales, deals } from '../src/schema.js';
 import { type Fixture, startFixture } from './store-fixture.js';
 
@@ -30,7 +30,7 @@ const rows = async () =>
   (await read()).items.map((i) => (i.kind === 'deal' ? i.id : i.order.number));
 
 describe('contactSales', () => {
-  it('is for the members of the company (1)', async () => {
+  it('is for the members of the workspace (1)', async () => {
     await expect(read(1, { ...f.admin, roleIn: () => null })).rejects.toMatchObject({
       status: 404,
     });
@@ -153,7 +153,7 @@ describe('contactSales', () => {
     const with7 = async (over: Parameters<Fixture['order']>[0]) => {
       await order(7, { saleId: lost, version: version++, ...over });
       const [i] = (await read()).items;
-      const listed = await f.inX((tx) => companySales(tx, f.admin, f.id.x));
+      const listed = await f.inX((tx) => workspaceSales(tx, f.admin, f.id.x));
       const row = listed.items.find((r) => r.kind === 'deal' && r.id === lost);
       expect(row?.trouble ?? false).toBe(i?.kind === 'deal' && i.trouble);
       return i?.kind === 'deal' && i.trouble;

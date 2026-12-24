@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { Icon } from '../visual';
 
 const PHONE = '(max-width: 820px)';
-/** The first category that is not of one company: a line goes before it. */
+/** The first category that is not of one workspace: a line goes before it. */
 const isWide = (s: SettingsSection) => s.id === 'platform';
 
 /** The dot of a category with an update to see. */
@@ -24,14 +24,14 @@ function Mark() {
 function Links({
   sections,
   current,
-  company,
+  workspace,
   marked,
   onCurrent,
 }: {
   sections: SettingsSection[];
   current: SectionId;
-  /** The picked company goes along to the other categories of a company. */
-  company: string | null;
+  /** The picked workspace goes along to the other categories of a workspace. */
+  workspace: string | null;
   /** The category with an update to see, or null. */
   marked: SectionId | null;
   /** In the drawer, the category that is open only closes it. */
@@ -43,7 +43,7 @@ function Links({
       {s === first && <hr />}
       <Link
         prefetch={false}
-        href={`/settings/${s.id}${s.company && company ? `?company=${company}` : ''}`}
+        href={`/settings/${s.id}${s.workspace && workspace ? `?workspace=${workspace}` : ''}`}
         aria-current={s.id === current ? 'page' : undefined}
         onClick={(e) => {
           if (!onCurrent || s.id !== current) return;
@@ -63,7 +63,7 @@ function Links({
 export function SettingsMenu(props: {
   sections: SettingsSection[];
   current: SectionId;
-  company: string | null;
+  workspace: string | null;
   marked: SectionId | null;
 }) {
   const tr = useT();
@@ -79,12 +79,12 @@ export function SettingsMenu(props: {
 export function SettingsDrawer({
   sections,
   current,
-  company,
+  workspace,
   marked,
 }: {
   sections: SettingsSection[];
   current: SettingsSection;
-  company: string | null;
+  workspace: string | null;
   marked: SectionId | null;
 }) {
   const tr = useT();
@@ -133,7 +133,7 @@ export function SettingsDrawer({
           <Links
             sections={sections}
             current={current.id}
-            company={company}
+            workspace={workspace}
             marked={marked}
             onCurrent={() => setOpen(false)}
           />

@@ -74,7 +74,7 @@ describe('the check of a proposal (104-builder-review)', () => {
 });
 
 describe('the stored conversation', () => {
-  it('is kept per person and company, and "Sign out" forgets all of them', () => {
+  it('is kept per person and workspace, and "Sign out" forgets all of them', () => {
     const st = new FakeStorage();
     st.setItem('other', '1');
     const a = { ...emptySession(), lines: [user('oi')], turnId: 't1' };

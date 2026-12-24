@@ -15,7 +15,7 @@ and the page reader and web search used by the agents' tools.
 - `src/bot-turn.ts` - `runBotTurn`, one turn of an AI agent with the check of its answer (AD-137). The worker and both tests call it, never `runToolLoop`, for an answer to a customer
 - `src/web.ts` - the read-page and web-search tools (Tavily or SearXNG), guard with an empty private list
 - `src/mcp.ts` - MCP Streamable HTTP client (AD-052): `discoverTools`, `openSession`, `callTool`, guard on every request, no redirects, 15 s, 1 MB
-- `src/http.ts` - `sendHttp`, the call of a flow's HTTP step (AD-066) and of a company's store (`packages/store`, AD-088): guard with no private hosts, no redirects, 15 s, 256 KB unless `maxBytes` says more, the credential masked in the answer
+- `src/http.ts` - `sendHttp`, the call of a flow's HTTP step (AD-066) and of a workspace's store (`packages/store`, AD-088): guard with no private hosts, no redirects, 15 s, 256 KB unless `maxBytes` says more, the credential masked in the answer
 - `src/errors.ts` - failure codes the web maps to its texts; `redactProviderMessage` hides keys but keeps model ids readable
 
 ## Rules that bind it

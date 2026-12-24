@@ -134,7 +134,7 @@ const claim = () =>
     if (!s) throw new Error('no store');
     return claimSale(tx, {
       id: s.id,
-      companyId: s.companyId,
+      workspaceId: s.workspaceId,
       revision: s.revision,
       baseUrl: s.baseUrl,
       readKey: null,
@@ -281,7 +281,7 @@ describe('a new sale', () => {
     expect(b.sale.contact.id).toBe(a.sale.contact.id);
     expect(a.sale.contact).toMatchObject({ whatsapp: null, email: expect.stringMatching(/olga/i) });
     expect(await chosen()).toBe('store_email');
-    // somebody whose address is in another field of the company is found, also after that
+    // somebody whose address is in another field of the workspace is found, also after that
     const old = await f.contact({ name: 'Ana', customFields: { mail: 'ana@x.test' } });
     const sold = await done(of('ana@x.test'));
     expect(sold.sale.contact).toMatchObject({ id: old, name: 'Ana', email: 'ana@x.test' });
@@ -352,9 +352,9 @@ describe('a new sale', () => {
     await nothing();
   });
 
-  it('is of its own company (1)', async () => {
+  it('is of its own workspace (1)', async () => {
     const theirs = await f.asOwner(async (tx) => {
-      const of = { companyId: f.id.y };
+      const of = { workspaceId: f.id.y };
       const [c] = await tx
         .insert(contacts)
         .values({ ...of, name: 'Y' })

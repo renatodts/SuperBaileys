@@ -4,11 +4,11 @@ import type { Tx } from './client.js';
 import { foldSql } from './contacts.js';
 import { InboxError } from './inbox.js';
 import { shutByOrganization } from './legacy-organizations.js';
-import { companies, companyMembers, users } from './schema.js';
+import { users, workspaceMembers, workspaces } from './schema.js';
 import { escapeLike, fold } from './text.js';
 
 // Every account of the installation, for the super-admin (90-account-list). Owner connection only:
-// it reads across companies, and gives names, roles and counts, never the data of a company.
+// it reads across workspaces, and gives names, roles and counts, never the data of a workspace.
 
 export const ACCOUNTS_PAGE = 25;
 export const SENT_DAYS = 30;
@@ -31,15 +31,15 @@ export interface AccountPage {
   pageSize: number;
 }
 
-// The same rule as `user_access()`: an archived company gives nothing, nor one of an organization v0.1.0 blocked.
-const inCompany = (role: 'admin' | 'agent') => sql`exists (
-  select 1 from company_members cm
-  join companies on companies.id = cm.company_id and companies.status = 'active'
+// The same rule as `user_access()`: an archived workspace gives nothing, nor one of an organization v0.1.0 blocked.
+const inWorkspace = (role: 'admin' | 'agent') => sql`exists (
+  select 1 from workspace_members cm
+  join workspaces on workspaces.id = cm.workspace_id and workspaces.status = 'active'
   where cm.user_id = "users"."id" and cm.role = ${role} and not ${shutByOrganization})`;
 const permission = sql<Permission>`case
   when ${users.isSuperAdmin} then 'super'
-  when ${inCompany('admin')} then 'admin'
-  when ${inCompany('agent')} then 'agent'
+  when ${inWorkspace('admin')} then 'admin'
+  when ${inWorkspace('agent')} then 'agent'
 end`;
 
 /** The accounts by name, a page at a time, or those whose name or e-mail has `q` (criteria 1-3). */
@@ -66,7 +66,7 @@ export async function listAccounts(
   return { items, total, page, pageSize: ACCOUNTS_PAGE };
 }
 
-export interface AccountCompany {
+export interface AccountWorkspace {
   id: string;
   name: string;
   status: 'active' | 'archived';
@@ -79,7 +79,7 @@ export interface AccountDetails {
   email: string;
   isSuperAdmin: boolean;
   createdAt: string;
-  companies: AccountCompany[];
+  workspaces: AccountWorkspace[];
   stats: {
     lastSignInAt: string | null;
     sessions: number;
@@ -104,17 +104,17 @@ export async function getAccount(tx: Tx, id: string, now = new Date()): Promise<
   if (!u) throw new InboxError(404, 'not_found');
   const seats = await tx
     .select({
-      id: companies.id,
-      name: companies.name,
+      id: workspaces.id,
+      name: workspaces.name,
       status: sql<
         'active' | 'archived'
-      >`case when ${shutByOrganization} then 'archived' else ${companies.status}::text end`,
-      role: companyMembers.role,
+      >`case when ${shutByOrganization} then 'archived' else ${workspaces.status}::text end`,
+      role: workspaceMembers.role,
     })
-    .from(companyMembers)
-    .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .where(eq(companyMembers.userId, id))
-    .orderBy(foldSql(companies.name), asc(companies.id));
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .where(eq(workspaceMembers.userId, id))
+    .orderBy(foldSql(workspaces.name), asc(workspaces.id));
 
   // Signing out deletes the session and accepting an invitation writes no `user.login`, so the
   // last sign-in is the newer of the two.
@@ -141,7 +141,7 @@ export async function getAccount(tx: Tx, id: string, now = new Date()): Promise<
   return {
     ...u,
     createdAt: u.createdAt.toISOString(),
-    companies: seats,
+    workspaces: seats,
     stats: {
       lastSignInAt: n?.last_sign_in ? new Date(n.last_sign_in).toISOString() : null,
       sessions: n?.sessions ?? 0,

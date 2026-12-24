@@ -6,7 +6,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface TenantContext {
   /** The workspaces the caller may see and change; with none, no row of any. */
-  companyIds: readonly string[];
+  workspaceIds: readonly string[];
 }
 
 /**
@@ -20,10 +20,10 @@ export async function withTenant<T>(
   fn: (tx: Tx) => Promise<T>,
   options?: PgTransactionConfig,
 ): Promise<T> {
-  for (const id of ctx.companyIds) {
-    if (!UUID.test(id)) throw new Error('withTenant: companyIds must be uuids');
+  for (const id of ctx.workspaceIds) {
+    if (!UUID.test(id)) throw new Error('withTenant: workspaceIds must be uuids');
   }
-  const ids = ctx.companyIds.join(',');
+  const ids = ctx.workspaceIds.join(',');
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.workspace_ids', ${ids}, true)`);
     return fn(tx);

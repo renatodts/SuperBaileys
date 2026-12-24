@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { api } from '../../lib/client';
 import { fieldTypes, hasOptions } from '../../lib/crm';
 import {
-  type CompanyField,
   draftOf,
   FieldEditForm,
   fieldBody,
@@ -13,6 +12,7 @@ import {
   isDirty,
   NewFieldDialog,
   useFields,
+  type WorkspaceField,
 } from '../contacts/fields';
 import { errorOf } from '../contacts/tags';
 import { DiscardDialog } from '../discard';
@@ -20,16 +20,16 @@ import { useT } from '../i18n';
 import { ErrorLine, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
-/** Sales › Fields: the company's own deal fields (63-sales-pipelines 12-14, 92-sales-tabs criterion 12). */
-export function DealFields({ companyId }: { companyId: string }) {
+/** Sales › Fields: the workspace's own deal fields (63-sales-pipelines 12-14, 92-sales-tabs criterion 12). */
+export function DealFields({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const words = fieldWords(tr).deal;
-  const { fields, failed, reload } = useFields(companyId, 'deal');
+  const { fields, failed, reload } = useFields(workspaceId, 'deal');
   const setError = useToast('error');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const field = fields?.find((f) => f.id === editing);
-  const typeOf = (f: CompanyField) => fieldTypes(tr).find((t) => t.value === f.type)?.label;
+  const typeOf = (f: WorkspaceField) => fieldTypes(tr).find((t) => t.value === f.type)?.label;
 
   async function move(id: string, after: string | null) {
     setError(null);
@@ -70,7 +70,7 @@ export function DealFields({ companyId }: { companyId: string }) {
       />
       {creating && (
         <NewFieldDialog
-          companyId={companyId}
+          workspaceId={workspaceId}
           owner="deal"
           onClose={() => setCreating(false)}
           onCreated={reload}
@@ -93,7 +93,7 @@ function FieldDialog({
   onClose,
   onSaved,
 }: {
-  field: CompanyField;
+  field: WorkspaceField;
   onClose: () => void;
   onSaved: () => Promise<unknown>;
 }) {

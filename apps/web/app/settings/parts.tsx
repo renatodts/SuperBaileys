@@ -6,14 +6,14 @@ import { createPortal } from 'react-dom';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { RowsSkeleton } from '../skeletons';
-import { EmptyState, NoCompany } from '../ui';
+import { EmptyState, NoWorkspace } from '../ui';
 import { Icon } from '../visual';
 import type { OneTimeLink } from './link-holder';
 
 // What the tabs of Settings share (82-settings-page): the page's state, the place of a tab's main
 // action, and the one kind of list.
 
-export interface Company {
+export interface Workspace {
   id: string;
   name: string;
   status: 'active' | 'archived';
@@ -26,13 +26,13 @@ export interface Company {
 export interface SettingsView {
   me: Me;
   setMe: (me: Me) => void;
-  /** The company picked at the top; null for "All companies", and in a category with no company. */
-  companyId: string | null;
-  /** Every company the person manages, archived ones too; null until read (People only). */
-  companies: Company[] | null;
-  /** The list could not be read; `reloadCompanies` tries again. */
-  companiesFailed: boolean;
-  reloadCompanies: () => Promise<void>;
+  /** The workspace picked at the top; null for "All workspaces", and in a category with no workspace. */
+  workspaceId: string | null;
+  /** Every workspace the person manages, archived ones too; null until read (People only). */
+  workspaces: Workspace[] | null;
+  /** The list could not be read; `reloadWorkspaces` tries again. */
+  workspacesFailed: boolean;
+  reloadWorkspaces: () => Promise<void>;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */
@@ -63,10 +63,10 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
   );
 }
 
-/** A tab that works in one company: without one, it says how to get it. */
-export function InCompany({ children }: { children: (companyId: string) => ReactNode }) {
-  const { companyId } = useSettings();
-  return companyId ? children(companyId) : <NoCompany />;
+/** A tab that works in one workspace: without one, it says how to get it. */
+export function InWorkspace({ children }: { children: (workspaceId: string) => ReactNode }) {
+  const { workspaceId } = useSettings();
+  return workspaceId ? children(workspaceId) : <NoWorkspace />;
 }
 
 export interface RowItem {

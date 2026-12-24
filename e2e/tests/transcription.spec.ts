@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { addConnection, E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
-// 27-audio-transcription in the browser (criterion 27): a company admin turns transcription on in
+// 27-audio-transcription in the browser (criterion 27): a workspace admin turns transcription on in
 // Bots › Transcription, and the audio bubbles show the transcript, a failure and "Transcribe". No
 // worker runs here, so a requested transcript stays "Transcribing…". Runs at 1280x800 and at
 // 390x844 against the same seed, so the second run finds the first run's setting and request.

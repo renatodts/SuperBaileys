@@ -7,13 +7,13 @@ import { contacts, contactWaIds, mergedRecords } from './schema.js';
 // where a removed contact or conversation went. Read by ingest, groups, webhooks and old links.
 
 /** The contacts that answer to these WhatsApp ids through a merge, by id. */
-export async function contactsByWaIds(tx: Tx, companyId: string, waIds: string[]) {
+export async function contactsByWaIds(tx: Tx, workspaceId: string, waIds: string[]) {
   if (waIds.length === 0) return [];
   return tx
     .select({ waId: contactWaIds.waId, seen: contactWaIds.seen, contact: contacts })
     .from(contactWaIds)
     .innerJoin(contacts, eq(contacts.id, contactWaIds.contactId))
-    .where(and(eq(contactWaIds.companyId, companyId), inArray(contactWaIds.waId, waIds)));
+    .where(and(eq(contactWaIds.workspaceId, workspaceId), inArray(contactWaIds.waId, waIds)));
 }
 
 /** Forgets the ids made from a typed phone, except those of `phone` (criterion 22). */

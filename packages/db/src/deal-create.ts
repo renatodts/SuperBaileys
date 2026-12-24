@@ -6,12 +6,12 @@ import { assertMember, lockDealFields, toDef } from './contacts.js';
 import { getCurrency } from './currency.js';
 import {
   changesOf,
-  companyStoreToRead,
   type DealItemsInput,
   HISTORY_ITEMS,
   holdSnapshot,
   priceNew,
   type StoreSnapshot,
+  workspaceStoreToRead,
 } from './deal-items.js';
 import {
   checkTerms,
@@ -53,7 +53,7 @@ import type { AuthCipher } from './wa-crypto.js';
 
 export type SoldItem = Omit<
   typeof dealItems.$inferInsert,
-  'id' | 'companyId' | 'dealId' | 'pricedAt'
+  'id' | 'workspaceId' | 'dealId' | 'pricedAt'
 > & {
   /** Absent: the prices are of now. */
   pricedAt?: Date | undefined;
@@ -84,7 +84,7 @@ async function insertDeal(
   sold: SoldItem[],
   detail: Record<string, unknown> = {},
 ): Promise<(DealChanged & { dealId: string }) | null> {
-  const { companyId, contactId, title } = values;
+  const { workspaceId, contactId, title } = values;
   const won = values.status === 'won';
   const [d] = await tx
     .insert(deals)
@@ -97,21 +97,21 @@ async function insertDeal(
       ...(won ? { closedAt: sql`clock_timestamp()` } : {}),
       position: await topPosition(tx, stage.id),
     })
-    .onConflictDoNothing({ target: [deals.companyId, deals.requestId] })
+    .onConflictDoNothing({ target: [deals.workspaceId, deals.requestId] })
     .returning({ id: deals.id });
   if (!d) return null;
   if (sold.length > 0) {
     await tx.insert(items).values(
       sold.map((i) => ({
         ...i,
-        companyId,
+        workspaceId,
         dealId: d.id,
         pricedAt: i.pricedAt ?? sql`clock_timestamp()`,
       })),
     );
   }
   await audit(tx, by, {
-    companyId,
+    workspaceId,
     targetType: 'deal',
     targetId: d.id,
     action: 'deal.create',
@@ -124,7 +124,7 @@ async function insertDeal(
       contactId,
     },
   });
-  return { companyId, dealId: d.id, contactId };
+  return { workspaceId, dealId: d.id, contactId };
 }
 
 /** Before the stage's lock, as everybody who makes a deal (57-flow-deal-step criterion 10a). */
@@ -139,16 +139,16 @@ export async function createWonDeal(
   tx: Tx,
   by: { id: string | null; name: string },
   o: {
-    companyId: string;
+    workspaceId: string;
     contactId: string;
     title: string;
     items: SoldItem[];
     terms: DealTerms;
   },
 ): Promise<DealChanged & { dealId: string }> {
-  const { companyId, contactId, title, terms } = o;
+  const { workspaceId, contactId, title, terms } = o;
   await holdContact(tx, contactId);
-  const stage = await firstStage(tx, companyId);
+  const stage = await firstStage(tx, workspaceId);
   await holdStage(tx, stage.id);
   const sum = sumOfItems(o.items as { priceCents: number; quantity: number }[]);
   const made = await insertDeal(
@@ -156,7 +156,7 @@ export async function createWonDeal(
     by,
     stage,
     {
-      companyId,
+      workspaceId,
       contactId,
       title,
       valueCents: saleValue(sum, terms),
@@ -173,17 +173,17 @@ export async function createWonDeal(
 // ------------------------------------------------------------------ a person's form
 
 /** What the form of a new deal needs to know, without reading the store (criterion 1). */
-export async function dealForm(tx: Tx, actor: Actor, companyId: string) {
-  assertMember(actor, companyId);
+export async function dealForm(tx: Tx, actor: Actor, workspaceId: string) {
+  assertMember(actor, workspaceId);
   const [store] = await tx
     .select({ name: stores.storeName, sending: stores.sending })
     .from(stores)
-    .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
-  const fields = (await dealFieldRows(tx, companyId)).map((f) => toDef(f));
+    .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
+  const fields = (await dealFieldRows(tx, workspaceId)).map((f) => toDef(f));
   return {
     store: store ? { name: store.name } : null,
     sending: store?.sending ?? false,
-    can: await termsPower(tx, actor, companyId),
+    can: await termsPower(tx, actor, workspaceId),
     fields: fields.filter((f) => f.showOnCreate),
   };
 }
@@ -213,17 +213,21 @@ export interface NewDeal {
 async function contactOf(tx: Tx, actor: Actor, id: string) {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id));
   if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   return c;
 }
 
 /** Refuses a form that already made its deal, and says which. */
-async function assertNew(tx: Tx, companyId: string, requestId: string | undefined): Promise<void> {
+async function assertNew(
+  tx: Tx,
+  workspaceId: string,
+  requestId: string | undefined,
+): Promise<void> {
   if (!requestId) return;
   const [d] = await tx
     .select({ id: deals.id })
     .from(deals)
-    .where(and(eq(deals.companyId, companyId), eq(deals.requestId, requestId)));
+    .where(and(eq(deals.workspaceId, workspaceId), eq(deals.requestId, requestId)));
   if (d) throw new InboxError(409, 'deal_exists', { id: d.id });
 }
 
@@ -236,16 +240,16 @@ export async function prepareDeal(
   cipher: AuthCipher,
   input: NewDeal,
 ): Promise<StoreToRead | null> {
-  const { companyId } = await contactOf(tx, actor, input.contactId);
-  await assertNew(tx, companyId, input.requestId);
-  return hasItems(input) ? companyStoreToRead(tx, actor, cipher, companyId) : null;
+  const { workspaceId } = await contactOf(tx, actor, input.contactId);
+  await assertNew(tx, workspaceId, input.requestId);
+  return hasItems(input) ? workspaceStoreToRead(tx, actor, cipher, workspaceId) : null;
 }
 
 /** The products, the terms and what the deal is worth with them (criteria 3-5). */
 async function soldBy(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
   input: NewDeal,
   snap: StoreSnapshot | null,
 ) {
@@ -256,9 +260,9 @@ async function soldBy(
   }
   if ((input.valueCents ?? null) !== null) throw new InboxError(409, 'value_from_products');
   if (!snap) throw new InboxError(409, 'store_off');
-  await holdSnapshot(tx, companyId, snap);
+  await holdSnapshot(tx, workspaceId, snap);
   const sold = priceNew(input.items ?? [], snap);
-  const power = await termsPower(tx, actor, companyId);
+  const power = await termsPower(tx, actor, workspaceId);
   // the store's limit as it is now, not as the last read left it
   const discountPercent = Math.min(power.discountPercent, snap.limits.maxDiscountPercent);
   const valueCents = checkTerms(sumOfItems(sold), terms, NO_TERMS, { ...power, discountPercent });
@@ -277,9 +281,9 @@ export async function createDeal(
   snap: StoreSnapshot | null = null,
 ): Promise<DealChanged & { dealId: string }> {
   const c = await contactOf(tx, actor, input.contactId);
-  const { companyId } = c;
-  await assertNew(tx, companyId, input.requestId);
-  if (input.fields) await lockDealFields(tx, companyId, 'save');
+  const { workspaceId } = c;
+  await assertNew(tx, workspaceId, input.requestId);
+  if (input.fields) await lockDealFields(tx, workspaceId, 'save');
   // the insert's references take these locks anyway: taken before the stage's, in the order the
   // bot takes them, so the two never deadlock (57-flow-deal-step criterion 10a)
   if (input.conversationId) {
@@ -289,19 +293,19 @@ export async function createDeal(
       .where(eq(conversations.id, input.conversationId))
       .for('key share');
   }
-  const { sold, terms, valueCents } = await soldBy(tx, actor, companyId, input, snap);
+  const { sold, terms, valueCents } = await soldBy(tx, actor, workspaceId, input, snap);
   await holdContact(tx, c.id);
   const title = cleanText(input.title, DEAL_TITLE_MAX);
   const expectedCloseOn = checkDay(input.expectedCloseOn ?? null);
   const filled = input.fields
-    ? readFields(await dealFieldRows(tx, companyId), input.fields, await getCurrency(tx)).filter(
+    ? readFields(await dealFieldRows(tx, workspaceId), input.fields, await getCurrency(tx)).filter(
         (f) => f.after !== null,
       )
     : [];
-  const stage = await newDealStage(tx, companyId, input);
+  const stage = await newDealStage(tx, workspaceId, input);
   if (input.conversationId) await checkConversation(tx, c.id, input.conversationId);
   const ownerUserId = input.ownerUserId === undefined ? actor.id : input.ownerUserId;
-  if (ownerUserId) await checkOwner(tx, companyId, ownerUserId);
+  if (ownerUserId) await checkOwner(tx, workspaceId, ownerUserId);
   await holdStage(tx, stage.id);
   const products = changesOf([], sold);
   const changes = termChanges(NO_TERMS, terms);
@@ -310,7 +314,7 @@ export async function createDeal(
     actor,
     stage,
     {
-      companyId,
+      workspaceId,
       contactId: c.id,
       conversationId: input.conversationId ?? null,
       title,
@@ -324,7 +328,7 @@ export async function createDeal(
     },
     sold,
     {
-      ...((await severalFunnels(tx, companyId)) ? { pipeline: stage.pipelineName } : {}),
+      ...((await severalFunnels(tx, workspaceId)) ? { pipeline: stage.pipelineName } : {}),
       ...(products.length > 0 ? { products: products.slice(0, HISTORY_ITEMS) } : {}),
       ...(products.length > HISTORY_ITEMS ? { more: products.length - HISTORY_ITEMS } : {}),
       ...(Object.keys(changes).length > 0 ? { terms: changes } : {}),
@@ -333,6 +337,6 @@ export async function createDeal(
   );
   if (made) return made;
   // the same form a moment before
-  await assertNew(tx, companyId, input.requestId);
+  await assertNew(tx, workspaceId, input.requestId);
   throw new Error('deal insert returned nothing');
 }

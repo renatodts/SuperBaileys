@@ -107,10 +107,10 @@ test('the test of a flow and of an AI agent: only the messages scroll @phone', a
   page,
 }, info) => {
   const phone = info.project.name === 'phone';
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
   const make = async (path: string, name: string) => {
-    const r = await page.request.post(path, { headers: CSRF, data: { companyId, name } });
+    const r = await page.request.post(path, { headers: CSRF, data: { workspaceId, name } });
     expect(r.status()).toBe(201);
     return ((await r.json()) as { id: string }).id;
   };

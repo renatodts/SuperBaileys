@@ -356,12 +356,12 @@ describe('S3: sending (criteria 19-21)', () => {
     await waitFor(() => h.publisher.statusesOf(ctx.n.id).includes('connected'));
     return ctx;
   }
-  const send = (n: { id: string; companyId: string }, extra: Record<string, unknown> = {}) =>
+  const send = (n: { id: string; workspaceId: string }, extra: Record<string, unknown> = {}) =>
     enqueueSend(
       h.redis,
       {
         numberId: n.id,
-        companyId: n.companyId,
+        workspaceId: n.workspaceId,
         to: '5511888887777',
         text: 'olá',
         ...extra,
@@ -435,7 +435,7 @@ describe('S3: sending (criteria 19-21)', () => {
       {
         type: 'wa.message.send',
         numberId: n.id,
-        companyId: n.companyId,
+        workspaceId: n.workspaceId,
         at: new Date().toISOString(),
         clientMessageId: bad,
         to: 'status@broadcast',
@@ -635,7 +635,7 @@ describe('review fixes', () => {
     await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
     const input = {
       numberId: n.id,
-      companyId: n.companyId,
+      workspaceId: n.workspaceId,
       to: '5511888887777',
       text: 'olá',
       clientMessageId: randomUUID(),
@@ -772,7 +772,7 @@ describe('24-wa-groups: groups in the session', () => {
       h.redis,
       {
         numberId: n.id,
-        companyId: n.companyId,
+        workspaceId: n.workspaceId,
         to: GROUP,
         text: '@Ana olá',
         mentions: [ANA],
@@ -800,7 +800,7 @@ describe('polls (62-special-messages criteria 14, 15)', () => {
         h.redis,
         {
           numberId: n.id,
-          companyId: n.companyId,
+          workspaceId: n.workspaceId,
           to: '5511888887777',
           poll: { question: 'Dia?', options: ['Seg', 'Ter'], multiple },
         },

@@ -33,7 +33,7 @@ export const admin = {
   apiKey: 'API key',
   leaveBlankToKeepTheSaved: 'Leave blank to keep the saved key.',
   searxngAddress: 'SearXNG address',
-  searchesADayPerCompany: 'Searches a day per workspace',
+  searchesADayPerWorkspace: 'Searches a day per workspace',
   searchesAMonthInTheInstallation: 'Searches a month in the installation',
   noResults: 'No results.',
   newSkill: 'New skill',
@@ -54,5 +54,5 @@ export const admin = {
   activeSessions: 'Active sessions',
   openConversations: 'Open conversations',
   messagesIn30Days: 'Messages sent in 30 days',
-  noCompany: 'No workspace.',
+  noWorkspace: 'No workspace.',
 } as const;

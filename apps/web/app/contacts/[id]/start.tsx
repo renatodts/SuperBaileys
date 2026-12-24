@@ -10,7 +10,7 @@ import { Icon } from '../../visual';
 import { errorOf } from '../tags';
 
 /**
- * "Start conversation" (61-crm-tools S1): opens the chat of this contact on one of the company's
+ * "Start conversation" (61-crm-tools S1): opens the chat of this contact on one of the workspace's
  * numbers. Nothing is sent; the attendant writes the first message in the inbox.
  */
 export function StartConversation({ contact }: { contact: ContactDetail }) {
@@ -26,7 +26,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
   // with a conversation open on a number, only the others start one (95-ux-review criterion 5)
   const usable = (numbers ?? []).filter(
     (n) =>
-      n.company.id === contact.company.id &&
+      n.workspace.id === contact.workspace.id &&
       n.desiredState === 'running' &&
       n.status === 'connected' &&
       !contact.conversations.some((c) => c.number.id === n.id),
@@ -99,7 +99,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
         <p className="muted">
           {rich(
             tr,
-            'contacts.connectOneOfTheCompanysNumbers',
+            'contacts.connectOneOfTheWorkspacesNumbers',
             {},
             { a: (c) => <a href="/numbers">{c}</a> },
           )}
@@ -129,7 +129,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
         >
           <div className="stack">
             <label>
-              {tr('contacts.companyNumber')}
+              {tr('contacts.workspaceNumber')}
               <select value={picked} onChange={(e) => setPicked(e.target.value)}>
                 {usable.map((n) => (
                   <option key={n.id} value={n.id}>

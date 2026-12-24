@@ -3,18 +3,17 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzl
 import type { Access } from './auth.js';
 import type { Db, Tx } from './client.js';
 import { type Actor, history, InboxError } from './inbox.js';
+import { currentAudit } from './legacy-names.js';
 import {
   openOrganization,
   organizationDomain,
   shutByOrganization,
 } from './legacy-organizations.js';
-import { assertModeTakesCompany, getMode, lockMode, type Mode, openedForMany } from './mode.js';
+import { assertModeTakesWorkspace, getMode, lockMode, type Mode, openedForMany } from './mode.js';
 import { hashPassword } from './password.js';
 import {
   aiConnections,
   auditLog,
-  companies,
-  companyMembers,
   conversations,
   invitations,
   passwordResets,
@@ -22,6 +21,8 @@ import {
   userSessions,
   users,
   workspaceAiConnections,
+  workspaceMembers,
+  workspaces,
 } from './schema.js';
 import type { TenantContext } from './tenant.js';
 
@@ -45,11 +46,11 @@ export interface AuditActor {
   name: string;
 }
 
-/** Who manages the team and the settings of some companies: their admin, or the super-admin. */
+/** Who manages the team and the settings of some workspaces: their admin, or the super-admin. */
 export interface Manager extends AuditActor {
   id: string;
-  /** The companies this person may manage; every change is checked against them. */
-  adminCompanyIds: string[];
+  /** The workspaces this person may manage; every change is checked against them. */
+  adminWorkspaceIds: string[];
   /** The super-admin, who may also bring in an account of the platform, their own too. */
   platform?: boolean;
 }
@@ -72,22 +73,22 @@ export function checkPassword(password: string): void {
 
 /** The manager behind an access, or null for someone who manages nothing (criterion 20). */
 export function managerOf(access: Access, user: { id: string; name: string }): Manager | null {
-  const adminCompanyIds = access.companies.filter((c) => c.role === 'admin').map((c) => c.id);
-  return adminCompanyIds.length ? { id: user.id, name: user.name, adminCompanyIds } : null;
+  const adminWorkspaceIds = access.workspaces.filter((c) => c.role === 'admin').map((c) => c.id);
+  return adminWorkspaceIds.length ? { id: user.id, name: user.name, adminWorkspaceIds } : null;
 }
 
 /** What a manager's reads and changes run under. */
-export const manageCtx = (m: Manager): TenantContext => ({ companyIds: m.adminCompanyIds });
+export const manageCtx = (m: Manager): TenantContext => ({ workspaceIds: m.adminWorkspaceIds });
 
 /** 403 whatever the id, so existence is not probed. */
-export function requireAdminOf(m: Manager, companyId: string): void {
-  if (!m.adminCompanyIds.includes(companyId)) throw new InboxError(403, 'forbidden');
+export function requireAdminOf(m: Manager, workspaceId: string): void {
+  if (!m.adminWorkspaceIds.includes(workspaceId)) throw new InboxError(403, 'forbidden');
 }
 
 // ------------------------------------------------------------------ audit (criteria 32-34)
 
 export interface AuditInput {
-  companyId?: string | null;
+  workspaceId?: string | null;
   action: string;
   targetType: string;
   targetId?: string | null;
@@ -102,7 +103,7 @@ export async function audit(tx: Tx | Db, actor: AuditActor, input: AuditInput): 
     Object.entries(input.detail ?? {}).filter(([k]) => !SECRET_KEYS.test(k)),
   );
   await tx.insert(auditLog).values({
-    companyId: input.companyId ?? null,
+    workspaceId: input.workspaceId ?? null,
     actorUserId: actor.id,
     actorName: actor.name,
     action: input.action,
@@ -115,7 +116,7 @@ export async function audit(tx: Tx | Db, actor: AuditActor, input: AuditInput): 
 export interface AuditItem {
   id: string;
   at: string;
-  company: { id: string; name: string } | null;
+  workspace: { id: string; name: string } | null;
   actorName: string;
   action: string;
   targetType: string;
@@ -135,22 +136,22 @@ function parseCursor(cursor: string | undefined): { at: Date; id: string } | nul
 
 /**
  * Newest first, 50 at a time (criterion 33). Under a tenant scope RLS keeps the rows of those
- * companies; on the owner connection every row of the installation, those of organizations too.
+ * workspaces; on the owner connection every row of the installation, those of organizations too.
  */
 export async function listAudit(
   tx: Tx,
   cursor?: string,
-  /** Only the rows of this company; else all the ones the person reads. */
-  companyId?: string,
+  /** Only the rows of this workspace; else all the ones the person reads. */
+  workspaceId?: string,
 ): Promise<{ items: AuditItem[]; nextCursor: string | null }> {
   const c = parseCursor(cursor);
   const rows = await tx
-    .select({ a: auditLog, companyName: companies.name })
+    .select({ a: auditLog, workspaceName: workspaces.name })
     .from(auditLog)
-    .leftJoin(companies, eq(companies.id, auditLog.companyId))
+    .leftJoin(workspaces, eq(workspaces.id, auditLog.workspaceId))
     .where(
       and(
-        companyId ? eq(auditLog.companyId, companyId) : undefined,
+        workspaceId ? eq(auditLog.workspaceId, workspaceId) : undefined,
         c
           ? // Compared in the database: created_at has microseconds, the cursor's ISO time only ms.
             sql`(${auditLog.createdAt}, ${auditLog.id}) < (select a2.created_at, a2.id from audit_log a2 where a2.id = ${c.id})`
@@ -162,16 +163,18 @@ export async function listAudit(
   const page = rows.slice(0, AUDIT_PAGE);
   const last = page[page.length - 1];
   return {
-    items: page.map(({ a, companyName: name }) => ({
-      id: a.id,
-      at: a.createdAt.toISOString(),
-      company: a.companyId ? { id: a.companyId, name: name ?? '' } : null,
-      actorName: a.actorName,
-      action: a.action,
-      targetType: a.targetType,
-      targetId: a.targetId,
-      detail: a.detail as Record<string, unknown>,
-    })),
+    items: page.map(({ a, workspaceName: name }) =>
+      currentAudit({
+        id: a.id,
+        at: a.createdAt.toISOString(),
+        workspace: a.workspaceId ? { id: a.workspaceId, name: name ?? '' } : null,
+        actorName: a.actorName,
+        action: a.action,
+        targetType: a.targetType,
+        targetId: a.targetId,
+        detail: a.detail as Record<string, unknown>,
+      }),
+    ),
     nextCursor:
       rows.length > AUDIT_PAGE && last ? `${last.a.createdAt.toISOString()}|${last.a.id}` : null,
   };
@@ -194,67 +197,69 @@ function overLimit(kind: LimitKind, max: number): never {
   throw new InboxError(422, 'limit_reached', { limit: kind, max });
 }
 
-export interface CompanyUsage {
+export interface WorkspaceUsage {
   numbers: number;
   users: number;
   /** Invited and not in it yet, each e-mail once. */
   pending: number;
 }
 
-/** What a company uses of its limits. `email`: this person's own invitation is left out. */
-async function companyUsage(tx: Tx, companyId: string, email = ''): Promise<CompanyUsage> {
+/** What a workspace uses of its limits. `email`: this person's own invitation is left out. */
+async function workspaceUsage(tx: Tx, workspaceId: string, email = ''): Promise<WorkspaceUsage> {
   const [r] = (await tx.execute(sql`
     with members as (
-      select lower(u.email) as email from company_members m join users u on u.id = m.user_id
-      where m.company_id = ${companyId})
-    select (select count(*)::int from wa_numbers where company_id = ${companyId}) as numbers,
+      select lower(u.email) as email from workspace_members m join users u on u.id = m.user_id
+      where m.workspace_id = ${workspaceId})
+    select (select count(*)::int from wa_numbers where workspace_id = ${workspaceId}) as numbers,
       (select count(*)::int from members) as users,
       (select count(distinct lower(i.email))::int from invitations i
-        where i.company_id = ${companyId} and i.accepted_at is null and i.revoked_at is null
+        where i.workspace_id = ${workspaceId} and i.accepted_at is null and i.revoked_at is null
           and i.expires_at > now() and lower(i.email) <> ${email}
-          and lower(i.email) not in (select email from members)) as pending`)) as unknown as CompanyUsage[];
-  if (!r) throw new Error('company usage returned nothing');
+          and lower(i.email) not in (select email from members)) as pending`)) as unknown as WorkspaceUsage[];
+  if (!r) throw new Error('workspace usage returned nothing');
   return r;
 }
 
-/** A company's limits, with the company locked: two requests cannot both pass one. */
-async function lockedLimits(tx: Tx, companyId: string): Promise<Limits> {
+/** A workspace's limits, with the workspace locked: two requests cannot both pass one. */
+async function lockedLimits(tx: Tx, workspaceId: string): Promise<Limits> {
   const [c] = await tx
-    .select({ limits: companies.limits })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ limits: workspaces.limits })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('no key update');
   if (!c) throw new InboxError(404, 'not_found');
   // Personal has no screen to change them: they wait for the other mode
   return (await getMode(tx)) === 'personal' ? {} : parseLimits(c.limits);
 }
 
-/** Throws 422 `limit_reached` when one more number would pass the company's limit. */
-export async function assertNumberRoom(tx: Tx, companyId: string): Promise<void> {
-  const max = (await lockedLimits(tx, companyId)).numbers;
+/** Throws 422 `limit_reached` when one more number would pass the workspace's limit. */
+export async function assertNumberRoom(tx: Tx, workspaceId: string): Promise<void> {
+  const max = (await lockedLimits(tx, workspaceId)).numbers;
   if (max === undefined) return;
-  if ((await companyUsage(tx, companyId)).numbers >= max) overLimit('numbers', max);
+  if ((await workspaceUsage(tx, workspaceId)).numbers >= max) overLimit('numbers', max);
 }
 
 /**
- * The same for one more person. Somebody already in the company takes no place, and their own
+ * The same for one more person. Somebody already in the workspace takes no place, and their own
  * invitation is not counted beside them; `invited`: it counts already, so only who is in counts.
  */
 async function assertPersonRoom(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   email: string,
   invited = false,
 ): Promise<void> {
-  const max = (await lockedLimits(tx, companyId)).users;
+  const max = (await lockedLimits(tx, workspaceId)).users;
   if (max === undefined) return;
   const [inside] = await tx
-    .select({ id: companyMembers.id })
-    .from(companyMembers)
-    .innerJoin(users, eq(users.id, companyMembers.userId))
-    .where(and(eq(companyMembers.companyId, companyId), sql`lower(${users.email}) = ${email}`));
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(
+      and(eq(workspaceMembers.workspaceId, workspaceId), sql`lower(${users.email}) = ${email}`),
+    );
   if (inside) return;
-  const u = await companyUsage(tx, companyId, email);
+  const u = await workspaceUsage(tx, workspaceId, email);
   if (u.users + (invited ? 0 : u.pending) >= max) overLimit('users', max);
 }
 
@@ -276,32 +281,32 @@ export interface CreatedInvitation {
   id: string;
   email: string;
   role: InviteRole;
-  companyId: string;
+  workspaceId: string;
   token: string;
   expiresAt: string;
 }
 
 /**
- * A manager invites to a company of theirs (criteria 19, 22): limit check under the company's lock,
+ * A manager invites to a workspace of theirs (criteria 19, 22): limit check under the workspace's lock,
  * earlier pending links for the same e-mail and role revoked (criterion 12), one audit row.
  */
 export async function createInvitation(
   tx: Tx,
   m: Manager,
-  input: { companyId: string; email: string; role: InviteRole },
+  input: { workspaceId: string; email: string; role: InviteRole },
   now = new Date(),
 ): Promise<CreatedInvitation> {
   // 403 before any read, whatever the id (AD-048)
-  requireAdminOf(m, input.companyId);
+  requireAdminOf(m, input.workspaceId);
   const email = normEmail(input.email);
   if (!isEmail(email)) throw new InboxError(400, 'invalid_request');
-  const c = await companyForUpdate(tx, input.companyId);
-  // An invitation never demotes: who is in the company already only gains from one as admin.
+  const c = await workspaceForUpdate(tx, input.workspaceId);
+  // An invitation never demotes: who is in the workspace already only gains from one as admin.
   const [has] = await tx
-    .select({ role: companyMembers.role })
-    .from(companyMembers)
-    .innerJoin(users, eq(users.id, companyMembers.userId))
-    .where(and(eq(companyMembers.companyId, c.id), sql`lower(${users.email}) = ${email}`));
+    .select({ role: workspaceMembers.role })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(and(eq(workspaceMembers.workspaceId, c.id), sql`lower(${users.email}) = ${email}`));
   if (has && (has.role === 'admin' || input.role === 'agent')) {
     throw new InboxError(409, 'already_member');
   }
@@ -311,7 +316,7 @@ export async function createInvitation(
     .set({ revokedAt: now })
     .where(
       and(
-        eq(invitations.companyId, c.id),
+        eq(invitations.workspaceId, c.id),
         eq(invitations.role, input.role),
         sql`lower(${invitations.email}) = ${email}`,
         isNull(invitations.acceptedAt),
@@ -323,7 +328,7 @@ export async function createInvitation(
   const [row] = await tx
     .insert(invitations)
     .values({
-      companyId: c.id,
+      workspaceId: c.id,
       email,
       role: input.role,
       tokenHash: hash,
@@ -334,17 +339,17 @@ export async function createInvitation(
     .returning();
   if (!row) throw new Error('invitation insert failed');
   await audit(tx, m, {
-    companyId: c.id,
+    workspaceId: c.id,
     action: 'invitation.created',
     targetType: 'invitation',
     targetId: row.id,
-    detail: { email, role: input.role, companyName: c.name },
+    detail: { email, role: input.role, workspaceName: c.name },
   });
   return {
     id: row.id,
     email,
     role: input.role,
-    companyId: c.id,
+    workspaceId: c.id,
     token,
     expiresAt: expiresAt.toISOString(),
   };
@@ -354,21 +359,21 @@ export interface InvitationItem {
   id: string;
   email: string;
   role: InviteRole;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   invitedBy: string | null;
   createdAt: string;
   expiresAt: string;
   state: InvitationState;
 }
 
-/** Pending, and expired of the last 30 days (criterion 28), of the companies in the scope. */
+/** Pending, and expired of the last 30 days (criterion 28), of the workspaces in the scope. */
 export async function listInvitations(tx: Tx, now = new Date()): Promise<InvitationItem[]> {
   const since = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
   const inviter = sql<string | null>`(select name from users where id = ${invitations.invitedBy})`;
   const rows = await tx
-    .select({ i: invitations, companyName: companies.name, inviter })
+    .select({ i: invitations, workspaceName: workspaces.name, inviter })
     .from(invitations)
-    .innerJoin(companies, eq(companies.id, invitations.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
     .where(
       and(
         isNull(invitations.acceptedAt),
@@ -377,11 +382,11 @@ export async function listInvitations(tx: Tx, now = new Date()): Promise<Invitat
       ),
     )
     .orderBy(desc(invitations.createdAt), desc(invitations.id));
-  return rows.map(({ i, companyName, inviter: by }) => ({
+  return rows.map(({ i, workspaceName, inviter: by }) => ({
     id: i.id,
     email: i.email,
     role: i.role as InviteRole,
-    company: { id: i.companyId as string, name: companyName },
+    workspace: { id: i.workspaceId as string, name: workspaceName },
     invitedBy: by,
     createdAt: i.createdAt.toISOString(),
     expiresAt: i.expiresAt.toISOString(),
@@ -391,21 +396,21 @@ export async function listInvitations(tx: Tx, now = new Date()): Promise<Invitat
 
 export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new Date()) {
   const [seen] = await tx
-    .select({ companyId: invitations.companyId })
+    .select({ workspaceId: invitations.workspaceId })
     .from(invitations)
     .where(eq(invitations.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  if (seen.companyId) {
-    requireAdminOf(m, seen.companyId);
-    // the company, then the invitation, as who accepts it does
-    await companyForUpdate(tx, seen.companyId);
+  if (seen.workspaceId) {
+    requireAdminOf(m, seen.workspaceId);
+    // the workspace, then the invitation, as who accepts it does
+    await workspaceForUpdate(tx, seen.workspaceId);
   }
   const [i] = await tx.select().from(invitations).where(eq(invitations.id, id)).for('update');
   if (!i) throw new InboxError(404, 'not_found');
   if (i.acceptedAt || i.revokedAt) throw new InboxError(410, 'used');
   await tx.update(invitations).set({ revokedAt: now }).where(eq(invitations.id, id));
   await audit(tx, m, {
-    companyId: i.companyId,
+    workspaceId: i.workspaceId,
     action: 'invitation.revoked',
     targetType: 'invitation',
     targetId: i.id,
@@ -414,8 +419,8 @@ export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new
 }
 
 export interface InvitationView {
-  companyId: string;
-  companyName: string;
+  workspaceId: string;
+  workspaceName: string;
   role: InviteRole;
   email: string;
   accountExists: boolean;
@@ -442,18 +447,18 @@ const GONE: Record<Exclude<InvitationState, 'pending'>, string> = {
 };
 
 /**
- * Nobody joins an archived company, nor one of an organization v0.1.0 blocked (29-accounts-security
+ * Nobody joins an archived workspace, nor one of an organization v0.1.0 blocked (29-accounts-security
  * criteria 4-6, AD-048): 409, and the invitation stays pending for when it is active again.
  */
-async function joinable(tx: Tx, companyId: string | null) {
-  if (!companyId) throw new InboxError(404, 'not_found');
+async function joinable(tx: Tx, workspaceId: string | null) {
+  if (!workspaceId) throw new InboxError(404, 'not_found');
   const [row] = await tx
-    .select({ c: companies, shut: shutByOrganization })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ c: workspaces, shut: shutByOrganization })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!row) throw new InboxError(404, 'not_found');
   if (row.c.status === 'archived' || row.shut) {
-    throw new InboxError(409, 'company_archived');
+    throw new InboxError(409, 'workspace_archived');
   }
   return row.c;
 }
@@ -467,14 +472,14 @@ export async function viewInvitation(
   const i = await invitationByToken(tx, token, false);
   const state = invitationState(i, now);
   if (state !== 'pending') throw new InboxError(410, GONE[state]);
-  const c = await joinable(tx, i.companyId);
+  const c = await joinable(tx, i.workspaceId);
   const [u] = await tx
     .select({ id: users.id })
     .from(users)
     .where(sql`lower(${users.email}) = ${i.email}`);
   return {
-    companyId: c.id,
-    companyName: c.name,
+    workspaceId: c.id,
+    workspaceName: c.name,
     role: i.role as InviteRole,
     email: i.email,
     accountExists: !!u,
@@ -492,15 +497,16 @@ export async function acceptInvitation(
   token: string,
   who: { sessionUser: { id: string; email: string } | null; name?: string; password?: string },
   now = new Date(),
-): Promise<{ userId: string; companyId: string; created: boolean }> {
-  // the company before its invitation, as whoever makes another one for the same e-mail takes them
-  const { companyId } = await invitationByToken(tx, token, false);
-  if (companyId) await tx.select().from(companies).where(eq(companies.id, companyId)).for('update');
+): Promise<{ userId: string; workspaceId: string; created: boolean }> {
+  // the workspace before its invitation, as whoever makes another one for the same e-mail takes them
+  const { workspaceId } = await invitationByToken(tx, token, false);
+  if (workspaceId)
+    await tx.select().from(workspaces).where(eq(workspaces.id, workspaceId)).for('update');
   const i = await invitationByToken(tx, token, true);
   const state = invitationState(i, now);
   if (state !== 'pending') throw new InboxError(410, GONE[state]);
-  // the company is locked, as setCompanyStatus locks it: an archive and an accept cannot cross (AD-048)
-  const company = await joinable(tx, i.companyId);
+  // the workspace is locked, as setWorkspaceStatus locks it: an archive and an accept cannot cross (AD-048)
+  const workspace = await joinable(tx, i.workspaceId);
   const [existing] = await tx.select().from(users).where(sql`lower(${users.email}) = ${i.email}`);
   let userId: string;
   let userName: string;
@@ -520,7 +526,7 @@ export async function acceptInvitation(
     userId = '';
     userName = name;
   }
-  await assertPersonRoom(tx, company.id, i.email, true);
+  await assertPersonRoom(tx, workspace.id, i.email, true);
   if (!existing) {
     const u = await createUser(tx, {
       email: i.email,
@@ -531,17 +537,17 @@ export async function acceptInvitation(
     created = true;
   }
   await tx
-    .insert(companyMembers)
+    .insert(workspaceMembers)
     .values({
-      companyId: company.id,
+      workspaceId: workspace.id,
       userId,
       role: i.role as InviteRole,
     })
     .onConflictDoUpdate({
-      target: [companyMembers.companyId, companyMembers.userId],
+      target: [workspaceMembers.workspaceId, workspaceMembers.userId],
       set: { role: i.role as InviteRole, beforeMaster: null },
       // An agent invitation never demotes an admin (PO Q6).
-      setWhere: i.role === 'agent' ? sql`${companyMembers.role} <> 'admin'` : undefined,
+      setWhere: i.role === 'agent' ? sql`${workspaceMembers.role} <> 'admin'` : undefined,
     });
   await tx
     .update(invitations)
@@ -551,14 +557,14 @@ export async function acceptInvitation(
     tx,
     { id: userId, name: userName },
     {
-      companyId: i.companyId,
+      workspaceId: i.workspaceId,
       action: 'invitation.accepted',
       targetType: 'invitation',
       targetId: i.id,
       detail: { email: i.email, role: i.role },
     },
   );
-  return { userId, companyId: company.id, created };
+  return { userId, workspaceId: workspace.id, created };
 }
 
 // ------------------------------------------------------------------ shared core (api and CLI)
@@ -567,21 +573,21 @@ export async function acceptInvitation(
 // bypasses limits on purpose (Settled mid-build, Renato 2026-12-20).
 
 /**
- * Creates a company and records `company.created`; owner connection. The first one of the installation
+ * Creates a workspace and records `workspace.created`; owner connection. The first one of the installation
  * is its default (AD-106); the mode's lock keeps two creates from both being it.
  */
-export async function insertCompany(tx: Tx, actor: AuditActor, name: string) {
-  const n = companyName(name);
+export async function insertWorkspace(tx: Tx, actor: AuditActor, name: string) {
+  const n = workspaceName(name);
   await lockMode(tx);
-  await assertModeTakesCompany(tx);
+  await assertModeTakesWorkspace(tx);
   await openedForMany(tx);
-  const [found] = await tx.select({ id: companies.id }).from(companies).limit(1);
-  const [c] = await tx.insert(companies).values({ name: n, isDefault: !found }).returning();
-  if (!c) throw new Error('company insert failed');
+  const [found] = await tx.select({ id: workspaces.id }).from(workspaces).limit(1);
+  const [c] = await tx.insert(workspaces).values({ name: n, isDefault: !found }).returning();
+  if (!c) throw new Error('workspace insert failed');
   await audit(tx, actor, {
-    companyId: c.id,
-    action: 'company.created',
-    targetType: 'company',
+    workspaceId: c.id,
+    action: 'workspace.created',
+    targetType: 'workspace',
     targetId: c.id,
     detail: { name: n },
   });
@@ -627,27 +633,27 @@ export async function setUserPassword(
     );
 }
 
-/** Adds someone to a company or changes their role there; records `member.role_changed`. */
-export async function upsertCompanyMember(
+/** Adds someone to a workspace or changes their role there; records `member.role_changed`. */
+export async function upsertWorkspaceMember(
   tx: Tx,
   actor: AuditActor,
-  input: { companyId: string; userId: string; role: 'admin' | 'agent' },
+  input: { workspaceId: string; userId: string; role: 'admin' | 'agent' },
 ) {
-  const [c] = await tx.select().from(companies).where(eq(companies.id, input.companyId));
+  const [c] = await tx.select().from(workspaces).where(eq(workspaces.id, input.workspaceId));
   if (!c) throw new InboxError(404, 'not_found');
   const [u] = await tx.select().from(users).where(eq(users.id, input.userId));
   if (!u) throw new InboxError(404, 'not_found');
   const [row] = await tx
-    .insert(companyMembers)
-    .values({ companyId: c.id, userId: u.id, role: input.role })
+    .insert(workspaceMembers)
+    .values({ workspaceId: c.id, userId: u.id, role: input.role })
     .onConflictDoUpdate({
-      target: [companyMembers.companyId, companyMembers.userId],
+      target: [workspaceMembers.workspaceId, workspaceMembers.userId],
       set: { role: input.role, beforeMaster: null },
     })
     .returning();
   if (!row) throw new Error('member upsert failed');
   await audit(tx, actor, {
-    companyId: c.id,
+    workspaceId: c.id,
     action: 'member.role_changed',
     targetType: 'user',
     targetId: u.id,
@@ -655,37 +661,37 @@ export async function upsertCompanyMember(
       name: u.name,
       email: u.email,
       role: input.role,
-      companyName: c.name,
+      workspaceName: c.name,
       ...(u.id === actor.id ? { self: true } : {}),
     },
   });
   return row;
 }
 
-// ------------------------------------------------------------------ companies (criteria 13, 17, 18)
+// ------------------------------------------------------------------ workspaces (criteria 13, 17, 18)
 
-export interface CompanyItem {
+export interface OwnWorkspace {
   id: string;
   name: string;
   status: 'active' | 'archived';
   timezone: string;
   members: number;
-  /** The first company of the installation, or of a former organization (45-default-org 7). */
+  /** The first workspace of the installation, or of a former organization (45-default-org 7). */
   isDefault: boolean;
-  /** Where its people sign in: its own domain, else the one waiting for a company (80-company-brand 9). */
+  /** Where its people sign in: its own domain, else the one waiting for a workspace (80-company-brand 9). */
   linkDomain: string | null;
 }
 
-export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
-  const members = sql<number>`(select count(*)::int from company_members cm where cm.company_id = "companies"."id")`;
+export async function listOwnWorkspaces(tx: Tx): Promise<OwnWorkspace[]> {
+  const members = sql<number>`(select count(*)::int from workspace_members cm where cm.workspace_id = "workspaces"."id")`;
   const rows = await tx
-    .select({ c: companies, members, oldDomain: organizationDomain })
-    .from(companies)
+    .select({ c: workspaces, members, oldDomain: organizationDomain })
+    .from(workspaces)
     .orderBy(
-      desc(companies.isDefault),
-      asc(companies.status),
-      asc(companies.name),
-      asc(companies.id),
+      desc(workspaces.isDefault),
+      asc(workspaces.status),
+      asc(workspaces.name),
+      asc(workspaces.id),
     );
   return rows.map(({ c, members: n, oldDomain }) => ({
     id: c.id,
@@ -698,14 +704,14 @@ export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
   }));
 }
 
-const companyName = (name: string) => {
+const workspaceName = (name: string) => {
   const n = name.trim();
   if (!n || n.length > 80) throw new InboxError(400, 'invalid_request');
   return n;
 };
 
 /**
- * The super-admin makes a company, says which AI connections it may use, and may be its first admin
+ * The super-admin makes a workspace, says which AI connections it may use, and may be its first admin
  * (118-workspaces-only criteria 24, 27). In Personal every connection is allowed at once.
  */
 export async function createWorkspace(
@@ -713,7 +719,7 @@ export async function createWorkspace(
   actor: AuditActor,
   input: { name: string; connectionIds?: string[]; join?: boolean },
 ): Promise<WorkspaceItem> {
-  const c = await insertCompany(tx, actor, input.name);
+  const c = await insertWorkspace(tx, actor, input.name);
   const all = await tx.select({ id: aiConnections.id }).from(aiConnections).for('share');
   const picked = new Set(input.connectionIds ?? []);
   const allowed = (await getMode(tx)) === 'personal' ? all : all.filter((x) => picked.has(x.id));
@@ -723,32 +729,32 @@ export async function createWorkspace(
       .values(allowed.map((x) => ({ workspaceId: c.id, connectionId: x.id })));
   }
   if (input.join && actor.id) {
-    await upsertCompanyMember(tx, actor, { companyId: c.id, userId: actor.id, role: 'admin' });
+    await upsertWorkspaceMember(tx, actor, { workspaceId: c.id, userId: actor.id, role: 'admin' });
   }
   return (await listWorkspaces(tx, c.id))[0] as WorkspaceItem;
 }
 
-async function companyForUpdate(tx: Tx, id: string) {
-  const [c] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
+async function workspaceForUpdate(tx: Tx, id: string) {
+  const [c] = await tx.select().from(workspaces).where(eq(workspaces.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   return c;
 }
 
-export async function renameCompany(tx: Tx, m: Manager, id: string, name: string) {
+export async function renameWorkspace(tx: Tx, m: Manager, id: string, name: string) {
   requireAdminOf(m, id);
-  const n = companyName(name);
-  const c = await companyForUpdate(tx, id);
+  const n = workspaceName(name);
+  const c = await workspaceForUpdate(tx, id);
   // the form of the platform sends the name with the limits
   if (c.name === n) return c;
   const [row] = await tx
-    .update(companies)
+    .update(workspaces)
     .set({ name: n, updatedAt: new Date() })
-    .where(eq(companies.id, id))
+    .where(eq(workspaces.id, id))
     .returning();
   await audit(tx, m, {
-    companyId: c.id,
-    action: 'company.renamed',
-    targetType: 'company',
+    workspaceId: c.id,
+    action: 'workspace.renamed',
+    targetType: 'workspace',
     targetId: c.id,
     detail: { from: c.name, to: n },
   });
@@ -756,37 +762,37 @@ export async function renameCompany(tx: Tx, m: Manager, id: string, name: string
 }
 
 /** Only the super-admin archives and brings back (118 criterion 27); owner connection. */
-export async function setCompanyStatus(
+export async function setWorkspaceStatus(
   tx: Tx,
   actor: AuditActor,
   id: string,
   status: 'active' | 'archived',
 ): Promise<WorkspaceItem> {
   await lockMode(tx);
-  const c = await companyForUpdate(tx, id);
+  const c = await workspaceForUpdate(tx, id);
   const log = (
     of: { id: string; name: string },
-    action: 'company.archived' | 'company.unarchived',
+    action: 'workspace.archived' | 'workspace.unarchived',
   ) =>
     audit(tx, actor, {
-      companyId: of.id,
+      workspaceId: of.id,
       action,
-      targetType: 'company',
+      targetType: 'workspace',
       targetId: of.id,
       detail: { name: of.name },
     });
   let changes = c.status !== status;
   if (status === 'active') {
-    // of an organization that was blocked: it holds its companies shut in every query. Opening it for
+    // of an organization that was blocked: it holds its workspaces shut in every query. Opening it for
     // this one leaves the others archived
     const others = await openOrganization(tx, id);
     if (others) changes = true;
-    for (const other of others ?? []) await log(other, 'company.archived');
+    for (const other of others ?? []) await log(other, 'workspace.archived');
   }
   if (changes) {
-    if (status === 'active') await assertModeTakesCompany(tx);
-    await tx.update(companies).set({ status, updatedAt: new Date() }).where(eq(companies.id, id));
-    await log(c, status === 'archived' ? 'company.archived' : 'company.unarchived');
+    if (status === 'active') await assertModeTakesWorkspace(tx);
+    await tx.update(workspaces).set({ status, updatedAt: new Date() }).where(eq(workspaces.id, id));
+    await log(c, status === 'archived' ? 'workspace.archived' : 'workspace.unarchived');
   }
   return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
 }
@@ -797,55 +803,59 @@ export interface MemberItem {
   id: string;
   name: string;
   email: string;
-  companies: { id: string; name: string; role: 'admin' | 'agent' }[];
+  workspaces: { id: string; name: string; role: 'admin' | 'agent' }[];
 }
 
-/** The people of the companies in the scope, each with their role in every one of them. */
+/** The people of the workspaces in the scope, each with their role in every one of them. */
 export async function listMembers(tx: Tx): Promise<MemberItem[]> {
   const rows = await tx
     .select({
-      userId: companyMembers.userId,
-      role: companyMembers.role,
-      companyId: companies.id,
-      companyName: companies.name,
+      userId: workspaceMembers.userId,
+      role: workspaceMembers.role,
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
       name: users.name,
       email: users.email,
     })
-    .from(companyMembers)
-    .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .innerJoin(users, eq(users.id, companyMembers.userId));
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .innerJoin(users, eq(users.id, workspaceMembers.userId));
   const byId = new Map<string, MemberItem>();
   for (const r of rows) {
     const item = byId.get(r.userId) ?? {
       id: r.userId,
       name: r.name,
       email: r.email,
-      companies: [],
+      workspaces: [],
     };
-    item.companies.push({ id: r.companyId, name: r.companyName, role: r.role });
+    item.workspaces.push({ id: r.workspaceId, name: r.workspaceName, role: r.role });
     byId.set(r.userId, item);
   }
   const list = [...byId.values()];
   for (const it of list) {
-    it.companies.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    it.workspaces.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
   return list.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /**
  * Before an admin steps down, leaves or is taken out (AD-048, 118 criterion 13): another one stays.
- * The company row is locked first on every path that changes a membership, so two changes at once are
+ * The workspace row is locked first on every path that changes a membership, so two changes at once are
  * serialised, never deadlocked.
  */
-export async function assertAnotherAdmin(tx: Tx, companyId: string, userId: string): Promise<void> {
+export async function assertAnotherAdmin(
+  tx: Tx,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
   const [other] = await tx
-    .select({ id: companyMembers.id })
-    .from(companyMembers)
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
     .where(
       and(
-        eq(companyMembers.companyId, companyId),
-        eq(companyMembers.role, 'admin'),
-        ne(companyMembers.userId, userId),
+        eq(workspaceMembers.workspaceId, workspaceId),
+        eq(workspaceMembers.role, 'admin'),
+        ne(workspaceMembers.userId, userId),
       ),
     )
     .limit(1);
@@ -853,80 +863,83 @@ export async function assertAnotherAdmin(tx: Tx, companyId: string, userId: stri
 }
 
 /**
- * An admin sets the role of anyone in the company, other admins too, or brings in somebody of another
- * company they are an admin of (118 criterion 13). Others are invited: 404, so accounts are not searched.
+ * An admin sets the role of anyone in the workspace, other admins too, or brings in somebody of another
+ * workspace they are an admin of (118 criterion 13). Others are invited: 404, so accounts are not searched.
  */
 export async function setMemberRole(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   userId: string,
   role: 'admin' | 'agent',
 ) {
-  requireAdminOf(m, companyId);
-  const c = await companyForUpdate(tx, companyId);
+  requireAdminOf(m, workspaceId);
+  const c = await workspaceForUpdate(tx, workspaceId);
   const seats = await tx
-    .select({ companyId: companyMembers.companyId, role: companyMembers.role })
-    .from(companyMembers)
+    .select({ workspaceId: workspaceMembers.workspaceId, role: workspaceMembers.role })
+    .from(workspaceMembers)
     .where(
-      and(eq(companyMembers.userId, userId), inArray(companyMembers.companyId, m.adminCompanyIds)),
+      and(
+        eq(workspaceMembers.userId, userId),
+        inArray(workspaceMembers.workspaceId, m.adminWorkspaceIds),
+      ),
     );
   if (seats.length === 0 && !m.platform) throw new InboxError(404, 'not_found');
-  const seat = seats.find((s) => s.companyId === companyId);
+  const seat = seats.find((s) => s.workspaceId === workspaceId);
   if (seat?.role === role) return;
-  if (seat?.role === 'admin') await assertAnotherAdmin(tx, companyId, userId);
+  if (seat?.role === 'admin') await assertAnotherAdmin(tx, workspaceId, userId);
   if (!seat) {
-    if (c.status !== 'active') throw new InboxError(409, 'company_archived');
+    if (c.status !== 'active') throw new InboxError(409, 'workspace_archived');
     const [u] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId));
     if (!u) throw new InboxError(404, 'not_found');
-    await assertPersonRoom(tx, companyId, normEmail(u.email));
+    await assertPersonRoom(tx, workspaceId, normEmail(u.email));
   }
-  await upsertCompanyMember(tx, m, { companyId, userId, role });
+  await upsertWorkspaceMember(tx, m, { workspaceId, userId, role });
 }
 
 export interface Released {
-  companyId: string;
+  workspaceId: string;
   conversationId: string;
 }
 
 /**
- * Removes a company membership (criterion 24) and gives the person's open conversations of that
- * company back to the queue, with a history line of who removed it, in the same transaction.
+ * Removes a workspace membership (criterion 24) and gives the person's open conversations of that
+ * workspace back to the queue, with a history line of who removed it, in the same transaction.
  */
 export async function removeMember(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   userId: string,
 ): Promise<Released[]> {
-  // 403 before any read, whatever the id (AD-048); then the common company lock.
-  requireAdminOf(m, companyId);
-  await companyForUpdate(tx, companyId);
+  // 403 before any read, whatever the id (AD-048); then the common workspace lock.
+  requireAdminOf(m, workspaceId);
+  await workspaceForUpdate(tx, workspaceId);
   const [cm] = await tx
     .select({
-      cm: companyMembers,
-      companyName: companies.name,
+      cm: workspaceMembers,
+      workspaceName: workspaces.name,
       name: users.name,
       email: users.email,
     })
-    .from(companyMembers)
-    .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .innerJoin(users, eq(users.id, companyMembers.userId))
-    .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)))
-    .for('update', { of: companyMembers });
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+    .for('update', { of: workspaceMembers });
   if (!cm) throw new InboxError(404, 'not_found');
-  if (cm.cm.role === 'admin') await assertAnotherAdmin(tx, companyId, userId);
-  await tx.delete(companyMembers).where(eq(companyMembers.id, cm.cm.id));
+  if (cm.cm.role === 'admin') await assertAnotherAdmin(tx, workspaceId, userId);
+  await tx.delete(workspaceMembers).where(eq(workspaceMembers.id, cm.cm.id));
   // Out of its queues too (58-inbox-queues criterion 10).
   await tx
     .delete(queueMembers)
-    .where(and(eq(queueMembers.userId, userId), eq(queueMembers.companyId, companyId)));
+    .where(and(eq(queueMembers.userId, userId), eq(queueMembers.workspaceId, workspaceId)));
   const owned = await tx
     .select()
     .from(conversations)
     .where(
       and(
-        eq(conversations.companyId, companyId),
+        eq(conversations.workspaceId, workspaceId),
         eq(conversations.status, 'open'),
         eq(conversations.ownerType, 'user'),
         eq(conversations.ownerUserId, userId),
@@ -951,24 +964,24 @@ export async function removeMember(
     await history(tx, c, actor, 'release');
   }
   await audit(tx, m, {
-    companyId,
+    workspaceId,
     action: 'member.removed',
     targetType: 'user',
     targetId: userId,
     detail: {
       name: cm.name,
       email: cm.email,
-      companyName: cm.companyName,
+      workspaceName: cm.workspaceName,
       released: owned.length,
       ...(userId === m.id ? { self: true } : {}),
     },
   });
-  return owned.map((c) => ({ companyId: c.companyId, conversationId: c.id }));
+  return owned.map((c) => ({ workspaceId: c.workspaceId, conversationId: c.id }));
 }
 
 // ------------------------------------------------------------------ passwords (criteria 30, 31)
 
-/** Only the super-admin: a link opens every company of the person (118 criterion 27). */
+/** Only the super-admin: a link opens every workspace of the person (118 criterion 27). */
 export async function insertReset(
   tx: Tx | Db,
   actor: AuditActor,
@@ -1043,22 +1056,22 @@ export async function changeOwnPassword(
 
 // ------------------------------------------------------------------ super-admin (criteria 4-5, 9-12)
 
-/** A company as the super-admin sees it: never what is in its conversations. */
+/** A workspace as the super-admin sees it: never what is in its conversations. */
 export interface WorkspaceItem {
   id: string;
   name: string;
   status: 'active' | 'archived';
   limits: Limits;
-  usage: CompanyUsage;
+  usage: WorkspaceUsage;
 }
 
-/** Every company of the installation, for the super-admin. Owner connection only. */
+/** Every workspace of the installation, for the super-admin. Owner connection only. */
 export async function listWorkspaces(tx: Tx, id?: string): Promise<WorkspaceItem[]> {
   const rows = await tx
-    .select({ c: companies, shut: shutByOrganization })
-    .from(companies)
-    .where(id ? eq(companies.id, id) : undefined)
-    .orderBy(asc(companies.name), asc(companies.id));
+    .select({ c: workspaces, shut: shutByOrganization })
+    .from(workspaces)
+    .where(id ? eq(workspaces.id, id) : undefined)
+    .orderBy(asc(workspaces.name), asc(workspaces.id));
   const out: WorkspaceItem[] = [];
   for (const { c, shut } of rows) {
     out.push({
@@ -1067,29 +1080,32 @@ export async function listWorkspaces(tx: Tx, id?: string): Promise<WorkspaceItem
       // v0.1.0 may have blocked its organization: nobody gets in, as if it were archived
       status: shut ? 'archived' : c.status,
       limits: parseLimits(c.limits),
-      usage: await companyUsage(tx, c.id),
+      usage: await workspaceUsage(tx, c.id),
     });
   }
   return out;
 }
 
-/** The super-admin sets what a company may have; what it has over that stays (118 criterion 12). */
+/** The super-admin sets what a workspace may have; what it has over that stays (118 criterion 12). */
 export async function setWorkspaceLimits(
   tx: Tx,
   actor: AuditActor,
   id: string,
   input: Limits,
 ): Promise<WorkspaceItem> {
-  const c = await companyForUpdate(tx, id);
+  const c = await workspaceForUpdate(tx, id);
   const from = parseLimits(c.limits);
   const to = parseLimits(input);
   if (from.numbers === to.numbers && from.users === to.users)
     return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
-  await tx.update(companies).set({ limits: to, updatedAt: new Date() }).where(eq(companies.id, id));
+  await tx
+    .update(workspaces)
+    .set({ limits: to, updatedAt: new Date() })
+    .where(eq(workspaces.id, id));
   await audit(tx, actor, {
-    companyId: c.id,
-    action: 'company.limits_changed',
-    targetType: 'company',
+    workspaceId: c.id,
+    action: 'workspace.limits_changed',
+    targetType: 'workspace',
     targetId: c.id,
     detail: { name: c.name, from, to },
   });
@@ -1097,13 +1113,13 @@ export async function setWorkspaceLimits(
 }
 
 /**
- * The ids of the default companies (AD-060) among those the tenant context sees: the panel
- * pre-selects one in its company pickers (48-screen-layout criterion 11).
+ * The ids of the default workspaces (AD-060) among those the tenant context sees: the panel
+ * pre-selects one in its workspace pickers (48-screen-layout criterion 11).
  */
-export async function defaultCompanyIds(tx: Tx): Promise<string[]> {
+export async function defaultWorkspaceIds(tx: Tx): Promise<string[]> {
   const rows = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.isDefault, true), eq(companies.status, 'active')));
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(and(eq(workspaces.isDefault, true), eq(workspaces.status, 'active')));
   return rows.map((r) => r.id);
 }

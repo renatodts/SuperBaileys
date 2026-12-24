@@ -18,13 +18,13 @@ export interface PhotoCandidate {
 /**
  * The photos of a context (oldest first) that go to the model: the newest ones the customer sent
  * since the bot last answered, or else only the last recent one ("how much is this?"). One a
- * person of the company already answered, or an old one, never goes.
+ * person of the workspace already answered, or an old one, never goes.
  */
 export function choosePhotos(
   context: readonly PhotoCandidate[],
   o: {
     now: Date;
-    /** When a person of the company last wrote in the conversation. */
+    /** When a person of the workspace last wrote in the conversation. */
     personAt: Date | null;
   },
 ): string[] {

@@ -7,7 +7,7 @@ export interface OneTimeLink {
   /** Whom it is for. */
   title?: string;
   note: string;
-  /** The same link on the company's own domain. */
+  /** The same link on the workspace's own domain. */
   alt: string | null;
 }
 

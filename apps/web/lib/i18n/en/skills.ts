@@ -11,7 +11,7 @@ export const skills = {
   couldntDeleteTheSkill: "Couldn't delete the skill.",
   editSkill: 'Edit skill',
   newSkill: 'New skill',
-  companySkills: 'Workspace skills',
+  workspaceSkills: 'Workspace skills',
   skill: 'Skill',
   agents: 'Agents',
   globalSkills: 'Global skills',

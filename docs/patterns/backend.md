@@ -39,23 +39,23 @@ Copy `apps/api/src/sales-routes.ts`. The shape:
 5. Non-GET routes need the `x-sb-csrf: 1` header (hook in `routes.ts`, AD-017): nothing to add.
 6. After the commit, publish a realtime event (below). Register the file in `routes.ts`.
 7. Test in `apps/api/test/<area>-api.test.ts` with `app.inject`, including 401, 403, 404 and a
-   second company that must not see the row.
+   second workspace that must not see the row.
 8. A route that spends a provider call is limited after the access check: `withinRate` (a
    fixed window per minute; check the narrowest key first, as the models list does per user,
-   then per agency) and, for calls that can run long, `takeSlot` from `@superbaileys/shared`
+   then per workspace) and, for calls that can run long, `takeSlot` from `@superbaileys/shared`
    (in-flight slots that free themselves after a lifetime longer than the slowest call; never a
    bare `INCR` counter, which leaks on a crash).
 
 ## A new table
 
-1. Add it to `packages/db/src/schema.ts` with `agency_id` (and `company_id` when it belongs to a
-   company), then `pnpm db:generate` for the drizzle migration.
+1. Add it to `packages/db/src/schema.ts` with `workspace_id` when it belongs to a
+   workspace, then `pnpm db:generate` for the drizzle migration.
 2. Add a hand-written migration after it for what drizzle-kit does not emit: `ENABLE` and
-   `FORCE ROW LEVEL SECURITY`, the tenant policy (company tables call `app_company_visible`),
-   composite tenant foreign keys (`(id, agency_id, company_id)`), CHECK constraints, grants. Copy
+   `FORCE ROW LEVEL SECURITY`, the tenant policy (workspace tables call `app_workspace_visible`),
+   composite tenant foreign keys (`(id, workspace_id)`), CHECK constraints, grants. Copy
    `packages/db/migrations/0021_ai_tools_rls.sql`.
 3. `findRlsGaps` (`src/rls-coverage.ts`) must stay empty: its test fails on a table with
-   `agency_id` and no forced RLS or policy (AD-003).
+   `workspace_id` and no forced RLS or policy (AD-003).
 4. Instance-level tables (no tenant) are read through `withSystem` on the owner connection and
    usually only readable by the runtime role (REVOKE in `src/roles.ts`).
 5. Migrations run while the previous release still serves (AD-030): add first, remove in a later
@@ -77,7 +77,7 @@ Copy `apps/api/src/sales-routes.ts`. The shape:
 
 ## Realtime events
 
-After the transaction commits, publish `{agencyId, companyId, kind, ...ids}` with
+After the transaction commits, publish `{workspaceId, kind, ...ids}` with
 `publishRealtime` (`packages/shared/src/realtime.ts`) on Redis `rt:events`. Ids only, never
 names, phones or text (AD-016). A new `kind` goes into `realtimeEventSchema`; the screen that shows
 the data listens and refetches. A failed publish never fails the request (routes catch it).

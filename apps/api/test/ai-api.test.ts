@@ -47,7 +47,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, other] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Alheia' }])
       .returning();
     if (!x || !y || !other) throw new Error('seed');
@@ -65,10 +65,10 @@ beforeAll(async () => {
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
     await makeAdmins(tx, [u.Olga], other.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     Object.assign(id, {
       x: x.id,
@@ -112,7 +112,7 @@ afterAll(async () => {
   await p.close();
 });
 
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
 const cookies = new Map<string, string>();
 
 async function login(name: string) {
@@ -135,7 +135,8 @@ async function as(name: string) {
   const send = (method: 'POST' | 'PATCH' | 'PUT') => (url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
   return {
-    get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
+    get: (url: string) =>
+      app.inject({ method: 'GET', url, headers: { cookie, 'x-sb-names': '2' } }),
     post: send('POST'),
     patch: send('PATCH'),
     put: send('PUT'),
@@ -145,7 +146,7 @@ async function as(name: string) {
 
 let connId = '';
 
-/** Lets the two companies of the first agency use a connection. */
+/** Lets the two workspaces use a connection. */
 async function allow(connection: string) {
   const sara = await as('sara');
   for (const w of [id.x, id.y]) {
@@ -174,7 +175,7 @@ describe('S1: connections', () => {
       baseUrl: p.url,
       keyState: 'ok',
       keyHint: 'WXYZ',
-      monthlyTokensPerCompany: 2_000_000,
+      monthlyTokensPerWorkspace: 2_000_000,
       agents: 0,
     });
     connId = item.id;
@@ -218,9 +219,9 @@ describe('S1: connections', () => {
     expect(await bad({ baseUrl: 'https://api.example.com/v1', apiKey: 'has space' })).toBe(
       'invalid_key',
     );
-    expect(await bad({ baseUrl: 'https://api.example.com/v1', monthlyTokensPerCompany: -1 })).toBe(
-      'invalid_budget',
-    );
+    expect(
+      await bad({ baseUrl: 'https://api.example.com/v1', monthlyTokensPerWorkspace: -1 }),
+    ).toBe('invalid_budget');
     // 42-cloudflare-preset criterion 1: only an account's AI base URL
     const cf = (baseUrl: string) =>
       bad({ preset: 'cloudflare', name: `CF ${baseUrl.length}`, baseUrl });
@@ -256,7 +257,7 @@ describe('S1: connections', () => {
       (await bruno.post('/admin/ai/connections', { name: 'B', preset: 'openai' })).statusCode,
     ).toBe(403);
     expect(
-      (await bruno.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 9 }))
+      (await bruno.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerWorkspace: 9 }))
         .statusCode,
     ).toBe(403);
     expect((await bruno.post(`/admin/ai/connections/${connId}/test`)).statusCode).toBe(403);
@@ -362,7 +363,7 @@ describe('S1: connections', () => {
     const list = await other.inject({
       method: 'GET',
       url: '/admin/ai/connections',
-      headers: { cookie },
+      headers: { cookie, 'x-sb-names': '2' },
     });
     expect(list.json().connections[0]).toMatchObject({ keyState: 'unreadable' });
     const test = await other.inject({
@@ -388,8 +389,8 @@ const draft = () => ({
 describe('S2: AI agents', () => {
   it('creates with the first connection and its default model; edits; validates (16-18)', async () => {
     const bruno = await as('bruno');
-    expect((await bruno.get(`/ai-agents?companyId=${id.x}`)).json()).toEqual([]);
-    const res = await bruno.post('/ai-agents', { companyId: id.x, name: 'Vendas' });
+    expect((await bruno.get(`/ai-agents?workspaceId=${id.x}`)).json()).toEqual([]);
+    const res = await bruno.post('/ai-agents', { workspaceId: id.x, name: 'Vendas' });
     expect(res.statusCode).toBe(201);
     agentId = res.json().id;
     expect((await bruno.get(`/ai-agents/${agentId}`)).json()).toMatchObject({
@@ -431,10 +432,10 @@ describe('S2: AI agents', () => {
     expect(await err({ connectionId: '00000000-0000-4000-8000-000000000000' })).toBe(
       'invalid_connection',
     );
-    expect((await bruno.post('/ai-agents', { companyId: id.x, name: 'Vendas' })).json().error).toBe(
-      'name_taken',
-    );
-    expect((await bruno.get(`/ai-agents?companyId=${id.x}`)).json()).toEqual([
+    expect(
+      (await bruno.post('/ai-agents', { workspaceId: id.x, name: 'Vendas' })).json().error,
+    ).toBe('name_taken');
+    expect((await bruno.get(`/ai-agents?workspaceId=${id.x}`)).json()).toEqual([
       expect.objectContaining({
         id: agentId,
         name: 'Vendas',
@@ -446,7 +447,7 @@ describe('S2: AI agents', () => {
     // the tools that fill contacts: one with no field picked changes nothing, and the settings say so
     const fill = async (patch: object) => {
       await bruno.patch(`/ai-agents/${agentId}`, patch);
-      return (await bruno.get(`/ai-agents?companyId=${id.x}`)).json()[0];
+      return (await bruno.get(`/ai-agents?workspaceId=${id.x}`)).json()[0];
     };
     expect(await fill({ tools: ['read_contact', 'save_field', 'suggest_tag'] })).toMatchObject({
       autofillTools: ['suggest_tag'],
@@ -461,7 +462,7 @@ describe('S2: AI agents', () => {
     await bruno.patch(`/ai-agents/${agentId}`, { tools: [] });
   });
 
-  it('duplicates with "(copy)", deletes, and keeps companies apart (20, 21)', async () => {
+  it('duplicates with "(copy)", deletes, and keeps workspaces apart (20, 21)', async () => {
     const bruno = await as('bruno');
     const d1 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
     const d2 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
@@ -475,31 +476,31 @@ describe('S2: AI agents', () => {
     expect((await bruno.get(`/ai-agents/${d2}`)).statusCode).toBe(404);
     const yuri = await as('yuri');
     expect((await yuri.get(`/ai-agents/${agentId}`)).statusCode).toBe(404);
-    expect((await yuri.get(`/ai-agents?companyId=${id.x}`)).statusCode).toBe(404);
+    expect((await yuri.get(`/ai-agents?workspaceId=${id.x}`)).statusCode).toBe(404);
     const ana = await as('ana');
-    expect((await ana.get(`/ai-agents?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await ana.get(`/ai-agents?workspaceId=${id.x}`)).statusCode).toBe(403);
     expect((await ana.get(`/ai-agents/${agentId}`)).statusCode).toBe(403);
     const olga = await as('olga');
     expect((await olga.get(`/ai-agents/${agentId}`)).statusCode).toBe(404);
-    expect((await olga.post('/ai-agents', { companyId: id.other, name: 'X' })).json().error).toBe(
+    expect((await olga.post('/ai-agents', { workspaceId: id.other, name: 'X' })).json().error).toBe(
       'no_connection',
     );
     const mara = await as('mara');
-    expect((await mara.get(`/ai-agents?companyId=${id.x}`)).json()).toHaveLength(2);
+    expect((await mara.get(`/ai-agents?workspaceId=${id.x}`)).json()).toHaveLength(2);
   });
 
   it('refuses a 51st agent (21)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.aiAgents).values(
         Array.from({ length: 48 }, (_, i) => ({
-          companyId: id.x,
+          workspaceId: id.x,
           name: `n${i}`,
           connectionId: connId,
         })),
       ),
     );
     const bruno = await as('bruno');
-    expect((await bruno.post('/ai-agents', { companyId: id.x, name: 'Mais' })).json().error).toBe(
+    expect((await bruno.post('/ai-agents', { workspaceId: id.x, name: 'Mais' })).json().error).toBe(
       'limit_reached',
     );
     expect((await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().error).toBe(
@@ -514,14 +515,14 @@ describe('S2: AI agents', () => {
     const sara = await as('sara');
     const res = await sara.del(`/admin/ai/connections/${connId}`);
     expect(res.statusCode).toBe(409);
-    // 46-aiconn-delete: the agents are named, with their company
+    // 46-aiconn-delete: the agents are named, with their workspace
     expect(res.json()).toMatchObject({ error: 'connection_in_use', agents: 2, transcriptions: 0 });
-    const names = res.json().agentNames as { name: unknown; company: unknown }[];
+    const names = res.json().agentNames as { name: unknown; workspace: unknown }[];
     expect(names).toHaveLength(2);
-    expect(names.every((n) => typeof n.name === 'string' && typeof n.company === 'string')).toBe(
+    expect(names.every((n) => typeof n.name === 'string' && typeof n.workspace === 'string')).toBe(
       true,
     );
-    expect(res.json().companies).toEqual([]);
+    expect(res.json().workspaces).toEqual([]);
     expect((await sara.get('/admin/ai/connections')).json().connections[0].agents).toBe(2);
   });
 });
@@ -530,7 +531,7 @@ describe('S3: "Test"', () => {
   it('sends instructions plus transcript, without temperature when empty, and records usage (22, 25)', async () => {
     const bruno = await as('bruno');
     const res = await bruno.post('/ai-agents/test', {
-      companyId: id.x,
+      workspaceId: id.x,
       agentId,
       agent: draft(),
       messages: [{ role: 'user', content: 'oi' }],
@@ -556,7 +557,7 @@ describe('S3: "Test"', () => {
     expect(sent?.body).not.toContain(KEY);
     const rows = await owner.db.select().from(schema.aiUsage);
     expect(rows.at(-1)).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       agentId,
       connectionId: connId,
       source: 'test',
@@ -571,7 +572,7 @@ describe('S3: "Test"', () => {
     const bruno = await as('bruno');
     p.on('/chat/completions', { status: 401, json: { error: { message: 'bad key' } } });
     const res = await bruno.post('/ai-agents/test', {
-      companyId: id.x,
+      workspaceId: id.x,
       agent: { ...draft(), instructions: '' },
       messages: [{ role: 'user', content: 'oi' }],
     });
@@ -590,7 +591,7 @@ describe('S3: "Test"', () => {
     const rows = await owner.db.select().from(schema.aiUsage);
     expect(rows.at(-1)).toMatchObject({ outcome: 'ai_auth', promptTokens: 0, agentId: null });
     const bad = async (messages: unknown) =>
-      (await bruno.post('/ai-agents/test', { companyId: id.x, agent: draft(), messages })).json()
+      (await bruno.post('/ai-agents/test', { workspaceId: id.x, agent: draft(), messages })).json()
         .error;
     expect(await bad([])).toBe('invalid_messages');
     expect(await bad([{ role: 'user', content: ' ' }])).toBe('invalid_messages');
@@ -602,7 +603,7 @@ describe('S3: "Test"', () => {
     expect(
       (
         await ana.post('/ai-agents/test', {
-          companyId: id.x,
+          workspaceId: id.x,
           agent: draft(),
           messages: [{ role: 'user', content: 'oi' }],
         })
@@ -610,32 +611,36 @@ describe('S3: "Test"', () => {
     ).toBe(403);
   });
 
-  it('refuses once the company used its monthly budget; other companies still test (23a, 33)', async () => {
+  it('refuses once the workspace used its monthly budget; other workspaces still test (23a, 33)', async () => {
     const sara = await as('sara');
     const bruno = await as('bruno');
     const yuri = await as('yuri');
     const msg = { agent: draft(), messages: [{ role: 'user', content: 'oi' }] };
-    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 0 });
-    expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().error).toBe(
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerWorkspace: 0 });
+    expect((await bruno.post('/ai-agents/test', { workspaceId: id.x, ...msg })).json().error).toBe(
       'budget_exhausted',
     );
     // used so far: 15 tokens; budget 16 lets one more call through, then refuses
-    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 16 });
-    expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().ok).toBe(true);
-    const over = await bruno.post('/ai-agents/test', { companyId: id.x, ...msg });
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerWorkspace: 16 });
+    expect((await bruno.post('/ai-agents/test', { workspaceId: id.x, ...msg })).json().ok).toBe(
+      true,
+    );
+    const over = await bruno.post('/ai-agents/test', { workspaceId: id.x, ...msg });
     expect([over.statusCode, over.json().error]).toEqual([429, 'budget_exhausted']);
-    expect((await yuri.post('/ai-agents/test', { companyId: id.y, ...msg })).json().ok).toBe(true);
+    expect((await yuri.post('/ai-agents/test', { workspaceId: id.y, ...msg })).json().ok).toBe(
+      true,
+    );
     const usage = (await sara.get('/admin/ai/usage')).json();
     expect(usage.rows[0]).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       connectionName: 'Fake',
       calls: 3,
       promptTokens: 24,
       completionTokens: 6,
       budget: 16,
     });
-    expect(usage.rows[1]).toMatchObject({ companyId: id.y, calls: 1 });
-    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerCompany: 2_000_000 });
+    expect(usage.rows[1]).toMatchObject({ workspaceId: id.y, calls: 1 });
+    await sara.patch(`/admin/ai/connections/${connId}`, { monthlyTokensPerWorkspace: 2_000_000 });
     expect((await sara.get('/admin/ai/usage?month=2020-01')).json()).toEqual({
       month: '2020-01',
       rows: [],
@@ -643,7 +648,7 @@ describe('S3: "Test"', () => {
     expect((await sara.get('/admin/ai/usage?month=2020-13')).statusCode).toBe(400);
   });
 
-  it('at most 3 tests in flight per company (35)', async () => {
+  it('at most 3 tests in flight per workspace (35)', async () => {
     const bruno = await as('bruno');
     p.on('/chat/completions', {
       delayMs: 300,
@@ -656,7 +661,7 @@ describe('S3: "Test"', () => {
     const results = await Promise.all(
       Array.from({ length: 6 }, () =>
         bruno.post('/ai-agents/test', {
-          companyId: id.x,
+          workspaceId: id.x,
           agent: draft(),
           messages: [{ role: 'user', content: 'oi' }],
         }),
@@ -679,7 +684,7 @@ describe('S3: "Test"', () => {
     expect(
       (
         await bruno.post('/ai-agents/test', {
-          companyId: id.x,
+          workspaceId: id.x,
           agent: draft(),
           messages: [{ role: 'user', content: 'oi' }],
         })
@@ -696,11 +701,11 @@ describe('S3: "Test"', () => {
 describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () => {
   it('runs the AI step against the real model, follows the route, records test usage (32, 31)', async () => {
     const yuri = await as('yuri');
-    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Vendedora' })).json().id;
+    const ai = (await yuri.post('/ai-agents', { workspaceId: id.y, name: 'Vendedora' })).json().id;
     // the check of the answers has its own test (114-check-before-answer)
     await yuri.patch(`/ai-agents/${ai}`, { checkReplies: false });
     const flowAgent = (
-      await yuri.post('/bot-agents', { companyId: id.y, name: 'Principal' })
+      await yuri.post('/bot-agents', { workspaceId: id.y, name: 'Principal' })
     ).json().id;
     const flow = {
       version: 2,
@@ -719,7 +724,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
       },
     };
     expect((await yuri.patch(`/bot-agents/${flowAgent}`, { flow })).statusCode).toBe(200);
-    // another company's AI agent is refused on save (4)
+    // another workspace's AI agent is refused on save (4)
     const bad = await yuri.patch(`/bot-agents/${flowAgent}`, {
       flow: {
         ...flow,
@@ -729,11 +734,11 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(bad.statusCode).toBe(422);
     expect(bad.json().problems).toEqual([{ stepId: 'vendas', code: 'missing_agent' }]);
 
-    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const first = (await yuri.post('/bot-agents/simulate', { workspaceId: id.y, flow })).json();
     expect(first).toMatchObject({ replies: ['Bem-vindo!'], awaitingAi: true });
     p.requests.length = 0;
     const reply = await yuri.post('/bot-agents/simulate-ai', {
-      companyId: id.y,
+      workspaceId: id.y,
       flow,
       state: first.state,
       transcript: [
@@ -776,7 +781,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     });
     const routed = (
       await yuri.post('/bot-agents/simulate-ai', {
-        companyId: id.y,
+        workspaceId: id.y,
         flow,
         state: reply.json().state,
         transcript: [{ role: 'customer', text: 'fechado, quero pão' }],
@@ -812,7 +817,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     }));
     const followed = (
       await yuri.post('/bot-agents/simulate-ai', {
-        companyId: id.y,
+        workspaceId: id.y,
         flow,
         state: reply.json().state,
         transcript: [{ role: 'customer', text: 'quanto custa?' }],
@@ -830,7 +835,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(
       (
         await ana.post('/bot-agents/simulate-ai', {
-          companyId: id.x,
+          workspaceId: id.x,
           flow,
           state: first.state,
           transcript: [],
@@ -840,7 +845,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
   });
   it('"Test" follows "No decision" after maxTurns, without a model call (33, review 4)', async () => {
     const yuri = await as('yuri');
-    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Curta' })).json().id;
+    const ai = (await yuri.post('/ai-agents', { workspaceId: id.y, name: 'Curta' })).json().id;
     const flow = {
       version: 2,
       start: 'vendas',
@@ -856,10 +861,10 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
         fim: { type: 'end', text: 'Sem decisão' },
       },
     };
-    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const first = (await yuri.post('/bot-agents/simulate', { workspaceId: id.y, flow })).json();
     const turn = (state: unknown, text: string) =>
       yuri.post('/bot-agents/simulate-ai', {
-        companyId: id.y,
+        workspaceId: id.y,
         flow,
         state,
         transcript: [{ role: 'customer', text }],
@@ -868,7 +873,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
     expect(one).toMatchObject({ ok: true, replies: ['Olá!'] });
     const answered = (
       await yuri.post('/bot-agents/simulate', {
-        companyId: id.y,
+        workspaceId: id.y,
         flow,
         state: one.state,
         text: 'quero',
@@ -882,16 +887,16 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
   });
   it('"Test" ends as a loop at 5 AI turns in a row, without a model call (117-flow-loops 6)', async () => {
     const yuri = await as('yuri');
-    const agentId = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Volta' })).json().id;
+    const agentId = (await yuri.post('/ai-agents', { workspaceId: id.y, name: 'Volta' })).json().id;
     const flow = {
       version: 2,
       start: 'vendas',
       steps: { vendas: { type: 'ai', agentId, goal: 'Vender', routes: [] } },
     };
-    const { state } = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const { state } = (await yuri.post('/bot-agents/simulate', { workspaceId: id.y, flow })).json();
     p.requests.length = 0;
     const end = await yuri.post('/bot-agents/simulate-ai', {
-      companyId: id.y,
+      workspaceId: id.y,
       flow,
       // the state as the api answered it, `loop` included
       state: { ...state, run: { ...state.run, ai: { turns: 0, chain: 5 } } },
@@ -910,7 +915,7 @@ describe('16-ai-step: the flow "Test" at an AI step and the agent in use', () =>
 describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
   it('shows the deal it would create, filled by the model or not, and creates none', async () => {
     const yuri = await as('yuri');
-    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Do funil' })).json().id;
+    const ai = (await yuri.post('/ai-agents', { workspaceId: id.y, name: 'Do funil' })).json().id;
     const flow = {
       version: 2,
       start: 'neg',
@@ -926,11 +931,11 @@ describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
         fim: { type: 'end', text: 'Pronto' },
       },
     };
-    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const first = (await yuri.post('/bot-agents/simulate', { workspaceId: id.y, flow })).json();
     expect(first).toMatchObject({ replies: [], awaitingAi: true });
     // a customer message meanwhile still waits for the fill
     const mid = await yuri.post('/bot-agents/simulate', {
-      companyId: id.y,
+      workspaceId: id.y,
       flow,
       state: first.state,
       text: 'oi',
@@ -938,7 +943,7 @@ describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
     expect(mid.json()).toMatchObject({ replies: [], awaitingAi: true });
     const run = () =>
       yuri.post('/bot-agents/simulate-ai', {
-        companyId: id.y,
+        workspaceId: id.y,
         flow,
         state: first.state,
         transcript: [{ role: 'customer', text: 'quero pão' }],
@@ -978,7 +983,7 @@ describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
       deals: [{ title: 'Novo negócio', notes: ['ai_provider_error', 'title'] }],
     });
     expect(
-      await owner.db.select().from(schema.deals).where(eq(schema.deals.companyId, id.y)),
+      await owner.db.select().from(schema.deals).where(eq(schema.deals.workspaceId, id.y)),
     ).toEqual([]);
   });
 });
@@ -986,7 +991,7 @@ describe('57-flow-deal-step: "Test" at a deal step (13)', () => {
 describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tools', () => {
   it('lists the catalog for admins only (1)', async () => {
     const bruno = await as('bruno');
-    const list = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/ai-tools?workspaceId=${id.x}`)).json();
     expect(list.map((t: { id: string }) => t.id)).toEqual([
       'read_contact',
       'save_field',
@@ -1012,8 +1017,8 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
       group: 'default',
       available: true,
     });
-    expect((await (await as('ana')).get(`/ai-tools?companyId=${id.x}`)).statusCode).toBe(403);
-    expect((await bruno.get(`/ai-tools?companyId=${id.other}`)).statusCode).toBe(404);
+    expect((await (await as('ana')).get(`/ai-tools?workspaceId=${id.x}`)).statusCode).toBe(403);
+    expect((await bruno.get(`/ai-tools?workspaceId=${id.other}`)).statusCode).toBe(404);
   });
 
   it('stores ticked tools and refuses unknown or repeated ones (2, 3)', async () => {
@@ -1036,7 +1041,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
     });
     expect([old.statusCode, old.json().tools]).toEqual([200, ['date_time', 'calculator']]);
     const test = await bruno.post('/ai-agents/test', {
-      companyId: id.x,
+      workspaceId: id.x,
       agent: { ...draft(), tools: ['nada'] },
       messages: [{ role: 'user', content: 'oi' }],
     });
@@ -1078,7 +1083,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
     );
     const res = (
       await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agentId,
         agent: { ...draft(), tools: ['calculadora', 'calculator'], checkReplies: false },
         messages: [{ role: 'user', content: 'quanto dá 3 de 34,90?' }],
@@ -1103,25 +1108,23 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
 });
 
 describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
-  it("stores the picked fields and tags and refuses another company's (13a)", async () => {
+  it("stores the picked fields and tags and refuses another workspace's (13a)", async () => {
     const bruno = await as('bruno');
     const ids = await withSystem(owner.db, async (tx) => {
-      const [x] = await tx.select().from(schema.companies).where(eq(schema.companies.id, id.x));
       const [t] = await tx
         .insert(schema.tags)
-        .values({ companyId: id.x, name: 'Lead', color: 'red' })
+        .values({ workspaceId: id.x, name: 'Lead', color: 'red' })
         .returning();
       await tx.insert(schema.customFields).values({
-        companyId: id.x,
+        workspaceId: id.x,
         key: 'email',
         label: 'E-mail',
         type: 'text',
       });
-      const [o] = await tx.select().from(schema.companies).where(eq(schema.companies.id, id.other));
       const [ot] = await tx
         .insert(schema.tags)
         .values({
-          companyId: id.other,
+          workspaceId: id.other,
           name: 'Lead',
           color: 'red',
         })
@@ -1140,20 +1143,15 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
       dealFields: [],
     });
     await withSystem(owner.db, async (tx) => {
-      const [x, o] = await Promise.all(
-        [id.x, id.other].map((c) =>
-          tx.select().from(schema.companies).where(eq(schema.companies.id, c)),
-        ),
-      );
       await tx.insert(schema.dealFields).values([
         {
-          companyId: id.x,
+          workspaceId: id.x,
           key: 'cep',
           label: 'CEP',
           type: 'text',
         },
         {
-          companyId: id.other,
+          workspaceId: id.other,
           key: 'alheio',
           label: 'A',
           type: 'text',
@@ -1229,7 +1227,7 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
     const tools = ['read_contact', 'save_field', 'add_tag', 'create_deal', 'move_deal'];
     const res = (
       await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agentId,
         agent: { ...draft(), tools },
         messages: [{ role: 'user', content: 'quero comprar' }],
@@ -1253,7 +1251,7 @@ describe('18-ai-tools S2: CRM choices and "Test" never writes', () => {
 });
 
 describe('76-ai-vision: who reads images', () => {
-  it('a master marks up to 50 models; a company admin sees them (2)', async () => {
+  it('a master marks up to 50 models; a workspace admin sees them (2)', async () => {
     const sara = await as('sara');
     const set = (imageModels: unknown) =>
       sara.patch(`/admin/ai/connections/${connId}`, { imageModels });
@@ -1368,7 +1366,7 @@ describe('76-ai-vision: who reads images', () => {
 
   it('the switch is off for a new agent, is kept by other edits and copied (1)', async () => {
     const bruno = await as('bruno');
-    const made = (await bruno.post('/ai-agents', { companyId: id.x, name: 'Olhos' })).json().id;
+    const made = (await bruno.post('/ai-agents', { workspaceId: id.x, name: 'Olhos' })).json().id;
     const read = async (agent: string) =>
       (await bruno.get(`/ai-agents/${agent}`)).json().readImages;
     expect(await read(made)).toBe(false);
@@ -1423,7 +1421,7 @@ describe('114-check-before-answer: both "Test" chats run the check', () => {
     const ask = async (over: object) =>
       (
         await bruno.post('/ai-agents/test', {
-          companyId: id.x,
+          workspaceId: id.x,
           agent: { ...draft(), ...over },
           messages: [{ role: 'user', content: 'quanto custa?' }],
         })
@@ -1441,7 +1439,7 @@ describe('114-check-before-answer: both "Test" chats run the check', () => {
     expect(off.reply).toBe('Custa R$ 10.');
     expect(off.check).toBeUndefined();
 
-    const made = (await bruno.post('/ai-agents', { companyId: id.x, name: 'Confere' })).json().id;
+    const made = (await bruno.post('/ai-agents', { workspaceId: id.x, name: 'Confere' })).json().id;
     const saved = async (agent: string) =>
       (await bruno.get(`/ai-agents/${agent}`)).json().checkReplies;
     expect(await saved(made)).toBe(true);
@@ -1455,7 +1453,7 @@ describe('114-check-before-answer: both "Test" chats run the check', () => {
 
   it("the flow's follows the saved switch (7, 10)", async () => {
     const yuri = await as('yuri');
-    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Confere' })).json().id;
+    const ai = (await yuri.post('/ai-agents', { workspaceId: id.y, name: 'Confere' })).json().id;
     const flow = {
       version: 2,
       start: 'vendas',
@@ -1470,12 +1468,12 @@ describe('114-check-before-answer: both "Test" chats run the check', () => {
       },
     };
     const first = (
-      await yuri.post('/bot-agents/simulate', { companyId: id.y, flow, text: 'oi' })
+      await yuri.post('/bot-agents/simulate', { workspaceId: id.y, flow, text: 'oi' })
     ).json();
     const ask = async () =>
       (
         await yuri.post('/bot-agents/simulate-ai', {
-          companyId: id.y,
+          workspaceId: id.y,
           flow,
           state: first.state,
           transcript: [{ role: 'customer', text: 'quanto custa?' }],
@@ -1539,7 +1537,7 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       const yuris = await yuri.get(`/ai-connections/${connId}/models`);
       expect(yuris.statusCode).toBe(200);
       expect(yuris.json()).toMatchObject({ ok: true, models: ['a-model'] });
-      // another agency's user gets 404
+      // a user of no shared workspace gets 404
       expect((await olga.get(`/ai-connections/${connId}/models`)).statusCode).toBe(404);
     } finally {
       p.reset('/models');
@@ -1549,39 +1547,39 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
 });
 
 describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
-  it('the company switch: admins and masters, 404 elsewhere, audited once (9)', async () => {
+  it('the workspace switch: admins and masters, 404 elsewhere, audited once (9)', async () => {
     const bruno = await as('bruno');
     const ana = await as('ana');
     const olga = await as('olga');
-    expect((await bruno.get(`/companies/${id.x}/ai-autofill`)).json()).toEqual({
-      companyId: id.x,
+    expect((await bruno.get(`/workspaces/${id.x}/ai-autofill`)).json()).toEqual({
+      workspaceId: id.x,
       enabled: true,
     });
-    expect((await ana.get(`/companies/${id.x}/ai-autofill`)).statusCode).toBe(403);
-    expect((await ana.put(`/companies/${id.x}/ai-autofill`, { enabled: false })).statusCode).toBe(
+    expect((await ana.get(`/workspaces/${id.x}/ai-autofill`)).statusCode).toBe(403);
+    expect((await ana.put(`/workspaces/${id.x}/ai-autofill`, { enabled: false })).statusCode).toBe(
       403,
     );
-    expect((await bruno.get(`/companies/${id.y}/ai-autofill`)).statusCode).toBe(404);
-    expect((await olga.get(`/companies/${id.x}/ai-autofill`)).statusCode).toBe(404);
-    expect((await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: 'no' })).statusCode).toBe(
+    expect((await bruno.get(`/workspaces/${id.y}/ai-autofill`)).statusCode).toBe(404);
+    expect((await olga.get(`/workspaces/${id.x}/ai-autofill`)).statusCode).toBe(404);
+    expect((await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: 'no' })).statusCode).toBe(
       400,
     );
-    const unauth = await app.inject({ method: 'GET', url: `/companies/${id.x}/ai-autofill` });
+    const unauth = await app.inject({ method: 'GET', url: `/workspaces/${id.x}/ai-autofill` });
     expect(unauth.statusCode).toBe(401);
     for (let i = 0; i < 2; i++) {
-      const off = await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
-      expect(off.json()).toEqual({ companyId: id.x, enabled: false });
+      const off = await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: false });
+      expect(off.json()).toEqual({ workspaceId: id.x, enabled: false });
     }
     const mara = await as('mara');
-    expect((await mara.put(`/companies/${id.x}/ai-autofill`, { enabled: true })).json()).toEqual({
-      companyId: id.x,
+    expect((await mara.put(`/workspaces/${id.x}/ai-autofill`, { enabled: true })).json()).toEqual({
+      workspaceId: id.x,
       enabled: true,
     });
     const rows = await withSystem(owner.db, (tx) =>
       tx
         .select()
         .from(schema.auditLog)
-        .where(eq(schema.auditLog.action, 'company.ai_autofill'))
+        .where(eq(schema.auditLog.action, 'workspace.ai_autofill'))
         .orderBy(schema.auditLog.createdAt),
     );
     expect(rows.map((r) => r.detail)).toEqual([
@@ -1590,11 +1588,11 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
     ]);
   });
 
-  it('the contact switch: any member, audited, shown with the company switch (8, 8a)', async () => {
+  it('the contact switch: any member, audited, shown with the workspace switch (8, 8a)', async () => {
     const contactId = await withSystem(owner.db, async (tx) => {
       const [c] = await tx
         .insert(schema.contacts)
-        .values({ companyId: id.x, name: 'Bia', phone: '5511988887777' })
+        .values({ workspaceId: id.x, name: 'Bia', phone: '5511988887777' })
         .returning();
       return c?.id as string;
     });
@@ -1607,26 +1605,26 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       aiAutofillOff: true,
-      companyAiAutofill: true,
+      workspaceAiAutofill: true,
       botDisabled: false,
     });
     await ana.patch(`/contacts/${contactId}`, { aiAutofillOff: true });
     const bruno = await as('bruno');
-    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
+    await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: false });
     expect((await ana.get(`/contacts/${contactId}`)).json()).toMatchObject({
       aiAutofillOff: true,
-      companyAiAutofill: false,
+      workspaceAiAutofill: false,
     });
-    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: true });
+    await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: true });
     const rows = await withSystem(owner.db, (tx) =>
       tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'contact.ai_autofill')),
     );
     expect(rows.map((r) => r.detail)).toEqual([{ from: false, to: true }]);
   });
 
-  it('"Test" simulates the note and hides fill tools while the company switch is off (6, 7a)', async () => {
+  it('"Test" simulates the note and hides fill tools while the workspace switch is off (6, 7a)', async () => {
     const bruno = await as('bruno');
-    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
+    await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: false });
     let n = 0;
     p.on('/chat/completions', () =>
       ++n === 1
@@ -1664,7 +1662,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
     try {
       const res = (
         await bruno.post('/ai-agents/test', {
-          companyId: id.x,
+          workspaceId: id.x,
           agentId,
           agent: { ...draft(), tools: ['save_field', 'internal_note'] },
           messages: [{ role: 'user', content: 'quero trocar' }],
@@ -1680,7 +1678,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Test"', () => {
       expect((sent.tools ?? []).map((t) => t.function.name)).toEqual(['internal_note']);
     } finally {
       p.reset('/chat/completions');
-      await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: true });
+      await bruno.put(`/workspaces/${id.x}/ai-autofill`, { enabled: true });
     }
   });
 });

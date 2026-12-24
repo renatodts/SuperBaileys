@@ -44,7 +44,7 @@ describe('calculator (6)', () => {
 });
 
 describe('date_time (5)', () => {
-  it('uses the company timezone and a Portuguese weekday', () => {
+  it('uses the workspace timezone and a Portuguese weekday', () => {
     const at = new Date('2026-12-20T22:30:00Z');
     expect(dateTimeText(at, 'America/Sao_Paulo')).toBe(
       'domingo, 20/12/2026 19:30 (America/Sao_Paulo)',

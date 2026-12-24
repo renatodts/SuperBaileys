@@ -111,7 +111,7 @@ type ParsedValue = { ok: true; value: FieldValue | null } | { ok: false };
 
 /**
  * A field value as stored; null, '' or no choice removes it. `current` is what the contact holds:
- * a choice the company removed meanwhile is still accepted where it already is.
+ * a choice the workspace removed meanwhile is still accepted where it already is.
  */
 export function parseFieldValue(def: { type: 'date' | 'email' }, raw: unknown): ParsedValue;
 export function parseFieldValue(
@@ -192,7 +192,7 @@ type FieldRow = Pick<typeof customFields.$inferSelect, 'key' | 'type' | 'options
 export const optionsOf = (f: { options: unknown }) =>
   Array.isArray(f.options) ? (f.options as string[]) : [];
 
-/** What a flow's run knows of the company's fields: how to read an answer, and which are money. */
+/** What a flow's run knows of the workspace's fields: how to read an answer, and which are money. */
 export function fieldContext(
   defs: FieldRow[],
   currency: Currency,

@@ -1,5 +1,5 @@
 import { BlockList, isIP } from 'node:net';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { audit, type Manager } from './accounts.js';
 import {
   hostOf,
@@ -13,11 +13,12 @@ import {
 } from './branding.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { bothNames } from './legacy-names.js';
 import { auditLog } from './schema.js';
 
-// A company's own domain from the panel (52-agency-domains, AD-067; 80-company-brand, AD-100).
-// `companies.domain` is the host that pins the company (AD-026); a claim lives beside it in
-// `companies.domain_setup` and becomes that domain only with the TXT proof, the right address and a
+// A workspace's own domain from the panel (52-agency-domains, AD-067; 80-company-brand, AD-100).
+// `workspaces.domain` is the host that pins the workspace (AD-026); a claim lives beside it in
+// `workspaces.domain_setup` and becomes that domain only with the TXT proof, the right address and a
 // working HTTPS. The domains organizations had are `waitingDomains` in `legacy-organizations.ts`.
 
 export const TXT_LABEL = '_superbaileys';
@@ -38,7 +39,7 @@ export interface DomainCheck {
   found?: string[] | undefined;
   lookupFailed?: boolean | undefined;
   https?: HttpsResult | undefined;
-  /** It proved itself, but another company went live with it first. */
+  /** It proved itself, but another workspace went live with it first. */
   taken?: boolean | undefined;
 }
 export interface DomainClaim {
@@ -270,20 +271,20 @@ export function domainView(
 }
 
 const store = (tx: Tx, p: PanelRecord, setup: DomainSetup) =>
-  writePanel(tx, p.companyId, { domainSetup: setup.claim || setup.live ? setup : null });
+  writePanel(tx, p.workspaceId, { domainSetup: setup.claim || setup.live ? setup : null });
 
 /**
  * Run inside `withTenant(manageCtx(m))`, like every function below that takes a manager.
- * `companyId` says whose domain.
+ * `workspaceId` says whose domain.
  */
-export const getPanelDomain = (tx: Tx, m: Manager, companyId: string): Promise<PanelRecord> =>
-  panelRecord(tx, m, companyId);
+export const getPanelDomain = (tx: Tx, m: Manager, workspaceId: string): Promise<PanelRecord> =>
+  panelRecord(tx, m, workspaceId);
 
 /** Registers a domain; nothing public changes (criteria 1, 5, 6, 8). */
 export async function claimDomain(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   input: {
     domain: string;
     token: string;
@@ -295,7 +296,7 @@ export async function claimDomain(
 ): Promise<void> {
   const domain = normalizeDomain(input.domain);
   const now = input.now ?? new Date();
-  const p = await panelRecord(tx, m, companyId, true);
+  const p = await panelRecord(tx, m, workspaceId, true);
   const setup = readDomainSetup(p.domainSetup);
   if (p.domain === domain || setup.claim?.domain === domain) return;
   if (domain === hostOf(input.requestHost) || domain === hostOf(input.targetHost)) {
@@ -307,8 +308,8 @@ export async function claimDomain(
     .from(auditLog)
     .where(
       and(
-        eq(auditLog.companyId, companyId),
-        eq(auditLog.action, 'company.domain_verified'),
+        eq(auditLog.workspaceId, workspaceId),
+        inArray(auditLog.action, bothNames('workspace.domain_verified')),
         gt(auditLog.createdAt, new Date(now.getTime() - LIMIT_WINDOW_MS)),
       ),
     )
@@ -320,12 +321,12 @@ export async function claimDomain(
     });
   }
   setup.claim = { domain, token: input.token, zone: input.zone, at: now.toISOString() };
-  if (!(await writePanelHost(tx, p.companyId, { domainSetup: setup }))) {
+  if (!(await writePanelHost(tx, p.workspaceId, { domainSetup: setup }))) {
     throw new InboxError(409, 'domain_taken');
   }
   await audit(tx, m, {
     ...panelTarget(p, { domain }),
-    action: 'company.domain_requested',
+    action: 'workspace.domain_requested',
   });
 }
 
@@ -336,23 +337,23 @@ export async function claimDomain(
 export async function setDomainByHand(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   input: string,
   requestHost: string,
 ): Promise<void> {
   const domain = normalizeDomain(input);
-  const p = await panelRecord(tx, m, companyId, true);
+  const p = await panelRecord(tx, m, workspaceId, true);
   if (p.domain === domain) return;
   // neither the host in use becomes a domain, nor is the domain in use taken from under the person
   const here = hostOf(requestHost);
   if (domain === here || p.domain === here) throw new InboxError(422, 'domain_in_use');
   // its own registration goes first: only one that was proven may pass over somebody else's
   await store(tx, p, {});
-  if (!(await writePanelHost(tx, p.companyId, { domain })))
+  if (!(await writePanelHost(tx, p.workspaceId, { domain })))
     throw new InboxError(409, 'domain_taken');
   await audit(tx, m, {
     ...panelTarget(p, { from: p.domain, to: domain }),
-    action: 'company.domain_set',
+    action: 'workspace.domain_set',
   });
 }
 
@@ -360,10 +361,10 @@ export async function setDomainByHand(
 async function lockedClaim(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   of: { domain: string; token: string },
 ) {
-  const p = await panelRecord(tx, m, companyId, true);
+  const p = await panelRecord(tx, m, workspaceId, true);
   const setup = readDomainSetup(p.domainSetup);
   const claim = setup.claim;
   if (!claim || claim.domain !== of.domain || claim.token !== of.token) return null;
@@ -377,12 +378,12 @@ async function lockedClaim(
 export async function recordClaimDns(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   of: { domain: string; token: string },
   lookup: { txt: string[]; addresses: string[]; target: string[] } | null,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const r = await lockedClaim(tx, m, companyId, of);
+  const r = await lockedClaim(tx, m, workspaceId, of);
   if (!r) return false;
   const { p, claim, setup } = r;
   const { lookupFailed: _, ...before } = claim.check ?? { at: '' };
@@ -399,7 +400,7 @@ export async function recordClaimDns(
     claim.verifiedAt = now.toISOString();
     await audit(tx, m, {
       ...panelTarget(p, { domain: claim.domain }),
-      action: 'company.domain_verified',
+      action: 'workspace.domain_verified',
     });
   }
   await store(tx, p, setup);
@@ -413,23 +414,23 @@ export async function recordClaimDns(
 export async function recordClaimHttps(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   of: { domain: string; token: string },
   https: HttpsResult,
   now: Date = new Date(),
 ): Promise<void> {
-  const r = await lockedClaim(tx, m, companyId, of);
+  const r = await lockedClaim(tx, m, workspaceId, of);
   if (!r?.claim.verifiedAt) return;
   const { p, claim, setup } = r;
   const at = now.toISOString();
   const { taken: _, ...before } = claim.check ?? { at };
   claim.check = { ...before, at, https };
   if (https === 'ok' && claim.check.txt === 'ok' && claim.check.address === 'ok') {
-    if (await writePanelHost(tx, p.companyId, { domain: claim.domain })) {
+    if (await writePanelHost(tx, p.workspaceId, { domain: claim.domain })) {
       await store(tx, p, { live: { domain: claim.domain, check: { at, https } } });
       await audit(tx, m, {
         ...panelTarget(p, { from: p.domain ?? null, to: claim.domain }),
-        action: 'company.domain_set',
+        action: 'workspace.domain_set',
       });
       return;
     }
@@ -445,12 +446,12 @@ export async function recordClaimHttps(
 export async function recordLiveHttps(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   domain: string,
   https: HttpsResult,
   now: Date = new Date(),
 ): Promise<void> {
-  const p = await panelRecord(tx, m, companyId, true);
+  const p = await panelRecord(tx, m, workspaceId, true);
   if (p.domain !== domain) return;
   const setup = readDomainSetup(p.domainSetup);
   setup.live = { domain, check: { at: now.toISOString(), https } };
@@ -461,21 +462,21 @@ export async function recordLiveHttps(
 export async function removeDomain(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   input: string,
   requestHost: string,
 ): Promise<void> {
   const domain = normalizeDomain(input);
-  const p = await panelRecord(tx, m, companyId, true);
+  const p = await panelRecord(tx, m, workspaceId, true);
   const setup = readDomainSetup(p.domainSetup);
   if (p.domain === domain) {
     if (domain === hostOf(requestHost)) throw new InboxError(422, 'domain_in_use');
     delete setup.live;
-    await writePanelHost(tx, p.companyId, { domain: null });
+    await writePanelHost(tx, p.workspaceId, { domain: null });
     await store(tx, p, setup);
     await audit(tx, m, {
       ...panelTarget(p, { from: domain, to: null }),
-      action: 'company.domain_set',
+      action: 'workspace.domain_set',
     });
     return;
   }
@@ -484,7 +485,7 @@ export async function removeDomain(
   await store(tx, p, setup);
   await audit(tx, m, {
     ...panelTarget(p, { domain }),
-    action: 'company.domain_cancelled',
+    action: 'workspace.domain_cancelled',
   });
 }
 

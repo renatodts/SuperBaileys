@@ -12,8 +12,8 @@ import { withinRate } from './ai-routes.js';
 import { learnPanel } from './store-panel.js';
 import type { StoreRouteContext } from './store-routes.js';
 
-// What changed in contacts and sales, read by the company's store (72-store-contacts S4, AD-092). A
-// public address: the key is checked before anything of the company is read, and only the store's id and
+// What changed in contacts and sales, read by the workspace's store (72-store-contacts S4, AD-092). A
+// public address: the key is checked before anything of the workspace is read, and only the store's id and
 // a code are logged.
 
 /** Readings a minute of one store (criterion 16). */
@@ -45,7 +45,7 @@ export function registerFeedRoutes(
     if (!(await withinRate(c.redis, `store:feed:${id.toLowerCase()}`, FEED_READS_PER_MINUTE))) {
       return refuse(429, 'rate_limited');
     }
-    const ctx = { companyIds: [tenant.companyId] };
+    const ctx = { workspaceIds: [tenant.workspaceId] };
     const store = await withTenant(c.db, ctx, (tx) => storeToFeed(tx, c.cipher, id));
     // a reader that did not prove to be the store is counted for the page of events (73-store-check)
     const stranger = async (code: string) => {

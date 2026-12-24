@@ -140,7 +140,7 @@ export function DealStepFields({
 }: {
   step: DealStep;
   funnels: Funnel[];
-  /** Who may own a deal and the company's deal fields; null = not read. */
+  /** Who may own a deal and the workspace's deal fields; null = not read. */
   people: Choice[] | null;
   dealFields: FieldDef[] | null;
   /** Null while they are not known. */
@@ -151,7 +151,7 @@ export function DealStepFields({
   const tr = useT();
   const { value, stage } = step;
   const picked = stage?.from === 'stage' ? stage.id : '';
-  // 63-sales-pipelines criteria 15, 16; every company has a funnel, so none means not read yet
+  // 63-sales-pipelines criteria 15, 16; every workspace has a funnel, so none means not read yet
   const loaded = funnels.length > 0;
   const several = funnels.length > 1;
   const pipelineId = dealFunnel(step, funnels);
@@ -365,8 +365,8 @@ export function DealStepFields({
       {dealUsesAi(step) &&
         (aiAgents?.length === 0 ? (
           <p className="muted">
-            {tr('flow.noAiAgentInThisCompany')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>
-            .
+            {tr('flow.noAiAgentInThisWorkspace')}{' '}
+            <Link href="/bots/ai">{tr('common.aiAgents')}</Link>.
           </p>
         ) : (
           <label>

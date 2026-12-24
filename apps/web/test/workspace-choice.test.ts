@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyKey, pickCompany, readChoice, writeChoice } from '../lib/company-choice';
+import { pickWorkspace, readChoice, workspaceKey, writeChoice } from '../lib/workspace-choice';
 
 // 48-screen-layout criteria 11, 12.
 
@@ -7,20 +7,22 @@ const other = { id: 'outra' };
 const roma = { id: 'roma' };
 const romaDefault = { id: 'roma', isDefault: true };
 
-describe('pickCompany (criterion 11)', () => {
-  it('takes the remembered company when it is in the list', () => {
-    expect(pickCompany([other, roma], { remembered: 'roma' })).toBe('roma');
+describe('pickWorkspace (criterion 11)', () => {
+  it('takes the remembered workspace when it is in the list', () => {
+    expect(pickWorkspace([other, roma], { remembered: 'roma' })).toBe('roma');
   });
   it('takes the link before the remembered one', () => {
-    expect(pickCompany([other, roma], { wanted: 'outra', remembered: 'roma' })).toBe('outra');
+    expect(pickWorkspace([other, roma], { wanted: 'outra', remembered: 'roma' })).toBe('outra');
   });
   it('ignores a link or a remembered id that is not in the list', () => {
-    expect(pickCompany([other, romaDefault], { wanted: 'gone', remembered: 'gone' })).toBe('roma');
+    expect(pickWorkspace([other, romaDefault], { wanted: 'gone', remembered: 'gone' })).toBe(
+      'roma',
+    );
   });
-  it('falls back to the default company, then to the first', () => {
-    expect(pickCompany([other, romaDefault])).toBe('roma');
-    expect(pickCompany([other, roma])).toBe('outra');
-    expect(pickCompany([])).toBe('');
+  it('falls back to the default workspace, then to the first', () => {
+    expect(pickWorkspace([other, romaDefault])).toBe('roma');
+    expect(pickWorkspace([other, roma])).toBe('outra');
+    expect(pickWorkspace([])).toBe('');
   });
 });
 
@@ -32,7 +34,7 @@ describe('readChoice / writeChoice (criterion 12)', () => {
       setItem: (k: string, v: string) => void m.set(k, v),
     };
     writeChoice(store, 'u1', 'roma');
-    expect(m.get(companyKey('u1'))).toBe('roma');
+    expect(m.get(workspaceKey('u1'))).toBe('roma');
     expect(readChoice(store, 'u1')).toBe('roma');
     expect(readChoice(store, 'u2')).toBeNull();
   });

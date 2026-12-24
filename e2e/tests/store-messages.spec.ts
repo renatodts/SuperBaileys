@@ -27,7 +27,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
   baseURL,
 }) => {
   test.slow();
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   const project = test.info().project.name;
   const phone = `554893618130${project === 'desktop' ? 0 : 1}`;
   const shot = (name: string) =>
@@ -48,7 +48,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
   };
   const { store } = await call<{ store: { id: string } | null }>(
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -60,7 +60,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
   };
   const { id: storeId } = store
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   await call('PATCH', `/stores/${storeId}/messages`, { testNumbers: [], defaultNumberId: null });
   await call('POST', `/stores/${storeId}/active`, { active: true });
   try {
@@ -71,14 +71,14 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
     expect(await ask()).toMatchObject({ status: 422, body: { error: 'test_number_only' } });
 
     // the address in what was told to people before leads to the list (92-sales-tabs)
-    await page.goto(`/sales/store?companyId=${companyId}`);
-    await expect(page).toHaveURL(`/settings/sales?tab=store&company=${companyId}`);
-    const card = await openStorePart(page, companyId, 'Mensagens da loja');
+    await page.goto(`/sales/store?workspaceId=${workspaceId}`);
+    await expect(page).toHaveURL(`/settings/sales?tab=store&workspace=${workspaceId}`);
+    const card = await openStorePart(page, workspaceId, 'Mensagens da loja');
     const number = card.getByLabel('Número do WhatsApp para conversas novas');
     await expect(number.getByRole('option')).not.toHaveCount(1);
     const connected = (
-      await call<{ id: string; status: string; company: { id: string } }[]>('GET', '/numbers')
-    ).find((n) => n.status === 'connected' && n.company.id === companyId);
+      await call<{ id: string; status: string; workspace: { id: string } }[]>('GET', '/numbers')
+    ).find((n) => n.status === 'connected' && n.workspace.id === workspaceId);
     await number.selectOption(connected?.id as string);
     await card.getByLabel('Números do WhatsApp de teste').fill('12');
     await card.getByRole('button', { name: 'Salvar' }).click();
@@ -96,7 +96,7 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
 
     expect(await ask()).toMatchObject({ status: 200, body: { status: 'queued' } });
     // the newest is first; the other size may have left one of its own
-    const events = await openStorePart(page, companyId, 'Eventos');
+    const events = await openStorePart(page, workspaceId, 'Eventos');
     await events
       .getByRole('listitem')
       .filter({ hasText: 'Mensagem pedida pela loja' })

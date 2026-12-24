@@ -102,7 +102,7 @@ export interface Line {
   say?: string;
 }
 
-/** One conversation of one person with one company's builder, kept in the tab (criterion 14). */
+/** One conversation of one person with one workspace's builder, kept in the tab (criterion 14). */
 export interface Session {
   v: 1;
   lines: Line[];
@@ -123,7 +123,8 @@ export const emptySession = (): Session => ({
 // ------------------------------------------------------------------ the tab's storage
 
 const PREFIX = 'sb:builder:';
-export const sessionKey = (userId: string, companyId: string) => `${PREFIX}${userId}:${companyId}`;
+export const sessionKey = (userId: string, workspaceId: string) =>
+  `${PREFIX}${userId}:${workspaceId}`;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
@@ -389,7 +390,7 @@ export function builderErrorText(
       }).trim();
     }
     case 'limit_reached':
-      return tr('builder.theCompanyHasReachedTheLimit');
+      return tr('builder.theWorkspaceHasReachedTheLimit');
     case 'name_taken':
       return tr('builder.anItemNamedItemAlreadyExists', { item });
     case 'invalid_request':

@@ -3,7 +3,7 @@ import { navItems, placeName } from '../lib/nav';
 import { pt } from './tr';
 
 const agent = {
-  companies: [{ id: 'c1', name: 'Loja', role: 'agent' as const }],
+  workspaces: [{ id: 'c1', name: 'Loja', role: 'agent' as const }],
   isSuperAdmin: false,
   canManageTeam: false,
 };
@@ -27,22 +27,22 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
     ]);
   });
   it('gives a super-admin with no membership only Settings', () => {
-    expect(labels({ ...agent, companies: [], isSuperAdmin: true })).toEqual(['Configurações']);
+    expect(labels({ ...agent, workspaces: [], isSuperAdmin: true })).toEqual(['Configurações']);
   });
-  it('gives a user with no company nothing (no menu button, criterion 7)', () => {
-    expect(labels({ ...agent, companies: [] })).toEqual([]);
+  it('gives a user with no workspace nothing (no menu button, criterion 7)', () => {
+    expect(labels({ ...agent, workspaces: [] })).toEqual([]);
   });
 });
 
 describe('placeName (80-company-brand criterion 14)', () => {
-  it('names the only company, or the one of the custom domain', () => {
-    const one = { companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }] };
+  it('names the only workspace, or the one of the custom domain', () => {
+    const one = { workspaces: [{ id: 'c', name: 'Loja', role: 'agent' as const }] };
     const two = {
-      companies: [...one.companies, { id: 'd', name: 'Filial', role: 'agent' as const }],
+      workspaces: [...one.workspaces, { id: 'd', name: 'Filial', role: 'agent' as const }],
     };
-    const brand = { pinned: false, companyId: null };
+    const brand = { pinned: false, workspaceId: null };
     expect(placeName(one, brand)).toBe('Loja');
     expect(placeName(two, brand)).toBeNull();
-    expect(placeName(two, { pinned: true, companyId: 'd' })).toBe('Filial');
+    expect(placeName(two, { pinned: true, workspaceId: 'd' })).toBe('Filial');
   });
 });

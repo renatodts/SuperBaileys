@@ -41,7 +41,7 @@ flowchart LR
 7. Model, web and store calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals and who bought, by the [store contract](store-contract.md), AD-088, AD-089, AD-092; checks and reads the orders it sends, AD-090, and once a day those it did not, AD-093). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
+`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a workspace's online store and tells it the won deals and who bought, by the [store contract](store-contract.md), AD-088, AD-089, AD-092; checks and reads the orders it sends, AD-090, and once a day those it did not, AD-093). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose projects (AD-031, AD-114).
 
 ## Inbound message
@@ -68,7 +68,7 @@ sequenceDiagram
 2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
 3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
 4. Ids only, never content (AD-016).
-5. The api filters by the session's companies.
+5. The api filters by the session's workspaces.
 6. The browser reads the data through normal routes.
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it failed after 24 h. A person can ask for a file again (`POST /messages/:id/media/fetch`, AD-077): 3 attempts and a 15 min expiry.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`. So do edits, deletions and poll votes (`poll_vote`): the gateway decrypts each vote and `applyPollVote` keeps one per voter in `payload.votes` (AD-081).
@@ -86,7 +86,7 @@ once, other group files only when an agent asks for them (AD-043).
 
 A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the
 `inbox-distribute` job (`apps/worker/src/inbox-distribute.ts`) asks `queues_to_distribute()` which
-companies have work, reads who is using the panel from Redis (`inbox:online`, renewed by
+workspaces have work, reads who is using the panel from Redis (`inbox:online`, renewed by
 `POST /me/presence`), and `distributeQueues` (`packages/db/src/queues.ts`) gives each waiting
 one-to-one conversation to a person, one transaction each. A bot entry rule comes first: a customer
 message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
@@ -162,10 +162,10 @@ flowchart TD
    run as a `bot.mcp` job on `bot-ai`. Without the simulation, only a run's first message is planned
    this way, to leave 5 s after the customer's (AD-128).
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider. What was said before the current service (`packages/db/src/service-border.ts`, AD-134) goes as one block of quotes, not as turns.
-6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034). `runBotTurn` (`packages/ai/src/bot-turn.ts`) is the whole turn, the same for the worker and both Test chats: the loop, the call that follows an announced action (AD-071), then for a risky answer one reader call and at most one correction (AD-137), metered as `ai_usage.source = 'check'`.
+6. Loop: model call, tools, call again until text or a route call; budget per workspace (AD-034). `runBotTurn` (`packages/ai/src/bot-turn.ts`) is the whole turn, the same for the worker and both Test chats: the loop, the call that follows an announced action (AD-071), then for a risky answer one reader call and at most one correction (AD-137), metered as `ai_usage.source = 'check'`.
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
-9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per company.
+9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per workspace.
 10. AD-073: a deal step creates its deal through `insertBotDeal` (`packages/db/src/bot-deal.ts`, shared with the AI's deal tool) with the turn's other actions. Fields left to the AI are filled by the same job: one tool, at most 3 calls, no text to the customer; when it finds nothing, or on the job's last failed attempt, the flow goes on and the deal is created with what is known. AD-107: the owner, the close date and the deal fields are read by `readDealData` (`packages/db/src/bot-deal-data.ts`), each apart. The api stores a flow with them only while the worker says in Redis that it reads them (`packages/shared/src/flow-reads.ts`).
 
 A flow also starts from another system (AD-070): `POST /api/hooks/:id/:secret` (web proxy, then
@@ -206,7 +206,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `bot-events`             | apps/worker (incl. `bot.enter` from the queues' sweep)              | apps/worker                   |
 | `wa-presence-<numberId>` | apps/worker (bot `bot.say`), apps/api (typing watch, AD-075)        | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                                                         | apps/worker                   |
-| `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |
+| `bot-http`               | apps/worker                                                         | apps/worker (5 per workspace) |
 | `bot-hooks`              | apps/api, apps/wa-gateway (lookup answer), apps/worker (late close) | apps/worker                   |
 | `wa-lookup-<numberId>`   | apps/worker (webhook to a new phone)                                | apps/wa-gateway (lock holder) |
 | `wa-ask-<numberId>`      | apps/api (is a contact's phone on WhatsApp, AD-080)                 | apps/wa-gateway (lock holder) |
@@ -216,88 +216,88 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `store-check`            | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `tag-similar`            | apps/worker (scheduler, once a day)                                 | apps/worker (concurrency 1)   |
 | `privacy`                | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
-| `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
+| `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per workspace) |
 
 ## Data model
 
-The panel calls a company Workspace; code and tables keep `company`. One is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
+One workspace is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
 
-Two tenancy levels (AD-003, AD-138): instance rows have no tenant; company rows carry `company_id`, with
-composite foreign keys so a row names only rows of its own company. Source of truth:
+Two tenancy levels (AD-003, AD-138): instance rows have no tenant; workspace rows carry `workspace_id`, with
+composite foreign keys so a row names only rows of its own workspace. Source of truth:
 `packages/db/src/schema.ts`. The database also keeps, for one version, the organizations v0.1.0 had above the
-companies (`agencies`, `agency_id`): triggers fill them and nothing else in the code reads them.
+workspaces (`agencies`, `agency_id`): triggers fill them and nothing else in the code reads them.
 
 ```mermaid
 erDiagram
-  users ||--o{ company_members : is
-  companies ||--o{ company_members : has
-  companies ||--o{ wa_numbers : owns
+  users ||--o{ workspace_members : is
+  workspaces ||--o{ workspace_members : has
+  workspaces ||--o{ wa_numbers : owns
   wa_numbers ||--o{ wa_auth_keys : creds
-  companies ||--o{ contacts : has
+  workspaces ||--o{ contacts : has
   contacts ||--o{ conversations : in
   contacts ||--o{ contact_wa_ids : "also answers to"
   contacts ||--o{ contact_distinct : "is not"
-  companies ||--o{ merged_records : "old id, new id"
+  workspaces ||--o{ merged_records : "old id, new id"
   wa_numbers ||--o{ wa_groups : "is in"
   wa_groups ||--o{ wa_group_participants : has
   wa_groups ||--o{ conversations : in
   conversations ||--o{ messages : holds
   contacts ||--o{ contact_tags : tagged
   tags ||--o{ contact_tags : on
-  companies ||--o{ tag_suggestions : "suggested by the AI"
+  workspaces ||--o{ tag_suggestions : "suggested by the AI"
   tag_suggestions ||--o{ tag_suggestion_contacts : for
   contacts ||--o{ tag_suggestion_contacts : "may get"
   tags ||--o{ tag_merge_suggestions : "looks like"
-  companies ||--o{ custom_fields : defines
-  companies ||--o{ deal_fields : defines
-  companies ||--o{ pipelines : has
+  workspaces ||--o{ custom_fields : defines
+  workspaces ||--o{ deal_fields : defines
+  workspaces ||--o{ pipelines : has
   pipelines ||--o{ stages : has
   stages ||--o{ deals : holds
   contacts ||--o{ deals : for
-  companies ||--o{ stores : "connects, secrets encrypted"
+  workspaces ||--o{ stores : "connects, secrets encrypted"
   deals ||--o{ deal_items : "holds products"
   stores ||--o{ deal_items : "sells"
   stores ||--o{ deal_sales : "was told about"
   stores ||--o{ store_contacts : "was told about"
   stores ||--o{ store_orders : "tells its orders"
   contacts |o--o{ store_orders : bought
-  companies ||--o{ store_events : "sent to and came from its store"
-  companies ||--o{ erasures : "erased people, by keyed hash"
-  companies ||--o{ file_deletions : "files to delete from S3"
-  companies ||--o{ privacy_requests : "asked by people, with a deadline"
+  workspaces ||--o{ store_events : "sent to and came from its store"
+  workspaces ||--o{ erasures : "erased people, by keyed hash"
+  workspaces ||--o{ file_deletions : "files to delete from S3"
+  workspaces ||--o{ privacy_requests : "asked by people, with a deadline"
   contacts |o--o{ privacy_requests : about
-  companies ||--o{ bot_agents : has
+  workspaces ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
-  companies ||--o{ http_credentials : "keeps, encrypted"
+  workspaces ||--o{ http_credentials : "keeps, encrypted"
   bot_agents ||--o{ bot_webhooks : "started by"
   bot_webhooks ||--o{ bot_webhook_calls : receives
-  companies ||--o{ bot_builder_applies : "applied by the builder"
-  companies ||--o{ workspace_ai_connections : "may use"
+  workspaces ||--o{ bot_builder_applies : "applied by the builder"
+  workspaces ||--o{ workspace_ai_connections : "may use"
   ai_connections ||--o{ workspace_ai_connections : "allowed to"
   ai_connections ||--o{ ai_agents : serves
   ai_agents ||--o{ ai_agent_skills : uses
   ai_skills ||--o{ ai_agent_skills : linked
   ai_global_skills ||--o{ ai_agent_skills : linked
-  companies ||--o{ mcp_servers : has
+  workspaces ||--o{ mcp_servers : has
   ai_agents ||--o{ ai_agent_mcp_tools : ticks
   mcp_servers ||--o{ ai_agent_mcp_tools : offers
   ai_global_mcp_servers ||--o{ ai_agent_mcp_tools : offers
-  companies ||--o{ workspace_ai_hidden : hides
-  companies ||--o{ kb_documents : has
+  workspaces ||--o{ workspace_ai_hidden : hides
+  workspaces ||--o{ kb_documents : has
   kb_documents ||--o{ kb_chunks : "split into"
   ai_agents ||--o{ ai_usage : meters
-  companies ||--o| ai_transcription : "opts in"
+  workspaces ||--o| ai_transcription : "opts in"
   ai_connections ||--o{ ai_transcription : transcribes
-  agencies ||--o{ audit_log : records
-  agencies ||--o{ invitations : sends
+  workspaces ||--o{ audit_log : records
+  workspaces ||--o{ invitations : sends
 ```
 
 - Instance: `instance_settings` (the operation mode, AD-111, and the currency, AD-121; read only to the runtime role), `users` (with what of the welcome each one ended, AD-117), `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role), `ai_connections` (written by the super-admin; `workspace_ai_connections` says which workspaces may use each).
-- Agency: `agencies`, `agency_members`, `companies`; `audit_log` and `invitations` may also carry `company_id`.
+- Access: `workspaces`, `workspace_members`, `invitations`; `audit_log` has rows of a workspace and of the platform.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state and the steps the panel shows live in Redis under `builder:turn:<id>`. A turn may make several model calls at once: writers of a big request, then the reader that checks the proposal (AD-130).
-- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113). `privacy_requests` has no free text and stays after an erasure, without the contact; the law and who answers for the data are in `companies.privacy`, and how long to keep in `companies.retention_months` (from `retention_from`; the `privacy` queue deletes once a day).
-- Company: everything else above. A conversation has exactly one counterpart: a contact or a
+- `erasures` says who erased whom and when, with keyed hashes instead of the person, and nobody changes a row; `file_deletions` is the outbox of files whose row is gone (AD-113). `privacy_requests` has no free text and stays after an erasure, without the contact; the law and who answers for the data are in `workspaces.privacy`, and how long to keep in `workspaces.retention_months` (from `retention_from`; the `privacy` queue deletes once a day).
+- Workspace: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
 
 ## Production deploy
@@ -345,7 +345,7 @@ compile](self-hosting.md#install-from-published-images), whose files are in `inf
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
 
-Domains of companies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
+Domains of workspaces (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
 still encrypted, to a Caddy (`infra/coolify/edge.yml`, in dev `edge.dev.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
 then forwards to web. Setup: [brand and domain](self-hosting.md#brand-and-domain-white-label).

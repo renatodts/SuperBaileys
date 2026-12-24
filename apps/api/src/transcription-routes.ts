@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { actorOf } from './ai-routes.js';
 import type { Auth } from './session.js';
 
-// Audio transcription (27-audio-transcription, AD-046): the company's setting and the
+// Audio transcription (27-audio-transcription, AD-046): the workspace's setting and the
 // "Transcribe" button. Rules live in `@superbaileys/db` transcription.ts; the provider call
 // runs in the worker's `transcribe` job, queued here after the commit.
 
@@ -60,7 +60,7 @@ export function registerTranscriptionRoutes(
   };
 
   app.get(
-    '/companies/:id/transcription',
+    '/workspaces/:id/transcription',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       return scoped(auth, (tx) => getTranscriptionSetting(tx, actorOf(auth), id));
@@ -68,7 +68,7 @@ export function registerTranscriptionRoutes(
   );
 
   app.put(
-    '/companies/:id/transcription',
+    '/workspaces/:id/transcription',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const body = parse(settingBody, req.body);
@@ -81,11 +81,11 @@ export function registerTranscriptionRoutes(
     '/messages/:id/transcription',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const { job, conversationId, companyId } = await scoped(auth, async (tx) => {
+      const { job, conversationId, workspaceId } = await scoped(auth, async (tx) => {
         const [m] = await tx
           .select({
             conversationId: schema.messages.conversationId,
-            companyId: schema.messages.companyId,
+            workspaceId: schema.messages.workspaceId,
           })
           .from(schema.messages)
           .where(eq(schema.messages.id, id));
@@ -94,7 +94,7 @@ export function registerTranscriptionRoutes(
         return { job: queued, ...m };
       });
       await enqueueTranscript(c.redis, job, c.queuePrefix);
-      await c.publish({ companyId, conversationId, kind: 'message' });
+      await c.publish({ workspaceId, conversationId, kind: 'message' });
       return reply.code(202).send({ transcript: { status: 'pending' } });
     }),
   );

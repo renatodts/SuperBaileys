@@ -31,10 +31,10 @@ beforeEach(async () => {
   await f.asOwner((tx) => tx.execute(sql`truncate store_events`));
 });
 
-const of = () => ({ companyId: f.id.x, storeId: f.id.store });
+const of = () => ({ workspaceId: f.id.x, storeId: f.id.store });
 const store = () => ({
   id: f.id.store,
-  companyId: f.id.x,
+  workspaceId: f.id.x,
   revision: 1,
   baseUrl: 'https://store.example/api',
   readKey: null,
@@ -207,7 +207,7 @@ describe('the page', () => {
     }
   });
 
-  it('is of the admins of the company alone (14)', async () => {
+  it('is of the admins of the workspace alone (14)', async () => {
     await write({ result: 'failed', code: 'timeout' });
     const [e] = await items();
     const as = (roleIn: AiActor['roleIn']) => ({ ...f.admin, roleIn });
@@ -283,7 +283,7 @@ describe('"Try again" (15)', () => {
     }
   });
 
-  it('needs sending on, and leaves the other company alone', async () => {
+  it('needs sending on, and leaves the other workspace alone', async () => {
     const deal = await f.deal(await f.contact());
     await failOnce();
     const e = await event(deal);

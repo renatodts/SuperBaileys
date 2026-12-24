@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
-import { companies, waAuthKeys, waNumbers } from '../src/schema.js';
+import { waAuthKeys, waNumbers, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import {
   applyWaStatus,
@@ -20,7 +20,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const ids = { agencyA: '', agencyB: '', companyX: '', companyY: '', companyZ: '' };
+const ids = { workspaceX: '', workspaceY: '', workspaceZ: '' };
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -28,14 +28,14 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     Object.assign(ids, {
-      companyX: x.id,
-      companyY: y.id,
-      companyZ: z.id,
+      workspaceX: x.id,
+      workspaceY: y.id,
+      workspaceZ: z.id,
     });
   });
 });
@@ -46,17 +46,17 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-async function addNumber(companyId: string, label = 'n'): Promise<WaNumber> {
-  const n = await createWaNumber(owner.db, { companyId, label });
-  if (!n) throw new Error('company missing');
+async function addNumber(workspaceId: string, label = 'n'): Promise<WaNumber> {
+  const n = await createWaNumber(owner.db, { workspaceId, label });
+  if (!n) throw new Error('workspace missing');
   return n;
 }
 
 describe('wa_numbers registration (criterion 1)', () => {
-  it('creates an idle, stopped number under the company and its agency', async () => {
-    const n = await addNumber(ids.companyX, 'Vendas');
+  it('creates an idle, stopped number under the workspace', async () => {
+    const n = await addNumber(ids.workspaceX, 'Vendas');
     expect(n).toMatchObject({
-      companyId: ids.companyX,
+      workspaceId: ids.workspaceX,
       label: 'Vendas',
       desiredState: 'stopped',
       status: 'idle',
@@ -64,44 +64,44 @@ describe('wa_numbers registration (criterion 1)', () => {
     });
   });
 
-  it('returns null for an unknown company', async () => {
-    expect(await createWaNumber(owner.db, { companyId: randomUUID(), label: 'x' })).toBeNull();
+  it('returns null for an unknown workspace', async () => {
+    expect(await createWaNumber(owner.db, { workspaceId: randomUUID(), label: 'x' })).toBeNull();
   });
 });
 
 describe('tenant isolation of numbers and keys (criterion 7)', () => {
-  it('shows only company X numbers and keys inside withTenant for X', async () => {
-    const x = await addNumber(ids.companyX);
-    const y = await addNumber(ids.companyY);
-    const z = await addNumber(ids.companyZ);
+  it('shows only workspace X numbers and keys inside withTenant for X', async () => {
+    const x = await addNumber(ids.workspaceX);
+    const y = await addNumber(ids.workspaceY);
+    const z = await addNumber(ids.workspaceZ);
     await withSystem(owner.db, (tx) =>
       tx.insert(waAuthKeys).values(
         [x, y, z].map((n) => ({
           numberId: n.id,
-          companyId: n.companyId,
+          workspaceId: n.workspaceId,
           type: 'creds',
           keyId: 'creds',
           value: Buffer.from([1]),
         })),
       ),
     );
-    const seen = await withTenant(app.db, { companyIds: [ids.companyX] }, async (tx) => ({
+    const seen = await withTenant(app.db, { workspaceIds: [ids.workspaceX] }, async (tx) => ({
       numbers: await tx
-        .select({ id: waNumbers.id, companyId: waNumbers.companyId })
+        .select({ id: waNumbers.id, workspaceId: waNumbers.workspaceId })
         .from(waNumbers),
       keys: await tx.select({ numberId: waAuthKeys.numberId }).from(waAuthKeys),
     }));
-    expect(new Set(seen.numbers.map((r) => r.companyId))).toEqual(new Set([ids.companyX]));
+    expect(new Set(seen.numbers.map((r) => r.workspaceId))).toEqual(new Set([ids.workspaceX]));
     expect(seen.keys.map((k) => k.numberId)).toEqual([x.id]);
   });
 
   it('rejects a key row whose tenant does not match its number', async () => {
-    const x = await addNumber(ids.companyX);
+    const x = await addNumber(ids.workspaceX);
     await expect(
       withSystem(owner.db, (tx) =>
         tx.insert(waAuthKeys).values({
           numberId: x.id,
-          companyId: ids.companyY,
+          workspaceId: ids.workspaceY,
           type: 'creds',
           keyId: 'creds',
           value: Buffer.from([1]),
@@ -111,19 +111,19 @@ describe('tenant isolation of numbers and keys (criterion 7)', () => {
   });
 
   it('wa_numbers_to_run returns ids and intent only, of numbers not stopped', async () => {
-    const running = await addNumber(ids.companyZ);
-    const stopped = await addNumber(ids.companyZ);
+    const running = await addNumber(ids.workspaceZ);
+    const stopped = await addNumber(ids.workspaceZ);
     await setDesiredState(owner.db, running.id, 'running');
     const rows = await app.db.execute(sql`select * from wa_numbers_to_run()`);
     expect(Object.keys(rows[0] ?? {}).sort()).toEqual(
-      ['agency_id', 'company_id', 'desired_state', 'desired_version', 'id'].sort(),
+      ['agency_id', 'workspace_id', 'desired_state', 'desired_version', 'id'].sort(),
     );
     const list = await numbersToRun(app.db);
     expect(list.map((r) => r.id)).toContain(running.id);
     expect(list.map((r) => r.id)).not.toContain(stopped.id);
     expect(list.find((r) => r.id === running.id)).toEqual({
       id: running.id,
-      companyId: ids.companyZ,
+      workspaceId: ids.workspaceZ,
       desiredState: 'running',
       desiredVersion: 1,
     });
@@ -160,7 +160,7 @@ describe('credential encryption (criterion 6)', () => {
 describe('session status bookkeeping (criterion 4)', () => {
   const base = (n: WaNumber, token: string, at: Date) => ({
     numberId: n.id,
-    companyId: n.companyId,
+    workspaceId: n.workspaceId,
     sessionToken: token,
     gatewayId: 'gw-a',
     at,
@@ -171,7 +171,7 @@ describe('session status bookkeeping (criterion 4)', () => {
     )[0];
 
   it('a session start adopts its token; later events apply for that token only', async () => {
-    const n = await addNumber(ids.companyX);
+    const n = await addNumber(ids.workspaceX);
     const t0 = new Date('2026-12-20T10:00:00Z');
     expect(
       await applyWaStatus(app.db, {
@@ -226,10 +226,10 @@ describe('session status bookkeeping (criterion 4)', () => {
   });
 
   it('ignores an event whose tenant does not match the row', async () => {
-    const n = await addNumber(ids.companyX);
+    const n = await addNumber(ids.workspaceX);
     const changed = await applyWaStatus(app.db, {
       ...base(n, 'tokenCCCC', new Date()),
-      companyId: ids.companyZ,
+      workspaceId: ids.workspaceZ,
       sessionStart: true,
       status: 'connected',
     });
@@ -238,7 +238,7 @@ describe('session status bookkeeping (criterion 4)', () => {
   });
 
   it('a heartbeat sets last_seen_at without touching the status', async () => {
-    const n = await addNumber(ids.companyX);
+    const n = await addNumber(ids.workspaceX);
     const t0 = new Date('2026-12-20T11:00:00Z');
     await applyWaStatus(app.db, {
       ...base(n, 'tokenDDDD', t0),
@@ -257,7 +257,7 @@ describe('session status bookkeeping (criterion 4)', () => {
 
 describe('desired state versions (criteria 16-18)', () => {
   it('a gateway parks a number only at the version it saw', async () => {
-    const n = await addNumber(ids.companyX);
+    const n = await addNumber(ids.workspaceX);
     const v1 = await setDesiredState(owner.db, n.id, 'running');
     expect(v1?.desiredVersion).toBe(1);
     expect(await stopAtVersion(app.db, n, 1)).toBe(true);
@@ -334,7 +334,7 @@ describe('problem list (criterion 24)', () => {
   });
 
   it('listWaNumbers filters with the same rule', async () => {
-    const n = await addNumber(ids.companyY, 'problem');
+    const n = await addNumber(ids.workspaceY, 'problem');
     await setDesiredState(owner.db, n.id, 'running');
     const problems = await listWaNumbers(owner.db, { problemsOnly: true });
     expect(problems.map((p) => p.id)).toContain(n.id);

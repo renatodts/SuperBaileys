@@ -1,20 +1,20 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { companySales, SALE_STATES } from '../src/closed-sales.js';
+import { SALE_STATES, workspaceSales } from '../src/closed-sales.js';
 import {
   auditLog,
-  companies,
   dealSales,
   type deals,
   messages,
   storeRequests,
   stores,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { readOrder } from '../src/store-orders.js';
 import { type Fixture, startFixture } from './store-fixture.js';
 
-// What a company sold, with what each sale still needs (92-sales-tabs criteria 1 to 5).
+// What a workspace sold, with what each sale still needs (92-sales-tabs criteria 1 to 5).
 
 let f: Fixture;
 let buyer: string;
@@ -30,9 +30,9 @@ beforeEach(async () => {
 
 const MINUTE = 60_000;
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
-type Filters = Parameters<typeof companySales>[3];
+type Filters = Parameters<typeof workspaceSales>[3];
 const read = (filters: Filters = {}, page?: number, who = f.admin) =>
-  f.inX((tx) => companySales(tx, who, f.id.x, filters, page));
+  f.inX((tx) => workspaceSales(tx, who, f.id.x, filters, page));
 let number = 0;
 const order = (over: Parameters<Fixture['order']>[0] = {}) =>
   f.order({ number: ++number, contactId: buyer, createdAt: ago(5).toISOString(), ...over });
@@ -49,7 +49,7 @@ const send = async (dealId: string, status: 'pending' | 'sent' | 'failed', at = 
   const conversationId = await f.talk(buyer);
   await f.asOwner(async (tx) => {
     const [n] = await tx.select().from(waNumbers).limit(1);
-    const of = { companyId: f.id.x };
+    const of = { workspaceId: f.id.x };
     const [m] = await tx
       .insert(messages)
       .values({
@@ -75,8 +75,8 @@ const send = async (dealId: string, status: 'pending' | 'sent' | 'failed', at = 
   });
 };
 
-describe('companySales', () => {
-  it('is for the members of the company (1)', async () => {
+describe('workspaceSales', () => {
+  it('is for the members of the workspace (1)', async () => {
     await expect(read({}, 1, { ...f.admin, roleIn: () => null })).rejects.toMatchObject({
       status: 404,
     });
@@ -266,7 +266,7 @@ describe('companySales', () => {
     await f.asOwner((tx) =>
       tx.insert(storeRequests).values(
         (['create', 'change'] as const).map((kind) => ({
-          companyId: f.id.x,
+          workspaceId: f.id.x,
           storeId: f.id.store,
           requestId: crypto.randomUUID(),
           dealId: panel,
@@ -286,7 +286,7 @@ describe('the month', () => {
   const month = async (filters?: Filters) => (await read(filters)).month;
   beforeEach(() =>
     f.asOwner((tx) =>
-      tx.update(companies).set({ timezone: 'America/Sao_Paulo' }).where(eq(companies.id, f.id.x)),
+      tx.update(workspaces).set({ timezone: 'America/Sao_Paulo' }).where(eq(workspaces.id, f.id.x)),
     ),
   );
 
@@ -331,7 +331,7 @@ describe('the month', () => {
     expect(await month()).toEqual({ team: 50, site: 0 });
   });
 
-  it('follows the day where the company is (5)', async () => {
+  it('follows the day where the workspace is (5)', async () => {
     const [edge] = await f.asOwner((tx) =>
       tx.execute<{ first: string }>(
         sql`select (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo') as first`,
@@ -343,7 +343,7 @@ describe('the month', () => {
     expect(await month()).toEqual({ team: 0, site: 1 });
   });
 
-  it('knows whether the company has a store (8)', async () => {
+  it('knows whether the workspace has a store (8)', async () => {
     expect((await read()).store).toBe(true);
     await f.asOwner((tx) => tx.delete(stores));
     expect((await read()).store).toBe(false);

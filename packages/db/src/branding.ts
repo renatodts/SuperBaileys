@@ -2,11 +2,11 @@ import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { type AuditActor, audit, type Manager, requireAdminOf } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { companies, instanceSettings } from './schema.js';
+import { instanceSettings, workspaces } from './schema.js';
 
-// White-label (06-white-label, AD-026) of the platform and of each company (80-company-brand, AD-100;
+// White-label (06-white-label, AD-026) of the platform and of each workspace (80-company-brand, AD-100;
 // 118-workspaces-only). Rules live here so the tests reach them. An organization has none any more: only its
-// old domain shows its old brand, until somebody says which company the domain is for.
+// old domain shows its old brand, until somebody says which workspace the domain is for.
 
 export const DEFAULT_APP_NAME = 'SuperBaileys';
 export const DEFAULT_COLOR = '#12805c';
@@ -17,7 +17,7 @@ export const APP_NAME_MAX = 40;
 export type LogoType = 'image/png' | 'image/jpeg' | 'image/webp';
 const LOGO_TYPES: readonly LogoType[] = ['image/png', 'image/jpeg', 'image/webp'];
 
-/** `instance_settings.branding` and `companies.branding` (door 2); absent key = default. */
+/** `instance_settings.branding` and `workspaces.branding` (door 2); absent key = default. */
 export interface StoredBranding {
   appName?: string;
   color?: string;
@@ -26,15 +26,15 @@ export interface StoredBranding {
 
 /** What `GET /branding` answers: exactly these keys (Must never, PO Q8). */
 export interface Brand {
-  /** The company whose brand or host it is; null for the default. */
-  companyId: string | null;
+  /** The workspace whose brand or host it is; null for the default. */
+  workspaceId: string | null;
   appName: string;
   color: string;
   logoUrl: string | null;
   pinned: boolean;
 }
 
-/** What is read and edited in the "Brand" tab of a company, or as the platform's default. */
+/** What is read and edited in the "Brand" tab of a workspace, or as the platform's default. */
 export interface BrandingSettings {
   appName: string | null;
   color: string | null;
@@ -44,8 +44,8 @@ export interface BrandingSettings {
   inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
-/** Whose brand: a company's, or the platform's default when null. */
-export type PanelCompany = string | null;
+/** Whose brand: a workspace's, or the platform's default when null. */
+export type PanelWorkspace = string | null;
 
 const HEX = /^#[0-9a-f]{6}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,16 +99,16 @@ export function readBranding(raw: unknown): StoredBranding {
   return out;
 }
 
-/** Whose logo it is: `default`, `company/<id>`, or the id of a former organization with a domain (door 4). */
+/** Whose logo it is: `default`, `workspace/<id>`, or the id of a former organization with a domain (door 4). */
 export function logoUrl(of: string, logo: StoredBranding['logo']): string | null {
   if (!logo) return null;
   const v = logo.key.split('/').pop() ?? '';
   return `/api/branding/logo/${of}?v=${encodeURIComponent(v)}`;
 }
 
-/** Under the company's own prefix, which its erasure deletes. */
-export const logoKey = (companyId: string | null, id: string) =>
-  `branding/${companyId ?? 'default'}/${id}`;
+/** Under the workspace's own prefix, which its erasure deletes. */
+export const logoKey = (workspaceId: string | null, id: string) =>
+  `branding/${workspaceId ?? 'default'}/${id}`;
 
 /** PNG, JPEG or WebP by magic bytes, whatever the declared type (criterion 10). */
 export function sniffImage(buf: Uint8Array): LogoType | null {
@@ -173,12 +173,12 @@ export function hostOf(header: string | undefined | null): string {
   return h;
 }
 
-/** A company's panel, or the old domain of a former organization: ids and brands (80-company-brand door 2). */
+/** A workspace's panel, or the old domain of a former organization: ids and brands (80-company-brand door 2). */
 interface PanelRow {
   agency_id: string;
-  company_id: string | null;
-  company_name: string | null;
-  company_branding: unknown;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  workspace_branding: unknown;
   agency_branding: unknown;
 }
 
@@ -191,11 +191,11 @@ export async function panelForHost(db: Db | Tx, host: string): Promise<PanelRow 
   return rows[0] ?? null;
 }
 
-/** A company's brand, through `panel_for_company`. */
-async function panelForCompany(db: Db | Tx, companyId: string): Promise<PanelRow | null> {
-  if (!UUID.test(companyId)) return null;
+/** A workspace's brand, through `panel_for_workspace`. */
+async function panelForWorkspace(db: Db | Tx, workspaceId: string): Promise<PanelRow | null> {
+  if (!UUID.test(workspaceId)) return null;
   const rows = (await db.execute<Record<string, unknown>>(
-    sql`select * from panel_for_company(${companyId}::uuid)`,
+    sql`select * from panel_for_workspace(${workspaceId}::uuid)`,
   )) as unknown as PanelRow[];
   return rows[0] ?? null;
 }
@@ -212,7 +212,7 @@ async function organizationLogo(
   return readBranding(rows[0]?.branding).logo ?? null;
 }
 
-/** The platform's brand; in Personal also its one company, whose brand shows before signing in. */
+/** The platform's brand; in Personal also its one workspace, whose brand shows before signing in. */
 async function platformBrand(
   db: Db | Tx,
 ): Promise<{ branding: StoredBranding; only: PanelRow | null }> {
@@ -222,35 +222,37 @@ async function platformBrand(
   const r = rows[0];
   return {
     branding: readBranding(r?.branding),
-    only: r?.company_id ? { ...r, agency_branding: null } : null,
+    only: r?.workspace_id ? { ...r, agency_branding: null } : null,
   };
 }
 
-/** The logo file of the default brand, of a company or of a former organization; never the inherited one. */
+/** The logo file of the default brand, of a workspace or of a former organization; never the inherited one. */
 export async function storedLogo(
   db: Db | Tx,
-  of: 'default' | { organizationId: string } | { companyId: string },
+  of: 'default' | { organizationId: string } | { workspaceId: string },
 ): Promise<StoredBranding['logo'] | null> {
   if (of === 'default') return (await platformBrand(db)).branding.logo ?? null;
   if ('organizationId' in of) return organizationLogo(db, of.organizationId);
-  return readBranding((await panelForCompany(db, of.companyId))?.company_branding).logo ?? null;
+  return (
+    readBranding((await panelForWorkspace(db, of.workspaceId))?.workspace_branding).logo ?? null
+  );
 }
 
 /**
- * Whether a brand still shows this file. An update gave the companies of an organization its logo, so more
+ * Whether a brand still shows this file. An update gave the workspaces of an organization its logo, so more
  * than one may until `ownLogos` ran. Owner connection.
  */
 export async function logoInUse(tx: Tx, key: string): Promise<boolean> {
   const rows = (await tx.execute<Record<string, unknown>>(sql`
     select 1 from (
-      select branding from companies union all select branding from agencies
+      select branding from workspaces union all select branding from agencies
       union all select branding from instance_settings
     ) b where b.branding->'logo'->>'key' = ${key} limit 1`)) as unknown as unknown[];
   return rows.length > 0;
 }
 
 /**
- * Gives a file of its own to each company, and to the default brand, whose logo is another's too: the
+ * Gives a file of its own to each workspace, and to the default brand, whose logo is another's too: the
  * version before deletes the file of the logo it changes. Owner connection, at each boot of the api;
  * `copy` stores the object under a new key and says whether it could; the next boot tries again. With
  * the file `missing`, the brand shows its name alone, never a broken image.
@@ -260,22 +262,28 @@ export async function ownLogos(
   copy: (from: string, to: string, type: LogoType) => Promise<boolean | 'missing'>,
   newId: () => string,
 ): Promise<number> {
-  const list = await db.select({ id: companies.id, branding: companies.branding }).from(companies);
+  const list = await db
+    .select({ id: workspaces.id, branding: workspaces.branding })
+    .from(workspaces);
   const [platform] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, 1));
   const shared = [
-    // under the company in the path of v0.1.0 too
-    ...list.map((c) => ({ companyId: c.id as PanelCompany, own: `/${c.id}/`, raw: c.branding })),
-    { companyId: null, own: logoKey(null, ''), raw: platform?.branding },
+    // under the workspace in the path of v0.1.0 too
+    ...list.map((c) => ({
+      workspaceId: c.id as PanelWorkspace,
+      own: `/${c.id}/`,
+      raw: c.branding,
+    })),
+    { workspaceId: null, own: logoKey(null, ''), raw: platform?.branding },
   ].flatMap((o) => {
     const logo = readBranding(o.raw).logo;
     return logo && !logo.key.includes(o.own) ? [{ ...o, logo }] : [];
   });
   let done = 0;
-  for (const { companyId, logo } of shared) {
-    const key = logoKey(companyId, newId());
+  for (const { workspaceId, logo } of shared) {
+    const key = logoKey(workspaceId, newId());
     const copied = await copy(logo.key, key, logo.type);
     if (!copied) continue;
-    const table = companyId ? companies : instanceSettings;
+    const table = workspaceId ? workspaces : instanceSettings;
     // only while it is still that logo
     const changed = await db
       .update(table)
@@ -287,7 +295,7 @@ export async function ownLogos(
       })
       .where(
         and(
-          companyId ? eq(companies.id, companyId) : eq(instanceSettings.id, 1),
+          workspaceId ? eq(workspaces.id, workspaceId) : eq(instanceSettings.id, 1),
           sql`${table.branding}->'logo'->>'key' = ${logo.key}`,
         ),
       )
@@ -297,34 +305,34 @@ export async function ownLogos(
   return done;
 }
 
-/** What a host pins requests to (AD-026, AD-100): one company, or those of a former organization. */
-export type PanelPin = { companyId: string } | { companyId: null; organizationId: string };
+/** What a host pins requests to (AD-026, AD-100): one workspace, or those of a former organization. */
+export type PanelPin = { workspaceId: string } | { workspaceId: null; organizationId: string };
 
 /** The pin of a host, or null for the main host. */
 export async function pinnedPanel(db: Db | Tx, host: string): Promise<PanelPin | null> {
   const row = await panelForHost(db, host);
   if (!row) return null;
-  return row.company_id
-    ? { companyId: row.company_id }
-    : { companyId: null, organizationId: row.agency_id };
+  return row.workspace_id
+    ? { workspaceId: row.workspace_id }
+    : { workspaceId: null, organizationId: row.agency_id };
 }
 
 /**
- * What a panel shows (80-company-brand criterion 3): the colour is the company's or the default; name
+ * What a panel shows (80-company-brand criterion 3): the colour is the workspace's or the default; name
  * and logo go together, so one's name never stands beside the other's logo.
  */
 function effective(
   row: PanelRow | null,
   platform: StoredBranding,
 ): { appName: string; color: string; logoUrl: string | null } {
-  const own = readBranding(row?.company_id ? row.company_branding : row?.agency_branding);
+  const own = readBranding(row?.workspace_id ? row.workspace_branding : row?.agency_branding);
   const color = own.color ?? platform.color ?? DEFAULT_COLOR;
   if (own.appName || own.logo) {
     return {
-      appName: own.appName ?? row?.company_name ?? DEFAULT_APP_NAME,
+      appName: own.appName ?? row?.workspace_name ?? DEFAULT_APP_NAME,
       color,
       logoUrl: logoUrl(
-        row?.company_id ? `company/${row.company_id}` : `${row?.agency_id}`,
+        row?.workspace_id ? `workspace/${row.workspace_id}` : `${row?.agency_id}`,
         own.logo,
       ),
     };
@@ -337,44 +345,47 @@ function effective(
 }
 
 const toBrand = (row: PanelRow | null, platform: StoredBranding, pinned: boolean): Brand => ({
-  companyId: row?.company_id ?? null,
+  workspaceId: row?.workspace_id ?? null,
   ...effective(row, platform),
   pinned,
 });
 
-/** The company whose brand a person sees after signing in: their only one. */
-export const brandCompany = (access: { companies: readonly { id: string }[] }): PanelCompany =>
-  access.companies.length === 1 ? (access.companies[0]?.id ?? null) : null;
+/** The workspace whose brand a person sees after signing in: their only one. */
+export const brandWorkspace = (access: {
+  workspaces: readonly { id: string }[];
+}): PanelWorkspace => (access.workspaces.length === 1 ? (access.workspaces[0]?.id ?? null) : null);
 
 /**
- * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the company
- * whose domain is the host, else the session's only company, else the former organization whose old
+ * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the workspace
+ * whose domain is the host, else the session's only workspace, else the former organization whose old
  * domain is the host, else the default.
  */
 export async function resolveBrand(
   db: Db,
-  input: { host: string; companyId?: PanelCompany },
+  input: { host: string; workspaceId?: PanelWorkspace },
 ): Promise<Brand> {
   const [hostRow, platform] = await Promise.all([panelForHost(db, input.host), platformBrand(db)]);
   const pinned = hostRow !== null;
   const mine =
-    !hostRow?.company_id && input.companyId ? await panelForCompany(db, input.companyId) : null;
+    !hostRow?.workspace_id && input.workspaceId
+      ? await panelForWorkspace(db, input.workspaceId)
+      : null;
   return toBrand(mine ?? hostRow ?? platform.only, platform.branding, pinned);
 }
 
-/** The brand of a company, or the default, for pages that know it from a token (criterion 23). */
-export async function brandOfPanel(db: Db | Tx, companyId: PanelCompany): Promise<Brand> {
+/** The brand of a workspace, or the default, for pages that know it from a token (criterion 23). */
+export async function brandOfPanel(db: Db | Tx, workspaceId: PanelWorkspace): Promise<Brand> {
   const platform = await platformBrand(db);
-  const row = companyId ? await panelForCompany(db, companyId) : platform.only;
+  const row = workspaceId ? await panelForWorkspace(db, workspaceId) : platform.only;
   return toBrand(row, platform.branding, false);
 }
 
 // ------------------------------------------------------------------ settings
 
-/** A company's brand and domain, for its admins (80-company-brand 2). */
+/** A workspace's brand and domain, for its admins (80-company-brand 2). */
 export interface PanelRecord {
-  companyId: string;
-  companyName: string;
+  workspaceId: string;
+  workspaceName: string;
   branding: unknown;
   domain: string | null;
   domainSetup: unknown;
@@ -386,16 +397,16 @@ export interface PanelRecord {
 export async function panelRecord(
   tx: Tx,
   m: Manager,
-  companyId: string,
+  workspaceId: string,
   lock = false,
 ): Promise<PanelRecord> {
-  requireAdminOf(m, companyId);
-  const q = tx.select().from(companies).where(eq(companies.id, companyId));
+  requireAdminOf(m, workspaceId);
+  const q = tx.select().from(workspaces).where(eq(workspaces.id, workspaceId));
   const [c] = lock ? await q.for('update') : await q;
   if (!c) throw new InboxError(404, 'not_found');
   return {
-    companyId,
-    companyName: c.name,
+    workspaceId,
+    workspaceName: c.name,
     branding: c.branding,
     domain: c.domain,
     domainSetup: c.domainSetup,
@@ -404,22 +415,22 @@ export async function panelRecord(
 
 type PanelChange = { branding?: StoredBranding; domain?: string | null; domainSetup?: unknown };
 
-export async function writePanel(tx: Tx, companyId: string, change: PanelChange): Promise<void> {
+export async function writePanel(tx: Tx, workspaceId: string, change: PanelChange): Promise<void> {
   await tx
-    .update(companies)
+    .update(workspaces)
     .set({ ...change, updatedAt: new Date() })
-    .where(eq(companies.id, companyId));
+    .where(eq(workspaces.id, workspaceId));
 }
 
-/** The common part of an audit row about a panel; `detail.company` names the company. */
+/** The common part of an audit row about a panel; `detail.workspace` names the workspace. */
 export const panelTarget = (
-  p: Pick<PanelRecord, 'companyId' | 'companyName'>,
+  p: Pick<PanelRecord, 'workspaceId' | 'workspaceName'>,
   detail: Record<string, unknown>,
 ) => ({
-  companyId: p.companyId,
-  targetType: 'company',
-  targetId: p.companyId,
-  detail: { ...detail, company: p.companyName },
+  workspaceId: p.workspaceId,
+  targetType: 'workspace',
+  targetId: p.workspaceId,
+  detail: { ...detail, workspace: p.workspaceName },
 });
 
 function settingsOf(p: PanelRecord | null, raw: unknown, platform: StoredBranding) {
@@ -428,19 +439,19 @@ function settingsOf(p: PanelRecord | null, raw: unknown, platform: StoredBrandin
   return {
     appName: b.appName ?? null,
     color: b.color ?? null,
-    logoUrl: logoUrl(p ? `company/${p.companyId}` : 'default', b.logo),
+    logoUrl: logoUrl(p ? `workspace/${p.workspaceId}` : 'default', b.logo),
     domain: p?.domain ?? null,
     inherited: {
-      appName: (p && b.logo ? p.companyName : over.appName) ?? DEFAULT_APP_NAME,
+      appName: (p && b.logo ? p.workspaceName : over.appName) ?? DEFAULT_APP_NAME,
       color: over.color ?? DEFAULT_COLOR,
       logoUrl: logoUrl('default', over.logo),
     },
   } satisfies BrandingSettings;
 }
 
-/** Whose brand is changed: a company's by one of its managers, or the default by the super-admin. */
+/** Whose brand is changed: a workspace's by one of its managers, or the default by the super-admin. */
 export type BrandEditor =
-  | { m: Manager; companyId: string }
+  | { m: Manager; workspaceId: string }
   /** The route has checked the super-admin; only the owner connection can write it. */
   | { platform: AuditActor };
 
@@ -448,7 +459,7 @@ export type BrandEditor =
 export async function getBrandingSettings(tx: Tx, by: BrandEditor): Promise<BrandingSettings> {
   const { branding: platform } = await platformBrand(tx);
   if ('platform' in by) return settingsOf(null, platform, platform);
-  const p = await panelRecord(tx, by.m, by.companyId);
+  const p = await panelRecord(tx, by.m, by.workspaceId);
   return settingsOf(p, p.branding, platform);
 }
 
@@ -478,13 +489,13 @@ async function writeBranding(
     });
     return { settings: settingsOf(null, to, to), previous: from };
   }
-  const p = await panelRecord(tx, by.m, by.companyId, true);
+  const p = await panelRecord(tx, by.m, by.workspaceId, true);
   const from = readBranding(p.branding);
   const to = change({ ...from });
-  await writePanel(tx, by.companyId, { branding: to });
+  await writePanel(tx, by.workspaceId, { branding: to });
   await audit(tx, by.m, {
     ...panelTarget(p, detail(from, to)),
-    action: 'company.branding_updated',
+    action: 'workspace.branding_updated',
   });
   const { branding: platform } = await platformBrand(tx);
   return { settings: settingsOf(p, to, platform), previous: from };
@@ -553,18 +564,18 @@ export async function clearLogo(
 }
 
 /**
- * Writes the domain or the registration of a company; false when another one holds the host. The
+ * Writes the domain or the registration of a workspace; false when another one holds the host. The
  * trigger `panel_domain_unique` decides, over the organizations that still have a domain too (AD-124).
  */
 export async function writePanelHost(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   change: { domain: string | null; domainSetup?: unknown } | { domainSetup: unknown },
 ): Promise<boolean> {
   try {
     // A nested transaction: postgres.js fails the outer one on any error inside it, even a caught
     // one, unless it happened in its own savepoint.
-    await tx.transaction((sp) => writePanel(sp, companyId, change));
+    await tx.transaction((sp) => writePanel(sp, workspaceId, change));
     return true;
   } catch (err) {
     if (

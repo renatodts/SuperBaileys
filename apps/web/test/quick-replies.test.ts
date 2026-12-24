@@ -16,7 +16,7 @@ import { pt } from './tr';
 
 const reply = (shortcut: string, text = 'x'): QuickReply => ({
   id: shortcut,
-  companyId: 'c',
+  workspaceId: 'c',
   shortcut,
   text,
 });

@@ -180,7 +180,7 @@ async function loadAgentOf(tx: Tx, actor: Actor, agentId: string, lock = false) 
   const q = tx.select().from(botAgents).where(eq(botAgents.id, agentId));
   const [agent] = lock ? await q.for('no key update') : await q;
   if (!agent) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, agent.companyId);
+  assertCanManage(actor, agent.workspaceId);
   return agent;
 }
 
@@ -194,11 +194,11 @@ async function loadWebhook(tx: Tx, actor: Actor, id: string): Promise<Webhook> {
   return locked;
 }
 
-async function numberOf(tx: Tx, companyId: string, id: string) {
+async function numberOf(tx: Tx, workspaceId: string, id: string) {
   const [n] = await tx
     .select({ id: waNumbers.id })
     .from(waNumbers)
-    .where(and(eq(waNumbers.id, id), eq(waNumbers.companyId, companyId)));
+    .where(and(eq(waNumbers.id, id), eq(waNumbers.workspaceId, workspaceId)));
   if (!n) throw bad('numberId');
   return n.id;
 }
@@ -284,9 +284,9 @@ export async function createWebhook(
   if (input.signing && !input.signing.secret) throw bad('signSecret');
   await tx.insert(botWebhooks).values({
     id,
-    companyId: agent.companyId,
+    workspaceId: agent.workspaceId,
     agentId,
-    waNumberId: await numberOf(tx, agent.companyId, input.numberId),
+    waNumberId: await numberOf(tx, agent.workspaceId, input.numberId),
     name,
     active: input.active ?? true,
     ...stored,
@@ -316,7 +316,7 @@ const auditWebhook = (
   detail: Record<string, unknown>,
 ) =>
   audit(tx, actor, {
-    companyId: t.companyId,
+    workspaceId: t.workspaceId,
     action: `bot_webhook.${what}`,
     targetType: 'bot_webhook',
     targetId: id,
@@ -341,7 +341,7 @@ export async function updateWebhook(
     }
   }
   if (patch.numberId !== undefined && patch.numberId !== w.waNumberId) {
-    set.waNumberId = await numberOf(tx, w.companyId, patch.numberId);
+    set.waNumberId = await numberOf(tx, w.workspaceId, patch.numberId);
   }
   if (patch.phonePath !== undefined) {
     const phonePath = cleanPath(patch.phonePath, 'phonePath');
@@ -418,7 +418,7 @@ export async function deleteWebhook(tx: Tx, actor: Actor, id: string): Promise<v
 
 // ------------------------------------------------------------------ the public receiver
 
-/** Whose address it is, or null for a wrong id or secret or a company that is off (criterion 24). */
+/** Whose address it is, or null for a wrong id or secret or a workspace that is off (criterion 24). */
 export async function findWebhook(
   appDb: Db,
   id: string,
@@ -426,14 +426,14 @@ export async function findWebhook(
 ): Promise<InboxTenant | null> {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
   const [row] = await appDb.execute<{
-    company_id: string;
+    workspace_id: string;
     secret_hash: Uint8Array;
   }>(sql`select * from webhook_for_call(${id}::uuid)`);
   const given = sha256(secret);
   // the same comparison for an unknown id
   const stored = row ? Buffer.from(row.secret_hash) : randomBytes(32);
   if (stored.length !== given.length || !timingSafeEqual(stored, given) || !row) return null;
-  return { companyId: row.company_id };
+  return { workspaceId: row.workspace_id };
 }
 
 /** HMAC-SHA256 over the raw body, in hex or base64, with or without `sha256=` (criterion 24). */
@@ -458,7 +458,7 @@ export type Received =
 /** A row that only tells the admin something happened: the newest 20 of its kind are kept. */
 async function note(tx: Tx, w: Webhook, status: 'refused' | 'repeated', reason: string | null) {
   await tx.insert(botWebhookCalls).values({
-    companyId: w.companyId,
+    workspaceId: w.workspaceId,
     webhookId: w.id,
     waNumberId: w.waNumberId,
     status,
@@ -584,11 +584,11 @@ export async function receiveWebhook(
       // still pending: its first request may have died before queueing it; the job id dedupes
       return { ok: true, id: first.id, queue: first.status === 'pending' };
     }
-    await sweep(tx, w.companyId, now);
+    await sweep(tx, w.workspaceId, now);
     const id = randomUUID();
     await tx.insert(botWebhookCalls).values({
       id,
-      companyId: w.companyId,
+      workspaceId: w.workspaceId,
       webhookId: w.id,
       waNumberId: w.waNumberId,
       dedupe,
@@ -605,12 +605,12 @@ export async function receiveWebhook(
 }
 
 /** Old calls go, and what a lost call still held of its request is erased (door 4). */
-async function sweep(tx: Tx, companyId: string, now: Date): Promise<void> {
+async function sweep(tx: Tx, workspaceId: string, now: Date): Promise<void> {
   await tx
     .delete(botWebhookCalls)
     .where(
       and(
-        eq(botWebhookCalls.companyId, companyId),
+        eq(botWebhookCalls.workspaceId, workspaceId),
         lt(botWebhookCalls.createdAt, new Date(now.getTime() - CALLS_KEPT_MS)),
       ),
     );
@@ -619,7 +619,7 @@ async function sweep(tx: Tx, companyId: string, now: Date): Promise<void> {
     .set({ status: 'skipped', reason: 'expired', input: null, doneAt: now })
     .where(
       and(
-        eq(botWebhookCalls.companyId, companyId),
+        eq(botWebhookCalls.workspaceId, workspaceId),
         eq(botWebhookCalls.status, 'pending'),
         lt(botWebhookCalls.createdAt, new Date(now.getTime() - 2 * WEBHOOK_CALL_MAX_AGE_MS)),
       ),
@@ -662,7 +662,7 @@ export type HookResult =
   | { kind: 'lookup'; numberId: string; phone: string }
   | { kind: 'started'; outcome: BotOutcome };
 
-const ctxOf = (t: InboxTenant) => ({ companyIds: [t.companyId] });
+const ctxOf = (t: InboxTenant) => ({ workspaceIds: [t.workspaceId] });
 
 /** Closes a call that could not be processed (its job failed every attempt). */
 export async function failWebhookCall(appDb: Db, ref: HookRef): Promise<void> {
@@ -687,16 +687,16 @@ async function finish(
  * nor one known only by LID, whose phone somebody typed, unless a merge made that phone an id
  * (60-contact-merge criterion 21).
  */
-async function contactOfPhone(tx: Tx, companyId: string, phone: string) {
+async function contactOfPhone(tx: Tx, workspaceId: string, phone: string) {
   const forms = phoneVariants(phone);
   const jids = forms.map((f) => `${f}@s.whatsapp.net`);
-  const merged = (await contactsByWaIds(tx, companyId, jids)).map((w) => w.contact.id);
+  const merged = (await contactsByWaIds(tx, workspaceId, jids)).map((w) => w.contact.id);
   const rows = await tx
     .select()
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, companyId),
+        eq(contacts.workspaceId, workspaceId),
         or(
           inArray(contacts.jid, jids),
           and(inArray(contacts.phone, forms), isNull(contacts.jid), isNull(contacts.lid)),
@@ -804,7 +804,7 @@ export async function startWebhookCall(
     if (number.phone && phoneVariants(input.phone).includes(number.phone))
       return skip('own_number');
 
-    let contact = await contactOfPhone(tx, w.companyId, input.phone);
+    let contact = await contactOfPhone(tx, w.workspaceId, input.phone);
     if (contact?.botDisabled) return skip('contact_off');
     if (!contact || !(await hasWritten(tx, number.id, contact.id))) {
       if (!w.allowNew) return skip('new_not_allowed');
@@ -815,7 +815,7 @@ export async function startWebhookCall(
       if ('failed' in ref.found) return skip('lookup_failed');
       if (!ref.found.jid) return skip('not_on_whatsapp');
       contact = await findOrCreateContact(tx, {
-        companyId: w.companyId,
+        workspaceId: w.workspaceId,
         chatJid: ref.found.jid,
         ...(ref.found.lid ? { chatJidAlt: ref.found.lid } : {}),
         fromMe: false,
@@ -831,7 +831,7 @@ export async function startWebhookCall(
     const [created] = await tx
       .insert(conversations)
       .values({
-        companyId: w.companyId,
+        workspaceId: w.workspaceId,
         waNumberId: number.id,
         contactId: contact.id,
         status: 'resolved',

@@ -58,7 +58,7 @@ import {
 } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
-// A won deal in the company's store (70-store-sale-link S3 and S4, AD-089). The trigger
+// A won deal in the workspace's store (70-store-sale-link S3 and S4, AD-089). The trigger
 // `track_deal_sale` writes what must be told; here it is taken, sent, answered and shown. Locks: the
 // deal, then its sale; the store, shared, before both or between them.
 // The link is a key: only `dealSale` and `sendSaleLink` open it, and nothing here logs it.
@@ -71,27 +71,29 @@ const unsettledSale = unsettled(dealSales);
 // ------------------------------------------------------------------ the queue
 
 export interface StoreRef {
-  companyId: string;
+  workspaceId: string;
   storeId: string;
 }
 
 /** Stores with something to send now, over every tenant; ids only. */
 export async function storesToSend(db: Db): Promise<StoreRef[]> {
-  const rows = await db.execute<{ company_id: string; store_id: string }>(
-    sql`select company_id, store_id from stores_to_send()`,
+  const rows = await db.execute<{ workspace_id: string; store_id: string }>(
+    sql`select workspace_id, store_id from stores_to_send()`,
   );
   return [...rows].map((r) => ({
-    companyId: r.company_id,
+    workspaceId: r.workspace_id,
     storeId: r.store_id,
   }));
 }
 
-/** Whether a deal of the company may be news for its store: only then is a sweep asked for. */
-export async function sendsSales(tx: Tx, companyId: string): Promise<boolean> {
+/** Whether a deal of the workspace may be news for its store: only then is a sweep asked for. */
+export async function sendsSales(tx: Tx, workspaceId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: stores.id })
     .from(stores)
-    .where(and(eq(stores.companyId, companyId), eq(stores.active, true), eq(stores.sending, true)));
+    .where(
+      and(eq(stores.workspaceId, workspaceId), eq(stores.active, true), eq(stores.sending, true)),
+    );
   return rows.length > 0;
 }
 
@@ -303,7 +305,7 @@ export async function applySaleAnswer(
   if (o.sent && o.sent.startedAt.getTime() !== r.startedAt.getTime()) return null;
   const { sale, sent } = o;
   const ch: DealChanged = {
-    companyId: r.companyId,
+    workspaceId: r.workspaceId,
     dealId: r.dealId,
     ...(d ? { contactId: d.contactId } : {}),
   };
@@ -398,7 +400,7 @@ async function followPrices(
     tx,
     { id: null, name: store?.name ?? new URL(store?.baseUrl ?? 'https://store').hostname },
     {
-      companyId: d.companyId,
+      workspaceId: d.workspaceId,
       action: 'deal.update',
       targetType: 'deal',
       targetId: d.id,
@@ -527,7 +529,7 @@ export async function retryStoreSales(tx: Tx, a: AiActor, storeId: string): Prom
     .update(storeMessages)
     .set(TRY_NOW)
     .where(and(eq(storeMessages.storeId, s.id), unsettled(storeMessages)));
-  return { companyId: s.companyId, storeId: s.id };
+  return { workspaceId: s.workspaceId, storeId: s.id };
 }
 
 // ------------------------------------------------------------------ the deal page
@@ -592,7 +594,7 @@ export interface DealSaleView {
 async function dealOf(tx: Tx, actor: Actor, dealId: string) {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId));
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   return d;
 }
 
@@ -677,7 +679,7 @@ async function lastSend(
     .innerJoin(messages, eq(messages.id, storeMessages.chatMessageId))
     .where(
       and(
-        eq(storeMessages.companyId, d.companyId),
+        eq(storeMessages.workspaceId, d.workspaceId),
         eq(storeMessages.saleId, d.id),
         eq(storeMessages.purpose, 'sale_link'),
         eq(storeMessages.status, 'sent'),
@@ -721,7 +723,7 @@ export async function dealSale(
   const sent = await lastSend(tx, d);
   const news = Math.max(r.renewedAt?.getTime() ?? 0, d.closedAt?.getTime() ?? 0);
   const chat = await conversationOf(tx, d, conversationId);
-  const role = actor.roleIn(d.companyId);
+  const role = actor.roleIn(d.workspaceId);
   const held = !!chat && !!role && !canAct(chat, actor.id, role).reply;
   const asked = await tx
     .select({ kind: storeRequests.kind, by: storeRequests.requestedBy })
@@ -736,7 +738,7 @@ export async function dealSale(
       ),
     );
   const [end] = await tx.execute<{ returned: boolean }>(
-    sql`select ${saleReturned(sql`${dealId}::uuid`, sql`${d.companyId}::uuid`)} as returned`,
+    sql`select ${saleReturned(sql`${dealId}::uuid`, sql`${d.workspaceId}::uuid`)} as returned`,
   );
   const returned = end?.returned === true;
   const askedTo = (kind: string) => asked.find((a) => a.kind === kind)?.by ?? null;
@@ -802,7 +804,7 @@ export async function saleToRefresh(
   const d = await dealOf(tx, actor, dealId);
   const r = await currentSale(tx, dealId);
   if (!r || !answered(r) || r.acceptedVersion === 0) return null;
-  const store = await activeStore(tx, cipher, d.companyId);
+  const store = await activeStore(tx, cipher, d.workspaceId);
   if (!store) throw new InboxError(409, 'store_off');
   return store;
 }
@@ -810,14 +812,14 @@ export async function saleToRefresh(
 async function lockSale(tx: Tx, actor: Actor, dealId: string) {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId)).for('update');
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   const [r] = await tx.select().from(dealSales).where(eq(dealSales.dealId, dealId)).for('update');
   const current = r && (await currentSale(tx, dealId)) ? r : null;
   return { d, r: current };
 }
 
 const changedOf = (d: typeof deals.$inferSelect): DealChanged => ({
-  companyId: d.companyId,
+  workspaceId: d.workspaceId,
   dealId: d.id,
   contactId: d.contactId,
 });
@@ -842,7 +844,7 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
     })
     .where(eq(dealSales.dealId, dealId));
   await audit(tx, actor, {
-    companyId: d.companyId,
+    workspaceId: d.workspaceId,
     action: 'deal.link_renew',
     targetType: 'deal',
     targetId: dealId,
@@ -855,8 +857,8 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
  * locked before its store, or after it (79-store-sales), only while nobody changes the store.
  */
 export async function stopWaiting(tx: Tx, actor: Actor, dealId: string): Promise<void> {
-  const { companyId } = await dealOf(tx, actor, dealId);
-  await tx.update(stores).set(NO_HOLD).where(eq(stores.companyId, companyId));
+  const { workspaceId } = await dealOf(tx, actor, dealId);
+  await tx.update(stores).set(NO_HOLD).where(eq(stores.workspaceId, workspaceId));
 }
 
 /** "Try again" of a deal that was given up (criterion 14), after `stopWaiting`. */
@@ -904,7 +906,7 @@ export async function sendSaleLink(
       .set({ payload: sql`${messages.payload} || ${JSON.stringify({ sale: dealId })}::jsonb` })
       .where(eq(messages.id, post.messageId));
     await audit(tx, actor, {
-      companyId: d.companyId,
+      workspaceId: d.workspaceId,
       action: 'deal.link_send',
       targetType: 'deal',
       targetId: dealId,
@@ -917,8 +919,8 @@ export async function sendSaleLink(
 // ------------------------------------------------------------------ what a model reads (criterion 27)
 
 export const HIDDEN_LINK = '[link de compra]';
-/** Replaces the company's purchase links, and those its store sent, in every text of `value`, whoever wrote them there. */
-export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Promise<T> {
+/** Replaces the workspace's purchase links, and those its store sent, in every text of `value`, whoever wrote them there. */
+export async function hideSaleLinks<T>(tx: Tx, workspaceId: string, value: T): Promise<T> {
   const found = new Map<string, Set<string>>();
   const walk = (v: unknown, change: (s: string) => string): unknown => {
     if (typeof v === 'string') return change(v);
@@ -939,7 +941,9 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
   const known = await tx
     .select({ hash: dealSales.linkHash })
     .from(dealSales)
-    .where(and(eq(dealSales.companyId, companyId), inArray(dealSales.linkHash, [...found.keys()])));
+    .where(
+      and(eq(dealSales.workspaceId, workspaceId), inArray(dealSales.linkHash, [...found.keys()])),
+    );
   // those of the messages the store asked for (78-store-messages criterion 9)
   const asked = await tx
     .select({ hash: sql<string>`h.hash` })
@@ -947,7 +951,7 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
     .innerJoin(sql`unnest(${storeMessages.linkHashes}) as h(hash)`, sql`true`)
     .where(
       and(
-        eq(storeMessages.companyId, companyId),
+        eq(storeMessages.workspaceId, workspaceId),
         sql`${storeMessages.linkHashes} <> '{}'`,
         inArray(sql`h.hash`, [...found.keys()]),
       ),

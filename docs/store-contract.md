@@ -1,6 +1,6 @@
 # Store contract
 
-What an online store answers so that a company can connect it to SuperBaileys, version `1`.
+What an online store answers so that a workspace can connect it to SuperBaileys, version `1`.
 
 | Section                                                     | What                                                    |
 | ----------------------------------------------------------- | ------------------------------------------------------- |
@@ -332,7 +332,7 @@ that was refused before may still be accepted.
 
 ## Messages the store asks for
 
-Somebody of the store's team clicks, in the store's own panel, and a WhatsApp message leaves from the company's number. It
+Somebody of the store's team clicks, in the store's own panel, and a WhatsApp message leaves from the workspace's number. It
 is asked at the same address as the [orders](#orders), signed the same way:
 
 ```json

@@ -114,7 +114,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const load = useCallback(() => {
     return api<AiAgentDetail>(`/ai-agents/${id}`)
       .then(async (a) => {
-        const c = await api<ConnectionChoice[]>(`/ai-connections?companyId=${a.companyId}`);
+        const c = await api<ConnectionChoice[]>(`/ai-connections?workspaceId=${a.workspaceId}`);
         setAgent(a);
         setDraft(draftOf(a));
         setConnections(c);
@@ -299,7 +299,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
         </div>
         <BuilderHost
           me={me}
-          companyId={agent.companyId}
+          workspaceId={agent.workspaceId}
           focus={{ kind: 'agent', id }}
           model={{ connectionId: agent.connectionId, model: agent.model }}
           dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(agent))}
@@ -405,12 +405,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                   </p>
                 </section>
                 <AgentTools
-                  companyId={agent.companyId}
+                  workspaceId={agent.workspaceId}
                   value={draft.choice}
                   onChange={(choice) => set({ choice })}
                 />
                 <AgentMcpTools
-                  companyId={agent.companyId}
+                  workspaceId={agent.workspaceId}
                   value={draft.choice.mcpTools}
                   saved={agent.mcpTools}
                   onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
@@ -454,7 +454,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
               </section>
             </div>
             <AiTester
-              companyId={agent.companyId}
+              workspaceId={agent.workspaceId}
               agentId={agent.id}
               draft={
                 checked.ok

@@ -1,4 +1,4 @@
-/* Settings (82-settings-page, AD-102): a menu of categories, one company, tabs, one card or list. */
+/* Settings (82-settings-page, AD-102): a menu of categories, one workspace, tabs, one card or list. */
 .page.settings {
   display: flex;
   align-items: flex-start;
@@ -114,7 +114,7 @@
 .settings-action {
   margin-left: auto;
 }
-/* a category of one screen has no tabs: its action is after the company */
+/* a category of one screen has no tabs: its action is after the workspace */
 .settings-head:has(> .settings-action) > label {
   margin-left: auto;
 }

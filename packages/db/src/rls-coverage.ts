@@ -4,25 +4,25 @@ import { APP_ROLE } from './roles.js';
 /** Tables the runtime role may only read and append to (AD-025, AD-113). */
 export const APPEND_ONLY = ['audit_log', 'erasures'];
 
-/** Of a person, read before any scope is known; the company is only the host a session is good for (AD-100). */
+/** Of a person, read before any scope is known; the workspace is only the host a session is good for (AD-100). */
 const OF_A_PERSON = ['user_sessions'];
 
 /**
  * Lists every way the public schema breaks the tenant isolation rules of AD-003:
- * a table with `company_id`, `workspace_id` or `agency_id` must have row level security enabled and forced, at least one
- * policy, and DML granted to the runtime role; one with `company_id` or `workspace_id` must also have
+ * a table with `workspace_id`, `company_id` or `agency_id` must have row level security enabled and forced, at least one
+ * policy, and DML granted to the runtime role; one with `workspace_id` or `company_id` must also have
  * policies that call `app_workspace_visible`, and `app_company_visible` when v0.1.0 has the table too, which
  * its `agency_id` tells (AD-138). Returns an empty list when the schema is safe.
  */
 export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
   const tables = await sql<
-    { table: string; rls: boolean; forced: boolean; hasCompany: boolean; old: boolean }[]
+    { table: string; rls: boolean; forced: boolean; hasWorkspace: boolean; old: boolean }[]
   >`
     select c.relname as table, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
       exists (
         select 1 from information_schema.columns k
         where k.table_schema = 'public' and k.table_name = c.relname and k.column_name in ('company_id', 'workspace_id')
-      ) as "hasCompany",
+      ) as "hasWorkspace",
       exists (
         select 1 from information_schema.columns k
         where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'agency_id'
@@ -46,14 +46,14 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
     `;
     if (policies.length === 0) gaps.push(`${t.table}: no policy`);
     const asks = [...(t.old ? ['app_company_visible'] : []), 'app_workspace_visible'];
-    for (const visible of t.hasCompany ? asks : []) {
+    for (const visible of t.hasWorkspace ? asks : []) {
       const checks = policies.some(
         (p) =>
           (p.qual ?? '').includes(visible) &&
           // `false`: the runtime role only reads and locks
           (p.check === 'false' || (p.check ?? '').includes(visible)),
       );
-      if (!checks) gaps.push(`${t.table}: has a company but no policy checks ${visible}`);
+      if (!checks) gaps.push(`${t.table}: has a workspace but no policy checks ${visible}`);
     }
     const [g] = await sql<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }[]>`
       select has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'SELECT') as sel,

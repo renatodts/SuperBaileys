@@ -21,13 +21,13 @@ import {
 } from '../src/inbox.js';
 import { applyMediaResult } from '../src/media.js';
 import {
-  companies,
-  companyMembers,
   contacts,
   conversations,
   messages,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -48,17 +48,17 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(workspaces).values({ name: 'X' }).returning();
     if (!x) throw new Error('seed');
     const [ana] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x', markReadOnWhatsapp: true })
       .returning();
     if (!ana) throw new Error('seed');
-    await tx.insert(companyMembers).values({ companyId: x.id, userId: ana.id, role: 'agent' });
+    await tx.insert(workspaceMembers).values({ workspaceId: x.id, userId: ana.id, role: 'agent' });
     const [nx] = await tx
       .insert(waNumbers)
-      .values({ companyId: x.id, label: 'X1', status: 'connected' })
+      .values({ workspaceId: x.id, label: 'X1', status: 'connected' })
       .returning();
     if (!nx) throw new Error('seed');
     Object.assign(id, { x: x.id, nx: nx.id, ana: ana.id });
@@ -78,7 +78,7 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
   seq += 1;
   return {
     type: 'wa.message.inbound',
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
     waMessageId: `H${seq}-${randomUUID().slice(0, 8)}`,
@@ -95,7 +95,7 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
 function batch(chatJid: string, msgs: WaInbound[], over: Partial<WaHistoryBatch> = {}) {
   return {
     type: 'wa.history.batch' as const,
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
     chatJid,
@@ -106,7 +106,7 @@ function batch(chatJid: string, msgs: WaInbound[], over: Partial<WaHistoryBatch>
 
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const tenant = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 async function conv(conversationId: string) {
   const [c] = await sys((tx) =>
@@ -188,7 +188,7 @@ describe('storing a history batch (criteria 5-10)', () => {
     const [csv] = await sys((tx) =>
       tx
         .insert(contacts)
-        .values({ companyId: id.x, name: 'CSV', phone: pn.split('@')[0] })
+        .values({ workspaceId: id.x, name: 'CSV', phone: pn.split('@')[0] })
         .returning(),
     );
     await ingestHistoryBatch(
@@ -196,7 +196,9 @@ describe('storing a history batch (criteria 5-10)', () => {
       batch(lid, [m(lid, { fromMe: true, chatJidAlt: pn, timestamp: S(5 * DAY) })]),
       { now: NOW },
     );
-    const rows = await sys((tx) => tx.select().from(contacts).where(eq(contacts.companyId, id.x)));
+    const rows = await sys((tx) =>
+      tx.select().from(contacts).where(eq(contacts.workspaceId, id.x)),
+    );
     const mine = rows.filter((c) => c.lid === lid || c.jid === pn || c.id === csv?.id);
     expect(mine).toHaveLength(1);
     expect(mine[0]?.id).toBe(csv?.id);
@@ -363,7 +365,7 @@ describe('59-inbox-media-v2: asking WhatsApp for a file again (criteria 1-3, 5)'
     await tenant((tx) => requestMediaFetch(tx, f.id));
     const expire = (requestedBy: string) =>
       applyMediaResult(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         numberId: id.nx,
         waMessageId: f.waMessageId,
         status: 'failed',
@@ -494,7 +496,7 @@ describe('the admin button (criterion 24)', () => {
     const [n] = await sys((tx) =>
       tx
         .insert(waNumbers)
-        .values({ companyId: id.x, label: 'X2', status: 'connected' })
+        .values({ workspaceId: id.x, label: 'X2', status: 'connected' })
         .returning(),
     );
     const numberId = n?.id ?? '';

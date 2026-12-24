@@ -1,6 +1,6 @@
 export const reports = {
   invalidPeriodUseStartAndEnd: 'Invalid period: use start and end dates, with at most 366 days.',
-  onlyCompanyAdminsSeeTheReports: 'Only workspace admins see the reports.',
+  onlyWorkspaceAdminsSeeTheReports: 'Only workspace admins see the reports.',
   couldntLoadTheReportTryAgain: "Couldn't load the report. Try again.",
   total: 'Total',
   hideReasons: 'Hide reasons',
@@ -21,7 +21,7 @@ export const reports = {
   groupBy: 'Group by',
   entryFlow: 'Entry flow',
   finalFlow: 'Final flow',
-  companyDayToDay2: '{company}: {day} to {day2} (',
+  workspaceDayToDay2: '{workspace}: {day} to {day2} (',
   couldntLoadTheReport: "Couldn't load the report.",
   noBotRunsInThisPeriod: 'No bot runs in this period.',
 } as const;

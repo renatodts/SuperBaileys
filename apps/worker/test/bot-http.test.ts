@@ -63,8 +63,8 @@ const actor = () => ({
   roleIn: () => 'admin' as const,
 });
 let userId = '';
-const inCompany = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [number.companyId] }, fn);
+const inWorkspace = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+  withTenant(app.db, { workspaceIds: [number.workspaceId] }, fn);
 
 async function waitFor(check: () => Promise<boolean>, ms = 10_000) {
   const deadline = Date.now() + ms;
@@ -105,8 +105,8 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(schema.users)
       .values({ name: 'Admin', email: 'a@x.test', passwordHash: 'x' })
@@ -114,10 +114,10 @@ beforeAll(async () => {
     userId = u?.id as string;
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   cred = (
-    await inCompany((tx) =>
-      createHttpCredential(tx, actor(), cipher, companyId, {
+    await inWorkspace((tx) =>
+      createHttpCredential(tx, actor(), cipher, workspaceId, {
         name: 'Loja',
         kind: 'bearer',
         host: 'api.loja.com',
@@ -125,7 +125,8 @@ beforeAll(async () => {
       }),
     )
   ).id;
-  flowId = (await inCompany((tx) => createAgent(tx, actor(), { companyId, name: 'Pedidos' }))).id;
+  flowId = (await inWorkspace((tx) => createAgent(tx, actor(), { workspaceId, name: 'Pedidos' })))
+    .id;
   const flow: Flow = {
     version: 2,
     start: 'h',
@@ -144,8 +145,8 @@ beforeAll(async () => {
       falha: { type: 'end', text: 'Tente depois' },
     },
   };
-  await inCompany((tx) => updateAgent(tx, actor(), flowId, { active: true, flow }));
-  await inCompany((tx) => setNumberBot(tx, actor(), number.id, flowId));
+  await inWorkspace((tx) => updateAgent(tx, actor(), flowId, { active: true, flow }));
+  await inWorkspace((tx) => setNumberBot(tx, actor(), number.id, flowId));
   await withSystem(owner.db, (tx) =>
     tx.update(schema.waNumbers).set({ botLinkedAt: new Date(Date.now() - 60_000) }),
   );
@@ -179,7 +180,7 @@ async function queued() {
       type: 'wa.message.inbound',
       at: new Date().toISOString(),
       offline: false,
-      companyId: number.companyId,
+      workspaceId: number.workspaceId,
       numberId: number.id,
       waMessageId: `WA-${randomUUID()}`,
       chatJid: `${phone}@s.whatsapp.net`,
@@ -232,15 +233,17 @@ describe('the HTTP step in the worker', () => {
     const job = await take();
     const minute = Math.floor(Date.now() / 60_000);
     for (const m of [minute, minute + 1]) {
-      await redis.set(`bot-http:minute:${number.companyId}:${m}`, 60, 'EX', 120);
+      await redis.set(`bot-http:minute:${number.workspaceId}:${m}`, 60, 'EX', 120);
     }
     const r = await processBotHttp(app.db, job.data, options());
     expect(r).toMatchObject({ status: 'error', code: 'http_rate' });
     expect(seen).toEqual([]);
-    await redis.del(...[minute, minute + 1].map((m) => `bot-http:minute:${number.companyId}:${m}`));
+    await redis.del(
+      ...[minute, minute + 1].map((m) => `bot-http:minute:${number.workspaceId}:${m}`),
+    );
   });
 
-  it('refuses the slot when five calls of the company are in flight, and frees its own', async () => {
+  it('refuses the slot when five calls of the workspace are in flight, and frees its own', async () => {
     const jobs = [];
     for (let i = 0; i < 6; i++) jobs.push(await take());
     let open = () => {};

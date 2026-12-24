@@ -20,8 +20,6 @@ import { distributeQueues } from '../src/queues.js';
 import {
   auditLog,
   botRuns,
-  companies,
-  companyMembers,
   contactDistinct,
   contacts,
   contactTags,
@@ -36,6 +34,8 @@ import {
   waGroupParticipants,
   waGroups,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -56,7 +56,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const cos = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const people = await tx
@@ -69,7 +69,7 @@ beforeAll(async () => {
       .insert(waNumbers)
       .values(
         ['Balcão', 'Suporte'].map((label) => ({
-          companyId: cos[0]?.id as string,
+          workspaceId: cos[0]?.id as string,
           label,
         })),
       )
@@ -83,9 +83,9 @@ beforeAll(async () => {
       n1: nums[0]?.id,
       n2: nums[1]?.id,
     });
-    await tx.insert(companyMembers).values(
+    await tx.insert(workspaceMembers).values(
       people.map((p, i) => ({
-        companyId: id.x,
+        workspaceId: id.x,
         userId: p.id,
         role: i === 0 ? ('admin' as const) : ('agent' as const),
       })),
@@ -100,8 +100,8 @@ afterAll(async () => {
 });
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
-const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { companyIds }, fn);
+const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], workspaceIds = [id.x]) =>
+  withTenant(app.db, { workspaceIds }, fn);
 
 beforeEach(async () => {
   await system(async (tx) => {
@@ -133,7 +133,7 @@ const contact = (over: NewContact = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(contacts)
-      .values({ companyId: id.x, ...over })
+      .values({ workspaceId: id.x, ...over })
       .returning();
     return (c as { id: string }).id;
   });
@@ -153,7 +153,7 @@ let seq = 0;
 async function wrote(chatJid: string, over: Record<string, unknown> = {}) {
   seq += 1;
   const r = await ingestInbound(app.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.n1,
     waMessageId: `M${seq}-${randomUUID().slice(0, 8)}`,
     chatJid,
@@ -184,10 +184,10 @@ describe('phoneKey', () => {
 });
 
 describe('what is refused (criteria 2-4, 24)', () => {
-  it('a non-admin, the same contact, another company, a gone one', async () => {
+  it('a non-admin, the same contact, another workspace, a gone one', async () => {
     const a = await contact({ name: 'A' });
     const b = await contact({ name: 'B' });
-    const y = await contact({ name: 'Y', companyId: id.y });
+    const y = await contact({ name: 'Y', workspaceId: id.y });
     await expect(preview(a, b, ana)).rejects.toEqual(code('forbidden'));
     await expect(inX((tx) => mergeContacts(tx, ana, a, b, 'x'))).rejects.toEqual(code('forbidden'));
     await expect(preview(a, a)).rejects.toEqual(code('invalid_request'));
@@ -252,7 +252,7 @@ describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
       ['origem', 'Origem'],
       ['obs', 'Observação'],
     ] as const) {
-      await inX((tx) => createField(tx, admin, { companyId: id.x, key, label, type: 'text' }));
+      await inX((tx) => createField(tx, admin, { workspaceId: id.x, key, label, type: 'text' }));
     }
     const long = 'x'.repeat(400);
     const a = await contact({ name: 'Rui', lid: L1, customFields: { cidade: 'Santos', obs: 'a' } });
@@ -267,7 +267,7 @@ describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
         .insert(tags)
         .values(
           ['VIP', 'Novo'].map((name) => ({
-            companyId: id.x,
+            workspaceId: id.x,
             name,
             color: 'red',
           })),
@@ -276,7 +276,7 @@ describe('what the kept contact gets (criteria 1, 5, 7, 10)', () => {
       const link = (contactId: string, tagId?: string) => ({
         contactId,
         tagId: tagId as string,
-        companyId: id.x,
+        workspaceId: id.x,
       });
       await tx.insert(contactTags).values([link(a, t1?.id), link(b, t1?.id), link(b, t2?.id)]);
     });
@@ -409,7 +409,7 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
           .set({ status: 'open', ownerType: 'bot' })
           .where(eq(conversations.id, conversationId));
         await tx.insert(botRuns).values({
-          companyId: id.x,
+          workspaceId: id.x,
           conversationId,
           agentName: 'Robô',
           flowVersion: 1,
@@ -446,7 +446,7 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     await setConv(v2, { botHold: true });
     await merge(a, b);
     expect(await conv(v1)).toMatchObject({ botHold: true, autoAssignedHold: true });
-    await distributeQueues(app.db, { companyIds: [id.x] }, []);
+    await distributeQueues(app.db, { workspaceIds: [id.x] }, []);
     expect(await conv(v1)).toMatchObject({ status: 'waiting', botHold: true });
   });
 
@@ -537,7 +537,7 @@ describe('ids after a merge (criteria 8, 21, 22, 23)', () => {
     const a = await contact({ name: 'Rui', jid: pn(OLD) });
     await merge(a, await contact({ jid: pn(NEW) }));
     const book = await inX(async (tx) => {
-      const g = await ensureGroup(tx, { companyId: id.x, numberId: id.n1 }, '120363@g.us');
+      const g = await ensureGroup(tx, { workspaceId: id.x, numberId: id.n1 }, '120363@g.us');
       return nameBook(tx, g.id, [{ jid: pn(OLD) }, { jid: pn(NEW) }]);
     });
     for (const jid of [pn(OLD), pn(NEW)]) {
@@ -562,10 +562,10 @@ describe('likely duplicates (criteria 14, 16)', () => {
     await system(async (tx) => {
       const [g] = await tx
         .insert(waGroups)
-        .values({ companyId: id.x, waNumberId: id.n1, jid: '1@g.us' })
+        .values({ workspaceId: id.x, waNumberId: id.n1, jid: '1@g.us' })
         .returning();
       await tx.insert(waGroupParticipants).values({
-        companyId: id.x,
+        workspaceId: id.x,
         groupId: g?.id as string,
         jid: L1,
         altJid: pn('552191112222'),
@@ -642,7 +642,7 @@ describe('correcting a phone (criteria 17-20)', () => {
   });
 });
 
-it('other companies see no trace of a merge', async () => {
+it('other workspaces see no trace of a merge', async () => {
   const a = await contact({ lid: L1 });
   await merge(a, await contact({ phone: NEW }));
   const seen = await inX(
