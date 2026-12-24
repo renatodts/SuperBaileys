@@ -35,6 +35,7 @@ export type StoreEventType =
   | 'sale.loss_requested'
   | 'message.requested'
   | 'message.changed'
+  | 'team.changed'
   | 'changes.refused'
   | 'orders.check';
 export type StoreEventResult = 'done' | 'known' | 'refused' | 'failed';

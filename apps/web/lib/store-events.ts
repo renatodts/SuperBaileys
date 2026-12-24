@@ -51,6 +51,7 @@ const KINDS: Record<string, MessageKey> = {
   'sale.requested': 'storeSales.asked',
   'sale.loss_requested': 'storeSales.lossAsked',
   'message.changed': 'storeMessages.result',
+  'team.changed': 'storePeople.title',
   'changes.refused': 'storeEvents.reading',
   'orders.check': 'storeEvents.ordersCheck',
 };
@@ -157,7 +158,8 @@ function nextOf(tr: Translate, e: StoreEvent): string[] {
     if (e.type === 'message.changed') return [];
     return e.result === 'refused' ? [tr('storeEvents.correctIt')] : [];
   }
-  if (e.byCheck) return [];
+  // its people are read every hour all the same
+  if (e.byCheck || e.type === 'team.changed') return [];
   if (isAsked(e)) return [tr('storeMessages.storeSaysWhy')];
   if (e.type === 'changes.refused') return [tr('storeEvents.readerRepeats')];
   // what is wrong in itself has to change in the store first (criterion 15)

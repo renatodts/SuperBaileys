@@ -553,9 +553,22 @@ Authorization: Bearer <the store API key>
 - A person is linked by `email` only while they have nobody, and only to a user that no other person of the store has. An admin
   may link by hand, also several people to one user. A link stays when the `email` changes later.
 - The store does not give the e-mail of somebody of its team, of now or of before, to another person.
-- It is read when the store is tested or turned on, once a day, and when an admin opens **People of the store** in **Settings → Sales → Store**.
+- It is read when the store is tested or turned on, every hour while it is on, when the store says that it [changed](#when-the-team-changes),
+  and when an admin opens **People of the store** in **Settings → Sales → Store**.
 - Any other answer (404 of a store without this route, 401, 429, 503, silence, a broken list) changes nothing: it is never an
   empty list. Who is no longer in the list keeps their link.
+
+### When the team changes
+
+Optional: without it, a change is known within an hour. When somebody joins or leaves the store's panel, or changes name or
+e-mail, the store sends a message to the address of the [orders](#orders), signed and repeated in the same way:
+
+```json
+{ "type": "team.changed", "timestamp": "2026-12-24T12:00:00.000Z", "data": {} }
+```
+
+It says only that something changed: never put a name or an e-mail in it, what comes in `data` is not read. The answer is 200
+`{ "applied": true }`, and `GET /team` is asked right after.
 
 ## Reading what changed
 

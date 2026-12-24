@@ -406,7 +406,8 @@ and its page says **Asked for by the store, by Bia**. Its owner is [who Bia is h
 **People of the store**, in **Settings → Sales → Store**, says who each person of the store is in this workspace. The sales they make in the
 store's panel are then theirs here, and show in **Only mine**.
 
-- Whoever has the same e-mail in both places is linked by itself, when the store gives the list of its team.
+- Whoever has the same e-mail in both places is linked by itself, when the store gives the list of its team. It is read when
+  the store is connected, every hour, and at once when the store says that it changed.
 - For the others, an admin picks a user, or **Doesn't use this panel**. While somebody is left, admins see an alert at the top of **Sales**.
 - A link also gives them the sales they had made there. A deal whose owner somebody chose or removed by hand stays as it is.
 - It can be changed at any time, and stays when an e-mail changes in the store.

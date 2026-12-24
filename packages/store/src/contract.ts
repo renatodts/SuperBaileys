@@ -306,6 +306,10 @@ export function readOrderEvent(message: unknown, simHosts: readonly string[] = [
   return readOrder(envelope.data.data, simHosts);
 }
 
+/** The store says that its team changed (122-store-people criterion 16): what changed is read, never told. */
+export const isTeamChanged = (message: unknown): boolean =>
+  z.object({ type: z.literal('team.changed') }).safeParse(message).success;
+
 /** `GET /orders`: each order is read apart, so one that is no order never hides the others. */
 export const storeOrdersSchema = z.object({
   orders: z.array(z.unknown()),
