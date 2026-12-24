@@ -117,7 +117,7 @@ index c18dee8c..ada6739c 100644
      );
      expect(await err(setup())).toContain('boom');
 diff --git a/packages/db/test/erasure.test.ts b/packages/db/test/erasure.test.ts
-index 6fac0fc6..77c47c6b 100644
+index 6fac0fc6..5540d8e3 100644
 --- a/packages/db/test/erasure.test.ts
 +++ b/packages/db/test/erasure.test.ts
 @@ -90,7 +90,7 @@ afterAll(() => f.stop());
@@ -129,6 +129,15 @@ index 6fac0fc6..77c47c6b 100644
      ),
    );
    await f.reset();
+@@ -154,7 +154,7 @@ async function traces(words: string[]): Promise<string[]> {
+     const found: string[] = [];
+     for (const { t, c } of columns) {
+       const [hit] = await tx.execute<{ v: string }>(sql`
+-        select ${sql.identifier(c)}::text as v from ${sql.identifier(t)}
++        select ${sql.identifier(c)}::text as v from public.${sql.identifier(t)}
+         where ${sql.identifier(c)}::text ilike any(${sql.param(words.map((w) => `%${w}%`))}::text[]) limit 1
+       `);
+       if (hit) found.push(`${t}.${c}: ${hit.v.slice(0, 200)}`);
 @@ -932,13 +932,13 @@ describe('erasing a company (31)', () => {
          const rows = await tx.execute<{ name: string }>(
            sql`select c.table_name as name from information_schema.columns c
