@@ -52,8 +52,6 @@ Won deals, from the purchase link to the delivery. [CRM and sales](user-guide.md
 
 ## Online store
 
-Amounts are in Brazilian reais because the online store integration works in reais. Without a store, you can choose among 12 currencies.
-
 Products of the store with photo, price and stock, picked inside the conversation. [Products](user-guide.md#products-of-your-online-store)
 
 ![A new deal beside the chat, with two products of the store added](assets/screenshots/products.webp)

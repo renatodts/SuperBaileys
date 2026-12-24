@@ -6,16 +6,18 @@ import {
   startSimStore,
 } from './sim.js';
 
-// `pnpm store:sim [port] [address for orders]`: a simulated store for development
-// (docs/store-contract.md). The address is the one the store page shows.
+// `pnpm store:sim [port] [address for orders] [currency]`: a simulated store for development
+// (docs/store-contract.md). The address is the one the store page shows, the currency the platform's.
 
 const notify = process.argv[3];
+const currency = process.argv[4];
 const port = Number(process.argv[2] ?? 3900);
 if (!Number.isInteger(port) || port < 1 || port > 65_535 || (notify && !URL.canParse(notify))) {
-  console.error('Usage: pnpm store:sim [port] [address for orders]');
+  console.error('Usage: pnpm store:sim [port] [address for orders] [currency]');
   process.exit(1);
 }
 const sim = await startSimStore({ port, notify });
+if (currency) sim.state.info.currency = currency;
 console.log(`Simulated store: ${sim.baseUrl}`);
 console.log(`Store API key: ${SIM_READ_KEY}`);
 console.log(`Outgoing webhook secret: ${SIM_SEND_SECRET}`);

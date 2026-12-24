@@ -63,8 +63,6 @@ A won deal becomes a purchase link that you send in the chat, and the order come
 
 ![A won deal with two products of the online store, a discount, and the purchase link ready to send on WhatsApp](docs/assets/screenshots/store-deal.webp)
 
-Amounts are in Brazilian reais because the online store integration works in reais. Without a store, you can choose among 12 currencies.
-
 ### Automate the first few questions
 
 Set up an optional bot to ask for details and hand the conversation to a person with a private summary.

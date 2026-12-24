@@ -1,6 +1,6 @@
 import { contactName, phoneLabel } from './crm';
 import type { MessageKey, Translate } from './i18n';
-import { storeMoneyLabel } from './money';
+import { orderMoneyLabel } from './money';
 import type { StoreView } from './store';
 
 // Orders of the workspace's store (71-store-orders): browser-side types and what the panel says of them.
@@ -15,6 +15,8 @@ export interface StoreOrder {
   test: boolean;
   orderedAt: string;
   items: { name: string | null; variant: string | null; quantity: number | null }[];
+  /** What its amounts are in. */
+  currency: string;
   totalCents: number | null;
   payment: string | null;
   delivery: string | null;
@@ -132,7 +134,10 @@ export function orderFacts(tr: Translate, o: StoreOrder): { label: string; value
 }
 
 /** The refund's own amount and state, never the order's total (criterion 17). */
-export function refundText(tr: Translate, o: Pick<StoreOrder, 'refund'>): string | null {
+export function refundText(
+  tr: Translate,
+  o: Pick<StoreOrder, 'refund' | 'currency'>,
+): string | null {
   if (!o.refund) return null;
   const { state, cents } = o.refund;
   const said =
@@ -143,7 +148,7 @@ export function refundText(tr: Translate, o: Pick<StoreOrder, 'refund'>): string
         : tr('orders.refundOther');
   return cents === null
     ? tr('orders.refund', { state: said })
-    : tr('orders.refundOf', { value: storeMoneyLabel(tr, cents), state: said });
+    : tr('orders.refundOf', { value: orderMoneyLabel(tr, o, cents), state: said });
 }
 
 const LINKED: Record<string, MessageKey> = {

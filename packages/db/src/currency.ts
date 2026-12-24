@@ -8,9 +8,6 @@ import { instanceSettings, stores } from './schema.js';
 // The currency of the installation (103-platform-currency, AD-121). Stored amounts are numbers in
 // hundredths with no currency of their own: a change converts nothing.
 
-/** What the stores' contract speaks (AD-088). */
-const STORE_CURRENCY: Currency = 'BRL';
-
 const CURRENCY_LOCK = 7302118005;
 
 export async function getCurrency(db: Db | Tx): Promise<Currency> {
@@ -27,12 +24,12 @@ export async function storesOn(tx: Tx): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** Owner connection. 409 `currency_store` while a store is on (criterion 5). */
+/** Owner connection. 409 `currency_store` while a store is on: it sells in this one (AD-149). */
 export async function setCurrency(tx: Tx, actor: AuditActor, currency: Currency): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${CURRENCY_LOCK})`);
   const from = await getCurrency(tx);
   if (from === currency) return;
-  if (currency !== STORE_CURRENCY && (await storesOn(tx)) > 0) {
+  if ((await storesOn(tx)) > 0) {
     throw new InboxError(409, 'currency_store');
   }
   await tx
@@ -47,7 +44,7 @@ export async function setCurrency(tx: Tx, actor: AuditActor, currency: Currency)
 }
 
 /** Before a store is turned on, and before any row lock: a change of currency waits for it. */
-export async function assertStoreCurrency(tx: Tx): Promise<void> {
+export async function holdCurrency(tx: Tx): Promise<Currency> {
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${CURRENCY_LOCK})`);
-  if ((await getCurrency(tx)) !== STORE_CURRENCY) throw new InboxError(409, 'store_needs_brl');
+  return getCurrency(tx);
 }

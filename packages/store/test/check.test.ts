@@ -10,7 +10,7 @@ afterAll(() => sim.close());
 beforeEach(() => sim.reset());
 const o = { mode: 'test' as const, simHosts: ['127.0.0.1'], timeoutMs: 1000 };
 const read = (after: string | null, readKey = SIM_READ_KEY) =>
-  readOrders({ baseUrl: sim.baseUrl, readKey }, after, o);
+  readOrders({ baseUrl: sim.baseUrl, readKey, currency: 'BRL' }, after, o);
 
 const numbers = (r: Awaited<ReturnType<typeof read>>) => {
   if (!r.ok) throw new Error(r.code);

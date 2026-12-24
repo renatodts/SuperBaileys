@@ -7,8 +7,8 @@ import {
   changeOf,
   moneyLabel,
   moneyValue,
+  orderMoneyLabel,
   parseMoney,
-  storeMoneyLabel,
   typeMoney,
 } from '../lib/money';
 import { en, pt } from './tr';
@@ -122,8 +122,10 @@ describe('the currency on screen (criteria 6, 12)', () => {
     expect(list).toEqual([...CURRENCIES]);
   });
 
-  it('keeps what the store told in reais', () => {
-    expect(plain(storeMoneyLabel(usd, 5000))).toBe('R$ 50,00');
+  it("shows an order in its own currency, one that is not the platform's list too", () => {
+    expect(plain(orderMoneyLabel(usd, { currency: 'BRL' }, 5000))).toBe('R$ 50,00');
+    expect(plain(orderMoneyLabel(usd, { currency: 'USD' }, 5000))).toBe('US$ 50,00');
+    expect(orderMoneyLabel(usd, { currency: 'ZZZ' }, 5000)).toContain('50,00');
   });
 
   it('goes by the api, then by what the browser saw, then reais', () => {

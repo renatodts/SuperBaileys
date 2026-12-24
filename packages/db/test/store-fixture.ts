@@ -242,4 +242,5 @@ const ORDER: StoreOrder = {
   withdrawalAskedAt: null,
   refund: null,
   panelUrl: null,
+  currency: null,
 };

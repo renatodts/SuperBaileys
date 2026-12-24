@@ -115,7 +115,7 @@ export async function storeForSweep(
         sql`(${stores.holdUntil} is null or ${stores.holdUntil} <= clock_timestamp())`,
       ),
     );
-  return row ? toSend(cipher, row) : null;
+  return row ? toSend(tx, cipher, row) : null;
 }
 
 /** Keeps the limits a sweep read, for the discount of the deals (criterion 4). */

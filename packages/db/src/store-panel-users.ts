@@ -337,7 +337,7 @@ export async function claimTeam(
     .update(stores)
     .set({ teamDueAt: later(TEAM_EVERY_MS) })
     .where(eq(stores.id, s.id));
-  return toRead(cipher, s);
+  return toRead(tx, cipher, s);
 }
 
 /** The store says that its team changed (criterion 16). False when a reading waits already: it will see it. */

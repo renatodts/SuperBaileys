@@ -11,7 +11,7 @@ import { ConfirmDialog, ErrorLine, Hint, useRunner } from '../ui';
 
 interface CurrencyState {
   currency: Currency;
-  /** Stores turned on; they work only in reais. */
+  /** Stores turned on: they sell in this currency, so it stays. */
   stores: number;
 }
 

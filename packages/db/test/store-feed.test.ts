@@ -130,7 +130,7 @@ describe('what is listed (13)', () => {
     expect(await f.sale(d)).toMatchObject({ settledVersion: 0 });
     expect(await f.row(cx)).toMatchObject({ settledVersion: 0 });
     const s = (await storeRow()) as NonNullable<Awaited<ReturnType<typeof storeRow>>>;
-    const at = { ...s, readKey: 'k' };
+    const at = { ...s, readKey: 'k', currency: 'BRL' as const };
     expect(await f.inX((tx) => claimSale(tx, at))).toMatchObject({ dealId: d });
     expect(await f.inX((tx) => claimContact(tx, at))).toMatchObject({ contactId: cx });
   });

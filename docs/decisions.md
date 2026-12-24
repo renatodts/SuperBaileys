@@ -156,7 +156,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
 - AD-111 - Operation mode of the installation (`individual`, `business`, `agencies`): hides what exists only for several workspaces or agencies, refuses a second active one, never decides access
-- AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, the store stays in reais, panel fields of an amount use `MoneyInput`
+- AD-121 - One currency for the installation (`instance_settings.currency`, 12 with two decimals): amounts are stored without it and never converted, panel fields of an amount use `MoneyInput`
 - AD-102 - One Settings page with a few categories in place of Team, Admin and the profile; the old addresses redirect
 
 ## Infra, deploy and tests
@@ -194,3 +194,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
 - AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
+- AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over

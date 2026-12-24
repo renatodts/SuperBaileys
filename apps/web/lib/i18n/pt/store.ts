@@ -46,7 +46,8 @@ export const store: Record<keyof typeof en, string> = {
   otherEnvironment:
     'Esta loja não é do mesmo ambiente: um painel de teste só conecta a uma loja de teste, e um painel real só a uma loja real.',
   otherContract: 'A loja usa uma versão da integração que este painel não conhece.',
-  otherCurrency: 'Os preços da loja não estão em reais.',
+  otherCurrency:
+    'A loja não vende na moeda da plataforma, {currency}. Mude a moeda da loja, ou desligue a loja e troque a da plataforma.',
   invalidAnswer:
     'A loja respondeu de um jeito que o painel não entende. Confira a URL e avise quem cuida da loja.',
   busy: 'A loja está com problemas ou sobrecarregada. Tente de novo em alguns minutos.',

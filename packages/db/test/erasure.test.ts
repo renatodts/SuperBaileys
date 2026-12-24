@@ -189,6 +189,7 @@ const order = (over: Partial<StoreOrder> = {}, keys = personKeys) =>
         withdrawalAskedAt: null,
         refund: null,
         panelUrl: null,
+        currency: 'BRL',
         ...over,
       },
       { personKeys: keys },

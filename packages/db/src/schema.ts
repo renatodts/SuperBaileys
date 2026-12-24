@@ -905,7 +905,7 @@ export const deals = pgTable(
     contactId: uuid('contact_id').notNull(),
     conversationId: uuid('conversation_id'),
     title: text('title').notNull(),
-    /** BRL cents, 0..99 999 999 999; null = no value. */
+    /** Cents of the platform's currency, 0..99 999 999 999; null = no value. */
     valueCents: bigint('value_cents', { mode: 'number' }),
     ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
     status: dealStatus('status').notNull().default('open'),
@@ -983,6 +983,10 @@ export const stores = pgTable(
     sendingPaused: boolean('sending_paused').notNull().default(false),
     /** When the store at this origin was connected: sales and prices from before are of another. */
     siteSince: timestamp('site_since', { withTimezone: true }).notNull().defaultNow(),
+    /** What its sales since `site_since` are in (AD-149); turned on in another, they start over. */
+    currency: text('currency').notNull().default('BRL'),
+    /** When it was turned on in another currency; null = never. Prices from before are in the old one. */
+    currencySince: timestamp('currency_since', { withTimezone: true }),
     /** The limits of the last good read of the store. */
     limits: jsonb('limits'),
     /** The largest discount an agent gives; an admin goes up to the store's own limit. */
@@ -1054,7 +1058,7 @@ export const dealItems = pgTable(
     variantId: text('variant_id').notNull(),
     name: text('name').notNull(),
     variant: text('variant').notNull().default(''),
-    /** BRL cents, of one unit. */
+    /** Cents of the platform's currency, of one unit. */
     priceCents: bigint('price_cents', { mode: 'number' }).notNull(),
     quantity: integer('quantity').notNull(),
     position: integer('position').notNull(),

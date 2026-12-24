@@ -4,7 +4,7 @@ import { Bone, Bones, Fact, Facts, Skeleton } from '@superbaileys/ui';
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
-import { storeMoneyLabel } from '../../lib/money';
+import { orderMoneyLabel } from '../../lib/money';
 import type { PickedContact } from '../../lib/new-deal';
 import {
   buyerText,
@@ -163,7 +163,7 @@ export function OrderCard({
       )}
       <Facts>
         {o.totalCents !== null && (
-          <Fact label={tr('orders.total')}>{storeMoneyLabel(tr, o.totalCents)}</Fact>
+          <Fact label={tr('orders.total')}>{orderMoneyLabel(tr, o, o.totalCents)}</Fact>
         )}
         {orderFacts(tr, o).map((f) => (
           <Fact key={f.label} label={f.label}>

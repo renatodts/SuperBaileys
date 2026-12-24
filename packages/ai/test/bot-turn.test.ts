@@ -140,7 +140,7 @@ describe('runBotTurn', () => {
     let looks = 0;
     const shop = async () => {
       looks += 1;
-      return { ok: true as const, products: [product] };
+      return { ok: true as const, products: [product], currency: 'BRL' as const };
     };
     const seen = async (over: Partial<NonNullable<BotTurnInput['check']>>, tools?: string[]) =>
       String(

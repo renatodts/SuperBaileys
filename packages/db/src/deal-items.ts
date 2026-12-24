@@ -11,6 +11,7 @@ import {
   currentSale,
   type DealTerms,
   itemsSum,
+  NO_TERMS,
   saleValue,
   setDealTerms,
   sumOfItems,
@@ -357,6 +358,35 @@ export function changesOf(
   return changes;
 }
 
+/**
+ * The last price from before the store's currency changed goes out: the discount, the shipping and the money
+ * received were typed in the old one too, so they start again from none (129-store-currency criterion 11).
+ */
+async function leavesOldCurrency(tx: Tx, rows: ItemRow[], next: NewItem[]): Promise<boolean> {
+  const [first] = rows;
+  if (!first) return false;
+  const [s] = await tx
+    .select({ since: stores.currencySince })
+    .from(stores)
+    .where(eq(stores.id, first.storeId));
+  const since = s?.since;
+  const old = (i: { pricedAt: Date }) => !!since && i.pricedAt < since;
+  return rows.some(old) && !next.some(old);
+}
+
+/** Only what the person typed in this save, over no terms. */
+function typedNow(now: DealTerms, asked: DealItemsInput['terms']): DealItemsInput['terms'] {
+  if (!asked) return undefined;
+  if (Object.keys(termChanges(now, asked.base)).length) throw new InboxError(409, 'terms_changed');
+  const typed = Object.fromEntries(
+    Object.keys(termChanges(asked.base, asked.terms)).map((k) => [
+      k,
+      asked.terms[k as keyof DealTerms],
+    ]),
+  );
+  return { base: NO_TERMS, terms: { ...NO_TERMS, ...typed } };
+}
+
 /** The terms of the deal with its new products: the ones asked for, or those it has (85-deal-page). */
 function nextTerms(
   d: typeof deals.$inferSelect,
@@ -407,7 +437,15 @@ export async function setDealItems(
     return input.terms ? setDealTerms(tx, actor, dealId, input.terms) : null;
   }
   const sum = sumOfItems(next);
-  const terms = nextTerms(d, sumOfItems(rows), sum, next.length > 0, power, input.terms);
+  const had = (await leavesOldCurrency(tx, rows, next)) ? { ...d, ...NO_TERMS } : d;
+  const terms = nextTerms(
+    had,
+    sumOfItems(rows),
+    sum,
+    next.length > 0,
+    power,
+    had === d ? input.terms : typedNow(termsOf(d), input.terms),
+  );
   const changedTerms = termChanges(termsOf(d), terms);
   const total = saleValue(sum, terms);
   if (!Number.isSafeInteger(sum) || Math.max(sum, total) > DEAL_VALUE_MAX) {

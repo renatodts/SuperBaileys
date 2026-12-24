@@ -36,6 +36,7 @@ const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({
   tracking: null,
   refund: null,
   panelUrl: null,
+  currency: 'BRL',
   contact: { id: 'c1', name: 'Ana Souza', phone: '5511999990000' },
   via: 'contact',
   buyer: { name: 'Ana Souza', whatsapp: '5511999990000', email: null },

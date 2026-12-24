@@ -4,7 +4,6 @@ import {
   type ListedOrder,
   readListedOrder,
   STORE_CONTRACT,
-  STORE_CURRENCY,
   type StoreInfo,
   type StoreProduct,
   storeInfoSchema,
@@ -45,6 +44,8 @@ export interface StoreAccess {
   baseUrl: string;
   /** The store API key. */
   readKey: string;
+  /** The platform's: a store that sells in another one is refused (AD-149). */
+  currency: string;
 }
 
 export interface StoreClientOptions {
@@ -105,9 +106,13 @@ export async function read<S extends z.ZodTypeAny>(
 }
 
 /** Whether this install may talk to the store that answered (AD-088). */
-function refusalOf(info: StoreInfo, o: StoreClientOptions): StoreFailure | null {
+function refusalOf(
+  info: StoreInfo,
+  store: StoreAccess,
+  o: StoreClientOptions,
+): StoreFailure | null {
   if (info.test !== (o.mode === 'test')) return 'other_environment';
-  return info.currency === STORE_CURRENCY ? null : 'other_currency';
+  return info.currency === store.currency ? null : 'other_currency';
 }
 
 /** The store's data alone, read before anything is sent to it (70-store-sale-link criterion 13). */
@@ -117,7 +122,7 @@ export async function readStoreInfo(
 ): Promise<{ ok: true; info: StoreInfo } | { ok: false; code: StoreFailure }> {
   const info = await read(store, '/info', storeInfoSchema, o);
   if (!info.ok) return info;
-  const code = refusalOf(info.data, o);
+  const code = refusalOf(info.data, store, o);
   return code ? { ok: false, code } : { ok: true, info: info.data };
 }
 
@@ -131,7 +136,7 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
     read(store, '/products', storeProductsSchema, o),
   ]);
   if (!info.ok) return info;
-  const code = refusalOf(info.data, o);
+  const code = refusalOf(info.data, store, o);
   if (code) return { ok: false, code };
   if (!list.ok) return list;
   const products = list.data.products.map((p) => withSafeLinks(p, o.simHosts));

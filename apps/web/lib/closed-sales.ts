@@ -39,7 +39,12 @@ export interface WorkspaceSales {
   page: number;
   pageSize: number;
   counts?: Record<SaleFilter | 'all', number>;
-  month?: { team: number; site: number };
+  month?: {
+    team: number;
+    site: number;
+    /** Paid in a currency that is not the platform's (129-store-currency criterion 7). */
+    others?: { currency: string; cents: number }[];
+  };
   store?: boolean;
 }
 

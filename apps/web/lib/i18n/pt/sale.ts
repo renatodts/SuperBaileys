@@ -53,7 +53,7 @@ export const sale: Record<keyof typeof en, string> = {
   closedDeal: 'O negócio está perdido. Reabra para mudar.',
   ordered: 'A venda já tem um pedido na loja e não pode mais ser mudada aqui.',
   productsOfOtherStore:
-    '{name} foi escolhido na loja anterior. Remova e escolha os produtos de novo.',
+    '{name} foi escolhido antes de a loja ou a moeda mudar. Remova e escolha os produtos de novo.',
   winTitle: 'Confira antes de marcar como ganho',
   winAnyway: 'Marcar mesmo assim',
   goBack: 'Voltar',

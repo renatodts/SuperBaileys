@@ -237,7 +237,7 @@ describe('the rules of the simulated store (17)', () => {
 
 describe('reading', () => {
   it('gives the sale as it is now, or not found (21)', async () => {
-    const access = { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY };
+    const access = { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, currency: 'BRL' };
     expect(await readSale(access, 'deal-1', o)).toEqual({ ok: false, code: 'not_found' });
     await sold(won());
     sim.pay('deal-1');
@@ -245,10 +245,12 @@ describe('reading', () => {
       ok: true,
       sale: { state: 'ordered', order: '1001' },
     });
+    sim.state.info.currency = 'USD';
+    expect(await readSale(access, 'deal-1', o)).toEqual({ ok: false, code: 'other_currency' });
   });
 
   it('says whether this install may talk to the store before anything is sent (13)', async () => {
-    const access = { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY };
+    const access = { baseUrl: sim.baseUrl, readKey: SIM_READ_KEY, currency: 'BRL' };
     expect((await readStoreInfo(access, o)).ok).toBe(true);
     expect(await readStoreInfo(access, { ...o, mode: 'production' })).toEqual({
       ok: false,
