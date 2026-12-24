@@ -21,6 +21,11 @@ stays true; the changelog is written with the version.
 **Fix pass:** done, all of them: terms start from none (criterion 11), unpaid sales of before leave the month, buyers who were waiting are still
 told, the contacts are locked in the order of the others, two tests no longer rely on ties and luck.
 
+**Visual review:** a fresh reviewer read 20 real screenshots (closed sales, an old order, Sales in the chat, the store's error, the locked
+currency; 1280x800 and 390x844, light and dark) and refused three things, all fixed: the month says what was paid in another currency under its
+total, the store's error names the platform's currency and the two ways out, and the locked currency says where the store is turned off.
+Not done: naming the store's workspace there, since the page of the platform only counts stores.
+
 ## Request
 
 Renato, 2026-12-24 (translated): "Coordinate with Romantize the edit of this: 'Amounts are in Brazilian reais because the online store
@@ -68,7 +73,7 @@ turn a store on, and one with a store on cannot leave reais. The panel and the A
    store's at that moment. A later version without it SHALL keep the one it had; one from before this feature, reais
 6. Orders and refunds SHALL show in the currency of the order; one kept before this feature, in reais. A person's copy of their data SHALL
    say it
-7. The month of closed sales SHALL add only orders in the platform's currency, and no sale that was never paid in the store of before
+7. The month of closed sales SHALL add only orders in the platform's currency, say the sum of each other one apart, and no sale that was never paid in the store of before
 8. An AI agent SHALL be told a product's price, and have it checked, in the store's currency
 9. README and `docs/` SHALL no longer say that amounts are in reais because of the store
 10. WHEN a store is turned on in another currency than its sales THEN no sale of before SHALL be sent again, and a deal SHALL not be won with

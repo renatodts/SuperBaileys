@@ -47,7 +47,7 @@ export const store = {
     'This store is not from the same environment: a test panel only connects to a test store, and a real one only to a real store.',
   otherContract: 'The store uses a version of the integration this panel does not know.',
   otherCurrency:
-    "The store sells in another currency than the platform's. Both must use the same one.",
+    "The store does not sell in the platform's currency, {currency}. Change the store's currency, or turn the store off and change the platform's.",
   invalidAnswer:
     'The store answered in a way the panel does not understand. Check the URL and tell who takes care of the store.',
   busy: 'The store is having problems or is overloaded. Try again in a few minutes.',

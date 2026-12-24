@@ -1,6 +1,6 @@
 import { dateTimeText } from './dates';
 import type { MessageKey, Translate } from './i18n';
-import { moneyLabel } from './money';
+import { currencySymbol, currencyText, moneyLabel } from './money';
 import { messageRulesText } from './store-messages';
 
 // The workspace's online store and its products on a deal (69-store-products): browser-side types and
@@ -148,7 +148,9 @@ const FAILURES: Record<string, MessageKey> = {
 
 /** Why a read of the store failed, and what to check (criterion 8). */
 export const storeFailureText = (tr: Translate, code: unknown): string =>
-  tr(FAILURES[String(code)] ?? 'common.somethingWentWrongTryAgain');
+  tr(FAILURES[String(code)] ?? 'common.somethingWentWrongTryAgain', {
+    currency: `${currencyText(tr, tr.currency)} (${currencySymbol(tr)})`,
+  });
 
 /**
  * The last test, as the page keeps it (criterion 8). `now` is the answer of a test just made: it

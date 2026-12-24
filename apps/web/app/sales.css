@@ -1006,6 +1006,11 @@ fieldset.status-filter {
   font-size: 22px;
   font-weight: 700;
 }
+.sale-month .sale-month-other {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .sale-chips {
   display: flex;
   flex-wrap: wrap;

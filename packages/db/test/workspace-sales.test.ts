@@ -328,11 +328,15 @@ describe('the month', () => {
     expect(await month()).toEqual({ team: 30, site: 0 });
   });
 
-  it('leaves out an order in another currency (129-store-currency 7)', async () => {
+  it('never adds an order in another currency, and says it apart (129-store-currency 7)', async () => {
     const paidAt = new Date().toISOString();
     await order({ totalCents: 10, paidAt });
     await order({ totalCents: 9000, paidAt, currency: 'USD' });
-    expect(await month()).toEqual({ team: 0, site: 10 });
+    expect(await month()).toEqual({
+      team: 0,
+      site: 10,
+      others: [{ currency: 'USD', cents: 9000 }],
+    });
   });
 
   it('counts a sale once after the store went to another address (5)', async () => {

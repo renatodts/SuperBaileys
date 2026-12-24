@@ -184,6 +184,13 @@ export interface WorkspaceSale {
   order: OrderView | null;
 }
 
+export interface SalesMonth {
+  team: number;
+  site: number;
+  /** Paid in a currency that is not the platform's: never added to the others. */
+  others?: { currency: string; cents: number }[];
+}
+
 export interface WorkspaceSales {
   items: WorkspaceSale[];
   total: number;
@@ -192,7 +199,7 @@ export interface WorkspaceSales {
   /** These three with page 1 only. */
   counts?: Record<SaleFilter | 'all', number>;
   /** What came in this month where the workspace is; the filters do not change it. */
-  month?: { team: number; site: number };
+  month?: SalesMonth;
   /** The workspace has a store; one that is removed takes its orders with it. */
   store?: boolean;
 }
@@ -411,9 +418,9 @@ export async function workspaceSales(
 /**
  * What is paid now, by the day it was paid (criterion 5). A sale without an order here counts by the day it
  * closed, unless another order of it is paid: that one already counts. An order in another currency than the
- * platform's is left out (129-store-currency criterion 7).
+ * platform's is never added to them: `others` has a sum for each (129-store-currency criterion 7).
  */
-async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; site: number }> {
+async function monthOf(tx: Tx, workspaceId: string): Promise<SalesMonth> {
   const [co] = await tx
     .select({ timezone: workspaces.timezone })
     .from(workspaces)
@@ -422,16 +429,20 @@ async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; sit
   const inMonth = (at: SQL) =>
     sql`${at} >= (date_trunc('month', now() at time zone ${zone}::text) at time zone ${zone}::text)
       and ${at} < ((date_trunc('month', now() at time zone ${zone}::text) + interval '1 month') at time zone ${zone}::text)`;
-  const [r] = await tx.execute<{ team: string | number; site: string | number }>(sql`
+  const currency = await getCurrency(tx);
+  const sums = await tx.execute<{
+    currency: string;
+    team: string | number;
+    site: string | number;
+  }>(sql`
     with ${workspaceRows(workspaceId)},
     paid as (
-      select o.sale_id is null as site, greatest(0, coalesce((o.data ->> 'totalCents')::bigint, 0)
+      select coalesce(o.data ->> 'currency', 'BRL') as currency, o.sale_id is null as site, greatest(0, coalesce((o.data ->> 'totalCents')::bigint, 0)
         - coalesce((o.data -> 'refund' ->> 'cents')::bigint, 0)) as cents
       from store_orders o where o.workspace_id = ${workspaceId}::uuid and o.status = 'paid'
-        and coalesce(o.data ->> 'currency', 'BRL') = ${await getCurrency(tx)}
         and ${inMonth(sql`coalesce((o.data ->> 'paidAt')::timestamptz, o.ordered_at)`)}
       union all
-      select false, coalesce(value_cents, 0) from closed
+      select ${currency}::text, false, coalesce(value_cents, 0) from closed
       where status = 'won' and order_id is null and (sale_state = 'ordered' or not in_store)
         -- sent to the store of before, at another address or in another currency, and never paid there
         and not exists (select 1 from deal_sales r join stores s on s.id = r.store_id
@@ -440,7 +451,16 @@ async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; sit
         and ${inMonth(sql`closed_at`)}
         and not exists (select 1 from store_orders p where p.workspace_id = ${workspaceId}::uuid
           and p.sale_id = closed.id::text and p.status = 'paid'))
-    select coalesce(sum(cents) filter (where not site), 0) as team,
-      coalesce(sum(cents) filter (where site), 0) as site from paid`);
-  return { team: Number(r?.team ?? 0), site: Number(r?.site ?? 0) };
+    select currency, coalesce(sum(cents) filter (where not site), 0) as team,
+      coalesce(sum(cents) filter (where site), 0) as site from paid group by currency order by currency`);
+  const now = sums.find((s) => s.currency === currency);
+  const others = [...sums]
+    .filter((s) => s.currency !== currency)
+    .map((s) => ({ currency: s.currency, cents: Number(s.team) + Number(s.site) }))
+    .filter((s) => s.cents > 0);
+  return {
+    team: Number(now?.team ?? 0),
+    site: Number(now?.site ?? 0),
+    ...(others.length ? { others } : {}),
+  };
 }

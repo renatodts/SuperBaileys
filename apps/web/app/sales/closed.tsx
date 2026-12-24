@@ -222,7 +222,7 @@ function ClosedSkeleton() {
   );
 }
 
-function Month({ month, store }: { month: { team: number; site: number }; store: boolean }) {
+function Month({ month, store }: { month: NonNullable<WorkspaceSales['month']>; store: boolean }) {
   const tr = useT();
   const all = month.team + month.site;
   const figures: [string, number][] = store
@@ -234,10 +234,16 @@ function Month({ month, store }: { month: { team: number; site: number }; store:
     : [[tr('closedSales.soldThisMonth'), all]];
   return (
     <dl className="sale-month">
-      {figures.map(([name, cents]) => (
+      {figures.map(([name, cents], i) => (
         <div key={name}>
           <dt>{name}</dt>
           <dd>{moneyLabel(tr, cents)}</dd>
+          {i === 0 &&
+            month.others?.map((o) => (
+              <dd key={o.currency} className="sale-month-other">
+                + {orderMoneyLabel(tr, o, o.cents)}
+              </dd>
+            ))}
         </div>
       ))}
     </dl>
