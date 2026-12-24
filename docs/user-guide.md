@@ -675,7 +675,7 @@ The super-admin adds the AI providers in **Settings › Platform › AI connecti
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
 AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
-limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace.
+limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace (in Personal, of your workspace).
 **Choose workspaces** says which workspaces may use a connection; the others do not see it. In the Personal
 mode a new one is active at once, and each is turned on or off with **Activate in this workspace** and, in its
 three-dot menu, **Deactivate in this workspace**. A connection is not taken from a workspace while an AI agent

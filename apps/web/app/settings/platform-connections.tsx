@@ -13,7 +13,7 @@ import {
   useToast,
   WithUnit,
 } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   aiErrorText,
   aiFailureText,
@@ -27,6 +27,7 @@ import {
   parseBudget,
   type TestResult,
   type UsageRow,
+  usageShown,
 } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
 import { monthLabel } from '../../lib/dates';
@@ -86,10 +87,14 @@ export function PlatformConnections() {
   const warn = useToast('warning');
   /** The connections being tested or activated. */
   const [busy, setBusy] = useState<string[]>([]);
-  /** The connection whose card changed place, with the button that was pressed. */
+  /** The connection whose pressed button was off for a while, or went away. */
   const [moved, setMoved] = useState<string | null>(null);
 
+  /** Two reads may cross: only the newest one counts. */
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    reads.current += 1;
+    const read = reads.current;
     try {
       const [l, u] = await Promise.all([
         api<{ connections: Connection[]; workspaces: ConnectionWorkspace[] }>(
@@ -97,12 +102,13 @@ export function PlatformConnections() {
         ),
         api<{ month: string; rows: UsageRow[] }>('/admin/ai/usage'),
       ]);
+      if (read !== reads.current) return;
       setList(l.connections);
       setWorkspaces(l.workspaces);
       setUsage(u);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (read === reads.current) setFailed(true);
     }
   }, []);
 
@@ -111,12 +117,31 @@ export function PlatformConnections() {
     void api<Preset[]>('/ai-presets').then(setPresets, () => undefined);
   }, [load]);
 
+  /** What the api just accepted is shown even if the list can't be read again. */
+  const allowed = async (id: string, workspaceId: string, on: boolean) => {
+    setList(
+      (l) =>
+        l?.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                workspaceIds: [
+                  ...c.workspaceIds.filter((w) => w !== workspaceId),
+                  ...(on ? [workspaceId] : []),
+                ],
+              }
+            : c,
+        ) ?? null,
+    );
+    await load();
+  };
+
   const several = severalWorkspaces(me);
   /** Personal: the one workspace, while it is active. */
   const only = several ? undefined : workspaces[0];
   const shared = list?.find((c) => c.id === sharing);
 
-  // the card the person was at has other buttons now: focus goes to its first one
+  // the pressed button lost the focus: it goes to the first one of the card
   useEffect(() => {
     if (!moved) return;
     setMoved(null);
@@ -224,8 +249,9 @@ export function PlatformConnections() {
     setNotice(null);
     try {
       await api(`/admin/ai/connections/${c.id}`, { method: 'DELETE' });
-      setNotice(tr('connections.connectionDeleted'));
+      setList((l) => l?.filter((x) => x.id !== c.id) ?? null);
       await load();
+      setNotice(tr('connections.connectionDeleted'));
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === 'connection_in_use'
@@ -245,11 +271,10 @@ export function PlatformConnections() {
         method: 'PUT',
         body: { allowed: on },
       });
+      await allowed(c.id, workspace.id, on);
       setNotice(
         tr(on ? 'connections.nameActivated' : 'connections.nameDeactivated', { name: c.name }),
       );
-      await load();
-      setMoved(c.id);
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === 'connection_in_use'
@@ -258,6 +283,7 @@ export function PlatformConnections() {
       );
     }
     setBusy((b) => b.filter((id) => id !== c.id));
+    setMoved(c.id);
   }
 
   async function test(c: Connection) {
@@ -278,6 +304,7 @@ export function PlatformConnections() {
       failed(aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'));
     }
     setBusy((b) => b.filter((id) => id !== c.id));
+    setMoved(c.id);
   }
 
   const card = (c: Connection, active: boolean) => (
@@ -298,8 +325,7 @@ export function PlatformConnections() {
   );
   const active = list?.filter((c) => connectionActive(c, workspaces, !several)) ?? [];
   const inactive = list?.filter((c) => !active.includes(c)) ?? [];
-  // Personal shows its workspace's use alone, with no name of a workspace
-  const rows = usage?.rows.filter((u) => !only || u.workspaceId === only.id) ?? [];
+  const rows = usageShown(usage?.rows ?? [], several, only?.id);
 
   return (
     <>
@@ -315,7 +341,7 @@ export function PlatformConnections() {
         <WorkspacesDialog
           connection={shared}
           workspaces={workspaces}
-          onChanged={load}
+          onChanged={(w, on) => allowed(shared.id, w, on)}
           onClose={() => {
             setSharing(null);
             setMoved(shared.id);
@@ -479,7 +505,7 @@ export function PlatformConnections() {
         </FormDialog>
       )}
 
-      {failed ? (
+      {failed && !list ? (
         <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
       ) : list === null ? (
         <Skeleton>
@@ -524,7 +550,7 @@ export function PlatformConnections() {
         </>
       )}
 
-      {usage && (
+      {usage && (several || only) && (
         <section className="bot-box" aria-label={tr('connections.usage')}>
           <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, usage.month) })}</h2>
           {rows.length === 0 ? (
@@ -534,7 +560,7 @@ export function PlatformConnections() {
               <table>
                 <thead>
                   <tr>
-                    {!only && <th>{tr('common.workspace')}</th>}
+                    {several && <th>{tr('common.workspace')}</th>}
                     <th>{tr('common.connection')}</th>
                     <th>{tr('connections.calls')}</th>
                     <th>{tr('connections.inputTokens')}</th>
@@ -546,7 +572,7 @@ export function PlatformConnections() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={`${r.workspaceId}:${r.connectionId ?? '-'}`}>
-                      {!only && <td data-label={tr('common.workspace')}>{r.workspaceName}</td>}
+                      {several && <td data-label={tr('common.workspace')}>{r.workspaceName}</td>}
                       <td data-label={tr('common.connection')}>
                         {r.connectionName ?? tr('connections.deletedConnection')}
                       </td>

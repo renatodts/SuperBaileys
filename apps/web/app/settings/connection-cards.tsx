@@ -163,7 +163,7 @@ export function WorkspacesDialog({
 }: {
   connection: Connection;
   workspaces: ConnectionWorkspace[];
-  onChanged: () => Promise<void>;
+  onChanged: (workspaceId: string, allowed: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const tr = useT();
@@ -183,7 +183,7 @@ export function WorkspacesDialog({
         method: 'PUT',
         body: { allowed },
       });
-      await onChanged();
+      await onChanged(w.id, allowed);
       say(
         tr(allowed ? 'connections.workspaceMayUse' : 'connections.workspaceNoLongerUses', {
           workspace: w.name,

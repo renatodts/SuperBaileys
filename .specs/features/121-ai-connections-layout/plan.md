@@ -12,6 +12,14 @@ workspace. Item 4 of the same list: no sentence like "each change is saved at on
 workspace (7), a refusal of Delete that cannot be followed and names of workspaces in Personal (3), the usage table (3), a false "no key" (1),
 the browser test (Side effects), the end of the key (1), the filter of the counts (Shape), focus (2).
 
+**Side effects check:** screen, copy, docs, tests - focus after a refused or finished action, crossed reads and the usage table of
+Personal with its workspace archived (fixed)
+
+**Docs check:** `docs/user-guide.md`, `docs/self-hosting.md`, `apps/web/AGENTS.md`, `docs/patterns/web.md` - the first one changed
+
+**Review:** fresh sub-agent, 2026-12-24 - 2 medium, 4 low, all fixed but one: "Not active" and the cards under it are both level 2
+headings, as `Card` draws them on every page. Visual review: clear, easy to use, organized, all passed; the badge got room beside the name.
+
 ## Problem
 
 Since 118-workspaces-only a connection belongs to the platform and is allowed to workspaces. The tab draws every connection alike (key,

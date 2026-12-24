@@ -430,6 +430,10 @@ button.link {
   display: grid;
   gap: 12px;
 }
+.ai-list .ui-card h2 > .badge {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
 .ai-inactive {
   margin-block: 28px;
 }

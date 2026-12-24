@@ -8,6 +8,8 @@ import {
   parseMaxTokens,
   parseTemperature,
   toolState,
+  type UsageRow,
+  usageShown,
 } from '../lib/ai';
 import { pt } from './tr';
 
@@ -45,6 +47,13 @@ describe('a connection on its card (121-ai-connections-layout)', () => {
     expect(connectionActive({ workspaceIds: ['old'] }, x, true)).toBe(false);
     expect(connectionActive({ workspaceIds: [] }, [], true)).toBe(true);
     expect(connectionActive({ workspaceIds: [] }, [], false)).toBe(false);
+  });
+
+  it('shows in Personal the use of its workspace alone, and none while it is archived', () => {
+    const rows = [{ workspaceId: 'x' }, { workspaceId: 'old' }] as UsageRow[];
+    expect(usageShown(rows, true, undefined)).toHaveLength(2);
+    expect(usageShown(rows, false, 'x')).toEqual([rows[0]]);
+    expect(usageShown(rows, false, undefined)).toEqual([]);
   });
 
   it('says who uses it, and complains of a missing key only where one is needed', () => {

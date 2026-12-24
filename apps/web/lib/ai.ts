@@ -132,6 +132,10 @@ export interface UsageRow {
   audioLimitMinutes: number | null;
 }
 
+/** The use to show: in Personal, of its one workspace, never of archived ones, which it can't name. */
+export const usageShown = (rows: UsageRow[], several: boolean, only: string | undefined) =>
+  several ? rows : rows.filter((r) => r.workspaceId === only);
+
 export interface AiAgentItem {
   id: string;
   workspaceId: string;
