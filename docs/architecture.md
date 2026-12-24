@@ -323,8 +323,10 @@ All of it runs on GitHub's machines (AD-091). A private copy can use a [self-hos
 flowchart LR
   P[1. push to main or tag vX.Y.Z] --> V[2. CI verify: pnpm verify]
   P --> E[2. CI e2e: pnpm e2e]
+  P -- version tag or candidate --> U[2. CI update: from the version before]
   V --> D{3. which ref}
   E --> D
+  U --> D
   D -- main --> DEV[deploy-dev: four superbaileys-dev-* apps]
   D -- version tag --> G[release-gate.sh] --> S[deploy.sh]
   S --> A[4. superbaileys-api]
@@ -338,6 +340,8 @@ flowchart LR
    tokens; Postgres, Redis and S3 of each are never deployed by CI.
 2. `verify`: Postgres, four Redis and SeaweedFS in Docker; `e2e`, in parallel: the browser tests, a
    compose project for each screen size. A newer push to `main` cancels both for the older one (AD-114), never a tag's. The deploy jobs need both green (AD-040).
+   `update` (AD-147), only for a version tag: `update-test.yml` builds the images, installs the version before with data,
+   updates it and goes back (`infra/images/update.mjs`). Production and `images` need it green.
 3. `deploy.sh` deploys only the run's commit and pins each app's Git Commit SHA to it before queueing
    (AD-049), so a Redeploy in Coolify rebuilds the last deployed commit. On `main` it stops when `main`
    has moved on. A version is strict: it must be on `main` and the highest, and a moved tag, a
