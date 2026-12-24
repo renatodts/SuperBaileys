@@ -1,7 +1,5 @@
 import { eq, inArray } from 'drizzle-orm';
-import { audit } from './accounts.js';
 import type { Tx } from './client.js';
-import { assertCanManage } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
 import { contacts, conversations, users, waGroups, waNumbers } from './schema.js';
 
@@ -20,7 +18,6 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
       workspaceId: conversations.workspaceId,
       groupId: conversations.groupId,
       numberId: waNumbers.id,
-      showTyping: waNumbers.showTyping,
       status: waNumbers.status,
       jid: contacts.jid,
       lid: contacts.lid,
@@ -31,7 +28,7 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
     .where(eq(conversations.id, id));
   if (!row || !actor.roleIn(row.workspaceId)) throw new InboxError(404, 'not_found');
   const jids = [row.jid, row.lid].filter((j): j is string => !!j);
-  const watchable = row.showTyping && row.status === 'connected' && !row.groupId && jids.length > 0;
+  const watchable = row.status === 'connected' && !row.groupId && jids.length > 0;
   return {
     workspaceId: row.workspaceId,
     watch: watchable ? { numberId: row.numberId, jids } : null,
@@ -97,25 +94,4 @@ export async function viewerNames(
     .from(users)
     .where(inArray(users.id, userIds));
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-}
-
-/** `PATCH /numbers/:id {showTyping}` (criterion 20). */
-export async function setNumberTyping(tx: Tx, actor: Actor, id: string, on: boolean) {
-  const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id)).for('update');
-  if (!n) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, n.workspaceId);
-  if (n.showTyping !== on) {
-    await tx
-      .update(waNumbers)
-      .set({ showTyping: on, updatedAt: new Date() })
-      .where(eq(waNumbers.id, id));
-    await audit(tx, actor, {
-      workspaceId: n.workspaceId,
-      action: 'number.typing',
-      targetType: 'number',
-      targetId: id,
-      detail: { label: n.label, on },
-    });
-  }
-  return { workspaceId: n.workspaceId, changed: n.showTyping !== on };
 }

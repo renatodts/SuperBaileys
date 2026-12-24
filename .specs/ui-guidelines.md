@@ -219,7 +219,8 @@ All of them come from `@superbaileys/ui`.
     2026-12-23): `Card` with an `icon`, the name with its state beside it, and one line that says which one it
     is; then `Facts`, one `Fact` per line on a soft background, parted by light lines, with the icon beside
     the name, the value in the middle and what can be done with it at the end; then `CardFoot` for what is only
-    good to know. Never a row of names and values of different widths, with links loose between them.
+    good to know. An action of a line is secondary: an outline with no fill (Renato, 2026-12-24). Never a row
+    of names and values of different widths, with links loose between them.
 27. A dialog has room for what it holds (Renato, 2026-12-23): `Modal` is 560 px, enough for a label and its help
     in one line; `wide` (720 px) for a list or a form of two columns; `small` (430 px) only for a question, a
     code to read or a welcome.

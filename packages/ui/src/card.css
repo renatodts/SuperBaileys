@@ -97,6 +97,11 @@
 }
 .ui-fact > dd > :is(button, a) {
   flex: none;
+  background: transparent;
+}
+/* only the outline: a fill of its own is a dark hole on the soft background */
+.ui-fact > dd > :is(button, a):not(:hover) {
+  box-shadow: none;
 }
 /* in a narrow card a value has the end of the line of its name; with a control it goes under it */
 @container (max-width: 400px) {

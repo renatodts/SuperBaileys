@@ -14,9 +14,6 @@ export const numbers: Record<keyof typeof en, string> = {
   changeBot: 'Trocar bot',
   chooseBot: 'Escolher bot',
   noQueue: 'Sem fila',
-  showWhenTheCustomerIsTyping: 'Mostrar quando o cliente está digitando',
-  withAConversationOpenInThe:
-    'Com uma conversa aberta no painel, o celular pode parar de avisar mensagens novas.',
   historyLoading: 'Histórico: carregando…',
   historySync: 'Sincronização do histórico',
   newNumber: 'Novo número do WhatsApp',
@@ -28,10 +25,12 @@ export const numbers: Record<keyof typeof en, string> = {
   syncRecentHistory: 'Sincronizar histórico recente',
   waitingHourlyLimitReachedRequestsusedOf:
     'Em espera: limite por hora atingido ({requestsUsed} de {waitCap} pedidos)',
-  requestsInTheLastHourRequestsused: 'Pedidos na última hora: {requestsUsed} de {requestsPerHour}',
+  requestsInTheLastHourRequestsused:
+    'Pedidos ao celular na última hora: {requestsUsed} de {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'Histórico: {historyState} · {conversations} {conversations, plural, one {conversa} other {conversas}}',
-  nConversationInTheQueue: '{n} {n, plural, one {conversa} other {conversas}} na fila',
+  nConversationInTheQueue:
+    '{n} {n, plural, one {conversa} other {conversas}} aguardando sincronização',
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversa} other {conversas}} sem resposta do celular nas últimas 24 h',
   resumesAtTime: 'Retoma às {time}',

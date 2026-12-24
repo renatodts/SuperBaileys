@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 57-inbox-replies in the browser: the `/` list and its button, the signature in the profile, who
-// is viewing, the customer typing and its switch. Nothing is sent, so other specs keep their seed.
+// is viewing, the customer typing. Nothing is sent, so other specs keep their seed.
 
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();

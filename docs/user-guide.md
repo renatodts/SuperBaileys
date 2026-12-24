@@ -59,11 +59,10 @@ agents read stay as they were written.
 (the picture at the top, on a phone) picks it with three icons, **System**, **Light** and **Dark**, for that device only; My profile
 and Sign out are in the same menu.
 
-**Who is there.** The conversation's header names the colleagues who have it open right now. On
-numbers where an admin turned on **Show when the customer is typing** (WhatsApp numbers, in the number's
-**Details**), it also shows the customer typing or recording. It is off by default: while a conversation of
-that number is open, WhatsApp sees the number online and the business phone may stop notifying new
-messages. It ends when nobody is looking, or after five minutes without using the page.
+**Who is there.** The conversation's header names the colleagues who have it open right now, and shows
+when the customer is typing or recording. For that WhatsApp sees the number online while a conversation
+of it is open, and the business phone may stop notifying new messages. It ends when nobody is looking,
+or after five minutes without using the page.
 
 **Your typing.** While you write a message in a conversation you are answering, the customer sees
 "typing…" on their phone, and the message box says so. Notes and blank text never show it.

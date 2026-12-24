@@ -62,7 +62,6 @@ import {
   setMarkReadPreference,
   setNumberDesiredState,
   setNumberQueue,
-  setNumberTyping,
   setReceivingPreference,
   setSignaturePreference,
   stampReadReceipts,
@@ -734,8 +733,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         lastSeenAt: n.lastSeenAt?.toISOString() ?? null,
         problem: isProblemNumber(n, now),
         canManage: canManage(auth, n.workspaceId),
-        /** 57-inbox-replies criterion 20 */
-        showTyping: n.showTyping,
         /** 58-inbox-queues criterion 3 */
         queueId: n.queueId,
       }));
@@ -769,30 +766,19 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // Settings of a number (57-inbox-replies criterion 20, 58-inbox-queues criterion 3)
+  // Settings of a number (58-inbox-queues criterion 3)
   app.patch(
     '/numbers/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const body = z
-        .object({ showTyping: z.boolean().optional(), queueId: uuid.nullable().optional() })
-        .strict()
-        .refine((b) => b.showTyping !== undefined || b.queueId !== undefined)
-        .safeParse(req.body);
+      const body = z.object({ queueId: uuid.nullable() }).strict().safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      const { showTyping, queueId } = body.data;
-      const done = await scoped(auth, async (tx) => [
-        ...(showTyping === undefined
-          ? []
-          : [await setNumberTyping(tx, auth.actor, id, showTyping)]),
-        ...(queueId === undefined ? [] : [await setNumberQueue(tx, auth.actor, id, queueId)]),
-      ]);
-      const hit = done.find((d) => d.changed);
-      if (hit) {
-        const { workspaceId } = hit;
-        await publish({ workspaceId, kind: 'number', numberId: id });
-      }
-      return { id, ...body.data };
+      const { queueId } = body.data;
+      const { workspaceId, changed } = await scoped(auth, (tx) =>
+        setNumberQueue(tx, auth.actor, id, queueId),
+      );
+      if (changed) await publish({ workspaceId, kind: 'number', numberId: id });
+      return { id, queueId };
     }),
   );
 

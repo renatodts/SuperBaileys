@@ -180,10 +180,7 @@ export const waNumbers = pgTable(
     historyConversations: integer('history_conversations').notNull().default(0),
     /** When the last history batch stored something on this number. */
     historyLastAt: timestamp('history_last_at', { withTimezone: true }),
-    /**
-     * Show when the customer is typing (57-inbox-replies door 3): keeps the number online while a
-     * conversation is open, which can silence the business phone, so an admin switches it on.
-     */
+    /** Read only by v0.1.0: the customer's typing always shows (AD-142). Goes with the version after. */
     showTyping: boolean('show_typing').notNull().default(false),
     /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
     queueId: uuid('queue_id'),

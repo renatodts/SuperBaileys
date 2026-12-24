@@ -396,6 +396,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
             queueName: s('queueName'),
           })
         : tr('accounts.whoTookTheNumberLabelOut', { who, label: s('label') });
+    // written until AD-142
     case 'number.typing':
       return d.on
         ? tr('accounts.whoTurnedOnTheCustomerTyping', { who, label: s('label') })
