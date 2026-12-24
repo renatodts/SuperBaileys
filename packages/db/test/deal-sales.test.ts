@@ -667,6 +667,10 @@ describe('what makes a version (S3)', () => {
     const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
     await inX((tx) => turnStoreOn(tx, admin, read, 'Other', limits));
     await inX((tx) => endSending(tx, admin, storeId));
+    // the same id may be something else there (120-product-photos criterion 3)
+    const current = async () =>
+      (await inX((tx) => getDeal(tx, agent, open))).products.items[0]?.current;
+    expect(await current()).toBe(false);
     // the products of before are only a problem when they would be sent
     await status('won', open);
     await status('open', open);

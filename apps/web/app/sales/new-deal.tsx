@@ -56,6 +56,7 @@ import { NextStep, SaleSkeleton, useSale } from './[id]/step';
 import { ContactPicker } from './contact-picker';
 import { useFunnels } from './funnels';
 import { PickList } from './pick-list';
+import { sawProducts } from './product-photo';
 import { TermsFields } from './terms-fields';
 
 /** A refusal that says the store, its products or the workspace's fields are not those on screen. */
@@ -94,6 +95,7 @@ function useDealForm(workspaceId: string) {
             `/workspaces/${workspaceId}/store-products`,
           );
           read = got;
+          sawProducts(workspaceId, got.products);
           // the limits as this read left them
           if (got.can && current()) setForm({ ...f, can: got.can });
         } catch (err) {

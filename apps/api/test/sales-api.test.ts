@@ -214,7 +214,11 @@ async function newDeal(name: string, payload: Record<string, unknown>) {
 
 const auditRows = (targetId: string) =>
   withSystem(owner.db, (tx) =>
-    tx.select().from(schema.auditLog).where(eq(schema.auditLog.targetId, targetId)),
+    tx
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.targetId, targetId))
+      .orderBy(schema.auditLog.createdAt),
   );
 
 describe('S1: the board and creating and moving deals', () => {

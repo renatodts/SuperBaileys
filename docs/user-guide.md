@@ -306,7 +306,7 @@ gives, **Test connection**, then **Store on**. Any store that answers the
 With the store on, a deal has **Products and amounts**. One dialog lists what the store sells
 with the price and stock of that moment; the deal's value becomes the total and is no longer typed. Later
 the deal page marks a price that changed in the store, or a product that sold out, and
-**Update prices** brings the current ones.
+**Update prices** brings the current ones. Products come with their photo from the store, there and on its orders.
 
 The same dialog, with one save, has the discount, the shipping
 agreed with the customer (blank leaves the choice to them, 0 is free) and the money already received outside

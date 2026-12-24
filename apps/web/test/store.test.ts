@@ -52,6 +52,7 @@ const item = (variantId: string, over: Partial<DealProduct> = {}): DealProduct =
   priceCents: 1000,
   quantity: 2,
   pricedAt: '2026-12-22T12:00:00.000Z',
+  current: true,
   ...over,
 });
 const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProduct => ({
@@ -61,6 +62,7 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
   priceCents: 1000,
   status: 'open',
   available: null,
+  imageUrl: null,
   ...over,
 });
 const catalog = (...products: StoreProduct[]): StoreCatalog => ({

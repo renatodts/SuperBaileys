@@ -60,10 +60,20 @@ async function turnOff(page: Page, workspaceId: string) {
 /** `R$ 1,00`, whatever space the browser writes after the symbol. */
 const money = (value: string) => new RegExp(`R\\$\\s?${value.replace('.', '\\.')}`);
 
+/** No test leaves this machine: the store's photos come from here. */
+const servePhotos = (page: Page) =>
+  page.route('https://loja.example.com/fotos/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="4"/>',
+    }),
+  );
+
 test('connect the store, pick its products on a deal, and follow its prices (2-20)', async ({
   page,
 }) => {
   await login(page);
+  await servePhotos(page);
   const { otherWorkspaceId } = seeded();
   const tag = `Loja ${test.info().project.name}`;
   const made = await page.request.post('/api/contacts', {
@@ -161,6 +171,9 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     const dialog = page.getByRole('dialog', { name: 'Produtos e valores' });
     await expect(dialog.getByRole('listitem')).toHaveCount(4);
     await expect(dialog.getByText('Boné')).toHaveCount(0);
+    // the photo of the store beside the name, and a box for the one without it (120-product-photos)
+    await expect(dialog.locator('.product-photo img')).toHaveCount(3);
+    await expect(dialog.locator('.product-photo svg')).toHaveCount(1);
     await expect(dialog.getByRole('button', { name: 'Adicionar Agenda (Azul)' })).toBeDisabled();
     await dialog.getByRole('searchbox', { name: 'Buscar produtos' }).fill('basica g');
     await expect(dialog.getByRole('listitem')).toHaveCount(1);
@@ -191,6 +204,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(section.getByRole('listitem')).toHaveCount(3);
+    await expect(section.locator('.product-photo img')).toHaveCount(2);
     await expect(page.locator('.deal-worth')).toContainText(money('288,00'));
     await page.getByRole('button', { name: 'Editar', exact: true }).click();
     const data = page.getByRole('dialog', { name: 'Editar dados' });

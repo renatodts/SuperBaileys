@@ -17,6 +17,7 @@ const products = (over: Partial<DealProducts> = {}): DealProducts => ({
       priceCents: 1000,
       quantity: 1,
       pricedAt: '2026-12-22T12:00:00.000Z',
+      current: true,
     },
   ],
   storeCents: null,

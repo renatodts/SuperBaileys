@@ -25,6 +25,7 @@ import { ErrorLine, Modal } from '../ui';
 import { ContactPicker } from './contact-picker';
 import { MoreDeals, useMoreFocus } from './deals';
 import { usePages } from './pages';
+import { ProductPhoto, useProductPhotos } from './product-photo';
 
 // The store's orders (71-store-orders S3), in the conversation, on the contact, on the deal and on the
 // workspace's page.
@@ -135,6 +136,7 @@ export function OrderCard({
 }) {
   const tr = useT();
   const [linking, setLinking] = useState(false);
+  const photos = useProductPhotos(o.items.length > 0 ? workspaceId : null);
   const state = orderState(tr, o);
   const refund = refundText(tr, o);
   const linked = linkedText(tr, o);
@@ -152,7 +154,10 @@ export function OrderCard({
         <ul className="order-items">
           {o.items.map((i, n) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the lines of an order have no id
-            <li key={n}>{orderItemText(tr, i)}</li>
+            <li key={n}>
+              <ProductPhoto of={photos} item={i} small />
+              <span>{orderItemText(tr, i)}</span>
+            </li>
           ))}
         </ul>
       )}

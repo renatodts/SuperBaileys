@@ -7,6 +7,7 @@ import {
   type Tx,
 } from '@superbaileys/db';
 import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
+import type { StoreProduct } from '@superbaileys/store/contract';
 import type { Redis } from 'ioredis';
 import { withinRate } from './ai-routes.js';
 
@@ -53,6 +54,58 @@ const need = (r: Read) => {
   return r;
 };
 
+/** The photo of each product, beside its name on deals and orders (120-product-photos, AD-141). */
+export interface ProductPhoto {
+  variantId: string;
+  name: string;
+  variant: string;
+  /** Null without a photo: the name alone must not lead to the photo of a namesake. */
+  url: string | null;
+}
+
+const PHOTOS_KEPT_S = 10 * 60;
+const PHOTOS_FAILED_S = 60;
+export const PHOTO_READS_PER_MINUTE = 6;
+
+const photosOf = (products: StoreProduct[]): ProductPhoto[] =>
+  products.map(({ variantId, name, variant, imageUrl }) => ({
+    variantId,
+    name,
+    variant,
+    url: imageUrl,
+  }));
+/** Another address or key is another revision, so never the photos of the store before. */
+const photosKey = (s: StoreToRead) => `store:photos:${s.id}:${s.revision}`;
+
+/** A photo is never a reason to fail what asked for it. */
+const keepPhotos = (c: StoreReadContext, s: StoreToRead, photos: ProductPhoto[]) =>
+  c.redis.set(photosKey(s), JSON.stringify(photos), 'EX', PHOTOS_KEPT_S).catch(() => undefined);
+/** Never over what another read brought meanwhile. */
+const keepFailure = (c: StoreReadContext, s: StoreToRead) =>
+  c.redis.set(photosKey(s), '[]', 'EX', PHOTOS_FAILED_S, 'NX').catch(() => undefined);
+
+/** The photos as the store had them up to 10 minutes ago; empty when it does not answer. */
+export async function storePhotos(
+  c: StoreReadContext,
+  store: StoreToRead,
+): Promise<ProductPhoto[]> {
+  const kept = await c.redis.get(photosKey(store));
+  if (kept) return JSON.parse(kept) as ProductPhoto[];
+  try {
+    const r = await storeReader(c)(store, 'photos', PHOTO_READS_PER_MINUTE);
+    if (!r.ok) {
+      await keepFailure(c, store);
+      return [];
+    }
+    const photos = photosOf(r.products);
+    await keepPhotos(c, store, photos);
+    return photos;
+  } catch (err) {
+    if (err instanceof InboxError) return []; // over the count: the next one may find the copy
+    throw err;
+  }
+}
+
 /** The products a person picks from. `scoped` opens the request's transaction. */
 export async function storeCatalog(
   c: StoreReadContext,
@@ -60,6 +113,7 @@ export async function storeCatalog(
   scoped: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
 ) {
   const r = need(await storeReader(c)(store, 'read', STORE_READS_PER_MINUTE));
+  await keepPhotos(c, store, photosOf(r.products));
   // the discount an admin may give follows the store's limit (70-store-sale-link criterion 5)
   await scoped((tx) => saveStoreLimits(tx, store, r.info));
   return {

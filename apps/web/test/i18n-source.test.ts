@@ -20,7 +20,7 @@ const BOT_TEXT = new Set([
 const NAMES = new Set([
   ...['SuperBaileys', 'Tavily', 'SearXNG', 'MCP', 'SKILL.md', 'tavily', 'tvly-...', 'https://'],
   ...['X-Loja', 'X-Api-Key', 'X-Hub-Signature-256', 'Authorization', 'Bearer …', 'status'],
-  ...['no', 'no-store', 'nome', 'record', 'sticker', 'string'],
+  ...['no', 'no-store', 'no-referrer', 'nome', 'record', 'sticker', 'string'],
 ]);
 
 /** What the database holds: compared and sent, and shown through a function (criterion 9a). */

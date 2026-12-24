@@ -403,6 +403,7 @@ export function PickBones() {
         <Bones n={5}>
           {(i) => (
             <li>
+              <span className="product-photo" />
               <div className="product-name">
                 <Bone w={130 + ((i * 47) % 90)} />
                 <span className="muted">
