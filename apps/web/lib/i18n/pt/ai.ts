@@ -105,6 +105,10 @@ export const ai: Record<keyof typeof en, string> = {
     'pela transcrição de áudio de {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
   inUsePartsChooseAnother:
     'Em uso {parts}. Peça a um admin do workspace para escolher outra conexão antes.',
+  byTheAudioTranscription: 'pela transcrição de áudio',
+  inUsePartsChooseAnotherFirst: 'Em uso {parts}. Escolha outra conexão antes de desativar.',
+  unarchiveInWorkspacesMode:
+    '{n, plural, one {{names} está arquivado: para desarquivar, mude o modo de operação para Workspaces.} other {{names} estão arquivados: para desarquivar, mude o modo de operação para Workspaces.}}',
   unarchiveFirst:
     '{n, plural, one {{names} está arquivado: desarquive antes.} other {{names} estão arquivados: desarquive antes.}}',
   inUsePartsChangeTheConnection: 'Em uso {parts}. Troque a conexão antes de excluir.',

@@ -3,22 +3,23 @@
 import {
   Bone,
   Bones,
+  Card,
   ChipsInput,
   chipLabels,
   chipsOf,
   FieldGroup,
   Fields,
   Skeleton,
-  Switch,
   useToast,
   WithUnit,
 } from '@superbaileys/ui';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
   aiFailureText,
   type Connection,
   type ConnectionWorkspace,
+  connectionActive,
   formatTokens,
   inUseText,
   lgpdNotice,
@@ -35,7 +36,9 @@ import { addressExample, providerName } from '../../lib/server-text';
 import { minutesUsed } from '../../lib/transcription';
 import { FormDialog } from '../form-dialog';
 import { useT } from '../i18n';
-import { EmptyState, ErrorLine, Hint, Modal, MoreMenu } from '../ui';
+import { EmptyState, Hint } from '../ui';
+import { Icon } from '../visual';
+import { ConnectionCard, WorkspacesDialog } from './connection-cards';
 import { AddButton, useSettings } from './parts';
 
 interface Form {
@@ -49,6 +52,7 @@ interface Form {
   audioMinutes: string;
   imageModels: string[];
   hasKey: boolean;
+  keyHint: string | null;
 }
 
 const blank = (tr: Translate, preset?: Preset): Form => ({
@@ -62,14 +66,8 @@ const blank = (tr: Translate, preset?: Preset): Form => ({
   audioMinutes: '300',
   imageModels: [],
   hasKey: false,
+  keyHint: null,
 });
-
-const keyLabel = (tr: Translate, c: Connection) =>
-  c.keyState === 'unreadable'
-    ? tr('connections.unreadableKeyEnterItAgain')
-    : c.keyState === 'ok'
-      ? tr('connections.keyKeyhint', { keyHint: c.keyHint ?? '' })
-      : tr('connections.noKey');
 
 /** Platform › AI connections (13-ai-agents S1, S4; 118-workspaces-only criteria 6-8). */
 export function PlatformConnections() {
@@ -86,9 +84,10 @@ export function PlatformConnections() {
   const setError = useToast('error');
   const setNotice = useToast('success');
   const warn = useToast('warning');
-  const [tests, setTests] = useState<Record<string, { busy: boolean; text: string; ok: boolean }>>(
-    {},
-  );
+  /** The connections being tested or activated. */
+  const [busy, setBusy] = useState<string[]>([]);
+  /** The connection whose card changed place, with the button that was pressed. */
+  const [moved, setMoved] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -112,9 +111,18 @@ export function PlatformConnections() {
     void api<Preset[]>('/ai-presets').then(setPresets, () => undefined);
   }, [load]);
 
-  // in Personal the one workspace uses them all
   const several = severalWorkspaces(me);
+  /** Personal: the one workspace, while it is active. */
+  const only = several ? undefined : workspaces[0];
   const shared = list?.find((c) => c.id === sharing);
+
+  // the card the person was at has other buttons now: focus goes to its first one
+  useEffect(() => {
+    if (!moved) return;
+    setMoved(null);
+    if (document.activeElement === document.body)
+      document.getElementById(`connection-${moved}`)?.querySelector('button')?.focus();
+  }, [moved]);
 
   const presetOf = (id: string) => presets.find((p) => p.id === id);
 
@@ -133,6 +141,7 @@ export function PlatformConnections() {
       audioMinutes: String(c.monthlyAudioMinutesPerWorkspace),
       imageModels: c.imageModels,
       hasKey: c.keyState !== 'none',
+      keyHint: c.keyState === 'ok' ? c.keyHint : null,
     });
   }
 
@@ -215,43 +224,82 @@ export function PlatformConnections() {
     setNotice(null);
     try {
       await api(`/admin/ai/connections/${c.id}`, { method: 'DELETE' });
+      setNotice(tr('connections.connectionDeleted'));
       await load();
     } catch (err) {
       setError(
-        aiErrorText(
-          tr,
-          err instanceof ApiError ? err.code : undefined,
-          err instanceof ApiError ? err.body : {},
-          'connection',
-        ),
+        err instanceof ApiError && err.code === 'connection_in_use'
+          ? inUseText(tr, err.body, 'all', !several)
+          : aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'),
       );
     }
   }
 
+  /** Personal: the one workspace starts or stops using it. */
+  async function activate(c: Connection, workspace: ConnectionWorkspace, on: boolean) {
+    setError(null);
+    setNotice(null);
+    setBusy((b) => [...b, c.id]);
+    try {
+      await api(`/admin/ai/connections/${c.id}/workspaces/${workspace.id}`, {
+        method: 'PUT',
+        body: { allowed: on },
+      });
+      setNotice(
+        tr(on ? 'connections.nameActivated' : 'connections.nameDeactivated', { name: c.name }),
+      );
+      await load();
+      setMoved(c.id);
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.code === 'connection_in_use'
+          ? inUseText(tr, err.body, 'workspace', true)
+          : tr('common.couldntSaveWhat', { what: c.name }),
+      );
+    }
+    setBusy((b) => b.filter((id) => id !== c.id));
+  }
+
   async function test(c: Connection) {
-    setTests((t) => ({ ...t, [c.id]: { busy: true, text: tr('connections.testing'), ok: true } }));
+    setError(null);
+    setNotice(null);
+    setBusy((b) => [...b, c.id]);
+    const failed = (text: string) => setError(tr('connections.nameFailed', { name: c.name, text }));
     try {
       const r = await api<TestResult>(`/admin/ai/connections/${c.id}/test`, { method: 'POST' });
-      const text = r.ok
-        ? r.via === 'chat'
-          ? tr('connections.connectedTheProviderDoesntListModels')
-          : tr('connections.connectedCountModelsAvailableModels', {
-              count: r.count,
-              models: r.models.length ? ` ${r.models.join(', ')}` : '',
-            })
-        : aiFailureText(tr, r);
-      setTests((t) => ({ ...t, [c.id]: { busy: false, text, ok: r.ok } }));
+      if (!r.ok) failed(aiFailureText(tr, r));
+      else
+        setNotice(
+          r.via === 'chat'
+            ? tr('connections.nameConnectedNoList', { name: c.name })
+            : tr('connections.nameConnected', { name: c.name, count: r.count }),
+        );
     } catch (err) {
-      setTests((t) => ({
-        ...t,
-        [c.id]: {
-          busy: false,
-          text: aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'),
-          ok: false,
-        },
-      }));
+      failed(aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'));
     }
+    setBusy((b) => b.filter((id) => id !== c.id));
   }
+
+  const card = (c: Connection, active: boolean) => (
+    <ConnectionCard
+      key={c.id}
+      connection={c}
+      provider={providerName(tr, presetOf(c.preset) ?? { id: c.preset, label: c.preset })}
+      active={active}
+      workspaces={workspaces}
+      several={several}
+      busy={busy.includes(c.id)}
+      onTest={() => void test(c)}
+      onEdit={() => edit(c)}
+      onChoose={() => setSharing(c.id)}
+      onActivate={only && ((on) => void activate(c, only, on))}
+      onDelete={() => remove(c)}
+    />
+  );
+  const active = list?.filter((c) => connectionActive(c, workspaces, !several)) ?? [];
+  const inactive = list?.filter((c) => !active.includes(c)) ?? [];
+  // Personal shows its workspace's use alone, with no name of a workspace
+  const rows = usage?.rows.filter((u) => !only || u.workspaceId === only.id) ?? [];
 
   return (
     <>
@@ -268,7 +316,10 @@ export function PlatformConnections() {
           connection={shared}
           workspaces={workspaces}
           onChanged={load}
-          onClose={() => setSharing(null)}
+          onClose={() => {
+            setSharing(null);
+            setMoved(shared.id);
+          }}
         />
       )}
       {form && (
@@ -361,7 +412,12 @@ export function PlatformConnections() {
                 />
                 {(form.preset === 'cloudflare' || form.hasKey) && (
                   <Hint id="api-key-help">
-                    {form.hasKey && `${tr('connections.leaveBlankToKeepTheCurrent')} `}
+                    {form.hasKey &&
+                      `${
+                        form.keyHint
+                          ? tr('connections.leaveBlankToKeepTheCurrent', { keyHint: form.keyHint })
+                          : tr('connections.leaveBlankToKeep')
+                      } `}
                     {form.preset === 'cloudflare' && tr('connections.useAnApiTokenWithThe')}
                   </Hint>
                 )}
@@ -392,7 +448,11 @@ export function PlatformConnections() {
               </div>
             </Fields>
           </FieldGroup>
-          <FieldGroup title={tr('connections.monthlyLimitPerWorkspace')}>
+          <FieldGroup
+            title={tr(
+              several ? 'connections.monthlyLimitPerWorkspace' : 'connections.monthlyLimit',
+            )}
+          >
             <Fields>
               <label>
                 {tr('connections.monthlyTokenLimitPerWorkspace')}
@@ -426,25 +486,19 @@ export function PlatformConnections() {
           <ul className="ai-list">
             <Bones n={2}>
               {(i) => (
-                <li className="bot-box">
-                  <div className="ai-row">
-                    <div>
-                      <strong>
-                        <Bone w={120 + i * 40} />
-                      </strong>
-                      <p className="muted">
-                        <Bone w={300} />
-                      </p>
-                      <p className="muted ai-url">
-                        <Bone w={200} />
-                      </p>
-                    </div>
-                    <div className="row-actions">
-                      <Bone kind="button" w={76} />
-                      <Bone kind="button" w={70} />
-                      <Bone kind="button" w={40} />
-                    </div>
-                  </div>
+                <li>
+                  <Card
+                    icon={<Icon name="spark" />}
+                    title={<Bone w={120 + i * 40} />}
+                    description={<Bone w={200} />}
+                    actions={
+                      <>
+                        <Bone kind="button" w={76} />
+                        <Bone kind="button" w={70} />
+                        <Bone kind="button" w={40} />
+                      </>
+                    }
+                  />
                 </li>
               )}
             </Bones>
@@ -454,80 +508,33 @@ export function PlatformConnections() {
         <EmptyState
           icon="spark"
           title={tr('connections.noAiConnectionsYet')}
-          text={tr('connections.addAProviderThenChoose')}
+          text={tr(
+            several ? 'connections.addAProviderThenChoose' : 'connections.addAProviderToStart',
+          )}
         />
       ) : (
-        <ul className="ai-list">
-          {list.map((c) => (
-            <li key={c.id} className="bot-box">
-              <div className="ai-row">
-                <div>
-                  <strong>{c.name}</strong>
-                  <p className="muted">
-                    {providerName(tr, presetOf(c.preset) ?? { id: c.preset, label: c.preset })} ·{' '}
-                    {keyLabel(tr, c)}
-                    {c.defaultModel
-                      ? tr('connections.defaultModelDefaultmodel', {
-                          defaultModel: c.defaultModel,
-                        })
-                      : ''}{' '}
-                    ·{' '}
-                    {c.agents === 1
-                      ? tr('connections.n1Agent')
-                      : tr('connections.agentsAgents', { agents: c.agents })}
-                  </p>
-                  <p className="muted ai-url">{c.baseUrl}</p>
-                  {(several || workspaces.some((w) => !c.workspaceIds.includes(w.id))) && (
-                    <p className="ai-shared">
-                      {allowedText(tr, c, workspaces)}
-                      <button type="button" className="link" onClick={() => setSharing(c.id)}>
-                        {tr('connections.chooseWorkspaces')}
-                      </button>
-                    </p>
-                  )}
-                </div>
-                <div className="row-actions">
-                  <button type="button" disabled={tests[c.id]?.busy} onClick={() => void test(c)}>
-                    {tr('common.test')}
-                  </button>
-                  <button type="button" onClick={() => edit(c)}>
-                    {tr('common.edit')}
-                  </button>
-                  <MoreMenu
-                    name={c.name}
-                    items={[
-                      {
-                        id: 'delete',
-                        label: tr('common.delete'),
-                        danger: true,
-                        question: tr('connections.deleteTheConnectionC', { c: c.name }),
-                        onSelect: () => remove(c),
-                      },
-                    ]}
-                  />
-                </div>
-              </div>
-              {tests[c.id] && (
-                <p className={tests[c.id]?.ok ? 'notice' : 'error'} role="status">
-                  {tests[c.id]?.text}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          {active.length > 0 && <ul className="ai-list">{active.map((c) => card(c, true))}</ul>}
+          {inactive.length > 0 && (
+            <section className="ai-inactive" aria-labelledby="ai-inactive">
+              <h2 id="ai-inactive">{tr('connections.notActive')}</h2>
+              <ul className="ai-list">{inactive.map((c) => card(c, false))}</ul>
+            </section>
+          )}
+        </>
       )}
 
       {usage && (
         <section className="bot-box" aria-label={tr('connections.usage')}>
           <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, usage.month) })}</h2>
-          {usage.rows.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="muted">{tr('connections.noUsageThisMonth')}</p>
           ) : (
             <div className="scroll-x">
               <table>
                 <thead>
                   <tr>
-                    <th>{tr('common.workspace')}</th>
+                    {!only && <th>{tr('common.workspace')}</th>}
                     <th>{tr('common.connection')}</th>
                     <th>{tr('connections.calls')}</th>
                     <th>{tr('connections.inputTokens')}</th>
@@ -537,9 +544,9 @@ export function PlatformConnections() {
                   </tr>
                 </thead>
                 <tbody>
-                  {usage.rows.map((r) => (
+                  {rows.map((r) => (
                     <tr key={`${r.workspaceId}:${r.connectionId ?? '-'}`}>
-                      <td data-label={tr('common.workspace')}>{r.workspaceName}</td>
+                      {!only && <td data-label={tr('common.workspace')}>{r.workspaceName}</td>}
                       <td data-label={tr('common.connection')}>
                         {r.connectionName ?? tr('connections.deletedConnection')}
                       </td>
@@ -575,95 +582,5 @@ export function PlatformConnections() {
         </section>
       )}
     </>
-  );
-}
-
-const allowedText = (tr: Translate, c: Connection, workspaces: ConnectionWorkspace[]) => {
-  const n = workspaces.filter((w) => c.workspaceIds.includes(w.id)).length;
-  return n === 0 ? (
-    <span className="badge warn">{tr('connections.noWorkspaceMayUseIt')}</span>
-  ) : (
-    <span className="muted">
-      {tr('connections.nOfMaxWorkspaces', { n, max: workspaces.length })}
-    </span>
-  );
-};
-
-/** From this many workspaces on, the dialog has a search. */
-const SEARCH_FROM = 9;
-
-/** Which workspaces may use a connection: a switch each, saved at once. */
-function WorkspacesDialog({
-  connection,
-  workspaces,
-  onChanged,
-  onClose,
-}: {
-  connection: Connection;
-  workspaces: ConnectionWorkspace[];
-  onChanged: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const tr = useT();
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
-  const typed = q.trim().toLowerCase();
-  const shown = workspaces.filter((w) => w.name.toLowerCase().includes(typed));
-
-  async function allow(w: ConnectionWorkspace, allowed: boolean) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/admin/ai/connections/${connection.id}/workspaces/${w.id}`, {
-        method: 'PUT',
-        body: { allowed },
-      });
-      await onChanged();
-    } catch (err) {
-      const text =
-        err instanceof ApiError && err.code === 'connection_in_use'
-          ? inUseText(tr, err.body, 'workspace')
-          : tr('common.couldntSave');
-      setError({ id: w.id, text });
-    }
-    setBusy(false);
-  }
-
-  const title = tr('connections.workspacesThatMayUse', { name: connection.name });
-  return (
-    <Modal label={title} title={title} onClose={onClose}>
-      <p className="muted">{tr('connections.onlyTheOnesTurnedOn')}</p>
-      {workspaces.length >= SEARCH_FROM && (
-        <input
-          type="search"
-          aria-label={tr('connections.searchWorkspaces')}
-          placeholder={tr('connections.searchWorkspaces')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      )}
-      {shown.length === 0 && (
-        <p className="empty">
-          {tr(
-            workspaces.length ? 'connections.noWorkspaceFound' : 'connections.thereAreNoWorkspaces',
-          )}
-        </p>
-      )}
-      <div className="tool-list">
-        {shown.map((w) => (
-          <Fragment key={w.id}>
-            <Switch
-              className="tool-row"
-              label={<b>{w.name}</b>}
-              checked={connection.workspaceIds.includes(w.id)}
-              busy={busy}
-              onChange={(on) => void allow(w, on)}
-            />
-            {error?.id === w.id && <ErrorLine error={error.text} />}
-          </Fragment>
-        ))}
-      </div>
-    </Modal>
   );
 }

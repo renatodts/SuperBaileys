@@ -102,6 +102,10 @@ export const ai = {
     'by the audio transcription of {transcriptions} {transcriptions, plural, one {workspace} other {workspaces}}',
   inUsePartsChooseAnother:
     'In use {parts}. Ask an admin of the workspace to choose another connection first.',
+  byTheAudioTranscription: 'by the audio transcription',
+  inUsePartsChooseAnotherFirst: 'In use {parts}. Choose another connection before deactivating it.',
+  unarchiveInWorkspacesMode:
+    '{n, plural, one {{names} is archived: to unarchive it, change the operation mode to Workspaces.} other {{names} are archived: to unarchive them, change the operation mode to Workspaces.}}',
   unarchiveFirst:
     '{n, plural, one {{names} is archived: unarchive it first.} other {{names} are archived: unarchive them first.}}',
   inUsePartsChangeTheConnection: 'In use {parts}. Change the connection before deleting it.',

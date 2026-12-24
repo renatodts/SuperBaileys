@@ -52,6 +52,27 @@ describe('connection_in_use text', () => {
       'Em uso pela transcrição de áudio de 1 workspace. Troque a conexão antes de excluir.',
     );
   });
+  it('in Personal it names no workspace, except an archived one (121-ai-connections-layout)', () => {
+    const body = {
+      agents: 1,
+      agentNames: [a('Vendas', 'Loja X')],
+      transcriptions: 1,
+      workspaces: ['Loja X'],
+    };
+    expect(inUseText(pt, body, 'workspace', true)).toBe(
+      'Em uso pelo agente Vendas e pela transcrição de áudio. Escolha outra conexão antes de desativar.',
+    );
+    expect(
+      inUseText(
+        pt,
+        { agents: 1, agentNames: [a('Vendas', 'Loja Z')], archived: ['Loja Z'] },
+        'all',
+        true,
+      ),
+    ).toBe(
+      'Em uso pelo agente Vendas (Loja Z). Troque a conexão antes de excluir. Loja Z está arquivado: para desarquivar, mude o modo de operação para Workspaces.',
+    );
+  });
   it('taken from one workspace, it says to choose another there', () => {
     const body = { agents: 1, agentNames: [a('Vendas', 'Loja X')] };
     expect(inUseText(pt, body, 'workspace')).toBe(
