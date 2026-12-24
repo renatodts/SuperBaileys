@@ -17,7 +17,7 @@ const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const run = randomBytes(3).toString('hex');
 const email = (n: string) => `${n}-${run}@x.com`;
 const PASSWORD = 'correct horse battery';
-const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;

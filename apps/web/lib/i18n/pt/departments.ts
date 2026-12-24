@@ -1,39 +1,40 @@
-import type { queues as en } from '../en/queues';
+import type { departments as en } from '../en/departments';
 
-export const queues: Record<keyof typeof en, string> = {
+export const departments: Record<keyof typeof en, string> = {
   notReceiving: 'Você não recebe conversas novas.',
   youAreAtTheLimitOf:
     'Você está no limite de conversas abertas. Resolva algumas para receber novas.',
   oneOfThePeopleNoLonger: 'Uma das pessoas não atende mais este workspace. Atualize a página.',
-  aQueueWithThisNameAlready: 'Já existe uma fila com esse nome.',
-  thisWorkspaceAlreadyHas50Queues:
-    'Este workspace já tem 50 filas. Exclua alguma para criar outra.',
-  thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
-  workspaceQueues: 'Filas do workspace',
+  aDepartmentWithThisNameAlready: 'Já existe um setor com esse nome.',
+  thisWorkspaceAlreadyHas50Departments:
+    'Este workspace já tem 50 setores. Exclua algum para criar outro.',
+  thisDepartmentNoLongerExistsRefresh: 'Esse setor não existe mais. Atualize a página.',
+  workspaceDepartments: 'Setores do workspace',
   automatic: 'Automática',
   manual: 'Manual',
   noPeople: 'Sem pessoas',
   noNumbers: 'Sem números do WhatsApp',
-  newQueue: 'Nova fila',
+  newDepartment: 'Novo setor',
   addPerson: 'Adicionar pessoa',
   distributeAutomatically: 'Distribuir automaticamente',
   eachNewConversationGoesToOne:
-    'Cada conversa nova vai para uma das pessoas da fila que estão com o painel em uso, em rodízio.',
+    'Cada conversa nova vai para uma das pessoas do setor que estão com o painel em uso, em rodízio.',
   workspaceQuickReplies: 'Respostas rápidas do workspace',
   newQuickReply: 'Nova resposta rápida',
   eGHours: 'Ex.: horario',
   eGHelloNomeWeAre: 'Ex.: Olá, {{nome}}! Atendemos de segunda a sexta, das 8h às 18h.',
   useANameOfUpTo:
-    'Use um nome de até {queuenamemax} caracteres e um limite de 1 a {maxopenlimit} conversas.',
+    'Use um nome de até {departmentnamemax} caracteres e um limite de 1 a {maxopenlimit} conversas.',
   editQ: 'Editar {q}',
-  deleteTheQueueQItsConversations: 'Excluir a fila {q}? As conversas dela ficam sem fila.',
-  deleteTheQueueUsedByFlows:
-    'Excluir a fila {q}? As conversas dela ficam sem fila. Fluxos que enviam clientes para cá: {flows}. Esses clientes continuam esperando uma pessoa, fora desta fila.',
-  editQueue: 'Editar {queue}',
+  deleteTheDepartmentQItsConversations: 'Excluir o setor {q}? As conversas dele ficam sem setor.',
+  deleteTheDepartmentUsedByFlows:
+    'Excluir o setor {q}? As conversas dele ficam sem setor. Fluxos que enviam clientes para este setor: {flows}. Esses clientes continuam esperando uma pessoa, fora dele.',
+  editDepartment: 'Editar {department}',
   editShortcut: 'Editar /{shortcut}',
   deleteTheReplyShortcut: 'Excluir a resposta /{shortcut}?',
-  couldntLoadTheQueues: 'Não foi possível carregar as filas.',
-  noQueuesYet: 'Nenhuma fila ainda.',
+  couldntLoadTheDepartments: 'Não foi possível carregar os setores.',
+  deleted: 'Setor excluído.',
+  noDepartmentsYet: 'Nenhum setor ainda.',
   distribution: 'Distribuição',
   limitOfOpenConversationsPerPerson: 'Limite de conversas abertas por pessoa',
   newReply: 'Nova resposta',
@@ -46,10 +47,10 @@ export const queues: Record<keyof typeof en, string> = {
   botAnswersOffHours:
     'O bot {bot} atende o cliente fora do horário de atendimento, até alguém assumir.',
   botAnswersAfter: 'O bot {bot} atende o cliente depois de {minutes} min, se ninguém assumir.',
-  botHintNone: 'Opcional. Um bot que atende quem entra nesta fila até alguém assumir.',
+  botHintNone: 'Opcional. Um bot que atende quem entra neste setor até alguém assumir.',
   botHintPicked:
-    'Atende quem entra na fila até alguém assumir. Quem já está esperando não recebe mensagem.',
-  botHintInstead: 'Nesta fila, ele atende no lugar do bot de: {numbers}.',
+    'Atende quem entra no setor até alguém assumir. Quem já está esperando não recebe mensagem.',
+  botHintInstead: 'Neste setor, ele atende no lugar do bot de: {numbers}.',
   botHintOff: 'Este bot está desligado: até você ligar, o bot do número pode atender.',
   botNoLongerExists: 'Esse bot não existe mais. Escolha outro.',
   noBot: 'Sem bot',

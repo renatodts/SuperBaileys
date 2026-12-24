@@ -10,7 +10,7 @@ export const onboarding: Record<keyof typeof en, string> = {
   viewsTitle: 'Toda conversa chega aqui',
   viewsText: 'Alterne entre as suas, as que esperam alguém e as resolvidas.',
   filtersTitle: 'Encontre rápido',
-  filtersText: 'Mostre só um workspace, fila ou etiqueta.',
+  filtersText: 'Mostre só um workspace, setor ou etiqueta.',
   chatTitle: 'Responda por aqui',
   chatText:
     'Abra uma conversa para responder com texto, áudio, foto ou arquivo. Aperte ? para ver os atalhos.',
@@ -24,7 +24,7 @@ export const onboarding: Record<keyof typeof en, string> = {
   botsTitle: 'Deixe um bot começar',
   botsText: 'Fluxos e agentes de IA respondem primeiro e chamam uma pessoa quando precisa.',
   settingsTitle: 'Deixe do seu jeito',
-  settingsText: 'Pessoas, filas, respostas rápidas, marca e mais.',
+  settingsText: 'Pessoas, setores, respostas rápidas, marca e mais.',
   menuTitle: 'O resto fica no menu',
   menuText: 'Contatos, vendas, números e mais. Também dá para deslizar da borda esquerda.',
   profileTitle: 'E este é você',

@@ -459,8 +459,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
 7. In **Bots**, create a flow, replace its **AI chat** with a message that leads to a menu whose one
    option goes to the handoff, and enable it. In **Numbers**, choose it on the test number's card and save.
    Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
-   and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
-   the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
+   and the chat should appear under the bot. Reply with `1`. Confirm that the bot acknowledges
+   the handoff, moves the chat to **Waiting** and leaves a private summary. On a WhatsApp
    Business test number, enable the greeting message under **Business tools** and write from a
    third phone. The greeting shows labelled as an automatic reply, the bot's first message comes
    after it and the flow goes on; then type
@@ -473,7 +473,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    a minute the group shows under **Groups** in the inbox with its name and participant count.
    Send a text from the other phone without mentioning the business: it appears with the author's
    name and the conversation stays resolved. Mention the business number: the group moves to the
-   waiting queue. Reply from the panel quoting that message and mentioning the other person with
+   **Waiting** list. Reply from the panel quoting that message and mentioning the other person with
    `@`: on the phone the quote shows its author and the mention is highlighted. Send a photo from
    the phone: it shows in the panel within a minute. Send a PDF: the panel offers a download
    button and shows it after a click. Remove the test
@@ -482,7 +482,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    Mention the business number from the other phone: within a minute the flow's first message
    arrives in the group quoting the mention. Answer its question without quoting: the bot goes on.
    From a third phone, mention the number while the bot is talking: the bot does not answer it,
-   and when the flow ends the group is in the waiting queue. Take the group in the panel and
+   and when the flow ends the group is in **Waiting**. Take the group in the panel and
    mention the number again: the bot stays quiet.
 10. History: link a test number whose phone already has conversations. Within a
     few minutes the inbox lists them, resolved, each with its recent messages; a chat where the

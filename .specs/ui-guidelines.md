@@ -170,7 +170,7 @@ All of them come from `@superbaileys/ui`.
 
 12. A list with nothing in it is an `EmptyState` (`apps/web/app/ui.tsx`): icon, what it is, at most
     one line, at most one action. A line of loose text is only for a part of a card.
-13. One thing picked from a list in a dialog (a person, a queue) is a row of `.choice-list`, never loose
+13. One thing picked from a list in a dialog (a person, a department) is a row of `.choice-list`, never loose
     buttons. Every dialog has `title` and, with actions, `footer`.
 14. In a conversation the days are separated by `DayLine` and each message shows only its hour. A phone is
     written by `phoneLabel`, everywhere.
@@ -306,7 +306,7 @@ To add a shortcut:
 5. A shortcut never throws work away silently (a draft, an attachment, a recording): it does
    nothing instead (`canSwitchConversation`).
 6. **Product rule:** a new shortcut never changes who receives a message (for example Internal
-   note) or who owns a conversation (Take ownership, Transfer, Return to queue, Resolve) without a
+   note) or who owns a conversation (Take ownership, Transfer, Return to Waiting, Resolve) without a
    product decision recorded in `.specs/STATE.md`. A key pressed by mistake there costs more than
    the click it saves.
 7. Cover it in `pnpm e2e` (press the real keys in Chromium) and in the unit test.

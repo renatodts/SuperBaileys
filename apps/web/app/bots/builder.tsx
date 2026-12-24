@@ -867,7 +867,7 @@ export function ProposalBoard({
         tags: names,
         stages: names,
         pipelines: names,
-        queues: names,
+        departments: names,
       }}
       entryText={tr('builder.trigger')}
       proposal={light}

@@ -1,3 +1,4 @@
+import { withDepartmentNames, withQueueNames } from '@superbaileys/bot-engine/legacy-departments';
 import { type AiFailure, aiErrorText, aiFailureText } from './ai';
 import { type Flow, type Problem, problemTexts, type StepType, stepLabels } from './bots';
 import { edgeId, type Highlight, outputsOf } from './canvas';
@@ -132,7 +133,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'lengt
 export function readSession(store: Store | null, key: string): Session {
   try {
     const raw = store?.getItem(key);
-    const s = raw ? (JSON.parse(raw) as Session) : null;
+    // a tab of before kept its names (124-departments)
+    const s = raw ? (withDepartmentNames(JSON.parse(raw)) as Session) : null;
     if (s?.v !== 1 || !Array.isArray(s.lines)) return emptySession();
     const items = s.preview?.items ?? [];
     // kept by a version whose preview was plain text: it can't be shown, so it can't be applied
@@ -149,7 +151,8 @@ export function readSession(store: Store | null, key: string): Session {
 export function writeSession(store: Store | null, key: string, s: Session): void {
   try {
     if (s.lines.length === 0 && !s.draft && !s.model) store?.removeItem(key);
-    else store?.setItem(key, JSON.stringify(s));
+    // v0.1.0 may read it after going back (124-departments)
+    else store?.setItem(key, JSON.stringify(withQueueNames(s)));
   } catch {
     // a full or blocked storage: the conversation lives until the page goes
   }

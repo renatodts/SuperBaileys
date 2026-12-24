@@ -1,4 +1,9 @@
-import { currentToolId, storedToolId } from '@superbaileys/bot-engine';
+import {
+  currentDepartments,
+  currentToolId,
+  storedDepartments,
+  storedToolId,
+} from '@superbaileys/bot-engine';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -36,6 +41,25 @@ const toolId = customType<{ data: string; driverData: string }>({
   toDriver: storedToolId,
   fromDriver: currentToolId,
 });
+
+/**
+ * A department is an inbox queue in what v0.1.0 reads (124-departments): the tables and columns below
+ * keep its names, and so do the texts and the JSON of these columns, converted in and out here. Raw
+ * SQL sees the stored names.
+ */
+const departmentText = (change: 'kind' | 'action') =>
+  customType<{ data: string; driverData: string }>({
+    dataType: () => 'text',
+    toDriver: storedDepartments[change],
+    fromDriver: currentDepartments[change],
+  });
+const departmentJson = (change: 'flow' | 'state' | 'event' | 'applied' | 'detail') =>
+  customType<{ data: unknown; driverData: unknown }>({
+    dataType: () => 'jsonb',
+    toDriver: (v) => JSON.stringify(storedDepartments[change](v)),
+    fromDriver: (v) =>
+      currentDepartments[change](typeof v === 'string' ? (JSON.parse(v) as unknown) : v),
+  });
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -183,7 +207,7 @@ export const waNumbers = pgTable(
     /** Read only by v0.1.0: the customer's typing always shows (AD-142). Goes with the version after. */
     showTyping: boolean('show_typing').notNull().default(false),
     /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
-    queueId: uuid('queue_id'),
+    departmentId: uuid('queue_id'),
     /** When the phone's address book was read for contacts already stored (68-contact-names door 2). */
     contactsReadAt: timestamp('contacts_read_at', { withTimezone: true }),
     /** When the number was last unlinked: names WhatsApp sent before it are not stored any more. */
@@ -407,20 +431,20 @@ export const conversations = pgTable(
     historyAt: timestamp('history_at', { withTimezone: true }),
     /** The oldest raw item WhatsApp returned for this chat, the next request's anchor. */
     historyAnchor: jsonb('history_anchor'),
-    /** The queue it waits in, or came from (58-inbox-queues door 1); composite FK in the migration. */
-    queueId: uuid('queue_id'),
+    /** The department it waits in, or came from (58-inbox-queues door 1); composite FK in the migration. */
+    departmentId: uuid('queue_id'),
     /** Who had it last and gave it back: round-robin skips them (criterion 15). */
-    queueSkipUserId: uuid('queue_skip_user_id').references(() => users.id, {
+    departmentSkipUserId: uuid('queue_skip_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
     /** Given by round-robin and not opened by its owner yet (criterion 20). */
     autoAssignedAt: timestamp('auto_assigned_at', { withTimezone: true }),
     /** `bot_hold` before that assignment, restored if nobody opens it. */
     autoAssignedHold: boolean('auto_assigned_hold'),
-    /** Moved to a queue by a person: the bot stays held until it is resolved (criterion 5). */
-    queueHold: boolean('queue_hold').notNull().default(false),
-    /** When it entered a queue whose bot has not started yet (75-queue-bot Shape 4). */
-    queueBotAt: timestamp('queue_bot_at', { withTimezone: true }),
+    /** Moved to a department by a person: the bot stays held until it is resolved (criterion 5). */
+    departmentHold: boolean('queue_hold').notNull().default(false),
+    /** When it entered a department whose bot has not started yet (75-queue-bot Shape 4). */
+    departmentBotAt: timestamp('queue_bot_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -430,13 +454,13 @@ export const conversations = pgTable(
     index('conversations_contact_idx').on(t.contactId),
     index('conversations_workspace_list_idx').on(t.workspaceId, t.status, t.lastMessageAt),
     index('conversations_owner_idx').on(t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
-    index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
+    index('conversations_queue_idx').on(t.departmentId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
       .on(t.workspaceId, t.autoAssignedAt)
       .where(sql`${t.autoAssignedAt} is not null`),
     index('conversations_queue_bot_idx')
-      .on(t.workspaceId, t.queueBotAt)
-      .where(sql`${t.queueBotAt} is not null`),
+      .on(t.workspaceId, t.departmentBotAt)
+      .where(sql`${t.departmentBotAt} is not null`),
   ],
 );
 
@@ -472,7 +496,7 @@ export const messages = pgTable(
     kind: text('kind').notNull(),
     text: text('text'),
     /** Caption, media metadata, location, quoted id, history event, reactions. */
-    payload: jsonb('payload').notNull().default(sql`'{}'::jsonb`),
+    payload: departmentJson('event')('payload').notNull().default(sql`'{}'::jsonb`),
     status: messageStatus('status'),
     failureReason: text('failure_reason'),
     waTimestamp: timestamp('wa_timestamp', { withTimezone: true }),
@@ -555,10 +579,10 @@ export const auditLog = pgTable(
     workspaceId: uuid('workspace_id'),
     actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
     actorName: text('actor_name').notNull(),
-    action: text('action').notNull(),
-    targetType: text('target_type').notNull(),
+    action: departmentText('action')('action').notNull(),
+    targetType: departmentText('kind')('target_type').notNull(),
     targetId: uuid('target_id'),
-    detail: jsonb('detail').notNull().default(sql`'{}'::jsonb`),
+    detail: departmentJson('detail')('detail').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1333,7 +1357,7 @@ export const botAgents = pgTable(
     name: text('name').notNull(),
     kind: botAgentKind('kind').notNull().default('flow'),
     /** Flow JSON v1 (door 3), validated by `checkFlow` on every save. */
-    flow: jsonb('flow').notNull(),
+    flow: departmentJson('flow')('flow').notNull(),
     /** Incremented on every flow save. */
     flowVersion: integer('flow_version').notNull().default(1),
     active: boolean('active').notNull().default(false),
@@ -1475,14 +1499,14 @@ export const botRuns = pgTable(
     /** In a group: the participant JID the run serves (25-group-bots door 2); null for 1:1. */
     participant: text('participant'),
     /**
-     * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `queue`: the flow of
+     * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `department`: the flow of
      * `queue_id` (75-queue-bot).
      */
-    trigger: text('trigger').notNull().default('message'),
-    queueId: uuid('queue_id'),
+    trigger: departmentText('kind')('trigger').notNull().default('message'),
+    departmentId: uuid('queue_id'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
-    state: jsonb('state').notNull(),
+    state: departmentJson('state')('state').notNull(),
     messagesSent: integer('messages_sent').notNull().default(0),
     /** Bot turns so far; the idle job of an older turn is a no-op (criterion 41). */
     turn: integer('turn').notNull().default(0),
@@ -1668,8 +1692,8 @@ export const quickReplies = pgTable(
   (t) => [uniqueIndex('quick_replies_shortcut_key').on(t.workspaceId, sql`lower(${t.shortcut})`)],
 );
 
-/** Queues or departments of a workspace (58-inbox-queues door 1). */
-export const queues = pgTable(
+/** Departments of a workspace (58-inbox-queues door 1). */
+export const departments = pgTable(
   'queues',
   {
     id: id(),
@@ -1688,11 +1712,11 @@ export const queues = pgTable(
   (t) => [uniqueIndex('queues_name_key').on(t.workspaceId, sql`lower(${t.name})`)],
 );
 
-/** Who works in a queue; `last_assigned_at` is the round-robin's memory (criterion 11). */
-export const queueMembers = pgTable(
+/** Who works in a department; `last_assigned_at` is the round-robin's memory (criterion 11). */
+export const departmentMembers = pgTable(
   'queue_members',
   {
-    queueId: uuid('queue_id').notNull(),
+    departmentId: uuid('queue_id').notNull(),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -1700,7 +1724,7 @@ export const queueMembers = pgTable(
     lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
   },
   (t) => [
-    primaryKey({ columns: [t.queueId, t.userId] }),
+    primaryKey({ columns: [t.departmentId, t.userId] }),
     index('queue_members_user_idx').on(t.userId),
   ],
 );
@@ -1903,7 +1927,7 @@ export const botBuilderApplies = pgTable(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     summary: text('summary').notNull().default(''),
     /** `BuilderApplyItem[]` of `builder.ts`. */
-    items: jsonb('items').notNull(),
+    items: departmentJson('applied')('items').notNull(),
     createdAt: createdAt(),
     undoneAt: timestamp('undone_at', { withTimezone: true }),
   },

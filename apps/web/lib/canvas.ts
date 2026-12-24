@@ -128,7 +128,7 @@ export function outputsOf(tr: Translate, step: Step): Output[] {
         },
       ];
     case 'handoff':
-    case 'queue':
+    case 'department':
     case 'end':
     case 'bridge':
       return [];
@@ -434,8 +434,10 @@ export function previewOf(tr: Translate, step: Step, names: BlockNames): string 
     case 'handoff':
     case 'end':
       return cut(step.text ?? '');
-    case 'queue':
-      return step.queueId ? cut(names.queues[step.queueId] ?? tr('flow.queueNotFound')) : '';
+    case 'department':
+      return step.departmentId
+        ? cut(names.departments[step.departmentId] ?? tr('flow.departmentNotFound'))
+        : '';
     case 'condition':
       return conditionText(tr, step.when, names.tags);
     case 'tag':
@@ -454,7 +456,7 @@ export function previewOf(tr: Translate, step: Step, names: BlockNames): string 
 export type Names = Record<string, string>;
 /** Names of what blocks point at, by id. */
 export type BlockNames = Record<
-  'agents' | 'flows' | 'tags' | 'stages' | 'pipelines' | 'queues',
+  'agents' | 'flows' | 'tags' | 'stages' | 'pipelines' | 'departments',
   Names
 >;
 
@@ -529,7 +531,7 @@ export const stepPalette = (tr: Translate): { type: StepType; label: string }[] 
   { type: 'tag', label: stepLabels(tr).tag },
   { type: 'deal', label: stepLabels(tr).deal },
   { type: 'handoff', label: stepLabels(tr).handoff },
-  { type: 'queue', label: stepLabels(tr).queue },
+  { type: 'department', label: stepLabels(tr).department },
   { type: 'end', label: stepLabels(tr).end },
   { type: 'bridge', label: stepLabels(tr).bridge },
 ];
@@ -551,7 +553,7 @@ const KINDS: Record<StepType, BlockKind> = {
   tag: 'act',
   deal: 'act',
   handoff: 'end',
-  queue: 'end',
+  department: 'end',
   end: 'end',
   bridge: 'end',
 };

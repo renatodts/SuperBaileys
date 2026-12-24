@@ -112,7 +112,7 @@ afterAll(async () => {
   await p.close();
 });
 
-const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 const cookies = new Map<string, string>();
 
 async function login(name: string) {
@@ -136,7 +136,7 @@ async function as(name: string) {
     app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
   return {
     get: (url: string) =>
-      app.inject({ method: 'GET', url, headers: { cookie, 'x-sb-names': '2' } }),
+      app.inject({ method: 'GET', url, headers: { cookie, 'x-sb-names': '3' } }),
     post: send('POST'),
     patch: send('PATCH'),
     put: send('PUT'),
@@ -363,7 +363,7 @@ describe('S1: connections', () => {
     const list = await other.inject({
       method: 'GET',
       url: '/admin/ai/connections',
-      headers: { cookie, 'x-sb-names': '2' },
+      headers: { cookie, 'x-sb-names': '3' },
     });
     expect(list.json().connections[0]).toMatchObject({ keyState: 'unreadable' });
     const test = await other.inject({

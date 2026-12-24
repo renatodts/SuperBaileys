@@ -93,7 +93,7 @@ export function flowPaths(flow: Flow): string[] {
     const here = `${text}${id} (${step.type})`;
     const ways = waysOf(step);
     if (ways.length === 0) {
-      const over = !['handoff', 'queue', 'end', 'bridge'].includes(step.type);
+      const over = !['handoff', 'department', 'end', 'bridge'].includes(step.type);
       out.push(over ? `${here} > acaba e um atendente assume` : here);
       return;
     }

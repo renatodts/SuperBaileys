@@ -47,9 +47,9 @@ export type Step =
       maxTurns?: number;
       noDecision?: string;
       /** Where the customer waits when this chat hands over (74-flow-queue-step). */
-      queueId?: string;
+      departmentId?: string;
     }
-  | { type: 'queue'; queueId: string; text?: string }
+  | { type: 'department'; departmentId: string; text?: string }
   | { type: 'bridge'; flowId: string }
   | {
       type: 'http';
@@ -125,8 +125,8 @@ export interface AgentItem {
   active: boolean;
   entry: AgentEntry;
   numbers: { id: string; label: string }[];
-  /** Queues it answers in (75-queue-bot). */
-  queues: { id: string; name: string }[];
+  /** Departments it answers in (75-queue-bot). */
+  departments: { id: string; name: string }[];
   updatedAt: string;
 }
 
@@ -179,8 +179,8 @@ export interface SimState {
 export interface SimResult {
   replies: string[];
   state: SimState;
-  /** `queue`: where the conversation would wait (74-flow-queue-step). */
-  ended?: { reason: string; queue?: string; queueGone?: true };
+  /** `department`: where the conversation would wait (74-flow-queue-step). */
+  ended?: { reason: string; department?: string; departmentGone?: true };
   awaitingAi?: boolean;
   /** The run waits on a call (51-http-integrations criterion 20). */
   awaitingHttp?: { method: HttpMethod; site: string };
@@ -263,7 +263,7 @@ export const stepLabels = (tr: Translate): Record<StepType, string> => ({
   condition: tr('bots.condition'),
   tag: tr('common.tag'),
   handoff: tr('bots.transferToAttendant'),
-  queue: tr('bots.transferToQueue'),
+  department: tr('bots.transferToDepartment'),
   end: tr('bots.end'),
   ai: tr('bots.aiChat'),
   bridge: tr('bots.goToAnotherBot'),
@@ -289,27 +289,28 @@ export const endReasons = (tr: Translate): Record<string, string> => ({
   http_error: tr('bots.theHttpRequestFailed'),
 });
 
-/** Why a bot left and the queue it left the conversation in (74-flow-queue-step criterion 10). */
+/** Why a bot left and the department it left the conversation in (74-flow-queue-step criterion 10). */
 export function endText(
   tr: Translate,
   reason: string,
-  queue: {
-    queueName?: string | undefined;
-    queueGone?: boolean | undefined;
-    queueBotLimit?: boolean | undefined;
+  department: {
+    departmentName?: string | undefined;
+    departmentGone?: boolean | undefined;
+    departmentBotLimit?: boolean | undefined;
   },
 ): string | null {
-  if (queue.queueBotLimit) {
-    const said = endText(tr, reason, { ...queue, queueBotLimit: undefined });
-    return said && tr('bots.queueBotLimit', { reason: said });
+  if (department.departmentBotLimit) {
+    const said = endText(tr, reason, { ...department, departmentBotLimit: undefined });
+    return said && tr('bots.departmentBotLimit', { reason: said });
   }
-  if (queue.queueName && reason === 'handoff') {
-    return tr('bots.transferredToTheQueue', { queue: queue.queueName });
+  if (department.departmentName && reason === 'handoff') {
+    return tr('bots.transferredToTheDepartment', { department: department.departmentName });
   }
   const why = endReasons(tr)[reason];
   if (!why) return null;
-  if (queue.queueName) return tr('bots.reasonQueue', { reason: why, queue: queue.queueName });
-  return queue.queueGone ? tr('bots.reasonQueueGone', { reason: why }) : why;
+  if (department.departmentName)
+    return tr('bots.reasonDepartment', { reason: why, department: department.departmentName });
+  return department.departmentGone ? tr('bots.reasonDepartmentGone', { reason: why }) : why;
 }
 
 /** A row of "Bots › Reports" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
@@ -394,7 +395,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   invalid_deal_step: tr('bots.writeTheDealTitleEachText'),
   missing_stage: tr('bots.chooseAPipelineStageThatExists'),
   missing_pipeline: tr('bots.chooseAPipelineThatExists'),
-  missing_queue: tr('bots.chooseAQueueThatExists'),
+  missing_department: tr('bots.chooseADepartmentThatExists'),
   missing_owner: tr('bots.chooseAPersonOfThisWorkspace'),
   unknown_variable: tr('bots.unknownVariable'),
 });
@@ -486,8 +487,8 @@ export function blankStep(type: StepType, keep?: Step): Step {
       return { type, tagId: '' };
     case 'handoff':
       return { type, text };
-    case 'queue':
-      return { type, queueId: '', text };
+    case 'department':
+      return { type, departmentId: '', text };
     case 'end':
       return { type, text };
     case 'ai':
@@ -543,14 +544,14 @@ export function cleanFlow(flow: Flow): Flow {
   for (const [k, s] of Object.entries(flow.steps)) {
     const c = { ...s } as Record<string, unknown>;
     if ('next' in c && !c.next) delete c.next;
-    const optionalText = s.type === 'handoff' || s.type === 'queue' || s.type === 'end';
+    const optionalText = s.type === 'handoff' || s.type === 'department' || s.type === 'end';
     if (optionalText && !(s.text ?? '').trim()) delete c.text;
     if (s.type === 'menu' && !(s.invalid ?? '').trim()) delete c.invalid;
     if (s.type === 'end' && !s.resolve) delete c.resolve;
     if (s.type === 'ai') {
       if (!(s.opening ?? '').trim()) delete c.opening;
       if (!s.noDecision) delete c.noDecision;
-      if (!s.queueId) delete c.queueId;
+      if (!s.departmentId) delete c.departmentId;
       if (s.maxTurns === undefined || Number.isNaN(s.maxTurns)) delete c.maxTurns;
       c.routes = s.routes.map((r) => {
         const out: AiRoute = { name: r.name.trim(), when: r.when, next: r.next };

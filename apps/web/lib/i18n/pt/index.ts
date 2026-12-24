@@ -13,6 +13,7 @@ import { contacts } from './contacts';
 import { credentials } from './credentials';
 import { currency } from './currency';
 import { dealPage } from './deal-page';
+import { departments } from './departments';
 import { domains } from './domains';
 import { flow } from './flow';
 import { groups } from './groups';
@@ -27,7 +28,6 @@ import { orders } from './orders';
 import { privacy } from './privacy';
 import { profile } from './profile';
 import { proposal } from './proposal';
-import { queues } from './queues';
 import { reports } from './reports';
 import { sale } from './sale';
 import { sales } from './sales';
@@ -80,7 +80,7 @@ export const pt = {
   privacy,
   profile,
   proposal,
-  queues,
+  departments,
   reports,
   sale,
   sales,
