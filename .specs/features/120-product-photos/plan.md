@@ -24,10 +24,10 @@ When this ships, every row that names a product of the online store starts with 
 
 ## External behavior
 
-| Behavior relied on                                      | Verified by    | Evidence                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `imageUrl` opens without signing in and does not expire | vendor support | the store's answer of 2026-12-24, passed on by Renato; if it does not open, the row shows the box icon (2). Not opened yet: the sandbox cannot reach the store without the person's permission. To be seen in dev after the merge; if it does not open, only the box shows |
-| A replaced photo gets a new address                     | vendor support | the same answer: why no address is stored with a deal (4)                                                                                                                                                                                                                  |
+| Behavior relied on                                      | Verified by    | Evidence                                                                                                                                                                                                                             |
+| ------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `imageUrl` opens without signing in and does not expire | vendor support | the store's answer of 2026-12-24, passed on by Renato; if it does not open, the row shows the box icon (2). Opened in the panel on 2026-12-24, four photos of the test site, JPG and WebP, with the simulated store pointing to them |
+| A replaced photo gets a new address                     | vendor support | the same answer: why no address is stored with a deal (4)                                                                                                                                                                            |
 
 ## Shape
 
