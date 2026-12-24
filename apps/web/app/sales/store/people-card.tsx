@@ -16,7 +16,7 @@ import { useT } from '../../i18n';
 import { RowsSkeleton } from '../../skeletons';
 import { EmptyState } from '../../ui';
 
-/** Who each person of the store is here (121-store-people criterion 7); a choice is saved at once. */
+/** Who each person of the store is here (122-store-people criterion 7); a choice is saved at once. */
 export function PeopleCard({
   store,
   people,

@@ -5,7 +5,7 @@ import { useT } from '../i18n';
 import { Icon } from '../visual';
 import { useStorePeople } from './use-store-people';
 
-/** Over the tabs of Sales, for who may link, while somebody of the store has nobody here (121-store-people 9). */
+/** Over the tabs of Sales, for who may link, while somebody of the store has nobody here (122-store-people 9). */
 export function PeopleAlert({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const { people } = useStorePeople(workspaceId, true);

@@ -13,7 +13,7 @@ CREATE TABLE "store_panel_users" (
 --> statement-breakpoint
 ALTER TABLE "store_panel_users" ADD CONSTRAINT "store_panel_users_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "store_panel_users_person_key" ON "store_panel_users" USING btree ("store_id","person_id");--> statement-breakpoint
--- Hand-written from here (121-store-people, AD-142): workspace isolation (AD-003).
+-- Hand-written from here (122-store-people, AD-143): workspace isolation (AD-003).
 CREATE UNIQUE INDEX "stores_id_workspace_key" ON "stores" USING btree ("id", "workspace_id");
 --> statement-breakpoint
 ALTER TABLE "store_panel_users" ADD CONSTRAINT "store_panel_users_store_fk"

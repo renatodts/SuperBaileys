@@ -12,9 +12,6 @@ export const numbers = {
   changeBot: 'Change bot',
   chooseBot: 'Choose bot',
   noQueue: 'No queue',
-  showWhenTheCustomerIsTyping: 'Show when the customer is typing',
-  withAConversationOpenInThe:
-    'With a conversation open in the panel, the phone may stop notifying about new messages.',
   historyLoading: 'History: loading…',
   historySync: 'History sync',
   newNumber: 'New WhatsApp number',
@@ -27,10 +24,11 @@ export const numbers = {
   waitingHourlyLimitReachedRequestsusedOf:
     'Waiting: hourly limit reached ({requestsUsed} of {waitCap} requests)',
   requestsInTheLastHourRequestsused:
-    'Requests in the last hour: {requestsUsed} of {requestsPerHour}',
+    'Requests to the phone in the last hour: {requestsUsed} of {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'History: {historyState} · {conversations} {conversations, plural, one {conversation} other {conversations}}',
-  nConversationInTheQueue: '{n} {n, plural, one {conversation} other {conversations}} in the queue',
+  nConversationInTheQueue:
+    '{n} {n, plural, one {conversation} other {conversations}} waiting to sync',
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversation} other {conversations}} without an answer from the phone in the last 24 h',
   resumesAtTime: 'Resumes at {time}',

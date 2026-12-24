@@ -409,25 +409,12 @@ describe('who is viewing (criteria 15-18)', () => {
   });
 });
 
-describe('customer typing (criteria 20, 21)', () => {
-  it('queues a watch only for a connected number an admin switched on', async () => {
+describe('customer typing (AD-142)', () => {
+  it('queues a watch on every connected number', async () => {
     const ana = api(await login('ana'));
-    const carla = api(await login('carla'));
     const c = await newConversation(id.nx2);
     const look = () => ana.post(`/conversations/${c}/viewing`, { tab: randomUUID() });
     const q = new Queue(waPresenceQueueName(id.nx2), { connection: redis, prefix });
-    await look();
-    expect(await q.count()).toBe(0);
-
-    expect((await ana.patch(`/numbers/${id.nx2}`, { showTyping: true })).statusCode).toBe(403);
-    expect((await carla.patch(`/numbers/${id.ny}`, { showTyping: true })).statusCode).toBe(404);
-    expect((await carla.patch(`/numbers/${id.nx2}`, { showTyping: true })).json()).toEqual({
-      id: id.nx2,
-      showTyping: true,
-    });
-    expect((await auditOf('number.typing')).map((r) => r.detail)).toEqual([
-      { label: 'Entregas', on: true },
-    ]);
     await look();
     expect(await q.count()).toBe(0);
 

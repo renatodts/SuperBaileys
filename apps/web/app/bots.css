@@ -427,26 +427,33 @@ button.link {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: grid;
+  gap: 12px;
 }
-.ai-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px 18px;
+.ai-list .ui-card h2 > .badge {
+  margin-left: 6px;
+  vertical-align: 2px;
 }
-.ai-row strong {
-  font-size: 1.05em;
+.ai-inactive {
+  margin-block: 28px;
 }
-.ai-shared {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin-top: 4px;
+.ai-inactive > h2 {
+  margin: 0 0 12px;
 }
-.ai-url {
-  font-size: 0.85em;
+/* what is off is quiet: its button is what stands out */
+.ai-list .ui-card.off {
+  background: transparent;
+  box-shadow: none;
+}
+.ai-list .ui-card.off .ui-card-icon {
+  background: var(--hover);
+  color: var(--muted);
+}
+.ai-list .ui-card-desc > span {
+  display: block;
+}
+.ai-list .ui-card-desc > span + span {
+  margin-top: 6px;
 }
 .scroll-x {
   overflow-x: auto;
@@ -459,11 +466,6 @@ button.link {
   margin-top: 4px;
   font-size: 0.78em;
   opacity: 0.7;
-}
-@media (max-width: 640px) {
-  .ai-row .row-actions {
-    width: 100%;
-  }
 }
 
 /* 18-ai-tools: the agent's tools and skills under its configuration */

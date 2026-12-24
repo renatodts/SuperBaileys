@@ -22,7 +22,7 @@ test.afterAll(async () => {
   await sim.close();
 });
 
-test('whoever sells in the store is somebody here, and the alert asks who (121-store-people) @phone', async ({
+test('whoever sells in the store is somebody here, and the alert asks who (122-store-people) @phone', async ({
   page,
   baseURL,
 }) => {

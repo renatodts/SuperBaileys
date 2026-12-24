@@ -52,7 +52,7 @@ describe('storeParts', () => {
     expect(parts({}, pt).messages.name).toBe('Mensagens da loja');
   });
 
-  it('says how many people wait for a user, else how many have one (121: 8)', () => {
+  it('says how many people wait for a user, else how many have one (122: 8)', () => {
     const p = (state: StorePerson['state']) => ({ state, name: 'Bia' }) as StorePerson;
     const row = (...people: StorePerson[]) =>
       parts({ people: { storeId: 's', people, users: [] } }).people;

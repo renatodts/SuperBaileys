@@ -142,7 +142,7 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
 const TEAM_TIMEOUT_MS = 5000;
 
 /**
- * The people of the store's team (121-store-people criterion 10). Any failure, 404 of a store without this
+ * The people of the store's team (122-store-people criterion 10). Any failure, 404 of a store without this
  * list among them, says nothing about anybody.
  */
 export async function readTeam(

@@ -17,7 +17,7 @@ import { keepStoreTeam, linkStorePerson, storePeople } from '../src/store-panel-
 import { updateStore } from '../src/stores.js';
 import { cipher, type Fixture, startFixture } from './store-fixture.js';
 
-// 121-store-people against Postgres with RLS: who the people of the store are here, and whose their sales are.
+// 122-store-people against Postgres with RLS: who the people of the store are here, and whose their sales are.
 
 let f: Fixture;
 const u = { bruno: '', carla: '' };

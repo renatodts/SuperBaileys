@@ -17,8 +17,8 @@ import {
 import { lockContacts, storeLabel } from './store-people.js';
 import { getStore, lockOwnStore, type StoreToRead } from './stores.js';
 
-// Who the people of the store's panel are here, so a sale they make there is theirs (121-store-people,
-// AD-142). Every write holds the store (shared: who saves a deal takes it after the deal) and then the contacts
+// Who the people of the store's panel are here, so a sale they make there is theirs (122-store-people,
+// AD-143). Every write holds the store (shared: who saves a deal takes it after the deal) and then the contacts
 // of the workspace, as a sale does: none is made in between. What came before `site_since` is of another store. Nothing here logs.
 
 type StoreRow = typeof stores.$inferSelect;

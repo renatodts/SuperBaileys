@@ -30,7 +30,9 @@ export interface Connection {
   /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
   imageModels: string[];
   knownImageModels: string[];
+  /** In active workspaces alone, like the transcriptions. */
   agents: number;
+  transcriptions: number;
   workspaceIds: string[];
   updatedAt: string;
   keyDropped?: boolean;
@@ -40,6 +42,65 @@ export interface Connection {
 export interface ConnectionWorkspace {
   id: string;
   name: string;
+}
+
+/** Whether a workspace that works may use it; in Personal, the one there is (`only`). */
+export const connectionActive = (
+  c: Pick<Connection, 'workspaceIds'>,
+  workspaces: ConnectionWorkspace[],
+  personal: boolean,
+): boolean =>
+  // Personal with its workspace archived: there is nowhere to activate it, so it stays editable
+  (personal && workspaces.length === 0) || workspaces.some((w) => c.workspaceIds.includes(w.id));
+
+/** What is wrong with the key, if anything: a server of one's own may have none. */
+export function keyProblem(
+  tr: Translate,
+  c: Pick<Connection, 'preset' | 'keyState'>,
+): string | null {
+  if (c.keyState === 'unreadable') return tr('connections.unreadableKeyEnterItAgain');
+  return c.keyState === 'none' && !['litellm', 'ollama', 'custom'].includes(c.preset)
+    ? tr('connections.noKey')
+    : null;
+}
+
+/** Who uses a connection, in one line. */
+export function connectionUse(
+  tr: Translate,
+  { agents, transcriptions }: Pick<Connection, 'agents' | 'transcriptions'>,
+): string {
+  if (agents > 0)
+    return tr(
+      transcriptions > 0 ? 'connections.usedByAgentsAndAudio' : 'connections.usedByAgents',
+      { agents },
+    );
+  return tr(transcriptions > 0 ? 'connections.usedByAudio' : 'connections.notUsedYet');
+}
+
+/** What a provider is for, for who has not activated it yet. */
+export function providerLine(tr: Translate, preset: string): string {
+  switch (preset) {
+    case 'openai':
+      return tr('connections.aboutOpenai');
+    case 'anthropic':
+      return tr('connections.aboutAnthropic');
+    case 'gemini':
+      return tr('connections.aboutGemini');
+    case 'openrouter':
+      return tr('connections.aboutOpenrouter');
+    case 'groq':
+      return tr('connections.aboutGroq');
+    case 'mistral':
+      return tr('connections.aboutMistral');
+    case 'cloudflare':
+      return tr('connections.aboutCloudflare');
+    case 'litellm':
+      return tr('connections.aboutLitellm');
+    case 'ollama':
+      return tr('connections.aboutOllama');
+    default:
+      return tr('connections.aboutCustom');
+  }
 }
 
 export interface ConnectionChoice {
@@ -70,6 +131,10 @@ export interface UsageRow {
   audioSeconds: number;
   audioLimitMinutes: number | null;
 }
+
+/** The use to show: in Personal, of its one workspace, never of archived ones, which it can't name. */
+export const usageShown = (rows: UsageRow[], several: boolean, only: string | undefined) =>
+  several ? rows : rows.filter((r) => r.workspaceId === only);
 
 export interface AiAgentItem {
   id: string;
@@ -252,13 +317,18 @@ export function inUseText(
   tr: Translate,
   body: Record<string, unknown>,
   taking: 'all' | 'workspace' = 'all',
+  /** In Personal no workspace is named, except an archived one, which nothing else shows. */
+  personal = false,
 ): string {
+  const archived = Array.isArray(body.archived) ? body.archived.map(String) : [];
+  const named = (workspace: string) => !personal || archived.includes(workspace);
   const agents = Number(body.agents ?? 0);
   const transcriptions = Number(body.transcriptions ?? 0);
   const agentNames = Array.isArray(body.agentNames)
-    ? (body.agentNames as { name?: unknown; workspace?: unknown }[]).map(
-        (x) => `${String(x.name ?? '')} (${String(x.workspace ?? '')})`,
-      )
+    ? (body.agentNames as { name?: unknown; workspace?: unknown }[]).map((x) => {
+        const workspace = String(x.workspace ?? '');
+        return `${String(x.name ?? '')}${named(workspace) ? ` (${workspace})` : ''}`;
+      })
     : [];
   const workspaces = Array.isArray(body.workspaces) ? body.workspaces.map(String) : [];
   const parts: string[] = [];
@@ -271,11 +341,13 @@ export function inUseText(
   }
   if (transcriptions > 0) {
     parts.push(
-      workspaces.length > 0
-        ? tr('ai.byTheAudioTranscriptionOfListed', {
-            listed: listed(tr, workspaces, transcriptions),
-          })
-        : tr('ai.byTheAudioTranscriptionOfTranscriptions', { transcriptions }),
+      !workspaces.every(named)
+        ? tr('ai.byTheAudioTranscription')
+        : workspaces.length > 0
+          ? tr('ai.byTheAudioTranscriptionOfListed', {
+              listed: listed(tr, workspaces, transcriptions),
+            })
+          : tr('ai.byTheAudioTranscriptionOfTranscriptions', { transcriptions }),
     );
   }
   if (parts.length === 0) return tr('ai.thisConnectionIsStillInUse');
@@ -289,11 +361,12 @@ export function inUseText(
   const text =
     taking === 'all'
       ? tr('ai.inUsePartsChangeTheConnection', { parts: held })
-      : tr('ai.inUsePartsChooseAnother', { parts: held });
-  const archived = Array.isArray(body.archived) ? body.archived.map(String) : [];
+      : tr(personal ? 'ai.inUsePartsChooseAnotherFirst' : 'ai.inUsePartsChooseAnother', {
+          parts: held,
+        });
   return archived.length === 0
     ? text
-    : `${text} ${tr('ai.unarchiveFirst', { names: joinNames(tr, archived), n: archived.length })}`;
+    : `${text} ${tr(personal ? 'ai.unarchiveInWorkspacesMode' : 'ai.unarchiveFirst', { names: joinNames(tr, archived), n: archived.length })}`;
 }
 
 /** The text of an api error code on these screens. */

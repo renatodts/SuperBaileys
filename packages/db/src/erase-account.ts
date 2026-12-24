@@ -102,7 +102,7 @@ export async function eraseUser(tx: Tx, actor: AuditActor, email: string): Promi
         sql`lower(${auditLog.detail} ->> 'email') = ${u.email.toLowerCase()}`,
       ),
     );
-  // the store's list of its team has them too (121-store-people)
+  // the store's list of its team has them too (122-store-people)
   await tx
     .update(storePanelUsers)
     .set({ name: null, email: null })

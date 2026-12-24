@@ -87,9 +87,10 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
 - AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a workspace reuse it
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simulate an attendant"
-- AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
+- AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched while somebody looks at the chat (amended: on every number, below)
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
+- AD-142 - The customer's typing always shows, on every number, with no option: the number is online while one of its chats is open, and its phone may stop announcing messages meanwhile
 - AD-060 - Default agency and workspace: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 - AD-106 - Every agency has a default workspace: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
@@ -187,4 +188,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on
 - AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
-- AD-142 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
+- AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins

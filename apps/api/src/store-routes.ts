@@ -139,7 +139,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         })
       : Promise.resolve();
 
-  /** Who the store's people are here, as its list says now (121-store-people criterion 10). */
+  /** Who the store's people are here, as its list says now (122-store-people criterion 10). */
   const teamOf = async (store: StoreToRead, run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>) => {
     const { read: ok, changed } = await readStoreTeam(c, store, run);
     if (changed) await storeChanged(store.workspaceId);
@@ -240,7 +240,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     }),
   );
 
-  // ---------------------------------------------------------------- its people (121-store-people)
+  // ---------------------------------------------------------------- its people (122-store-people)
 
   app.get(
     '/store-people',

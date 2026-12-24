@@ -1,6 +1,6 @@
 import type { Translate } from './i18n';
 
-// Who the people of the store's panel are here (121-store-people, AD-142): the api's view and its words.
+// Who the people of the store's panel are here (122-store-people, AD-143): the api's view and its words.
 
 export interface StorePerson {
   id: string;

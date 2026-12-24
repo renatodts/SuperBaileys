@@ -47,7 +47,7 @@ States of a person: waiting (nobody chose, or the user is no longer a member), l
 | One-way door                                    | Literal shape                                                                                                                                                                                                                                                                                                                                              | Alternative rejected                                                               |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | 1. `store_panel_users`                          | `id, workspace_id, store_id, person_id text, name text null, email text null, active boolean null, user_id uuid null -> users on delete set null, nobody boolean default false, seen_at`; unique `(store_id, person_id)`; forced RLS; goes with the store. A row is somebody of the store's list, or a choice; who only sold is read from `store_requests` | a row for each person as they sell: the version before this one would not write it |
-| 2. AD-142: `requestedById` says whose a sale is | it was kept for the record alone (AD-098, AD-099). It still gives no access and is never shown; who created the sale counts, not who changed it later                                                                                                                                                                                                      | matching by the name that comes with it: names repeat and change                   |
+| 2. AD-143: `requestedById` says whose a sale is | it was kept for the record alone (AD-098, AD-099). It still gives no access and is never shown; who created the sale counts, not who changed it later                                                                                                                                                                                                      | matching by the name that comes with it: names repeat and change                   |
 
 ## Criteria
 
@@ -95,7 +95,7 @@ States of a person: waiting (nobody chose, or the user is no longer a member), l
 | Screen, copy     | yes      | 7 to 9, both catalogs, visual review                                                     |
 | Contact data     | no       | people of the team, not contacts                                                         |
 | Logs             | no       | nothing logged                                                                           |
-| Docs, decisions  | yes      | store contract (what `requestedById` is for), user guide, `AGENTS.md` of db, api; AD-142 |
+| Docs, decisions  | yes      | store contract (what `requestedById` is for), user guide, `AGENTS.md` of db, api; AD-143 |
 
 ## Assumptions
 

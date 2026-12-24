@@ -59,11 +59,10 @@ agents read stay as they were written.
 (the picture at the top, on a phone) picks **System**, **Light** or **Dark** for that device only; My profile
 and Sign out are in the same menu.
 
-**Who is there.** The conversation's header names the colleagues who have it open right now. On
-numbers where an admin turned on **Show when the customer is typing** (WhatsApp numbers, in the number's
-**Details**), it also shows the customer typing or recording. It is off by default: while a conversation of
-that number is open, WhatsApp sees the number online and the business phone may stop notifying new
-messages. It ends when nobody is looking, or after five minutes without using the page.
+**Who is there.** The conversation's header names the colleagues who have it open right now, and shows
+when the customer is typing or recording. For that WhatsApp sees the number online while a conversation
+of it is open, and the business phone may stop notifying new messages. It ends when nobody is looking,
+or after five minutes without using the page.
 
 **Your typing.** While you write a message in a conversation you are answering, the customer sees
 "typing…" on their phone, and the message box says so. Notes and blank text never show it.
@@ -687,9 +686,10 @@ The super-admin adds the AI providers in **Settings › Platform › AI connecti
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
 AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
-limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace.
+limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace (in Personal, of your workspace).
 **Choose workspaces** says which workspaces may use a connection; the others do not see it. In the Personal
-mode the workspace may use a new one at once. A connection is not taken from a workspace while an AI agent
+mode a new one is active at once, and each is turned on or off with **Activate in this workspace** and, in its
+three-dot menu, **Deactivate in this workspace**. A connection is not taken from a workspace while an AI agent
 or the transcription there uses it. Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).

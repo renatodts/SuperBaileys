@@ -110,7 +110,7 @@ async function checkStore(
   // which store this is comes before any order of it (criterion 1)
   const info = await readStoreInfo(access, o.store);
   if (!info.ok) return fail(info.code);
-  // who its people are here (121-store-people criterion 10); whatever goes wrong, the check goes on
+  // who its people are here (122-store-people criterion 10); whatever goes wrong, the check goes on
   try {
     const team = await readTeam(access, o.store);
     const people = team.ok ? team.people : null;

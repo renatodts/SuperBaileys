@@ -134,7 +134,7 @@ beforeEach(async () => {
 });
 
 describe('the check', () => {
-  it('keeps the team of the store, and goes on without it (121: 10)', async () => {
+  it('keeps the team of the store, and goes on without it (122: 10)', async () => {
     const names = async () => {
       const r = await asOwner((tx) => tx.select().from(schema.storePanelUsers));
       return r.map((p) => p.name).sort();

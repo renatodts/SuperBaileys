@@ -197,7 +197,7 @@ describe('a new sale', () => {
     expect(inbox).toEqual([]);
   });
 
-  it('is of the user that its seller is here (121: 3)', async () => {
+  it('is of the user that its seller is here (122: 3)', async () => {
     await f.asOwner((tx) =>
       tx
         .insert(workspaceMembers)

@@ -240,7 +240,7 @@ describe('the store of a workspace', () => {
     expect((await set(true)).body.active).toBe(true);
   });
 
-  it('says who its people are, by e-mail and by hand, to an admin alone (121: 4, 7, 10)', async () => {
+  it('says who its people are, by e-mail and by hand, to an admin alone (122: 4, 7, 10)', async () => {
     const [bruno, ana, yuri] = [await as('Bruno'), await as('Ana'), await as('Yuri')];
     const list = `/store-people?workspaceId=${id.x}`;
     const put = { personId: 'user_2', userId: null };

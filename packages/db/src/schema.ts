@@ -180,10 +180,7 @@ export const waNumbers = pgTable(
     historyConversations: integer('history_conversations').notNull().default(0),
     /** When the last history batch stored something on this number. */
     historyLastAt: timestamp('history_last_at', { withTimezone: true }),
-    /**
-     * Show when the customer is typing (57-inbox-replies door 3): keeps the number online while a
-     * conversation is open, which can silence the business phone, so an admin switches it on.
-     */
+    /** Read only by v0.1.0: the customer's typing always shows (AD-142). Goes with the version after. */
     showTyping: boolean('show_typing').notNull().default(false),
     /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
     queueId: uuid('queue_id'),
@@ -1161,7 +1158,7 @@ export const storeMessages = pgTable(
     saleId: text('sale_id'),
     orderNumber: bigint('order_number', { mode: 'number' }),
     requestedBy: text('requested_by').notNull(),
-    /** The store's own id of who clicked: says whose a new sale is (AD-142), and gives no access. */
+    /** The store's own id of who clicked: says whose a new sale is (AD-143), and gives no access. */
     requestedById: text('requested_by_id'),
     /** Hashes of the addresses in the text, which no model may read. */
     linkHashes: text('link_hashes').array().notNull().default(sql`'{}'::text[]`),
@@ -1208,7 +1205,7 @@ export const storeRequests = pgTable(
     kind: text('kind').notNull(),
     dealId: uuid('deal_id').notNull(),
     requestedBy: text('requested_by').notNull(),
-    /** The store's own id of who clicked: says whose a new sale is (AD-142), and gives no access. */
+    /** The store's own id of who clicked: says whose a new sale is (AD-143), and gives no access. */
     requestedById: text('requested_by_id'),
     createdAt: createdAt(),
   },
@@ -1219,8 +1216,8 @@ export const storeRequests = pgTable(
 );
 
 /**
- * Somebody of the store's team, as its list last told them, and who they are here (121-store-people,
- * AD-142). Who only sold is read from `store_requests`, and has a row once somebody chooses.
+ * Somebody of the store's team, as its list last told them, and who they are here (122-store-people,
+ * AD-143). Who only sold is read from `store_requests`, and has a row once somebody chooses.
  */
 export const storePanelUsers = pgTable(
   'store_panel_users',

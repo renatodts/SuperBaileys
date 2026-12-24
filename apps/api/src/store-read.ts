@@ -51,7 +51,7 @@ export const storeReader =
   };
 
 /**
- * Keeps the store's team as it is now (121-store-people criterion 10). Whether it answered well and what
+ * Keeps the store's team as it is now (122-store-people criterion 10). Whether it answered well and what
  * it said was kept; it never fails what asked for it.
  */
 export async function readStoreTeam(

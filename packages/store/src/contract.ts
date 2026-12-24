@@ -353,7 +353,7 @@ const requestSchema = z.object({
   requestedBy: words(120)
     .transform((s) => line(s, 120))
     .refine((s) => s.length > 0),
-  /** The store's own: who made a new sale is its owner here (AD-142). It gives no access. */
+  /** The store's own: who made a new sale is its owner here (AD-143). It gives no access. */
   requestedById: orNull(words(100)),
 });
 

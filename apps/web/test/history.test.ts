@@ -53,14 +53,14 @@ describe('history sync texts', () => {
     expect(historyBroughtText(pt, { conversations: 0, messages: 0 })).toBe(
       '0 conversas · 0 mensagens trazidas',
     );
-    expect(historyPendingText(pt, 1)).toBe('1 conversa na fila');
-    expect(historyPendingText(pt, 3)).toBe('3 conversas na fila');
+    expect(historyPendingText(pt, 1)).toBe('1 conversa aguardando sincronização');
+    expect(historyPendingText(pt, 3)).toBe('3 conversas aguardando sincronização');
     expect(historyFailedText(pt, 1)).toBe('1 conversa sem resposta do celular nas últimas 24 h');
     expect(historyFailedText(pt, 5)).toBe('5 conversas sem resposta do celular nas últimas 24 h');
   });
 
   it('shows the hour budget, the card line, and the retry hint only to managers', () => {
-    expect(historyRequestsText(pt, base)).toBe('Pedidos na última hora: 12 de 40');
+    expect(historyRequestsText(pt, base)).toBe('Pedidos ao celular na última hora: 12 de 40');
     expect(historyLineText(pt, { ...base, state: 'done', conversations: 1 })).toBe(
       'Histórico: Concluído · 1 conversa',
     );

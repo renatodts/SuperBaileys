@@ -1,4 +1,4 @@
-# Review of 121-store-people
+# Review of 122-store-people
 
 Fresh reviewer sub-agent, one round, by reading. No critical or high finding. All criteria met after the fixes below.
 
