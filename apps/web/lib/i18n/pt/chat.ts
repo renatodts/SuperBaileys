@@ -1,6 +1,7 @@
 import type { chat as en } from '../en/chat';
 
 export const chat: Record<keyof typeof en, string> = {
+  nVotes: '{n, plural, one {# voto} other {# votos}}',
   today: 'Hoje',
   yesterday: 'Ontem',
   mine: 'Minhas',

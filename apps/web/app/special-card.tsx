@@ -99,7 +99,7 @@ export function SpecialCard({ s }: { s: Special }) {
               // biome-ignore lint/suspicious/noArrayIndexKey: options of one immutable message
               <li key={i} className="option">
                 <span>{o}</span>
-                {s.votes && <span className="muted">{votesText(s.votes[i] ?? 0)}</span>}
+                {s.votes && <span className="muted">{votesText(tr, s.votes[i] ?? 0)}</span>}
               </li>
             ))}
           </ul>

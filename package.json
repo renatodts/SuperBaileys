@@ -19,6 +19,7 @@
     "compat:check": "scripts/compat/check.sh",
     "names:check": "vitest run --config scripts/docs/vitest.config.ts names",
     "docs:check": "vitest run --config scripts/docs/vitest.config.ts",
+    "screenshots": "node e2e/run.mjs --demo",
     "e2e": "pnpm --filter @superbaileys/e2e e2e",
     "infra:up": "docker compose -f compose.dev.yml up -d --wait",
     "infra:down": "docker compose -f compose.dev.yml down",

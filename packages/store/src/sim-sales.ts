@@ -108,7 +108,13 @@ function pricesFor(
 export function applySaleEvent(
   sales: Map<string, SimSale>,
   event: SimEvent,
-  o: { info: StoreInfo; products: StoreProduct[]; origin: string; nowMs: number },
+  o: {
+    info: StoreInfo;
+    products: StoreProduct[];
+    origin: string;
+    nowMs: number;
+    saleUrl?: ((id: string) => string) | undefined;
+  },
 ): Reply {
   const { data } = event;
   if (typeof data?.id !== 'string' || !data.id) return invalid('data.id');
@@ -158,7 +164,10 @@ export function applySaleEvent(
     lost: false,
     terms: won,
     prices,
-    link: old?.link ?? `${o.origin}/venda/${won.id}#${randomBytes(24).toString('base64url')}`,
+    link:
+      old?.link ??
+      o.saleUrl?.(won.id) ??
+      `${o.origin}/venda/${won.id}#${randomBytes(24).toString('base64url')}`,
     expiresAt: o.nowMs + o.info.limits.linkDays * 86_400_000,
     order: null,
     paid: null,

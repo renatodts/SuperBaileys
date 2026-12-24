@@ -89,9 +89,16 @@ export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
 }
 
 export function Avatar({ name }: { name: string }) {
-  const words = name.trim().split(/\s+/);
+  // whole characters, and no initial of a word that is only an emoji
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((w, i) => i === 0 || /^[\p{L}\p{N}]/u.test(w));
+  const first = [...(words[0] ?? '')];
   const initials =
-    words.length > 1 ? (words[0]?.[0] ?? '') + (words.at(-1)?.[0] ?? '') : name.slice(0, 2);
+    words.length > 1
+      ? (first[0] ?? '') + String.fromCodePoint(words.at(-1)?.codePointAt(0) ?? 32)
+      : first.slice(0, 2).join('');
   return (
     <span className="avatar" aria-hidden="true">
       {name.startsWith('+') ? <Icon name="phone" /> : initials.toUpperCase()}
