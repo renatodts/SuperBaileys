@@ -44,7 +44,14 @@ type SearchTest =
   | { ok: true; results: { title: string; url: string }[] }
   | { ok: false; code: string; text: string };
 
-const DEFAULT_TOOL_IDS = ['date_time', 'calculator', 'read_page', 'search_web', 'search_knowledge'];
+const DEFAULT_TOOL_IDS = [
+  'date_time',
+  'calculator',
+  'read_page',
+  'search_web',
+  'search_knowledge',
+  'search_products',
+];
 
 const errorTexts = (tr: Translate): Record<string, string> => ({
   invalid_settings: tr('admin.checkTheFieldsTavilyNeedsA'),

@@ -439,6 +439,15 @@ export async function activeStore(
   return row ? toRead(cipher, row) : null;
 }
 
+/** Whether the tool of its products may be offered (119-store-product-search criterion 2). */
+export async function storeIsOn(tx: Tx, workspaceId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: stores.id })
+    .from(stores)
+    .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
+  return rows.length > 0;
+}
+
 const checkSet = (c: StoreCheck) => ({
   checkedAt: new Date(),
   checkCode: c.ok ? null : c.code,

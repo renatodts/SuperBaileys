@@ -18,7 +18,7 @@ describe('texts stored in the history', () => {
       ...all(tools, /^ {4}label: '([^']+)'/gm),
       ...all(tools, /SKILL_TOOL_LABEL = '([^']+)'/g),
     ];
-    expect(labels).toHaveLength(14);
+    expect(labels).toHaveLength(15);
     for (const label of labels) {
       expect(storedToolName(pt, label)).toBe(label);
       expect(storedToolName(en, label)).not.toBe(label);

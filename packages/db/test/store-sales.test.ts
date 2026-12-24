@@ -51,6 +51,9 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
   priceCents: 5000,
   status: 'open',
   available: null,
+  description: null,
+  imageUrl: null,
+  productUrl: null,
   ...over,
 });
 let products: StoreProduct[] = [];

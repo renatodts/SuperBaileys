@@ -1007,6 +1007,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Test" with tool
       'search_web',
       // 36-knowledge-base door 2: the knowledge base search is a default tool
       'search_knowledge',
+      'search_products',
     ]);
     expect(list.find((t: { id: string }) => t.id === 'search_web')).toMatchObject({
       available: false,

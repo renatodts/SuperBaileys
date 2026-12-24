@@ -79,7 +79,10 @@ missing or wrong field makes the whole answer invalid.
       "variant": "M",
       "priceCents": 6500,
       "status": "open",
-      "available": 12
+      "available": 12,
+      "description": "100% cotton, straight cut.",
+      "imageUrl": "https://store.example.com/photos/t-shirt-m.jpg",
+      "productUrl": "https://store.example.com/p/t-shirt?size=m"
     }
   ]
 }
@@ -89,9 +92,15 @@ missing or wrong field makes the whole answer invalid.
 - `variant` tells products of the same name apart; it may be empty.
 - `status` is `open`, `sold_out` or `off` (not for sale now).
 - `available` is the number of units, or `null` when the store does not count them.
+- `description`, `imageUrl` and `productUrl` are public and optional: missing, `null` or wrong, the product is still sold. AI agents give them to customers.
+  - `description` is plain text, 1,000 characters at most.
+  - `imageUrl` is a photo of this variant, or of the product, that opens without signing in.
+  - `productUrl` is the public page, open on this variant if the page can. It is used exactly as it comes.
+  - An address that is not `https` is ignored.
 
 The panel reads both routes when somebody picks products and again when they save, so a price is
-never older than the save.
+never older than the save. An AI agent reads both once in an answer that needs a product, at most 60 times a minute
+for each workspace ([AI agents](user-guide.md#bots-and-ai-agents)).
 
 ## POST /events
 

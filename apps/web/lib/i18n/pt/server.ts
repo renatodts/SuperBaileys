@@ -26,9 +26,12 @@ export const server: Record<keyof typeof en, string> = {
   readPageAbout: 'Lê o conteúdo de uma página da internet.',
   searchKnowledge: 'Buscar na base',
   searchKnowledgeAbout: 'Procura nos documentos da Base de conhecimento do workspace.',
+  searchProducts: 'Buscar produtos da loja',
+  searchProductsAbout: 'Consulta produtos, preços e disponibilidade na loja virtual.',
   searchWeb: 'Busca na web',
   searchWebAbout: 'Pesquisa na internet para responder o cliente.',
   hidden: 'Escondida neste workspace',
+  noStore: 'Ligue a loja virtual para usar esta ferramenta',
   noSearchProvider: 'O super-admin precisa configurar o provedor de busca',
   mcpSchema:
     'O servidor MCP não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',

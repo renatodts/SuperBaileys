@@ -19,13 +19,16 @@ import {
   isRouteCall,
   linksIn,
   maskSecrets,
+  productSearch,
   readAiAnswer,
+  type ShopLook,
 } from '@superbaileys/bot-engine';
 import {
   type AiActor,
   type AiConfig,
   type AiSettingsRow,
   type AuthCipher,
+  activeStore,
   assertWithinBudget,
   checkAgentDraft,
   checkAgentMcp,
@@ -61,6 +64,7 @@ import {
   simulateDealFill,
   simulateLoopEnd,
   skillsByIds,
+  storeIsOn,
   type Tx,
   toolCatalog,
   toolSetup,
@@ -71,6 +75,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { takeSlot } from '@superbaileys/shared';
+import { storeLook } from '@superbaileys/store';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -78,6 +83,7 @@ import { createTestMcp, type McpOpen } from './ai-mcp-test.js';
 import { type TestToolIo, testExecutor, toolLines, withDetails } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
+import type { StoreReadContext } from './store-read.js';
 
 // AI connections, AI agents and "Test" (13-ai-agents, AD-034). Rules live in `@superbaileys/db`
 // ai.ts and `@superbaileys/ai`; these parse, scope (AD-018), rate-limit and make the provider call
@@ -100,6 +106,8 @@ export interface AiRouteContext {
   testToolIo?: (workspaceId: string, links: string[], settings: AiSettingsRow) => TestToolIo;
   /** 35-mcp-servers: the header key of MCP servers; absent = MCP tools are only simulated. */
   mcpCipher?: AuthCipher;
+  /** The workspaces' stores, read as a real turn does; absent = its tool is unavailable. */
+  store?: Pick<StoreReadContext, 'cipher' | 'mode' | 'simHosts' | 'timeoutMs'> | undefined;
   /** Tests only: an MCP session against a local server. */
   mcpOpen?: McpOpen;
 }
@@ -254,6 +262,18 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
   const toolIo = (workspaceId: string, links: string[], settings: AiSettingsRow) =>
     c.testToolIo ? c.testToolIo(workspaceId, links, settings) : UNAVAILABLE_IO;
 
+  /** The store as one test turn reads it (119-store-product-search criterion 7). */
+  const shopOf = (auth: Auth, workspaceId: string): ShopLook | undefined => {
+    const { store } = c;
+    if (!store) return undefined;
+    const { cipher, mode, simHosts, timeoutMs } = store;
+    return storeLook({
+      open: () => scoped(auth, (tx) => activeStore(tx, cipher, workspaceId)),
+      redis,
+      client: { mode, simHosts, ...(timeoutMs !== undefined ? { timeoutMs } : {}) },
+    });
+  };
+
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
     if (!parsed.success) throw new InboxError(400, 'invalid_request');
@@ -329,7 +349,11 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       return scoped(auth, async (tx) =>
-        toolCatalog(await readAiSettings(tx), (await readHidden(tx, workspaceId)).tool),
+        toolCatalog(
+          await readAiSettings(tx),
+          (await readHidden(tx, workspaceId)).tool,
+          await storeIsOn(tx, workspaceId),
+        ),
       );
     }),
   );
@@ -468,6 +492,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const usage = { promptTokens: 0, completionTokens: 0 };
       const knowledge = (q: string) =>
         scoped(auth, (tx) => searchKnowledge(tx, body.workspaceId, q));
+      const shop = shopOf(auth, body.workspaceId);
       const record = async (u: CallUsage) => {
         usage.promptTokens += u.promptTokens;
         usage.completionTokens += u.completionTokens;
@@ -500,13 +525,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           currency: setup.currency,
           io: withLinks(toolIo(body.workspaceId, links, setup.settings), links),
           knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
+          ...(shop ? { products: productSearch(shop) } : {}),
           mcp: testMcp.exec,
         }),
         onCall: record,
         retryDelayMs: 0,
         testing: true,
         ...(agent.checkReplies
-          ? { check: checkOf(prepared.checkTokens, prepared.mcp, knowledge, record) }
+          ? { check: checkOf(prepared.checkTokens, prepared.mcp, knowledge, record, shop) }
           : {}),
       }).finally(async () => {
         await testMcp.close();
@@ -626,6 +652,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       });
       const knowledge = (q: string) =>
         scoped(auth, (tx) => searchKnowledge(tx, body.workspaceId, q));
+      const shop = shopOf(auth, body.workspaceId);
       const record = async (u: CallUsage) => {
         usage.promptTokens += u.promptTokens;
         usage.completionTokens += u.completionTokens;
@@ -658,13 +685,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           currency: call.currency,
           io,
           knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
+          ...(shop ? { products: productSearch(shop) } : {}),
           mcp: testMcp.exec,
         }),
         onCall: record,
         retryDelayMs: 0,
         testing: true,
         ...(call.checkTokensLeft !== undefined
-          ? { check: checkOf(call.checkTokensLeft, call.mcp, knowledge, record) }
+          ? { check: checkOf(call.checkTokensLeft, call.mcp, knowledge, record, shop) }
           : {}),
       }).finally(async () => {
         await testMcp.close();
@@ -787,11 +815,13 @@ const checkOf = (
   mcp: readonly McpEntry[],
   knowledge: (query: string) => Promise<string>,
   onCall: (usage: CallUsage) => Promise<void>,
+  shop: ShopLook | undefined,
 ): NonNullable<BotTurnInput['check']> => ({
   tokensLeft,
   readOnlyMcp: new Set(mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
   knowledge,
   onCall,
+  ...(shop ? { shop } : {}),
 });
 
 /** Search results become readable links of the same test (criterion 26a). */

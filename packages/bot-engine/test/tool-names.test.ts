@@ -25,10 +25,11 @@ const read = (c: ReturnType<typeof call>) => ({
 });
 
 describe('tool names (criteria 2-8)', () => {
-  it('every stored tool has another name at rest and comes back as itself', () => {
+  it('every stored tool comes back as itself, those of before AD-115 by another name at rest', () => {
     const old = TOOL_IDS.map(storedToolId);
     expect(new Set(old).size).toBe(TOOL_IDS.length);
-    for (const id of old) expect(isToolId(id)).toBe(false);
+    // made after it, so no version knows another name of it
+    expect(old.filter(isToolId)).toEqual(['search_products']);
     expect(old.map(currentToolId)).toEqual([...TOOL_IDS]);
     expect(TOOL_IDS.map(currentToolId)).toEqual([...TOOL_IDS]);
   });

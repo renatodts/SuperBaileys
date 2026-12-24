@@ -1078,6 +1078,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       ownerDb: deps.ownerDb,
       testToolIo,
       timeoutMs: deps.ai.timeoutMs ?? 300_000,
+      store: deps.store,
       ...(deps.ai.mcpCipher ? { mcpCipher: deps.ai.mcpCipher } : {}),
       ...(deps.ai.mcpOpen ? { mcpOpen: deps.ai.mcpOpen } : {}),
     };

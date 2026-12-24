@@ -87,6 +87,9 @@ const product = (variantId: string, priceCents = 1000): StoreProduct => ({
   priceCents,
   status: 'open',
   available: null,
+  description: null,
+  imageUrl: null,
+  productUrl: null,
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { workspaceIds: [id.x] }, fn);
