@@ -22,6 +22,98 @@ test.afterAll(async () => {
   await sim.close();
 });
 
+test('whoever sells in the store is somebody here, and the alert asks who (121-store-people) @phone', async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+  const { workspaceId } = seeded();
+  const shot = async (name: string) => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: test.info().outputPath(`${name}-${colorScheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  };
+  await page.request.post('/api/auth/login', {
+    headers: CSRF,
+    data: { email: E2E_EMAIL, password: E2E_PASSWORD },
+    failOnStatusCode: true,
+  });
+  const call = async <T>(method: string, path: string, data?: object) => {
+    const r = await page.request.fetch(`/api${path}`, {
+      method,
+      headers: CSRF,
+      ...(data ? { data } : {}),
+      failOnStatusCode: true,
+    });
+    return (await r.json()) as T;
+  };
+  const { store } = await call<{ store: { id: string } | null }>(
+    'GET',
+    `/stores?workspaceId=${workspaceId}`,
+  );
+  sim.reset();
+  sim.state.team = [
+    { id: 'seller_1', name: 'Bia Reis', email: 'bia@loja.example.com', active: true },
+    { id: 'seller_2', name: 'Caio Prado', email: 'caio@loja.example.com', active: true },
+    { id: 'seller_3', name: 'Ana', email: E2E_EMAIL.toUpperCase(), active: true },
+  ];
+  const data = {
+    baseUrl: sim.baseUrl,
+    secrets: {
+      readKey: SIM_READ_KEY,
+      sendSecret: SIM_SEND_SECRET,
+      receiveSecret: SIM_RECEIVE_SECRET,
+    },
+  };
+  const { id: storeId } = store
+    ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
+  const connection = await openStorePart(page, workspaceId, 'Conexão');
+  await connection.getByRole('switch', { name: 'Loja ligada' }).click();
+  await expect(connection.getByText('2 pessoas para ligar')).toBeVisible();
+  await shot('connection');
+  await call('POST', `/stores/${storeId}/sending`, { sending: true });
+  try {
+    const contact = { id: null, name: 'Olga', whatsapp: '5548936181399', email: null };
+    const asked = await sendOrder(
+      `${baseURL}/api/stores/${storeId}/events`,
+      newSale({ contact, requestedBy: 'Bia Reis', requestedById: 'seller_1' }),
+      { type: 'sale.requested' },
+    );
+    expect(asked.status).toBe(200);
+
+    await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
+    const alert = page.getByRole('region', { name: 'Quem são Bia Reis e Caio Prado aqui?' });
+    await expect(alert).toBeVisible();
+    await page.getByRole('main').getByText('Camiseta básica').first().waitFor();
+    await shot('alert');
+    await alert.getByRole('link', { name: 'Ligar pessoas' }).click();
+    const people = page.getByRole('dialog', { name: 'Pessoas', exact: true });
+    await expect(people.getByLabel('Quem é Ana aqui')).not.toHaveValue('');
+    const who = people.getByLabel('Quem é Bia Reis aqui');
+    await expect(who).toHaveValue('');
+    await shot('people');
+    const me = await people.getByLabel('Quem é Ana aqui').inputValue();
+    await who.selectOption(me);
+    await expect(page.getByText('1 venda mudou de responsável.')).toBeVisible();
+    await shot('linked');
+    await people.getByLabel('Quem é Caio Prado aqui').selectOption('nobody');
+    await expect(page.getByText('Caio Prado não usa este painel.')).toBeVisible();
+
+    await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
+    await page.getByRole('main').getByText('Camiseta básica').first().waitFor();
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Ligar pessoas' })).toHaveCount(0);
+  } finally {
+    await page.request.post(`/api/stores/${storeId}/active`, {
+      headers: CSRF,
+      data: { active: false },
+    });
+  }
+});
+
 test('a sale asked for in the store opens here with who asked, and ends there (3, 8, 10)', async ({
   page,
   baseURL,

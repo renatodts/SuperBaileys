@@ -259,6 +259,7 @@ erDiagram
   stores ||--o{ deal_items : "sells"
   stores ||--o{ deal_sales : "was told about"
   stores ||--o{ store_contacts : "was told about"
+  stores ||--o{ store_panel_users : "has a team"
   stores ||--o{ store_orders : "tells its orders"
   contacts |o--o{ store_orders : bought
   workspaces ||--o{ store_events : "sent to and came from its store"

@@ -1161,7 +1161,7 @@ export const storeMessages = pgTable(
     saleId: text('sale_id'),
     orderNumber: bigint('order_number', { mode: 'number' }),
     requestedBy: text('requested_by').notNull(),
-    /** The store's own id of who clicked; never read here. */
+    /** The store's own id of who clicked: says whose a new sale is (AD-142), and gives no access. */
     requestedById: text('requested_by_id'),
     /** Hashes of the addresses in the text, which no model may read. */
     linkHashes: text('link_hashes').array().notNull().default(sql`'{}'::text[]`),
@@ -1208,7 +1208,7 @@ export const storeRequests = pgTable(
     kind: text('kind').notNull(),
     dealId: uuid('deal_id').notNull(),
     requestedBy: text('requested_by').notNull(),
-    /** The store's own id of who clicked; never read here. */
+    /** The store's own id of who clicked: says whose a new sale is (AD-142), and gives no access. */
     requestedById: text('requested_by_id'),
     createdAt: createdAt(),
   },
@@ -1216,6 +1216,32 @@ export const storeRequests = pgTable(
     uniqueIndex('store_requests_request_key').on(t.storeId, t.requestId),
     index('store_requests_deal_idx').on(t.dealId, t.createdAt),
   ],
+);
+
+/**
+ * Somebody of the store's team, as its list last told them, and who they are here (121-store-people,
+ * AD-142). Who only sold is read from `store_requests`, and has a row once somebody chooses.
+ */
+export const storePanelUsers = pgTable(
+  'store_panel_users',
+  {
+    id: id(),
+    workspaceId: uuid('workspace_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    /** The store's own id of the person; never shown. */
+    personId: text('person_id').notNull(),
+    /** The three below are null until a list of the store has the person. */
+    name: text('name'),
+    email: text('email'),
+    /** False: they left the store. */
+    active: boolean('active'),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** An admin said that this person does not use this panel. */
+    nobody: boolean('nobody').notNull().default(false),
+    /** Older than `stores.site_since`: it is of another store, and counts for nothing. */
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [uniqueIndex('store_panel_users_person_key').on(t.storeId, t.personId)],
 );
 
 /**

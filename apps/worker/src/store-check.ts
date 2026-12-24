@@ -6,6 +6,7 @@ import {
   failCheck,
   InboxError,
   keepListed,
+  keepStoreTeam,
   type OrderChanged,
   type PersonKeys,
   pauseCheck,
@@ -18,7 +19,7 @@ import {
   withTenant,
 } from '@superbaileys/db';
 import { STORE_CHECK_QUEUE, scheduleStoreCheck, storeCheckSchema } from '@superbaileys/shared';
-import { readOrders, readStoreInfo, type StoreClientOptions } from '@superbaileys/store';
+import { readOrders, readStoreInfo, readTeam, type StoreClientOptions } from '@superbaileys/store';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { RealtimeSink } from './wa.js';
@@ -109,6 +110,16 @@ async function checkStore(
   // which store this is comes before any order of it (criterion 1)
   const info = await readStoreInfo(access, o.store);
   if (!info.ok) return fail(info.code);
+  // who its people are here (121-store-people criterion 10); whatever goes wrong, the check goes on
+  try {
+    const team = await readTeam(access, o.store);
+    if (team.ok && (await inTenant((tx) => keepStoreTeam(tx, c.store, team.people)))) {
+      await publish({ ...of, kind: 'deal' });
+    }
+  } catch {
+    // a code alone: what the database says of a failure has the names
+    o.onFailed?.(c.storeId, 'team_not_saved');
+  }
 
   const until = Date.now() + (o.turnMs ?? TURN_MS);
   for (;;) {

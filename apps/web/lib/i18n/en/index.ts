@@ -39,6 +39,7 @@ import { store } from './store';
 import { storeContacts } from './store-contacts';
 import { storeEvents } from './store-events';
 import { storeMessages } from './store-messages';
+import { storePeople } from './store-people';
 import { storeSales } from './store-sales';
 import { team } from './team';
 import { trace } from './trace';
@@ -91,6 +92,7 @@ export const en = {
   storeContacts,
   storeEvents,
   storeMessages,
+  storePeople,
   storeSales,
   team,
   transcription,

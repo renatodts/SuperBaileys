@@ -10,11 +10,13 @@ import {
   type StoreContacts,
 } from './store-contacts';
 import { type CheckStatus, checkLine } from './store-events';
+import { peopleLine, type StorePeople } from './store-people';
 
 // The store as a short list (92-sales-tabs criterion 12): what each part is like, its problem first, so
 // that nobody has to open one to know.
 
-export type StorePart = 'connection' | 'sales' | 'messages' | 'contacts' | 'orders' | 'events';
+export type StorePart =
+  'connection' | 'people' | 'sales' | 'messages' | 'contacts' | 'orders' | 'events';
 
 export interface StorePartRow {
   id: StorePart;
@@ -33,6 +35,7 @@ export function storeParts(
     orders: OrdersStatus | null;
     contacts: StoreContacts | null;
     check: CheckStatus | null;
+    people: StorePeople | undefined;
     /** The number of new conversations, in words. */
     number: string | undefined;
   },
@@ -96,6 +99,7 @@ export function storeParts(
   });
   return [
     row('connection', tr('store.connection'), connection),
+    row('people', tr('storePeople.title'), s.people ? [peopleLine(tr, s.people)] : []),
     row('sales', tr('sale.title'), sales),
     row('messages', tr('storeMessages.title'), s.number ? [{ text: s.number, alert: false }] : []),
     row('contacts', tr('storeContacts.title'), contacts),

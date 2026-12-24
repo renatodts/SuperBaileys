@@ -10,7 +10,9 @@ import {
   storeInfoSchema,
   storeOrdersSchema,
   storeProductsSchema,
+  storeTeamSchema,
   storeVersionSchema,
+  type TeamPerson,
   withSafeLinks,
 } from './contract.js';
 
@@ -134,6 +136,26 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
   if (!list.ok) return list;
   const products = list.data.products.map((p) => withSafeLinks(p, o.simHosts));
   return { ok: true, info: info.data, products };
+}
+
+/** Nobody waits long for a list that the store may not have. */
+const TEAM_TIMEOUT_MS = 5000;
+
+/**
+ * The people of the store's team (121-store-people criterion 10). Any failure, 404 of a store without this
+ * list among them, says nothing about anybody.
+ */
+export async function readTeam(
+  store: StoreAccess,
+  o: StoreClientOptions,
+): Promise<{ ok: true; people: TeamPerson[] } | { ok: false; code: StoreFailure }> {
+  const opts = { ...o, timeoutMs: Math.min(o.timeoutMs ?? TEAM_TIMEOUT_MS, TEAM_TIMEOUT_MS) };
+  const [info, team] = await Promise.all([
+    readStoreInfo(store, opts),
+    read(store, '/team', storeTeamSchema, opts),
+  ]);
+  if (!info.ok) return info;
+  return team.ok ? { ok: true, people: team.data.people } : team;
 }
 
 /**
