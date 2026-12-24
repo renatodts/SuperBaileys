@@ -132,8 +132,8 @@ const holdContact = (tx: Tx, id: string) =>
   tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, id)).for('key share');
 
 /**
- * A sale made elsewhere: won, in the first stage of the default funnel, with nobody as its owner. The
- * caller decided the prices and that the discount is allowed.
+ * A sale made elsewhere: won, in the first stage of the default funnel. The caller
+ * decided the prices and that the discount is allowed.
  */
 export async function createWonDeal(
   tx: Tx,
@@ -144,6 +144,7 @@ export async function createWonDeal(
     title: string;
     items: SoldItem[];
     terms: DealTerms;
+    ownerUserId: string | null;
   },
 ): Promise<DealChanged & { dealId: string }> {
   const { workspaceId, contactId, title, terms } = o;
@@ -161,7 +162,7 @@ export async function createWonDeal(
       title,
       valueCents: saleValue(sum, terms),
       ...terms,
-      ownerUserId: null,
+      ownerUserId: o.ownerUserId,
       status: 'won',
     },
     o.items,

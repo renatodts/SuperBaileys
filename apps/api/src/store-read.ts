@@ -1,12 +1,13 @@
 import {
   type AuthCipher,
   InboxError,
+  keepStoreTeam,
   type StoreSnapshot,
   type StoreToRead,
   saveStoreLimits,
   type Tx,
 } from '@superbaileys/db';
-import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
+import { readStore, readTeam, type StoreMode, type StoreRead } from '@superbaileys/store';
 import type { StoreProduct } from '@superbaileys/store/contract';
 import type { Redis } from 'ioredis';
 import { withinRate } from './ai-routes.js';
@@ -48,6 +49,34 @@ export const storeReader =
       },
     );
   };
+
+/**
+ * Keeps the store's team as it is now (122-store-people criterion 10). Whether it answered well and what
+ * it said was kept; it never fails what asked for it.
+ */
+export async function readStoreTeam(
+  c: StoreReadContext,
+  store: StoreToRead,
+  scoped: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
+): Promise<{ read: boolean; changed: boolean }> {
+  const { baseUrl, readKey } = store;
+  if (readKey === null) return { read: false, changed: false };
+  const r = await readTeam(
+    { baseUrl, readKey },
+    {
+      mode: c.mode,
+      simHosts: c.simHosts,
+      ...(c.timeoutMs !== undefined ? { timeoutMs: c.timeoutMs } : {}),
+    },
+  );
+  const people = r.ok ? r.people : null;
+  try {
+    return { read: r.ok, changed: await scoped((tx) => keepStoreTeam(tx, store, people)) };
+  } catch {
+    // the daily check reads it again
+    return { read: false, changed: false };
+  }
+}
 
 const need = (r: Read) => {
   if (!r.ok) throw new InboxError(503, 'store_unavailable', { code: r.code });

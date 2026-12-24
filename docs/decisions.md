@@ -189,3 +189,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked
 - AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
+- AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins

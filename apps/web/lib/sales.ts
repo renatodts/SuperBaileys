@@ -314,6 +314,10 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
       });
     case 'deal.store_loss':
       return tr('storeSales.gaveUp', { actorName: a.actorName });
+    case 'deal.store_owner':
+      return d.to
+        ? tr('storePeople.dealOwner', { user: String(d.to) })
+        : tr('storePeople.dealNoOwner');
     case 'deal.link_renew':
       return tr('sale.renewedLink', { who: a.actorName });
     case 'deal.link_send':

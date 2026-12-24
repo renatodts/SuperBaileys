@@ -14,6 +14,7 @@ import { SalesBoard } from './board';
 import { ClosedSales } from './closed';
 import { useFunnelChoice } from './funnels';
 import { NewDealDialog } from './new-deal';
+import { PeopleAlert } from './people-alert';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -181,6 +182,7 @@ export function Sales({
             </button>
           </div>
         </div>
+        {canManage && <PeopleAlert workspaceId={workspaceId} />}
         <Tabs
           tabs={[
             { id: 'open' as const, label: tr('closedSales.negotiation') },

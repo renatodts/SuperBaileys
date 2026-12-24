@@ -388,13 +388,25 @@ leaves from your number and shows in the conversation with **Sent by the store, 
 
 ### Sales made in your online store's panel
 
-The store's team can also register a sale there. It becomes a won deal here, with no owner, in the first stage of your default pipeline,
-and its page says **Asked for by the store, by Bia**. Who bought is found among your contacts or created.
+The store's team can also register a sale there. It becomes a won deal here, in the first stage of your default pipeline,
+and its page says **Asked for by the store, by Bia**. Its owner is [who Bia is here](#people-of-your-online-store). Who bought is found among your contacts or created.
 
 - They can change the sale and give it up there too. The history of the deal says who it was.
 - If you changed the deal after they opened their screen, their change is refused and they are asked to look again.
 - A deal that you reopened stays open when they give the sale up. A sale whose order is paid no longer changes.
 - This needs the sending of won deals on.
+
+### People of your online store
+
+**People of the store**, in **Settings → Sales → Store**, says who each person of the store is in this workspace. The sales they make in the
+store's panel are then theirs here, and show in **Only mine**.
+
+- Whoever has the same e-mail in both places is linked by itself, when the store gives the list of its team.
+- For the others, an admin picks a user, or **Doesn't use this panel**. While somebody is left, admins see an alert at the top of **Sales**.
+- A link also gives them the sales they had made there. A deal whose owner somebody chose or removed by hand stays as it is.
+- It can be changed at any time, and stays when an e-mail changes in the store.
+- When a user leaves the workspace, their sales stay with them, and an admin is asked again who that person is.
+- After the account of somebody of your team is erased, their name and e-mail come back here while the store's list has them.
 
 ### Events of your online store
 

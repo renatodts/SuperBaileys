@@ -26,8 +26,10 @@ import {
   messages,
   storeRequests,
   stores,
+  workspaceMembers,
 } from '../src/schema.js';
 import { storeToReceive } from '../src/store-orders.js';
+import { linkStorePerson } from '../src/store-panel-users.js';
 import { applyLoss, applySale, planSale } from '../src/store-sales.js';
 import { cipher, type Fixture, startFixture } from './store-fixture.js';
 
@@ -193,6 +195,28 @@ describe('a new sale', () => {
       ...(await tx.select().from(messages)),
     ]);
     expect(inbox).toEqual([]);
+  });
+
+  it('is of the user that its seller is here (122: 3)', async () => {
+    await f.asOwner((tx) =>
+      tx
+        .insert(workspaceMembers)
+        .values({ workspaceId: f.id.x, userId: f.id.user, role: 'admin' })
+        .onConflictDoNothing(),
+    );
+    await done(data());
+    const to = { personId: 'op_17', userId: f.id.user };
+    expect((await f.inX((tx) => linkStorePerson(tx, f.admin, f.id.store, to))).sales).toBe(1);
+    await done(data());
+    await done(data({ requestedById: 'op_18' }));
+    await done(data({ requestedById: null }));
+    const owners = (await all()).deals.map((d) => d.ownerUserId);
+    expect(owners.filter((o) => o === f.id.user)).toHaveLength(2);
+    expect(owners.filter((o) => o === null)).toHaveLength(2);
+    // they left: the next one is of nobody
+    await f.asOwner((tx) => tx.delete(workspaceMembers));
+    const { dealId } = await done(data());
+    expect((await all()).deals.find((d) => d.id === dealId)?.ownerUserId).toBeNull();
   });
 
   it('is one, asked twice or by two at once (2)', async () => {

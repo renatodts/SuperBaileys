@@ -134,6 +134,20 @@ beforeEach(async () => {
 });
 
 describe('the check', () => {
+  it('keeps the team of the store, and goes on without it (122: 10)', async () => {
+    const names = async () => {
+      const r = await asOwner((tx) => tx.select().from(schema.storePanelUsers));
+      return r.map((p) => p.name).sort();
+    };
+    sim.state.team = null;
+    expect(await sweep()).toMatchObject({ ended: 1, failed: 0 });
+    expect(await names()).toEqual([]);
+    sim.reset();
+    await due();
+    expect(await sweep()).toMatchObject({ ended: 1, failed: 0 });
+    expect(await names()).toEqual(['Bia', 'Caio Prado', 'Dora Lins']);
+  });
+
   it('brings what is missing, with its buyers, and corrects what is old (1, 2)', async () => {
     for (let i = 1; i <= 120; i++) site(i);
     expect(await sweep()).toEqual({ ended: 1, failed: 0, corrected: 120 });

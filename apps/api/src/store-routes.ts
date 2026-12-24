@@ -8,17 +8,21 @@ import {
   endSending,
   getStore,
   InboxError,
+  linkStorePerson,
   ordersStatus,
   prepareDealItems,
   recordStoreCheck,
   requestOrdersCheck,
   retryStoreSales,
+  type StoreToRead,
   setDealItems,
   setDealTerms,
   startSending,
+  storePeople,
   storeQueue,
   storeToStart,
   storeToTest,
+  type Tx,
   turnStoreOff,
   turnStoreOn,
   updateStore,
@@ -32,6 +36,7 @@ import type { CrmRouteContext } from './crm-routes.js';
 import { registerSaleRoutes } from './sale-routes.js';
 import { registerStoreEventRoutes } from './store-event-routes.js';
 import {
+  readStoreTeam,
   STORE_TESTS_PER_MINUTE,
   type StoreReadContext,
   storeCatalog,
@@ -90,6 +95,9 @@ const messagesBody = z
   })
   .partial()
   .strict();
+const personBody = z
+  .object({ personId: z.string().min(1).max(100), userId: uuid.nullable() })
+  .strict();
 const sendingBody = z.object({ sending: z.boolean() }).strict();
 export const terms = z
   .object({
@@ -130,6 +138,13 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           ...(ch.contactId ? { contactId: ch.contactId } : {}),
         })
       : Promise.resolve();
+
+  /** Who the store's people are here, as its list says now (122-store-people criterion 10). */
+  const teamOf = async (store: StoreToRead, run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>) => {
+    const { read: ok, changed } = await readStoreTeam(c, store, run);
+    if (changed) await storeChanged(store.workspaceId);
+    return ok;
+  };
 
   // ---------------------------------------------------------------- the connection (criteria 2-10)
 
@@ -187,6 +202,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const r = await read(store, 'test', STORE_TESTS_PER_MINUTE);
       const check = r.ok ? { ok: true as const, name: r.info.name, limits: r.info.limits } : r;
       const view = await scoped(auth, (tx) => recordStoreCheck(tx, a, store, check));
+      if (r.ok) await teamOf(store, (fn) => scoped(auth, fn));
       return r.ok
         ? { ok: true, name: r.info.name, test: r.info.test, products: r.products.length, view }
         : { ok: false, code: r.code, view };
@@ -208,6 +224,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         const view = await scoped(auth, (tx) =>
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
+        // turning on is another revision
+        const on = await scoped(auth, (tx) => storeToTest(tx, a, cipher, store.id)).catch(
+          () => null,
+        );
+        if (on) await readStoreTeam(c, on, (fn) => scoped(auth, fn));
         await storeChanged(store.workspaceId);
         c.hint();
         c.hintCheck();
@@ -216,6 +237,39 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const view = await scoped(auth, (tx) => turnStoreOff(tx, a, store.id));
       await storeChanged(store.workspaceId);
       return view;
+    }),
+  );
+
+  // ---------------------------------------------------------------- its people (122-store-people)
+
+  app.get(
+    '/store-people',
+    authed(async (req, _reply, auth) => {
+      const { workspaceId } = parse(listQuery, req.query);
+      return scoped(auth, (tx) => storePeople(tx, actorOf(auth), workspaceId));
+    }),
+  );
+
+  app.put(
+    '/stores/:id/people',
+    authed(async (req, _reply, auth) => {
+      const input = parse(personBody, req.body);
+      const r = await scoped(auth, (tx) => linkStorePerson(tx, actorOf(auth), idParam(req), input));
+      await storeChanged(r.workspaceId);
+      return { sales: r.sales };
+    }),
+  );
+
+  app.post(
+    '/stores/:id/people/read',
+    authed(async (req, _reply, auth) => {
+      const store = await scoped(auth, (tx) =>
+        storeToTest(tx, actorOf(auth), cipher, idParam(req)),
+      );
+      if (!(await withinRate(redis, `store:team:${store.workspaceId}`, STORE_TESTS_PER_MINUTE))) {
+        throw new InboxError(429, 'store_rate_limited');
+      }
+      return { read: await teamOf(store, (fn) => scoped(auth, fn)) };
     }),
   );
 

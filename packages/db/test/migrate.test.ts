@@ -106,6 +106,7 @@ describe('runMigrations (criterion 8)', () => {
       'store_events',
       'store_messages',
       'store_orders',
+      'store_panel_users',
       'store_requests',
       'stores',
       'tag_merge_suggestions',
