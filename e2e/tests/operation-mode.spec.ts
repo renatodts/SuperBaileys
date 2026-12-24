@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_PASSWORD, E2E_SUPER_EMAIL, toastSaying } from '../fixtures.js';
+import { E2E_PASSWORD, E2E_SUPER_EMAIL, moreOption, toastSaying } from '../fixtures.js';
 
 // 91-operation-mode: the setup's cards, and the panel in each mode. Personal takes one active
 // workspace, so the test archives the others while it runs and puts everything back.
@@ -79,7 +79,9 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   const tabs = page.locator('.settings-body .tabs button');
   const main = page.getByRole('main');
   const save = page.getByRole('button', { name: 'Salvar' });
+  let dropAi = async () => {};
   restore = async () => {
+    await dropAi();
     await send('put', '/admin/mode', { mode: 'workspaces' });
     for (const w of others) await send('post', `/admin/workspaces/${w.id}/unarchive`);
     await send('post', `/admin/workspaces/${mine.id}/archive`);
@@ -125,6 +127,29 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await page.goto('/settings/people');
   await expect(page.getByRole('table', { name: 'Equipe' })).toBeVisible();
   await expect(main.getByRole('combobox')).toHaveCount(0);
+
+  // a connection is on or off here, with no list of workspaces (121-ai-connections-layout)
+  const ai: { id: string } = await send('post', '/admin/ai/connections', {
+    name,
+    preset: 'openai',
+  });
+  dropAi = async () => {
+    await page.request.delete(`/api/admin/ai/connections/${ai.id}`, { headers });
+  };
+  await page.goto('/settings/platform?tab=connections');
+  const card = page.getByRole('region', { name, exact: true });
+  await expect(card.getByRole('button', { name: 'Testar' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Escolher workspaces' })).toHaveCount(0);
+  await moreOption(card, 'Desativar neste workspace');
+  await expect(toastSaying(page, `${name} foi desativada.`)).toBeVisible();
+  const activate = card.getByRole('button', { name: 'Ativar neste workspace' });
+  await expect(activate).toBeFocused();
+  await expect(card.getByRole('button')).toHaveCount(1);
+  await shot(page, 'personal-connections');
+  await activate.click();
+  await expect(toastSaying(page, `${name} está ativa.`)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Testar' })).toBeVisible();
+
   await page.goto('/numbers');
   await page.getByRole('button', { name: 'Novo número' }).first().click();
   await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);

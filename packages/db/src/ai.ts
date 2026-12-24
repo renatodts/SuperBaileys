@@ -90,7 +90,10 @@ export interface ConnectionItem {
   /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
   imageModels: string[];
   knownImageModels: string[];
+  /** AI agents of active workspaces. */
   agents: number;
+  /** Active workspaces whose transcription is on with it. */
+  transcriptions: number;
   /** The workspaces that may use it. */
   workspaceIds: string[];
   updatedAt: string;
@@ -266,20 +269,40 @@ function keyStateOf(cfg: AiConfig, row: { id: string; apiKey: Buffer | null }): 
   }
 }
 
+/**
+ * Of `workspaces`: somebody works in it, so what it uses is in use (121-ai-connections-layout). A function,
+ * because `legacy-organizations` may not be loaded yet when this module is (they import each other).
+ */
+const open = () => and(eq(workspaces.status, 'active'), not(shutByOrganization));
+
 async function agentCounts(tx: Tx, ids: string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
   const rows = await tx
     .select({ id: aiAgents.connectionId, n: count() })
     .from(aiAgents)
-    .where(inArray(aiAgents.connectionId, ids))
+    .innerJoin(workspaces, eq(workspaces.id, aiAgents.workspaceId))
+    .where(and(inArray(aiAgents.connectionId, ids), open()))
     .groupBy(aiAgents.connectionId);
+  return new Map(rows.map((r) => [r.id, Number(r.n)]));
+}
+
+async function transcriptionCounts(tx: Tx, ids: string[]): Promise<Map<string | null, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: aiTranscription.connectionId, n: count() })
+    .from(aiTranscription)
+    .innerJoin(workspaces, eq(workspaces.id, aiTranscription.workspaceId))
+    .where(
+      and(inArray(aiTranscription.connectionId, ids), eq(aiTranscription.enabled, true), open()),
+    )
+    .groupBy(aiTranscription.connectionId);
   return new Map(rows.map((r) => [r.id, Number(r.n)]));
 }
 
 function itemOf(
   cfg: AiConfig,
   row: typeof aiConnections.$inferSelect,
-  agents: number,
+  uses: { agents: number; transcriptions: number },
   workspaceIds: string[],
 ): ConnectionItem {
   return {
@@ -294,7 +317,7 @@ function itemOf(
     monthlyAudioMinutesPerWorkspace: row.monthlyAudioMinutesPerWorkspace,
     imageModels: row.imageModels,
     knownImageModels: row.knownImageModels,
-    agents,
+    ...uses,
     workspaceIds,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -338,9 +361,17 @@ async function itemsOf(
   rows: (typeof aiConnections.$inferSelect)[],
 ): Promise<ConnectionItem[]> {
   const ids = rows.map((r) => r.id);
-  const counts = await agentCounts(tx, ids);
+  const agents = await agentCounts(tx, ids);
+  const transcriptions = await transcriptionCounts(tx, ids);
   const allowed = await allowedIn(tx, ids);
-  return rows.map((r) => itemOf(cfg, r, counts.get(r.id) ?? 0, allowed.get(r.id) ?? []));
+  return rows.map((r) =>
+    itemOf(
+      cfg,
+      r,
+      { agents: agents.get(r.id) ?? 0, transcriptions: transcriptions.get(r.id) ?? 0 },
+      allowed.get(r.id) ?? [],
+    ),
+  );
 }
 
 /** Every connection of the platform, and the active workspaces that may be given one. */
@@ -355,7 +386,7 @@ export async function platformConnections(
   const active = await tx
     .select({ id: workspaces.id, name: workspaces.name })
     .from(workspaces)
-    .where(and(eq(workspaces.status, 'active'), not(shutByOrganization)))
+    .where(open())
     .orderBy(asc(workspaces.name), asc(workspaces.id));
   return { connections: await itemsOf(tx, cfg, rows), workspaces: active };
 }

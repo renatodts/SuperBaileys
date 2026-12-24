@@ -9,6 +9,7 @@ import {
   createConnection,
   deleteConnection,
   listConnections,
+  platformConnections,
   useConnection,
 } from '../src/ai.js';
 import { agentConnection } from '../src/bot-ai.js';
@@ -371,6 +372,19 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     });
     await allow(id.y, false);
     expect((await state()).connection).toBe(1);
+  });
+
+  it('counts what uses it in active workspaces alone (121-ai-connections-layout)', async () => {
+    await agent(id.x, 'Vendas');
+    await agent(id.z, 'Antigo');
+    await setting(id.y, true);
+    await setting(id.z, true);
+    const cfg = { cipher: createSecretCipher('k'.repeat(40), 't/v1'), privateHosts: [] };
+    const { connections } = await withSystem(owner.db, (tx) => platformConnections(tx, cfg));
+    expect(connections.find((c) => c.id === id.conn)).toMatchObject({
+      agents: 1,
+      transcriptions: 1,
+    });
   });
 
   it('one organization uses what came from another, or from none (criterion 25)', async () => {
