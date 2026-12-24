@@ -4,14 +4,6 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
-## Unreleased: v0.2.0
-
-### Added
-
-- **Search in the inbox.** One field over the conversations finds people by name or phone, contacts with no conversation yet and
-  any message by its words, also in resolved conversations, and opens the conversation at that message. After the update the
-  API prepares the search of messages in the background: about half a minute for a million messages, with nothing stopped.
-
 ## v0.1.0
 
 The first published version. The numbers start at 0 because the project is in beta. It takes the place of an earlier `v1.0.0`,

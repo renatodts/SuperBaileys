@@ -14,6 +14,8 @@ the link to Contacts found something else there: "Load more" in its place (4); t
 
 **Fix pass:** done - all five, each probe now a test: nothing on its way counts as read; the messages on screen are asked for again after a change (`/search/messages/again`); names fold the letters of any language; the words are cut without `to_tsvector`; the row of a conversation always leads to its end. Of the notes, an erased message leaves an open chat and the chip widens only the search
 
+**Visual review:** approved by a fresh reader on real screenshots (1280x800 and 390x844, light and dark) - then: the field no longer moves when "Filters" goes away, room under each heading, and the day stays in sight over an old message
+
 ## Problem
 
 The inbox is the first page people see, and the only way to find someone there is to scroll. The list shows 50 conversations a page, one view at a time, and "All" leaves the resolved ones out.

@@ -1982,7 +1982,7 @@ function Chat({
       <div className="chat-body">
         <div className="chat-main">
           <ChatScroll
-            className="timeline"
+            className={at.messageId ? 'timeline at-message' : 'timeline'}
             scrollerRef={attachTimeline}
             onScroll={onTimelineScroll}
             chat={chatScroll}
