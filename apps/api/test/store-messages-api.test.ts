@@ -13,6 +13,7 @@ import {
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   answerQuestion,
+  WA_KEYS,
   type WaAsk,
   type WaSend,
   waAskQueueName,
@@ -162,8 +163,13 @@ const ask = (data: unknown, o: Parameters<typeof sendOrder>[2] = {}) =>
     headers: HOST,
     ...o,
   });
-/** A number that knows every phone, and does this with what it is asked to send. */
+/**
+ * A number that knows every phone, and does this with what it is asked to send. `jobs` is all it was
+ * asked; `sent` is what leaves: like the real one it claims the id first, because two requests at once
+ * may queue the same message again after the first job is done and gone.
+ */
 function gateway(result: 'sent' | 'failed' | 'silent' = 'sent') {
+  const jobs: WaSend[] = [];
   const sent: WaSend[] = [];
   const o = { connection: redis.duplicate(), prefix };
   workers.push(
@@ -179,13 +185,15 @@ function gateway(result: 'sent' | 'failed' | 'silent' = 'sent') {
     new Worker(
       waSendQueueName(id.number),
       async (job: Job<WaSend>) => {
-        sent.push(job.data);
+        jobs.push(job.data);
+        const key = `${prefix}:${WA_KEYS.sent(job.data.clientMessageId)}`;
+        if ((await redis.set(key, 'claimed', 'NX')) === 'OK') sent.push(job.data);
         if (result !== 'silent') await settle(job.data, result);
       },
       { ...o, connection: redis.duplicate() },
     ),
   );
-  return sent;
+  return { jobs, sent };
 }
 const settle = (m: WaSend, change: 'sent' | 'failed') =>
   applyMessageUpdate(appDb.db, {
@@ -207,7 +215,7 @@ const queued = async () => {
 
 describe('a message the store asks for', () => {
   it('leaves once, however many times and at once it is asked (1, 2)', async () => {
-    const sent = gateway();
+    const { sent } = gateway();
     const m = newMessage({ text: 'Oi! https://store.example/v/secret-key  ' });
     const two = await Promise.all([ask(m), ask(m)]);
     const url = expect.stringMatching(/^https:\/\/panel\.example\/c\/[0-9a-f-]{36}$/);
@@ -227,7 +235,7 @@ describe('a message the store asks for', () => {
   });
 
   it('answers queued when nobody says anything, and the later end by its id (2)', async () => {
-    const sent = gateway('silent');
+    const { jobs, sent } = gateway('silent');
     const m = newMessage();
     const askedAt = new Date(Date.now() - 60_000);
     const r = await ask(m, { askedAt });
@@ -238,7 +246,7 @@ describe('a message the store asks for', () => {
       body: { status: 'failed', error: 'send_error' },
     });
     // a failed one is not sent again by asking the same
-    expect(sent).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
   });
 
   it('is refused in Portuguese, or for now, and then nothing exists (1, 4-6)', async () => {
