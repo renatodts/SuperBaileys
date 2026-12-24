@@ -69,6 +69,7 @@ const DONE: Record<string, MessageKey> = {
   'deal.terms': 'privacy.erasedDealUpdate',
   'deal.delete': 'privacy.erasedDealDelete',
   'deal.store_loss': 'privacy.erasedDealStore',
+  'deal.store_owner': 'privacy.erasedDealStore',
   'deal.link_renew': 'privacy.erasedDealStore',
   'deal.link_send': 'privacy.erasedDealStore',
 };

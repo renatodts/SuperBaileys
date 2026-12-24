@@ -240,6 +240,45 @@ describe('the store of a workspace', () => {
     expect((await set(true)).body.active).toBe(true);
   });
 
+  it('says who its people are, by e-mail and by hand, to an admin alone (122: 4, 7, 10)', async () => {
+    const [bruno, ana, yuri] = [await as('Bruno'), await as('Ana'), await as('Yuri')];
+    const list = `/store-people?workspaceId=${id.x}`;
+    const put = { personId: 'user_2', userId: null };
+    for (const [who, status] of [
+      [ana, 403],
+      [yuri, 404],
+    ] as const) {
+      expect((await who('GET', list)).status).toBe(status);
+      expect((await who('PUT', `/stores/${storeId}/people`, put)).status).toBe(status);
+      expect((await who('POST', `/stores/${storeId}/people/read`)).status).toBe(status);
+    }
+    // a store without the list: nothing changes and nothing fails
+    sim.state.team = null;
+    const read = async () => (await bruno('POST', `/stores/${storeId}/people/read`)).body;
+    expect(await read()).toEqual({ read: false });
+    expect((await bruno('POST', `/stores/${storeId}/test`)).body.ok).toBe(true);
+    sim.reset();
+    sim.state.team = [
+      { id: 'user_1', name: 'Bia', email: email('ana').toUpperCase(), active: true },
+      { id: 'user_2', name: 'Caio', email: 'caio@loja.example.com', active: true },
+    ];
+    expect((await bruno('POST', `/stores/${storeId}/active`, { active: true })).status).toBe(200);
+    const people = async () => (await bruno('GET', list)).body.people;
+    expect(await people()).toMatchObject([
+      { id: 'user_2', state: 'waiting' },
+      { id: 'user_1', state: 'linked', user: { name: 'Ana' } },
+    ]);
+    // the same id twice is a broken list, and a fault says nothing of anybody
+    sim.state.team = [...sim.state.team, ...sim.state.team];
+    expect(await read()).toEqual({ read: false });
+    sim.state.fault = 503;
+    expect(await read()).toEqual({ read: false });
+    expect(await people()).toHaveLength(2);
+    expect((await bruno('PUT', `/stores/${storeId}/people`, put)).body).toEqual({ sales: 0 });
+    expect(await people()).toMatchObject([{ state: 'linked' }, { state: 'nobody' }]);
+    expect(logs.join('')).not.toContain('caio@loja.example.com');
+  });
+
   it('tests at most 20 times a minute (8)', () =>
     inOneMinute(async () => {
       const bruno = await as('Bruno');

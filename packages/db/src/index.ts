@@ -101,6 +101,7 @@ export {
 } from './store-messages.js';
 export * from './store-orders.js';
 export { SALE_GIVE_UP_MS, type SaleFailure, saleBackoffMs } from './store-outbox.js';
+export * from './store-panel-users.js';
 export {
   type AppliedLoss,
   type AppliedSale,

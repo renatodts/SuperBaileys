@@ -32,12 +32,21 @@ export const SIM_PATH = '/api/integration';
 /** Orders in one answer: contract. */
 const ORDERS_PAGE = 100;
 
+export interface SimPerson {
+  id: string;
+  name: string;
+  email: string | null;
+  active: boolean;
+}
+
 export interface SimState {
   readKey: string;
   /** Signs what the store receives. */
   sendSecret: string;
   info: StoreInfo;
   products: StoreProduct[];
+  /** Null: a store that has no such list. */
+  team: SimPerson[] | null;
   /** What goes wrong on every request: nothing, no answer, an error status or a broken body. */
   fault: 'none' | 'silent' | 'garbage' | 'redirect' | number;
   /** The same, for the events of one sale or contact only, by its id. */
@@ -106,6 +115,13 @@ export const simProducts = (): StoreProduct[] => [
   },
 ];
 
+/** The first is who asks for the sales of `newSale`. */
+export const simTeam = (): SimPerson[] => [
+  { id: 'user_1', name: 'Bia', email: 'bia@loja.example.com', active: true },
+  { id: 'user_2', name: 'Caio Prado', email: 'caio@loja.example.com', active: true },
+  { id: 'user_3', name: 'Dora Lins', email: 'dora@loja.example.com', active: false },
+];
+
 export const simState = (): SimState => ({
   readKey: SIM_READ_KEY,
   sendSecret: SIM_SEND_SECRET,
@@ -117,6 +133,7 @@ export const simState = (): SimState => ({
     limits: { maxItems: 20, maxQuantity: 10, maxDiscountPercent: 50, linkDays: 30 },
   },
   products: simProducts(),
+  team: simTeam(),
   fault: 'none',
   saleFaults: {},
   messageFault: null,
@@ -261,9 +278,8 @@ export async function startSimStore(
     const path = (req.url ?? '').split('?')[0] ?? '';
     sim.requests.push(path);
     // what the store was when it was asked: a test may change it while the answer waits
-    const { fault, info, products, readKey, sendSecret, saleFaults, delayMs } = structuredClone(
-      sim.state,
-    );
+    const { fault, info, products, team, readKey, sendSecret, saleFaults, delayMs } =
+      structuredClone(sim.state);
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
     if (fault === 'silent') return;
     const send = (status: number, body: unknown) => {
@@ -345,6 +361,7 @@ export async function startSimStore(
     if (req.method !== 'GET') return send(405, { error: 'method' });
     if (path === `${SIM_PATH}/info`) return send(200, info);
     if (path === `${SIM_PATH}/products`) return send(200, { products });
+    if (path === `${SIM_PATH}/team` && team) return send(200, { people: team });
     if (path === `${SIM_PATH}/orders`) {
       return send(...ordersAfter(new URL(req.url ?? '', origin).searchParams.get('after')));
     }

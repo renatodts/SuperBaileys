@@ -311,8 +311,13 @@ export async function createStore(
   return view(row as Row);
 }
 
-async function lockStore(tx: Tx, a: AiActor, id: string): Promise<Row> {
-  const [row] = await tx.select().from(stores).where(eq(stores.id, id)).for('update');
+async function lockStore(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+  strength: 'update' | 'share' = 'update',
+): Promise<Row> {
+  const [row] = await tx.select().from(stores).where(eq(stores.id, id)).for(strength);
   if (!row) throw new InboxError(404, 'not_found');
   requireAdminOf(a, row.workspaceId);
   return row;
