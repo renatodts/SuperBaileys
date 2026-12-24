@@ -6,8 +6,9 @@ version between yours and the new one, then follow [Update](https://github.com/r
 
 ## v0.2.0
 
-There are no organizations any more: only the platform and its workspaces. Going back to v0.1.0 works with Coolify's Rollback or with the
-backup from before the update. From the version after this one, only with a backup.
+There are no organizations any more: only the platform and its workspaces. Going back to v0.1.0: on Coolify, use Rollback on
+the four apps, the api first. It does not undo what the update changed in the data, and workspaces created since then open to nobody. On any other
+install, restore the backup from before the update, which loses what came after it. From the version after this one, only a backup works.
 
 ### Breaking changes
 
@@ -18,13 +19,15 @@ backup from before the update. From the version after this one, only with a back
   - Limits of numbers and people count in each workspace, which starts with those its organization had, so the total may grow: check them in
     the same place.
   - Invitations to be a master that were not used stop working: invite the person to the workspace.
-  - The brand of the organization becomes the default brand. With several organizations, each workspace gets a copy of its own.
-  - The domain of an organization with several workspaces waits for the super-admin to pick its workspace, in Settings › Platform, and
-    opens as before until then. Who is signed in on it signs in once more.
+  - The brand of the organization becomes the default brand. With several organizations, or in the Personal mode, each workspace gets
+    a copy of its own. The mode Multiple organizations is now Workspaces.
+  - The domain of an organization goes to its workspace. When it has several, or its only one already has a domain, it waits for the
+    super-admin to pick, in Settings › Platform, and opens as before until then. Who is signed in on it signs in once more.
   - Each workspace keeps the AI connections it used and what its organization hid from AI agents. Give it other connections with
     **Choose workspaces**, in Settings › Platform.
-- **Commands**: `agency add` and `master add` are gone: use `workspace add` and `member add --role admin`. `company add`, `company erase` and
-  `--company` still work in this version, with a notice.
+- **Commands**: `agency add` and `master add` are gone: use `workspace add --name <text>` and, for each workspace,
+  `member add --workspace <id> --email <e-mail> --role admin`. `company add`, `company erase` and `--company` still work in this version, with a
+  notice, but `--agency` is ignored: a new workspace has no admin until you add one.
 - **Database and logs**: tables and columns say `workspace`. The old names work for the owner role in this version only. Log filters
   use `workspaceId`, not `companyId`.
 - **A Postgres of your own** must be reached straight: a pooler such as PgBouncer refuses the `search_path` of each connection. Do not run
@@ -33,12 +36,13 @@ backup from before the update. From the version after this one, only with a back
   turns its older unread messages blue. Each person can turn it off in My profile › Conversations.
 - **The customer's typing always shows**, and the option of each number is gone. While somebody has a conversation open, WhatsApp sees the
   number online and the business phone may stop announcing new messages.
-- **The platform and its store must have the same currency.** A store that is on in another one is neither read nor sent anything, and the
-  admin sees why. Make both the same before the update: the currency of the platform cannot change while a store is on.
 - **AI agents check risky answers before sending them**: those with prices, dates, promises or actions, corrected when needed. It is on in every
-  agent, existing ones included. Those answers take some seconds more and use more tokens; turn it off in the agent's Advanced tab.
-- **AI agents search the products of the connected store**: price, page, photo and whether a quantity is available. It is on in workspaces with a
-  store on; turn it off in the default tools.
+  agent, existing ones included. Those answers take some seconds more, up to 40, and use more tokens. When one cannot be corrected, the
+  conversation goes to a person. Turn off **Check before answering** in the agent's Advanced tab.
+- **AI agents search the products of the connected store**: price, whether a quantity is available and, when the store sends them, the
+  description and the addresses of the page and photo. It is on in workspaces with a store on, and the store's list price wins over another one in
+  the agent's instructions. To turn off **Search store products**: for everybody in Settings › Platform › AI › Default tools, or for one workspace
+  in Bots › AI agents › Default tools.
 
 ### Added
 
@@ -47,10 +51,12 @@ backup from before the update. From the version after this one, only with a back
 - **A WhatsApp number can be removed with its history**, in the three-dot menu of the number in Devices. Contacts and deals stay. This cannot
   be undone.
 - **An online store can sell in any of the 12 currencies**, the same one as the platform's. Stores in reais go on as they are.
+  To use another, turn the store off, change the currency of both and turn it on: nothing is converted, and sales made before are not sent any more.
 - **The test of a flow shows what each step did and why**, over each block and in the new Trace tab.
 - **People of the online store** are linked to users by e-mail, or by an admin in Settings › Sales › Store, so a sale made in the store's
   panel has its owner here. The store needs the new, optional `GET /team`.
-- Products of the online store show their photo beside the name, in the pickers, on deals and on orders.
+- Products of the online store show their photo beside the name, in the pickers, on deals and on orders. The store needs to send
+  the new, optional `imageUrl`; `description` and `productUrl` are also new and optional, for AI agents.
 - Quick replies highlight their variables and list them when you type `{{`.
 
 ### Changed
