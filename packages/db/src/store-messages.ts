@@ -30,6 +30,7 @@ import {
   storePhone,
 } from './store-people.js';
 import type { StoreToRead } from './stores.js';
+import { isKept } from './wa.js';
 
 // A WhatsApp message the store's panel asked for (78-store-messages, AD-098). Each comes from somebody's
 // click: one `requestId` is one message, and none is tried again by itself. The trigger
@@ -325,7 +326,8 @@ async function wayTo(tx: Tx, s: StoreRow, c: Contact | null) {
     ? await tx
         .select({ id: conversations.id, numberId: conversations.waNumberId })
         .from(conversations)
-        .where(and(eq(conversations.contactId, c.id), isNull(conversations.groupId)))
+        .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
+        .where(and(eq(conversations.contactId, c.id), isNull(conversations.groupId), isKept))
         .orderBy(sql`${conversations.lastMessageAt} desc nulls last`, desc(conversations.id))
         .limit(1)
     : [];

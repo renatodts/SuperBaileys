@@ -153,7 +153,7 @@ describe('search_products (criteria 3, 4, 6)', () => {
   });
 });
 
-describe('the currency of the store (128-store-currency criterion 8)', () => {
+describe('the currency of the store (129-store-currency criterion 8)', () => {
   it('is in the price the agent reads and in the one that is checked', async () => {
     const run = productSearch(async () => ({ ok: true, products: [CALMA], currency: 'USD' }));
     expect((await run({ query: 'calma' })).content).toContain('Preço: US$ 50,00');

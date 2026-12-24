@@ -6,6 +6,7 @@ import type { PersonKeys } from './person-keys.js';
 import { keptSince } from './retention.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
 import { withTenant } from './tenant.js';
+import { isKept } from './wa.js';
 
 /**
  * Gradual WhatsApp history sync (26-history-sync, AD-045): the state of a conversation's
@@ -141,7 +142,7 @@ export async function requestHistory(
     })
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
-    .where(eq(conversations.id, conversationId))
+    .where(and(eq(conversations.id, conversationId), isKept))
     .for('update', { of: conversations });
   if (!c) throw new InboxError(404, 'not_found');
   const state = historyStateOf(c, now);
@@ -446,6 +447,7 @@ export async function numbersHistory(tx: Tx, now = new Date()): Promise<NumberHi
       lastAt: waNumbers.historyLastAt,
     })
     .from(waNumbers)
+    .where(isKept)
     .orderBy(asc(waNumbers.createdAt), asc(waNumbers.id));
   if (numbers.length === 0) return [];
   const staleBefore = new Date(now.getTime() - HISTORY_REQUEST_STALE_MS);

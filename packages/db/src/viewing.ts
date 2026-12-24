@@ -1,7 +1,8 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { type Actor, InboxError } from './inbox.js';
 import { contacts, conversations, users, waGroups, waNumbers } from './schema.js';
+import { isKept } from './wa.js';
 
 // Who is viewing a conversation and whether the customer is typing (57-inbox-replies S3, S4).
 
@@ -25,7 +26,7 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
-    .where(eq(conversations.id, id));
+    .where(and(eq(conversations.id, id), isKept));
   if (!row || !actor.roleIn(row.workspaceId)) throw new InboxError(404, 'not_found');
   const jids = [row.jid, row.lid].filter((j): j is string => !!j);
   const watchable = row.status === 'connected' && !row.groupId && jids.length > 0;
@@ -71,7 +72,7 @@ export async function typingTarget(
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
-    .where(eq(conversations.id, id));
+    .where(and(eq(conversations.id, id), isKept));
   if (!row || !actor.roleIn(row.workspaceId)) throw new InboxError(404, 'not_found');
   if (row.numberStatus !== 'connected') return null;
   if (state === 'composing') {

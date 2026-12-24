@@ -268,6 +268,7 @@ runMain(logger, async () => {
         'deleting old data or files failed',
       ),
     onRetention: (workspaceId, done) => logger.info({ workspaceId, ...done }, 'old data deleted'),
+    onRemoval: (of, done) => logger.info({ ...of, ...done }, 'number removal'),
   });
   privacyWorker.on('failed', (job, err) =>
     logger.warn(

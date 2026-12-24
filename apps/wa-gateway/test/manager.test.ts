@@ -142,6 +142,46 @@ describe('GatewayManager (criteria 2, 10, 11, 12, 14, 15, 16, 27)', () => {
     });
   });
 
+  it('unlinks numbers that are offline beside each other, and deletes the keys anyway (128 criterion 11)', async () => {
+    const [opens, silent, waits] = [
+      await pairedNumber(),
+      await pairedNumber(),
+      await pairedNumber(),
+    ];
+    const keys = async (id: string) =>
+      withSystem(h.owner.db, (tx) =>
+        tx.$count(schema.waAuthKeys, eq(schema.waAuthKeys.numberId, id)),
+      );
+    const socketOf = async (id: string, m: GatewayManager) => {
+      const held = () => m.sessions.get(id) as unknown as { sock?: FakeSocket } | undefined;
+      await waitFor(() => !!held()?.sock);
+      return held()?.sock as FakeSocket;
+    };
+    const m = await startManager('gw-a', { unlinkWaitMs: 600 });
+    for (const n of [opens, silent]) await setDesiredState(h.owner.db, n.id, 'logout');
+    await m.reconcile();
+    const [first, second] = [await socketOf(opens.id, m), await socketOf(silent.id, m)];
+    await m.reconcile(); // asked again: the same logout
+    expect(await socketOf(silent.id, m)).toBe(second);
+    first.open();
+    await waitFor(() => !m.sessions.has(opens.id));
+    expect(first.loggedOut).toBe(true);
+    expect(m.sessions.has(silent.id)).toBe(true);
+    await waitFor(() => !m.sessions.has(silent.id));
+    expect([second.loggedOut, second.destroyed]).toEqual([false, true]);
+    expect([await keys(opens.id), await keys(silent.id)]).toEqual([0, 0]);
+
+    // a gateway that stops meanwhile leaves the number to the next one
+    const b = await startManager('gw-b');
+    await setDesiredState(h.owner.db, waits.id, 'logout');
+    await b.reconcile();
+    const third = await socketOf(waits.id, b);
+    await b.shutdown();
+    expect([third.loggedOut, third.destroyed]).toEqual([false, true]);
+    expect(await keys(waits.id)).toBeGreaterThan(0);
+    expect(await h.redis.get(WA_KEYS.lock(waits.id))).toBeNull();
+  });
+
   it('drops a session whose socket Baileys left closed, then starts it again (criterion 27)', async () => {
     const m = await startManager('gw-a');
     const n = await h.addNumber('running');

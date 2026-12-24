@@ -149,6 +149,8 @@ export interface SessionDeps {
   history?: Partial<HistoryOptions>;
   /** How long a session is open before stored contacts are completed (68-contact-names). */
   completeNamesAfterMs?: number;
+  /** How long a logout waits for a linked number that is not connected (128-remove-number). */
+  unlinkWaitMs?: number;
 }
 
 export interface NumberTarget {
@@ -161,6 +163,8 @@ export interface NumberTarget {
 export const HEARTBEAT_MS = 30_000;
 /** The first sync of a new link settles first (68-contact-names criterion 6). */
 export const COMPLETE_NAMES_AFTER_MS = 60_000;
+/** A logout deletes the credentials after this, whether WhatsApp could be told or not (128, AD-148). */
+export const UNLINK_CONNECT_MS = 30_000;
 /** Extra life of a history pending key, so a re-run between two asks never asks a third time. */
 const PENDING_GRACE_MS = 10_000;
 
@@ -221,6 +225,10 @@ export class Session {
   private ended = false;
   private pairingRequested = false;
   private started = false;
+  /** The logout under way: asked again, it is the same one. */
+  private unlinking: Promise<void> | undefined;
+  /** Stops waiting for the connection a logout opened. */
+  private giveUpUnlink: () => void = () => undefined;
   private readonly log: Logger;
   desiredVersion: number;
 
@@ -268,6 +276,11 @@ export class Session {
   /** Takes the lock and starts. False when another gateway holds the number. */
   async start(): Promise<boolean> {
     if (!(await this.lock.acquire())) return false;
+    if (this.ended) {
+      // stopped while it asked for the lock
+      await this.lock.release();
+      return true;
+    }
     this.started = true;
     await this.publish('connecting', { sessionStart: true });
     // Every await below can outlast the lock (Redis stall): stop if it was lost meanwhile.
@@ -1523,17 +1536,104 @@ export class Session {
     await this.finish({ status: 'disconnected', reason, park: false });
   }
 
-  /** `wa logout`: logout() when open, wipe keys, park the number (criterion 16). */
-  async logout(): Promise<void> {
-    if (this.ended) return;
+  /**
+   * `wa logout` and a number somebody removed: tells WhatsApp, so the device leaves the phone, deletes the keys and
+   * parks the number (criterion 16). A linked number that is not connected connects first, for at most
+   * `UNLINK_CONNECT_MS` (128-remove-number criterion 11).
+   */
+  logout(): Promise<void> {
+    // not started yet: `start()` does it once it holds the lock
+    if (this.ended || !this.started) return Promise.resolve();
+    this.unlinking ??= this.unlink();
+    return this.unlinking;
+  }
+
+  private async unlink(): Promise<void> {
     this.handBackHistory = false;
     this.closedByUs = true;
-    if (this.sock && this.open) {
-      await this.closeOnline(true);
-      await this.sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
+    try {
+      if (this.sock && this.open) {
+        await this.closeOnline(true);
+        await this.sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
+      } else {
+        await this.connectToUnlink();
+      }
+      // a gateway that stops leaves it to the next one
+      if (this.ended) return;
+      await this.wipeIfOwner();
+    } catch (err) {
+      // the lock goes, so the next pass tries again
+      await this.finish({ status: 'disconnected', reason: 'start_failed', park: false });
+      throw err;
     }
-    await this.wipeIfOwner();
     await this.finish({ status: 'logged_out', reason: 'requested', park: true });
+  }
+
+  /**
+   * Opens a connection only to log out: no job runs and nobody listens to messages, groups or names, so nothing
+   * leaves or is stored. A number that was never linked connects nothing (criterion 12).
+   */
+  private async connectToUnlink(): Promise<void> {
+    if (this.sock) {
+      // it was reconnecting, with a wait of its own
+      const old = this.sock;
+      this.sock = undefined;
+      await old.destroy().catch(() => undefined);
+      await this.teardown();
+    }
+    try {
+      this.auth ??= await usePostgresAuthState(this.deps.db, this.deps.cipher, this.target);
+    } catch (err) {
+      if (!(err instanceof AuthKeyUnreadableError)) throw err;
+      this.log.warn('stored credentials cannot be decrypted; WhatsApp is not told');
+      return;
+    }
+    const { auth } = this;
+    if (this.ended || !isPaired(auth.state.creds) || !this.lock.isHeld()) return;
+    let over = false;
+    let settle: (opened: boolean) => void = () => undefined;
+    const waited = new Promise<boolean>((resolve) => {
+      settle = (opened) => {
+        over = true;
+        resolve(opened);
+      };
+    });
+    this.giveUpUnlink = () => settle(false);
+    const timer = setTimeout(() => settle(false), this.deps.unlinkWaitMs ?? UNLINK_CONNECT_MS);
+    const sock = this.deps.socketFactory({
+      auth: auth.state,
+      logger: this.deps.logger,
+      cachedGroupMetadata: async () => undefined,
+      reconnect: (ctx) => {
+        const outcome = decideOnClose({
+          statusCode: ctx.statusCode,
+          attempt: ctx.attempt,
+          paired: true,
+          closedByUs: over || this.ended,
+        });
+        if (outcome.kind === 'reconnect') return outcome.delayMs;
+        // the phone had removed the device already, or WhatsApp refuses the number
+        settle(false);
+        return false;
+      },
+    });
+    this.sock = sock;
+    sock.ev.on('creds.update', () => {
+      auth.saveCreds().catch((err) => this.log.error({ err }, 'saving creds failed'));
+    });
+    sock.ev.on('connection.update', (u) => {
+      if (u.connection === 'open') settle(true);
+    });
+    sock.connect().catch(() => {
+      // the policy above decides
+    });
+    const opened = await waited;
+    clearTimeout(timer);
+    if (opened && !this.ended) {
+      await sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
+    }
+    this.log.info({ told: opened }, 'number unlinked');
+    await sock.destroy().catch(() => undefined);
   }
 
   /** Only the lock owner may delete a number's credentials (AD-009). */
@@ -1546,7 +1646,7 @@ export class Session {
 
   /** A socket Baileys closed for good without telling the policy (criterion 27). */
   isDead(): boolean {
-    if (this.ended || !this.sock) return false;
+    if (this.ended || this.unlinking || !this.sock) return false;
     return this.sock.status === 'closed' || this.sock.status === 'destroyed';
   }
 
@@ -1554,6 +1654,7 @@ export class Session {
     if (this.ended) return;
     this.ended = true;
     this.closedByUs = true;
+    this.giveUpUnlink();
     this.log.warn('session lock lost; ending socket');
     // End the socket first, before anything that can wait on I/O (criterion 13).
     const sock = this.sock;
@@ -1574,6 +1675,7 @@ export class Session {
     if (this.ended) return;
     this.ended = true;
     this.closedByUs = true;
+    this.giveUpUnlink();
     await this.closeOnline(this.open);
     if (this.sock) await this.sock.destroy().catch(() => undefined);
     await this.teardown();

@@ -5,6 +5,7 @@ import { type Actor, type Changed, changed, history, InboxError } from './inbox.
 import { contactsByWaIds, movedTo } from './merged.js';
 import { jidDigits, phoneKey, phoneVariants } from './phone.js';
 import { contacts, contactWaIds, conversations, messages, waNumbers } from './schema.js';
+import { isKept } from './wa.js';
 
 // A conversation started from a contact (61-crm-tools S1, AD-080). Nothing is sent: the attendant
 // writes the first message. A contact with only a phone is looked up on WhatsApp by the api
@@ -154,7 +155,10 @@ export async function startConversation(
   );
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', contactId));
-  const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, numberId));
+  const [number] = await tx
+    .select()
+    .from(waNumbers)
+    .where(and(eq(waNumbers.id, numberId), isKept));
   if (!number) throw new InboxError(404, 'not_found');
   if (number.workspaceId !== c.workspaceId) throw new InboxError(409, 'number_off');
 

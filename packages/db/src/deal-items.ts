@@ -360,7 +360,7 @@ export function changesOf(
 
 /**
  * The last price from before the store's currency changed goes out: the discount, the shipping and the money
- * received were typed in the old one too, so they start again from none (128-store-currency criterion 11).
+ * received were typed in the old one too, so they start again from none (129-store-currency criterion 11).
  */
 async function leavesOldCurrency(tx: Tx, rows: ItemRow[], next: NewItem[]): Promise<boolean> {
   const [first] = rows;

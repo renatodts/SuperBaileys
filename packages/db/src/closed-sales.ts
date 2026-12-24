@@ -411,7 +411,7 @@ export async function workspaceSales(
 /**
  * What is paid now, by the day it was paid (criterion 5). A sale without an order here counts by the day it
  * closed, unless another order of it is paid: that one already counts. An order in another currency than the
- * platform's is left out (128-store-currency criterion 7).
+ * platform's is left out (129-store-currency criterion 7).
  */
 async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; site: number }> {
   const [co] = await tx

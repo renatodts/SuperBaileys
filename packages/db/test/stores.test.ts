@@ -1,6 +1,6 @@
 import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits, StoreProduct } from '@superbaileys/store/contract';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import type { Tx } from '../src/client.js';
@@ -129,8 +129,8 @@ const audits = (workspaceId: string) =>
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.targetType, 'store')))
-      // what one save writes has one time
-      .orderBy(desc(auditLog.createdAt), asc(auditLog.action)),
+      // lines of one transaction share their time: the name of the action settles their order
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.action)),
   );
 
 describe('the currency of the platform (103-platform-currency)', () => {
@@ -152,7 +152,7 @@ describe('the currency of the platform (103-platform-currency)', () => {
     expect(rows.map((r) => r.detail)).toEqual([{ from: 'BRL', to: 'USD' }]);
   });
 
-  it('stays while a store is on, which goes on in any of them (128-store-currency 3)', async () => {
+  it('stays while a store is on, which goes on in any of them (129-store-currency 3)', async () => {
     const s = await create();
     await turnOn(s.id);
     await expect(set('USD')).rejects.toMatchObject({ code: 'currency_store' });
@@ -162,7 +162,7 @@ describe('the currency of the platform (103-platform-currency)', () => {
     await expect(set('BRL')).rejects.toMatchObject({ code: 'currency_store' });
   });
 
-  it('refuses a store read before it changed (128-store-currency 4)', async () => {
+  it('refuses a store read before it changed (129-store-currency 4)', async () => {
     const s = await create();
     const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
     expect(read.currency).toBe('BRL');
@@ -172,7 +172,7 @@ describe('the currency of the platform (103-platform-currency)', () => {
     });
   });
 
-  it('of a change and a store read before it turned on at once, one is refused (128-store-currency 4)', async () => {
+  it('of a change and a store read before it turned on at once, one is refused (129-store-currency 4)', async () => {
     const s = await create();
     const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
     const both = await Promise.allSettled([
@@ -355,11 +355,11 @@ describe('the connection of a workspace', () => {
     const mine = rows.filter((r) => r.targetId === s.id);
     expect(mine.map((r) => r.action)).toEqual([
       'store.off',
-      'store.on',
       'store.sending_on',
+      'store.on',
       'store.update',
-      'store.on',
       'store.sending_on',
+      'store.on',
       'store.create',
     ]);
     expect(mine[3]?.detail).toEqual({

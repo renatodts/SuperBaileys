@@ -1,4 +1,4 @@
-# 128-store-currency
+# 129-store-currency
 
 An online store can sell in any currency of the panel, not only in reais.
 

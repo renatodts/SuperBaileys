@@ -21,7 +21,7 @@ export const amountText = (tr: Translate, amount: number, currency: string = tr.
 export const moneyLabel = (tr: Translate, cents: number | null): string =>
   cents === null ? '—' : amountText(tr, cents / 100);
 
-/** An amount of an order or a refund, in the order's own currency (128-store-currency criterion 6). */
+/** An amount of an order or a refund, in the order's own currency (129-store-currency criterion 6). */
 export const orderMoneyLabel = (
   tr: Translate,
   order: { currency: string },

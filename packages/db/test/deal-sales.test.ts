@@ -696,7 +696,7 @@ describe('what makes a version (S3)', () => {
   });
 });
 
-describe('a store in another currency (128-store-currency criterion 10)', () => {
+describe('a store in another currency (129-store-currency criterion 10)', () => {
   const currency = (c: string) =>
     asOwner((tx) =>
       tx

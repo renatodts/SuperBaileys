@@ -52,6 +52,7 @@ import {
   waNumbers,
 } from './schema.js';
 import { withTenant } from './tenant.js';
+import { isKept } from './wa.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // Webhooks: another system starts a flow (51-http-integrations S3). The admin's side (criteria 21,
@@ -198,7 +199,7 @@ async function numberOf(tx: Tx, workspaceId: string, id: string) {
   const [n] = await tx
     .select({ id: waNumbers.id })
     .from(waNumbers)
-    .where(and(eq(waNumbers.id, id), eq(waNumbers.workspaceId, workspaceId)));
+    .where(and(eq(waNumbers.id, id), eq(waNumbers.workspaceId, workspaceId), isKept));
   if (!n) throw bad('numberId');
   return n.id;
 }

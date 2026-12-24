@@ -245,7 +245,7 @@ describe('receiving', () => {
     expect((await rows()).map((r) => r.version)).toEqual([981, 3]);
   });
 
-  it('keeps the currency it was bought in (128-store-currency 5, 6)', async () => {
+  it('keeps the currency it was bought in (129-store-currency 5, 6)', async () => {
     const currency = async (number?: number) =>
       ((await rowOf(number))?.data as StoreOrder | undefined)?.currency;
     await receive();
