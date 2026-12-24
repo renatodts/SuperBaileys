@@ -1585,6 +1585,8 @@ export async function servingBot(
   number: typeof waNumbers.$inferSelect,
   run: Run | null,
 ): Promise<BotSource | null> {
+  // somebody removed it (128-remove-number)
+  if (number.removingAt) return null;
   if (run?.trigger === 'webhook') {
     if (!run.agentId) return null;
     const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));

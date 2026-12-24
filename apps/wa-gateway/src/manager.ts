@@ -20,6 +20,8 @@ export class GatewayManager {
   private running: Promise<void> | undefined;
   private again = false;
   private stopping = false;
+  /** Logouts that may wait for a connection, beside the passes so no other number waits (AD-148). */
+  private readonly unlinks = new Set<Promise<unknown>>();
   private readonly log: Logger;
 
   constructor(
@@ -81,21 +83,39 @@ export class GatewayManager {
       const held = this.sessions.get(n.id);
       if (held) {
         held.desiredVersion = n.desiredVersion;
-        if (n.desiredState === 'logout') await held.logout();
+        if (n.desiredState === 'logout') {
+          const connected = held.isOpen;
+          const done = this.beside(n.id, held.logout());
+          if (connected) await done;
+        }
         continue;
       }
       const session = new Session(n, this.deps, (s) => {
         if (this.sessions.get(n.id) === s) this.sessions.delete(n.id);
       });
       this.sessions.set(n.id, session);
-      try {
-        const ok = await session.start();
-        if (!ok && this.sessions.get(n.id) === session) this.sessions.delete(n.id);
-      } catch (err) {
-        this.log.error({ err, numberId: n.id }, 'session start failed');
-        if (this.sessions.get(n.id) === session) this.sessions.delete(n.id);
-      }
+      const started = this.run(n.id, session);
+      if (n.desiredState === 'logout') void this.beside(n.id, started);
+      else await started;
     }
+  }
+
+  private async run(id: string, session: Session): Promise<void> {
+    try {
+      const ok = await session.start();
+      if (!ok && this.sessions.get(id) === session) this.sessions.delete(id);
+    } catch (err) {
+      this.log.error({ err, numberId: id }, 'session start failed');
+      if (this.sessions.get(id) === session) this.sessions.delete(id);
+    }
+  }
+
+  private beside(numberId: string, work: Promise<void>): Promise<void> {
+    const done = work
+      .catch((err) => this.log.error({ err, numberId }, 'logout failed'))
+      .finally(() => this.unlinks.delete(done));
+    this.unlinks.add(done);
+    return done;
   }
 
   /** Ends every session without logout and releases every lock (criterion 10). */
@@ -105,6 +125,7 @@ export class GatewayManager {
     await this.options.subscriber.unsubscribe().catch(() => undefined);
     await this.running?.catch(() => undefined);
     await Promise.all([...this.sessions.values()].map((s) => s.stop('shutdown')));
+    await Promise.all(this.unlinks);
   }
 
   counts(): { held: number; connected: number } {

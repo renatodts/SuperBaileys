@@ -140,4 +140,5 @@ export const inbox = {
   searchTooSlow: 'This search took too long. Try one more word.',
   searchPreparing: 'Message search will be ready in a few minutes.',
   laterMessages: 'Later messages',
+  conversationGone: 'This conversation is no longer available.',
 } as const;

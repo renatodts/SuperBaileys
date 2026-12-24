@@ -142,6 +142,12 @@ describe('audit log sentences', () => {
     expect(s('number.bot', { label: 'Loja', agent: 'Vendas', from: 'Recepção' })).toBe(
       'Renato trocou o bot do número Loja: de Recepção para Vendas',
     );
+    expect(s('number.removed', { label: 'Loja', last4: '1234' })).toBe(
+      'Renato removeu o número do WhatsApp Loja (final 1234) e o histórico dele',
+    );
+    expect(s('number.removed', { label: 'Loja', last4: null })).toBe(
+      'Renato removeu o número do WhatsApp Loja e o histórico dele',
+    );
     expect(s('number.bot', { label: 'Loja', agent: null, from: 'Vendas' })).toBe(
       'Renato tirou o bot Vendas do número Loja',
     );

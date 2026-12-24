@@ -129,7 +129,8 @@ const audits = (workspaceId: string) =>
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.targetType, 'store')))
-      .orderBy(desc(auditLog.createdAt)),
+      // lines of one transaction share their time: the name of the action settles their order
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.action)),
   );
 
 describe('the currency of the platform (103-platform-currency)', () => {

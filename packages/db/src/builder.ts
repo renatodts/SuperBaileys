@@ -76,6 +76,7 @@ import {
   workspaces,
 } from './schema.js';
 import { storeIsOn } from './stores.js';
+import { isKept } from './wa.js';
 
 // The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
 // of a proposal (always rolled back), "Apply" and its undo. Everything goes through the editors'
@@ -203,7 +204,7 @@ export async function builderCatalog(
   const nums = await tx
     .select({ label: waNumbers.label, agentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.workspaceId, workspaceId))
+    .where(and(eq(waNumbers.workspaceId, workspaceId), isKept))
     .orderBy(asc(waNumbers.label));
   const departmentRows = await tx
     .select({ id: departments.id, name: departments.name, agentId: departments.botAgentId })

@@ -394,16 +394,16 @@ terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
 
-| Command                                                                      | What it does                                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev workspace (development only)                                       |
-| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                |
-| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
-| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
-| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
-| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
-| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
-| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+| Command                                                                      | What it does                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev workspace (development only)                                                  |
+| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                           |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>`            |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                                    |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                               |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)                   |
+| `logout <numberId>`                                                          | unlinks the device, connecting first if offline (30 s at most), and deletes its credentials |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                           |
 
 Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
 
@@ -538,6 +538,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     linked devices. Last, send a poll from the panel (the button beside the attach button), vote on the
     other phone and look at the count in the panel. Report any message that still shows as unsupported
     and whether the vote arrived.
+17. Removing a number: link the test number, disconnect it in the panel, then remove it with the three dots of its card. Within a
+    minute the device leaves **Linked devices** on the phone, and the number and its conversations are gone from the panel. Report
+    whether the device left the list. Use a test number only: its history is deleted for good.
 
 ## Continuous deployment (Coolify)
 

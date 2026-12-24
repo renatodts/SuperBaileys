@@ -3,6 +3,7 @@ export * from './flow-reads.js';
 export * from './inbox-distribute.js';
 export * from './legacy-names.js';
 export * from './media.js';
+export * from './number-removal.js';
 export * from './privacy.js';
 export * from './queues.js';
 export * from './realtime.js';
