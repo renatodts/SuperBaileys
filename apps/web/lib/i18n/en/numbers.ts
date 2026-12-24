@@ -12,9 +12,6 @@ export const numbers = {
   changeBot: 'Change bot',
   chooseBot: 'Choose bot',
   noQueue: 'No queue',
-  showWhenTheCustomerIsTyping: 'Show when the customer is typing',
-  withAConversationOpenInThe:
-    'With a conversation open in the panel, the phone may stop notifying about new messages.',
   historyLoading: 'History: loading…',
   historySync: 'History sync',
   newNumber: 'New WhatsApp number',
