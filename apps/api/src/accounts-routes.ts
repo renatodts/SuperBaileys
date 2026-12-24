@@ -31,6 +31,7 @@ import {
   listCompanies,
   listInvitations,
   listMembers,
+  listWorkspaces,
   type Manager,
   MODES,
   manageCtx,
@@ -51,6 +52,7 @@ import {
   setMode,
   setSessionAgency,
   setupNeeded,
+  setWorkspaceLimits,
   storesOn,
   type Tx,
   updateAgency,
@@ -104,10 +106,16 @@ export interface AccountsRouteContext {
 
 const uuid = z.string().uuid();
 const limit = z.number().int().min(0).max(1_000_000).nullable().optional();
-const limitsBody = z
-  .object({ companies: limit, numbers: limit, users: limit })
-  .strict()
-  .transform((l) => Object.fromEntries(Object.entries(l).filter(([, v]) => typeof v === 'number')));
+const limitsOf = <T extends z.ZodRawShape>(shape: T) =>
+  z
+    .object(shape)
+    .strict()
+    .transform((l) =>
+      Object.fromEntries(Object.entries(l).filter(([, v]) => typeof v === 'number')),
+    );
+/** Of an organization, and of a workspace (118-workspaces-only criterion 12). */
+const limitsBody = limitsOf({ companies: limit });
+const workspaceLimits = limitsOf({ numbers: limit, users: limit });
 const name80 = z.string().trim().min(1).max(80);
 const password = z.string().min(1).max(1024);
 
@@ -270,6 +278,19 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         }),
       );
       return reply.code(201).send(inv);
+    }),
+  );
+
+  app.get(
+    '/admin/workspaces',
+    superAdmin(async () => sys((tx) => listWorkspaces(tx))),
+  );
+  app.patch(
+    '/admin/workspaces/:id',
+    superAdmin(async (req, _reply, actor) => {
+      const id = param(req, 'id');
+      const b = body(z.object({ limits: workspaceLimits }).strict(), req);
+      return sys((tx) => setWorkspaceLimits(tx, actor, id, b.limits));
     }),
   );
 

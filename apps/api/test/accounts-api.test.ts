@@ -245,7 +245,7 @@ describe('S1: first install to the first master', () => {
     const res = await as(superCookie).send('POST', '/admin/agencies', {
       name: 'Agência Sol',
       slug: `sol-${run}`,
-      limits: { companies: 3, numbers: 1, users: null },
+      limits: { companies: 3 },
       masterEmail: email('mario'),
     });
     expect(res.statusCode).toBe(201);
@@ -253,7 +253,7 @@ describe('S1: first install to the first master', () => {
     agencyId = body.agency.id;
     expect(body.agency).toMatchObject({
       status: 'active',
-      limits: { companies: 3, numbers: 1 },
+      limits: { companies: 3 },
       // 86-agency-first-company criterion 1: born with its default company
       usage: { companies: 1 },
     });
@@ -388,13 +388,29 @@ describe('S3/S4: companies, limits and the team', () => {
     ]);
   });
 
-  it('numbers stop at the agency limit (criterion 14)', async () => {
+  it('the super-admin limits a workspace, and its numbers stop there (118 criterion 12)', async () => {
+    const url = `/admin/workspaces/${companyX}`;
+    const limits = { numbers: 1, users: null };
+    expect((await as(masterCookie).send('PATCH', url, { limits })).statusCode).toBe(403);
+    expect((await as(masterCookie).get('/admin/workspaces')).statusCode).toBe(403);
+    expect(
+      (await as(superCookie).send('PATCH', url, { limits: { companies: 1 } })).statusCode,
+    ).toBe(400);
+    expect((await as(superCookie).send('PATCH', url, { limits })).json()).toMatchObject({
+      id: companyX,
+      limits: { numbers: 1 },
+    });
     const m = as(masterCookie);
-    const one = await m.send('POST', '/numbers', { companyId: companyX, label: 'Balcão' });
-    expect(one.statusCode).toBe(201);
-    const two = await m.send('POST', '/numbers', { companyId: companyY, label: 'Outro' });
+    const add = (companyId: string, label: string) =>
+      m.send('POST', '/numbers', { companyId, label });
+    expect((await add(companyX, 'Balcão')).statusCode).toBe(201);
+    const two = await add(companyX, 'Outro');
     expect(two.statusCode).toBe(422);
     expect(two.json()).toEqual({ error: 'limit_reached', limit: 'numbers', max: 1 });
+    const list = (await as(superCookie).get('/admin/workspaces')).json();
+    expect(list.find((w: { id: string }) => w.id === companyX)).toMatchObject({
+      usage: { numbers: 1 },
+    });
   });
 
   it('invites a company admin and an agent; the admin manages only agents (criteria 19, 22)', async () => {
@@ -509,9 +525,9 @@ describe('S2: block and unblock (criteria 10, 11)', () => {
 
   it('edits limits with PATCH (criterion 9)', async () => {
     const r = await as(superCookie).send('PATCH', `/admin/agencies/${agencyId}`, {
-      limits: { numbers: 3 },
+      limits: { companies: 4 },
     });
-    expect(r.json()).toMatchObject({ limits: { numbers: 3 } });
+    expect(r.json()).toMatchObject({ limits: { companies: 4 } });
   });
 });
 

@@ -12,8 +12,8 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 **Build started:** 2026-12-23 on `main` at bb1398d6 (features 112 to 117 and migration 0079 in). What they brought that uses the old names
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
-**Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 goes in two: brand and
-domains, then limits; the modes moved to S3. See the notes at the end.
+**Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 went in two: brand and
+domains (188), then limits; the modes moved to S3. See the notes at the end.
 
 ## Request
 
@@ -318,3 +318,16 @@ ids. It still needs Renato's yes, and S7 works without it.
 - Left for S3: the card of a domain with no active workspace gets a link to the list where one is unarchived.
 - `pnpm compat:check`: 2,214 tests, the one expected failure. 19 file tests failed first because the local test storage was full of old
   buckets; they passed with it empty.
+
+## S2, limits, what was built
+
+- `companies.limits` (migration 0083), filled from each organization. A trigger does the same for a workspace made later, by v0.1.0 too.
+  Personal, which shows no limits, gets none.
+- Settings › Platform › Workspaces, for the super-admin: every workspace, what it uses and its limits. S3 brings creating and archiving here.
+- The organization keeps only its limit of workspaces, until S3. Masters count in no workspace until S3 makes them admins.
+- `lockAgency` takes `for no key update`: with `for update`, every row naming the organization, the log's too, waited for it, and a
+  workspace locked first made a deadlock.
+- In Personal the limits a workspace had wait, unused, since no screen shows them.
+- **Review** (fresh agent): 1 high, 1 medium, 2 low, all taken but one: a workspace made later starts with the old limits of its
+  organization, which ends in S3. **Visual review:** two rounds, the last with the three passing. `pnpm compat:check`: 2,214 tests, the one
+  expected failure.

@@ -5,7 +5,7 @@ import {
   type AuthCipher,
   addNumber,
   agentNamesByNumber,
-  assertRoom,
+  assertNumberRoom,
   audit,
   canManageCrm,
   cleanSignature,
@@ -763,9 +763,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (!role || !auth.access.activeAgencyId) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       const agencyId = auth.access.activeAgencyId;
-      // Agency-wide numbers limit under the agency lock (05-accounts criterion 14, break H1).
       const row = await scoped(auth, async (tx) => {
-        await assertRoom(tx, agencyId, 'numbers');
+        await assertNumberRoom(tx, agencyId, body.data.companyId);
         const n = await addNumber(tx, agencyId, body.data.companyId, body.data.label);
         await audit(tx, auth.session.user, {
           agencyId,

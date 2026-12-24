@@ -74,3 +74,22 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
   await expect(tabs).toHaveCount(0);
   await expect(agencyPicker(page).locator('option:checked')).toHaveText(`${name} · Bloqueada`);
 });
+
+test('the super-admin limits a workspace in Platform (118 criterion 12) @phone', async ({
+  page,
+}) => {
+  await login(page, E2E_SUPER_EMAIL);
+  await page.goto('/settings/platform?tab=workspaces');
+  const row = page.getByRole('table', { name: 'Workspaces' }).getByRole('row').nth(1);
+  const people = async (value: string) => {
+    await row.getByRole('button', { name: /^Limites de/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Pessoas').fill(value);
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await people('90');
+  await expect(row).toContainText('de 90 pessoas');
+  await people('');
+  await expect(row).not.toContainText('de 90');
+});

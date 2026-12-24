@@ -25,7 +25,7 @@ describe('account wording (05-accounts)', () => {
       'Limite de workspaces atingido (2). Fale com o administrador da plataforma.',
     );
     expect(accountErrorText(pt, 'limit_reached', { limit: 'numbers', max: 1 })).toBe(
-      'Limite de números atingido (1). Fale com o administrador da plataforma.',
+      'Limite de números do WhatsApp atingido (1). Fale com o administrador da plataforma.',
     );
   });
 

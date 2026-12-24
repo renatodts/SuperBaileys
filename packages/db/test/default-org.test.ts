@@ -322,25 +322,6 @@ describe('defaults first, self as master (criteria 7, 8)', () => {
     expect(inv.invitation?.role).toBe('master');
   });
 
-  it('masterSelf with no room for a user is refused and creates nothing', async () => {
-    const r = await setup();
-    if (r.status !== 'created') throw new Error('setup');
-    expect(
-      await err(
-        withSystem(owner.db, (tx) =>
-          createAgency(
-            tx,
-            { id: r.userId, name: 'Renato' },
-            { name: 'Cheia', slug: 'cheia', limits: { users: 0 }, masterSelf: true },
-          ),
-        ),
-      ),
-    ).toBe('422 limit_reached');
-    expect(await owner.db.select().from(agencies).where(eq(agencies.slug, 'cheia'))).toHaveLength(
-      0,
-    );
-  });
-
   it('without masterSelf a master e-mail is still required', async () => {
     expect(
       await err(

@@ -3,8 +3,8 @@ export const accounts = {
   companyAdmin: 'Workspace admin',
   attendant: 'Attendant',
   companies: 'workspaces',
-  numbers: 'numbers',
-  users: 'users',
+  numbers: 'WhatsApp numbers',
+  users: 'people',
   thisLinkIsValidFor7: 'This link is valid for 7 days and is shown only now.',
   thisLinkIsValidFor24: 'This link is valid for 24 hours and is shown only now.',
   thisInvitationHasExpiredWasAlready:
@@ -70,6 +70,7 @@ export const accounts = {
   whoUnblockedTheAgencyName: '{who} unblocked the organization {name}',
   whoCreatedTheCompanyName: '{who} created the workspace {name}',
   whoRenamedTheCompanyFromTo: '{who} renamed the workspace {from} to {to}',
+  whoChangedTheCompanysLimits: '{who} changed the limits of the workspace {name}',
   whoArchivedTheCompanyName: '{who} archived the workspace {name}',
   whoErasedTheCompanyName: '{who} erased the workspace {name} and everything in it',
   whoErasedTheAccountOf: '{who} erased the account of {name}',

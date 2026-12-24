@@ -14,7 +14,7 @@ import { Icon } from '../visual';
 import { openAgency } from './agency-choice';
 import { useSettings } from './parts';
 
-type Limits = { companies?: number; numbers?: number; users?: number };
+type Limits = { companies?: number };
 export interface Agency {
   id: string;
   name: string;
@@ -25,42 +25,26 @@ export interface Agency {
   domain: string | null;
   isDefault: boolean;
 }
-const limitFields = (tr: Translate) =>
-  [
-    ['companies', tr('admin.companies')],
-    ['numbers', tr('common.numbers')],
-    ['users', tr('admin.users')],
-  ] as const;
-
-/** Reads the three limit inputs of a form; null when one is not a whole number. */
-function limitsFrom(tr: Translate, f: FormData): Record<string, number | null> | null {
-  const out: Record<string, number | null> = {};
-  for (const [k] of limitFields(tr)) {
-    const v = parseLimitInput(String(f.get(k) ?? ''));
-    if (v === 'invalid') return null;
-    out[k] = v;
-  }
-  return out;
+/** How many workspaces it may have; null when it is not a whole number. */
+function limitsFrom(f: FormData): Record<string, number | null> | null {
+  const v = parseLimitInput(String(f.get('companies') ?? ''));
+  return v === 'invalid' ? null : { companies: v };
 }
 
 function LimitInputs({ limits }: { limits?: Limits }) {
   const tr = useT();
   return (
-    <>
-      {limitFields(tr).map(([k, label]) => (
-        <label key={k}>
-          {label}
-          <input
-            name={k}
-            placeholder={tr('admin.noLimit')}
-            inputMode="numeric"
-            pattern="[0-9]*"
-            size={6}
-            defaultValue={limits?.[k] ?? ''}
-          />
-        </label>
-      ))}
-    </>
+    <label>
+      {tr('admin.companies')}
+      <input
+        name="companies"
+        placeholder={tr('admin.noLimit')}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        size={6}
+        defaultValue={limits?.companies ?? ''}
+      />
+    </label>
   );
 }
 
@@ -73,12 +57,8 @@ function usageLine(tr: Translate, a: Agency): string {
     part(a.usage.companies, a.limits.companies, (n) =>
       tr('settings.usedCompanies', { n, count: a.limits.companies ?? a.usage.companies }),
     ),
-    part(a.usage.numbers, a.limits.numbers, (n) =>
-      tr('settings.usedNumbers', { n, count: a.limits.numbers ?? a.usage.numbers }),
-    ),
-    part(a.usage.users, a.limits.users, (n) =>
-      tr('settings.usedPeople', { n, count: a.limits.users ?? a.usage.users }),
-    ),
+    tr('settings.usedNumbers', { n: String(a.usage.numbers), count: a.usage.numbers }),
+    tr('settings.usedPeople', { n: String(a.usage.users), count: a.usage.users }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -185,7 +165,7 @@ function NewAgency({
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const limits = limitsFrom(tr, f);
+    const limits = limitsFrom(f);
     if (!limits) return setError(tr('admin.limitsMustBeWholeNumbers'));
     const r = await run(() =>
       api<{ agency: { id: string; name: string }; invitation: { token: string } | null }>(
@@ -280,7 +260,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
   // 91-operation-mode criteria 9, 10: with one agency, only what no other screen has
   const several = severalAgencies(me);
   const named = severalCompanies(me);
-  const limited = named || Object.keys(a.limits).length > 0;
+  const limited = named || a.limits.companies !== undefined;
   const blocked = a.status !== 'active';
 
   async function setStatus(to: 'block' | 'unblock') {
@@ -299,7 +279,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
     e.preventDefault();
     agencies.say(null);
     const f = new FormData(e.currentTarget);
-    const limits = limited ? limitsFrom(tr, f) : undefined;
+    const limits = limited ? limitsFrom(f) : undefined;
     if (limits === null) return setError(tr('admin.limitsMustBeWholeNumbers'));
     // only what is on screen: the rest stays as it is
     const r = await run(() =>

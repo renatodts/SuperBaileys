@@ -28,6 +28,15 @@ export const settings: Record<keyof typeof en, string> = {
   allCompanies: 'Todos os workspaces',
   nPeople: '{n, plural, one {# pessoa} other {# pessoas}}',
   nCompanies: '{n, plural, one {# workspace} other {# workspaces}}',
+  limitsOf: 'Limites de {name}',
+  overLimit: '{used} (limite: {max})',
+  pendingInvitations: '{n, plural, one {# convite pendente} other {# convites pendentes}}',
+  inUse: 'Em uso: {n}',
+  inUseAndInvited:
+    'Em uso: {n, plural, one {# pessoa} other {# pessoas}} e {pending, plural, one {# convite pendente, que também conta} other {# convites pendentes, que também contam}}',
+  limitsSaved: 'Limites salvos.',
+  limitsHint:
+    'Deixe em branco para não limitar. O que já existe acima do limite continua funcionando.',
   companySaved: 'Workspace salvo.',
   couldntLoadTheList: 'Não foi possível carregar a lista.',
   roleInC: 'Papel em {c}',
