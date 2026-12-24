@@ -112,6 +112,7 @@ import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { oldMe, speakOldNames, withOldNames } from './legacy-names.js';
+import { mainAddress, rememberMainAddress } from './main-address.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
@@ -232,6 +233,8 @@ function meOf(
   mode: Mode,
   currency: Currency,
   defaults: readonly string[] = [],
+  /** Where the platform opens, or null when it is not known yet. */
+  main: string | null = null,
 ) {
   return {
     user: auth.session.user,
@@ -243,6 +246,8 @@ function meOf(
       isDefault: defaults.includes(id),
     })),
     isSuperAdmin: auth.session.isSuperAdmin,
+    // 123-settings-order criterion 8: on a workspace's domain, for the super-admin alone
+    ...(auth.platformElsewhere ? { platform: { address: main } } : {}),
     canManageTeam: auth.access.workspaces.some((c) => c.role === 'admin'),
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
@@ -272,6 +277,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await getMode(db),
       await getCurrency(db),
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultWorkspaceIds(tx)) : [],
+      auth.platformElsewhere ? await mainAddress({ db, redis }) : null,
     );
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
@@ -349,7 +355,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    const { access, pin, isSuperAdmin } = r;
+    const { access, pin, isSuperAdmin, platformElsewhere } = r;
     const workspaceId = pin?.workspaceId ?? null;
     const { token } = await createSession(db, user.id, undefined, workspaceId);
     await auditLogin(db, user);
@@ -361,7 +367,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       workspaceId,
       expiresAt: new Date(),
     };
-    return me({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
+    const actor = { id: user.id, name: user.name, roleIn: () => null };
+    return me({ session, access, actor, platformElsewhere });
   });
 
   app.post(
@@ -375,7 +382,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   app.get(
     '/me',
-    authed(async (_req, _reply, auth) => me(auth)),
+    authed(async (req, _reply, auth) => {
+      if (auth.session.isSuperAdmin && !auth.pin && deps.ownerDb)
+        await rememberMainAddress({ ownerDb: deps.ownerDb, redis }, req);
+      return me(auth);
+    }),
   );
 
   // "Mark as read" (07-read-receipts criterion 2): each person sets their own.

@@ -101,6 +101,7 @@ function FieldDialog({
   const words = fieldWords(tr).deal;
   const [draft, setDraft] = useState(() => draftOf(field));
   const [error, setError] = useState<string | null>(null);
+  const say = useToast('success');
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const leave = () => (isDirty(field, draft) ? setAsking(true) : onClose());
@@ -112,6 +113,7 @@ function FieldDialog({
     try {
       await fn();
       await onSaved();
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);

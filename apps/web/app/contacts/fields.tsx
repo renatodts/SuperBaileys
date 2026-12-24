@@ -472,6 +472,7 @@ export function FieldsAdmin({
   const { fields, reload } = useFields(workspaceId, 'contact');
   const [error, setError] = useState<string | null>(null);
   const refuse = useToast('error');
+  const say = useToast('success');
   // "New field" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
@@ -501,6 +502,7 @@ export function FieldsAdmin({
     try {
       await fn();
       await reload();
+      say(tr('common.saved'));
       return true;
     } catch (err) {
       (form ? setError : refuse)(errorOf(tr, err, deleting));

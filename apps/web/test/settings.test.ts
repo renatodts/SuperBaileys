@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   agencyAddress,
+  defaultBrandAddress,
   hasSettings,
   invitationsOf,
   isSection,
@@ -10,7 +11,9 @@ import {
   settingsHome,
   settingsSections,
   standing,
+  startsGroup,
   tabOf,
+  tabsOf,
   teamAddress,
 } from '../lib/settings';
 import { pt } from './tr';
@@ -18,15 +21,46 @@ import { pt } from './tr';
 const attendant = { isSuperAdmin: false, canManageTeam: false };
 const admin = { ...attendant, canManageTeam: true };
 const superAdmin = { ...attendant, isSuperAdmin: true };
-const ids = (me: typeof attendant) => settingsSections(pt, me).map((s) => s.id);
+const ids = (me: Parameters<typeof settingsSections>[1]) =>
+  settingsSections(pt, me).map((s) => s.id);
 
 describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('follow what the person can manage', () => {
     expect(ids(attendant)).toEqual(['profile']);
-    const workspace = ['profile', 'people', 'service', 'sales', 'brand', 'privacy', 'workspace'];
+    const workspace = ['profile', 'workspace', 'people', 'service', 'sales', 'brand', 'privacy'];
     expect(ids(admin)).toEqual(workspace);
-    expect(ids(superAdmin)).toEqual(['profile', 'platform']);
+    // the default brand is set in the same place as a workspace's (123-settings-order criterion 4)
+    expect(ids(superAdmin)).toEqual(['profile', 'brand', 'platform']);
+    expect(ids({ ...superAdmin, mode: 'personal' })).toEqual(['profile', 'platform']);
     expect(ids({ ...admin, isSuperAdmin: true })).toEqual([...workspace, 'platform']);
+  });
+  it('are parted by a line after the workspace and before the platform (123 criterion 1)', () => {
+    const lines = (me: Parameters<typeof settingsSections>[1]) => {
+      const list = settingsSections(pt, me);
+      return list.filter((_, i) => startsGroup(list, i)).map((s) => s.id);
+    };
+    expect(lines(attendant)).toEqual([]);
+    expect(lines(admin)).toEqual(['people']);
+    expect(lines({ ...admin, isSuperAdmin: true })).toEqual(['people', 'platform']);
+    expect(lines(superAdmin)).toEqual(['brand', 'platform']);
+  });
+  it('have on a workspace’s domain only the way to the platform (123 criterion 8)', () => {
+    const there = { ...attendant, platform: { address: null } };
+    expect(ids(there)).toEqual(['profile', 'platform']);
+    expect(hasSettings(there)).toBe(true);
+    expect(settingsSections(pt, there)[1]?.tabs.map((t) => t.id)).toEqual(['elsewhere']);
+  });
+  it('have the default brand once, with no domain (123 criteria 4, 5)', () => {
+    const both = { ...admin, isSuperAdmin: true };
+    const list = settingsSections(pt, both);
+    const brand = list.find((s) => s.id === 'brand');
+    if (!brand) throw new Error('no brand');
+    expect(tabsOf(brand, 'default').map((t) => t.id)).toEqual(['brand']);
+    expect(tabsOf(brand, 'c1').map((t) => t.id)).toEqual(['brand', 'domain']);
+    expect(list.at(-1)?.tabs.map((t) => t.id)).not.toContain('brand');
+    expect(defaultBrandAddress(superAdmin)).toBe('/settings/brand?tab=brand&workspace=default');
+    expect(defaultBrandAddress({ ...both, mode: 'personal' })).toBe('/settings/brand?tab=brand');
+    expect(defaultBrandAddress({ ...superAdmin, mode: 'personal' })).toBe('/settings/platform');
   });
   it('are in the main navigation only for who manages something', () => {
     expect([attendant, admin, superAdmin].map(hasSettings)).toEqual([false, true, true]);
@@ -39,7 +73,7 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('know their own addresses and tabs', () => {
     expect(isSection('people')).toBe(true);
     expect(isSection('toString')).toBe(false);
-    const people = settingsSections(pt, admin)[1];
+    const people = settingsSections(pt, admin)[2];
     if (!people) throw new Error('no people');
     expect(tabOf(people, 'invitations')).toBe('invitations');
     expect(tabOf(people, 'nope')).toBe('team');

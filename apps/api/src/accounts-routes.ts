@@ -128,7 +128,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     if (!u) throw new InboxError(404, 'not_found');
     const r = await requestAccess(db, req, u);
     if (!r) throw new InboxError(404, 'not_found');
-    const { access, pin, isSuperAdmin } = r;
+    const { access, pin, isSuperAdmin, platformElsewhere } = r;
     const workspaceId = pin?.workspaceId ?? null;
     const { token } = await createSession(db, userId, undefined, workspaceId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
@@ -139,7 +139,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       workspaceId,
       expiresAt: new Date(),
     };
-    return c.meOf({ session, access, actor: actorFor(session, access) });
+    return c.meOf({ session, access, actor: actorFor(session, access), platformElsewhere });
   };
 
   // ---------------------------------------------------------------- first install (S1)

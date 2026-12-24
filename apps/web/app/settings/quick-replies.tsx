@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
@@ -92,6 +93,7 @@ function ReplyDialog({
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
+  const say = useToast('success');
   const [text, setText] = useState(reply?.text ?? '');
   const [busy, setBusy] = useState(false);
   const title = reply
@@ -108,6 +110,7 @@ function ReplyDialog({
     try {
       if (reply) await api(`/quick-replies/${reply.id}`, { method: 'PATCH', body });
       else await api('/quick-replies', { method: 'POST', body: { workspaceId, ...body } });
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);

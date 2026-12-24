@@ -23,6 +23,11 @@ export interface Auth {
   session: Session;
   access: Access;
   actor: Actor;
+  /**
+   * A super-admin on a workspace's domain, where they have no power over the platform: only for telling
+   * them where it opens (AD-143), never for a permission.
+   */
+  platformElsewhere?: boolean;
   /** What the request's host belongs to (AD-026, AD-100), or null on the main host. */
   pin?: PanelPin | null;
 }
@@ -44,11 +49,22 @@ export async function requestAccess(
   db: Db,
   req: FastifyRequest,
   user: { id: string; isSuperAdmin: boolean },
-): Promise<{ access: Access; pin: PanelPin | null; isSuperAdmin: boolean } | null> {
+): Promise<{
+  access: Access;
+  pin: PanelPin | null;
+  isSuperAdmin: boolean;
+  platformElsewhere: boolean;
+} | null> {
   const pin = await hostPin(db, req);
   const access = await loadAccess(db, user.id, pin);
   if (pin && !access.ctx) return null;
-  return { access, pin, isSuperAdmin: user.isSuperAdmin && !pin?.workspaceId };
+  const here = !pin?.workspaceId;
+  return {
+    access,
+    pin,
+    isSuperAdmin: user.isSuperAdmin && here,
+    platformElsewhere: user.isSuperAdmin && !here,
+  };
 }
 
 declare module 'fastify' {
@@ -109,7 +125,13 @@ export async function authenticate(db: Db, req: FastifyRequest): Promise<Auth | 
   // something only on the kind of host it began on, and a workspace's only on that workspace's (AD-100).
   if (!r || (r.pin?.workspaceId ?? null) !== found.workspaceId) return null;
   const session = { ...found, isSuperAdmin: r.isSuperAdmin };
-  return { session, access: r.access, actor: actorFor(session, r.access), pin: r.pin };
+  return {
+    session,
+    access: r.access,
+    actor: actorFor(session, r.access),
+    platformElsewhere: r.platformElsewhere,
+    pin: r.pin,
+  };
 }
 
 export function unauthenticated(reply: FastifyReply) {

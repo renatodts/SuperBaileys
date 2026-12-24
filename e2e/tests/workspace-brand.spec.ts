@@ -15,7 +15,8 @@ async function openBrand(page: Page) {
 }
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const place = (page: Page) => page.getByRole('main').getByRole('combobox', { name: 'Workspace' });
+const place = (page: Page) =>
+  page.getByRole('main').getByRole('combobox', { name: /^(Workspace|Marca de)$/ });
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
 test('an admin sets the brand of a workspace, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
@@ -80,7 +81,10 @@ test('the super-admin sets the default brand, which shows before signing in (118
   browser,
 }, info) => {
   await login(page, E2E_SUPER_EMAIL);
+  // the old address
   await page.goto('/settings/platform?tab=brand');
+  await expect(page).toHaveURL(/\/settings\/brand\?tab=brand&workspace=default/);
+  await expect(page.getByRole('heading', { name: 'Marca padrão' })).toBeVisible();
   const name = `Casa ${info.project.name}`;
   await appName(page).fill(name);
   const again = page.waitForEvent('load');

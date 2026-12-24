@@ -3,7 +3,7 @@ export const profile = {
   passwordChangedYourOtherSessionsWere: 'Password changed. Your other sessions were ended.',
   markMessagesAsRead: 'Mark messages as read on WhatsApp',
   theTicksTurnBlue:
-    "The customer sees blue ticks when you open a conversation assigned to you. When off, the ticks don't turn blue, even if you reply here.",
+    "The customer sees blue ticks when you open a conversation assigned to you. When off, the ticks don't turn blue.",
   whetherTheBotAnswers: 'Sets whether the bot answers when the customer writes again.',
   botAfterIResolve: 'Bot after I resolve a conversation',
   signMyMessages: 'Sign my messages',

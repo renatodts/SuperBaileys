@@ -32,6 +32,8 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   await shot(page, 'menu-light');
   await option('Escuro').click();
   await expect.poll(() => scheme(page)).toBe('dark');
+  // the menu stays, with the choice marked (123-settings-order criterion 2)
+  await expect(option('Escuro')).toBeChecked();
   const dark = await ink(page);
   expect(dark).not.toBe(light);
 
@@ -54,12 +56,16 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   await expect.poll(() => scheme(other)).toBe('dark');
   await account.click();
 
-  // by keyboard, from My profile past the system's to Light, on a dark system
+  // by keyboard, from My profile to the row, on the choice that holds, and back to Light, on a dark system
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await expect(option('Escuro')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
   await expect.poll(() => ink(page)).toBe(light);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Sair' })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(account).toBeFocused();
   await shot(page, 'light-on-dark-system');
   await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -69,6 +75,7 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   // back to the system's, which it follows live
   await account.click();
   await option('Sistema').click();
+  await page.keyboard.press('Escape');
   await expect.poll(() => ink(page)).toBe(dark);
   await page.emulateMedia({ colorScheme: 'light' });
   await expect.poll(() => ink(page)).toBe(light);
@@ -86,7 +93,6 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   await shot(page, 'profile-dark');
 
   // signed out, the page of signing in keeps it
-  await account.click();
   await page.getByRole('menuitem', { name: 'Sair' }).click();
   await expect(page).toHaveURL(/\/login/);
   await expect.poll(() => scheme(page)).toBe('dark');

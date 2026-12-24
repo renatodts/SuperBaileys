@@ -118,6 +118,10 @@
 .settings-head:has(> .settings-action) > label {
   margin-left: auto;
 }
+/* with nothing in it, it takes no gap: the selector stays where it is */
+.settings-head > .settings-action:empty {
+  display: none;
+}
 .page.settings .tabs {
   flex-wrap: nowrap;
   width: auto;
@@ -645,6 +649,20 @@ button.settings-back {
 }
 .modal .privacy-list li > :first-child {
   flex: 1 1 14rem;
+}
+
+/* Platform, opened on a workspace's domain (123-settings-order) */
+.settings-tab > .ui-card.elsewhere {
+  justify-items: start;
+  gap: 14px;
+}
+.elsewhere :is(.empty-icon, h2, p) {
+  margin: 0;
+}
+.elsewhere-address {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 /* A domain that waits for its workspace (118-workspaces-only) */

@@ -14,6 +14,18 @@ button.ui-menu-button.ui-menu-dots {
   height: 38px;
   min-height: 0;
   padding: 0;
+  background: none;
+  box-shadow: none;
+}
+/* on a line of a list inside a card or panel, whose own menu is near: only the dots (ui-guidelines Components 8) */
+:is(li, tr, .ui-menu-quiet) button.ui-menu-button.ui-menu-dots {
+  border-color: transparent;
+  color: var(--muted);
+}
+:is(li, tr, .ui-menu-quiet)
+  button.ui-menu-button.ui-menu-dots:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--ink);
+  background: var(--hover);
 }
 @media (max-width: 820px) {
   button.ui-menu-button.ui-menu-dots {
@@ -79,6 +91,59 @@ button.ui-menu-button.ui-menu-dots {
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+}
+/* the choices of a group as icons, beside its heading */
+.ui-menu-row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
+}
+.ui-menu-row .ui-menu-heading {
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.ui-menu-choices {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.ui-menu-choice {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+.ui-menu-choice:hover {
+  color: var(--ink);
+}
+.ui-menu-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ui-menu-choice[aria-checked="true"] {
+  color: var(--accent);
+  background: var(--solid);
+  border-color: var(--edge);
+}
+@media (max-width: 820px) {
+  .ui-menu-choice {
+    width: 44px;
+    height: 44px;
+  }
 }
 .ui-menu-sep {
   width: calc(100% - 16px);

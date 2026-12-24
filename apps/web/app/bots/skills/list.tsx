@@ -29,6 +29,7 @@ export function SkillList({ me }: { me: Me }) {
   const [lists, setLists] = useState<SkillLists | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   const [editing, setEditing] = useState<Editing>(null);
 
   const load = useCallback(async () => {
@@ -71,9 +72,11 @@ export function SkillList({ me }: { me: Me }) {
   async function hide(id: string, on: boolean) {
     if (hiding) return;
     setError(null);
+    say(null);
     setHiding(id);
     try {
       await setHiddenItem(api, workspaceId, 'skills', id, on);
+      say(tr('common.saved'));
       await load();
     } catch {
       setError(tr('skills.theGlobalSkillCouldntBeChanged'));

@@ -56,7 +56,7 @@ otherwise. The choice changes only that person's panel; messages to customers, b
 agents read stay as they were written.
 
 **Theme.** The panel follows the light or dark theme of the device. The menu under the person's name
-(the picture at the top, on a phone) picks **System**, **Light** or **Dark** for that device only; My profile
+(the picture at the top, on a phone) picks it with three icons, **System**, **Light** and **Dark**, for that device only; My profile
 and Sign out are in the same menu.
 
 **Who is there.** The conversation's header names the colleagues who have it open right now. On
@@ -170,18 +170,18 @@ or PNG, as a photo) on the next press.
 | Category         | What is in it                                                                | Who sees it                   |
 | ---------------- | ---------------------------------------------------------------------------- | ----------------------------- |
 | My profile       | name, language, read receipts, bot after resolving, signature, password      | everybody, also by their name |
+| Workspace        | its name and its audit log                                                   | workspace admins              |
 | People           | the team and the invitations                                                 | workspace admins              |
 | Service          | queues and quick replies                                                     | workspace admins              |
 | Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
 | Brand and domain | the look of the panel and its own address                                    | workspace admins              |
 | Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
-| Workspace        | its name and its audit log                                                   | workspace admins              |
 | Platform         | accounts, workspaces, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
+The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
 
-**Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
+**Platform → Currency** is the currency of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
@@ -201,13 +201,16 @@ In Platform, **Accounts** lists everybody of the installation, with a search by 
 workspaces, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a workspace.
 
+The platform opens only on the main address of the panel. On a workspace's own domain the super-admin still sees **Platform** in the
+menu: it says why it does not open there and has a button that opens it on the authorized address, in a new tab.
+
 Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
 
 ## Brand and domain of a workspace
 
 A workspace admin gives the workspace its own look in **Settings → Brand and domain**: app name, main
 colour and logo. What you leave unset follows the default brand of the installation, which only the super-admin edits, in
-**Settings → Platform → Default brand**. People who work in a single workspace see its brand after they sign in;
+the same place, by picking **Default brand** at the top. People who work in a single workspace see its brand after they sign in;
 people of several workspaces see the default one. Invitations show the workspace's brand.
 
 When the installation offers it (ask who runs it), the **Domain** tab registers the workspace's own address, such as

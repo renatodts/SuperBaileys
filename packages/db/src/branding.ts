@@ -356,6 +356,18 @@ export const brandWorkspace = (access: {
 }): PanelWorkspace => (access.workspaces.length === 1 ? (access.workspaces[0]?.id ?? null) : null);
 
 /**
+ * Whether a workspace, or a former organization, has this host or registered it, proved or not and
+ * however long ago (123-settings-order criterion 10). For the owner connection alone.
+ */
+export async function registeredHost(ownerDb: Db, host: string): Promise<boolean> {
+  const r = await ownerDb.execute<{ held: boolean }>(sql`
+    SELECT panel_host_held(${host}, NULL, NULL, true) OR EXISTS (
+      SELECT 1 FROM workspaces w WHERE lower(w.domain_setup->'claim'->>'domain') = ${host}
+    ) AS held`);
+  return r[0]?.held ?? true;
+}
+
+/**
  * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the workspace
  * whose domain is the host, else the session's only workspace, else the former organization whose old
  * domain is the host, else the default.

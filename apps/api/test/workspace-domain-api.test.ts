@@ -195,6 +195,55 @@ describe('signing in on a workspace domain (criteria 6, 7)', () => {
     }[];
     expect(log.every((i) => i.workspace.id === id.x)).toBe(true);
   });
+  it('only a super-admin is told there where the platform opens (123-settings-order 8 to 10)', async () => {
+    const seen = async (n: string) => {
+      const cookie = await cookieOf(n, X);
+      const saved = await call('PATCH', '/me/preferences', {
+        cookie,
+        host: X,
+        payload: { receiving: true },
+      });
+      const me = (await call('GET', '/me', { cookie, host: X })).body;
+      // what a save answers replaces what the page knows
+      expect(saved.body.platform).toEqual(me.platform);
+      return me.platform;
+    };
+    const visit = async (host: string, proto = 'https') => {
+      const cookie = await cookieOf('root');
+      const res = await app.inject({
+        method: 'GET',
+        url: '/me',
+        headers: { cookie, 'x-forwarded-host': host, 'x-forwarded-proto': proto },
+      });
+      expect(res.json().platform).toBeUndefined();
+    };
+    await redis.del('panel:main-address');
+    expect(await seen('adminx')).toBeUndefined();
+    expect(await seen('rootmaster')).toEqual({ address: null });
+    // plain http, and a name that a workspace registered long ago and never proved, are not kept
+    await visit('panel.example.com', 'http');
+    await owner.db
+      .update(schema.workspaces)
+      .set({
+        domainSetup: {
+          claim: { domain: 'claimed.example.com', at: '2020-01-01T00:00:00.000Z' },
+        } as never,
+      })
+      .where(eq(schema.workspaces.id, id.w ?? ''));
+    await visit('claimed.example.com');
+    expect(await seen('rootmaster')).toEqual({ address: null });
+    await visit('panel.example.com');
+    expect(await seen('rootmaster')).toEqual({ address: 'https://panel.example.com' });
+    expect(await seen('adminx')).toBeUndefined();
+    // it became a workspace's since
+    await redis.set('panel:main-address', `https://${X}`);
+    expect(await seen('rootmaster')).toEqual({ address: null });
+    await owner.db
+      .update(schema.workspaces)
+      .set({ domainSetup: {} })
+      .where(eq(schema.workspaces.id, id.w ?? ''));
+    await redis.del('panel:main-address');
+  });
   it('a session is worth nothing on another host (break C1)', async () => {
     const there = await cookieOf('rootmaster', X);
     expect((await call('GET', '/me', { cookie: there, host: X })).status).toBe(200);

@@ -157,6 +157,7 @@ function PipelineDialog({
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
+  const say = useToast('success');
   // what is typed, by the pipeline's or a stage's id
   const [names, setNames] = useState<Record<string, string>>({});
   const [added, setAdded] = useState('');
@@ -173,6 +174,7 @@ function PipelineDialog({
         await fn();
         const read = reload();
         if (wait) await read;
+        say(tr('common.saved'));
         return true;
       } catch (err) {
         setError(errorOf(tr, err));

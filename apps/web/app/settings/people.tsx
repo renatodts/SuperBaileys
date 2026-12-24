@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel } from '@superbaileys/ui';
+import { SidePanel, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
@@ -75,6 +75,7 @@ function usePeople() {
   const router = useRouter();
   const { me, workspaceId } = useSettings();
   const removal = useRunner('toast');
+  const say = useToast('success');
   const { list: all, failed, load } = useList<Member>('/account/members');
   // who leaves the list also closes their panel
   const list = all && peopleOf(all, workspaceId);
@@ -100,7 +101,9 @@ function usePeople() {
       await api(`/account/workspaces/${workspace}/members/${id}`, { method: 'DELETE' });
       return true;
     });
-    if (ok) changed(id);
+    if (!ok) return;
+    say(tr('common.saved'));
+    changed(id);
   }
   const panel = (
     <SidePanel
@@ -185,6 +188,7 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
   const tr = useT();
   const { me, workspaces, workspacesFailed, reloadWorkspaces } = useSettings();
   const { error, busy, run } = useRunner();
+  const say = useToast('success');
   /** The access that is about to be lost: `agent` is one's own step down from admin. */
   const [asking, setAsking] = useState<{ id: string; name: string; to: 'agent' | null } | null>(
     null,
@@ -197,7 +201,9 @@ function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () =
       await api(path, { method, ...(body ? { body } : {}) });
       return true;
     });
-    if (ok) onChanged();
+    if (!ok) return;
+    say(tr('common.saved'));
+    onChanged();
   }
   const seat = (id: string) => `/account/workspaces/${id}/members/${m.id}`;
   const more = workspacesToAdd(
@@ -396,9 +402,14 @@ function useInvitations(workspaceId: string | null) {
   const showInvite = useInviteLink();
   const { list, failed, load } = useList<Invitation>('/account/invitations');
   const { run } = useRunner('toast');
+  const say = useToast('success');
 
   async function revoke(id: string) {
-    await run(() => api(`/account/invitations/${id}`, { method: 'DELETE' }));
+    const ok = await run(async () => {
+      await api(`/account/invitations/${id}`, { method: 'DELETE' });
+      return true;
+    });
+    if (ok) say(tr('settings.invitationCancelled'));
     await load();
   }
   async function renew(i: Invitation) {
