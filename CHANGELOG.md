@@ -4,6 +4,86 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
+## v0.2.0
+
+There are no organizations any more: only the platform and its workspaces. Going back to v0.1.0: on Coolify, use Rollback on
+the four apps, the api first. It does not undo what the update changed in the data, and workspaces created since then open to nobody. On any other
+install, restore the backup from before the update, which loses what came after it. From the version after this one, only a backup works.
+
+### Breaking changes
+
+- **Organizations are gone: there is the platform and there are workspaces.** After the update:
+  - Every master of an organization is an admin of each of its workspaces, and other admins can change or remove them. Only the super-admin
+    creates, archives and brings back workspaces, manages AI connections, sets the default brand and makes password links.
+  - Workspaces of a blocked organization are archived: bring back the ones you need in Settings › Platform › Workspaces.
+  - Limits of numbers and people count in each workspace, which starts with those its organization had, so the total may grow: check them in
+    the same place.
+  - Invitations to be a master that were not used stop working: invite the person to the workspace.
+  - The brand of the organization becomes the default brand. With several organizations, or in the Personal mode, each workspace gets
+    a copy of its own. The mode Multiple organizations is now Workspaces.
+  - The domain of an organization goes to its workspace. When it has several, or its only one already has a domain, it waits for the
+    super-admin to pick, in Settings › Platform, and opens as before until then. Who is signed in on it signs in once more.
+  - Each workspace keeps the AI connections it used and what its organization hid from AI agents. Give it other connections with
+    **Choose workspaces**, in Settings › Platform.
+- **Commands**: `agency add` and `master add` are gone: use `workspace add --name <text>` and, for each workspace,
+  `member add --workspace <id> --email <e-mail> --role admin`. `company add`, `company erase` and `--company` still work in this version, with a
+  notice, but `--agency` is ignored: a new workspace has no admin until you add one.
+- **Database and logs**: tables and columns say `workspace`. The old names work for the owner role in this version only. Log filters
+  use `workspaceId`, not `companyId`.
+- **A Postgres of your own** must be reached straight: a pooler such as PgBouncer refuses the `search_path` of each connection. Do not run
+  `pg_dump` while the new version starts.
+- **Read receipts are on for everyone**, also for who had turned them off. After the update, opening a conversation assigned to you also
+  turns its older unread messages blue. Each person can turn it off in My profile › Conversations.
+- **The customer's typing always shows**, and the option of each number is gone. While somebody has a conversation open, WhatsApp sees the
+  number online and the business phone may stop announcing new messages.
+- **AI agents check risky answers before sending them**: those with prices, dates, promises or actions, corrected when needed. It is on in every
+  agent, existing ones included. Those answers take some seconds more, up to 40, and use more tokens. When one cannot be corrected, the
+  conversation goes to a person. Turn off **Check before answering** in the agent's Advanced tab.
+- **AI agents search the products of the connected store**: price, whether a quantity is available and, when the store sends them, the
+  description and the addresses of the page and photo. It is on in workspaces with a store on, and the store's list price wins over another one in
+  the agent's instructions. To turn off **Search store products**: for everybody in Settings › Platform › AI › Default tools, or for one workspace
+  in Bots › AI agents › Default tools.
+
+### Added
+
+- **Search in the inbox**: people by name or phone, contacts with no conversation and any message by its words, resolved conversations
+  included. After the update the API prepares the search of messages in the background, with nothing stopped.
+- **A WhatsApp number can be removed with its history**, in the three-dot menu of the number in Devices. Contacts and deals stay. This cannot
+  be undone.
+- **An online store can sell in any of the 12 currencies**, the same one as the platform's. Stores in reais go on as they are.
+  To use another, turn the store off, change the currency of both and turn it on: nothing is converted, and sales made before are not sent any more.
+- **The test of a flow shows what each step did and why**, over each block and in the new Trace tab.
+- **People of the online store** are linked to users by e-mail, or by an admin in Settings › Sales › Store, so a sale made in the store's
+  panel has its owner here. The store needs the new, optional `GET /team`.
+- Products of the online store show their photo beside the name, in the pickers, on deals and on orders. The store needs to send
+  the new, optional `imageUrl`; `description` and `productUrl` are also new and optional, for AI agents.
+- Quick replies highlight their variables and list them when you type `{{`.
+
+### Changed
+
+- **The queues of the inbox are called departments.** Saved flows, open pages and old links keep working.
+- **Settings has a new order**: operation mode and currency are tabs of their own, and the default brand is in Brand and domain. On a workspace's
+  own domain, Platform shows the way to the main address.
+- **A new flow starts with an AI chat** instead of a welcome message and a menu. Existing flows stay as they are.
+- **Sales** has one switch: In negotiation, Won and Lost. "Close sale" is now "Mark as won", and the buttons of a reopened deal say what
+  happens to its link or order.
+- **A connected store gets sales and contacts while it is on**, unless an admin turns that off. One that was not sending before the update
+  stays that way until an admin turns it on.
+- AI connections show only what matters, and in Personal each is activated or deactivated with one button.
+- Read receipts and what the bot does after a conversation is resolved are chosen in My profile › Conversations.
+- The switches of a contact read the other way around: on means that the bot answers.
+- Tags and suggested tags are one tab of Contacts.
+- Chats keep the typing box in place, follow new messages and show "New messages" to who scrolled up.
+- Cards, dialogs and forms have one clearer layout, and loading shapes leave the screen sooner.
+
+### Fixed
+
+- A flow that goes round no longer repeats the same message: it says it once and waits for the customer. The editor warns about loops that never wait.
+- After a conversation is resolved, the AI chat knows what was said before but no longer acts on an old request.
+- Live updates in the panel could stop until a restart when the Redis connection dropped just as the server started.
+- Reopening a deal no longer says by itself that it changed after it was paid or was canceled in the store.
+- Some texts of the English panel were still in Portuguese.
+
 ## v0.1.0
 
 The first published version. The numbers start at 0 because the project is in beta. It takes the place of an earlier `v1.0.0`,
