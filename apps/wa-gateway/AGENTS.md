@@ -32,6 +32,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 
 - AD-012 - `baileys` pinned exactly and imported only here; real-phone check before go-live
 - AD-009 - intent in the database, Redis pub/sub only nudges; one owner per number
+- AD-147 - a logout of a linked number that is offline connects first, with no worker and no listener, beside the reconcile pass; 30 s, then the keys go anyway
 - AD-010 - credentials encrypted per value; changing `APP_SECRET` means relinking
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout

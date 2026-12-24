@@ -504,7 +504,7 @@ describe('numbers (criteria 32-34)', () => {
       'stopped',
     );
 
-    // removing it (125-remove-number criteria 2 to 4)
+    // removing it (126-remove-number criteria 2 to 4)
     const removal = `/numbers/${added.json().id}/removal`;
     expect((await ana.get(removal)).statusCode).toBe(403);
     expect((await carla.get(removal)).json()).toMatchObject({

@@ -252,6 +252,8 @@ export function errorText(
       return tr('chat.thisFlowNoLongerExistsChoose');
     case 'not_on_demand':
       return tr('chat.thisFileIsNoLongerWaiting');
+    case 'number_changed':
+      return tr('numbers.numberChanged');
     case 'history_exhausted':
       return tr('chat.thereAreNoOlderMessagesOn');
     case 'history_unavailable':

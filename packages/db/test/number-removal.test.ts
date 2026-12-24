@@ -1,4 +1,4 @@
-// 125-remove-number S1 (AD-146) against Postgres with RLS: what goes with a number, and what stays.
+// 126-remove-number S1 (AD-147) against Postgres with RLS: what goes with a number, and what stays.
 
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';

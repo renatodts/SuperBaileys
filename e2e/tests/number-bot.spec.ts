@@ -98,4 +98,16 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await select.selectOption({ label: 'Sem bot' });
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(card).toContainText('Sem bot');
+
+  // removing the number (126-remove-number criteria 13 to 15)
+  await card.getByRole('button', { name: `Mais opções de ${label}` }).click();
+  await page.getByRole('menuitem', { name: 'Remover número do WhatsApp' }).click();
+  const removal = page.getByRole('dialog', { name: `Remover o número do WhatsApp ${label}?` });
+  await expect(removal).toContainText('Este número não tem conversas guardadas.');
+  const confirm = removal.getByRole('button', { name: 'Remover número' });
+  await expect(confirm).toBeDisabled();
+  await removal.getByLabel('Digite REMOVER para confirmar').fill('remover');
+  await confirm.click();
+  await expect(page.getByText('Número do WhatsApp removido.')).toBeVisible();
+  await expect(card).toHaveCount(0);
 });

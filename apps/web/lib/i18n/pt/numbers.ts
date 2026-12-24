@@ -74,4 +74,27 @@ export const numbers: Record<keyof typeof en, string> = {
   broughtSoFar:
     '{conversations, plural, one {# conversa} other {# conversas}} · {messages, plural, one {# mensagem trazida} other {# mensagens trazidas}}',
   inTheDepartmentAnswers: 'No setor {department}, quem atende é {bot}.',
+  remove: 'Remover número do WhatsApp',
+  removeTitle: 'Remover o número do WhatsApp {label}?',
+  removeWord: 'REMOVER',
+  willBeDeleted: 'Será apagado para sempre:',
+  removedConversations: '{n, plural, one {{count} conversa} other {{count} conversas}}',
+  removedConversationsOpen:
+    '{n, plural, one {{count} conversa} other {{count} conversas}} ({openCount} em aberto)',
+  removedMessages: '{n, plural, one {{count} mensagem} other {{count} mensagens}}',
+  removedFiles: '{n, plural, one {{count} arquivo} other {{count} arquivos}}',
+  nothingSaved: 'Este número não tem conversas guardadas.',
+  contactsStay: 'Os contatos e os negócios continuam no workspace.',
+  willStop: 'Vai parar de funcionar:',
+  stopsBot: 'O bot {name} neste número',
+  stopsDepartment: 'A entrada de conversas deste número no setor {name}',
+  stopsWebhook: 'O webhook {name}, do fluxo {flow}',
+  stopsStore: 'As mensagens da loja, até você escolher outro número do WhatsApp',
+  offlineDevice:
+    'Este número está desconectado. Se o aparelho continuar no celular, remova-o em WhatsApp → Aparelhos conectados.',
+  removeNumber: 'Remover número',
+  removing: 'Removendo...',
+  counting: 'Conferindo o que está guardado...',
+  removed: 'Número do WhatsApp removido.',
+  numberChanged: 'Este número do WhatsApp mudou. Confira os dados e confirme de novo.',
 };

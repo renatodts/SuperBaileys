@@ -1,5 +1,5 @@
 // 93-privacy criterion 13: the sweep deletes the files of who was erased, twice, and tries again. And it empties and
-// deletes the numbers somebody removed (125-remove-number criteria 6 to 9).
+// deletes the numbers somebody removed (126-remove-number criteria 6 to 9).
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
@@ -124,7 +124,7 @@ describe('the sweep', () => {
     expect(left.map((c) => c.name)).toEqual(['Y']);
   });
 
-  it('empties a removed number and forgets it, unless WhatsApp may still be told (125)', async () => {
+  it('empties a removed number and forgets it, unless WhatsApp may still be told (126)', async () => {
     const [x] = await withSystem(owner.db, (tx) =>
       tx.select().from(schema.workspaces).where(eq(schema.workspaces.name, 'X')),
     );

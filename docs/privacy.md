@@ -50,11 +50,11 @@ How to use each feature is in the [user guide](user-guide.md#privacy).
 
 **Copies elsewhere**
 
-- **WhatsApp** keeps messages on the phones and on its side, and an erasure here deletes nothing there.
+- **WhatsApp** keeps messages on the phones and on its side; an erasure here, or removing a number, deletes nothing there.
 - **AI providers** receive what the agents read: the conversation, contact fields the agent may see, photos when "Read images" is on,
   and voice notes when transcription is on. How long they keep it is in your contract with them.
 - **The online store and integrations** keep what they received. The store is told that the contact is gone; other systems are not.
-- **Backups** still have who was erased until they expire. After restoring one, erase again who was erased since it was made: the audit log and
+- **Backups** still have who was erased, and the numbers removed with their conversations, until they expire. After restoring one, erase again who was erased since it was made: the audit log and
   the requests of the newer database say when, so export them before you restore if you can.
 - **Copies and files your team downloaded** are on their computers.
 

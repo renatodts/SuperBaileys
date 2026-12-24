@@ -127,4 +127,5 @@ export const inbox: Record<keyof typeof en, string> = {
   thePhoneDidntAnswerKeepWhatsapp:
     'O celular não respondeu. Deixe o WhatsApp aberto no celular, com internet, e tente de novo.',
   fetchEarlierMessages: 'Buscar mensagens anteriores',
+  conversationGone: 'Esta conversa não está mais disponível.',
 };

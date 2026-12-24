@@ -457,7 +457,8 @@ export function Inbox({ me }: { me: Me }) {
         // my open conversations changed: maybe I reached the limit, or left it (criterion 23)
         if (receives.current) void loadDepartments();
       }, 150);
-      if (e.conversationId && e.conversationId === selected) chatRef.current?.refresh();
+      // without an id, several changed or went: a number was removed (126-remove-number criterion 15)
+      if (selected && (e.conversationId ?? selected) === selected) chatRef.current?.refresh();
       // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
       if (e.kind === 'contact' && selected) chatRef.current?.refresh();
     },
@@ -723,6 +724,8 @@ function Chat({
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** It went with its number or its contact: nothing here can be used any more (126-remove-number). */
+  const [gone, setGone] = useState(false);
   const phone = usePhone();
   const [text, setText] = useState(carried?.text ?? '');
   const [noteMode, setNoteMode] = useState(carried?.note ?? false);
@@ -858,6 +861,10 @@ function Chat({
           outbox.move(id, to);
           dealDrafts.move(id, to);
           onMoved(to, written.current.text, written.current.noteMode);
+          return;
+        }
+        if (err instanceof ApiError && err.status === 404) {
+          setGone(true);
           return;
         }
         setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
@@ -1574,14 +1581,14 @@ function Chat({
     if (a !== phonePrimary) phoneMenu.push(item);
     if (a.seldom) deskMenu.push(item);
   }
-  if (!detail || !messages) {
-    if (!error) return <ChatSkeleton onBack={onBack} phone={phone} />;
+  if (gone || !detail || !messages) {
+    if (!gone && !error) return <ChatSkeleton onBack={onBack} phone={phone} />;
     return (
       <section className="chat placeholder">
         <button type="button" className="back" onClick={onBack}>
           {tr('inbox.backToConversations')}
         </button>
-        <p>{error}</p>
+        <p>{gone ? tr('inbox.conversationGone') : error}</p>
       </section>
     );
   }

@@ -127,3 +127,12 @@ S1 (1 to 10), S2 (11, 12), S3 (13 to 15). One pull request.
 ## Out of scope
 
 Deleting contacts or deals with the number, exporting the history first, undoing.
+
+## As built
+
+- An open conversation that answers 404 says "This conversation is no longer available." in place of the chat (15), also for one that went with its contact.
+- The preview's counts leave out event lines; a group that nobody called starts closed, so it is not among the open ones.
+- Counts in the dialog have the thousands mark of the panel's language.
+
+**Side effects check:** every row of the table is in the diff; the real phone (11) is step 17 of `docs/self-hosting.md`, open.
+**Docs check:** user guide, architecture, privacy, self-hosting, five `AGENTS.md`, AD-147 in `STATE.md` and `docs/decisions.md`.

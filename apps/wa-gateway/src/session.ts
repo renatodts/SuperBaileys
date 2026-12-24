@@ -149,7 +149,7 @@ export interface SessionDeps {
   history?: Partial<HistoryOptions>;
   /** How long a session is open before stored contacts are completed (68-contact-names). */
   completeNamesAfterMs?: number;
-  /** How long a logout waits for a linked number that is not connected (125-remove-number). */
+  /** How long a logout waits for a linked number that is not connected (126-remove-number). */
   unlinkWaitMs?: number;
 }
 
@@ -163,7 +163,7 @@ export interface NumberTarget {
 export const HEARTBEAT_MS = 30_000;
 /** The first sync of a new link settles first (68-contact-names criterion 6). */
 export const COMPLETE_NAMES_AFTER_MS = 60_000;
-/** A logout deletes the credentials after this, whether WhatsApp could be told or not (125, AD-146). */
+/** A logout deletes the credentials after this, whether WhatsApp could be told or not (126, AD-147). */
 export const UNLINK_CONNECT_MS = 30_000;
 /** Extra life of a history pending key, so a re-run between two asks never asks a third time. */
 const PENDING_GRACE_MS = 10_000;
@@ -1539,7 +1539,7 @@ export class Session {
   /**
    * `wa logout` and a number somebody removed: tells WhatsApp, so the device leaves the phone, deletes the keys and
    * parks the number (criterion 16). A linked number that is not connected connects first, for at most
-   * `UNLINK_CONNECT_MS` (125-remove-number criterion 11).
+   * `UNLINK_CONNECT_MS` (126-remove-number criterion 11).
    */
   logout(): Promise<void> {
     // not started yet: `start()` does it once it holds the lock
@@ -1570,7 +1570,7 @@ export class Session {
   }
 
   /**
-   * Opens a connection only to log out: no queue runs and nobody listens to messages, groups or names, so nothing
+   * Opens a connection only to log out: no job runs and nobody listens to messages, groups or names, so nothing
    * leaves or is stored. A number that was never linked connects nothing (criterion 12).
    */
   private async connectToUnlink(): Promise<void> {

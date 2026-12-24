@@ -125,4 +125,5 @@ export const inbox = {
   thePhoneDidntAnswerKeepWhatsapp:
     "The phone didn't answer. Keep WhatsApp open on the phone, with internet, and try again.",
   fetchEarlierMessages: 'Fetch earlier messages',
+  conversationGone: 'This conversation is no longer available.',
 } as const;

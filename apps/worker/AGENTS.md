@@ -16,7 +16,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: asks the bots of departments to start (AD-095), then round-robin of the departments (AD-076)
 - `src/store-send.ts` - scheduled `store-send` sweep: won deals, what became of the messages the store asked for, then who bought, to the workspaces' stores, with leases and waits (AD-089, AD-092); `src/store-check.ts` - `store-check` sweep: the orders a store did not tell, its team every hour (AD-143), and the 30 days of the events (AD-093); `test/serve-store-send.ts` runs these two alone for the browser tests
 - `src/tag-similar.ts` - scheduled daily `tag-similar` sweep: stores the pairs of similar tags (AD-083)
-- `src/privacy.ts` - scheduled `privacy` sweep: deletes from S3 the files an erasure left, twice, then applies each workspace's time to keep once a day (AD-113)
+- `src/privacy.ts` - scheduled `privacy` sweep: deletes from S3 the files an erasure left, twice, empties the numbers somebody removed (`src/number-removal.ts`, AD-147), then applies each workspace's time to keep once a day (AD-113)
 - `src/bot-hooks.ts` - consumer of `bot-hooks`: starts a webhook's flow, or asks for a number lookup first (AD-070)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-workspace limits (AD-066)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the workspace's AI connection (AD-046)

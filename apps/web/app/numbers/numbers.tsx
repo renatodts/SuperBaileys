@@ -38,9 +38,10 @@ import type { Me, NumberItem } from '../../lib/types';
 import { TopBar, useNumbers, useRealtime } from '../chrome';
 import { rich, useT } from '../i18n';
 import { FactBones, FieldBones } from '../skeletons';
-import { EmptyState, ErrorLine, Modal, NoWorkspace, useRunner } from '../ui';
+import { EmptyState, ErrorLine, Modal, MoreMenu, NoWorkspace, useRunner } from '../ui';
 import { Icon } from '../visual';
 import { useWorkspaceChoice } from '../workspace-choice';
+import { RemoveNumberDialog } from './remove';
 
 /** It worked before and will not come back by itself: somebody has to connect it. */
 const needsHand = (n: NumberItem) =>
@@ -88,6 +89,7 @@ export function Numbers({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<NumberItem | null>(null);
+  const [removing, setRemoving] = useState<NumberItem | null>(null);
   // 58-inbox-queues criterion 3
   const [departments, setDepartments] = useState<Department[] | null>(null);
   useEffect(() => {
@@ -103,7 +105,7 @@ export function Numbers({ me }: { me: Me }) {
   }
   const shown = numbers?.find((n) => n.id === details) ?? null;
   // what needs a hand comes first; the order holds while a dialog of a number is open
-  const busyWithOne = !!(details || choosing || connecting || syncing || adding);
+  const busyWithOne = !!(details || choosing || connecting || syncing || adding || removing);
   const order = useRef<string[]>([]);
   if (!busyWithOne || order.current.length === 0) {
     order.current = [...(numbers ?? [])]
@@ -200,20 +202,34 @@ export function Numbers({ me }: { me: Me }) {
                     </>
                   }
                   actions={
-                    n.canManage &&
-                    (n.desiredState !== 'running' ? (
-                      <button
-                        type="button"
-                        className={needsHand(n) ? 'primary' : undefined}
-                        onClick={() => start(n.id)}
-                      >
-                        {needsHand(n) ? tr('numbers.connectAgain') : tr('numbers.connect')}
-                      </button>
-                    ) : (
-                      <button type="button" onClick={() => stop(n.id)}>
-                        {tr('numbers.stop')}
-                      </button>
-                    ))
+                    n.canManage && (
+                      <>
+                        {n.desiredState !== 'running' ? (
+                          <button
+                            type="button"
+                            className={needsHand(n) ? 'primary' : undefined}
+                            onClick={() => start(n.id)}
+                          >
+                            {needsHand(n) ? tr('numbers.connectAgain') : tr('numbers.connect')}
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => stop(n.id)}>
+                            {tr('numbers.stop')}
+                          </button>
+                        )}
+                        <MoreMenu
+                          name={n.label}
+                          items={[
+                            {
+                              id: 'remove',
+                              label: tr('numbers.remove'),
+                              danger: true,
+                              onSelect: () => setRemoving(n),
+                            },
+                          ]}
+                        />
+                      </>
+                    )
                   }
                 >
                   <Facts>
@@ -367,6 +383,18 @@ export function Numbers({ me }: { me: Me }) {
             onSaved={async () => {
               // another number's dialog may be open by now
               setChoosing((c) => (c?.id === choosing.id ? null : c));
+              await reload();
+            }}
+          />
+        )}
+        {removing && (
+          <RemoveNumberDialog
+            number={removing}
+            onClose={() => setRemoving(null)}
+            onRemoved={async () => {
+              if (connecting === removing.id) setConnecting(null);
+              setRemoving(null);
+              toast.success(tr('numbers.removed'));
               await reload();
             }}
           />

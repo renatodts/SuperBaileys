@@ -19,7 +19,7 @@ import {
 import { withTenant } from './tenant.js';
 import { isKept } from './wa.js';
 
-// Removing a WhatsApp number with everything said on it (125-remove-number, AD-146). The request hides the number
+// Removing a WhatsApp number with everything said on it (126-remove-number, AD-147). The request hides the number
 // and stops what uses it (`requestNumberRemoval`); the worker then empties it in batches (`emptyNumber`) and
 // deletes its row (`finishNumberRemoval`) once the gateway logged out of WhatsApp or `UNLINK_WAIT_MS` is over.
 // Contacts and deals stay. Locks: conversations by id, then the number, as everywhere else.

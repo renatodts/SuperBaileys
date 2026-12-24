@@ -221,6 +221,10 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `privacy`                | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per workspace) |
 
+A number somebody removes (AD-147) is hidden in the transaction of the request (`wa_numbers.removing_at`). The gateway ends its
+session at WhatsApp, connecting first when it is offline, while the `privacy` sweep deletes its messages in batches, then its row and
+its queues. The row waits at most two minutes for the gateway.
+
 ## Data model
 
 One workspace is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).

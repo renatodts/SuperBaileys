@@ -162,6 +162,22 @@ or PNG, as a photo) on the next press.
 
 </details>
 
+### Remove a WhatsApp number
+
+**Disconnect** on a number's card in **Devices** only pauses it: the conversations stay, and **Connect** brings it back.
+To take a number off for good, an admin opens the three dots of its card and picks **Remove WhatsApp number**. The dialog says
+how many conversations, messages and files go, and which bot, department, webhooks and store messages stop working; it
+asks for a typed word before it goes on.
+
+- Its conversations, messages and files are deleted for ever. There is no way back; a [backup](self-hosting.md) keeps them until it expires.
+- Contacts and deals stay in the workspace. The deals no longer have a conversation to open.
+- The number leaves the panel at once and frees its place in the workspace's limit. What was said on it is deleted in the
+  background, which takes some minutes when there is a lot.
+- The device leaves **Linked devices** on the phone. If the number was disconnected, look there: when WhatsApp could not
+  be reached, the device stays on that list until you remove it on the phone.
+- The messages on the phone itself are not touched. The same phone can be connected again later, as a new number, and WhatsApp may
+  then send its recent history again.
+
 ## Settings
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.

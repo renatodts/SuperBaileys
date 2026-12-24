@@ -308,7 +308,7 @@ describe('S2: drops, stops and logouts', () => {
     expect((await numberRow(n.id))?.desiredState).toBe('stopped');
   });
 
-  it('connects a linked number only to log out, and nothing else runs (125 criteria 11, 12)', async () => {
+  it('connects a linked number only to log out, and nothing else runs (126 criteria 11, 12)', async () => {
     const { n, s, sock } = await startSession();
     sock.open();
     await waitFor(async () => (await keyRows(n.id)).length > 0);

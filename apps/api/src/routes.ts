@@ -812,7 +812,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     );
   }
 
-  // Removing a number with everything said on it (125-remove-number, AD-146): the worker empties it.
+  // Removing a number with everything said on it (126-remove-number, AD-147): the worker empties it.
   app.get(
     '/numbers/:id/removal',
     authed((req, _reply, auth) =>

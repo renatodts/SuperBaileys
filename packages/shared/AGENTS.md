@@ -22,6 +22,7 @@ from here, so a payload is defined once.
 - `src/flow-reads.ts` - the flow keys the running worker says it reads (AD-107): a new step key of an additive change goes through it
 - `src/tag-similar.ts` - `TAG_SIMILAR_QUEUE` (`tag-similar`) and its daily scheduler (AD-083)
 - `src/privacy.ts` - `PRIVACY_QUEUE` (`privacy`), its scheduler and hint, and removing the waiting sends of who was erased (AD-113)
+- `src/number-removal.ts` - what a removed number leaves in Redis: its waiting sends, queues and keys (AD-147). A new queue or key of a number is added there
 - `src/transcribe.ts` - `TRANSCRIBE_QUEUE` (`transcribe`), `transcribeSchema`, per-attempt `transcribeJobId`, `enqueueTranscription` (AD-046)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
 - `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests, bot turns, transcriptions);
