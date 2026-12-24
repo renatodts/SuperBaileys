@@ -8,7 +8,8 @@ export const EXCERPT_MAX = 120;
 /** How much is shown before the first word found. */
 const LEAD = 40;
 
-const plain = (s: string) =>
+/** No case and no accents, as `search_words` of the database does it. */
+export const plain = (s: string) =>
   s
     .normalize('NFKD')
     .toLowerCase()

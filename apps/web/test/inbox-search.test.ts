@@ -5,12 +5,14 @@ import {
   type Found,
   failedAs,
   keptSearch,
+  messagesAbout,
   neighbourTarget,
   nothingFound,
   part,
   targetsOf,
   withContact,
   withConversation,
+  withMessages,
   wordsOf,
 } from '../lib/inbox-search';
 import { shortcutAllowed } from '../lib/shortcuts';
@@ -53,6 +55,7 @@ describe('what is asked (1, 4)', () => {
     expect(keptSearch({ inboxSearch: { text: 'ana', workspaceId: 'w' } })).toEqual({
       text: 'ana',
       workspaceId: 'w',
+      everywhere: false,
     });
   });
 
@@ -87,20 +90,26 @@ describe('the keys (19)', () => {
 describe('a change while the results are on screen (22)', () => {
   it('knows the conversations of a contact and of an event', () => {
     expect(conversationsAbout(found(), { conversationId: 'b' })).toEqual(['b']);
-    expect(conversationsAbout(found(), { contactId: 'p-c' })).toEqual(['c']);
+    expect(conversationsAbout(found(), { contactId: 'p-a' })).toEqual(['a']);
     expect(conversationsAbout(found(), {})).toEqual([]);
+    expect(messagesAbout(found(), { conversationId: 'b' })).toEqual(['m1']);
+    // who was erased may have written in any group
+    const f = found();
+    const group = { ...chat('g'), contact: null, group: { id: 'g' } } as ConversationItem;
+    f.messages.items.push(said('m3', group));
+    expect(messagesAbout(f, { contactId: 'p-c' })).toEqual(['m2', 'm3']);
   });
 
-  it('updates a conversation where it is, in both lists, and takes out one that is gone', () => {
+  it('updates a row where it is, and takes out one that is gone', () => {
     const now = { ...chat('b'), unreadCount: 3 };
     const f = withConversation(found(), 'b', now);
     expect(f.conversations.items.map((c) => [c.id, c.unreadCount])).toEqual([
       ['a', 0],
       ['b', 3],
     ]);
-    expect(f.messages.items[0]?.conversation.unreadCount).toBe(3);
-    const gone = withConversation(found(), 'b', null);
-    expect(targetsOf(gone).map((t) => t.conversationId)).toEqual(['a', 'c']);
+    expect(withConversation(found(), 'b', null).conversations.items).toHaveLength(1);
+    const edited = withMessages(found(), ['m1', 'm2'], [said('m2', now)]);
+    expect(edited.messages.items).toEqual([said('m2', now)]);
     expect(withContact(found(), 'x', null).contacts.items).toEqual([]);
   });
 });

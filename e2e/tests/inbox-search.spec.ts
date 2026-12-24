@@ -78,6 +78,39 @@ test('finds a message, opens at it, reads only at the end, and comes back (1, 5,
   await expect(field(page)).toHaveValue('');
 });
 
+test('moving the chat while an old message is on its way reads nothing (18, review finding 1)', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto(`/?c=${s.searchConversationId}`);
+  await expect(chat(page).getByText('Mensagem 80 da conversa')).toBeInViewport();
+  let reads = 0;
+  await page.route('**/messages?around=*', async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await page.route(`**/api/conversations/${s.searchConversationId}/read`, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 204 });
+  });
+  // something unread, whatever the api says
+  await page.route(`**/api/conversations/${s.searchConversationId}`, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), unreadCount: 3 } });
+  });
+  await field(page).fill('velas azuis');
+  await group(page, 'Mensagens')
+    .getByRole('button', { name: /Helena Prado/ })
+    .click();
+  await chat(page).locator('.timeline').hover();
+  await page.mouse.wheel(0, -60);
+  await page.mouse.wheel(0, 60);
+  await expect(chat(page).getByText(/velas azuis de baunilha/)).toBeInViewport();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
+  expect(reads).toBe(0);
+});
+
 test('the round arrow and a note sent from an old message go to the latest ones (16, 17)', async ({
   page,
 }) => {

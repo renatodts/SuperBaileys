@@ -10,7 +10,9 @@ import {
   type Found,
   type FoundKind,
   failedAs,
+  type KeptSearch,
   keptSearch,
+  messagesAbout,
   nothingFound,
   type Part,
   part,
@@ -21,6 +23,7 @@ import {
   type Target,
   withContact,
   withConversation,
+  withMessages,
   wordsOf,
 } from '../lib/inbox-search';
 import { severalWorkspaces } from '../lib/mode';
@@ -74,10 +77,10 @@ const change = (f: Found, kind: FoundKind, next: Partial<Part<Item>>): Found => 
   [kind]: { ...f[kind], ...next },
 });
 
-function keep(text: string, workspaceId: string) {
+function keep(search: KeptSearch | null) {
   const { inboxSearch: _, ...state } = window.history.state ?? {};
   // the router keeps its own things there
-  window.history.replaceState(text ? { ...state, inboxSearch: { text, workspaceId } } : state, '');
+  window.history.replaceState(search ? { ...state, inboxSearch: search } : state, '');
 }
 
 export function useInboxSearch(picked: string, onRestore: (workspaceId: string) => void) {
@@ -91,8 +94,8 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
   const asked = useRef(0);
   const shown = useRef(found);
   shown.current = found;
-  const typed = useRef(text);
-  typed.current = text;
+  const typed = useRef({ text, workspaceId: picked, everywhere });
+  typed.current = { text, workspaceId: picked, everywhere };
 
   // back from another page: the same search, in the same workspace
   const restore = useRef(onRestore);
@@ -102,12 +105,13 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
     if (!kept) return;
     restore.current(kept.workspaceId);
     setText(kept.text);
+    setEverywhere(kept.everywhere);
   }, []);
 
   const run = useCallback(async (q: string, workspaceId: string) => {
     asked.current += 1;
     const mine = asked.current;
-    keep(typed.current, workspaceId);
+    keep(typed.current);
     const of = { q, workspaceId };
     const said = first<FoundMessage>('messages', of);
     // together, and the messages under them last: nothing on screen moves down (criterion 6)
@@ -134,12 +138,12 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
   const clear = useCallback(() => {
     setText('');
     setEverywhere(false);
-    keep('', '');
+    keep(null);
   }, []);
 
   function type(next: string) {
     if (!wordsOf(next)) {
-      if (words) keep('', '');
+      if (words) keep(null);
       setEverywhere(false);
     }
     setText(next);
@@ -175,7 +179,11 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
   }
 
   // Live (criterion 22): only the rows on screen, each read again, in the place where it is.
-  const changed = useRef({ conversations: new Set<string>(), contacts: new Set<string>() });
+  const changed = useRef({
+    conversations: new Set<string>(),
+    contacts: new Set<string>(),
+    messages: new Set<string>(),
+  });
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -183,14 +191,25 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
     },
     [],
   );
-  const reread = useCallback((conversations: string[], contacts: string[]) => {
+  const reread = useCallback((conversations: string[], contacts: string[], messages: string[]) => {
     for (const id of conversations) changed.current.conversations.add(id);
     for (const id of contacts) changed.current.contacts.add(id);
-    if (!conversations.length && !contacts.length) return;
+    for (const id of messages) changed.current.messages.add(id);
+    if (!conversations.length && !contacts.length && !messages.length) return;
     if (pending.current) clearTimeout(pending.current);
     pending.current = setTimeout(() => {
       const now = changed.current;
-      changed.current = { conversations: new Set(), contacts: new Set() };
+      changed.current = { conversations: new Set(), contacts: new Set(), messages: new Set() };
+      const ids = [...now.messages].slice(0, 200);
+      const of = shown.current?.q;
+      if (ids.length && of)
+        void api<{ items: FoundMessage[] }>('/search/messages/again', {
+          method: 'POST',
+          body: { q: of, ids },
+        }).then(
+          (r) => setFound((f) => (f?.q === of ? withMessages(f, ids, r.items) : f)),
+          () => undefined,
+        );
       const read = <T,>(path: string, put: (value: T | null) => void) =>
         api<T>(path).then(put, (err: unknown) => {
           if (err instanceof ApiError && err.status === 404) put(null);
@@ -212,6 +231,7 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
       reread(
         conversationsAbout(f, e),
         f.contacts.items.filter((c) => c.id === e.contactId).map((c) => c.id),
+        messagesAbout(f, e),
       );
     },
     [reread],
@@ -220,10 +240,10 @@ export function useInboxSearch(picked: string, onRestore: (workspaceId: string) 
   const rereadAll = useCallback(() => {
     const f = shown.current;
     if (!f) return;
-    const chats = [...f.conversations.items, ...f.messages.items.map((m) => m.conversation)];
     reread(
-      [...new Set(chats.map((c) => c.id))],
+      f.conversations.items.map((c) => c.id),
       f.contacts.items.map((c) => c.id),
+      f.messages.items.map((m) => m.message.id),
     );
   }, [reread]);
 

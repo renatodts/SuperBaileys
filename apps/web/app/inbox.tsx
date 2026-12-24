@@ -868,6 +868,7 @@ function Chat({
     userScrollAt.current = 0;
   }, [id]);
 
+  const showAtRef = useRef<(messageId: string | null) => Promise<void>>(async () => undefined);
   const readPausedUntil = useRef(0);
   const latestDetail = useRef<Detail | null>(null);
   const markRead = useCallback(
@@ -951,7 +952,14 @@ function Chat({
         if (middle) {
           // never the newest ones right after an old one (123-inbox-search criterion 17)
           const now = new Map(page.items.map((m) => [m.id, m]));
-          setMessages((prev) => (prev ?? []).map((m) => now.get(m.id) ?? m));
+          const from = page.items[0]?.createdAt ?? '';
+          const to = page.items.at(-1)?.createdAt ?? '';
+          setMessages((prev) =>
+            (prev ?? []).flatMap((m) =>
+              // one that is gone from between them was erased
+              now.has(m.id) || m.createdAt <= from || m.createdAt >= to ? (now.get(m.id) ?? m) : [],
+            ),
+          );
           // the end was reached meanwhile: what changed may be after it
           if (!newer.current) void refresh();
         } else {
@@ -968,7 +976,10 @@ function Chat({
         }
         await markRead(d, trigger);
       } catch (err) {
-        if (mine === shown.current) cannotRead(err);
+        if (mine !== shown.current) return;
+        // the message in the middle was erased: the conversation goes on at its end
+        if (middle && err instanceof ApiError && err.status === 400) void showAtRef.current(null);
+        else cannotRead(err);
       }
     },
     [id, inTheMiddle, showDetail, markRead, cannotRead],
@@ -1018,10 +1029,13 @@ function Chat({
     [id, showDetail, cannotRead, refresh],
   );
 
+  showAtRef.current = showAt;
+
   /** Its last message came into view, right after opening or by scrolling: now it is read. */
   const lookAtEnd = useCallback(() => {
     const view = timeline.current;
-    if (!endUnseen.current || newer.current || !view) return;
+    // while another part is being opened, what is on screen is still the one before
+    if (!endUnseen.current || opening.current || newer.current || !view) return;
     const last = [...view.querySelectorAll('[data-message]')].at(-1)?.getBoundingClientRect();
     if (last && last.bottom > view.getBoundingClientRect().bottom + END_SLACK_PX) return;
     endUnseen.current = false;
@@ -1103,12 +1117,15 @@ function Chat({
   }, [handle, refresh, presence.onEvent]);
 
   const opened = useRef(false);
+  const atMessage = useRef(false);
   useEffect(() => {
     if (at.messageId) void showAt(at.messageId);
     else if (!opened.current) void refresh(true);
     // its row in the list, chosen while the chat is at an old message
     else if (newer.current || opening.current) void showAt(null);
+    else if (atMessage.current) chatScroll.current?.toEnd();
     opened.current = true;
+    atMessage.current = !!at.messageId;
   }, [at, refresh, showAt]);
 
   async function loadOlder() {

@@ -147,6 +147,11 @@ it('says the search of messages is being prepared until the index is there (23, 
     { text: 'candle', hit: true },
   ]);
 
+  const ids = [message.id];
+  expect((await search('messages/again', { q: 'candle', ids }, '')).statusCode).toBe(401);
+  expect((await search('messages/again', { q: 'candle', ids })).json().items).toEqual(items);
+  expect((await search('messages/again', { q: 'green', ids })).json().items).toEqual([]);
+
   const at = (part: string) =>
     app.inject({
       method: 'GET',

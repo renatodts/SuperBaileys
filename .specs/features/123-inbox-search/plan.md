@@ -100,6 +100,7 @@ stateDiagram-v2
 | `POST /search/conversations`      | `q`, `workspaceId?`, `cursor?`, `limit?` | `items: ConversationItem[]`, `nextCursor`                                                                     | 200, 400, 401                                        | any member; only the workspaces the person sees |
 | `POST /search/contacts`           | `q`, `workspaceId?`, `offset?`, `limit?` | `items: ContactItem[]` with no conversation, `more: boolean`                                                  | 200, 400, 401                                        | the same                                        |
 | `POST /search/messages`           | `q`, `workspaceId?`, `cursor?`, `limit?` | `items: {conversation, message: {id, createdAt, author: {type, id, name}, excerpt: {text, hit}[]}}[]`, `nextCursor` | 200, 400, 401, 503 `search_slow`, `search_preparing` | the same                                        |
+| `POST /search/messages/again`     | `q`, `ids` (up to 200)                  | the `items` that the words still find, as they are now                                                        | 200, 400, 401                                        | the same                                        |
 | `GET /conversations/:id/messages` | adds `around` or `after` (a message id) | adds `hasNewer`                                                                                               | 200, 400, 401, 404                                   | as today                                        |
 
 ## Landing

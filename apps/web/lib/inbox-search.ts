@@ -81,36 +81,45 @@ export function neighbourTarget(
   return targets[dir === 'next' ? at + 1 : at - 1] ?? null;
 }
 
-/** The conversations on screen that a change may be about: all those of a contact, or one. */
+/** The conversations found by name that a change may be about: all those of a contact, or one. */
 export function conversationsAbout(
   f: Found,
   of: { conversationId?: string | undefined; contactId?: string | undefined },
 ): string[] {
-  const all = [...f.conversations.items, ...f.messages.items.map((m) => m.conversation)];
-  return [
-    ...new Set(
-      all
-        .filter(
-          (c) => c.id === of.conversationId || (!!of.contactId && c.contact?.id === of.contactId),
-        )
-        .map((c) => c.id),
-    ),
-  ];
+  return f.conversations.items
+    .filter((c) => c.id === of.conversationId || (!!of.contactId && c.contact?.id === of.contactId))
+    .map((c) => c.id);
 }
 
-/** The same rows in the same order, with this conversation as it is now, or without it (criterion 22). */
+/** The messages on screen that a change may be about; a contact may have written in any group. */
+export function messagesAbout(
+  f: Found,
+  of: { conversationId?: string | undefined; contactId?: string | undefined },
+): string[] {
+  return f.messages.items
+    .filter(
+      ({ conversation: c }) =>
+        c.id === of.conversationId ||
+        (!!of.contactId && (!!c.group || c.contact?.id === of.contactId)),
+    )
+    .map((m) => m.message.id);
+}
+
+/** The same rows with these messages as they are now, or without those no longer found (criterion 22). */
+export function withMessages(f: Found, asked: readonly string[], now: FoundMessage[]): Found {
+  const items = f.messages.items.flatMap((m) =>
+    asked.includes(m.message.id) ? (now.find((n) => n.message.id === m.message.id) ?? []) : m,
+  );
+  return { ...f, messages: { ...f.messages, items } };
+}
+
+/** The same rows in the same order, with this conversation as it is now, or without it. */
 export function withConversation(f: Found, id: string, now: ConversationItem | null): Found {
   return {
     ...f,
     conversations: {
       ...f.conversations,
       items: f.conversations.items.flatMap((c) => (c.id === id ? (now ?? []) : c)),
-    },
-    messages: {
-      ...f.messages,
-      items: f.messages.items.flatMap((m) =>
-        m.conversation.id === id ? (now ? { ...m, conversation: now } : []) : m,
-      ),
     },
   };
 }
@@ -149,7 +158,9 @@ export function authorText(
 /** What the page keeps in its place of the browser's history: never in the address (criterion 4). */
 export interface KeptSearch {
   text: string;
+  /** The workspace picked in the filters, and whether this search left it aside. */
   workspaceId: string;
+  everywhere: boolean;
 }
 
 export function keptSearch(state: unknown): KeptSearch | null {
@@ -158,5 +169,6 @@ export function keptSearch(state: unknown): KeptSearch | null {
   return {
     text: kept.text.slice(0, SEARCH_MAX),
     workspaceId: typeof kept.workspaceId === 'string' ? kept.workspaceId : '',
+    everywhere: kept.everywhere === true,
   };
 }

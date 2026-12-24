@@ -1,9 +1,9 @@
-import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Tx } from './client.js';
 import { photoVersion } from './contact-photo.js';
 import { foldSql } from './contacts.js';
-import { type ExcerptPart, excerptOf, typedWords } from './excerpt.js';
+import { type ExcerptPart, excerptOf, plain, typedWords } from './excerpt.js';
 import { nameBook, previewMentions, type SenderRef } from './groups.js';
 import {
   type ConversationItem,
@@ -14,7 +14,7 @@ import {
 import { normalizePhone, phoneVariants } from './phone.js';
 import { contacts, messages, users, waGroups, workspaces } from './schema.js';
 import { SEARCH_INDEX } from './search-index.js';
-import { escapeLike, fold } from './text.js';
+import { escapeLike } from './text.js';
 
 // The search of the inbox (123-inbox-search, AD-145): people and groups by name or phone, and what was
 // said. It runs in the caller's tenant scope and looks at every status, view and queue.
@@ -39,11 +39,15 @@ export function phoneSearch(q: string): { within: string[]; whole: string[] } | 
   return { within: [digits, ...(short ? [short] : [])], whole: whole ? phoneVariants(whole) : [] };
 }
 
+/** A stored name as `plain` makes the typed one; `foldSql` knows only the letters of some languages. */
+const plainSql = (name: unknown) =>
+  sql`regexp_replace(lower(normalize(${name}, NFKD)), '[\\u0300-\\u036f]', '', 'g')`;
+
 /** Whose name has every typed word, in any order, or whose phone matches (criterion 2). */
 function personMatches(q: string, name: unknown, phone?: unknown): SQL | undefined {
-  const words = fold(q).split(/\s+/).filter(Boolean);
+  const words = plain(q).split(/\s+/).filter(Boolean);
   if (!words.length) return sql`false`;
-  const named = and(...words.map((w) => sql`${foldSql(name)} like ${`%${escapeLike(w)}%`}`));
+  const named = and(...words.map((w) => sql`${plainSql(name)} like ${`%${escapeLike(w)}%`}`));
   const typed = phone ? phoneSearch(q) : null;
   if (!typed) return named;
   return or(
@@ -176,28 +180,71 @@ export async function searchMessages(
   await tx.execute(sql`select set_config('statement_timeout', '0', true)`);
   const page = found.slice(0, input.limit);
   const last = page.at(-1);
-  const chats = await conversationsById(
+  return {
+    items: await shownAs(
+      tx,
+      words,
+      page.map((f) => f.message_id),
+    ),
+    nextCursor:
+      found.length > input.limit && last ? messageCursor(last.at, last.conversation_id) : null,
+  };
+}
+
+/**
+ * Of messages found before, those that the words still find, as they are now (criterion 22): one that was
+ * deleted, or whose author was erased, is not among them.
+ */
+export async function stillFound(
+  tx: Tx,
+  input: { q: string; ids: readonly string[] },
+): Promise<FoundMessage[]> {
+  const words = typedWords(input.q).slice(0, WORDS_MAX);
+  if (!words.length || !input.ids.length) return [];
+  const rows = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        inArray(messages.id, [...input.ids]),
+        isNull(messages.deletedAt),
+        ne(messages.kind, 'event'),
+        sql`message_search(${messages.workspaceId}, ${messages.text}, ${messages.payload}) @@
+          (select string_agg(quote_literal(x) || ':*', ' & ')
+            from unnest(string_to_array(search_words(${words.join(' ')}), ' ')) x)::tsquery`,
+      ),
+    );
+  const has = new Set(rows.map((r) => r.id));
+  return shownAs(
     tx,
-    page.map((f) => f.conversation_id),
+    words,
+    input.ids.filter((id) => has.has(id)),
   );
+}
+
+/** Messages as the results show them, in the order of the ids. */
+async function shownAs(
+  tx: Tx,
+  words: readonly string[],
+  ids: readonly string[],
+): Promise<FoundMessage[]> {
   const authors = alias(users, 'authors');
-  const rows = page.length
+  const rows = ids.length
     ? await tx
         .select({ m: messages, authorName: authors.name })
         .from(messages)
         .leftJoin(authors, eq(authors.id, messages.authorUserId))
-        .where(
-          inArray(
-            messages.id,
-            page.map((f) => f.message_id),
-          ),
-        )
+        .where(inArray(messages.id, [...ids]))
     : [];
   const byId = new Map(rows.map((r) => [r.m.id, r]));
+  const chats = await conversationsById(
+    tx,
+    rows.map((r) => r.m.conversationId),
+  );
   const items: FoundMessage[] = [];
-  for (const f of page) {
-    const row = byId.get(f.message_id);
-    const conversation = chats.get(f.conversation_id);
+  for (const id of ids) {
+    const row = byId.get(id);
+    const conversation = row && chats.get(row.m.conversationId);
     if (!row || !conversation) continue;
     const { m, authorName } = row;
     const p = m.payload as {
@@ -244,9 +291,5 @@ export async function searchMessages(
       },
     });
   }
-  return {
-    items,
-    nextCursor:
-      found.length > input.limit && last ? messageCursor(last.at, last.conversation_id) : null,
-  };
+  return items;
 }

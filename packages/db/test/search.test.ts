@@ -13,7 +13,7 @@ import {
   waNumbers,
   workspaces,
 } from '../src/schema.js';
-import { searchContacts, searchConversations, searchMessages } from '../src/search.js';
+import { searchContacts, searchConversations, searchMessages, stillFound } from '../src/search.js';
 import { ensureSearchIndex, SEARCH_INDEX } from '../src/search-index.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -162,6 +162,9 @@ describe('people and groups (criteria 2 to 4)', () => {
     expect(await people('jose')).toEqual([jose.id]);
     expect(await people('0%')).toEqual([jose.id]);
     expect(await people('ana%')).toEqual([]);
+    // the letters of any language, typed as they are shown or plain
+    const tomas = await chat({ name: 'Tomáš Şule' });
+    for (const q of ['Tomáš', 'tomas', 'Şule', 'sule']) expect(await people(q)).toEqual([tomas.id]);
     const first = await inX((tx) => searchConversations(tx, { q: 'silva', limit: 2 }));
     expect(first.items.map((c) => c.id)).toEqual([again?.id, group.id]);
     const rest = await inX((tx) =>
@@ -223,6 +226,9 @@ describe('what was said (criteria 7 to 10, 12)', () => {
     expect(await said('zuis')).toEqual([]);
     expect(await said('só vela')).toEqual([a.messages[2]]);
     expect(await said('778899')).toEqual([c.messages[1]]);
+    // a code that reads as a number and a letter
+    const code = await chat({ name: 'Cliente D' }, [{ text: 'peça 1e5a' }]);
+    expect(await said('1e5a')).toEqual(code.messages);
     expect(await said('ORCAMENTO')).toEqual([c.messages[2]]);
     expect(await said('dificil')).toEqual([c.messages[3]]);
     expect(await said('v')).toEqual([]);
@@ -273,6 +279,12 @@ describe('what was said (criteria 7 to 10, 12)', () => {
     ]);
     expect(await said('abacaxi')).toEqual([]);
     expect(await said('tangerina')).toEqual([c.messages[2]]);
+    // what was on screen, read again after a change
+    const again = async (q: string, ws = [id.x]) =>
+      (await inside(ws, (tx) => stillFound(tx, { q, ids: c.messages }))).map((f) => f.message.id);
+    expect(await again('abacaxi')).toEqual([]);
+    expect(await again('tanger')).toEqual([c.messages[2]]);
+    expect(await again('tanger', [id.y])).toEqual([]);
     const [boss] = await sys((tx) =>
       tx.insert(users).values({ name: 'Chefe', email: 'c@x.com', passwordHash: 'x' }).returning(),
     );
@@ -281,6 +293,7 @@ describe('what was said (criteria 7 to 10, 12)', () => {
     const personKeys = (_: string, v: string) => `k:${v}`;
     await inX((tx) => eraseContact(tx, actor, c.contactId, { personKeys, seen }));
     expect(await said('tangerina')).toEqual([]);
+    expect(await again('tanger')).toEqual([]);
     expect(await people('zuleica')).toEqual([]);
     expect(await people('88887777')).toEqual([]);
   });

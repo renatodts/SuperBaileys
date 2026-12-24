@@ -6,6 +6,7 @@ import {
   searchContacts,
   searchConversations,
   searchMessages,
+  stillFound,
   type Tx,
   withTenant,
 } from '@superbaileys/db';
@@ -23,6 +24,9 @@ const base = z.object({
   limit: z.number().int().min(1).max(SEARCH_PAGE).default(SEARCH_PAGE),
 });
 const paged = base.extend({ cursor: z.string().max(200).optional() }).strict();
+const again = z
+  .object({ q: base.shape.q, ids: z.array(z.string().uuid()).min(1).max(200) })
+  .strict();
 const byOffset = base.extend({ offset: z.number().int().min(0).max(100_000).optional() }).strict();
 
 export function registerSearchRoutes(
@@ -70,6 +74,15 @@ export function registerSearchRoutes(
       return inScope(auth, workspaceId, (tx) =>
         searchMessages(tx, { q, limit, ...(cursor ? { cursor } : {}) }),
       );
+    }),
+  );
+
+  // the messages on screen after a change: which ones the words still find, as they are now
+  app.post(
+    '/search/messages/again',
+    authed(async (req, _reply, auth) => {
+      const input = parse(again, req.body);
+      return inScope(auth, undefined, async (tx) => ({ items: await stillFound(tx, input) }));
     }),
   );
 }
