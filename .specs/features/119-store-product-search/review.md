@@ -1,4 +1,5 @@
 verified_sha: 8c220b888e10381138c097df0a974177cfef4714
+fix_pass_sha: 0bf56da103ab923df667724a5f54aedabc2764c4
 
 # Review: AI agents search the store's products
 
