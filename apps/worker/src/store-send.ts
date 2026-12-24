@@ -83,7 +83,7 @@ async function serveStore(
   total: StoreSendResult,
 ): Promise<void> {
   const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-    withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, fn);
+    withTenant(db, { companyIds: [ref.companyId] }, fn);
   const tell = (ch: DealChanged) =>
     // stored already: a lost event only delays what the screen shows
     o

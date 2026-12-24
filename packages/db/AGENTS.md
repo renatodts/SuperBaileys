@@ -7,9 +7,9 @@ all call these functions, so a rule is written once and tested here.
 ## Entry files
 
 - `src/schema.ts` - every table; `migrations/` - generated SQL plus hand-written RLS/FK files
-- `src/tenant.ts` - `withTenant(db, ctx, fn)` (request path) and `withSystem(ownerDb, fn)` (instance work)
+- `src/tenant.ts` - `withTenant(db, { companyIds }, fn)` (request path; the policies `<table>_workspace` read only the ids, those of v0.1.0 its agency) and `withSystem(ownerDb, fn)` (instance work)
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
-- `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows; limits of numbers and users are of each company (`companies.limits`), checked with the agency and then the company locked
+- `src/accounts.ts` - companies, members, invitations, `audit()` rows; limits of numbers and users are of each company (`companies.limits`), checked with the company locked
 - `src/account-list.ts` - every account of the installation and one's access and numbers, for the super-admin (owner connection)
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
 - `src/mode.ts` - the installation's operation mode and what it refuses to add (AD-111); take its lock before any row lock; `src/currency.ts` - its currency, held in reais while a store is on (AD-121): pass `getCurrency(tx)` to whatever reads or words an amount

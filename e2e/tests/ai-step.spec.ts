@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { addConnection, E2E_MANAGER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 16-ai-step in the browser: an "AI chat" step in the flow editor (criteria 1, 2, 36, 40) and
 // "Test" with the AI answering, then calling a route (criteria 33, 34), against a fake
@@ -61,7 +61,7 @@ test.afterAll(async () => {
 async function login(page: Page) {
   const res = await page.request.post('/api/auth/login', {
     headers: CSRF,
-    data: { email: E2E_MASTER_EMAIL, password: E2E_PASSWORD },
+    data: { email: E2E_MANAGER_EMAIL, password: E2E_PASSWORD },
   });
   expect(res.status()).toBe(200);
 }

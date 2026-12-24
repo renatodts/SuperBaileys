@@ -58,7 +58,7 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
 
 1. At 820 px wide or less there is no bottom bar. The top bar shows a menu button ("Open menu")
    before the brand; it opens the drawer with every item of `navItems(me)` (`lib/nav.ts`), the
-   active agency's name and the agency switcher. 821-1060 px keeps the top row, wider the side rail.
+   workspace's name when there is only one. 821-1060 px keeps the top row, wider the side rail.
 2. Ways to open: the menu button, or a horizontal drag that starts on the top bar. A drag from the
    left edge also opens it, but only as best effort: Safari and Android may take the edge for Back,
    so never tell users to rely on it. Ways to close: a drag left on the drawer or the backdrop, a
@@ -87,8 +87,8 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 5. **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
    conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
    says what others will see.
-6. What exists only for several agencies or companies shows only in an operation mode that has them (AD-111):
-   ask `severalAgencies(me)` or `severalCompanies(me)`.
+6. What exists only for several companies shows only in the operation mode that has them (AD-111):
+   ask `severalCompanies(me)`.
 
 ## Components
 
@@ -115,7 +115,7 @@ All of them come from `@superbaileys/ui`.
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
    and actions in the header. Use it instead of a bare `section` with an `h2`. A box has the same room
    at the top as at the sides, from its own padding and never from the margin of what is inside.
-6. `Switch`: anything a person turns on or off (a tool, "Active", "Show to the agency").
+6. `Switch`: anything a person turns on or off (a tool, "Active", "Allow voice messages").
    Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
    never one that saves at once in the same dialog as a form with **Save**: there it is a field of the form (AD-131),
    and an optional one-line `description` under the label. Radios and selects stay as they are.
@@ -150,7 +150,7 @@ All of them come from `@superbaileys/ui`.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
 10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that sits
-    beside the list or picker of that same thing (New agency, next to the picker of agencies), which
+    beside the list or picker of that same thing (New workspace, beside the list of workspaces), which
     opens a `FormDialog` (`apps/web/app/form-dialog.tsx`: first field in focus, error over the
     buttons, asks before losing what was typed); no add form above the list. Settings and facts of one item are a `Card`;
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
@@ -190,7 +190,7 @@ All of them come from `@superbaileys/ui`.
     (`--line`) with even room above and below; groups are parted by more room and a heading. The name
     stands out, its status sits beside it, the explanation is muted under it, and the action is always at
     the same end. The eye must tell where one item ends (Renato, 2026-12-23).
-21. A setting that follows a default from above (the installation's, the agency's) says so on the item
+21. A setting that follows a default from above (the installation's) says so on the item
     itself: "On" or "Off", "Using the global default" and an edit button. Changed here, it becomes a
     `Switch` with a "Use default" button that goes back (AD-120). What is on from above and cannot be
     changed here (global skills and MCP servers) is a list to read only, shown when it has something and
@@ -199,7 +199,7 @@ All of them come from `@superbaileys/ui`.
     keys people know from other editors (AD-122). A squeezed canvas inside a page is not an editor.
 23. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
-24. What an action answers ("Saved.", "Agency created.") is a toast, never a line that appears in the page:
+24. What an action answers ("Saved.", "Workspace created.") is a toast, never a line that appears in the page:
     nothing on screen moves because of an answer (Renato, 2026-12-23, AD-125). `useToast('success')` from
     `@superbaileys/ui`, called only after the api said OK. In the page stays only what is of the page: the
     error of a form, beside it; a failed read with "Try again"; a state that lasts. The error of an action with
@@ -352,8 +352,6 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   it is for (Renato, 2026-12-23).
 - A button says what happens when it is pressed: one that opens details is "See details", not the action
   that is inside.
-- The operation modes are called Personal and Workspaces, plus Multiple organizations, which shows only where it is
-  already in use. A company is "Workspace" in both languages. The panel is described by what it organizes
-  (conversations, contacts, people), never by the kind of customer it is for. An agency is called Organization on screen
-  and in the guides, and a company Workspace. Only texts change: code, commands, addresses and the database keep
-  `agency` and `company` (Renato, 2026-12-23).
+- The operation modes are called Personal and Workspaces. A company is "Workspace" on screen and in the guides, in both languages.
+  The panel is described by what it organizes (conversations, contacts, people), never by the kind of customer it is for. No screen
+  says organization or agency; code, commands, addresses and the database keep `company` until the rename of 118-workspaces-only.

@@ -114,7 +114,7 @@ afterAll(async () => {
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds }, fn);
+  withTenant(app.db, { companyIds }, fn);
 
 beforeEach(async () => {
   await system(async (tx) => {
@@ -217,7 +217,7 @@ describe('S1: start a conversation', () => {
     const c = await contact({ phone: PHONE, jid: JID });
     await start(c);
     await inbound(JID);
-    await distributeAgency(app.db, { agencyId: id.agency, companyIds: [id.x] }, [id.bia]);
+    await distributeAgency(app.db, { companyIds: [id.x] }, [id.bia]);
     const [conv] = await system((tx) => tx.select().from(conversations));
     expect(conv).toMatchObject({ status: 'open', ownerUserId: id.ana, botHold: true });
   });

@@ -61,18 +61,16 @@ const actor = (
 ): AiActor => ({
   id: null as unknown as string,
   name: 'Ana',
-  agencyId: id.agency,
-  isMaster: false,
   roleIn: (c) => over.roles?.[c] ?? null,
   ...over,
 });
 const adminX = () => actor({ roles: { [id.x]: 'admin' } });
-const master = () => actor({ isMaster: true, roles: { [id.x]: 'admin', [id.y]: 'admin' } });
+const master = () => actor({ roles: { [id.x]: 'admin', [id.y]: 'admin' } });
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const tool = (name: string, extra: Partial<McpToolRow> = {}): McpToolRow => ({
@@ -226,16 +224,14 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
     // an admin of Y sees nothing of X's server (RLS: the row is not visible)
     const adminY = actor({ roles: { [id.y]: 'admin' } });
     await expect(
-      withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+      withTenant(app.db, { companyIds: [id.y] }, (tx) =>
         updateMcpServer(tx, adminY, cipher, rules, item.id, { name: 'N' }),
       ),
     ).rejects.toMatchObject({ status: 404 });
-    // another agency's master
-    const otherMaster = actor({ agencyId: id.other, isMaster: true, roles: { [id.z]: 'admin' } });
+    // the admin of another company
+    const otherMaster = actor({ roles: { [id.z]: 'admin' } });
     await expect(
-      withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
-        deleteMcpServer(tx, otherMaster, item.id),
-      ),
+      withTenant(app.db, { companyIds: [id.z] }, (tx) => deleteMcpServer(tx, otherMaster, item.id)),
     ).rejects.toMatchObject({ status: 404 });
     const list = await inAgency((tx) => listMcpServers(tx, master(), id.x));
     expect(list.items.map((i) => i.name)).toContain('Iso');
@@ -458,15 +454,11 @@ describe('global servers and hiding (criteria 23-29)', () => {
     expect(tools.some((t) => t.id === 'read_contact')).toBe(false);
     list = await inX((tx) => listMcpServers(tx, adminX(), id.x));
     expect(list.globals.find((x) => x.id === g.id)?.hidden).toBe(true);
-    // its own admin changes it; another workspace is not affected and not seen, even by who sees all
+    // its own admin changes it; another workspace is not affected and not seen
     expect(await inX((tx) => setHidden(tx, adminX(), id.x, hidden))).toEqual(hidden);
-    const seenByZ = await withTenant(app.db, { agencyId: id.other, companyIds: '*' }, (tx) =>
-      readHidden(tx, id.x),
-    );
+    const seenByZ = await withTenant(app.db, { companyIds: [id.z] }, (tx) => readHidden(tx, id.x));
     expect(seenByZ.mcp.size).toBe(0);
-    const other = await withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
-      readHidden(tx, id.z),
-    );
+    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) => readHidden(tx, id.z));
     expect(other.mcp.size).toBe(0);
     await inAgency((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
     await sys((tx) => deleteGlobalMcp(tx, sa, g.id));

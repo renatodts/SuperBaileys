@@ -5,7 +5,6 @@ import type { Tx } from '../src/client.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   agencies,
-  agencyMembers,
   auditLog,
   companies,
   companyMembers,
@@ -76,8 +75,6 @@ beforeAll(async () => {
         })
         .returning(),
     );
-    const master = (a: string, u: string) =>
-      tx.insert(agencyMembers).values({ agencyId: id[a] ?? '', userId: id[u] ?? '' });
     const seat = (c: string, u: string, role: 'admin' | 'agent') =>
       tx.insert(companyMembers).values({
         agencyId: id[at[c] ?? ''] ?? '',
@@ -85,15 +82,13 @@ beforeAll(async () => {
         userId: id[u] ?? '',
         role,
       });
-    await master('alfa', 'mara');
-    await seat('x', 'mara', 'agent');
+    await seat('x', 'mara', 'admin');
     await seat('z', 'mara', 'agent');
     await seat('x', 'ana', 'agent');
     await seat('y', 'ana', 'admin');
     await seat('old', 'ana', 'agent');
     await seat('x', 'caio', 'agent');
     await seat('old', 'gone', 'admin');
-    await master('closed', 'shut');
     await seat('c', 'shut', 'admin');
   });
 }, 60_000);
@@ -108,10 +103,10 @@ describe('the list', () => {
     const got: Record<string, unknown> = {};
     for (const n of ['root', 'mara', 'ana', 'caio', 'gone', 'shut', 'nobody'])
       got[n] = await permissionOf(n);
-    // an archived company and a blocked agency give nothing
+    // an archived company and a blocked organization give nothing
     expect(got).toEqual({
       root: 'super',
-      mara: 'master',
+      mara: 'admin',
       ana: 'admin',
       caio: 'agent',
       gone: null,
@@ -171,26 +166,25 @@ describe('the list', () => {
 });
 
 describe('one account', () => {
-  it('a master has the active companies counted once, others each company (criterion 4)', async () => {
-    expect((await get('mara')).agencies).toEqual([
-      { id: id.alfa, name: 'alfa', status: 'active', masterOf: 2, companies: [] },
-      {
-        id: id.beta,
-        name: 'beta',
-        status: 'active',
-        masterOf: null,
-        companies: [{ id: id.z, name: 'z', status: 'active', role: 'agent' }],
-      },
+  it('lists each company with what the person is there (criterion 4)', async () => {
+    const seats = async (name: string) =>
+      (await get(name)).companies.map((c) => [c.name, c.status, c.role]);
+    expect((await get('mara')).companies[0]).toEqual({
+      id: id.x,
+      name: 'x',
+      status: 'active',
+      role: 'admin',
+    });
+    expect(await seats('mara')).toEqual([
+      ['x', 'active', 'admin'],
+      ['z', 'active', 'agent'],
     ]);
-    expect((await get('ana')).agencies.map((a) => a.companies)).toEqual([
-      [
-        { id: id.old, name: 'old', status: 'archived', role: 'agent' },
-        { id: id.x, name: 'x', status: 'active', role: 'agent' },
-        { id: id.y, name: 'y', status: 'active', role: 'admin' },
-      ],
+    expect(await seats('ana')).toEqual([
+      ['old', 'archived', 'agent'],
+      ['x', 'active', 'agent'],
+      ['y', 'active', 'admin'],
     ]);
-    expect((await get('shut')).agencies).toMatchObject([{ status: 'blocked', masterOf: 1 }]);
-    expect((await get('nobody')).agencies).toEqual([]);
+    expect(await seats('nobody')).toEqual([]);
     expect(Object.keys(await get('ana'))).not.toContain('passwordHash');
   });
 

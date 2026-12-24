@@ -45,7 +45,7 @@ export function registerFeedRoutes(
     if (!(await withinRate(c.redis, `store:feed:${id.toLowerCase()}`, FEED_READS_PER_MINUTE))) {
       return refuse(429, 'rate_limited');
     }
-    const ctx = { agencyId: tenant.agencyId, companyIds: [tenant.companyId] };
+    const ctx = { companyIds: [tenant.companyId] };
     const store = await withTenant(c.db, ctx, (tx) => storeToFeed(tx, c.cipher, id));
     // a reader that did not prove to be the store is counted for the page of events (73-store-check)
     const stranger = async (code: string) => {

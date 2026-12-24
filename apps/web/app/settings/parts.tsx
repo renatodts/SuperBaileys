@@ -8,7 +8,6 @@ import { useT } from '../i18n';
 import { RowsSkeleton } from '../skeletons';
 import { EmptyState, NoCompany } from '../ui';
 import { Icon } from '../visual';
-import type { Agency } from './agency';
 import type { OneTimeLink } from './link-holder';
 
 // What the tabs of Settings share (82-settings-page): the page's state, the place of a tab's main
@@ -20,25 +19,8 @@ export interface Company {
   status: 'active' | 'archived';
   members: number;
   isDefault: boolean;
-  /** Where its people sign in: its own domain, else the agency's (80-company-brand). */
+  /** Where its people sign in: its own domain (80-company-brand). */
   linkDomain: string | null;
-}
-
-/** The agencies of the installation, for the super-admin in the Agency category. */
-export interface AgencyChoice {
-  /** Null until read. */
-  list: Agency[] | null;
-  failed: boolean;
-  /** While the active agency changes. */
-  busy: boolean;
-  /** Says a success in a toast; it lives with the page, so it outlives the agency on screen. */
-  say: (text: string | null) => void;
-  /** The agency on screen, known before the list is read. */
-  id: string | null;
-  picked: Agency | null;
-  reload: () => Promise<void>;
-  /** Shows an agency; one the person works in (`own`; asked of the api when true) also becomes the active one of the panel. */
-  pick: (id: string, own?: boolean) => Promise<void>;
 }
 
 export interface SettingsView {
@@ -46,12 +28,11 @@ export interface SettingsView {
   setMe: (me: Me) => void;
   /** The company picked at the top; null for "All companies", and in a category with no company. */
   companyId: string | null;
-  /** Every company of the agency, archived ones too; null until read (People and Agency only). */
+  /** Every company the person manages, archived ones too; null until read (People only). */
   companies: Company[] | null;
   /** The list could not be read; `reloadCompanies` tries again. */
   companiesFailed: boolean;
   reloadCompanies: () => Promise<void>;
-  agencies: AgencyChoice;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */

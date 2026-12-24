@@ -12,7 +12,6 @@ export const team = {
   leave: 'Leave',
   removeFromTheCompany: 'Remove from the workspace',
   remove: 'Remove',
-  removeAsMaster: 'Remove as master',
   addToCompany: 'Add to a workspace',
   role: 'Role',
   platform: 'Platform',
@@ -21,13 +20,12 @@ export const team = {
   removeLogo: 'Remove logo',
   removeTheLogoTheAppName: 'Remove the logo? The app name will be shown on its own.',
   archiveCTheAttendantsLoseAccess:
-    'Archive {c}? The attendants lose access to it and its WhatsApp numbers are paused.',
+    'Archive {c}? Its people lose access to it and its WhatsApp numbers are paused. Nothing is deleted, and you can unarchive it later.',
   changeToAttendantInCYou: "Change to attendant in {c}? You stop managing this workspace's team.",
   leaveCYouLoseAccessTo:
     'Leave {c}? You lose access to this workspace, and the conversations you handle there go back to the queue.',
   removeMFromCTheConversations:
     'Remove {m} from {c}? The conversations this person handles there go back to the queue.',
-  removeMAsAnAgencyMaster: 'Remove {m} as an organization master?',
   cancelTheInvitationForEmailThe: 'Cancel the invitation for {email}? The link stops working.',
   unarchive: 'Unarchive',
   archived: 'Archived',
@@ -37,8 +35,6 @@ export const team = {
   goToCompanies: 'Go to Workspaces',
   companyName: 'Workspace name',
   nobodyInTheTeamYetUse: 'Nobody in the team yet. Use “Invite person” to start.',
-  master: 'Master',
-  generateNewPasswordLink: 'Generate new password link',
   noPendingInvitations: 'No pending invitations.',
   expired: 'Expired',
   appName: 'App name',

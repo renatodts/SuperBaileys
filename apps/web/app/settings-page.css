@@ -75,6 +75,10 @@
 .settings-body:has(.side-panel[open]) {
   max-width: 1180px;
 }
+/* its buttons stay in sight from where the page starts, under the title and the tabs */
+.settings-body .side-panel[open]:not(:modal):has(.side-panel-foot) {
+  max-height: max(360px, calc(100dvh - 240px));
+}
 .page.settings .settings-body p:not(.empty) {
   margin: 0;
 }
@@ -95,19 +99,6 @@
   font-size: 13px;
   color: var(--muted);
 }
-/* the picker of agencies and the button that adds one */
-.settings-pick {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.settings-pick:empty {
-  display: none;
-}
-.settings-pick > button {
-  flex: none;
-}
 .settings-head select {
   width: auto;
   min-width: 170px;
@@ -118,6 +109,10 @@
 }
 .settings-tabs {
   min-height: 46px;
+}
+/* on its own line too, the main action stays at the end */
+.settings-action {
+  margin-left: auto;
 }
 /* a category of one screen has no tabs: its action is after the company */
 .settings-head:has(> .settings-action) > label {
@@ -144,6 +139,11 @@
 }
 .settings-tab > * {
   min-width: 0;
+}
+.settings .once strong {
+  display: block;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .settings .once {
   margin: 0;
@@ -273,6 +273,15 @@ button.settings-back {
 .page.settings .row-open:active {
   transform: none;
 }
+.page.settings table.rows tr.editing td {
+  vertical-align: middle;
+  background: var(--tint);
+}
+/* what scrolls under the buttons ends at a line */
+.settings-body .side-panel:not(:modal) .side-panel-foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
 /* the whole row opens the item, by its one button */
 .row-open::after {
   content: "";
@@ -288,41 +297,49 @@ button.settings-back {
   border-radius: 14px;
 }
 
-/* the agency on screen: its name and state, with its numbers under them */
-.agency-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.page .agency-head h2 {
+/* who manages a workspace: a name with its email under it, and what takes them out */
+.page .workspace-panel h3 {
   margin: 0;
-}
-.agency-menu {
-  margin-left: auto;
-}
-.agency-head p {
-  flex-basis: 100%;
-}
-/* an account of the platform: where it works, and its numbers */
-.page .account-details :is(h3, h4) {
-  margin: 0;
-}
-.page .account-details h3 {
-  margin-top: 8px;
   font-size: 15px;
 }
-.account-details h4 {
+.page .workspace-panel > * + * {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.page .workspace-panel .row-actions {
+  flex-wrap: wrap;
+}
+.workspace-panel .row-actions > button {
+  flex: none;
+}
+.people-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 12px;
 }
-.account-agency {
-  display: grid;
-  gap: 6px;
+.people-list span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.people-list small {
+  display: block;
+}
+.people-list button {
+  flex: none;
+}
+
+/* an account of the platform: where it works, and its numbers */
+.page .account-details h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
 }
 .account-details ul,
 .account-details dl {
@@ -492,6 +509,10 @@ button.settings-back {
   .page.settings table.rows td.row-end {
     padding-inline: 0 6px;
   }
+  /* with nothing after it, it ends as the first begins */
+  .page.settings table.rows td:nth-child(2):last-child {
+    padding-right: 14px;
+  }
   .page.settings table.rows td button {
     min-height: 44px;
   }
@@ -551,28 +572,9 @@ button.settings-back {
   }
   .settings-head label,
   .page.settings .tabs,
-  .settings-pick,
   .settings-action,
   .settings-action button {
     width: 100%;
-  }
-  .settings-pick label {
-    flex: 1;
-    position: relative;
-  }
-  /* the menu right above says it, and the names of the list need the room */
-  .settings-pick label > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-  }
-  .settings-pick > button {
-    min-height: 44px;
-  }
-  .settings-pick > button:only-child {
-    flex: 1;
   }
   .settings-head select {
     flex: 1;

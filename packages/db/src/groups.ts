@@ -23,7 +23,7 @@ import { withTenant } from './tenant.js';
 export type Group = typeof waGroups.$inferSelect;
 export type GroupAdmin = 'member' | 'admin' | 'superadmin';
 
-const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
 
 /** The group row of `(number, jid)`, created with an unknown subject when new (criterion 4). */
 export async function ensureGroup(

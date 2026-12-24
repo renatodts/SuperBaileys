@@ -18,7 +18,7 @@ export interface WaNumberToRun extends WaTenant {
   desiredVersion: number;
 }
 
-const tenantCtx = (t: WaTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const tenantCtx = (t: WaTenant) => ({ companyIds: [t.companyId] });
 
 /** Operator: registers a number for a company (owner connection). Null when the company is unknown. */
 export async function createWaNumber(

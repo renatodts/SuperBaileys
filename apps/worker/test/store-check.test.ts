@@ -59,12 +59,11 @@ const admin = {
   id: '',
   name: 'Ana',
   agencyId: '',
-  isMaster: false,
   roleIn: () => 'admin' as const,
 };
 const o = { cipher, simHosts: ['127.0.0.1'] };
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const sweep = (over: Partial<StoreCheckOptions> = {}) =>
   processStoreCheck(app.db, { type: 'store.check' }, { ...options, ...over });

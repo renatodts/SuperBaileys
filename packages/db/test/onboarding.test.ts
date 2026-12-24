@@ -8,7 +8,6 @@ import { type Actor, resolveConversation, takeConversation } from '../src/inbox.
 import { firstSteps } from '../src/onboarding.js';
 import {
   agencies,
-  agencyMembers,
   botAgents,
   companies,
   companyMembers,
@@ -36,14 +35,10 @@ const person = async (name: string) => {
   return u?.id as string;
 };
 const admin = () =>
-  withTenant(app.db, { agencyId: ids.agency, companyIds: [ids.x] }, (tx) =>
-    firstSteps(tx, { id: ids.dora, isMaster: false }, [ids.x]),
-  );
-const master = () =>
-  withTenant(app.db, { agencyId: ids.agency, companyIds: '*' }, (tx) =>
-    firstSteps(tx, { id: ids.mario, isMaster: true }, [ids.y]),
-  );
-const invite = (v: { companyId: string | null; role: string; acceptedUserId?: string }) =>
+  withTenant(app.db, { companyIds: [ids.x] }, (tx) => firstSteps(tx, ids.dora, [ids.x]));
+const other = () =>
+  withTenant(app.db, { companyIds: [ids.y] }, (tx) => firstSteps(tx, ids.mario, [ids.y]));
+const invite = (v: { companyId: string; role: string; acceptedUserId?: string }) =>
   owner.db
     .insert(invitations)
     .values({
@@ -69,10 +64,10 @@ beforeAll(async () => {
   ids.y = made[1]?.id as string;
   ids.dora = await person('dora');
   ids.mario = await person('mario');
-  await owner.db
-    .insert(companyMembers)
-    .values({ agencyId: ids.agency, companyId: ids.x, userId: ids.dora, role: 'admin' });
-  await owner.db.insert(agencyMembers).values({ agencyId: ids.agency, userId: ids.mario });
+  await owner.db.insert(companyMembers).values([
+    { agencyId: ids.agency, companyId: ids.x, userId: ids.dora, role: 'admin' },
+    { agencyId: ids.agency, companyId: ids.y, userId: ids.mario, role: 'admin' },
+  ]);
 });
 afterAll(async () => {
   await app.close();
@@ -114,10 +109,10 @@ it('counts a team only with somebody else', async () => {
     .set({ revokedAt: new Date() })
     .where(eq(invitations.id, sent?.id as string));
   expect((await admin()).team).toBe(false);
-  // a master also counts another master, invited or already in
-  expect((await master()).team).toBe(false);
-  await invite({ companyId: null, role: 'master' });
-  expect((await master()).team).toBe(true);
+  // an invitation to another company counts there alone
+  expect((await other()).team).toBe(false);
+  await invite({ companyId: ids.y, role: 'admin' });
+  expect((await other()).team).toBe(true);
   expect((await admin()).team).toBe(false);
 });
 
@@ -135,7 +130,7 @@ it('keeps a conversation as taken after it is resolved', async () => {
   expect((await admin()).conversation).toBe(false);
   const dora: Actor = { id: ids.dora, name: 'Dora', roleIn: () => 'admin' };
   const act = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { agencyId: ids.agency, companyIds: [ids.x] }, fn);
+    withTenant(app.db, { companyIds: [ids.x] }, fn);
   await act((tx) => takeConversation(tx, id, dora));
   await act((tx) => resolveConversation(tx, id, dora));
   expect((await admin()).conversation).toBe(true);

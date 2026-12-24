@@ -66,7 +66,6 @@ import {
 } from './person-keys.js';
 import { phoneVariants } from './phone.js';
 import {
-  agencyMembers,
   botAgents,
   botRuns,
   companies,
@@ -118,7 +117,7 @@ export interface Changed extends InboxTenant {
   dealId?: string;
 }
 
-const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
 
 // ---------------------------------------------------------------------------------------------
 // Presentation rules that live in the tested layer: preview text and kind labels.
@@ -1117,33 +1116,19 @@ export async function listAssignees(
 }
 
 /**
- * Everyone who can work in a company: its members plus the masters of its agency, by name. The
- * inbox transfer list and a deal's owner (09-sales criterion 9) use the same list.
+ * Everyone who can work in a company, by name. The inbox transfer list and a deal's owner (09-sales
+ * criterion 9) use the same list.
  */
 export async function listCompanyAssignees(
   tx: Tx,
   companyId: string,
 ): Promise<{ id: string; name: string }[]> {
-  const [co] = await tx
-    .select({ agencyId: companies.agencyId })
-    .from(companies)
-    .where(eq(companies.id, companyId));
-  if (!co) throw new InboxError(404, 'not_found');
   const members = await tx
     .select({ id: users.id, name: users.name })
     .from(companyMembers)
     .innerJoin(users, eq(users.id, companyMembers.userId))
     .where(eq(companyMembers.companyId, companyId));
-  const masters = await tx
-    .select({ id: users.id, name: users.name })
-    .from(agencyMembers)
-    .innerJoin(users, eq(users.id, agencyMembers.userId))
-    .where(eq(agencyMembers.agencyId, co.agencyId));
-  const all = new Map<string, string>();
-  for (const u of [...members, ...masters]) all.set(u.id, u.name);
-  return [...all]
-    .map(([uid, name]) => ({ id: uid, name }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return members.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 export async function transferConversation(

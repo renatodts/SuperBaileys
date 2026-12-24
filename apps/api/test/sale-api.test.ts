@@ -186,7 +186,7 @@ async function as(name: string) {
 }
 const [shirt] = simProducts() as [ReturnType<typeof simProducts>[number]];
 const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(appDb.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(appDb.db, { companyIds: [id.x] }, fn);
 let storeId = '';
 
 /** What the worker does with one sale. */

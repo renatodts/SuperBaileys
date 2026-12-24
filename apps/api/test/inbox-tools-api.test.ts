@@ -577,13 +577,13 @@ describe('queues (58-inbox-queues)', () => {
     expect((await ana.get(`/conversations/${c}`)).json().queue).toBeNull();
   });
 
-  it('presence counts in the active agency; the switch is per person', async () => {
+  it('presence counts wherever the person works; the switch is per person', async () => {
     const ana = api(await login('ana'));
     const me = (await ana.get('/me')).json();
     expect(me.preferences.receiving).toBe(true);
     expect((await ana.post('/me/presence')).statusCode).toBe(204);
-    expect(await panelOnline(redis, me.activeAgencyId)).toEqual([id.ana]);
-    expect(await panelOnline(redis, me.activeAgencyId, Date.now() + 61_000)).toEqual([]);
+    expect(await panelOnline(redis, id.agency)).toEqual([id.ana]);
+    expect(await panelOnline(redis, id.agency, Date.now() + 61_000)).toEqual([]);
     const off = await ana.patch('/me/preferences', { receiving: false });
     expect(off.json().preferences.receiving).toBe(false);
     await ana.patch('/me/preferences', { receiving: true });

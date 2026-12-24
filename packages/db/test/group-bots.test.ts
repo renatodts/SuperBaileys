@@ -60,7 +60,7 @@ const BRUNO = '222222222222222@lid';
 const OWN_PN = '5511900000001@s.whatsapp.net';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -138,7 +138,7 @@ beforeAll(async () => {
   flowId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Grupo' }))).id;
   aiFlowId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'IA' }))).id;
   otherFlowY = (
-    await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+    await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
       createAgent(
         tx,
         { id: id.user, name: 'Ana', roleIn: () => 'admin' },

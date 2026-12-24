@@ -26,7 +26,6 @@ export const common: Record<keyof typeof en, string> = {
   name: 'Nome',
   copied: 'Copiado',
   audit: 'Auditoria',
-  agency: 'Organização',
   moreOptionsOf: 'Mais opções de {name}',
   numbers: 'Números do WhatsApp',
   bots: 'Bots',
@@ -67,6 +66,5 @@ export const common: Record<keyof typeof en, string> = {
   cancel: 'Cancelar',
   value: 'Valor',
   type: 'Tipo',
-  primary: 'Principal',
   optional: 'Opcional.',
 };

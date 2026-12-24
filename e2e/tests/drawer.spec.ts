@@ -48,8 +48,6 @@ test.describe('phone', () => {
     );
     // focus on the drawer itself, not a field (criterion 5)
     await expect(drawer).toBeFocused();
-    // the agency name heads the drawer (criterion 21)
-    await expect(drawer.locator('.menu-head strong')).not.toBeEmpty();
     // touch targets and full labels (criterion 19)
     for (const box of await links.all()) {
       const size = await box.evaluate((el) => ({

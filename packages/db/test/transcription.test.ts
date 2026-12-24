@@ -48,7 +48,7 @@ let admin: AiActor;
 let agent: AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const cfgCfg = { cipher, privateHosts: [] as string[] };
 
 beforeAll(async () => {
@@ -115,8 +115,6 @@ beforeAll(async () => {
   admin = {
     id: u?.id as string,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: false,
     roleIn: (c) => (c === id.x ? 'admin' : null),
   };
   agent = { ...admin, roleIn: (c) => (c === id.x ? 'agent' : null) };
@@ -260,7 +258,7 @@ describe('the company setting (criteria 1, 2)', () => {
 
   it('a connection used by a company setting cannot be deleted (door 1)', async () => {
     await enable();
-    const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
+    const master: AiActor = { ...admin, roleIn: () => 'admin' };
     await expect(
       withSystem(owner.db, (tx) => deleteConnection(tx, master, id.conn)),
     ).rejects.toMatchObject({ status: 409, code: 'connection_in_use' });
@@ -577,7 +575,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       status: 429,
       code: 'audio_budget_exhausted',
     });
-    const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
+    const master: AiActor = { ...admin, roleIn: () => 'admin' };
     const report = await withSystem(owner.db, (tx) => usageReport(tx));
     expect(report.rows.find((r) => r.connectionId === id.conn)).toMatchObject({
       audioSeconds: expect.any(Number),
@@ -602,7 +600,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
   });
 
   it('a call in flight counts against the cap, so two jobs never spend past it (review finding 3)', async () => {
-    const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
+    const master: AiActor = { ...admin, roleIn: () => 'admin' };
     const setCap = (minutes: number) =>
       withSystem(owner.db, (tx) =>
         updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: minutes }),

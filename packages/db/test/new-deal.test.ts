@@ -63,9 +63,9 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
   ...over,
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const code = (p: Promise<unknown>) =>
   p.then(
@@ -109,7 +109,6 @@ beforeAll(async () => {
     id: id.ana,
     name: 'Ana',
     agencyId: id.agency,
-    isMaster: false,
     roleIn: (c: string) => (c === company() ? role : null),
   });
   admin = who(() => id.x, 'admin');

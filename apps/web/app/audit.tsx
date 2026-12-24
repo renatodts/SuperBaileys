@@ -8,7 +8,7 @@ import { useT } from './i18n';
 import { ErrorLine, useRunner } from './ui';
 
 /** The audit log, newest first, 50 at a time (05-accounts criterion 33). */
-export function AuditList({ path, showAgency }: { path: string; showAgency: boolean }) {
+export function AuditList({ path, showCompany = false }: { path: string; showCompany?: boolean }) {
   const tr = useT();
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function AuditList({ path, showAgency }: { path: string; showAgency: bool
   async function load(cursor?: string) {
     const r = await run(() =>
       api<{ items: AuditItem[]; nextCursor: string | null }>(
-        `${path}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+        `${path}${cursor ? `${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''}`,
       ),
     );
     if (!r) return;
@@ -50,8 +50,8 @@ export function AuditList({ path, showAgency }: { path: string; showAgency: bool
               <tr key={i.id}>
                 <td>
                   {auditSentence(tr, i)}
-                  {showAgency && (
-                    <div className="muted">{i.agency?.name ?? tr('shell.platform')}</div>
+                  {showCompany && (
+                    <div className="muted">{i.company?.name ?? tr('shell.platform')}</div>
                   )}
                 </td>
                 <td>{auditTime(tr, i.at)}</td>

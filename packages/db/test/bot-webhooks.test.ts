@@ -64,9 +64,9 @@ const id = { agency: '', x: '', y: '', number: '', other: '', yNumber: '', user:
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.y] }, fn);
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const asks: Flow = {
@@ -128,8 +128,6 @@ beforeAll(async () => {
   actor = {
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: false,
     roleIn: (c: string) => (c === id.x ? 'admin' : null),
   };
 });

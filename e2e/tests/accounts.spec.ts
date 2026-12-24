@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_PASSWORD, E2E_SUPER_EMAIL, moreOption } from '../fixtures.js';
+import { E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
 
-// 45-default-org: the default agency and its two companies, managed in Settings › Agency.
-// Nothing here changes the seed; a new agency ends blocked.
+// The workspaces of the installation, managed in Settings › Platform › Workspaces.
+// Nothing here changes the seed; a new workspace ends archived.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -17,62 +17,69 @@ async function login(page: Page, email: string) {
 // a list still being read when a test ends
 test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
 
-const agencyPicker = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: 'Organização' });
+const row = (page: Page, name: string) =>
+  page.getByRole('table', { name: 'Workspaces' }).getByRole('row').filter({ hasText: name });
+const shot = async (page: Page, name: string) => {
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({
+      path: `${process.env.E2E_SHOTS}/workspaces-${name}-${test.info().project.name}.png`,
+    });
+};
 
-test('a new agency of the super-admin opens with every tab; blocked, only its details @phone', async ({
+test('the super-admin makes a workspace, invites who manages it, joins and archives it (118 criteria 24, 27, 28) @phone', async ({
   page,
 }, info) => {
   const name = `Nova ${info.project.name} ${info.retry}`;
   await login(page, E2E_SUPER_EMAIL);
+  // the old address of the organizations
   await page.goto('/settings/agency');
-  await page.getByRole('button', { name: 'Nova organização' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Nova organização' });
+  await expect(page).toHaveURL(/\/settings\/platform\?tab=workspaces/);
+  await page.getByRole('button', { name: 'Novo workspace' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo workspace' });
   await dialog.getByLabel('Nome', { exact: true }).fill(name);
-  await dialog.getByLabel('Eu serei o master desta organização').check();
-  await dialog.getByRole('button', { name: 'Criar organização' }).click();
-  await expect(agencyPicker(page).locator('option:checked')).toHaveText(name);
-  const tabs = page.locator('.settings-body .tabs button');
-  await expect(tabs).toHaveText(['Dados', 'Workspaces', 'Masters', 'Auditoria']);
-  await tabs.filter({ hasText: 'Masters' }).click();
-  await expect(page.getByRole('table', { name: 'Masters' }).getByRole('row')).toHaveCount(2);
-  // the button stays beside the picker in every tab, in one line at both sizes
-  const add = page.getByRole('button', { name: 'Nova organização' });
-  const [a, b] = await Promise.all([agencyPicker(page).boundingBox(), add.boundingBox()]);
-  if (!a || !b) throw new Error('not on screen');
-  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
-  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(3);
+  await dialog.getByRole('switch', { name: 'Vou administrar este workspace' }).click();
+  await shot(page, 'new');
+  await dialog.getByRole('button', { name: 'Criar workspace' }).click();
 
-  // another agency on the way: from Masters to its details alone, and back
-  await agencyPicker(page).selectOption({ label: 'Agência E2E' });
-  await expect(tabs).toHaveCount(0);
-  await expect(page.getByRole('form', { name: 'Editar Agência E2E' })).toBeVisible();
-  await agencyPicker(page).selectOption({ label: name });
-  await expect(tabs).toHaveCount(4);
-  await tabs.filter({ hasText: 'Dados' }).click();
-  if (process.env.E2E_SHOTS)
-    await page.screenshot({ path: `${process.env.E2E_SHOTS}/agency-own-${info.project.name}.png` });
+  // nobody manages it yet: its panel opens, where somebody is invited
+  const panel = page.getByRole('dialog', { name: `Editar ${name}` });
+  await expect(panel.getByText('Ninguém administra este workspace ainda.')).toBeVisible();
+  await shot(page, 'nobody');
+  await panel.getByRole('button', { name: 'Convidar admin' }).click();
+  const invite = page.getByRole('dialog', { name: `Convidar admin para ${name}` });
+  const email = `dona-${info.project.name}-${info.retry}@e2e.test`;
+  await invite.getByLabel('E-mail').fill(email);
+  await invite.getByRole('button', { name: 'Gerar link' }).click();
+  await expect(page.locator('.once code').first()).toContainText('/invite/');
+  // the panel is out of the way of the link
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.once')).toBeInViewport();
+  await shot(page, 'link');
+  await row(page, name)
+    .getByRole('button', { name: `Editar ${name}` })
+    .click();
+  await expect(panel.getByText(email)).toBeVisible();
+  await panel.getByRole('button', { name: 'Virar admin' }).click();
+  await expect(panel.getByText('Sara (você)')).toBeVisible();
+  await shot(page, 'panel');
+  await panel.getByRole('button', { name: `Mais opções de ${email}` }).click();
+  await page.getByRole('menuitem', { name: 'Cancelar convite' }).click();
+  await page
+    .getByRole('dialog', { name: 'Cancelar convite' })
+    .getByRole('button', { name: 'Cancelar convite' })
+    .click();
+  await expect(panel.getByText(email)).toHaveCount(0);
 
-  // blocking also gives the super-admin of the other tests their one agency-less session back
-  await moreOption(page, 'Bloquear');
+  // archived, it leaves the super-admin of the other tests with no workspace again
+  await panel.getByRole('button', { name: `Mais opções de ${name}` }).click();
+  await page.getByRole('menuitem', { name: 'Arquivar' }).click();
   await page
-    .getByRole('dialog', { name: 'Bloquear' })
-    .getByRole('button', { name: 'Bloquear' })
+    .getByRole('dialog', { name: 'Arquivar' })
+    .getByRole('button', { name: 'Arquivar' })
     .click();
-  await expect(page.getByRole('button', { name: 'Desbloquear' })).toBeVisible();
-  await expect(tabs).toHaveCount(0);
-  await expect(agencyPicker(page).locator('option:checked')).toHaveText(`${name} · Bloqueada`);
-  // back, with its tabs; then blocked again with no agency in the address
-  await page.getByRole('button', { name: 'Desbloquear' }).click();
-  await expect(tabs).toHaveCount(4);
-  await page.goto('/settings/agency');
-  await moreOption(page, 'Bloquear');
-  await page
-    .getByRole('dialog', { name: 'Bloquear' })
-    .getByRole('button', { name: 'Bloquear' })
-    .click();
-  await expect(tabs).toHaveCount(0);
-  await expect(agencyPicker(page).locator('option:checked')).toHaveText(`${name} · Bloqueada`);
+  await expect(panel.getByRole('button', { name: 'Desarquivar' })).toBeVisible();
+  await expect(row(page, name)).toContainText('Arquivado');
+  await shot(page, 'archived');
 });
 
 test('the super-admin limits a workspace in Platform (118 criterion 12) @phone', async ({
@@ -80,16 +87,15 @@ test('the super-admin limits a workspace in Platform (118 criterion 12) @phone',
 }) => {
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/settings/platform?tab=workspaces');
-  const row = page.getByRole('table', { name: 'Workspaces' }).getByRole('row').nth(1);
+  const riviera = row(page, 'Riviera');
+  await riviera.getByRole('button', { name: 'Editar Riviera' }).click();
+  const panel = page.getByRole('dialog', { name: 'Editar Riviera' });
   const people = async (value: string) => {
-    await row.getByRole('button', { name: /^Limites de/ }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Pessoas').fill(value);
-    await dialog.getByRole('button', { name: 'Salvar' }).click();
-    await expect(dialog).toHaveCount(0);
+    await panel.getByLabel('Pessoas').fill(value);
+    await panel.getByRole('button', { name: 'Salvar' }).click();
   };
   await people('90');
-  await expect(row).toContainText('de 90 pessoas');
+  await expect(riviera).toContainText('de 90 pessoas');
   await people('');
-  await expect(row).not.toContainText('de 90');
+  await expect(riviera).not.toContainText('de 90');
 });

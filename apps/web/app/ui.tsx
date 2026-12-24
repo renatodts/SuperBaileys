@@ -6,11 +6,12 @@ import { accountErrorText } from '../lib/accounts';
 import { domainLinkLabel } from '../lib/brand';
 import { clearSessions } from '../lib/builder';
 import { ApiError, api } from '../lib/client';
+import { WORKSPACES_HREF } from '../lib/mode';
 import type { Me } from '../lib/types';
 import { useT } from './i18n';
 import { Icon, type IconName } from './visual';
 
-/** Criterion 7: someone with no agency or company left. */
+/** Criterion 7: someone with no company left. */
 export function NoAccess({ me }: { me: Me }) {
   const tr = useT();
   async function logout() {
@@ -31,7 +32,7 @@ export function NoAccess({ me }: { me: Me }) {
   );
 }
 
-/** What a page of a company shows in an agency with none (`lacksCompany`); only masters get there. */
+/** What a page of a company shows to who has none (`lacksCompany`); only a super-admin gets there. */
 export function NoCompany() {
   const tr = useT();
   return (
@@ -40,7 +41,7 @@ export function NoCompany() {
       title={tr('team.noActiveCompany')}
       text={tr('team.createOrUnarchiveACompany')}
     >
-      <a className="button primary" href="/settings/agency">
+      <a className="button primary" href={WORKSPACES_HREF}>
         {tr('team.goToCompanies')}
       </a>
     </EmptyState>
@@ -129,19 +130,22 @@ export function CopyButton({
 /** A link shown once, with "Copy link" (criteria 5, 19, 30). */
 export function OnceLink({
   url,
+  title,
   note,
   onClose,
   altUrl,
 }: {
   url: string;
+  title?: string;
   note: string;
   onClose: () => void;
-  /** The same link on the agency's own domain (06-white-label criteria 20, 24). */
+  /** The same link on the company's own domain (06-white-label criteria 20, 24). */
   altUrl?: string | null;
 }) {
   const tr = useT();
   return (
     <div className="once" role="status">
+      {title && <strong>{title}</strong>}
       <code>{url}</code>
       {altUrl && (
         <>
@@ -388,11 +392,23 @@ export function Tabs<T extends string>({
     shown.current = value;
     skeletonsNavigated('tab');
   }, [value]);
+  // on a phone the row scrolls: the open tab may be out of sight
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = row.current;
+    const open = at?.querySelector<HTMLElement>(`[data-tab="${value}"]`);
+    if (!at || !open) return;
+    const by = open.getBoundingClientRect();
+    const box = at.getBoundingClientRect();
+    if (by.left < box.left || by.right > box.right)
+      at.scrollLeft += by.left - box.left - (box.width - by.width) / 2;
+  }, [value]);
   return (
-    <div className="tabs">
+    <div className="tabs" ref={row}>
       {tabs.map((t) => (
         <button
           key={t.id}
+          data-tab={t.id}
           type="button"
           aria-pressed={value === t.id}
           onClick={() => onChange(t.id)}

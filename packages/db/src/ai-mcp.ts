@@ -24,6 +24,7 @@ import {
   mcpServers,
   workspaceAiHidden,
 } from './schema.js';
+import { agencyOfCompany } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // MCP servers of AI agents (35-mcp-servers, AD-052): a company's servers, written by its admins
@@ -350,7 +351,7 @@ export async function setHidden(
   const after = listsOf(await readHidden(tx, companyId));
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     await audit(tx, a, {
-      agencyId: a.agencyId,
+      agencyId: await agencyOfCompany(tx, companyId),
       companyId,
       action: 'workspace_ai_hidden.update',
       targetType: 'company',

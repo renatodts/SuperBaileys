@@ -77,7 +77,7 @@ let mainId = '';
 let today = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const FIELDS = [
@@ -177,7 +177,7 @@ beforeAll(async () => {
   await inX(async (tx) => {
     for (const f of FIELDS) await createField(tx, actor, { companyId: id.x, ...f }, 'deal');
   });
-  await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+  await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
     createField(
       tx,
       actor,

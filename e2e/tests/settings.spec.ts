@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import { E2E_MANAGER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 82-settings-page: one page with a menu of categories, a company at the top and tabs.
 
@@ -34,19 +34,19 @@ async function check(page: Page, name: string) {
     });
 }
 
-test("a master changes a person's roles in the panel, and links show at the top (8, 9, 10) @phone", async ({
+test("an admin changes a person's roles in the panel, and links show at the top (8, 9, 10) @phone", async ({
   page,
   playwright,
 }, info) => {
   const email = `settings-${info.project.name}-${info.retry}@e2e.test`;
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   await page.goto('/settings/people');
   await picker(page).selectOption({ label: 'Outra Empresa' });
   await page.getByRole('button', { name: 'Convidar pessoa' }).click();
   const invite = page.getByRole('dialog', { name: 'Convidar para Outra Empresa' });
   await invite.getByLabel('E-mail').fill(email);
   await check(page, 'invite');
-  await invite.getByRole('button', { name: 'Convidar' }).click();
+  await invite.getByRole('button', { name: 'Gerar link' }).click();
   const link = page.locator('.once code').first();
   await expect(link).toContainText('/invite/');
   await check(page, 'link');
@@ -98,7 +98,7 @@ test("a master changes a person's roles in the panel, and links show at the top 
 });
 
 test('an attendant has one page, the profile, with no menu (2, 17)', async ({ page, browser }) => {
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   const sent = await page.request.post('/api/account/invitations', {
     headers: CSRF,
     data: {
@@ -146,7 +146,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
 test('Privacy is in the menu of Settings, with its list (93-privacy criterion 17) @phone', async ({
   page,
 }) => {
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   await page.goto('/settings/people');
   const nav = await menu(page);
   const link = nav.getByRole('link', { name: 'Privacidade' });

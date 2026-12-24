@@ -200,7 +200,7 @@ it('tells who linked an order, in the company history and on the contact', () =>
     auditSentence(pt, {
       ...row,
       at: '2026-12-22T12:00:00.000Z',
-      agency: null,
+      company: null,
       targetType: 'contact',
       targetId: null,
     }),

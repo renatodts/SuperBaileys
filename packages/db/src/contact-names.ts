@@ -162,7 +162,6 @@ export async function waitForNames(tx: Tx, companyId: string): Promise<void> {
 }
 
 const ctxOf = (t: { agencyId: string; companyId: string }): TenantContext => ({
-  agencyId: t.agencyId,
   companyIds: [t.companyId],
 });
 

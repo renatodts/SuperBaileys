@@ -4,8 +4,10 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 
 export interface OneTimeLink {
   url: string;
+  /** Whom it is for. */
+  title?: string;
   note: string;
-  /** The same link on the company's or the agency's own domain. */
+  /** The same link on the company's own domain. */
   alt: string | null;
 }
 

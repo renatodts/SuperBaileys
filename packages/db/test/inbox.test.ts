@@ -192,17 +192,16 @@ describe('access (criteria 4, 6)', () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
   });
 
-  it('lists active companies with roles; masters see every active company as admin', async () => {
+  it('lists active companies with roles; an archived one gives nothing', async () => {
     const ana = await accessOf(id.ana);
     expect(ana.companies.map((c) => c.name)).toEqual(['X']); // archived company not listed
-    expect(ana.ctx).toEqual({ agencyId: id.agencyA, companyIds: [id.x] });
+    expect(ana.ctx).toEqual({ companyIds: [id.x] });
     const mario = await accessOf(id.mario);
-    expect(mario.isMaster).toBe(true);
     expect(mario.companies.map((c) => [c.name, c.role])).toEqual([
       ['X', 'admin'],
       ['Y', 'admin'],
     ]);
-    expect(mario.ctx?.companyIds).toEqual([id.x, id.y]); // never '*': archived stays hidden
+    expect(mario.ctx?.companyIds).toEqual([id.x, id.y]);
   });
 
   it('user_access returns only the given user rows', async () => {
@@ -210,12 +209,12 @@ describe('access (criteria 4, 6)', () => {
     expect([...rows].map((r) => r.company_id)).toEqual([id.z]);
   });
 
-  it('drops a blocked agency', async () => {
+  it('drops the companies of an organization v0.1.0 blocked', async () => {
     await withSystem(owner.db, (tx) =>
       tx.update(agencies).set({ status: 'blocked' }).where(eq(agencies.id, id.agencyB)),
     );
     const zed = await accessOf(id.zed);
-    expect(zed.agencies).toEqual([]);
+    expect(zed.companies).toEqual([]);
     expect(zed.ctx).toBeNull();
     await withSystem(owner.db, (tx) =>
       tx.update(agencies).set({ status: 'active' }).where(eq(agencies.id, id.agencyB)),
@@ -224,7 +223,7 @@ describe('access (criteria 4, 6)', () => {
 
   it('stores only the hash of a session token and refuses an expired one (criterion 1, 3)', async () => {
     const now = new Date('2026-12-20T10:00:00Z');
-    const { token } = await createSession(app.db, id.ana, id.agencyA, now);
+    const { token } = await createSession(app.db, id.ana, now);
     const rows = await app.db.select().from(userSessions);
     expect(rows.some((r) => r.tokenHash.toString('utf8').includes(token))).toBe(false);
     expect((await resolveSession(app.db, token, now))?.user.id).toBe(id.ana);

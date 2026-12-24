@@ -45,8 +45,7 @@ let x = '';
 let contact = '';
 let n = 0;
 
-const inX = <T>(fn: (tx: Tx) => Promise<T>) =>
-  withTenant(app.db, { agencyId: agency, companyIds: [x] }, fn);
+const inX = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(app.db, { companyIds: [x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -627,7 +626,7 @@ describe('deal fields (12-14)', () => {
     const mine = x;
     const seen = await withTenant(
       app.db,
-      { agencyId: agency, companyIds: ['00000000-0000-4000-8000-000000000001'] },
+      { companyIds: ['00000000-0000-4000-8000-000000000001'] },
       (tx) => tx.select().from(dealFields),
     );
     expect(seen).toEqual([]);

@@ -6,22 +6,19 @@ import { accountErrorText, type InviteRole, inviteGone, roleLabels } from '../..
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
 import { clearSessions } from '../../../lib/builder';
 import { ApiError, api } from '../../../lib/client';
-import { type Mode, severalAgencies } from '../../../lib/mode';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
 import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
 interface InvitationView {
-  /** 06-white-label criterion 23: the invited agency's brand. */
+  /** 06-white-label criterion 23: the brand of the company. */
   brand?: Brand;
-  agencyName: string;
-  companyName: string | null;
-  mode?: Mode;
+  companyName: string;
   role: InviteRole;
   email: string;
   accountExists: boolean;
-  /** On a company's or agency's domain the account's password goes here (80-company-brand). */
+  /** On a company's domain the account's password goes here (80-company-brand). */
   passwordHere?: boolean;
 }
 
@@ -112,24 +109,15 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
 
   const brand = brandOrDefault(view.brand);
   const style = brandVars(brand);
-  const several = severalAgencies(view);
-  const where = !view.companyName
-    ? view.agencyName
-    : several
-      ? `${view.companyName} (${view.agencyName})`
-      : view.companyName;
   const header = (
     <>
       <BrandMark brand={brand} size="login" />
-      <h1>{tr('auth.invitationToWhere', { where })}</h1>
+      <h1>{tr('auth.invitationToWhere', { where: view.companyName })}</h1>
       <p>
         {rich(
           tr,
           'auth.roleRolelabel',
-          {
-            rolelabel:
-              view.role === 'master' && !several ? tr('team.master') : roleLabels(tr)[view.role],
-          },
+          { rolelabel: roleLabels(tr)[view.role] },
           { b: (c) => <strong>{c}</strong> },
         )}
         <br />

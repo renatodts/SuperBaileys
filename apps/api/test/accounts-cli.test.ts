@@ -1,4 +1,11 @@
-import { createDb, type DbHandle, schema, verifyPassword, withSystem } from '@superbaileys/db';
+import {
+  createDb,
+  type DbHandle,
+  LATER_AGENCY,
+  schema,
+  verifyPassword,
+  withSystem,
+} from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -32,11 +39,9 @@ async function run(args: string[], stdin = '') {
 }
 
 describe('accounts CLI (criteria 36, 37)', () => {
-  it('creates agency, company, users and memberships', async () => {
-    const agency = await run(['agency', 'add', '--name', 'Agência', '--slug', 'agencia']);
-    expect(agency.code).toBe(0);
-    const agencyId = agency.lines[0] as string;
-    const company = await run(['company', 'add', '--agency', agencyId, '--name', 'Padaria']);
+  it('creates a company, users and memberships', async () => {
+    const company = await run(['company', 'add', '--name', 'Padaria']);
+    expect(company).toEqual({ code: 0, lines: [expect.stringMatching(/^[0-9a-f-]{36}$/)] });
     const companyId = company.lines[0] as string;
 
     const ana = await run(['user', 'add', '--email', 'ana@x.com', '--name', 'Ana']);
@@ -121,23 +126,24 @@ describe('accounts CLI (criteria 36, 37)', () => {
         ])
       ).lines,
     ).toEqual(['unknown e-mail: zz@x.com']);
-    expect((await run(['master', 'add', '--agency', agencyId, '--email', 'b@x.com'])).code).toBe(0);
-    expect(
-      (await run(['master', 'add', '--agency', companyId, '--email', 'b@x.com'])).lines,
-    ).toEqual([`unknown agency: ${companyId}`]);
+  });
+
+  it('says what replaced the commands of agencies and masters (118 criterion 19)', async () => {
+    const agency = await run(['agency', 'add', '--name', 'A', '--slug', 'a']);
+    expect(agency.code).toBe(1);
+    expect(agency.lines[0]).toContain('company add --name');
+    const master = await run(['master', 'add', '--agency', 'x', '--email', 'b@x.com']);
+    expect(master.code).toBe(1);
+    expect(master.lines[0]).toContain('member add --company');
+    const old = await run(['company', 'add', '--agency', 'x', '--name', 'Old way']);
+    expect(old.code).toBe(0);
+    expect(old.lines[1]).toContain('--agency was ignored');
   });
 
   it('shares the api account functions, so CLI changes reach the audit log (05-accounts)', async () => {
     const rows = await withSystem(owner.db, (tx) => tx.select().from(schema.auditLog));
     const actions = rows.filter((r) => r.actorName === 'CLI do operador').map((r) => r.action);
-    expect(actions).toEqual(
-      expect.arrayContaining([
-        'agency.created',
-        'company.created',
-        'member.role_changed',
-        'master.added',
-      ]),
-    );
+    expect(actions).toEqual(expect.arrayContaining(['company.created', 'member.role_changed']));
   });
 
   it('resets a password and ends the user sessions', async () => {
@@ -163,8 +169,7 @@ describe('erasing a company and an account (93-privacy criterion 31)', () => {
   const rows = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
   it('asks for an archived company and its name, and leaves one row about it', async () => {
-    const agency = (await run(['agency', 'add', '--name', 'End', '--slug', 'end'])).lines[0] ?? '';
-    const id = (await run(['company', 'add', '--agency', agency, '--name', 'Gone Ltd'])).lines[0];
+    const id = (await run(['company', 'add', '--name', 'Gone Ltd'])).lines[0];
     const erase = (confirm: string) =>
       run(['company', 'erase', '--company', id as string, '--confirm', confirm]);
     expect(await erase('Gone Ltd')).toEqual({
@@ -181,7 +186,7 @@ describe('erasing a company and an account (93-privacy criterion 31)', () => {
     expect(prefixes).toEqual([]);
     expect((await erase('Gone Ltd')).lines).toEqual([`erased: ${id}, 6 files`]);
     expect(prefixes.slice(0, 3)).toEqual(
-      ['media', 'contacts', 'branding'].map((k) => `${k}/${agency}/${id}/`),
+      ['media', 'contacts', 'branding'].map((k) => `${k}/${LATER_AGENCY}/${id}/`),
     );
     const log = await rows((tx) => tx.select().from(schema.auditLog));
     expect(log.filter((r) => r.companyId === id)).toEqual([]);
@@ -191,12 +196,11 @@ describe('erasing a company and an account (93-privacy criterion 31)', () => {
     });
   });
 
-  it('refuses the last admin and master, and takes the e-mail out of the log', async () => {
+  it('refuses the last admin, and takes the e-mail out of the log', async () => {
     const erase = (email: string, confirm = email) =>
       run(['user', 'erase', '--email', email, '--confirm', confirm]);
     expect((await erase('ana@x.com', 'other@x.com')).code).toBe(1);
     expect((await erase('ana@x.com')).lines[0]).toContain('the only admin');
-    expect((await erase('b@x.com')).lines[0]).toContain('the only master');
     const [cm] = await rows((tx) => tx.select().from(schema.companyMembers));
     await run(['user', 'add', '--email', 'c@x.com', '--name', 'Caio']);
     const to = ['--company', cm?.companyId as string, '--email', 'c@x.com', '--role', 'admin'];

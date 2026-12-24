@@ -2,8 +2,8 @@
 
 import { Bone, Skeleton } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { ApiError, api } from '../../lib/client';
-import { type Mode, setupNameLabel } from '../../lib/mode';
+import { api } from '../../lib/client';
+import type { Mode } from '../../lib/mode';
 import { currencyOptions } from '../../lib/money';
 import { BrandMark } from '../brand';
 import { rich, useT } from '../i18n';
@@ -13,15 +13,13 @@ import { ErrorLine, Hint, useRunner } from '../ui';
 
 /**
  * First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code, and
- * with it the installation's agency and company (45-default-org criteria 1, 4), in the
+ * with it the installation's first company (45-default-org criteria 1, 4), in the
  * operation mode and the currency they pick (91-operation-mode criterion 7, 103-platform-currency 2).
  */
 export default function SetupPage() {
   const tr = useT();
   const [needed, setNeeded] = useState<boolean | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
-  // organizations made by the command line before the setup fit only the mode for several
-  const [several, setSeveral] = useState(false);
   const { error, busy, run } = useRunner();
 
   useEffect(() => {
@@ -48,9 +46,6 @@ export default function SetupPage() {
           mode,
           currency: String(f.get('currency') ?? ''),
         },
-      }).catch((err: unknown) => {
-        if (err instanceof ApiError && err.code === 'mode_too_small') setSeveral(true);
-        throw err;
       }),
     );
     // 45-default-org criterion 4: the super-admin can work right away
@@ -87,23 +82,18 @@ export default function SetupPage() {
         <p className="muted">
           {rich(tr, 'auth.createTheSuperAdminAccountOf', {}, { code: (c) => <code>{c}</code> })}
         </p>
-        <ModeCards
-          legend={tr('mode.howWillYouUse')}
-          several={several}
-          value={mode}
-          onChange={setMode}
-        />
+        <ModeCards legend={tr('mode.howWillYouUse')} value={mode} onChange={setMode} />
         <div className="setup-fields">
           <label>
-            {setupNameLabel(tr, mode)}
+            {tr('auth.yourCompanysName')}
             <input
               name="companyName"
               required
               maxLength={80}
               autoComplete="organization"
-              aria-describedby={mode === 'individual' ? 'name-help' : undefined}
+              aria-describedby={mode === 'personal' ? 'name-help' : undefined}
             />
-            {mode === 'individual' && <Hint id="name-help">{tr('mode.itCanBeYourName')}</Hint>}
+            {mode === 'personal' && <Hint id="name-help">{tr('mode.itCanBeYourName')}</Hint>}
           </label>
           <label>
             {tr('currency.currency')}

@@ -234,79 +234,75 @@ export async function ingestHistoryBatch(
   sorted.forEach((m, i) => {
     if (m.fromMe) lastMine = i;
   });
-  return withTenant(
-    appDb,
-    { agencyId: batch.agencyId, companyIds: [batch.companyId] },
-    async (tx) => {
-      const changed = new Map<string, Changed>();
-      // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
-      const inserted = new Map<string, number>();
-      // older than the company keeps (93-privacy criterion 25): it would be deleted tomorrow
-      const since = await keptSince(tx, batch.companyId, now);
-      const tooOld = (m: { timestamp: number }) => !!since && m.timestamp * 1000 < since.getTime();
-      for (const [i, m] of sorted.entries()) {
-        if (tooOld(m)) continue;
-        const c = await ingestInboundTx(tx, m, {
-          ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
-          personKeys: options.personKeys,
-          history: { mayWake: i > lastMine, now },
-        });
-        if (c) {
-          changed.set(c.conversationId, c);
-          inserted.set(c.conversationId, (inserted.get(c.conversationId) ?? 0) + 1);
+  return withTenant(appDb, { companyIds: [batch.companyId] }, async (tx) => {
+    const changed = new Map<string, Changed>();
+    // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
+    const inserted = new Map<string, number>();
+    // older than the company keeps (93-privacy criterion 25): it would be deleted tomorrow
+    const since = await keptSince(tx, batch.companyId, now);
+    const tooOld = (m: { timestamp: number }) => !!since && m.timestamp * 1000 < since.getTime();
+    for (const [i, m] of sorted.entries()) {
+      if (tooOld(m)) continue;
+      const c = await ingestInboundTx(tx, m, {
+        ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
+        personKeys: options.personKeys,
+        history: { mayWake: i > lastMine, now },
+      });
+      if (c) {
+        changed.set(c.conversationId, c);
+        inserted.set(c.conversationId, (inserted.get(c.conversationId) ?? 0) + 1);
+      }
+    }
+    await countHistory(tx, batch.numberId, inserted, now);
+    if (batch.conversationId && batch.outcome) {
+      const [c] = await tx
+        .select({
+          id: conversations.id,
+          historyState: conversations.historyState,
+          historyAnchor: conversations.historyAnchor,
+        })
+        .from(conversations)
+        .where(eq(conversations.id, batch.conversationId))
+        .for('update');
+      if (c) {
+        const next: HistoryState | null =
+          batch.outcome === 'received'
+            ? // there is only older after this
+              sorted.some(tooOld)
+              ? 'exhausted'
+              : 'idle'
+            : batch.outcome === 'empty'
+              ? 'exhausted'
+              : c.historyState === 'requested'
+                ? 'failed'
+                : null;
+        const prev = anchorOf(c.historyAnchor);
+        const anchor =
+          // what was left out is asked again if the company keeps more later
+          batch.oldest &&
+          !sorted.some(tooOld) &&
+          (!prev || batch.oldest.timestampMs < prev.timestampMs)
+            ? batch.oldest
+            : null;
+        if (next || anchor) {
+          await tx
+            .update(conversations)
+            .set({
+              ...(next ? { historyState: next, historyAt: now } : {}),
+              ...(anchor ? { historyAnchor: anchor } : {}),
+              updatedAt: now,
+            })
+            .where(eq(conversations.id, c.id));
+          changed.set(c.id, {
+            agencyId: batch.agencyId,
+            companyId: batch.companyId,
+            conversationId: c.id,
+          });
         }
       }
-      await countHistory(tx, batch.numberId, inserted, now);
-      if (batch.conversationId && batch.outcome) {
-        const [c] = await tx
-          .select({
-            id: conversations.id,
-            historyState: conversations.historyState,
-            historyAnchor: conversations.historyAnchor,
-          })
-          .from(conversations)
-          .where(eq(conversations.id, batch.conversationId))
-          .for('update');
-        if (c) {
-          const next: HistoryState | null =
-            batch.outcome === 'received'
-              ? // there is only older after this
-                sorted.some(tooOld)
-                ? 'exhausted'
-                : 'idle'
-              : batch.outcome === 'empty'
-                ? 'exhausted'
-                : c.historyState === 'requested'
-                  ? 'failed'
-                  : null;
-          const prev = anchorOf(c.historyAnchor);
-          const anchor =
-            // what was left out is asked again if the company keeps more later
-            batch.oldest &&
-            !sorted.some(tooOld) &&
-            (!prev || batch.oldest.timestampMs < prev.timestampMs)
-              ? batch.oldest
-              : null;
-          if (next || anchor) {
-            await tx
-              .update(conversations)
-              .set({
-                ...(next ? { historyState: next, historyAt: now } : {}),
-                ...(anchor ? { historyAnchor: anchor } : {}),
-                updatedAt: now,
-              })
-              .where(eq(conversations.id, c.id));
-            changed.set(c.id, {
-              agencyId: batch.agencyId,
-              companyId: batch.companyId,
-              conversationId: c.id,
-            });
-          }
-        }
-      }
-      return [...changed.values()];
-    },
-  );
+    }
+    return [...changed.values()];
+  });
 }
 
 /**

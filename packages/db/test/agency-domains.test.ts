@@ -18,7 +18,7 @@ import {
 import { pinnedPanel, settleWaitingDomain, waitingDomains } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
-import { agencies, agencyMembers, auditLog, companies, users } from '../src/schema.js';
+import { agencies, auditLog, companies, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -27,8 +27,8 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-/** A master of an agency, and its one company. */
-type Owner = Manager & { co: string };
+/** The admin of a company, and the organization the database still keeps for it. */
+type Owner = Manager & { co: string; agencyId: string };
 let mA: Owner;
 let mB: Owner;
 const SUPER = { id: null, name: 'Plataforma' };
@@ -107,8 +107,7 @@ beforeAll(async () => {
       .values({ agencyId: a?.id ?? '', name: n })
       .returning();
     if (!a || !u || !c) throw new Error('seed');
-    await owner.db.insert(agencyMembers).values({ agencyId: a.id, userId: u.id });
-    return { id: u.id, name: n, agencyId: a.id, isMaster: true, adminCompanyIds: [], co: c.id };
+    return { id: u.id, name: n, agencyId: a.id, adminCompanyIds: [c.id], co: c.id };
   };
   mA = await make('sol');
   mB = await make('lua');
@@ -308,7 +307,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     expect(await err(claim(mA, 'app.example.com', 't'))).toBe('422 domain_in_use');
     expect(await err(claim(mA, TARGET.host, 't'))).toBe('422 domain_in_use');
     expect(await err(claim(mA, 'https://x.com', 't'))).toBe('400 invalid_domain');
-    expect(await err(claim({ ...mA, isMaster: false }, 'a.b.com', 't'))).toBe('403 forbidden');
+    expect(await err(claim({ ...mA, adminCompanyIds: [] }, 'a.b.com', 't'))).toBe('403 forbidden');
   });
   it('five verified domains in seven days', async () => {
     await reset();

@@ -86,7 +86,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const later = (ms: number) => new Date(Date.now() + ms);
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
 
@@ -135,7 +135,7 @@ beforeAll(async () => {
     Object.assign(id, { agency: a.id, x: x.id, y: y.id, user: u.id, number: n?.id, ai: ai?.id });
   });
   actor = { id: id.user, name: 'Ana', roleIn: () => 'admin' };
-  bot.foreign = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+  bot.foreign = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
     createAgent(tx, actor, { companyId: id.y, name: 'De outra' }).then((r) => r.id),
   );
 });
@@ -253,12 +253,7 @@ const enter = async (now?: Date) => {
   return out;
 };
 const sweep = (now?: Date) =>
-  distributeAgency(
-    app.db,
-    { agencyId: id.agency, companyIds: [id.x] },
-    [id.user],
-    now ? { now } : {},
-  );
+  distributeAgency(app.db, { companyIds: [id.x] }, [id.user], now ? { now } : {});
 /** A customer who went through Triage and now waits for Sales. */
 const triaged = async () => {
   expect(texts(await customer('oi'))).toEqual(['Seu nome?']);

@@ -4,17 +4,17 @@ import { dateText, dateTimeText, dayMonthText, numberText, timeText } from './da
 import type { Translate } from './i18n';
 import { isCurrency } from './i18n/currency';
 import { joinNames } from './join-names';
-import { MODES, modeText } from './mode';
+import { MODES, type Mode, modeText } from './mode';
 import { currencyText } from './money';
 import { erasedSentence, privacySentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
 
-export type InviteRole = 'master' | 'admin' | 'agent';
-export type LimitKind = 'companies' | 'numbers' | 'users';
+export type InviteRole = 'admin' | 'agent';
+export const INVITE_ROLES: readonly InviteRole[] = ['admin', 'agent'];
+export type LimitKind = 'numbers' | 'users';
 
 export const roleLabels = (tr: Translate): Record<InviteRole, string> => ({
-  master: tr('accounts.agencyMaster'),
   admin: tr('accounts.companyAdmin'),
   agent: tr('accounts.attendant'),
 });
@@ -28,21 +28,13 @@ export interface AccountPage {
   page: number;
   pageSize: number;
 }
-export interface AccountAgency {
-  id: string;
-  name: string;
-  status: 'active' | 'blocked';
-  /** How many active companies a master has; null for who is not one. */
-  masterOf: number | null;
-  companies: { id: string; name: string; status: 'active' | 'archived'; role: 'admin' | 'agent' }[];
-}
 export interface AccountDetails {
   id: string;
   name: string;
   email: string;
   isSuperAdmin: boolean;
   createdAt: string;
-  agencies: AccountAgency[];
+  companies: { id: string; name: string; status: 'active' | 'archived'; role: InviteRole }[];
   stats: {
     lastSignInAt: string | null;
     sessions: number;
@@ -53,24 +45,6 @@ export interface AccountDetails {
 
 export const permissionText = (tr: Translate, p: Permission): string =>
   p === 'super' ? tr('admin.superAdmin') : p ? roleLabels(tr)[p] : tr('settings.noAccess');
-
-/** The lines of one agency: a master's single one, or each company with the role in it. */
-export const agencyAccess = (tr: Translate, a: AccountAgency) =>
-  a.masterOf !== null
-    ? [
-        {
-          id: a.id,
-          name: roleLabels(tr).master,
-          detail: tr('settings.nCompanies', { n: a.masterOf }),
-          archived: false,
-        },
-      ]
-    : a.companies.map((c) => ({
-        id: c.id,
-        name: c.name,
-        detail: roleLabels(tr)[c.role],
-        archived: c.status === 'archived',
-      }));
 
 /** The numbers of an account, in the order they show. */
 export const accountStats = (tr: Translate, a: AccountDetails): [string, string][] => [
@@ -84,12 +58,7 @@ export const accountStats = (tr: Translate, a: AccountDetails): [string, string]
   [tr('admin.messagesIn30Days'), numberText(tr, a.stats.messagesSent)],
 ];
 
-/** Roles a manager may invite (PO Q6: a company admin invites only agents). */
-export const invitableRoles = (isMaster: boolean): InviteRole[] =>
-  isMaster ? ['master', 'admin', 'agent'] : ['agent'];
-
 const limitNames = (tr: Translate): Record<LimitKind, string> => ({
-  companies: tr('accounts.companies'),
   numbers: tr('accounts.numbers'),
   users: tr('accounts.users'),
 });
@@ -97,17 +66,6 @@ const limitNames = (tr: Translate): Record<LimitKind, string> => ({
 /** Criteria 13, 14: "Company limit reached (2). Talk to the platform administrator." */
 export const limitText = (tr: Translate, kind: LimitKind, max: number) =>
   tr('accounts.youHaveReachedTheLimitOf', { limitname: limitNames(tr)[kind], max });
-
-/** Prefills the agency identifier from its name (criterion 5). */
-export function slugify(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
-}
 
 /** Reads a limit input: blank is "no limit", else a whole number from 0. */
 export function parseLimitInput(raw: string): number | null | 'invalid' {
@@ -145,25 +103,18 @@ export function accountErrorText(
       return tr('currency.storeOn');
     case 'mode_too_small':
       return tr('mode.tooSmall');
-    case 'mode_single_agency':
-      return tr('mode.singleAgency');
     case 'mode_single_company':
       return tr('mode.singleCompany');
-    case 'slug_taken':
-      return tr('accounts.thisIdentifierIsAlreadyInUse');
     case 'already_member':
       return tr('accounts.thisPersonAlreadyHasThisAccess');
-    case 'last_master':
-      return tr('accounts.theAgencyNeedsAtLeastOne');
     // 29-accounts-security criteria 7, 14
     case 'last_admin':
       return tr('accounts.thisCompanyNeedsAtLeastOne');
-    case 'agency_blocked':
-      return tr('accounts.thisInvitationCantBeAcceptedNow');
+    // an invitation to be the master of an organization, made before 118-workspaces-only
+    case 'master_ended':
+      return tr('accounts.masterInvitationEnded');
     case 'company_archived':
       return tr('accounts.thisInvitationCantBeAcceptedNow2');
-    case 'not_in_agency':
-      return tr('accounts.thisPersonIsntInTheAgency');
     case 'invalid_signature':
       return tr('accounts.useUpTo40CharactersIn');
     case 'weak_password':
@@ -221,7 +172,7 @@ export function accountErrorText(
 export interface AuditItem {
   id: string;
   at: string;
-  agency: { id: string; name: string } | null;
+  company: { id: string; name: string } | null;
   actorName: string;
   action: string;
   targetType: string;
@@ -229,13 +180,19 @@ export interface AuditItem {
   detail: Record<string, unknown>;
 }
 
+/** The modes as they were called before 118-workspaces-only: old rows stay readable. */
+const oldModes: Record<string, Mode> = { individual: 'personal', business: 'workspaces' };
 const modeWord = (tr: Translate, m: unknown) => {
-  const known = MODES.find((x) => x === m);
+  if (m === 'agencies') return tr('mode.agencies');
+  const known = MODES.find((x) => x === (oldModes[String(m)] ?? m));
   return known ? modeText(tr, known).name : String(m ?? '');
 };
 const currencyWord = (tr: Translate, c: unknown) =>
   isCurrency(c) ? currencyText(tr, c) : String(c ?? '');
-const roleWord = (tr: Translate, r: unknown) => roleLabels(tr)[r as InviteRole] ?? String(r ?? '');
+const roleWord = (tr: Translate, r: unknown) =>
+  r === 'master'
+    ? tr('accounts.agencyMaster')
+    : (roleLabels(tr)[r as InviteRole] ?? String(r ?? ''));
 
 const credentialParts = (tr: Translate): Record<string, string> => ({
   name: tr('accounts.name'),

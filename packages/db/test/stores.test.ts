@@ -63,7 +63,7 @@ const KEY = 'store-read-key-0001';
 const ADDRESS = 'https://store.example/api/integration';
 
 const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -109,7 +109,7 @@ beforeAll(async () => {
       cz: cz?.id,
     });
   });
-  const base = { id: id.user, name: 'Ana', agencyId: id.agency, isMaster: false };
+  const base = { id: id.user, name: 'Ana', agencyId: id.agency };
   admin = { ...base, roleIn: (c: string) => (c === id.x || c === id.y ? 'admin' : null) };
   agent = { ...base, roleIn: (c: string) => (c === id.x ? 'agent' : null) };
   stranger = { ...base, roleIn: () => null };
@@ -262,7 +262,7 @@ describe('the connection of a company', () => {
     });
     await expect(update(s.id, input(), agent)).rejects.toMatchObject({ status: 403 });
     await expect(
-      withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
+      withTenant(app.db, { companyIds: [id.z] }, (tx) =>
         updateStore(tx, { ...admin, roleIn: () => 'admin' }, o, s.id, input()),
       ),
     ).rejects.toMatchObject({ status: 404 });
@@ -608,7 +608,7 @@ describe('products on a deal', () => {
       pricedAt: new Date(),
     };
     await expect(withSystem(owner.db, (tx) => tx.insert(dealItems).values(row))).rejects.toThrow();
-    const other = await withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
+    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) =>
       Promise.all([tx.select().from(dealItems), activeStore(tx, cipher, id.x)]),
     );
     expect(other).toEqual([[], null]);

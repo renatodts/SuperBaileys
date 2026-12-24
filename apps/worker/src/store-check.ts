@@ -72,7 +72,7 @@ async function checkStore(
 ): Promise<void> {
   const of = { agencyId: ref.agencyId, companyId: ref.companyId };
   const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-    withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, fn);
+    withTenant(db, { companyIds: [ref.companyId] }, fn);
   // stored already: a lost event only delays what the screen shows
   const publish = (e: Parameters<RealtimeSink>[0]) => o.realtime(e).catch(() => undefined);
   const tell = async (changed: OrderChanged[]) => {

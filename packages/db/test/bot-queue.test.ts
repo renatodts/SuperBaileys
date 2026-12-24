@@ -59,7 +59,7 @@ let support = '';
 let foreign = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -115,7 +115,7 @@ beforeAll(async () => {
   });
   actor = { id: id.user, name: 'Ana', roleIn: () => 'admin' };
   id.flow = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Triagem' }))).id;
-  foreign = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+  foreign = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
     makeQueue(tx, id.y, 'De outra'),
   );
 });
@@ -294,12 +294,9 @@ describe('the step (3-6)', () => {
     const report = await inX((tx) => botReport(tx, actor, { companyId: id.x, days: 2 }));
     expect(report.totals).toMatchObject({ runs: 1, handedOff: 1 });
 
-    const given = await distributeAgency(
-      app.db,
-      { agencyId: id.agency, companyIds: [id.x] },
-      [id.user],
-      { now: new Date(Date.now() + 20_000) },
-    );
+    const given = await distributeAgency(app.db, { companyIds: [id.x] }, [id.user], {
+      now: new Date(Date.now() + 20_000),
+    });
     expect(given.assigned).toBe(1);
     const c = await conv();
     expect(c).toMatchObject({ ownerUserId: id.user, queueId: support });
@@ -586,12 +583,9 @@ describe('groups (9)', () => {
       botHold: true,
       queueHold: true,
     });
-    const given = await distributeAgency(
-      app.db,
-      { agencyId: id.agency, companyIds: [id.x] },
-      [id.user],
-      { now: new Date(Date.now() + 20_000) },
-    );
+    const given = await distributeAgency(app.db, { companyIds: [id.x] }, [id.user], {
+      now: new Date(Date.now() + 20_000),
+    });
     expect(given.assigned).toBe(0);
   });
 

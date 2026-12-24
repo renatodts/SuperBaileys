@@ -5,12 +5,9 @@ import type { Special } from './special';
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  agencies: { id: string; name: string; isMaster: boolean }[];
-  activeAgencyId: string | null;
   companies: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
-  isMaster: boolean;
   isSuperAdmin: boolean;
-  /** Master, or admin of at least one company (05-accounts criterion 7). */
+  /** Admin of at least one company (05-accounts criterion 7). */
   canManageTeam: boolean;
   /** "Mark as read" (07-read-receipts criterion 2). */
   preferences?: {

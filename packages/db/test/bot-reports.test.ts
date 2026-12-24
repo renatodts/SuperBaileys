@@ -34,7 +34,7 @@ let attendant: Actor;
 let seq = 0;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 async function conversation(company: 'x' | 'y' = 'x') {
   seq += 1;

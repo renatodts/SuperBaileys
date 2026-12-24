@@ -107,7 +107,7 @@ export type PreparedHttp =
       auth: OpenCredential | null;
     };
 
-const ctxOf = (r: HttpTurnRef) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
+const ctxOf = (r: HttpTurnRef) => ({ companyIds: [r.companyId] });
 
 /**
  * Reads what the call needs and records it in the run before it leaves (criterion 16): a retried

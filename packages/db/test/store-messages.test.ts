@@ -263,7 +263,7 @@ describe('one click, one message', () => {
 
   it('is not seen by another company', async () => {
     await send(data());
-    const ctx = { agencyId: f.id.agency, companyIds: [f.id.y] };
+    const ctx = { companyIds: [f.id.y] };
     const { withTenant } = await import('../src/tenant.js');
     expect(await withTenant(f.app.db, ctx, (tx) => tx.select().from(storeMessages))).toEqual([]);
   });

@@ -5,6 +5,7 @@ import {
   createWaNumber,
   type Db,
   getWaNumber,
+  insertCompany,
   listWaNumbers,
   readAuthRow,
   schema,
@@ -13,7 +14,6 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { enqueueSend, toRecipientJid, WA_KEYS, WA_PAIR_TTL_S } from '@superbaileys/shared';
-import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 
@@ -33,7 +33,7 @@ export const EXIT = { ok: 0, invalid: 1, timeout: 2 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const USAGE = `usage: wa <command>
-  seed                                   create a dev agency and company (not in production)
+  seed                                   create a dev company (not in production)
   add --company <id> --label <text>      register a WhatsApp number for a company
   connect <numberId> [--timeout 180]     start the session; prints the QR, waits for connected
   pair <numberId> --phone <digits>       link by pairing code instead of QR
@@ -155,31 +155,11 @@ export async function runWaCli(argv: string[], ctx: WaCliContext): Promise<numbe
     switch (command) {
       case 'seed': {
         if (ctx.production) throw new CliError('seed is for development only', EXIT.invalid);
-        const ids = await withSystem(ctx.ownerDb, async (tx) => {
-          let [agency] = await tx
-            .select()
-            .from(schema.agencies)
-            .where(eq(schema.agencies.slug, 'dev'));
-          if (!agency)
-            [agency] = await tx
-              .insert(schema.agencies)
-              .values({ name: 'Dev agency', slug: 'dev' })
-              .returning();
-          if (!agency) throw new Error('seed failed');
-          let [company] = await tx
-            .select()
-            .from(schema.companies)
-            .where(eq(schema.companies.agencyId, agency.id));
-          if (!company)
-            [company] = await tx
-              .insert(schema.companies)
-              .values({ agencyId: agency.id, name: 'Demo company' })
-              .returning();
-          if (!company) throw new Error('seed failed');
-          return { agency: agency.id, company: company.id };
+        const company = await withSystem(ctx.ownerDb, async (tx) => {
+          const [found] = await tx.select().from(schema.companies).limit(1);
+          return (found ?? (await insertCompany(tx, { id: null, name: 'CLI' }, 'Demo company'))).id;
         });
-        ctx.out(`agency ${ids.agency}`);
-        ctx.out(`company ${ids.company}`);
+        ctx.out(`company ${company}`);
         return EXIT.ok;
       }
       case 'add': {

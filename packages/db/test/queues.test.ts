@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { type Manager, removeMaster, removeMember } from '../src/accounts.js';
+import { type Manager, removeMember } from '../src/accounts.js';
 import { botOnInbound } from '../src/bot.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
@@ -142,6 +142,8 @@ beforeEach(async () => {
         role: 'agent' as const,
       })),
       { agencyId: id.agency, companyId: id.x, userId: uid.admin, role: 'admin' },
+      { agencyId: id.agency, companyId: id.x, userId: uid.master, role: 'admin' },
+      { agencyId: id.agency, companyId: id.y, userId: uid.master, role: 'admin' },
     ]);
   });
 });
@@ -153,7 +155,7 @@ const actor = (who: Who): Actor => ({
     who === 'master' ? 'admin' : c !== id.x ? null : who === 'admin' ? 'admin' : 'agent',
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds }, fn);
+  withTenant(app.db, { companyIds }, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
 
 const queue = (over: Partial<Parameters<typeof createQueue>[2]> = {}) =>
@@ -201,7 +203,7 @@ const patch = (conversationId: string, set: Partial<typeof conversations.$inferI
     tx.update(conversations).set(set).where(eq(conversations.id, conversationId)),
   );
 const sweep = (online: string[] = all, now?: Date) =>
-  distributeAgency(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, online, {
+  distributeAgency(app.db, { companyIds: [id.x, id.y] }, online, {
     ...(now ? { now } : {}),
   });
 const ownersOf = (ids: string[]) => Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
@@ -299,31 +301,15 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
     expect(await inX((tx) => listQueues(tx, actor('ana')), [id.y])).toEqual([]);
   });
 
-  it('who stops working in the company leaves its queues; a master who is also a member stays', async () => {
-    await withSystem(owner.db, (tx) =>
-      tx
-        .insert(companyMembers)
-        .values({ agencyId: id.agency, companyId: id.x, userId: uid.master2, role: 'agent' }),
-    );
-    const q = await queue({ memberIds: [uid.ana, uid.master2] });
-    const m = {
-      id: uid.master,
-      name: 'Mario',
-      agencyId: id.agency,
-      isMaster: true,
-      roleIn: () => 'admin',
-    } as unknown as Manager;
-    const names = async () =>
-      (await inX((tx) => listQueues(tx, actor('admin'), id.x))).find((v) => v.id === q.id)?.members;
+  it('who stops working in the company leaves its queues', async () => {
+    await queue({ memberIds: [uid.ana, uid.admin] });
+    const m: Manager = { id: uid.master, name: 'Mario', adminCompanyIds: [id.x] };
+    const left = async () =>
+      (await withSystem(owner.db, (tx) => tx.select().from(queueMembers))).map((q) => q.userId);
     await inX((tx) => removeMember(tx, m, id.x, uid.ana));
-    await inX((tx) => removeMember(tx, m, id.x, uid.master2));
-    expect(await names()).toEqual([{ id: uid.master2, name: 'Mila' }]);
-    await inX((tx) => removeMaster(tx, m, uid.master2));
-    const left = await withSystem(owner.db, (tx) => tx.select().from(queueMembers));
-    expect(left).toEqual([]);
-    await withSystem(owner.db, (tx) =>
-      tx.insert(agencyMembers).values({ agencyId: id.agency, userId: uid.master2 }),
-    );
+    expect(await left()).toEqual([uid.admin]);
+    await inX((tx) => removeMember(tx, m, id.x, uid.admin));
+    expect(await left()).toEqual([]);
   });
 });
 

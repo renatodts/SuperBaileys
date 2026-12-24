@@ -70,7 +70,7 @@ let actor: Actor;
 let mainId = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();

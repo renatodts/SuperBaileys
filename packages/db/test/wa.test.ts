@@ -101,16 +101,12 @@ describe('tenant isolation of numbers and keys (criterion 7)', () => {
         })),
       ),
     );
-    const seen = await withTenant(
-      app.db,
-      { agencyId: ids.agencyA, companyIds: [ids.companyX] },
-      async (tx) => ({
-        numbers: await tx
-          .select({ id: waNumbers.id, companyId: waNumbers.companyId })
-          .from(waNumbers),
-        keys: await tx.select({ numberId: waAuthKeys.numberId }).from(waAuthKeys),
-      }),
-    );
+    const seen = await withTenant(app.db, { companyIds: [ids.companyX] }, async (tx) => ({
+      numbers: await tx
+        .select({ id: waNumbers.id, companyId: waNumbers.companyId })
+        .from(waNumbers),
+      keys: await tx.select({ numberId: waAuthKeys.numberId }).from(waAuthKeys),
+    }));
     expect(new Set(seen.numbers.map((r) => r.companyId))).toEqual(new Set([ids.companyX]));
     expect(seen.keys.map((k) => k.numberId)).toEqual([x.id]);
   });

@@ -227,9 +227,7 @@ export async function processBotAi(
     const prepared = await prepareAiTurn(db, options.cipher, ref);
     if (prepared.kind === 'skip') {
       const owed = options.retried
-        ? await withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
-            resumeRun(tx, ref),
-          )
+        ? await withTenant(db, { companyIds: [ref.companyId] }, (tx) => resumeRun(tx, ref))
         : null;
       if (!owed) return { status: 'skip', calls: 0, tokens: 0 };
       await deliverBot(owed, options);
@@ -284,7 +282,7 @@ export async function processBotAi(
     };
     const mcpEntries = new Map(call.mcp.map((e) => [e.modelName, e]));
     const knowledge = (query: string) =>
-      withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+      withTenant(db, { companyIds: [ref.companyId] }, (tx) =>
         searchKnowledge(tx, ref.companyId, query),
       );
     const execute = createToolExecutor({

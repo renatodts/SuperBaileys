@@ -1,3 +1,20 @@
 # Tests of v0.1.0 that cannot pass on this branch's database, and why (118-workspaces-only).
 # Compares the exact list of tables: `workspace_ai_hidden` is new.
 db | runMigrations (criterion 8) applies every migration to an empty database
+# A master is an admin of every workspace of their organization as well (migration 0084). So each has
+# another admin and somebody else in the team, and the master can be found among its people. The
+# tests after one of these miss the person that it could remove.
+db | roles (criteria 20, 22) a company admin cannot change or remove an admin, and a master can (criteria 21, 22)
+db | roles (criteria 20, 22) members list: masters without e-mail for a company admin (criterion 22)
+db | limits (criteria 13-16) counts the whole agency whatever the caller sees (break H1)
+db | people (criteria 23, 24) removing a member releases their open conversations of that company only
+db | 29-accounts-security an admin steps down while another admin stays; the last one gets 409 (criteria 12, 14)
+db | 29-accounts-security two admins stepping down at once: exactly one succeeds, the other gets 409 (criterion 14)
+db | 29-accounts-security a company admin still cannot raise anyone or touch another admin (criterion 15)
+db | setup on an install whose agencies came first (criterion 5) joins a default agency with no default company as master only
+db | starts with nothing done, and what another company has does not count
+db | counts a number once it connected, a quick reply and a flow
+db | counts a team only with somebody else
+api | S3/S4: companies, limits and the team invites a company admin and an agent; the admin manages only agents (criteria 19, 22)
+api | S6: resets and profile (criteria 30, 31) a master reset link sets a new password and ends sessions
+api | erasing a company and an account (93-privacy criterion 31) refuses the last admin and master, and takes the e-mail out of the log

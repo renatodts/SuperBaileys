@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
+import { addConnection, E2E_MANAGER_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 50-bot-builder in the browser: a question with choices, the preview, "See on the canvas", "Apply",
 // a change to an existing agent and "Undo" (criteria 1, 5, 10-17, 21), against a fake
@@ -163,7 +163,7 @@ test.afterAll(async () => {
 async function login(page: Page) {
   const res = await page.request.post('/api/auth/login', {
     headers: CSRF,
-    data: { email: E2E_MASTER_EMAIL, password: E2E_PASSWORD },
+    data: { email: E2E_MANAGER_EMAIL, password: E2E_PASSWORD },
   });
   expect(res.status()).toBe(200);
 }

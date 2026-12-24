@@ -356,7 +356,7 @@ export async function companiesWithTags(db: Db): Promise<Tenant[]> {
 /** Stores the pairs that look alike now (criteria 11, 12); returns whether the list changed. */
 export async function refreshSimilarTags(appDb: Db, t: Tenant): Promise<boolean> {
   const { agencyId, companyId } = t;
-  return withTenant(appDb, { agencyId, companyIds: [companyId] }, async (tx) => {
+  return withTenant(appDb, { companyIds: [companyId] }, async (tx) => {
     await lockSuggestions(tx, companyId);
     // held, so none is deleted while its pairs are stored
     const all = await tx

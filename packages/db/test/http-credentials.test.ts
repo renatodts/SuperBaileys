@@ -34,7 +34,7 @@ let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 
 const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -69,7 +69,7 @@ beforeAll(async () => {
       user: u?.id,
     });
   });
-  const base = { id: id.user, name: 'Ana', agencyId: id.agency, isMaster: false };
+  const base = { id: id.user, name: 'Ana', agencyId: id.agency };
   admin = { ...base, roleIn: (c: string) => (c === id.x || c === id.y ? 'admin' : null) };
   agent = { ...base, roleIn: (c: string) => (c === id.x ? 'agent' : null) };
 });
@@ -231,7 +231,7 @@ describe('the vault', () => {
       status: 403,
     });
     await expect(update(c.id, bearer('N'), agent)).rejects.toMatchObject({ status: 403 });
-    const other = await withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
+    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) =>
       tx.select().from(httpCredentials),
     );
     expect(other).toEqual([]);

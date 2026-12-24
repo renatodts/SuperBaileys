@@ -202,7 +202,7 @@ export type Prepared =
 type Conversation = Awaited<ReturnType<typeof lockConversation>> & object;
 type Run = Awaited<ReturnType<typeof activeRun>> & object;
 
-const ctxOf = (r: InboxTenant) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
+const ctxOf = (r: InboxTenant) => ({ companyIds: [r.companyId] });
 
 /** Locks the conversation and answers the run if it is still on the job's turn. */
 export async function loadTurn(tx: Tx, ref: AiTurnRef) {

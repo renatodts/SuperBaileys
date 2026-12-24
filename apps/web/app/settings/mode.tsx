@@ -4,18 +4,16 @@ import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
-import { type Mode, type ModeState, modeBlocked, modeHelp, severalAgencies } from '../../lib/mode';
+import { type Mode, type ModeState, modeBlocked, modeHelp } from '../../lib/mode';
 import { useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
 import { ModeBones } from '../skeletons';
 import { ErrorLine, useRunner } from '../ui';
-import { useSettings } from './parts';
 
 /** Platform › General: the operation mode (91-operation-mode criterion 8). */
 export function OperationMode() {
   const tr = useT();
   const router = useRouter();
-  const { me } = useSettings();
   const [state, setState] = useState<ModeState | null>(null);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<Mode | null>(null);
@@ -48,7 +46,7 @@ export function OperationMode() {
     ) : (
       <Skeleton>
         <section className="ui-card">
-          <ModeBones n={severalAgencies(me) ? 3 : 2} />
+          <ModeBones />
           <div className="row-actions">
             <Bone kind="button" w={84} />
           </div>
@@ -57,7 +55,7 @@ export function OperationMode() {
     );
 
   const mode = picked ?? state.mode;
-  const why = tried && modeHelp(tr, me, tried.mode, state);
+  const why = tried && modeHelp(tr, tried.mode, state);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
@@ -76,7 +74,6 @@ export function OperationMode() {
       <div>
         <ModeCards
           legend={tr('mode.operationMode')}
-          several={severalAgencies(state)}
           value={mode}
           onChange={(m) => {
             setNotice(null);
@@ -85,25 +82,21 @@ export function OperationMode() {
           }}
           blocked={(m) => modeBlocked(tr, m, state)}
           tried={tried?.mode ?? null}
+          inUse={state.mode}
           onBlocked={(m) => {
             setNotice(null);
             setTried({ mode: m });
           }}
         />
         <div role="status" className="mode-answer" ref={help}>
-          {!why && severalAgencies(state) && !severalAgencies({ mode }) && (
-            <p className="muted mode-leaving">{tr('mode.agenciesGoesAway')}</p>
-          )}
           {why && (
             <div className="mode-help">
               <strong>{why.title}</strong>
               <p>{why.why}</p>
               <p>{why.how}</p>
-              {why.link && (
-                <a className="button" href={why.link.href}>
-                  {why.link.label}
-                </a>
-              )}
+              <a className="button" href={why.link.href}>
+                {why.link.label}
+              </a>
             </div>
           )}
         </div>

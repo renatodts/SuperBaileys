@@ -22,7 +22,7 @@ export const shell: Record<keyof typeof en, string> = {
   namesAndNames2: '{names} e {names2}',
   helloUser: 'Olá, {user}',
   youDontHaveAccessToAny:
-    'Você ainda não tem acesso a nenhum workspace. Peça um convite ao responsável pela sua organização.',
+    'Você ainda não tem acesso a nenhum workspace. Peça um convite a um admin do workspace.',
   nothingRecordedYet: 'Nada registrado ainda.',
   theNumberNIsDisconnected: 'O número do WhatsApp {n} está desconectado.',
   theNumberNCompanyIsDisconnected: 'O número do WhatsApp {n} ({company}) está desconectado.',

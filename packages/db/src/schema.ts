@@ -174,6 +174,11 @@ export const companyMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: companyRole('role').notNull().default('agent'),
+    /**
+     * What a master of v0.1.0 was in the company before that made them its admin: `none`, `agent`, or null
+     * when it did not. Only triggers read it (118-workspaces-only).
+     */
+    beforeMaster: text('before_master'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -495,6 +500,7 @@ export const conversations = pgTable(
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('conversations_contact_idx').on(t.contactId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
+    index('conversations_company_list_idx').on(t.companyId, t.status, t.lastMessageAt),
     index('conversations_owner_idx').on(t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
     index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
@@ -594,6 +600,7 @@ export const invitations = pgTable(
   (t) => [
     uniqueIndex('invitations_token_hash_key').on(t.tokenHash),
     index('invitations_agency_idx').on(t.agencyId, t.createdAt),
+    index('invitations_company_idx').on(t.companyId, t.createdAt),
   ],
 );
 
@@ -635,6 +642,7 @@ export const auditLog = pgTable(
   },
   (t) => [
     index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id),
+    index('audit_log_company_idx').on(t.companyId, t.createdAt.desc(), t.id),
     index('audit_log_actor_idx').on(t.actorUserId, t.createdAt),
     // whether the customer has the link of a sale (92-sales-tabs)
     index('audit_log_link_send_idx')

@@ -14,7 +14,6 @@ export const team: Record<keyof typeof en, string> = {
   leave: 'Sair',
   removeFromTheCompany: 'Remover do workspace',
   remove: 'Remover',
-  removeAsMaster: 'Remover de master',
   addToCompany: 'Adicionar a um workspace',
   role: 'Papel',
   platform: 'Plataforma',
@@ -23,14 +22,13 @@ export const team: Record<keyof typeof en, string> = {
   removeLogo: 'Remover logo',
   removeTheLogoTheAppName: 'Remover o logo? O nome do app passa a aparecer sozinho.',
   archiveCTheAttendantsLoseAccess:
-    'Arquivar {c}? Os atendentes perdem o acesso a ela e os números do WhatsApp ficam pausados.',
+    'Arquivar {c}? As pessoas perdem o acesso a ele e os números do WhatsApp ficam pausados. Nada é apagado, e dá para desarquivar depois.',
   changeToAttendantInCYou:
     'Passar para atendente em {c}? Você deixa de gerenciar a equipe desse workspace.',
   leaveCYouLoseAccessTo:
     'Sair de {c}? Você perde o acesso a esse workspace, e as conversas que você atende lá voltam para a fila.',
   removeMFromCTheConversations:
     'Remover {m} de {c}? As conversas que essa pessoa atende lá voltam para a fila.',
-  removeMAsAnAgencyMaster: 'Tirar {m} de master da organização?',
   cancelTheInvitationForEmailThe: 'Cancelar o convite de {email}? O link deixa de funcionar.',
   unarchive: 'Desarquivar',
   archived: 'Arquivado',
@@ -40,8 +38,6 @@ export const team: Record<keyof typeof en, string> = {
   goToCompanies: 'Ir para Workspaces',
   companyName: 'Nome do workspace',
   nobodyInTheTeamYetUse: 'Ninguém na equipe ainda. Use “Convidar pessoa” para começar.',
-  master: 'Master',
-  generateNewPasswordLink: 'Gerar link de nova senha',
   noPendingInvitations: 'Nenhum convite pendente.',
   expired: 'Expirado',
   appName: 'Nome do app',

@@ -4,8 +4,8 @@ import { isHttps, requestHost } from './session.js';
 
 /**
  * Keeps where the company's store reached this panel, for the addresses it is given
- * (77-store-conversation-link criterion 3): only over https, and never a domain of another agency
- * or company (80-company-brand). What the store came for goes on whatever happens here.
+ * (77-store-conversation-link criterion 3): only over https, and never a domain of another
+ * company (80-company-brand). What the store came for goes on whatever happens here.
  */
 export async function learnPanel(
   c: { db: Db; log: Pick<FastifyBaseLogger, 'warn'> },
@@ -21,7 +21,7 @@ export async function learnPanel(
     const pin = await pinnedPanel(c.db, host);
     if (pin && (pin.agencyId !== s.agencyId || (pin.companyId && pin.companyId !== s.companyId)))
       return;
-    const ctx = { agencyId: s.agencyId, companyIds: [s.companyId] };
+    const ctx = { companyIds: [s.companyId] };
     await withTenant(c.db, ctx, (tx) => hearPanel(tx, s.storeId, origin, by));
   } catch {
     c.log.warn({ storeId: s.storeId, code: 'panel_not_learned' }, 'store address not kept');

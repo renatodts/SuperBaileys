@@ -90,7 +90,7 @@ const product = (variantId: string, priceCents = 1000): StoreProduct => ({
   available: null,
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -135,7 +135,6 @@ beforeAll(async () => {
     id: uid,
     name,
     agencyId: id.agency,
-    isMaster: false,
     roleIn: (c: string) => (c === id.x ? role : null),
   });
   admin = who(id.user, 'Ana', 'admin');
@@ -381,7 +380,7 @@ describe('turning sending on (S1)', () => {
   it('is covered by RLS', async () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
     await win();
-    const other = { agencyId: id.agency, companyIds: [id.y] };
+    const other = { companyIds: [id.y] };
     expect(await withTenant(app.db, other, (tx) => tx.select().from(dealSales))).toEqual([]);
   });
 });

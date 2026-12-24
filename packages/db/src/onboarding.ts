@@ -40,13 +40,12 @@ export interface FirstSteps {
 }
 
 /**
- * What the companies already have. A master's `tx` needs the manage scope (AD-024): the invitation of
- * another master belongs to no company. Each answer stays true: a conversation resolved is still one
- * that a person took.
+ * What the companies already have. Each answer stays true: a conversation resolved is still one that a
+ * person took.
  */
 export async function firstSteps(
   tx: Tx,
-  person: { id: string; isMaster: boolean },
+  userId: string,
   companyIds: readonly string[],
 ): Promise<FirstSteps> {
   const none = { number: false, team: false, quickReply: false, flow: false, conversation: false };
@@ -55,15 +54,14 @@ export async function firstSteps(
     companyIds.map((c) => sql`${c}::uuid`),
     sql`, `,
   )})`;
-  const me = sql`${person.id}::uuid`;
+  const me = sql`${userId}::uuid`;
   const rows = await tx.execute<Record<keyof FirstSteps, boolean>>(sql`
     select
       exists (select 1 from wa_numbers where company_id in ${ids} and phone is not null) as "number",
       exists (select 1 from company_members where company_id in ${ids} and user_id <> ${me})
-        or (${person.isMaster} and exists (select 1 from agency_members where user_id <> ${me}))
         or exists (
           select 1 from invitations
-          where (company_id in ${ids} or (${person.isMaster} and company_id is null))
+          where company_id in ${ids}
             and revoked_at is null and accepted_user_id is distinct from ${me}
         ) as "team",
       exists (select 1 from quick_replies where company_id in ${ids}) as "quickReply",

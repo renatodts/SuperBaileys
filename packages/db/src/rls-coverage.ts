@@ -8,7 +8,8 @@ export const APPEND_ONLY = ['audit_log', 'erasures'];
  * Lists every way the public schema breaks the tenant isolation rules of AD-003:
  * a table with `agency_id` or `workspace_id` must have row level security enabled and forced, at least one
  * policy, and DML granted to the runtime role; one with `company_id` or `workspace_id` must also have
- * policies that call `app_company_visible`. Returns an empty list when the schema is safe.
+ * policies that call `app_workspace_visible`, and `app_company_visible` for v0.1.0 (AD-138). Returns an
+ * empty list when the schema is safe.
  */
 export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
   const tables = await sql<{ table: string; rls: boolean; forced: boolean; hasCompany: boolean }[]>`
@@ -35,16 +36,14 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
       where schemaname = 'public' and tablename = ${t.table}
     `;
     if (policies.length === 0) gaps.push(`${t.table}: no policy`);
-    if (
-      t.hasCompany &&
-      !policies.some(
+    for (const visible of t.hasCompany ? ['app_company_visible', 'app_workspace_visible'] : []) {
+      const checks = policies.some(
         (p) =>
-          (p.qual ?? '').includes('app_company_visible') &&
+          (p.qual ?? '').includes(visible) &&
           // `false`: the runtime role only reads and locks
-          (p.check === 'false' || (p.check ?? '').includes('app_company_visible')),
-      )
-    ) {
-      gaps.push(`${t.table}: has a company but no policy checks app_company_visible`);
+          (p.check === 'false' || (p.check ?? '').includes(visible)),
+      );
+      if (!checks) gaps.push(`${t.table}: has a company but no policy checks ${visible}`);
     }
     const [g] = await sql<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }[]>`
       select has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'SELECT') as sel,

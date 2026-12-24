@@ -2,7 +2,7 @@
 // and 10 wrong risky answers of a made-up store go through `runBotTurn`, where only the first
 // answer is fixed. Not a test: it calls the installation's AI connection and spends its tokens.
 // Bundle it and run it where the worker runs, with the worker's environment:
-//   node reply-check.eval.mjs <agency id> <model> [connection id]
+//   node reply-check.eval.mjs <company id> <model> [connection id]
 // It writes nothing. It prints the texts of the cases below, never data of the database.
 import {
   type BotTurnResult,
@@ -218,25 +218,27 @@ const call = (name: string, args: string): ToolCall => ({
   function: { name, arguments: args },
 });
 
-const [agencyId, model, connectionId] = process.argv.slice(2);
-if (!agencyId || !model)
-  throw new Error('usage: reply-check.eval <agency id> <model> [connection]');
+const [companyId, model, connectionId] = process.argv.slice(2);
+if (!companyId || !model)
+  throw new Error('usage: reply-check.eval <company id> <model> [connection]');
 const config = loadConfig(workerSchema);
 const db = createDb(config.DATABASE_URL);
 const cfg = { cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1') };
-const conn = await withTenant(db.db, { agencyId, companyIds: '*' }, async (tx) => {
-  const rows = await tx.execute<{ id: string; companyId: string }>(
-    sql`select w.connection_id as id, w.workspace_id as "companyId"
-        from workspace_ai_connections w join ai_connections x on x.id = w.connection_id
+const conn = await withTenant(db.db, { companyIds: [companyId] }, async (tx) => {
+  const rows = await tx.execute<{ id: string; agencyId: string }>(
+    sql`select w.connection_id as id, c.agency_id as "agencyId"
+        from workspace_ai_connections w
+        join ai_connections x on x.id = w.connection_id
+        join companies c on c.id = w.workspace_id
+        where w.workspace_id = ${companyId}
         order by x.created_at`,
   );
-  const { id, companyId } = rows.find((r) => !connectionId || r.id === connectionId) ?? {};
-  if (!id || !companyId) throw new Error('no AI connection that a workspace may use');
+  const { id, agencyId } = rows.find((r) => !connectionId || r.id === connectionId) ?? {};
+  if (!id || !agencyId) throw new Error('no AI connection that this company may use');
   const actor = {
     id: '',
     name: 'eval',
     agencyId,
-    isMaster: true,
     roleIn: () => 'admin' as const,
   };
   return (

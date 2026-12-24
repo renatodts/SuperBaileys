@@ -179,7 +179,7 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
       pinned: true,
     });
   });
-  it('only its people and the masters, with the answer of a wrong password for others', async () => {
+  it('only its people, with the answer of a wrong password for others', async () => {
     for (const n of ['agenty', 'root', 'guest']) {
       const r = await login(n, X);
       expect([n, r.status, r.body.error]).toEqual([n, 401, 'invalid_credentials']);
@@ -188,27 +188,24 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
       const { status, body } = await login(n, X);
       expect([n, status]).toEqual([n, 200]);
       expect(body.companies.map((c: { id: string }) => c.id)).toEqual([id.x]);
-      expect(body.agencies.map((a: { id: string }) => a.id)).toEqual([id.sol]);
-      expect([body.isMaster, body.isSuperAdmin]).toEqual([false, false]);
+      expect(body.isSuperAdmin).toBe(false);
     }
   });
-  it('a master or super-admin has no agency or instance power there', async () => {
+  it('a super-admin has no power over the installation there, nor an admin over another company', async () => {
     const cookie = await cookieOf('rootmaster', X);
     const o = { cookie, host: X };
     expect((await call('GET', '/me', o)).body.isSuperAdmin).toBe(false);
-    expect((await call('GET', '/admin/agencies', o)).status).toBe(403);
+    expect((await call('GET', '/admin/workspaces', o)).status).toBe(403);
     expect((await call('GET', '/admin/domains/waiting', o)).status).toBe(403);
-    expect((await call('GET', '/account/audit', o)).status).toBe(403);
     expect((await call('GET', '/admin/branding', o)).status).toBe(403);
     expect((await call('GET', `/account/companies/${id.y}/branding`, o)).status).toBe(403);
     expect((await call('GET', `/account/companies/${id.x}/branding`, o)).status).toBe(200);
     const listed = (await call('GET', '/account/companies', o)).body as { id: string }[];
     expect(listed.map((c) => c.id)).toEqual([id.x]);
-    expect((await call('POST', '/me/agency', { ...o, payload: { agencyId: id.lua } })).status).toBe(
-      404,
-    );
-    const same = await call('POST', '/me/agency', { ...o, payload: { agencyId: id.sol } });
-    expect([same.status, same.body.isMaster, same.body.companies.length]).toEqual([200, false, 1]);
+    const log = (await call('GET', '/account/audit', o)).body.items as {
+      company: { id: string };
+    }[];
+    expect(log.every((i) => i.company.id === id.x)).toBe(true);
   });
   it('a session is worth nothing on another host (break C1)', async () => {
     const there = await cookieOf('rootmaster', X);
@@ -234,10 +231,10 @@ describe('signing in on a company domain (criteria 6, 7)', () => {
 });
 
 describe('the agency domain and the main address (criteria 4, 10)', () => {
-  it('the agency domain serves all its companies', async () => {
+  it('the old domain of an agency serves all the companies it held', async () => {
     const { body } = await login('both', AGENCY);
     expect(body.companies).toHaveLength(2);
-    expect((await login('master', AGENCY)).body.isMaster).toBe(true);
+    expect((await login('master', AGENCY)).body.companies).toHaveLength(2);
   });
   it('the brand after login: the only company, or the default', async () => {
     const brand = async (n: string) =>
@@ -274,8 +271,7 @@ describe('who edits a company brand and domain (criterion 2)', () => {
     expect(await statuses(id.x ?? '', await cookieOf('agentx'))).toEqual(new Set([403]));
     expect(await statuses(id.y ?? '', await cookieOf('adminx'))).toEqual(new Set([403]));
     const master = await cookieOf('master');
-    await call('POST', '/me/agency', { cookie: master, payload: { agencyId: id.sol } });
-    expect(await statuses(id.w ?? '', master)).toEqual(new Set([404]));
+    expect(await statuses(randomUUID(), master)).toEqual(new Set([403]));
     expect(await statuses('nope', master)).toEqual(new Set([404]));
     expect(looked).toEqual([]);
   });
@@ -296,20 +292,19 @@ describe('who edits a company brand and domain (criterion 2)', () => {
 });
 
 describe('invitations there (criteria 8, 9)', () => {
-  const invite = async (email: string, role: string, c?: string) => {
+  const invite = async (email: string, role: string, c: string) => {
     const cookie = await cookieOf('master');
-    await call('POST', '/me/agency', { cookie, payload: { agencyId: id.sol } });
     const r = await call('POST', '/account/invitations', {
       cookie,
-      payload: { email, role, ...(c ? { companyId: id[c] } : {}) },
+      payload: { email, role, companyId: id[c] },
     });
     expect(r.status).toBe(201);
     return r.body.token as string;
   };
-  it('another company or a master is not found; the brand is the company', async () => {
+  it('another company is not found; the brand is the company', async () => {
     const y = await invite(mail('new1'), 'agent', 'y');
-    const m = await invite(mail('new2'), 'master');
-    for (const t of [y, m]) {
+    const w = await invite(mail('new2'), 'admin', 'w');
+    for (const t of [y, w]) {
       expect((await call('GET', `/invitations/${t}`, { host: X })).status).toBe(404);
       const payload = { name: 'N', password: PASSWORD };
       expect((await call('POST', `/invitations/${t}/accept`, { host: X, payload })).status).toBe(
@@ -359,7 +354,7 @@ describe('invitations there (criteria 8, 9)', () => {
 });
 
 describe('live events there (criterion 7)', () => {
-  it('carry that company alone, for a master too, and end when it is archived', async () => {
+  it('carry that company alone, for an admin of several too, and end when it is archived', async () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const { port } = app.server.address() as AddressInfo;
     const res = await fetch(`http://127.0.0.1:${port}/events`, {

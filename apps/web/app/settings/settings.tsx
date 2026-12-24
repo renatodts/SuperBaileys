@@ -2,15 +2,9 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/client';
-import { severalAgencies, severalCompanies } from '../../lib/mode';
+import { severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
-import {
-  AGENCY_DETAILS,
-  offersAll,
-  type SectionId,
-  settingsSections,
-  tabOf,
-} from '../../lib/settings';
+import { type SectionId, settingsSections, tabOf } from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import type { VersionInfo } from '../../lib/version';
 import { AuditList } from '../audit';
@@ -20,10 +14,7 @@ import { useT } from '../i18n';
 import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
 import { OnceLink, Tabs } from '../ui';
-import { AgencyDetails, NewAgencyButton } from './agency';
-import { useAgencyChoice } from './agency-choice';
 import { Brand, DefaultBrand, Domain } from './brand';
-import { Companies } from './companies';
 import { CompanyDetails } from './company-details';
 import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
@@ -31,7 +22,7 @@ import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { OperationMode } from './mode';
 import { type Company, InCompany, SettingsContext, type SettingsView, useSettings } from './parts';
-import { Invitations, Masters, Team } from './people';
+import { Invitations, Team } from './people';
 import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
@@ -66,16 +57,11 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   privacy: {
     privacy: () => <InCompany>{(id) => <PrivacyAdmin key={id} companyId={id} />}</InCompany>,
   },
-  agency: {
-    [AGENCY_DETAILS]: () => (
-      <>
-        <CompanyDetails />
-        <SuperAdminDetails />
-      </>
+  workspace: {
+    details: () => <InCompany>{(id) => <CompanyDetails companyId={id} />}</InCompany>,
+    audit: () => (
+      <InCompany>{(id) => <AuditList path={`/account/audit?companyId=${id}`} />}</InCompany>
     ),
-    companies: () => <Companies />,
-    masters: () => <Masters />,
-    audit: () => <AuditList path="/account/audit" showAgency={false} />,
   },
   platform: {
     accounts: () => <Accounts />,
@@ -95,13 +81,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
 
 function PlatformAudit() {
   const { me } = useSettings();
-  return <AuditList path="/admin/audit" showAgency={severalAgencies(me)} />;
-}
-
-/** A master alone has only the company's name there. */
-function SuperAdminDetails() {
-  const { me } = useSettings();
-  return me.isSuperAdmin ? <AgencyDetails /> : null;
+  return <AuditList path="/admin/audit" showCompany={severalCompanies(me)} />;
 }
 
 const Options = ({ of }: { of: readonly { id: string; name: string }[] }) =>
@@ -117,16 +97,13 @@ export function Settings({
   section: sectionId,
   tab: firstTab,
   company: wanted,
-  agency: wantedAgency,
   version: read,
 }: {
   me: Me;
   section: SectionId;
   tab: string;
-  /** The company of the link, or a master's extra option (`all`). */
+  /** The company of the link, or the extra option of who manages several (`all`). */
   company: string | null;
-  /** The agency of the link, for the super-admin. */
-  agency: string | null;
   /** Read before Platform is drawn; the other pages read it after, for the dot on the menu. */
   version: VersionInfo | null;
 }) {
@@ -138,16 +115,7 @@ export function Settings({
   const me = edited ?? initial;
   const sections = settingsSections(tr, me);
   // the page's guard already checked it
-  const found = sections.find((s) => s.id === sectionId) ?? sections[0];
-  const agencies = useAgencyChoice(me, sectionId === 'agency' && me.isSuperAdmin, wantedAgency);
-  // of an agency they are no master of, a super-admin has its details
-  const section =
-    found && agencies.id && (agencies.foreign || !me.isMaster)
-      ? {
-          ...found,
-          tabs: found.tabs.filter((t) => t.id === AGENCY_DETAILS),
-        }
-      : found;
+  const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const [wantedTab, setTab] = useState(firstTab);
   const tab = section ? tabOf(section, wantedTab) : '';
   const version = useVersion(read, me.isSuperAdmin);
@@ -157,10 +125,10 @@ export function Settings({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
-  // People and Agency know every company and where a one-time link also opens
+  // People knows every company and where a one-time link also opens
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [companiesFailed, setCompaniesFailed] = useState(false);
-  const reads = sectionId === 'people' || (sectionId === 'agency' && me.isMaster);
+  const reads = sectionId === 'people';
   const reloadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
     if (r) setCompanies(r);
@@ -171,19 +139,15 @@ export function Settings({
   }, [reads, reloadCompanies]);
 
   const managed = managedCompanies(me);
-  // 91-operation-mode criterion 10: with one company only, no picker
-  const one = !severalCompanies(me) && managed.length === 1 ? (managed[0]?.id ?? null) : null;
   const extra =
-    section?.company === 'all' && !one && me.isMaster
+    section?.company === 'all' && managed.length > 1
       ? { id: 'all', name: tr('settings.allCompanies') }
       : null;
   const [chosen, setChosen] = useCompanyChoice(me.user.id, managed, wanted);
   const [onExtra, setOnExtra] = useState(wanted === extra?.id);
-  // with no active company only the extra option is left
-  const isExtra = !!extra && (onExtra || managed.length === 0);
+  const isExtra = !!extra && onExtra;
   const place = !section?.company ? '' : isExtra ? extra.id : chosen;
-  const showsExtra = !!extra && (isExtra || offersAll(managed.length, companies?.length ?? 0));
-  const options = [...managed, ...(showsExtra ? [extra] : [])];
+  const options = [...managed, ...(extra ? [extra] : [])];
 
   function choose(id: string) {
     setOnExtra(id === extra?.id);
@@ -197,18 +161,17 @@ export function Settings({
     const q = new URLSearchParams({
       tab,
       ...(place ? { company: place } : {}),
-      ...(agencies.id ? { agency: agencies.id } : {}),
     });
     window.history.replaceState(null, '', `/settings/${sectionId}?${q}`);
-  }, [settled, sectionId, tab, place, agencies.id]);
+  }, [settled, sectionId, tab, place]);
 
-  const showLink = useCallback(
-    (l: OneTimeLink) => {
-      setLink(l);
-      top.current?.scrollIntoView({ block: 'end' });
-    },
-    [setLink],
-  );
+  const showLink = useCallback((l: OneTimeLink) => setLink(l), [setLink]);
+  // after the dialog and the panel that made it gave the focus back, which scrolls to a row
+  useEffect(() => {
+    if (!link) return;
+    const frame = requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'end' }));
+    return () => cancelAnimationFrame(frame);
+  }, [link]);
   const companyId = !section?.company || isExtra ? null : chosen;
   const view: SettingsView = useMemo(
     () => ({
@@ -218,11 +181,10 @@ export function Settings({
       companies,
       companiesFailed,
       reloadCompanies,
-      agencies,
       showLink,
       slot,
     }),
-    [me, companyId, companies, companiesFailed, reloadCompanies, agencies, showLink, slot],
+    [me, companyId, companies, companiesFailed, reloadCompanies, showLink, slot],
   );
 
   if (!section) return null;
@@ -267,28 +229,6 @@ export function Settings({
                   </select>
                 </label>
               )}
-              {/* in a smaller mode, only while none is active: any of them can be unblocked */}
-              {section.id === 'agency' && me.isSuperAdmin && (
-                <div className="settings-pick">
-                  {agencies.list && agencies.list.length > 1 && (
-                    <label>
-                      <span>{tr('common.agency')}</span>
-                      <select
-                        value={agencies.id ?? ''}
-                        disabled={agencies.busy}
-                        onChange={(e) => void agencies.pick(e.target.value)}
-                      >
-                        {agencies.list.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.status === 'blocked' ? `${a.name} · ${tr('admin.blocked')}` : a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {severalAgencies(me) && <NewAgencyButton />}
-                </div>
-              )}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
@@ -302,6 +242,7 @@ export function Settings({
             {link && (
               <OnceLink
                 url={link.url}
+                title={link.title}
                 altUrl={link.alt}
                 note={link.note}
                 onClose={() => setLink(null)}

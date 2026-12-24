@@ -26,7 +26,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { MediaDeps } from './media-routes.js';
 import { PANEL_BASE, panelManaging } from './panel-routes.js';
-import { type Auth, authenticate, requestHost } from './session.js';
+import { type Auth, agencyOf, authenticate, requestHost } from './session.js';
 
 // White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of each
 // company (80-company-brand, AD-100), the platform's default (118-workspaces-only) and the logo files. Rules live in
@@ -105,11 +105,11 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
   const managed = panelManaging(db, authed);
   const ofCompany: Managing = (fn) =>
-    managed((req, _reply, m, companyId) =>
+    managed((req, _reply, m, companyId, auth) =>
       fn(req, {
         by: { m, companyId },
         run: (work) => withTenant(db, manageCtx(m), work),
-        key: (id) => logoKey({ agencyId: m.agencyId, companyId }, id),
+        key: (id) => logoKey({ agencyId: agencyOf(auth.access, companyId), companyId }, id),
       }),
     );
   const ofPlatform: Managing = (fn) =>

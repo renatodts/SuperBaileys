@@ -63,7 +63,7 @@ const id = {
 let actor: AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -161,8 +161,6 @@ beforeAll(async () => {
   actor = {
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: true,
     roleIn: (c) => (c === id.x || c === id.y ? 'admin' : null),
   };
 });
@@ -295,7 +293,6 @@ describe('the catalog', () => {
   it('answers 403 for an agent of the company and 404 for one not seen', async () => {
     const as = (role: 'agent' | null): AiActor => ({
       ...actor,
-      isMaster: false,
       roleIn: () => role,
     });
     expect(await refused(inX((tx) => builderCatalog(tx, as('agent'), cfg, id.x)))).toMatchObject({
@@ -699,7 +696,7 @@ describe('undo', () => {
       await new Promise((r) => setTimeout(r, 2));
     }
     expect((await counts()).applies).toBe(20);
-    const seen = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+    const seen = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
       tx.select().from(botBuilderApplies),
     );
     expect(seen).toEqual([]);

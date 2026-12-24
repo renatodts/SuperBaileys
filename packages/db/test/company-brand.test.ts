@@ -21,14 +21,7 @@ import {
 } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
-import {
-  agencies,
-  agencyMembers,
-  auditLog,
-  companies,
-  companyMembers,
-  users,
-} from '../src/schema.js';
+import { agencies, auditLog, companies, companyMembers, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -56,7 +49,7 @@ async function err(p: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 async function manager(userId: string): Promise<Manager> {
-  const m = managerOf(await loadAccess(app.db, userId, null), { id: userId, name: 'M' });
+  const m = managerOf(await loadAccess(app.db, userId), { id: userId, name: 'M' });
   if (!m) throw new Error('not a manager');
   return m;
 }
@@ -110,13 +103,8 @@ beforeAll(async () => {
       .returning();
     who[k] = u?.id ?? '';
   }
-  await owner.db.insert(agencyMembers).values([
-    { agencyId: id.a, userId: who.mara },
-    { agencyId: id.b, userId: who.mara },
-    { agencyId: id.b, userId: who.bob },
-  ]);
   const member = (companyId: string, userId: string, role: 'admin' | 'agent') => ({
-    agencyId: id.a,
+    agencyId: companyId === id.w ? id.b : id.a,
     companyId,
     userId,
     role,
@@ -124,6 +112,10 @@ beforeAll(async () => {
   await owner.db
     .insert(companyMembers)
     .values([
+      member(id.x, who.mara, 'admin'),
+      member(id.y, who.mara, 'admin'),
+      member(id.z, who.mara, 'admin'),
+      member(id.w, who.bob, 'admin'),
       member(id.x, who.xavi, 'admin'),
       member(id.x, who.ana, 'agent'),
       member(id.x, who.both, 'agent'),
@@ -136,15 +128,11 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
-/** Mara in agency a, whatever the order of the names. */
-const mara = async () => {
-  const m = managerOf(await loadAccess(app.db, who.mara, id.a), { id: who.mara, name: 'Mara' });
-  if (!m) throw new Error('not a manager');
-  return m;
-};
+/** The admin of every company of a. */
+const mara = () => manager(who.mara);
 
 describe('who may edit (criteria 1, 2)', () => {
-  it('the master and the admin of that company, audited with the company', async () => {
+  it('the admins of that company, audited with the company', async () => {
     const xavi = await manager(who.xavi);
     const s = await as(xavi, (tx) =>
       updateBranding(tx, { m: xavi, companyId: id.x }, { appName: ' Loja X ' }),
@@ -164,16 +152,16 @@ describe('who may edit (criteria 1, 2)', () => {
     const [a] = await owner.db.select().from(agencies).where(eq(agencies.id, id.a));
     expect(a?.branding).toEqual({});
   });
-  it('nobody else: another company, another agency', async () => {
+  it('nobody else, of the same organization or of another', async () => {
     const xavi = await manager(who.xavi);
     const m = await mara();
     const edit = (by: Manager, c: string) =>
       err(as(by, (tx) => updateBranding(tx, { m: by, companyId: c }, { appName: 'No' })));
     expect(await edit(xavi, id.y)).toBe('403 forbidden');
     expect(await edit(xavi, id.w)).toBe('403 forbidden');
-    expect(await edit(m, id.w)).toBe('404 not_found');
+    expect(await edit(m, id.w)).toBe('403 forbidden');
     expect(await err(claim(xavi, id.y, 'no.sol.com.br'))).toBe('403 forbidden');
-    expect(await err(claim(m, id.w, 'no.sol.com.br'))).toBe('404 not_found');
+    expect(await err(claim(m, id.w, 'no.sol.com.br'))).toBe('403 forbidden');
     expect(
       await err(as(m, (tx) => updateBranding(tx, { m: m, companyId: id.x }, { color: '#ffcc00' }))),
     ).toBe('422 low_contrast');
@@ -226,14 +214,13 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     expect(await storedLogo(app.db, { companyId: id.x })).toBeNull();
     expect((await storedLogo(app.db, 'default'))?.key).toBe(defaultKey);
   });
-  it('a person of one company sees its brand; a master and one of several, the default', async () => {
-    const of = async (u: string) => brandCompany(await loadAccess(app.db, u, id.a));
+  it('a person of one company sees its brand; one of several, the default', async () => {
+    const of = async (u: string) => brandCompany(await loadAccess(app.db, u));
     expect(await of(who.ana)).toBe(id.x);
     expect(await of(who.xavi)).toBe(id.x);
     expect(await of(who.both)).toBeNull();
     expect(await of(who.mara)).toBeNull();
-    // a master of an agency with one company still sees the default
-    expect(brandCompany(await loadAccess(app.db, who.bob, null))).toBeNull();
+    expect(await of(who.bob)).toBe(id.w);
   });
   it('the invitation page: the company, or the default with none', async () => {
     expect((await brandOfPanel(app.db, id.x)).appName).toBe('Loja X');
@@ -283,22 +270,18 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     const links = (await as(m, (tx) => listCompanies(tx))).map((c) => [c.name, c.linkDomain]);
     expect(Object.fromEntries(links)).toMatchObject({ Xis: D, Ypsilon: 'painel.sol.com.br' });
   });
-  it('only that company, for its people and the masters; nobody is a master there', async () => {
+  it('only that company, for its people', async () => {
     const only = { agencyId: id.a, companyId: id.x };
-    const at = (u: string) => loadAccess(app.db, u, id.b, only);
+    const at = (u: string) => loadAccess(app.db, u, { companyId: id.x });
     expect(await at(who.mara)).toEqual({
-      agencies: [{ id: id.a, name: 'sol', isMaster: false }],
-      activeAgencyId: id.a,
-      isMaster: false,
-      companies: [{ id: id.x, name: 'Xis', role: 'admin' }],
-      ctx: { agencyId: id.a, companyIds: [id.x] },
+      companies: [{ id: id.x, name: 'Xis', role: 'admin', agencyId: id.a }],
+      ctx: { companyIds: [id.x] },
     });
-    expect((await at(who.both)).ctx).toEqual({ agencyId: id.a, companyIds: [id.x] });
+    expect((await at(who.both)).ctx).toEqual({ companyIds: [id.x] });
     expect((await at(who.ana)).companies[0]?.role).toBe('agent');
-    // another agency's master, and somebody of another company
-    expect((await at(who.bob)).activeAgencyId).toBeNull();
-    const y = { agencyId: id.a, companyId: id.y };
-    expect((await loadAccess(app.db, who.ana, id.a, y)).activeAgencyId).toBeNull();
+    // people of other companies
+    expect((await at(who.bob)).ctx).toBeNull();
+    expect((await loadAccess(app.db, who.ana, { companyId: id.y })).ctx).toBeNull();
     // archived: the host stays pinned and nobody gets in
     await status(id.x, 'archived');
     expect((await at(who.mara)).ctx).toBeNull();
@@ -308,15 +291,12 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     await status(id.x, 'active');
     expect(await tlsAllowed(app.db, D)).toBe(true);
   });
-  it('says of which agencies the person is a master', async () => {
-    const works = { agencyId: id.a, companyId: id.x, userId: who.bob, role: 'admin' as const };
-    await owner.db.insert(companyMembers).values(works);
-    const { agencies: list } = await loadAccess(app.db, who.bob, id.a);
-    await owner.db.delete(companyMembers).where(eq(companyMembers.userId, who.bob));
-    expect(list).toEqual([
-      { id: id.b, name: 'lua', isMaster: true },
-      { id: id.a, name: 'sol', isMaster: false },
-    ]);
+  it('a domain still waiting for its company opens those its organization held', async () => {
+    const names = async (u: string) =>
+      (await loadAccess(app.db, u, { agencyId: id.a })).companies.map((c) => c.name);
+    expect(await names(who.mara)).toEqual(['Xis', 'Ypsilon', 'Zeta']);
+    expect(await names(who.both)).toEqual(['Xis', 'Ypsilon']);
+    expect(await names(who.bob)).toEqual([]);
   });
   it('the previous version pins such a host to the agency', async () => {
     const rows = (await app.db.execute(
@@ -324,7 +304,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     )) as unknown as { agency_id: string }[];
     expect(rows).toEqual([{ agency_id: id.a }]);
   });
-  it('one host has one owner, across agencies and companies', async () => {
+  it('one host has one owner, across the platform', async () => {
     const m = await mara();
     const bob = await manager(who.bob);
     const xavi = await manager(who.xavi);
@@ -348,7 +328,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     );
     expect(holders).toHaveLength(1);
   });
-  it('five verified in seven days for each company, not for the agency together', async () => {
+  it('five verified in seven days for each company', async () => {
     const m = await mara();
     for (let i = 0; i < 5; i++) {
       await claim(m, id.z, `z${i}.example.com`);
@@ -371,7 +351,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
 describe('sessions (break C1)', () => {
   it('a session remembers the company whose domain it began on', async () => {
     const s = async (companyId?: string) => {
-      const { token } = await createSession(app.db, who.mara, id.a, undefined, companyId);
+      const { token } = await createSession(app.db, who.mara, undefined, companyId);
       return (await resolveSession(app.db, token))?.companyId;
     };
     expect(await s(id.x)).toBe(id.x);

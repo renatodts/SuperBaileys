@@ -1,43 +1,32 @@
 'use client';
 
-import { SidePanel, Switch } from '@superbaileys/ui';
+import { SidePanel } from '@superbaileys/ui';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   companiesToAdd,
+  INVITE_ROLES,
   type InviteRole,
-  invitableRoles,
   inviteLink,
   onceNote,
-  resetLink,
-  resetNote,
   roleLabels,
 } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import { dateText } from '../../lib/dates';
-import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { managedCompanies } from '../../lib/quick-replies';
-import {
-  canEdit,
-  invitationsOf,
-  linkCompany,
-  listedCompany,
-  type Member,
-  peopleOf,
-  standing,
-} from '../../lib/settings';
+import { invitationsOf, type Member, peopleOf, standing } from '../../lib/settings';
 import { useT } from '../i18n';
-import { ConfirmButton, ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { ConfirmDialog, ErrorLine, Hint, Modal, MoreMenu, useRunner } from '../ui';
 import { AddButton, Rows, useSettings } from './parts';
 
-// People (its team and its invitations) and Agency › Masters (82-settings-page criteria 8-10, 12).
+// People: its team and its invitations (82-settings-page criteria 8-10).
 
 interface Invitation {
   id: string;
   email: string;
   role: InviteRole;
-  company: { id: string; name: string } | null;
+  company: { id: string; name: string };
   invitedBy: string | null;
   expiresAt: string;
   state: 'pending' | 'expired';
@@ -61,35 +50,34 @@ function useList<T>(path: string) {
   return { list, failed, load };
 }
 
-/** Shows an invitation's or a new password's link, with its copy on the domain it also opens on. */
-function useOneTimeLink() {
+/** Shows an invitation's link, with its copy on the domain it also opens on. */
+function useInviteLink() {
   const tr = useT();
-  const { companies, showLink } = useSettings();
+  const { me, companies, showLink } = useSettings();
   /** A company's people sign in at its own domain. */
-  const domainOf = (companyId: string | null) =>
+  const domainOf = (companyId: string) =>
     companies?.find((c) => c.id === companyId)?.linkDomain ?? null;
-  return {
-    invite: (token: string, companyId: string | null) => {
-      const url = inviteLink(window.location.origin, token);
-      showLink({ url, note: onceNote(tr), alt: domainLink(domainOf(companyId), url) });
-    },
-    reset: (token: string, m: Member) => {
-      const url = resetLink(window.location.origin, token);
-      const domain = domainOf(linkCompany(m, companies ?? []));
-      showLink({ url, note: resetNote(tr), alt: domainLink(domain, url) });
-    },
+  return (token: string, companyId: string, email: string) => {
+    const url = inviteLink(window.location.origin, token);
+    const name = me.companies.find((c) => c.id === companyId)?.name ?? '';
+    showLink({
+      url,
+      title: tr('settings.linkToInvite', { email, name }),
+      note: onceNote(tr),
+      alt: domainLink(domainOf(companyId), url),
+    });
   };
 }
 
 /** The members of the page, and the panel of the one that is open. */
-function usePeople(shown: (list: Member[]) => Member[]) {
+function usePeople() {
   const tr = useT();
   const router = useRouter();
   const { me, companyId } = useSettings();
   const removal = useRunner('toast');
   const { list: all, failed, load } = useList<Member>('/account/members');
   // who leaves the list also closes their panel
-  const list = all && shown(all);
+  const list = all && peopleOf(all, companyId);
   const [editing, setEditing] = useState<string | null>(null);
   const current = list?.find((m) => m.id === editing) ?? null;
   const openerOf = (m: Member) => ({
@@ -101,7 +89,7 @@ function usePeople(shown: (list: Member[]) => Member[]) {
     },
   });
   const here = current?.companies.find((c) => c.id === companyId);
-  const leaving = current?.id === me.user.id && !me.isMaster;
+  const leaving = current?.id === me.user.id;
   function changed(id: string) {
     // the menu and the pickers follow the person's own access
     if (id === me.user.id) router.refresh();
@@ -143,12 +131,7 @@ function usePeople(shown: (list: Member[]) => Member[]) {
       }
     >
       {current && (
-        <PersonPanel
-          key={current.id}
-          member={current}
-          onChanged={() => changed(current.id)}
-          onClose={() => setEditing(null)}
-        />
+        <PersonPanel key={current.id} member={current} onChanged={() => changed(current.id)} />
       )}
     </SidePanel>
   );
@@ -159,24 +142,13 @@ function usePeople(shown: (list: Member[]) => Member[]) {
 export function Team() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { list, failed, load, openerOf, panel } = usePeople((all) =>
-    peopleOf(all, listedCompany(me, companyId)),
-  );
+  const { list, failed, load, openerOf, panel } = usePeople();
   const [inviting, setInviting] = useState(false);
   const canInvite = managedCompanies(me).length > 0;
 
   const state = (m: Member): ReactNode => {
-    // someone only of an archived company shows the role they have there
-    const here =
-      listedCompany(me, companyId) !== null || m.companies.some((c) => c.id === companyId);
-    const at = standing(m, here ? companyId : null);
-    return typeof at === 'number'
-      ? tr('settings.nCompanies', { n: at })
-      : at === 'master'
-        ? severalAgencies(me)
-          ? tr('accounts.agencyMaster')
-          : tr('team.master')
-        : roleLabels(tr)[at];
+    const at = standing(m, companyId);
+    return typeof at === 'number' ? tr('settings.nCompanies', { n: at }) : roleLabels(tr)[at];
   };
   return (
     <div className="side-panel-host">
@@ -186,7 +158,7 @@ export function Team() {
         )}
         <Rows
           label={tr('settings.team')}
-          head={[tr('team.person'), tr('team.role')]}
+          head={[tr('team.person'), companyId ? tr('team.role') : tr('admin.access')]}
           empty={tr('team.nobodyInTheTeamYetUse')}
           failed={failed}
           onRetry={() => void load()}
@@ -197,7 +169,7 @@ export function Team() {
               name: m.name,
               sub: m.email,
               state: state(m),
-              open: canEdit(me, m, companyId) ? openerOf(m) : undefined,
+              open: openerOf(m),
             }))
           }
         />
@@ -208,74 +180,19 @@ export function Team() {
   );
 }
 
-/** Agency › Masters (criterion 12): who they are and who was invited to be one. */
-export function Masters() {
+/** What can be changed of a person: their role in each company the admin manages (criterion 8). */
+function PersonPanel({ member: m, onChanged }: { member: Member; onChanged: () => void }) {
   const tr = useT();
-  const { list, failed, load, openerOf, panel } = usePeople((all) => all.filter((m) => m.master));
-  const invitations = useInvitations('masters');
-  const [inviting, setInviting] = useState(false);
-  return (
-    <div className="side-panel-host">
-      <div>
-        <AddButton label={tr('settings.addMaster')} onClick={() => setInviting(true)} />
-        <Rows
-          label={tr('settings.masters')}
-          head={[tr('team.person'), tr('common.status')]}
-          empty={tr('settings.noMasters')}
-          failed={failed || invitations.failed}
-          onRetry={() => {
-            void load();
-            void invitations.load();
-          }}
-          items={
-            list &&
-            invitations.items && [
-              ...list.map((m) => ({
-                id: m.id,
-                name: m.name,
-                sub: m.email,
-                state: <span className="badge">{tr('common.active')}</span>,
-                open: openerOf(m),
-              })),
-              ...invitations.items,
-            ]
-          }
-        />
-        {inviting && (
-          <InviteDialog
-            master
-            companyId={null}
-            onClose={() => setInviting(false)}
-            onDone={() => void invitations.load()}
-          />
-        )}
-      </div>
-      {panel}
-    </div>
-  );
-}
-
-/** What can be changed of a person: their roles, the agency's master, a new password (criterion 8). */
-function PersonPanel({
-  member: m,
-  onChanged,
-  onClose,
-}: {
-  member: Member;
-  onChanged: () => void;
-  onClose: () => void;
-}) {
-  const tr = useT();
-  const { me, companyId, companies, companiesFailed, reloadCompanies } = useSettings();
+  const { me, companies, companiesFailed, reloadCompanies } = useSettings();
   const { error, busy, run } = useRunner();
-  const links = useOneTimeLink();
-  const [asking, setAsking] = useState<{ id: string; name: string } | 'master' | null>(null);
+  /** The access that is about to be lost: `agent` is one's own step down from admin. */
+  const [asking, setAsking] = useState<{ id: string; name: string; to: 'agent' | null } | null>(
+    null,
+  );
   const [adding, setAdding] = useState('');
-  const demoting = asking === 'master';
   const self = m.id === me.user.id;
-  const here = m.companies.find((c) => c.id === companyId);
 
-  async function call(method: 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown) {
+  async function call(method: 'PUT' | 'DELETE', path: string, body?: unknown) {
     const ok = await run(async () => {
       await api(path, { method, ...(body ? { body } : {}) });
       return true;
@@ -283,36 +200,6 @@ function PersonPanel({
     if (ok) onChanged();
   }
   const seat = (id: string) => `/account/companies/${id}/members/${m.id}`;
-  async function reset() {
-    const r = await run(() =>
-      api<{ token: string }>(`/account/members/${m.id}/password-reset`, { method: 'POST' }),
-    );
-    if (!r) return;
-    onClose();
-    links.reset(r.token, m);
-  }
-
-  if (!me.isMaster)
-    return (
-      <div className="stack">
-        {m.email && <p className="muted">{m.email}</p>}
-        <ErrorLine error={error} />
-        {here && (
-          <p>
-            {tr('team.role')}: {roleLabels(tr)[here.role]}
-          </p>
-        )}
-        {self && here?.role === 'admin' && (
-          <ConfirmButton
-            label={tr('team.changeToAttendant')}
-            question={tr('team.changeToAttendantInCYou', { c: here.name })}
-            confirmLabel={tr('team.changeToAttendant')}
-            onConfirm={() => call('PUT', seat(here.id), { role: 'agent' })}
-          />
-        )}
-      </div>
-    );
-
   const more = companiesToAdd(
     (companies ?? []).filter((c) => c.status === 'active'),
     m,
@@ -329,7 +216,8 @@ function PersonPanel({
             disabled={busy}
             onChange={(e) => {
               const role = e.target.value;
-              if (role === 'none') setAsking(c);
+              if (role === 'none') setAsking({ ...c, to: null });
+              else if (self && role === 'agent') setAsking({ ...c, to: 'agent' });
               else void call('PUT', seat(c.id), { role });
             }}
           >
@@ -376,30 +264,32 @@ function PersonPanel({
           </span>
         </div>
       )}
-      <Switch
-        label={severalAgencies(me) ? tr('accounts.agencyMaster') : tr('team.master')}
-        description={severalCompanies(me) ? tr('settings.managesEveryCompany') : undefined}
-        checked={m.master}
-        busy={busy}
-        onChange={(on) =>
-          on ? void call('POST', `/account/masters/${m.id}`) : setAsking('master')
-        }
-      />
-      <button type="button" disabled={busy} onClick={() => void reset()}>
-        {tr('team.generateNewPasswordLink')}
-      </button>
       {asking && (
         <ConfirmDialog
-          label={demoting ? tr('team.removeAsMaster') : tr('team.removeFromTheCompany')}
-          question={
-            demoting
-              ? severalAgencies(me)
-                ? tr('team.removeMAsAnAgencyMaster', { m: m.name })
-                : tr('mode.removeAsMasterAsk', { m: m.name })
-              : tr('team.removeMFromCTheConversations', { m: m.name, c: asking.name })
+          {...(asking.to
+            ? {
+                label: tr('team.changeToAttendant'),
+                question: tr('team.changeToAttendantInCYou', { c: asking.name }),
+              }
+            : self
+              ? {
+                  label: tr('team.leaveTheCompany'),
+                  question: tr('team.leaveCYouLoseAccessTo', { c: asking.name }),
+                  confirmLabel: tr('team.leave'),
+                }
+              : {
+                  label: tr('team.removeFromTheCompany'),
+                  question: tr('team.removeMFromCTheConversations', {
+                    m: m.name,
+                    c: asking.name,
+                  }),
+                  confirmLabel: tr('team.remove'),
+                })}
+          onConfirm={() =>
+            asking.to
+              ? call('PUT', seat(asking.id), { role: asking.to })
+              : call('DELETE', seat(asking.id))
           }
-          confirmLabel={tr('team.remove')}
-          onConfirm={() => call('DELETE', demoting ? `/account/masters/${m.id}` : seat(asking.id))}
           onClose={() => setAsking(null)}
         />
       )}
@@ -407,49 +297,46 @@ function PersonPanel({
   );
 }
 
-/** Invites to the picked company (criterion 9) or, with `master`, to manage the agency (12). */
+/** Invites to the picked company (criterion 9). */
 function InviteDialog({
   companyId,
-  master = false,
   onClose,
   onDone,
 }: {
   /** Null asks for the company. */
   companyId: string | null;
-  master?: boolean;
   onClose: () => void;
   onDone?: () => void;
 }) {
   const tr = useT();
   const { me } = useSettings();
-  const links = useOneTimeLink();
+  const showInvite = useInviteLink();
   const { error, busy, run } = useRunner();
   const options = managedCompanies(me);
   const company = options.find((c) => c.id === companyId);
-  const title = master
-    ? tr('settings.addMaster')
-    : company && options.length > 1
+  const title =
+    company && options.length > 1
       ? tr('settings.inviteToC', { c: company.name })
       : tr('team.invitePerson');
-  const roles = invitableRoles(me.isMaster).filter((r) => r !== 'master');
 
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const to = master ? null : (company?.id ?? String(f.get('companyId') ?? ''));
+    const email = String(f.get('email') ?? '');
+    const to = company?.id ?? String(f.get('companyId') ?? '');
     const r = await run(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
         body: {
-          email: String(f.get('email') ?? ''),
-          role: master ? 'master' : String(f.get('role') ?? 'agent'),
-          ...(to === null ? {} : { companyId: to }),
+          email,
+          role: String(f.get('role') ?? 'agent'),
+          companyId: to,
         },
       }),
     );
     if (!r) return;
     onClose();
-    links.invite(r.token, to);
+    showInvite(r.token, to, email);
     onDone?.();
   }
 
@@ -461,7 +348,7 @@ function InviteDialog({
       footer={
         <>
           <button type="submit" form="invite-form" className="primary" disabled={busy}>
-            {busy ? tr('team.inviting') : tr('team.invite')}
+            {busy ? tr('team.inviting') : tr('settings.makeTheLink')}
           </button>
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
@@ -472,9 +359,10 @@ function InviteDialog({
       <form id="invite-form" className="stack" onSubmit={invite} aria-label={tr('team.invite')}>
         <label>
           {tr('common.email')}
-          <input name="email" type="email" required />
+          <input name="email" type="email" required aria-describedby="invite-hint" />
+          <Hint id="invite-hint">{tr('settings.inviteLinkHint')}</Hint>
         </label>
-        {!master && !company && (
+        {!company && (
           <label>
             {tr('common.company')}
             <select name="companyId" required>
@@ -486,18 +374,16 @@ function InviteDialog({
             </select>
           </label>
         )}
-        {!master && (
-          <label>
-            {tr('team.role')}
-            <select name="role" defaultValue="agent">
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {roleLabels(tr)[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label>
+          {tr('team.role')}
+          <select name="role" defaultValue="agent">
+            {INVITE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {roleLabels(tr)[r]}
+              </option>
+            ))}
+          </select>
+        </label>
         <ErrorLine error={error} />
       </form>
     </Modal>
@@ -505,9 +391,9 @@ function InviteDialog({
 }
 
 /** The invitations of a list as rows, with their one action (criteria 10, 12). */
-function useInvitations(of: { companyId: string | null; home: string | null } | 'masters') {
+function useInvitations(companyId: string | null) {
   const tr = useT();
-  const links = useOneTimeLink();
+  const showInvite = useInviteLink();
   const { list, failed, load } = useList<Invitation>('/account/invitations');
   const { run } = useRunner('toast');
 
@@ -519,20 +405,20 @@ function useInvitations(of: { companyId: string | null; home: string | null } | 
     const r = await run(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
-        body: { email: i.email, role: i.role, ...(i.company ? { companyId: i.company.id } : {}) },
+        body: { email: i.email, role: i.role, companyId: i.company.id },
       }),
     );
-    if (r) links.invite(r.token, i.company?.id ?? null);
+    if (r) showInvite(r.token, i.company.id, i.email);
     await load();
   }
   const items =
     list &&
-    invitationsOf(list, of).map((i) => ({
+    invitationsOf(list, companyId).map((i) => ({
       id: i.id,
       name: i.email,
       sub: [
-        of === 'masters' ? tr('settings.invitation') : roleLabels(tr)[i.role],
-        of !== 'masters' && of.companyId === null && i.company?.id !== of.home && i.company?.name,
+        roleLabels(tr)[i.role],
+        companyId === null && i.company.name,
         tr('settings.invitedByWho', { who: i.invitedBy ?? tr('team.platform') }),
       ]
         .filter(Boolean)
@@ -574,10 +460,7 @@ function useInvitations(of: { companyId: string | null; home: string | null } | 
 export function Invitations() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { items, failed, load } = useInvitations({
-    companyId: listedCompany(me, companyId),
-    home: companyId,
-  });
+  const { items, failed, load } = useInvitations(companyId);
   const [inviting, setInviting] = useState(false);
   return (
     <>

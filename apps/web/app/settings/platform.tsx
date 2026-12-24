@@ -6,13 +6,12 @@ import {
   type AccountDetails,
   type AccountPage,
   accountStats,
-  agencyAccess,
   permissionText,
   resetLink,
   resetNote,
+  roleLabels,
 } from '../../lib/accounts';
 import { api } from '../../lib/client';
-import { severalAgencies } from '../../lib/mode';
 import { useT } from '../i18n';
 import { Pager, useRunner } from '../ui';
 import { Rows, useSettings } from './parts';
@@ -62,7 +61,7 @@ export function Accounts() {
         />
         <Rows
           label={tr('settings.accounts')}
-          head={[tr('team.person'), tr('admin.permission')]}
+          head={[tr('team.person'), tr('admin.access')]}
           empty={tr('admin.noAccountsFound')}
           failed={failed && tr('settings.couldntLoadTheList')}
           onRetry={() => void load()}
@@ -105,7 +104,7 @@ export function Accounts() {
 /** One account: its use in numbers, its access, and a new password (criteria 4 to 6). */
 function Account({ id, onClose }: { id: string; onClose: () => void }) {
   const tr = useT();
-  const { me, showLink } = useSettings();
+  const { showLink } = useSettings();
   const [account, setAccount] = useState<AccountDetails | null>(null);
   const [failed, setFailed] = useState(false);
   const { busy, run } = useRunner('toast');
@@ -154,29 +153,23 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
         </p>
       )}
       <h3>{tr('admin.access')}</h3>
-      {account.agencies.length === 0 && <p className="muted">{tr('admin.noAgencyOrCompany')}</p>}
-      {account.agencies.map((a) => (
-        <section key={a.id} className="account-agency" aria-label={a.name}>
-          {/* 91-operation-mode criterion 9: with one agency only, its name says nothing */}
-          {(severalAgencies(me) || a.status === 'blocked') && (
-            <h4>
-              {a.name}
-              {a.status === 'blocked' && <span className="badge warn">{tr('admin.blocked')}</span>}
-            </h4>
-          )}
-          <ul>
-            {agencyAccess(tr, a).map((line) => (
-              <li key={line.id}>
-                <span>
-                  {line.name}
-                  {line.archived && <span className="badge warn">{tr('team.archived')}</span>}
-                </span>
-                <span className="muted">{line.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {account.companies.length === 0 ? (
+        <p className="muted">{tr('admin.noCompany')}</p>
+      ) : (
+        <ul>
+          {account.companies.map((c) => (
+            <li key={c.id}>
+              <span>
+                {c.name}
+                {c.status === 'archived' && (
+                  <span className="badge warn">{tr('team.archived')}</span>
+                )}
+              </span>
+              <span className="muted">{roleLabels(tr)[c.role]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <h3>{tr('admin.usage')}</h3>
       <dl>
         {accountStats(tr, account).map(([label, value]) => (
@@ -209,14 +202,9 @@ function AccountSkeleton() {
         <h3>
           <Bone w={70} />
         </h3>
-        <section className="account-agency">
-          <h4>
-            <Bone w={130} />
-          </h4>
-          <ul>
-            <Bones n={2}>{(i) => <li>{pair(i)}</li>}</Bones>
-          </ul>
-        </section>
+        <ul>
+          <Bones n={2}>{(i) => <li>{pair(i)}</li>}</Bones>
+        </ul>
         <h3>
           <Bone w={50} />
         </h3>

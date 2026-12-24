@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import {
   addConnection,
-  E2E_MASTER_EMAIL,
+  E2E_MANAGER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
   seeded,
@@ -140,7 +140,7 @@ test('an agent ticks a global MCP tool and "Test" simulates it (12, 20, 31)', as
   toolName = `mcp_g${g.id.replace(/-/g, '').slice(0, 6)}_consultar_estoque`;
   try {
     await page.context().clearCookies();
-    await login(page, E2E_MASTER_EMAIL);
+    await login(page, E2E_MANAGER_EMAIL);
     const conn = await addConnection({
       name: `MCP ${tag}`,
       baseUrl: providerUrl,

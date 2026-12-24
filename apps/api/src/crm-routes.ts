@@ -37,7 +37,7 @@ import {
 import type { RealtimeEvent } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { Auth } from './session.js';
+import { type Auth, agencyOf } from './session.js';
 
 // CRM routes (08-crm). Rules live in `@superbaileys/db` contacts.ts; these only parse, scope
 // (AD-018) and publish realtime after the commit (door 3).
@@ -237,7 +237,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         // After the commit only, so a failed import publishes nothing (criterion 39).
         if (!dryRun && (report.created > 0 || report.updated > 0)) {
           await changedCompany({
-            agencyId: auth.access.ctx?.agencyId ?? '',
+            agencyId: agencyOf(auth.access, report.company.id),
             companyId: report.company.id,
           });
         }
@@ -382,7 +382,10 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, reply, auth) => {
       const body = parse(tagBody, req.body);
       const tag = await scoped(auth, (tx) => createTag(tx, auth.actor, body));
-      await changedCompany({ agencyId: auth.access.ctx?.agencyId ?? '', companyId: tag.companyId });
+      await changedCompany({
+        agencyId: agencyOf(auth.access, tag.companyId),
+        companyId: tag.companyId,
+      });
       return reply.code(201).send(tag);
     }),
   );
@@ -492,7 +495,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const body = parse(fieldBody, req.body);
       const field = await scoped(auth, (tx) => createField(tx, auth.actor, body));
       await changedCompany({
-        agencyId: auth.access.ctx?.agencyId ?? '',
+        agencyId: agencyOf(auth.access, field.companyId),
         companyId: field.companyId,
       });
       return reply.code(201).send(field);

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { addConnection, E2E_MANAGER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 113-chat-scroll in the browser (criteria 1 to 6): in every chat the box to type stays in place and
 // only the messages scroll; new ones are followed, unless the person scrolled up. What answers is
@@ -11,7 +11,7 @@ const LONG = 'Uma resposta com texto bastante para ocupar mais de uma linha dent
 async function login(page: Page) {
   const res = await page.request.post('/api/auth/login', {
     headers: CSRF,
-    data: { email: E2E_MASTER_EMAIL, password: E2E_PASSWORD },
+    data: { email: E2E_MANAGER_EMAIL, password: E2E_PASSWORD },
   });
   expect(res.status()).toBe(200);
 }

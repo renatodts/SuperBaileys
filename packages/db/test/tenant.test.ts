@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -60,10 +60,6 @@ beforeAll(async () => {
       ])
       .returning();
     if (!x || !y || !z) throw new Error('seed failed');
-    await tx.insert(agencyMembers).values([
-      { agencyId: a.id, userId: u1.id },
-      { agencyId: b.id, userId: u2.id },
-    ]);
     await tx.insert(companyMembers).values([
       { agencyId: a.id, companyId: x.id, userId: u1.id },
       { agencyId: a.id, companyId: y.id, userId: u2.id },
@@ -87,27 +83,53 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
-describe('agency isolation (criterion 9)', () => {
-  it('returns only the rows of the agency in context', async () => {
-    const a = await withTenant(app.db, { agencyId: ids.agencyA, companyIds: '*' }, async (tx) => ({
-      companies: await tx.select().from(companies),
-      agencyMembers: await tx.select().from(agencyMembers),
-      companyMembers: await tx.select().from(companyMembers),
-    }));
-    expect(a.companies.map((c) => c.name).sort()).toEqual(['X', 'Y']);
-    expect(a.agencyMembers).toHaveLength(1);
-    expect(a.companyMembers).toHaveLength(2);
+describe('isolation by company (criterion 9, 118 criterion 3)', () => {
+  it('returns only the rows of the companies in context, of two former organizations too', async () => {
+    const read = (...companyIds: string[]) =>
+      withTenant(app.db, { companyIds }, async (tx) => ({
+        companies: (await tx.select().from(companies)).map((c) => c.name).sort(),
+        agencies: (await tx.select().from(agencies)).map((a) => a.name).sort(),
+        members: (await tx.select().from(companyMembers)).map((m) => m.companyId).sort(),
+        masters: (await tx.select().from(agencyMembers)).length,
+      }));
+    const { companyX, companyZ } = ids;
+    expect(await read(companyX)).toEqual({
+      companies: ['X'],
+      agencies: ['A'],
+      members: [companyX],
+      masters: 0,
+    });
+    expect(await read(companyX, companyZ)).toEqual({
+      companies: ['X', 'Z'],
+      agencies: ['A', 'B'],
+      members: [companyX, companyZ].sort(),
+      masters: 0,
+    });
+    expect(await read()).toEqual({ companies: [], agencies: [], members: [], masters: 0 });
+  });
 
-    const b = await withTenant(app.db, { agencyId: ids.agencyB, companyIds: '*' }, (tx) =>
-      tx.select().from(companies),
+  it("v0.1.0's scope and this one never add up", async () => {
+    const names = (settings: Record<string, string>) =>
+      app.db.transaction(async (tx) => {
+        for (const [k, v] of Object.entries(settings))
+          await tx.execute(sql`select set_config(${k}, ${v}, true)`);
+        return (await tx.select().from(companies)).map((c) => c.name).sort();
+      });
+    expect(await names({ 'app.agency_id': ids.agencyA, 'app.company_ids': '*' })).toEqual([
+      'X',
+      'Y',
+    ]);
+    expect(await names({ 'app.agency_id': ids.agencyA, 'app.company_ids': ids.companyZ })).toEqual(
+      [],
     );
-    expect(b.map((c) => c.name)).toEqual(['Z']);
+    expect(await names({ 'app.company_ids': '*' })).toEqual([]);
+    expect(await names({ 'app.workspace_ids': ids.companyZ })).toEqual(['Z']);
   });
 
   it('does not leak the tenant setting to the next query on the pooled connection', async () => {
     const single = createDb(tdb.appUrl, { max: 1 });
     try {
-      await withTenant(single.db, { agencyId: ids.agencyA, companyIds: '*' }, (tx) =>
+      await withTenant(single.db, { companyIds: [ids.companyX] }, (tx) =>
         tx.select().from(companies),
       );
       expect(await single.db.select().from(companies)).toHaveLength(0);
@@ -132,31 +154,34 @@ describe('no tenant set (criterion 10)', () => {
   });
 });
 
-describe('cross-agency writes (criterion 11)', () => {
-  it('rejects an insert for another agency', async () => {
+describe('writes outside the scope (criterion 11)', () => {
+  it('rejects a new company', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { agencyId: ids.agencyA, companyIds: '*' }, (tx) =>
+        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
           tx.insert(companies).values({ agencyId: ids.agencyB, name: 'sneaky' }),
         ),
       ),
     ).toMatch(/row-level security/);
   });
 
-  it('rejects moving a row to another agency', async () => {
+  it('rejects moving a row to another company', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { agencyId: ids.agencyA, companyIds: '*' }, (tx) =>
-          tx.update(companies).set({ agencyId: ids.agencyB }).where(eq(companies.id, ids.companyX)),
+        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
+          tx
+            .update(companyMembers)
+            .set({ companyId: ids.companyY })
+            .where(eq(companyMembers.companyId, ids.companyX)),
         ),
       ),
     ).toMatch(/row-level security/);
   });
 
-  it('rejects a member row pointing at a company of another agency', async () => {
+  it('rejects a row whose company and organization do not match', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { agencyId: ids.agencyA, companyIds: '*' }, (tx) =>
+        withTenant(app.db, { companyIds: [ids.companyZ] }, (tx) =>
           tx
             .insert(companyMembers)
             .values({ agencyId: ids.agencyA, companyId: ids.companyZ, userId: ids.user1 }),
@@ -164,36 +189,11 @@ describe('cross-agency writes (criterion 11)', () => {
       ),
     ).toMatch(/foreign key/);
   });
-});
-
-describe('company isolation (criterion 21)', () => {
-  it('returns only the companies in context', async () => {
-    const onlyX = await withTenant(
-      app.db,
-      { agencyId: ids.agencyA, companyIds: [ids.companyX] },
-      async (tx) => ({
-        members: await tx.select().from(companyMembers),
-        companies: await tx.select().from(companies),
-      }),
-    );
-    expect(onlyX.members.map((m) => m.companyId)).toEqual([ids.companyX]);
-    expect(onlyX.companies.map((c) => c.name)).toEqual(['X']);
-
-    const all = await withTenant(app.db, { agencyId: ids.agencyA, companyIds: '*' }, (tx) =>
-      tx.select().from(companyMembers),
-    );
-    expect(all).toHaveLength(2);
-
-    const none = await withTenant(app.db, { agencyId: ids.agencyA, companyIds: [] }, (tx) =>
-      tx.select().from(companyMembers),
-    );
-    expect(none).toHaveLength(0);
-  });
 
   it('rejects a write to a company outside the context', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { agencyId: ids.agencyA, companyIds: [ids.companyX] }, (tx) =>
+        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
           tx
             .insert(companyMembers)
             .values({ agencyId: ids.agencyA, companyId: ids.companyY, userId: ids.user1 }),
@@ -204,13 +204,7 @@ describe('company isolation (criterion 21)', () => {
 
   it('refuses ids that are not uuids', async () => {
     expect(
-      await pgError(
-        withTenant(
-          app.db,
-          { agencyId: ids.agencyA, companyIds: ["x') or true --"] },
-          async () => 1,
-        ),
-      ),
+      await pgError(withTenant(app.db, { companyIds: ["x') or true --"] }, async () => 1)),
     ).toMatch(/uuids/);
   });
 });

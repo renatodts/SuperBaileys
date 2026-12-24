@@ -82,7 +82,7 @@ afterAll(async () => {
 
 const number = () => ({ id: id.nx, agencyId: id.agency, companyId: id.x });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const names = (...entries: WaContactName[]) =>
   applyContactNames(app.db, {
     type: 'wa.contact.names',
@@ -128,7 +128,7 @@ describe('stored names (criterion 2)', () => {
 
   it('is not seen by another company', async () => {
     await names({ waId: PN, saved: 'Maria' });
-    const seen = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+    const seen = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
       tx.select().from(waContactNames),
     );
     expect(seen).toHaveLength(0);

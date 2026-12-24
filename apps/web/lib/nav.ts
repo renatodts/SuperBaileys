@@ -1,6 +1,5 @@
 import { type Brand, canWork } from './brand';
 import type { Translate } from './i18n';
-import { severalAgencies } from './mode';
 import { hasSettings } from './settings';
 import type { Me } from './types';
 
@@ -14,10 +13,7 @@ export interface NavItem {
   icon: 'chat' | 'contacts' | 'sales' | 'phone' | 'bot' | 'settings';
 }
 
-type NavMe = Pick<
-  Me,
-  'activeAgencyId' | 'companies' | 'isMaster' | 'isSuperAdmin' | 'canManageTeam'
->;
+type NavMe = Pick<Me, 'companies' | 'isSuperAdmin' | 'canManageTeam'>;
 
 /**
  * The main navigation of a user, in order: the one list for the side rail, the tablet row and the
@@ -47,21 +43,14 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
 }
 
 /**
- * The name at the top of the phone drawer (criterion 21): the agency's, or on a custom domain with
- * a company's brand the company's (80-company-brand criterion 14).
+ * The name at the top of the phone drawer (criterion 21): the only company's, or on a custom domain
+ * the one it belongs to (80-company-brand criterion 14). With several, none says where one is.
  */
 export function placeName(
-  me: Pick<Me, 'agencies' | 'activeAgencyId' | 'companies' | 'mode'>,
+  me: Pick<Me, 'companies'>,
   brand: Pick<Brand, 'pinned' | 'companyId'>,
 ): string | null {
-  const company = brand.pinned && me.companies.find((c) => c.id === brand.companyId);
-  if (company) return company.name;
-  // 91-operation-mode criterion 12
-  const only = !severalAgencies(me) && me.companies.length === 1 ? me.companies[0] : null;
-  return only ? only.name : activeAgencyName(me);
-}
-
-/** The name of the agency the user works in. */
-export function activeAgencyName(me: Pick<Me, 'agencies' | 'activeAgencyId'>): string | null {
-  return me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? null;
+  const pinned = brand.pinned && me.companies.find((c) => c.id === brand.companyId);
+  if (pinned) return pinned.name;
+  return me.companies.length === 1 ? (me.companies[0]?.name ?? null) : null;
 }

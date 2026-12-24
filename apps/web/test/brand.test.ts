@@ -32,7 +32,7 @@ describe('brand helpers (06-white-label)', () => {
     expect(weakColor('#12805c')).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it('builds the same link on the agency domain, or none (criteria 20, 24)', () => {
+  it('builds the same link on the custom domain, or none (criteria 20, 24)', () => {
     expect(domainLink('painel.sol.com.br', 'https://app.example.com/invite/abc')).toBe(
       'https://painel.sol.com.br/invite/abc',
     );
@@ -41,16 +41,8 @@ describe('brand helpers (06-white-label)', () => {
   });
 
   it('shows Conversations and Numbers only to someone who can work (criterion 26)', () => {
-    expect(canWork({ activeAgencyId: null, companies: [], isMaster: false })).toBe(false);
-    expect(canWork({ activeAgencyId: 'a', companies: [], isMaster: false })).toBe(false);
-    expect(canWork({ activeAgencyId: 'a', companies: [], isMaster: true })).toBe(true);
-    expect(
-      canWork({
-        activeAgencyId: 'a',
-        companies: [{ id: 'c', name: 'C', role: 'agent' }],
-        isMaster: false,
-      }),
-    ).toBe(true);
+    expect(canWork({ companies: [] })).toBe(false);
+    expect(canWork({ companies: [{ id: 'c', name: 'C', role: 'agent' }] })).toBe(true);
   });
 
   it('reads the host header without port', () => {
@@ -71,7 +63,7 @@ describe('brand helpers (06-white-label)', () => {
     const row = {
       id: '1',
       at: '',
-      agency: null,
+      company: null,
       actorName: 'Ana',
       targetType: 'agency',
       targetId: null,

@@ -9,7 +9,7 @@ import { Icon } from '../visual';
 
 const PHONE = '(max-width: 820px)';
 /** The first category that is not of one company: a line goes before it. */
-const isWide = (s: SettingsSection) => s.id === 'agency' || s.id === 'platform';
+const isWide = (s: SettingsSection) => s.id === 'platform';
 
 /** The dot of a category with an update to see. */
 function Mark() {

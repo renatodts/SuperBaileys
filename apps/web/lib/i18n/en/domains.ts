@@ -43,7 +43,7 @@ export const domains = {
     'Each domain now opens a single workspace. Until you choose, everyone of {name} still signs in at this address. After that, only the people of the chosen workspace do.',
   waitingNobodyTitle: '{domain} has no workspace',
   waitingNobody:
-    'Nobody signs in at this address, because {name} has no active workspace. To use the domain, unarchive a workspace in Settings › Organization › Workspaces.',
+    'Nobody signs in at this address, because {name} has no active workspace. To use the domain, unarchive a workspace in the Workspaces tab.',
   waitingTaken: '{name} (already has {domain})',
   chooseAWorkspace: 'Choose a workspace',
   giveDomain: 'Use in this workspace',

@@ -197,3 +197,39 @@ index 4fed1467..a8e9bb8c 100644
  });
  
  const PHONE = '5548999990000';
+diff --git a/packages/db/test/account-list.test.ts b/packages/db/test/account-list.test.ts
+index e5c49580..898ac00a 100644
+--- a/packages/db/test/account-list.test.ts
++++ b/packages/db/test/account-list.test.ts
+@@ -1,4 +1,5 @@
+ import { randomUUID } from 'node:crypto';
++import { sql } from 'drizzle-orm';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { ACCOUNTS_PAGE, getAccount, listAccounts, SENT_DAYS } from '../src/account-list.js';
+ import type { Tx } from '../src/client.js';
+@@ -39,6 +40,7 @@ beforeAll(async () => {
+   tdb = await createTestDatabase();
+   owner = createDb(tdb.ownerUrl, { max: 2 });
+   await sys(async (tx) => {
++    await tx.execute(sql`set local session_replication_role = replica`);
+     const add = async (names: string[], make: (n: string) => Promise<{ id: string }[]>) => {
+       for (const n of names) id[n] = (await make(n))[0]?.id ?? '';
+     };
+diff --git a/packages/db/test/tenant.test.ts b/packages/db/test/tenant.test.ts
+index 69d1da7a..73331b81 100644
+--- a/packages/db/test/tenant.test.ts
++++ b/packages/db/test/tenant.test.ts
+@@ -1,4 +1,4 @@
+-import { eq } from 'drizzle-orm';
++import { eq, sql } from 'drizzle-orm';
+ import postgres from 'postgres';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { createDb, type DbHandle } from '../src/client.js';
+@@ -36,6 +36,7 @@ beforeAll(async () => {
+   owner = createDb(tdb.ownerUrl, { max: 2 });
+   app = createDb(tdb.appUrl, { max: 2 });
+   await withSystem(owner.db, async (tx) => {
++    await tx.execute(sql`set local session_replication_role = replica`);
+     const [a, b] = await tx
+       .insert(agencies)
+       .values([

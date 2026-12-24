@@ -30,6 +30,10 @@
   cursor: pointer;
 }
 .mode-cards .mode-card strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   font-size: 16px;
 }
 .mode-cards .mode-card .muted {
@@ -76,12 +80,13 @@
   color: var(--muted);
   background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
-.mode-cards > div > label.mode-card.blocked:hover,
-.mode-cards > div > label.mode-card.tried {
+.mode-cards > div > label.mode-card.blocked:hover {
   border-color: var(--muted);
 }
+/* pressed but not picked: it must not look like the one in use */
 .mode-cards > div > label.mode-card.tried {
-  box-shadow: inset 0 0 0 1px var(--muted);
+  border-style: dashed;
+  border-color: var(--muted);
 }
 .mode-why {
   display: grid;
@@ -97,9 +102,6 @@
 /* `scrollIntoView` leaves it some room */
 .mode-answer {
   scroll-margin: 16px;
-}
-.mode-answer .mode-leaving {
-  margin: 14px 0 0;
 }
 /* Why the mode that was pressed cannot be picked, and the way to free it. */
 .mode-help {

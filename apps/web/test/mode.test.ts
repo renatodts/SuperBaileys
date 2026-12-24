@@ -1,172 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import {
-  agenciesShown,
   MODES,
   type ModeState,
   modeBlocked,
   modeHelp,
-  modeOf,
-  modesOffered,
-  setupNameLabel,
-  severalAgencies,
   severalCompanies,
+  WORKSPACES_HREF,
 } from '../lib/mode';
-import { placeName } from '../lib/nav';
-import { listedCompany, settingsSections } from '../lib/settings';
+import { settingsSections } from '../lib/settings';
 import { pt } from './tr';
 
-// 91-operation-mode: what each mode shows.
+// 91-operation-mode, 118-workspaces-only: what each mode shows.
 
-const master = {
-  isMaster: true,
-  isSuperAdmin: false,
+const admin = {
+  isSuperAdmin: true,
   canManageTeam: true,
   companies: [{ id: 'c', name: 'Loja', role: 'admin' as const }],
 };
-const both = { ...master, isSuperAdmin: true };
-const admin = { ...both, isMaster: false, canManageTeam: false, companies: [] };
-const agency = (me: Parameters<typeof settingsSections>[1]) => {
-  const s = settingsSections(pt, me).find((x) => x.id === 'agency');
-  return [s?.label, ...(s?.tabs ?? []).map((t) => t.label)];
-};
+const platform = (me: Parameters<typeof settingsSections>[1]) =>
+  settingsSections(pt, me)
+    .find((s) => s.id === 'platform')
+    ?.tabs.map((t) => t.id);
 
-describe('the Agency category', () => {
-  it('stays as it was with agencies, and with an api that says no mode (criterion 13)', () => {
-    for (const mode of ['agencies', undefined] as const) {
-      expect(agency({ ...both, mode })).toEqual([
-        'Organização',
-        'Dados',
-        'Workspaces',
-        'Masters',
-        'Auditoria',
-      ]);
-      expect(agency({ ...admin, mode })).toEqual(['Organização', 'Dados']);
-    }
+describe('the Platform category', () => {
+  it('has the workspaces and the default brand where there are several (criterion 9)', () => {
+    const all = ['accounts', 'workspaces', 'brand', 'connections', 'ai', 'audit', 'mode'];
+    expect(platform({ ...admin, mode: 'workspaces' })).toEqual(all);
+    expect(platform(admin)).toEqual(all);
   });
-  it('is about companies in business (criterion 9)', () => {
-    expect(agency({ ...both, mode: 'business' })).toEqual([
-      'Workspaces',
-      'Workspaces',
-      'Masters',
-      'Auditoria',
-      'Dados',
+  it('has neither in Personal, until its one workspace is archived (criterion 10)', () => {
+    expect(platform({ ...admin, mode: 'personal' })).toEqual([
+      'accounts',
+      'connections',
+      'ai',
+      'audit',
+      'mode',
     ]);
-    expect(agency({ ...master, mode: 'business' })).toEqual([
-      'Workspaces',
-      'Workspaces',
-      'Masters',
-      'Auditoria',
-    ]);
-    expect(agency({ ...admin, mode: 'business' })).toEqual(['Workspaces', 'Dados']);
-  });
-  it('is about the one company in individual (criterion 10)', () => {
-    for (const me of [both, master])
-      expect(agency({ ...me, mode: 'individual' })).toEqual([
-        'Workspace',
-        'Dados',
-        'Masters',
-        'Auditoria',
-      ]);
-    expect(agency({ ...admin, mode: 'individual' })).toEqual(['Workspace', 'Dados']);
-    // the one company archived: the list is where it comes back
-    expect(agency({ ...master, companies: [], mode: 'individual' })).toEqual([
-      'Workspace',
-      'Workspaces',
-      'Masters',
-      'Auditoria',
-    ]);
-  });
-  it('is in the last tab of Platform, General (criterion 8, 103-platform-currency 4)', () => {
-    const platform = settingsSections(pt, both).find((s) => s.id === 'platform');
-    expect(platform?.tabs.at(-1)).toEqual({ id: 'mode', label: 'Geral' });
+    expect(platform({ ...admin, companies: [], mode: 'personal' })).toContain('workspaces');
   });
 });
 
 describe('the modes', () => {
-  it('say what they have several of', () => {
-    expect(MODES.map((mode) => [severalAgencies({ mode }), severalCompanies({ mode })])).toEqual([
-      [false, false],
-      [false, true],
-      [true, true],
-    ]);
-    expect(modeOf({})).toBe('agencies');
-  });
-  it('are two, and a third only where it is in use', () => {
-    expect(modesOffered(false)).toEqual(['individual', 'business']);
-    expect(modesOffered(true)).toEqual(MODES);
+  it('say whether there are several companies', () => {
+    expect(MODES.map((mode) => severalCompanies({ mode }))).toEqual([false, true]);
+    expect(severalCompanies({})).toBe(true);
   });
   it('that do not fit say how many there are (criteria 4, 5, 8)', () => {
-    const now = (mode: ModeState['mode'], agencies: number, companies: number) =>
-      MODES.map((m) => modeBlocked(pt, m, { mode, agencies, companies }));
-    expect(now('agencies', 1, 1)).toEqual([null, null, null]);
-    expect(now('agencies', 1, 3)).toEqual([
-      'Precisa de um só workspace ativo. Hoje são 3.',
-      null,
-      null,
-    ]);
-    expect(now('agencies', 2, 2)).toEqual([
-      'Precisa de uma só organização ativa. Hoje são 2.',
-      'Precisa de uma só organização ativa. Hoje são 2.',
+    const now = (mode: ModeState['mode'], companies: number) =>
+      MODES.map((m) => modeBlocked(pt, m, { mode, companies }));
+    expect(now('workspaces', 1)).toEqual([null, null]);
+    expect(now('workspaces', 3)).toEqual(['Precisa de um só workspace ativo. Hoje são 3.', null]);
+    expect(now('workspaces', 0)).toEqual([
+      'Precisa de um workspace ativo. Hoje não há nenhum.',
       null,
     ]);
-    expect(now('agencies', 0, 0)).toEqual([
-      'Precisa de uma organização ativa. Hoje não há nenhuma.',
-      'Precisa de uma organização ativa. Hoje não há nenhuma.',
-      null,
-    ]);
-    expect(now('individual', 1, 0)).toEqual([null, null, null]);
+    expect(now('personal', 0)).toEqual([null, null]);
   });
   it('that are blocked say how to free them, and where (criterion 14)', () => {
-    const help = (mode: ModeState['mode'], agencies: number, companies: number, isMaster = true) =>
-      modeHelp(pt, { isMaster }, mode, { mode: 'agencies', agencies, companies });
-    expect(help('business', 1, 3)).toBeNull();
-    expect(help('business', 2, 3)).toEqual({
-      title: 'Ainda não dá para mudar para Workspaces',
-      why: 'Este modo funciona com só uma organização. Há 2 organizações ativas.',
-      how: 'Bloqueie as organizações que você não usa, até sobrar só uma. As pessoas das organizações bloqueadas perdem o acesso, mas nada é apagado.',
-      link: { href: '/settings/agency?tab=details', label: 'Ver organizações' },
-    });
-    expect(help('individual', 1, 3)?.link?.href).toBe('/settings/agency?tab=companies');
-    // only a master has the list of companies
-    expect(help('individual', 1, 3, false)).toMatchObject({
-      how: 'Peça a um master da organização para deixar só um workspace ativo. Nada é apagado.',
-      link: null,
+    expect(modeHelp(pt, 'personal', { mode: 'workspaces', companies: 1 })).toBeNull();
+    expect(modeHelp(pt, 'personal', { mode: 'workspaces', companies: 3 })).toEqual({
+      title: 'Ainda não dá para mudar para Pessoal',
+      why: 'Este modo funciona com só um workspace. Há 3 workspaces ativos.',
+      how: 'Arquive os workspaces que você não usa, até sobrar só um. As pessoas dos workspaces arquivados perdem o acesso, mas nada é apagado.',
+      link: { href: WORKSPACES_HREF, label: 'Ver workspaces' },
     });
   });
-  it('ask for the name of what the person has (criterion 7)', () => {
-    expect([null, ...MODES].map((m) => setupNameLabel(pt, m))).toEqual([
-      'Nome do seu workspace',
-      'Nome do seu workspace',
-      'Nome do seu workspace',
-      'Nome da organização',
-    ]);
-  });
-});
-
-it('a master of one company sees the people of the archived ones too (criterion 10)', () => {
-  expect(listedCompany({ mode: 'individual', isMaster: true }, 'c')).toBeNull();
-  expect(listedCompany({ mode: 'individual', isMaster: false }, 'c')).toBe('c');
-  expect(listedCompany({ mode: 'business', isMaster: true }, 'c')).toBe('c');
-});
-
-it('a blocked agency shows only while it is the only kind there is', () => {
-  const on = { id: 'a', status: 'active' };
-  const off = { id: 'b', status: 'blocked' };
-  expect(agenciesShown({ mode: 'agencies' }, [off, on])).toEqual([off, on]);
-  expect(agenciesShown({ mode: 'business' }, [off, on])).toEqual([on]);
-  expect(agenciesShown({ mode: 'individual' }, [off])).toEqual([off]);
-});
-
-it('the phone menu names the only company outside of agencies (criterion 12)', () => {
-  const me = {
-    agencies: [{ id: 'a', name: 'Grupo', isMaster: true }],
-    activeAgencyId: 'a',
-    companies: master.companies,
-  };
-  const brand = { pinned: false, companyId: null };
-  expect(placeName({ ...me, mode: 'agencies' }, brand)).toBe('Grupo');
-  expect(placeName({ ...me, mode: 'business' }, brand)).toBe('Loja');
-  expect(
-    placeName({ ...me, companies: [...me.companies, ...me.companies], mode: 'business' }, brand),
-  ).toBe('Grupo');
 });

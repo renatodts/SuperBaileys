@@ -196,7 +196,7 @@ type Run = typeof botRuns.$inferSelect;
 type Agent = typeof botAgents.$inferSelect;
 type Contact = typeof contacts.$inferSelect;
 
-const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
 export const changedOf = (c: Conversation): Changed => ({
   agencyId: c.agencyId,
   companyId: c.companyId,

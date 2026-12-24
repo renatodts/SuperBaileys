@@ -34,7 +34,7 @@ import {
   type TurnInput,
 } from './builder-turn.js';
 import { assertWorkerReads } from './flow-guard.js';
-import type { Auth } from './session.js';
+import { type Auth, agencyOf } from './session.js';
 
 // The bot builder (50-bot-builder, AD-065). A message starts a turn that runs apart from the
 // request and is polled (door 2); it only reads, and tries a proposal in a rolled-back savepoint.
@@ -128,7 +128,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       record: (u) =>
         scoped(auth, (tx) =>
           recordUsage(tx, {
-            agencyId: a.agencyId,
+            agencyId: agencyOf(auth.access, companyId),
             companyId,
             agentId: null,
             connectionId: pair.connectionId,

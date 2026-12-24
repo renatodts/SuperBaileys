@@ -63,8 +63,6 @@ beforeAll(async () => {
     master = {
       id: u?.id as string,
       name: 'Mara',
-      agencyId: a.id,
-      isMaster: true,
       roleIn: () => 'admin',
     };
   });
@@ -152,11 +150,10 @@ describe('deleting a connection (46-aiconn-delete)', () => {
   it("Renato's case: transcription switched off on the tab, then the delete succeeds (criterion 10)", async () => {
     const admin: AiActor = {
       ...master,
-      isMaster: false,
       roleIn: (c) => (c === id.x ? 'admin' : null),
     };
     const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+      withTenant(app.db, { companyIds: [id.x] }, fn);
     await inX((tx) =>
       putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
@@ -244,7 +241,6 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     await setting(id.x, false);
     const admin: AiActor = {
       ...master,
-      isMaster: false,
       roleIn: (c) => (c === id.x ? 'admin' : null),
     };
     let release: () => void = () => {};
@@ -255,7 +251,7 @@ describe('deleting a connection (46-aiconn-delete)', () => {
     const savedP = new Promise<void>((r) => {
       saved = r;
     });
-    const save = withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, async (tx) => {
+    const save = withTenant(app.db, { companyIds: [id.x] }, async (tx) => {
       await putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
         connectionId: id.conn,
@@ -285,7 +281,6 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
     await setting(id.x, false);
     const admin: AiActor = {
       ...master,
-      isMaster: false,
       roleIn: (c) => (c === id.x ? 'admin' : null),
     };
     let release: () => void = () => {};
@@ -304,7 +299,7 @@ describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
     await deletedP;
     const start = new Date();
     const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+      withTenant(app.db, { companyIds: [id.x] }, fn);
     const saving = inX((tx) =>
       putTranscriptionSetting(tx, admin, id.x, {
         enabled: true,
@@ -338,14 +333,14 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
   const allow = (companyId: string, allowed: boolean) =>
     withSystem(owner.db, (tx) => allowConnection(tx, master, id.conn, companyId, allowed));
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+    withTenant(app.db, { companyIds: [id.x] }, fn);
 
   it('a workspace neither sees nor chooses one it may not use', async () => {
     await setting(id.x, false);
     await allow(id.x, false);
     expect((await state()).settings).toBe(0);
     const seen = (companyId: string) =>
-      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+      withTenant(app.db, { companyIds: [companyId] }, (tx) =>
         listConnections(tx, master, [companyId]),
       ).then((l) => l.some((c) => c.id === id.conn));
     expect([await seen(id.x), await seen(id.y)]).toEqual([false, true]);
@@ -397,12 +392,12 @@ describe('the workspaces that may use a connection (118-workspaces-only criteria
     });
     if (!w) throw new Error('seed');
     const inW = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-      withTenant(app.db, { agencyId: w.agencyId, companyIds: '*' }, fn);
+      withTenant(app.db, { companyIds: [w.id] }, fn);
     const cfg = { cipher: createSecretCipher('k'.repeat(40), 't/v1'), privateHosts: [] };
     const input = { name: 'Da plataforma', preset: 'openai', apiKey: 'sk-1' };
     const made = await withSystem(owner.db, (tx) => createConnection(tx, master, cfg, input));
     expect(made.workspaceIds).toEqual([]);
-    const own = { ...master, agencyId: w.agencyId };
+    const own = master;
     const use = (conn: string) => inW((tx) => useConnection(tx, own, cfg, conn, [w.id]));
     for (const conn of [id.conn, made.id]) {
       await expect(use(conn)).rejects.toMatchObject({ status: 404 });
@@ -463,11 +458,10 @@ describe('clearing the transcription connection (46-aiconn-delete criterion 7)',
   beforeEach(clean);
   const admin = (): AiActor => ({
     ...master,
-    isMaster: false,
     roleIn: (c) => (c === id.x ? 'admin' : null),
   });
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-    withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+    withTenant(app.db, { companyIds: [id.x] }, fn);
   const clear = () =>
     inX((tx) =>
       putTranscriptionSetting(tx, admin(), id.x, { enabled: false, connectionId: null, model: '' }),

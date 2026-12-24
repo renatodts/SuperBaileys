@@ -6,8 +6,8 @@ import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
 import {
   E2E_EMAIL,
   E2E_FIRST_TIME_EMAIL,
-  E2E_MASTER_EMAIL,
-  E2E_NEW_MASTER_EMAIL,
+  E2E_MANAGER_EMAIL,
+  E2E_ONLY_ADMIN_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
   FIELD_LABELS,
@@ -25,18 +25,20 @@ try {
   const ids = await withSystem(owner.db, async (tx) => {
     const [agency] = await tx
       .insert(schema.agencies)
-      // a set-up install: the default agency and company (45-default-org)
+      // the row every company still hangs from, until the rename of 118-workspaces-only
       .values({ name: 'Agência E2E', slug: 'e2e', isDefault: true })
       .returning();
     if (!agency) throw new Error('seed');
-    const [main, other] = await tx
+    const [main, other, alone, first] = await tx
       .insert(schema.companies)
       .values([
         { agencyId: agency.id, name: 'Riviera', isDefault: true },
         { agencyId: agency.id, name: 'Outra Empresa' },
+        { agencyId: agency.id, name: 'Filial' },
+        { agencyId: agency.id, name: 'Estreia' },
       ])
       .returning();
-    if (!main || !other) throw new Error('seed');
+    if (!main || !other || !alone || !first) throw new Error('seed');
     const [ana] = await tx
       .insert(schema.users)
       .values({ name: 'Ana', email: E2E_EMAIL, passwordHash: hash, onboarding })
@@ -44,7 +46,7 @@ try {
     if (!ana) throw new Error('seed');
     const [mara] = await tx
       .insert(schema.users)
-      .values({ name: 'Mara', email: E2E_MASTER_EMAIL, passwordHash: hash, onboarding })
+      .values({ name: 'Mara', email: E2E_MANAGER_EMAIL, passwordHash: hash, onboarding })
       .returning();
     if (!mara) throw new Error('seed');
     await tx.insert(schema.users).values({
@@ -54,34 +56,23 @@ try {
       onboarding,
       isSuperAdmin: true,
     });
-    await tx.insert(schema.agencyMembers).values({ agencyId: agency.id, userId: mara.id });
-    // an agency just created, with a master and no company
-    const [empty] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência Nova', slug: 'e2e-nova' })
-      .returning();
     const [nina] = await tx
       .insert(schema.users)
-      .values({ name: 'Nina', email: E2E_NEW_MASTER_EMAIL, passwordHash: hash, onboarding })
+      .values({ name: 'Nina', email: E2E_ONLY_ADMIN_EMAIL, passwordHash: hash, onboarding })
       .returning();
-    if (!empty || !nina) throw new Error('seed');
-    await tx.insert(schema.agencyMembers).values({ agencyId: empty.id, userId: nina.id });
-    const [first] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência Estreia', slug: 'e2e-estreia' })
-      .returning();
+    if (!nina) throw new Error('seed');
     const [duda] = await tx
       .insert(schema.users)
       .values({ name: 'Duda', email: E2E_FIRST_TIME_EMAIL, passwordHash: hash })
       .returning();
-    if (!first || !duda) throw new Error('seed');
-    await tx.insert(schema.agencyMembers).values({ agencyId: first.id, userId: duda.id });
-    await tx
-      .insert(schema.companies)
-      .values({ agencyId: first.id, name: 'Estreia', isDefault: true });
+    if (!duda) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
       { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
       { agencyId: agency.id, companyId: other.id, userId: ana.id, role: 'admin' },
+      { agencyId: agency.id, companyId: main.id, userId: mara.id, role: 'admin' },
+      { agencyId: agency.id, companyId: other.id, userId: mara.id, role: 'admin' },
+      { agencyId: agency.id, companyId: alone.id, userId: nina.id, role: 'admin' },
+      { agencyId: agency.id, companyId: first.id, userId: duda.id, role: 'admin' },
     ]);
     const [number] = await tx
       .insert(schema.waNumbers)

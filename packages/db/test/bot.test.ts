@@ -73,7 +73,7 @@ let actor: Actor;
 let agentActor: Actor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -903,7 +903,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
   });
 
   it('another company cannot see the agent (36)', async () => {
-    const seen = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+    const seen = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
       tx.select().from(botRuns).where(isNull(botRuns.endedAt)),
     );
     expect(seen).toEqual([]);
@@ -1050,7 +1050,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     const c = await conv();
     const stranger: Actor = { id: id.user, name: 'Ana', roleIn: () => null };
     await expect(
-      withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+      withTenant(app.db, { companyIds: [id.y] }, (tx) =>
         setConversationBot(tx, c.id, stranger, false),
       ),
     ).rejects.toMatchObject({ status: 404 });

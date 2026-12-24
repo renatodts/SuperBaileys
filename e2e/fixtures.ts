@@ -4,11 +4,11 @@ import { type Locator, type Page, request } from '@playwright/test';
 
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
-/** An agency master (13-ai-agents). */
-export const E2E_MASTER_EMAIL = 'mara@e2e.test';
-/** The master of a second agency that has no company yet. */
-export const E2E_NEW_MASTER_EMAIL = 'nina@e2e.test';
-/** The master of a third agency, who signs in for the first time (95-ux-review criteria 13-16). */
+/** The other admin of both companies (13-ai-agents). */
+export const E2E_MANAGER_EMAIL = 'mara@e2e.test';
+/** The one admin of a company of their own. */
+export const E2E_ONLY_ADMIN_EMAIL = 'nina@e2e.test';
+/** The admin of another company, who signs in for the first time (95-ux-review criteria 13-16). */
 export const E2E_FIRST_TIME_EMAIL = 'duda@e2e.test';
 /** The instance's super-admin (18-ai-tools): Platform › AI and AI connections. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';

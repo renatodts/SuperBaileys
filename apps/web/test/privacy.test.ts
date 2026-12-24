@@ -30,7 +30,7 @@ const none = {
 const row = (action: string, detail: Record<string, unknown>) => ({
   id: '1',
   at: '2026-12-23T10:00:00.000Z',
-  agency: null,
+  company: null,
   actorName: 'Dora',
   action,
   targetType: 'contact',
