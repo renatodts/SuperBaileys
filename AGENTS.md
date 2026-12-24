@@ -69,6 +69,7 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `pnpm ci:check`                                   | tests of the CI scripts: deploy only the tested commit, flaky summary              |
 | `pnpm docs:check`                                 | doc checks alone: links, anchors, AGENTS.md coverage, AD index, architecture names |
 | `pnpm e2e`                                        | Playwright, desktop and phone; own compose project (see `e2e/AGENTS.md`)           |
+| `pnpm screenshots`                                | the pictures of the README and `docs/screenshots.md` (see `e2e/AGENTS.md`)         |
 | `pnpm --filter @superbaileys/<pkg> test [<file>]` | one package's tests, or one file (no `--`: it runs every file)                     |
 | `pnpm db:generate`                                | drizzle migration from `packages/db/src/schema.ts`                                 |
 | `pnpm store:sim`                                  | a simulated online store for development (`docs/store-contract.md`)                |

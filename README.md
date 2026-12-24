@@ -23,7 +23,9 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
 > See [Support and feedback](#support-and-feedback).
 
-[Self-host SuperBaileys](docs/self-hosting.md) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md) · [Get support](#support-and-feedback)
+![The inbox: conversations on the left, the chat with Sofia Marshall in the middle and, on the right, the deal closed with her, with its products and the purchase link](docs/assets/screenshots/hero.webp)
+
+[Screenshots](docs/screenshots.md) · [Self-host SuperBaileys](docs/self-hosting.md) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md) · [Get support](#support-and-feedback)
 
 ## Ways to use it
 
@@ -39,23 +41,46 @@ Reply with text, files or voice notes. Quote a message or mention someone in a g
 When you work with others, take a waiting chat, leave a private note or pass it to a teammate.
 A new direct message reopens a resolved chat.
 
-![Inbox example showing a conversation with Mia Chen, a private note and a voice reply](docs/assets/inbox.svg)
+The inbox works the same on a phone.
+
+![Three phone screens: the list of conversations, a chat, and the deal of that customer](docs/assets/screenshots/phone.webp)
 
 ### Track contacts and deals
 
-Ava asks for a quote for 40 guests. Save the guest count on her contact, create a deal from the chat
-and follow the proposal on your sales board, where you drag cards to set their order. You can customize the fields and stages to fit your work.
+Create a deal from the chat and follow it on your sales board, where you drag cards from stage to stage and set their order.
+You can customize the stages and fields to fit your work.
 
-![Ava Lee requests a buffet quote for 40 guests. The Events tag and guest count are saved in Contacts, and the deal reaches Proposal in Sales.](docs/assets/workflow.svg)
+![The sales board with four stages, New, Qualified, Proposal and Negotiation, each with its deals and their total](docs/assets/screenshots/board.webp)
+
+Each contact keeps its own details, tags, deals and purchases on one page.
+
+![The page of the contact Sofia Marshall with fields, tags, a deal and an order of the online store](docs/assets/screenshots/contact.webp)
+
+### Sell from your online store
+
+[Connect an online store](docs/user-guide.md#products-of-your-online-store) to pick its products, with photo, price and stock, inside the conversation.
+A won deal becomes a purchase link that you send in the chat, and the order comes back with its payment and delivery.
+
+![A won deal with two products of the online store, a discount, and the purchase link ready to send on WhatsApp](docs/assets/screenshots/store-deal.webp)
+
+Amounts are in Brazilian reais because the online store integration works in reais. Without a store, you can choose among 12 currencies.
 
 ### Automate the first few questions
 
 Set up an optional bot to ask for details and hand the conversation to a person with a private summary.
 You can also connect an AI agent to your knowledge base, give it access to selected tools, let it see
-the photos customers send or enable voice note transcription. A flow can also look up or send data to your other systems, such as an online shop, and those
+the photos customers send or enable voice note transcription. With an online store connected, the agent also finds products and tells their price.
+
+![An AI agent and its test: asked for something warm for the sofa, it offers a wool throw of the store with the price](docs/assets/screenshots/ai-agent.webp)
+
+A flow can also look up or send data to your other systems, such as an online shop, and those
 systems can start a flow through a webhook, for example when an order is paid.
 
-![Example flow where a bot asks for an order number and passes the delivery question and order 482 to a person](docs/assets/handoff.svg)
+Draw the flow on a canvas and test it before customers see it: the trace shows each step it took.
+
+![The flow editor with the path of a test in green and, beside it, the trace of each step](docs/assets/screenshots/flow-trace.webp)
+
+See [all the screenshots](docs/screenshots.md). They show an invented shop, and the AI answers in them are scripted.
 
 ## Get started
 

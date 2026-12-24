@@ -164,10 +164,10 @@ const stampedCount = async (conversationId: string) =>
   ).filter((m) => m.waReadSentAt !== null).length;
 
 describe('preference (criterion 2)', () => {
-  it('starts off, is saved per person and returned by /me', async () => {
+  it('starts on, is saved per person and returned by /me', async () => {
     const ana = api(await login('ana'));
     expect((await ana.get('/me')).json().preferences).toEqual({
-      markReadOnWhatsApp: false,
+      markReadOnWhatsApp: true,
       botOnResolve: 'ask',
       signMessages: false,
       signature: null,
@@ -175,13 +175,15 @@ describe('preference (criterion 2)', () => {
       receiving: true,
       onboarding: {},
     });
-    const res = await ana.patch('/me/preferences', { markReadOnWhatsApp: true });
+    const res = await ana.patch('/me/preferences', { markReadOnWhatsApp: false });
     expect(res.statusCode).toBe(200);
-    expect(res.json().preferences).toMatchObject({ markReadOnWhatsApp: true, botOnResolve: 'ask' });
-    expect((await ana.get('/me')).json().preferences.markReadOnWhatsApp).toBe(true);
+    expect(res.json().preferences).toMatchObject({
+      markReadOnWhatsApp: false,
+      botOnResolve: 'ask',
+    });
+    expect((await ana.get('/me')).json().preferences.markReadOnWhatsApp).toBe(false);
     const bruno = api(await login('bruno'));
-    expect((await bruno.get('/me')).json().preferences.markReadOnWhatsApp).toBe(false);
-    await ana.patch('/me/preferences', { markReadOnWhatsApp: false });
+    expect((await bruno.get('/me')).json().preferences.markReadOnWhatsApp).toBe(true);
   });
 
   it('refuses a bad body with 400 and no session with 401', async () => {
@@ -395,6 +397,7 @@ describe('realtime and failures (criteria 10, 17a)', () => {
   it('publishes only when the call changed something (criterion 17a)', async () => {
     await clearJobs();
     const ana = api(await login('ana'));
+    await ana.patch('/me/preferences', { markReadOnWhatsApp: false });
     const { conversationId } = await conversationWith(1);
     await ana.post(`/conversations/${conversationId}/take`);
     await settle();

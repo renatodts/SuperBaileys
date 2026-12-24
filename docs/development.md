@@ -34,6 +34,7 @@ API output in the development terminal. Keep the infrastructure running for test
 | `pnpm compat:check`                          | Run the suites of the version in production on this branch's migrations (by hand, needs `redis-server` and the version's tag). |
 | `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                                                            |
 | `pnpm e2e`                                   | Run the browser suite at desktop and mobile sizes.                                                                             |
+| `pnpm screenshots`                           | Take the pictures of the README and [Screenshots](screenshots.md) again.                                                       |
 | `pnpm store:sim`                             | Run a simulated online store for the store connection ([contract](store-contract.md)).                                         |
 | `pnpm infra:down`                            | Stop the development infrastructure.                                                                                           |
 

@@ -182,10 +182,11 @@ async function bodyOf(req: IncomingMessage): Promise<string | null> {
 
 /**
  * `notify` is where orders are told, for development: opening a sale's link pays it, `/buy` buys
- * on the site `/message` asks for a WhatsApp message and `/sell` for a sale.
+ * on the site `/message` asks for a WhatsApp message and `/sell` for a sale. `saleUrl` is another
+ * address for the purchase links, for the pictures of the demo.
  */
 export async function startSimStore(
-  o: { port?: number; notify?: string | undefined } = {},
+  o: { port?: number; notify?: string | undefined; saleUrl?: (id: string) => string } = {},
 ): Promise<SimStore> {
   let origin = '';
   const sim: Omit<SimStore, 'baseUrl' | 'close'> = {
@@ -258,6 +259,7 @@ export async function startSimStore(
           products: s.products,
           origin: at,
           nowMs: Date.now(),
+          saleUrl: o.saleUrl,
         });
   /** The orders that changed after a point, oldest change first. */
   const ordersAfter = (after: string | null): [number, unknown] => {

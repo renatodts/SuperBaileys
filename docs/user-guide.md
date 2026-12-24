@@ -38,7 +38,7 @@ The conversation follows new messages by itself. If you scroll up to read older 
 **New messages** when one arrives: press it to go to the end. The test of a flow, the test of an AI agent and the AI that builds bots
 work the same way.
 
-**Read receipts are opt-in for each agent.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
+**Read receipts are on, and each agent can turn them off.** With **Mark messages as read on WhatsApp** on, in **My profile → Conversations**,
 the customer's ticks turn blue when the agent opens a conversation assigned to them. With it off, neither opening nor
 replying turns them blue. A bot always marks what it answers.
 

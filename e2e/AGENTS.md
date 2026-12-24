@@ -10,6 +10,7 @@ and seeded test workspaces (AD-114). Inside a stack the specs run one by one.
 - `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`. No gateway and no worker, except its `store-send` and `store-check` queues alone, and its announcement of the flow keys it reads (AD-107)
 - `compose.e2e.yml` - Postgres, Redis, S3 of the e2e project
 - `seed.ts` - workspaces, people and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@`, `nina@`, `duda@e2e.test`, the only one who did not see the tour yet)
+- `demo/` - the pictures of `docs/screenshots.md` and the README: `seed.ts` and `setup.ts` make the invented shop, `provider.ts` is its scripted AI, `shots.ts` takes each picture, `frame.ts` frames it
 - `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters
 - `ci-summary.mjs` - CI only: flaky tests to a warning and the job summary
 - `tests/*.spec.ts` - one file for each area; `english` opens every screen for an English browser, the others run in Portuguese
@@ -32,6 +33,7 @@ also runs one on the phone.
 
 - `pnpm e2e`; `E2E_SKIP_BUILD=1 pnpm e2e` reuses the build; `pnpm e2e -g "<title>"` filters; `--project=phone` starts only that stack
 - Needs Docker. In the cloud sandbox start the daemon first (`sudo -n dockerd &`)
+- `pnpm screenshots` takes every picture again, `pnpm screenshots <name>` only some; never in CI. It refuses Portuguese text and phones outside the 555-01xx range; look at each picture before committing it
 - CI runs it on every push to `main` in the `e2e` job, and the deploy waits for it (AD-040); still run
   it by hand for any screen change before pushing
 - Under `CI` it retries once, keeps traces of failed attempts and writes `.results/<project>.json`;

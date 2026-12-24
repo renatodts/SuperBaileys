@@ -209,7 +209,8 @@
   overflow-wrap: normal;
   gap: 6px;
 }
-.page td button,
+/* not of a dialog or a menu that the row opens */
+.page td button:not(:where(.modal, .ui-menu) *),
 .page td select {
   font-size: 13px;
   padding: 7px 12px;
@@ -432,7 +433,7 @@
   .page tbody tr td:last-child:empty {
     display: none;
   }
-  .page td button,
+  .page td button:not(:where(.modal, .ui-menu) *),
   .page td select {
     min-height: 38px;
   }

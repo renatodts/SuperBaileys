@@ -1,6 +1,7 @@
 import type { groups as en } from '../en/groups';
 
 export const groups: Record<keyof typeof en, string> = {
+  nParticipants: '{n, plural, one {# participante} other {# participantes}}',
   thisNumberIsNoLongerIn: 'Este número não está mais no grupo',
   onlyAdminsCanSendMessagesIn: 'Só administradores podem enviar mensagens neste grupo',
   everyone: 'Todos',

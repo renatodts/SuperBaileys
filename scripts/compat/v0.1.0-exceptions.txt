@@ -20,3 +20,5 @@ db | counts a team only with somebody else
 api | S3/S4: companies, limits and the team invites a company admin and an agent; the admin manages only agents (criteria 19, 22)
 api | S6: resets and profile (criteria 30, 31) a master reset link sets a new password and ends sessions
 api | erasing a company and an account (93-privacy criterion 31) refuses the last admin and master, and takes the e-mail out of the log
+# Read receipts start on since migration 0090 (AD-027); the test expects the old start. The switch works in both.
+api | preference (criterion 2) starts off, is saved per person and returned by /me

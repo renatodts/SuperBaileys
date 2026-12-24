@@ -351,12 +351,6 @@ export const reportColumns = (tr: Translate): { key: keyof BotReportRow; label: 
   { key: 'active', label: tr('bots.inProgress') },
 ];
 
-/** "01/12/2026" from `2026-12-01`. */
-export function dayLabel(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-}
-
 /** The end reasons of a row with their words, most first (criterion 20). */
 export function reasonLines(
   tr: Translate,

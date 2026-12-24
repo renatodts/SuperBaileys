@@ -36,6 +36,7 @@ Put commands, implementation details and decision references in the relevant gui
 | `infra/install/**`, `infra/images/**`                       | `infra/install/README.md` (the guide of who installs), `docs/self-hosting.md#install-from-published-images`        |
 | `infra/release/**`, `CHANGELOG.md`                          | `docs/self-hosting.md#releasing-a-version`                                                                         |
 | `infra/runner/**`                                           | `docs/self-hosted-runner.md`                                                                                       |
+| a screen shown in `docs/screenshots.md`                     | `pnpm screenshots <name>`, then look at the picture                                                                |
 | `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                                        |
 | `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                              |
 | `package.json` scripts, test setup                          | root `AGENTS.md` "Commands", `docs/development.md`, `docs/patterns/testing.md`                                     |

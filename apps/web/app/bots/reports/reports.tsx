@@ -2,14 +2,9 @@
 
 import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  type BotReport,
-  type BotReportRow,
-  dayLabel,
-  reasonLines,
-  reportColumns,
-} from '../../../lib/bots';
+import { type BotReport, type BotReportRow, reasonLines, reportColumns } from '../../../lib/bots';
 import { ApiError, api } from '../../../lib/client';
+import { storedDayText } from '../../../lib/dates';
 import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
 import { useT } from '../../i18n';
@@ -182,8 +177,8 @@ export function BotReports({ me }: { me: Me }) {
         <p className="muted report-period">
           {tr('reports.workspaceDayToDay2', {
             workspace: report.workspace.name,
-            day: dayLabel(report.from),
-            day2: dayLabel(report.to),
+            day: storedDayText(tr, report.from),
+            day2: storedDayText(tr, report.to),
           })}
           {report.workspace.timezone})
         </p>
