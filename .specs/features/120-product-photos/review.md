@@ -1,4 +1,5 @@
 verified_sha: 31041b39c90bb79e3b5a7bf806ac63e230832a82
+fix_pass_sha: b19118d102230488e3f413989f79db8ec660ca16
 
 # Review: the product's photo beside its name
 
