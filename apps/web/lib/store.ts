@@ -224,8 +224,6 @@ export function storeErrorText(
       return invalidItemsText(tr, body);
     case 'store_key_required':
       return tr('store.keyRequired');
-    case 'store_needs_brl':
-      return tr('currency.storeNeedsReais');
     case 'store_exists':
       return tr('store.storeExists');
     case 'store_changed':

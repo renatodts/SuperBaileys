@@ -140,6 +140,7 @@ const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({
   withdrawalAskedAt: null,
   refund: null,
   panelUrl: 'https://store.example/orders/1042',
+  currency: null,
   ...over,
 });
 const receive = (over: Partial<StoreOrder> = {}, storeId = id.store) => {
@@ -242,6 +243,25 @@ describe('receiving', () => {
     const rows = () =>
       asOwner((tx) => tx.select().from(storeOrders).orderBy(storeOrders.orderedAt));
     expect((await rows()).map((r) => r.version)).toEqual([981, 3]);
+  });
+
+  it('keeps the currency it was bought in (128-store-currency 5, 6)', async () => {
+    const currency = async (number?: number) =>
+      ((await rowOf(number))?.data as StoreOrder | undefined)?.currency;
+    await receive();
+    expect(await currency()).toBe('BRL');
+    // as one kept before the field existed, in a store that sells in another currency now
+    await asOwner(async (tx) => {
+      await tx.update(storeOrders).set({ data: sql`${storeOrders.data} - 'currency'` });
+      await tx.update(stores).set({ currency: 'USD' });
+    });
+    await receive({ version: 2 });
+    expect(await currency()).toBe('BRL');
+    await receive({ number: 7 });
+    expect(await currency(7)).toBe('USD');
+    await receive({ number: 8, currency: 'EUR' });
+    await receive({ number: 8, version: 2 });
+    expect(await currency(8)).toBe('EUR');
   });
 
   it('keeps its orders when the store moves to another address', async () => {

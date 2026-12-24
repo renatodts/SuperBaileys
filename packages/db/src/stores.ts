@@ -1,15 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, normalizeBaseUrl } from '@superbaileys/ai/rules';
+import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits } from '@superbaileys/store/contract';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
-import { assertStoreCurrency } from './currency.js';
+import { getCurrency, holdCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { normalizePhone } from './phone.js';
-import { customFields, dealSales, stores, waNumbers, workspaces } from './schema.js';
+import {
+  customFields,
+  dealSales,
+  storeContacts,
+  storePanelUsers,
+  stores,
+  waNumbers,
+  workspaces,
+} from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
 import { retellContacts } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
@@ -82,6 +91,8 @@ export interface StoreToRead {
   revision: number;
   baseUrl: string;
   readKey: string | null;
+  /** The platform's at that moment, which the store has to sell in (AD-147). */
+  currency: Currency;
 }
 
 /** The end of a read of the store, as a check records it. */
@@ -410,12 +421,13 @@ export async function updateStore(
   return view(after as Row);
 }
 
-export const toRead = (cipher: AuthCipher, row: Row): StoreToRead => ({
+export const toRead = async (tx: Tx, cipher: AuthCipher, row: Row): Promise<StoreToRead> => ({
   id: row.id,
   workspaceId: row.workspaceId,
   revision: row.revision,
   baseUrl: row.baseUrl,
   readKey: open(cipher, row, 'readKey'),
+  currency: await getCurrency(tx),
 });
 
 /** What "Test connection" and turning on read the store with. */
@@ -428,7 +440,7 @@ export async function storeToTest(
   const [row] = await tx.select().from(stores).where(eq(stores.id, id));
   if (!row) throw new InboxError(404, 'not_found');
   requireAdminOf(a, row.workspaceId);
-  return toRead(cipher, row);
+  return toRead(tx, cipher, row);
 }
 
 /** The workspace's store when it is on, for whoever already reached the workspace (criterion 12). */
@@ -441,7 +453,7 @@ export async function activeStore(
     .select()
     .from(stores)
     .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
-  return row ? toRead(cipher, row) : null;
+  return row ? toRead(tx, cipher, row) : null;
 }
 
 /** Whether the tool of its products may be offered (119-store-product-search criterion 2). */
@@ -488,9 +500,12 @@ export async function turnStoreOn(
   name: string,
   limits?: StoreLimits,
 ): Promise<StoreView> {
-  await assertStoreCurrency(tx);
+  const currency = await holdCurrency(tx);
   const row = await lockStore(tx, a, read.id);
-  if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
+  if (row.revision !== read.revision || currency !== read.currency) {
+    throw new InboxError(409, 'store_changed');
+  }
+  if (currency !== row.currency) await startOver(tx, row, currency);
   const starts = !row.sending && !row.sendingPaused && row.sendSecret !== null;
   const after = await setActive(tx, a, row, true, {
     ...checkSet({ ok: true, name, limits }),
@@ -498,6 +513,26 @@ export async function turnStoreOn(
   });
   if (starts) await resumeWaiting(tx, a, row);
   return after;
+}
+
+/**
+ * The same store in another currency (AD-147): the amounts of its sales and the prices of its products were
+ * in the one before, so none of them counts any more. Who bought and who works there are the same people.
+ */
+async function startOver(tx: Tx, row: Row, currency: Currency): Promise<void> {
+  // as text, and compared in the database: a date here loses the microseconds
+  const [t] = await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`);
+  const now = sql`${t?.now}::timestamptz`;
+  const before = sql`(select s.site_since from stores s where s.id = ${row.id})`;
+  await tx
+    .update(storeContacts)
+    .set({ startedAt: now })
+    .where(and(eq(storeContacts.storeId, row.id), sql`${storeContacts.startedAt} >= ${before}`));
+  await tx
+    .update(storePanelUsers)
+    .set({ seenAt: now })
+    .where(and(eq(storePanelUsers.storeId, row.id), sql`${storePanelUsers.seenAt} >= ${before}`));
+  await tx.update(stores).set({ siteSince: now, currency }).where(eq(stores.id, row.id));
 }
 
 /** Turning off always works (criterion 10). */
@@ -673,7 +708,7 @@ export async function storeToStart(
   const row = await lockStore(tx, a, id);
   assertCanSend(row);
   if (!open(cipher, row, 'sendSecret')) throw new InboxError(409, 'store_secret_required');
-  return toRead(cipher, row);
+  return toRead(tx, cipher, row);
 }
 
 /** With the store off, or without the secret, only the choice is kept: it starts when both are there. */
@@ -746,8 +781,8 @@ export interface StoreToSend extends StoreToRead {
   panelMoved: boolean;
 }
 
-export const toSend = (cipher: AuthCipher, row: Row): StoreToSend => ({
-  ...toRead(cipher, row),
+export const toSend = async (tx: Tx, cipher: AuthCipher, row: Row): Promise<StoreToSend> => ({
+  ...(await toRead(tx, cipher, row)),
   panelMoved: row.panelHeard !== row.panelOrigin,
   sendSecret: open(cipher, row, 'sendSecret'),
 });

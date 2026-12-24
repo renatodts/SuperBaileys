@@ -1,6 +1,7 @@
 import { eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { assertMember, fold, foldSql } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { type Actor, InboxError } from './inbox.js';
 import { contacts, storeOrders, workspaces } from './schema.js';
 import {
@@ -409,7 +410,8 @@ export async function workspaceSales(
 
 /**
  * What is paid now, by the day it was paid (criterion 5). A sale without an order here counts by the day it
- * closed, unless another order of it is paid: that one already counts.
+ * closed, unless another order of it is paid: that one already counts. An order in another currency than the
+ * platform's is left out (128-store-currency criterion 7).
  */
 async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; site: number }> {
   const [co] = await tx
@@ -426,6 +428,7 @@ async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; sit
       select o.sale_id is null as site, greatest(0, coalesce((o.data ->> 'totalCents')::bigint, 0)
         - coalesce((o.data -> 'refund' ->> 'cents')::bigint, 0)) as cents
       from store_orders o where o.workspace_id = ${workspaceId}::uuid and o.status = 'paid'
+        and coalesce(o.data ->> 'currency', 'BRL') = ${await getCurrency(tx)}
         and ${inMonth(sql`coalesce((o.data ->> 'paidAt')::timestamptz, o.ordered_at)`)}
       union all
       select false, coalesce(value_cents, 0) from closed

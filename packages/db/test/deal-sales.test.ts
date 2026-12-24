@@ -1,6 +1,6 @@
 import type { StoreLimits, StoreProduct, StoreSale } from '@superbaileys/store/contract';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { contextOf } from '../src/bot-ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -36,7 +36,10 @@ import {
   customFields,
   dealSales,
   deals,
+  instanceSettings,
   messages,
+  storeContacts,
+  storePanelUsers,
   stores,
   users,
   waNumbers,
@@ -690,6 +693,61 @@ describe('what makes a version (S3)', () => {
     await status('won');
     expect(await saleRow()).toMatchObject({ version: 2, triedAt: null, state: null, link: null });
     expect(await taken()).toMatchObject({ event: { type: 'sale.won' } });
+  });
+});
+
+describe('a store in another currency (128-store-currency criterion 10)', () => {
+  const currency = (c: string) =>
+    asOwner((tx) =>
+      tx
+        .insert(instanceSettings)
+        .values({ id: 1, currency: c })
+        .onConflictDoUpdate({ target: instanceSettings.id, set: { currency: c } }),
+    );
+  const offAndOn = async (...currencies: string[]) => {
+    await inX((tx) => turnStoreOff(tx, admin, storeId));
+    for (const c of currencies) await currency(c);
+    const read = await inX((tx) => storeToTest(tx, admin, cipher, storeId));
+    await inX((tx) => turnStoreOn(tx, admin, read, info.name, limits));
+  };
+  const known = async () => {
+    const now = sql`(select s.site_since from stores s where s.id = ${storeId})`;
+    return asOwner(async (tx) => ({
+      contacts: await tx.$count(storeContacts, sql`${storeContacts.startedAt} >= ${now}`),
+      people: await tx.$count(storePanelUsers, sql`${storePanelUsers.seenAt} >= ${now}`),
+    }));
+  };
+  afterEach(() => currency('BRL'));
+
+  it('sends no amount of before, and keeps who bought and who sells', async () => {
+    await sold();
+    await terms({ discountCents: 100 });
+    const open = await newDeal();
+    await items([['a', 1]], agent, open);
+    await asOwner((tx) =>
+      tx.insert(storePanelUsers).values([
+        { workspaceId: id.x, storeId, personId: 'p1' },
+        { workspaceId: id.x, storeId, personId: 'gone', seenAt: new Date(0) },
+      ]),
+    );
+    expect(await known()).toEqual({ contacts: 1, people: 1 });
+    await offAndOn('USD');
+    expect(await known()).toEqual({ contacts: 1, people: 1 });
+    expect(await claim()).toBeNull();
+    await terms({ shippingCents: 5 });
+    expect(await claim()).toBeNull();
+    await expect(status('won', open)).rejects.toMatchObject({ code: 'products_of_other_store' });
+    await items([], agent, open);
+    await items([['a', 1]], agent, open);
+    await status('won', open);
+    expect(await taken()).toMatchObject({ dealId: open, event: { type: 'sale.won' } });
+  });
+
+  it('goes on as it was when the currency is the same in the end', async () => {
+    await sold();
+    await terms({ discountCents: 100 });
+    await offAndOn('USD', 'BRL');
+    expect(await taken()).toMatchObject({ dealId, event: { data: { discountCents: 100 } } });
   });
 });
 

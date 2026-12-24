@@ -131,7 +131,8 @@ export async function receiveOrder(
     return null;
   }
   const link = await contactFor(tx, s, order, old, !!o.byCheck, erased);
-  const { number, version, status, createdAt, saleId, contactId: _, ...sent } = order;
+  const { number, version, status, createdAt, saleId, contactId: _, ...told } = order;
+  const sent = { ...told, currency: order.currency ?? (old ? currencyOf(old) : s.currency) };
   const data = link.via === 'erased' ? { ...sent, ...NO_BUYER } : sent;
   const set = {
     origin,
@@ -168,6 +169,10 @@ export async function receiveOrder(
     ...(link.via === 'created' && !old?.contactVia ? { created: true } : {}),
   };
 }
+
+/** What the amounts of an order are in: one kept before it was written is in reais (AD-147). */
+export const currencyOf = (o: Pick<Row, 'data'>): string =>
+  (o.data as Partial<StoreOrder>).currency ?? 'BRL';
 
 /** Whether the buyer was erased, at their request, after placing this order (93-privacy criterion 12). */
 async function erasedBuyer(
@@ -319,6 +324,8 @@ export interface OrderView {
   test: boolean;
   orderedAt: string;
   items: { name: string | null; variant: string | null; quantity: number | null }[];
+  /** What its amounts are in. */
+  currency: string;
   totalCents: number | null;
   payment: string | null;
   delivery: string | null;
@@ -524,6 +531,7 @@ function toView(o: Row, contact: OrderView['contact'], dealId: string | null): O
     test: data.test,
     orderedAt: o.orderedAt.toISOString(),
     items: data.items.map(({ name, variant, quantity }) => ({ name, variant, quantity })),
+    currency: currencyOf(o),
     totalCents: data.totalCents,
     payment: data.payment,
     delivery: data.delivery,

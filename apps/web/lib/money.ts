@@ -8,11 +8,8 @@ import { decimalMark, plainNumber } from './i18n/numbers';
 
 export const VALUE_MAX_CENTS = 99_999_999_999;
 
-/** What the stores' contract speaks: their orders stay in it whatever the platform uses (criterion 12). */
-const STORE_CURRENCY: Currency = 'BRL';
-
 /** 1234.5 as "R$ 1.234,50"; some currencies would hide the cents by default. */
-export const amountText = (tr: Translate, amount: number, currency: Currency = tr.currency) =>
+export const amountText = (tr: Translate, amount: number, currency: string = tr.currency) =>
   numberText(tr, amount, {
     style: 'currency',
     currency,
@@ -24,9 +21,12 @@ export const amountText = (tr: Translate, amount: number, currency: Currency = t
 export const moneyLabel = (tr: Translate, cents: number | null): string =>
   cents === null ? '—' : amountText(tr, cents / 100);
 
-/** An amount the store told of an order or a refund. */
-export const storeMoneyLabel = (tr: Translate, cents: number | null): string =>
-  cents === null ? '—' : amountText(tr, cents / 100, STORE_CURRENCY);
+/** An amount of an order or a refund, in the order's own currency (128-store-currency criterion 6). */
+export const orderMoneyLabel = (
+  tr: Translate,
+  order: { currency: string },
+  cents: number | null,
+): string => (cents === null ? '—' : amountText(tr, cents / 100, order.currency));
 
 /** "R$", "US$": the mark of the currency in the panel's language. */
 export const currencySymbol = (tr: Translate, currency: Currency = tr.currency): string =>

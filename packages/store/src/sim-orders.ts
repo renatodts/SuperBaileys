@@ -26,6 +26,8 @@ export interface SimOrder {
     quantity: number;
     priceCents: number;
   }[];
+  /** Left out as a store that does not say it. */
+  currency?: string;
   itemsCents: number;
   discountCents: number;
   shippingCents: number;

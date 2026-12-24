@@ -35,7 +35,8 @@ const ALL = [BRISA, CALMA, ...SHIRTS, OFF];
 
 const names = (query: string, list = ALL) =>
   findProducts(list, query).map((p) => `${p.name} ${p.variant}`.trim());
-const search = (products: ShopProduct[]) => productSearch(async () => ({ ok: true, products }));
+const search = (products: ShopProduct[]) =>
+  productSearch(async () => ({ ok: true, products, currency: 'BRL' }));
 
 describe('the search (criterion 4)', () => {
   it('ranks by the rare word, whatever the case, accents or plural', () => {
@@ -152,19 +153,27 @@ describe('search_products (criteria 3, 4, 6)', () => {
   });
 });
 
+describe('the currency of the store (128-store-currency criterion 8)', () => {
+  it('is in the price the agent reads and in the one that is checked', async () => {
+    const run = productSearch(async () => ({ ok: true, products: [CALMA], currency: 'USD' }));
+    expect((await run({ query: 'calma' })).content).toContain('Preço: US$ 50,00');
+    expect(shopList([CALMA], 'USD', 'Calma')).toContain('US$ 50,00');
+  });
+});
+
 describe('the list of the check (criterion 8)', () => {
   it('has a line for each product, those of the answer first, and no number of units', () => {
-    const list = shopList(ALL, 'A Calma sai por R$ 45.') ?? '';
+    const list = shopList(ALL, 'BRL', 'A Calma sai por R$ 45.') ?? '';
     expect(list.split('\n')[0]).toBe(
       '- "Calma (100 g)": R$ 50,00, pelo menos 1 unidade em estoque: sim',
     );
     expect(list.split('\n')).toHaveLength(4);
-    expect(shopList([OFF], 'x')).toBeNull();
+    expect(shopList([OFF], 'BRL', 'x')).toBeNull();
   });
 
   it('says when it is partial, with the named product still in', () => {
     const many = Array.from({ length: 400 }, (_, i) => product(`Produto número ${i}`));
-    const list = shopList([...many, CALMA], 'A Calma sai por R$ 45.') ?? '';
+    const list = shopList([...many, CALMA], 'BRL', 'A Calma sai por R$ 45.') ?? '';
     expect(list.length).toBeLessThan(6200);
     expect(list).toMatch(/^\(lista parcial/);
     expect(list).toContain('- "Calma (100 g)": R$ 50,00');

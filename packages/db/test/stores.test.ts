@@ -151,13 +151,24 @@ describe('the currency of the platform (103-platform-currency)', () => {
     expect(rows.map((r) => r.detail)).toEqual([{ from: 'BRL', to: 'USD' }]);
   });
 
-  it('a store that is on keeps it in reais, and another currency keeps stores off (5)', async () => {
+  it('stays while a store is on, which goes on in any of them (128-store-currency 3)', async () => {
     const s = await create();
     await turnOn(s.id);
     await expect(set('USD')).rejects.toMatchObject({ code: 'currency_store' });
     await inScope((tx) => turnStoreOff(tx, admin, s.id));
     await set('USD');
-    await expect(turnOn(s.id)).rejects.toMatchObject({ code: 'store_needs_brl' });
+    await turnOn(s.id);
+    await expect(set('BRL')).rejects.toMatchObject({ code: 'currency_store' });
+  });
+
+  it('refuses a store read before it changed (128-store-currency 4)', async () => {
+    const s = await create();
+    const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
+    expect(read.currency).toBe('BRL');
+    await set('USD');
+    await expect(inScope((tx) => turnStoreOn(tx, admin, read, 'Example'))).rejects.toMatchObject({
+      code: 'store_changed',
+    });
   });
 
   it('of a change and a store turned on at once, one is refused (5)', async () => {

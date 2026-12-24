@@ -5,8 +5,6 @@ import { z } from 'zod';
 // the whole answer invalid. A change is agreed with every store before it is written.
 
 export const STORE_CONTRACT = '1';
-/** Prices and deal values are in reais (AD-029). */
-export const STORE_CURRENCY = 'BRL';
 /** Largest amount of a deal, in cents (`DEAL_VALUE_MAX`). */
 const CENTS_MAX = 99_999_999_999;
 
@@ -30,6 +28,7 @@ export const storeInfoSchema = z.object({
   name: z.string().trim().min(1).max(120).refine(noNul),
   /** True in a store where nothing is charged nor sent. */
   test: z.boolean(),
+  /** What every amount is in; it has to be the platform's (AD-147). */
   currency: z.string().max(10),
   limits: z.object({
     maxItems: z.number().int().min(1).max(1000),
@@ -204,6 +203,12 @@ const time = z.iso.datetime({ offset: true }).refine((t) => {
   const year = new Date(t).getUTCFullYear();
   return year >= 1 && year <= 9999;
 });
+/** ASCII alone: a formatter throws on any other code. */
+const softCurrency = z
+  .string()
+  .regex(/^[A-Z]{3}$/)
+  .nullable()
+  .catch(null);
 const softTime = time.nullable().catch(null);
 const softObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).nullable().catch(null);
 
@@ -239,6 +244,8 @@ export const storeOrderSchema = z.object({
     )
     .catch([])
     .transform((list) => list.filter((i) => i !== null).slice(0, 200)),
+  /** What its amounts are in; null when the store does not say. */
+  currency: softCurrency,
   itemsCents: softCents,
   discountCents: softCents,
   shippingCents: softCents,

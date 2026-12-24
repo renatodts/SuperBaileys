@@ -108,9 +108,9 @@ async function checkStore(
     await publish({ ...of, kind: 'deal' });
   };
   if (c.endless) return fail('endless');
-  const { baseUrl, readKey } = c.store;
+  const { baseUrl, readKey, currency } = c.store;
   if (readKey === null) return fail('key_unreadable');
-  const access = { baseUrl, readKey };
+  const access = { baseUrl, readKey, currency };
   // which store this is comes before any order of it (criterion 1)
   const info = await readStoreInfo(access, o.store);
   if (!info.ok) return fail(info.code);
@@ -164,8 +164,8 @@ async function readPeople(db: Db, ref: StoreRef, o: StoreCheckOptions): Promise<
   try {
     const store = await inTenant((tx) => claimTeam(tx, o.cipher, ref.storeId));
     if (!store || store.readKey === null) return;
-    const { baseUrl, readKey } = store;
-    const team = await readTeam({ baseUrl, readKey }, o.store);
+    const { baseUrl, readKey, currency } = store;
+    const team = await readTeam({ baseUrl, readKey, currency }, o.store);
     const people = team.ok ? team.people : null;
     if (await inTenant((tx) => keepStoreTeam(tx, store, people))) {
       await o.realtime({ workspaceId: ref.workspaceId, kind: 'deal' }).catch(() => undefined);

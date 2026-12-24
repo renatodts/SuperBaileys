@@ -285,8 +285,10 @@ const sentMessage = ({ id, version, messageId, event }: MessageTicket): SentMess
 });
 
 function secretsOf(s: StoreToSend) {
-  const { baseUrl, readKey, sendSecret } = s;
-  return readKey !== null && sendSecret !== null ? { baseUrl, readKey, sendSecret } : null;
+  const { baseUrl, readKey, sendSecret, currency } = s;
+  return readKey !== null && sendSecret !== null
+    ? { baseUrl, readKey, sendSecret, currency }
+    : null;
 }
 
 /** One sweep over every store with something due (criteria 11-16). */

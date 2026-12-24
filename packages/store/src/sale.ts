@@ -3,6 +3,7 @@ import { type HttpAnswer, sendHttp } from '@superbaileys/ai';
 import {
   failureOf,
   read,
+  readStoreInfo,
   STORE_ANSWER_MAX,
   type StoreAccess,
   type StoreClientOptions,
@@ -188,7 +189,12 @@ export async function readSale(
   id: string,
   o: StoreClientOptions,
 ): Promise<{ ok: true; sale: StoreSale } | { ok: false; code: StoreFailure }> {
-  const got = await read(store, `/sales/${encodeURIComponent(id)}`, storeSaleSchema, o);
+  const [info, got] = await Promise.all([
+    readStoreInfo(store, o),
+    read(store, `/sales/${encodeURIComponent(id)}`, storeSaleSchema, o),
+  ]);
+  // its prices may change the deal's value: only of a store this install may talk to
+  if (!info.ok) return info;
   if (!got.ok) return got;
   const sale = saleOf(got.data, id, o);
   return sale ? { ok: true, sale } : { ok: false, code: 'invalid_answer' };

@@ -143,6 +143,7 @@ const claim = () =>
       revision: s.revision,
       baseUrl: s.baseUrl,
       readKey: null,
+      currency: 'BRL' as const,
     });
   });
 

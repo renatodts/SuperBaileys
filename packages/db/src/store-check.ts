@@ -101,7 +101,7 @@ export async function claimCheck(
   return {
     workspaceId: s.workspaceId,
     storeId: s.id,
-    store: toRead(cipher, s),
+    store: await toRead(tx, cipher, s),
     runId,
     point,
     endless: s.ordersRunSince !== null && s.ordersRunSince.getTime() < Date.now() - RUN_MAX_MS,

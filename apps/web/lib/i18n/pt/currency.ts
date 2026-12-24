@@ -22,6 +22,5 @@ export const currency: Record<keyof typeof en, string> = {
   changeAsk:
     'Trocar a moeda de {from} para {to}? Os valores já salvos mantêm os números e não são convertidos. Confira os valores escritos nos seus bots.',
   storeOn: 'Desligue a loja online para trocar a moeda.',
-  storeNeedsReais: 'A loja online só funciona em reais. Troque a moeda da plataforma para ligar.',
   whoChanged: '{who} mudou a moeda de {from} para {to}',
 };

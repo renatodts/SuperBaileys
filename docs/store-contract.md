@@ -6,6 +6,7 @@ What an online store answers so that a workspace can connect it to SuperBaileys,
 | ----------------------------------------------------------- | ------------------------------------------------------- |
 | [How it works](#how-it-works)                               | who calls whom, and the keys                            |
 | [GET /info](#get-info)                                      | the store, its limits, whether it is a test             |
+| [Currency](#currency)                                       | which ones, and what happens when it changes            |
 | [GET /products](#get-products)                              | what can be sold now, and for how much                  |
 | [POST /events](#post-events)                                | a sale is won, changes or is lost                       |
 | [Contacts](#contacts)                                       | who bought, and each change of their data               |
@@ -43,7 +44,7 @@ secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md);
 the two API keys have 16 to 500 characters without spaces. All four are different.
 
-Every amount is a whole number of cents. Unknown fields are ignored, so a store may add its own; a
+Every amount is a whole number of hundredths of the store's [currency](#currency), named `...Cents`. Unknown fields are ignored, so a store may add its own; a
 missing or wrong field makes the whole answer invalid.
 
 ## GET /info
@@ -63,11 +64,27 @@ missing or wrong field makes the whole answer invalid.
 }
 ```
 
-- `contract` is `1` and `currency` is `BRL`; anything else is refused.
+- `contract` is `1`; anything else is refused.
+- `currency` is the ISO 4217 code of what the store sells in, the same as the platform's: see [Currency](#currency).
 - `test` is `true` where nothing is charged or sent.
 - `limits` are the ones the store applies: different products and units of each in a sale, the largest
   discount and how long a purchase link lasts. SuperBaileys uses them to warn first; the store still
   checks everything.
+
+## Currency
+
+A store sells in one currency, and says it in `GET /info`: `BRL`, `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `CHF`, `MXN`, `ARS`, `COP`, `PEN` or `UYU`.
+It has to be the one chosen for the platform in **Settings → Platform → Currency**, which cannot change while a store is on. Nobody converts.
+
+- With another currency the store cannot be turned on. One that is on is neither read nor sent anything until both are the same, and the
+  admin sees why.
+- An amount is always in hundredths. A currency without cents or with three decimals, such as `JPY` or `KWD`, is not accepted: this
+  rule has to be reviewed first.
+- An [order](#orders) may say its own `currency`, the one it was bought in, which never changes. A store that ever changes its
+  currency has to send it.
+- To change the currency of both, turn the store off here, change the two and turn it on. The sales made before are not sent any more, not
+  even that one was lost, so end in the store the links that nobody should pay. A deal with products needs the new prices before it is won.
+  Contacts and people stay.
 
 ## GET /products
 
@@ -287,6 +304,7 @@ signatures separated by spaces, and one that matches is enough; the clock may di
         "priceCents": 6500
       }
     ],
+    "currency": "BRL",
     "itemsCents": 13000,
     "discountCents": 1000,
     "shippingCents": 1500,
@@ -313,6 +331,8 @@ signatures separated by spaces, and one that matches is enough; the clock may di
 - `customer.whatsapp` has only digits, with the country code 55: 13 digits for a mobile, 12 for a landline. When it is
   missing or invalid, it is `null`, and the order waits without a contact unless something else tells whose it is.
 - `saleId` and `contactId` may be ones SuperBaileys does not know: the order is stored all the same.
+- `currency` is optional: the three capital letters of the [currency](#currency) of its amounts and refund. Without it, an order that is new here is in
+  the store's, and a later version keeps the one it had.
 - `payment` is `pix`, `card` or `outside` (received outside the store); `delivery` is `carrier` or `pickup`.
 - `withdrawalAskedAt` says that somebody gave up on a paid order: it shows as being canceled.
 - `refund` is `{ "state": "waiting" | "done", "cents": 4250 }`, and may be a part of the total.
@@ -665,7 +685,7 @@ It prints an address, a store API key, the two signing secrets and this platform
 prices, refuse one sale, have a sale paid or its link expired, or keep an order that was never told.
 
 To receive its orders, start it again with a port and the address that the panel shows:
-`pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
+`pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`, and the currency after it when the platform is not in `BRL`. Then opening the purchase link pays the
 sale, and `/buy` buys on its site; both tell the order. `/message?to=<number>&text=<text>` asks for a WhatsApp message.
 `/sell?to=<number>&name=<name>` asks for a sale, with `sale=<id>&version=<n>` it changes one, and with `lost=<id>` it gives one
 up. It also reads what changed here every 30 seconds.

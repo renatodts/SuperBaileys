@@ -25,7 +25,7 @@ beforeEach(async () => {
 const store = async () => {
   const [s] = await f.asOwner((tx) => tx.select().from(stores).where(eq(stores.id, f.id.store)));
   if (!s) throw new Error('no store');
-  return { ...s, readKey: '' };
+  return { ...s, readKey: '', currency: 'BRL' as const };
 };
 /** Sends what is due; what was sent of the contacts. */
 const sendAll = async () => {

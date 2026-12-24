@@ -1,4 +1,4 @@
-import { moneyText } from './currency.js';
+import { type Currency, moneyText } from './currency.js';
 import { clip } from './text.js';
 import type { ToolOutcome } from './tools.js';
 
@@ -21,7 +21,7 @@ export interface ShopProduct {
 
 /** The store as a turn reads it. */
 export type ShopLook = () => Promise<
-  { ok: true; products: readonly ShopProduct[] } | { ok: false; code: string }
+  { ok: true; products: readonly ShopProduct[]; currency: Currency } | { ok: false; code: string }
 >;
 
 export const PRODUCTS_FOUND_MAX = 10;
@@ -45,8 +45,7 @@ const inStock = (p: ShopProduct, quantity: number): boolean =>
 
 const titleOf = (p: ShopProduct) =>
   (p.variant ? `${p.name} (${p.variant})` : p.name).replace(/\s+/g, ' ');
-/** A store sells in reais (AD-088). */
-const priceOf = (p: ShopProduct) => moneyText(p.priceCents / 100, 'BRL');
+const priceOf = (p: ShopProduct, currency: Currency) => moneyText(p.priceCents / 100, currency);
 
 // ------------------------------------------------------------------ the search
 
@@ -155,6 +154,7 @@ function stockGate(): StockGate {
 
 function productsText(
   products: readonly ShopProduct[],
+  currency: Currency,
   query: string,
   quantity: number,
   gate: StockGate,
@@ -174,7 +174,7 @@ function productsText(
     const wanted = meant ? quantity : 1;
     const lines = (stock: string) => [
       titleOf(p),
-      `Preço: ${priceOf(p)}`,
+      `Preço: ${priceOf(p, currency)}`,
       `Em estoque: ${stock}`,
       ...(p.productUrl ? [`Página: ${p.productUrl}`] : []),
       ...(p.imageUrl ? [`Foto: ${p.imageUrl}`] : []),
@@ -216,19 +216,26 @@ export function productSearch(look: ShopLook) {
     }
     const r = await look();
     if (!r.ok) return { content: ERR_SHOP, ok: false };
-    return { content: productsText(r.products, args.query ?? '', quantity, gate), ok: true };
+    return {
+      content: productsText(r.products, r.currency, args.query ?? '', quantity, gate),
+      ok: true,
+    };
   };
 }
 
 // ------------------------------------------------------------------ the check (AD-137)
 
 /** One line a product for whoever checks an answer, those the `text` names first; null when none is for sale. */
-export function shopList(products: readonly ShopProduct[], text: string): string | null {
+export function shopList(
+  products: readonly ShopProduct[],
+  currency: Currency,
+  text: string,
+): string | null {
   const ranked = rank(forSale(products), asked(text));
   const lines: string[] = [];
   let size = 0;
   for (const { p } of ranked) {
-    const line = `- ${JSON.stringify(titleOf(p))}: ${priceOf(p)}, pelo menos 1 unidade em estoque: ${inStock(p, 1) ? 'sim' : 'não'}`;
+    const line = `- ${JSON.stringify(titleOf(p))}: ${priceOf(p, currency)}, pelo menos 1 unidade em estoque: ${inStock(p, 1) ? 'sim' : 'não'}`;
     if (size + line.length + 1 > SHOP_LIST_MAX) break;
     lines.push(line);
     size += line.length + 1;

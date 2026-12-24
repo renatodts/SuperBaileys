@@ -20,7 +20,5 @@ export const currency = {
   changeAsk:
     'Change the currency from {from} to {to}? Saved amounts keep their numbers and are not converted. Check the amounts written in your bots.',
   storeOn: 'Turn off the online store to change the currency.',
-  storeNeedsReais:
-    'The online store works only in reais. Change the currency of the platform to turn it on.',
   whoChanged: '{who} changed the currency from {from} to {to}',
 } as const;
