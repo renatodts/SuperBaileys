@@ -372,7 +372,7 @@ describe('ownership (criteria 17, 18, 25-28)', () => {
       transfer: false,
       release: false,
       resolve: true,
-      queue: true,
+      department: true,
     });
     expect(canAct(anaOpen, 'bruno', 'agent')).toEqual({
       take: false,
@@ -380,14 +380,14 @@ describe('ownership (criteria 17, 18, 25-28)', () => {
       transfer: false,
       release: false,
       resolve: false,
-      queue: false,
+      department: false,
     });
     expect(canAct(anaOpen, 'carla', 'admin')).toMatchObject({
       take: false,
       transfer: true,
       release: true,
       resolve: true,
-      queue: true,
+      department: true,
     });
     expect(
       canAct({ status: 'open', ownerType: 'bot', ownerUserId: null }, 'ana', 'agent').take,

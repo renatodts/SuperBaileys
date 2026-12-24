@@ -162,7 +162,7 @@ async function call(
   return app.inject({
     method,
     url,
-    headers: { cookie, 'x-sb-csrf': '1', 'x-sb-names': '2' },
+    headers: { cookie, 'x-sb-csrf': '1', 'x-sb-names': '3' },
     ...(payload ? { payload } : {}),
   });
 }

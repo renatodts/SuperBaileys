@@ -23,9 +23,9 @@ export const team = {
     'Archive {c}? Its people lose access to it and its WhatsApp numbers are paused. Nothing is deleted, and you can unarchive it later.',
   changeToAttendantInCYou: "Change to attendant in {c}? You stop managing this workspace's team.",
   leaveCYouLoseAccessTo:
-    'Leave {c}? You lose access to this workspace, and the conversations you handle there go back to the queue.',
+    'Leave {c}? You lose access to this workspace, and the conversations you handle there go back to Waiting.',
   removeMFromCTheConversations:
-    'Remove {m} from {c}? The conversations this person handles there go back to the queue.',
+    'Remove {m} from {c}? The conversations this person handles there go back to Waiting.',
   cancelTheInvitationForEmailThe: 'Cancel the invitation for {email}? The link stops working.',
   unarchive: 'Unarchive',
   archived: 'Archived',

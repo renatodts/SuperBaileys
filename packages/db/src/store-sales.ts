@@ -38,6 +38,7 @@ import {
 import { retellContacts } from './store-contacts.js';
 import { type StoreToReceive, saleOrderState } from './store-orders.js';
 import { patience, TRY_NOW } from './store-outbox.js';
+import { sellerOf } from './store-panel-users.js';
 import {
   buyersByEmail,
   contactById,
@@ -211,6 +212,7 @@ export async function applySale(
       title: titleOfItems(items),
       items,
       terms,
+      ownerUserId: await sellerOf(tx, s, data.requestedById),
     });
     dealId = made.dealId;
     changed = made;

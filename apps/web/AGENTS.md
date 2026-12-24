@@ -13,6 +13,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
   `/team`, `/admin` and `/profile` only redirect to it
 - `app/settings/version.tsx` - the notice of a new version and the dot on Platform (AD-126); what is newer is decided in the api
+- `app/settings/platform-elsewhere.tsx` - Platform on a workspace's domain: the way to the main address (AD-144)
 - `lib/mode.ts` - what each operation mode shows (AD-111): `severalWorkspaces(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
 - `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
@@ -24,6 +25,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
+- `app/inbox-search.tsx` - the search over the conversation list: `useInboxSearch`, the field and the results; its rules in `lib/inbox-search.ts` (AD-146). `app/conversation-row.tsx` - a conversation of the list or of the results. `Chat` (`app/inbox.tsx`) opens at a message with `showAt`: while newer ones are missing it never shows the newest after an old one, and reads nothing until the last is in view
 - `app/bots/[id]/editor.tsx` - the flow editor, a page without `TopBar` (it calls `usePanelPresence()` itself): the canvas and the bars that float over it (AD-122). `board.tsx` - its canvas (`@xyflow/react`, AD-063): gestures, keys, menus, copy and paste; `blocks.tsx` - the blocks and arrows; `palette.tsx` - the list of blocks; `canvas.tsx` - the read-only drawing of the builder's previews. Rules in `lib/canvas.ts`, undo in `lib/flow-history.ts`, keys in `lib/shortcuts.ts` (`editorShortcut`)
 - `app/bots/[id]/tester.tsx`, `trace.tsx` - "Test" of a flow, with the tabs Conversation and Trace; the words of each reason and the box over each block come from `lib/flow-trace.ts` (AD-135)
 - `app/variable-field.tsx` - every text that takes variables, of a flow's step or of a quick reply: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
@@ -33,7 +35,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/sales.tsx` - Sales: the head and its three tabs, `board.tsx` (in negotiation and lost) and `closed.tsx` (won, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)
 - `app/sales/funnels.tsx` - the workspace's funnels: read, picked and remembered (AD-082); `app/settings/pipelines.tsx` and `deal-fields.tsx` manage them and the deal fields
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
-- `app/sales/store/` - the workspace's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
+- `app/sales/store/` - the workspace's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093); its people in `lib/store-people.ts`, also read by the alert of Sales (AD-143)
 - `app/chat-panel/` - the panel of a conversation, Contact and Sales (AD-108); what it remembers and the words of a row in `lib/chat-panel.ts`; new deals being typed and saved, by conversation, in `lib/deal-drafts.ts`
 - `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact, in a dialog or in the panel (`frame`); rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
 - `app/sales/product-photo.tsx` - the photo beside the name of a store's product (AD-141); whose it is in `lib/product-photos.ts`

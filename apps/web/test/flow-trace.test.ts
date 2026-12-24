@@ -13,7 +13,7 @@ const names: BlockNames = {
   tags: {},
   stages: {},
   pipelines: {},
-  queues: {},
+  departments: {},
 };
 const flow = {
   version: 2,

@@ -82,6 +82,14 @@ describe('the stored conversation', () => {
     writeSession(st, sessionKey('u', 'y'), { ...a, lines: [user('ola')] });
     expect(readSession(st, sessionKey('u', 'x'))).toEqual(a);
     expect(readSession(st, sessionKey('v', 'x')).lines).toEqual([]);
+    // kept in the names v0.1.0 reads (124-departments criterion 5)
+    const steps = { d: { type: 'department', departmentId: 'x' } };
+    const flow = { version: 2, start: 'd', steps };
+    const item = { kind: 'flow', id: 'f', isNew: true, patch: { flow } };
+    const kept = { ...a, draft: { summary: '', items: [item] } } as unknown as typeof a;
+    writeSession(st, sessionKey('u', 'd'), kept);
+    expect(st.getItem(sessionKey('u', 'd'))).toContain('"d":{"type":"queue","queueId":"x"}');
+    expect(readSession(st, sessionKey('u', 'd'))).toEqual(kept);
     clearSessions(st);
     expect([...st.map.keys()]).toEqual(['other']);
   });

@@ -172,7 +172,7 @@ export function traceLine(
         tag: tagName(tr, names, why.tagId),
       });
     case 'end':
-      if (type === 'queue') return tr('trace.lineQueue');
+      if (type === 'department') return tr('trace.lineDepartment');
       if (type === 'handoff') return tr('trace.lineHandoff');
       return tr(why.resolve ? 'trace.lineResolved' : 'trace.lineEnd');
     case 'ai_reply':

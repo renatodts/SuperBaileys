@@ -45,14 +45,16 @@ beforeAll(async () => {
     const tenant = { workspaceId: x.id };
     await tx.insert(schema.workspaceMembers).values({ ...tenant, userId: ana.id });
     const [q] = await tx
-      .insert(schema.queues)
+      .insert(schema.departments)
       .values({ ...tenant, name: 'Vendas', autoAssign: true })
       .returning();
     if (!q) throw new Error('seed');
-    await tx.insert(schema.queueMembers).values({ ...tenant, queueId: q.id, userId: ana.id });
+    await tx
+      .insert(schema.departmentMembers)
+      .values({ ...tenant, departmentId: q.id, userId: ana.id });
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ ...tenant, label: 'Balcão', queueId: q.id })
+      .values({ ...tenant, label: 'Balcão', departmentId: q.id })
       .returning();
     Object.assign(id, { workspace: x.id, number: n?.id, ana: ana.id });
   });
@@ -137,11 +139,16 @@ describe('inbox-distribute', () => {
         })
         .returning();
       await tx
-        .update(schema.queues)
+        .update(schema.departments)
         .set({ botAgentId: made[0]?.id as string, botLinkedAt: new Date(Date.now() - 3_600_000) });
       await tx
         .update(schema.conversations)
-        .set({ status: 'waiting', ownerType: 'none', ownerUserId: null, queueBotAt: new Date() })
+        .set({
+          status: 'waiting',
+          ownerType: 'none',
+          ownerUserId: null,
+          departmentBotAt: new Date(),
+        })
         .where(eq(schema.conversations.id, c));
       return made;
     });

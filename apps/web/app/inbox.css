@@ -40,6 +40,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  /* as tall as its button, which goes away while one searches */
+  min-height: 36px;
 }
 .filter-button {
   font-size: 13px;
@@ -1225,7 +1227,7 @@ button.link {
   opacity: 0.7;
 }
 
-/* "Receive conversations" of who is in a queue with round-robin (58-inbox-queues) */
+/* "Receive conversations" of who is in a department with round-robin (58-inbox-queues) */
 .receiving {
   display: grid;
   gap: 4px;
@@ -1304,4 +1306,112 @@ button.link {
 /* names of fields and values in the panel beside the messages: a long word breaks */
 .chat-panel-body {
   overflow-wrap: anywhere;
+}
+
+/* The search over the list (125-inbox-search) */
+.inbox-search {
+  position: relative;
+  display: block;
+}
+.inbox-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.inbox-search > input {
+  padding-inline: 38px;
+  text-overflow: ellipsis;
+}
+.inbox-search > input::-webkit-search-cancel-button {
+  display: none;
+}
+.inbox-search > button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  padding: 8px;
+  color: var(--muted);
+}
+.search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 12px;
+}
+.list .search-results ul {
+  overflow: visible;
+  padding-block: 0;
+}
+.search-results h2 {
+  margin: 0;
+  padding: 14px 18px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.search-results section + section {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.search-results a.thread-row {
+  /* as the buttons beside it */
+  line-height: normal;
+  color: inherit;
+  text-decoration: none;
+}
+.preview.found {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.preview.found b {
+  font-weight: 600;
+}
+.preview.found mark {
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+.search-more,
+.search-problem {
+  padding: 6px 18px 12px;
+}
+.search-problem {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.search-more p,
+.search-problem p {
+  margin: 0;
+  color: var(--muted);
+}
+/* opened at an old message: the day of what is being read stays in sight */
+.timeline.at-message .day-line {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+/* no line over what passes under it */
+.timeline.at-message .day-line::before,
+.timeline.at-message .day-line::after {
+  border-top: 0;
+}
+.timeline.at-message .day-line span {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--solid);
+}
+/* the message the search opened stands out for a moment */
+.bubble.found {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }

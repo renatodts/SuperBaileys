@@ -1,5 +1,6 @@
 'use client';
 
+import { withDepartmentNames } from '@superbaileys/bot-engine/legacy-departments';
 import { skeletonsSettled } from '@superbaileys/ui';
 import { NAMES } from './names';
 
@@ -13,6 +14,10 @@ export class ApiError extends Error {
     super(code ?? `http ${status}`);
   }
 }
+
+/** In this version's names, also when the proxy of v0.1.0 passed the request on (124-departments). */
+const answerOf = async (res: Response) =>
+  withDepartmentNames(await res.json().catch(() => ({}))) as Record<string, unknown>;
 
 export async function api<T>(
   path: string,
@@ -41,7 +46,7 @@ export async function api<T>(
     window.location.href = '/login';
   }
   if (res.status === 204) return undefined as T;
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await answerOf(res);
   await settled();
   if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
   return body as T;
@@ -57,7 +62,7 @@ export async function downloadFile(path: string, body: unknown, name: string): P
   });
   if (res.status === 401) window.location.href = '/login';
   if (!res.ok) {
-    const problem = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const problem = await answerOf(res);
     throw new ApiError(res.status, problem.error as string | undefined, problem);
   }
   const file = await res.blob();
@@ -97,7 +102,7 @@ export async function uploadFile<T>(
     cache: 'no-store',
   });
   if (res.status === 401 && typeof window !== 'undefined') window.location.href = '/login';
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await answerOf(res);
   if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
   return body as T;
 }

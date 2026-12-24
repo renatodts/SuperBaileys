@@ -19,6 +19,7 @@ import {
   updateField,
 } from '../src/contacts.js';
 import { decodeCsv, parseCsv } from '../src/contacts-csv.js';
+import { distributeDepartments } from '../src/departments.js';
 import {
   type Actor,
   getConversation,
@@ -27,7 +28,6 @@ import {
   listMessages,
   postMessage,
 } from '../src/inbox.js';
-import { distributeQueues } from '../src/queues.js';
 import {
   auditLog,
   contacts,
@@ -210,7 +210,7 @@ describe('S1: start a conversation', () => {
     const c = await contact({ phone: PHONE, jid: JID });
     await start(c);
     await inbound(JID);
-    await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.bia]);
+    await distributeDepartments(app.db, { workspaceIds: [id.x] }, [id.bia]);
     const [conv] = await system((tx) => tx.select().from(conversations));
     expect(conv).toMatchObject({ status: 'open', ownerUserId: id.ana, botHold: true });
   });

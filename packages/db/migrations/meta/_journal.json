@@ -610,6 +610,27 @@
       "when": 1798079100000,
       "tag": "0086_workspace_names",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798086347003,
+      "tag": "0087_store_panel_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798090445667,
+      "tag": "0088_store_team_due",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798091458107,
+      "tag": "0089_message_search",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dealStepProblems } from './deal.js';
 import { HTTP_METHODS, httpStepProblems } from './http.js';
+import { currentDepartments } from './legacy-departments.js';
 import { VAR_NAME } from './variables.js';
 
 // Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
@@ -65,11 +66,11 @@ const conditionStep = z
 const tagStep = z.object({ type: z.literal('tag'), tagId: z.string().uuid(), next }).strict();
 const handoffStep = z.object({ type: z.literal('handoff'), text: text.optional() }).strict();
 /**
- * 74-flow-queue-step door 1: hands over to a queue of the inbox. The id is checked by `checkFlow`,
- * so a queue not chosen yet is a named problem.
+ * 74-flow-queue-step door 1: hands over to a department of the inbox. The id is checked by `checkFlow`,
+ * so a department not chosen yet is a named problem.
  */
-const queueStep = z
-  .object({ type: z.literal('queue'), queueId: z.string(), text: text.optional() })
+const departmentStep = z
+  .object({ type: z.literal('department'), departmentId: z.string(), text: text.optional() })
   .strict();
 const aiRoute = z
   .object({
@@ -92,7 +93,7 @@ const aiStep = z
     maxTurns: z.number().int().optional(),
     noDecision: stepId.optional(),
     /** Where the conversation waits when this chat hands over (74-flow-queue-step). */
-    queueId: z.string().uuid().optional(),
+    departmentId: z.string().uuid().optional(),
   })
   .strict();
 const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
@@ -164,19 +165,21 @@ export const stepSchema = z.discriminatedUnion('type', [
   bridgeStep,
   httpStep,
   dealStep,
-  queueStep,
+  departmentStep,
 ]);
 export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
 export type Step = z.infer<typeof stepSchema>;
 
-export const flowSchema = z
+const flowObject = z
   .object({
     version: z.union([z.literal(1), z.literal(2)]),
     start: z.string(),
     steps: z.record(z.string(), stepSchema),
   })
   .strict();
+/** A page or a draft of before may send a flow with the names it had (124-departments). */
+export const flowSchema = z.preprocess(currentDepartments.flow, flowObject);
 export type Flow = z.infer<typeof flowSchema>;
 
 export type ProblemCode =
@@ -207,7 +210,7 @@ export type ProblemCode =
   | 'missing_stage'
   | 'missing_pipeline'
   | 'missing_owner'
-  | 'missing_queue'
+  | 'missing_department'
   /** Only when a flow is saved, never when it runs (96-flow-variables). */
   | 'unknown_variable';
 
@@ -238,7 +241,7 @@ export function targetsOf(step: Step): string[] {
     case 'http':
       return [step.next, step.error].filter((t) => t !== undefined);
     case 'handoff':
-    case 'queue':
+    case 'department':
     case 'end':
     case 'bridge':
       return [];
@@ -341,8 +344,8 @@ export function checkFlow(raw: unknown): CheckResult {
     if (step.type === 'http') {
       for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
     }
-    if (step.type === 'queue' && !z.string().uuid().safeParse(step.queueId).success) {
-      problems.push({ stepId: id, code: 'missing_queue' });
+    if (step.type === 'department' && !z.string().uuid().safeParse(step.departmentId).success) {
+      problems.push({ stepId: id, code: 'missing_department' });
     }
     if (step.type === 'deal') {
       for (const code of dealStepProblems(step)) problems.push({ stepId: id, code });

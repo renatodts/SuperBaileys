@@ -19,6 +19,7 @@ export function McpPage({ me }: { me: Me }) {
   const [lists, setLists] = useState<McpLists | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -42,9 +43,11 @@ export function McpPage({ me }: { me: Me }) {
   async function setHiddenServer(id: string, hide: boolean) {
     if (hiding) return;
     setError(null);
+    say(null);
     setHiding(id);
     try {
       await setHiddenItem(api, workspaceId, 'mcp', id, hide);
+      say(tr('common.saved'));
       await load();
     } catch (err) {
       setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));

@@ -57,12 +57,17 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_send() TO ${APP_ROLE}`);
       // 73-store-check: stores whose orders are due, and the 30 days of the events
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_check() TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_read_team() TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION purge_store_events() TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION expire_store_messages() TO ${APP_ROLE}`);
       // 71-store-orders: whose store a signed message is for
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION store_for_call(uuid) TO ${APP_ROLE}`);
       // Workspaces whose tags the daily job compares (64-tag-suggestions): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION workspaces_with_tags() TO ${APP_ROLE}`);
+      // 125-inbox-search: ids of the messages found, of the workspaces of the request only
+      await tx.unsafe(
+        `GRANT EXECUTE ON FUNCTION search_messages(text, timestamptz, uuid, integer) TO ${APP_ROLE}`,
+      );
       // The audit log is append-only for the runtime role (AD-025), also after the grant above.
       await tx.unsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${APP_ROLE}`);
       // 93-privacy (AD-113): what was erased is never changed, and the audit log loses a person only

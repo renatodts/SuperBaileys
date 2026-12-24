@@ -60,7 +60,7 @@ export const chat: Record<keyof typeof en, string> = {
     'O número do WhatsApp está desconectado. Conecte-o e tente de novo.',
   theMessageNeedsBetween1And: 'A mensagem precisa ter entre 1 e 4096 caracteres.',
   thisPersonDoesntServeThisWorkspace: 'Essa pessoa não atende este workspace.',
-  thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
+  thisDepartmentNoLongerExistsRefresh: 'Esse setor não existe mais. Atualize a página.',
   theConversationIsntInService: 'A conversa não está em atendimento.',
   theConversationIsAlreadyResolved: 'A conversa já foi resolvida.',
   yourSessionHasEndedSignIn: 'Sua sessão terminou. Entre de novo.',
@@ -108,10 +108,12 @@ export const chat: Record<keyof typeof en, string> = {
   botN: 'Bot {n}',
   actorTookTheConversation: '{actor} assumiu a conversa',
   actorTransferredItToTargetname: '{actor} transferiu para {targetName}',
-  actorReturnedItToTheQueue: '{actor} devolveu para a fila',
-  actorTransferredItToTheQueue: '{actor} transferiu para a fila {queueName}',
-  targetnameReceivedTheConversationFromThe: '{targetName} recebeu a conversa pela fila {queueName}',
-  targetnameDidntOpenTheConversationSo: '{targetName} não abriu a conversa, que voltou para a fila',
+  actorReturnedItToWaiting: '{actor} devolveu para Aguardando',
+  actorTransferredItToTheDepartment: '{actor} transferiu para o setor {departmentName}',
+  targetnameReceivedTheConversationFromThe:
+    '{targetName} recebeu a conversa pelo setor {departmentName}',
+  targetnameDidntOpenTheConversationSo:
+    '{targetName} não abriu a conversa, que voltou para Aguardando',
   actorJoinedAnotherConversationOfThis:
     '{actor} juntou outra conversa deste cliente, que estava com {targetName}',
   actorJoinedAnotherConversationOfThis2: '{actor} juntou outra conversa deste cliente',
@@ -155,5 +157,5 @@ export const chat: Record<keyof typeof en, string> = {
   addAnswer: 'Adicionar resposta',
   thisMessageCanOnlyBeSeen: 'Esta mensagem só pode ser vista no celular.',
   pollValue: 'Enquete · {value}',
-  botStartedInQueue: '{botName} começou a atender na fila {queue}',
+  botStartedInDepartment: '{botName} começou a atender no setor {department}',
 };

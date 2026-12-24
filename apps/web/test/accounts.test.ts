@@ -51,6 +51,8 @@ describe('account wording (05-accounts)', () => {
     expect(safeNext(link)).toBe(link);
     expect(safeNext(`/${link}`)).toBe('/');
     expect(safeNext(`${link}/../../admin`)).toBe('/');
+    expect(safeNext('/settings/platform')).toBe('/settings/platform');
+    expect(safeNext('/settings/platform/../../x')).toBe('/');
     expect(safeNext('https://evil.com')).toBe('/');
     expect(safeNext('//evil.com/invite/x')).toBe('/');
     expect(safeNext(null)).toBe('/');

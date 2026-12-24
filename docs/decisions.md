@@ -88,9 +88,11 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a workspace reuse it
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simulate an attendant"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched while somebody looks at the chat (amended: on every number, below)
-- AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
+- AD-076 - Departments, then called inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
 - AD-142 - The customer's typing always shows, on every number, with no option: the number is online while one of its chats is open, and its phone may stop announcing messages meanwhile
+- AD-145 - An inbox queue is a department in screens, code, api and docs; what is stored keeps the old names until v0.1.0 needs no support, behind one map
+- AD-146 - The search of the inbox looks everywhere the person may see; messages only through `search_messages()` (`SECURITY DEFINER`, ids alone), with an index built after the api starts; the words go in a POST body
 - AD-060 - Default agency and workspace: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 - AD-106 - Every agency has a default workspace: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
@@ -132,8 +134,8 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-090 - Orders of the store: signed public receiver, greatest version wins, how an order finds or makes its contact, never changes a deal, realtime kind `order`
 - AD-092 - Contacts of the store: who bought, version by database triggers after the sales in `store-send`; the store reads changes at `GET /api/stores/{id}/changes`, positions given by the reader
 - AD-093 - Daily check of a store's orders (`store-check`, by a point, weekly from the start) and `store_events`, 30 days of what went and came, ids and codes only
-- AD-094 - A flow hands over to an inbox queue: `queue` step and `queueId` of the `ai` step, carried in the run's state, applied only by `endRun`, held as a person's transfer
-- AD-095 - A queue's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `queue` step or a person's transfer makes one, at most 3 runs in 24 h between bots
+- AD-094 - A flow hands over to a department: `department` step and `departmentId` of the `ai` step, carried in the run's state, applied only by `endRun`, held as a person's transfer
+- AD-095 - A department's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `department` step or a person's transfer makes one, at most 3 runs in 24 h between bots
 - AD-137 - An AI agent's risky answer is read again before the customer gets it: a rule picks which, one reader call, one correction with no writes, one turn for real service and both tests
 - AD-096 - Photos in AI turns: off per agent, model marked on the connection or declared by the provider, newest photos only and none a person already answered, asked again without them on a refusal, no copy stored
 - AD-097 - The store gets, with a contact, `https://<panel>/c/<contact>`, which opens the latest conversation; its domain is the one the store calls with a good signature, applied by the sender
@@ -187,4 +189,6 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on
 - AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked
+- AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
+- AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins

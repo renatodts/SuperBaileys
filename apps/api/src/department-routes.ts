@@ -1,12 +1,12 @@
 import {
-  createQueue,
-  deleteQueue,
+  createDepartment,
+  deleteDepartment,
+  departmentAssignees,
   getConversation,
   InboxError,
-  listQueues,
-  moveToQueue,
-  queueAssignees,
-  updateQueue,
+  listDepartments,
+  moveToDepartment,
+  updateDepartment,
 } from '@superbaileys/db';
 import { markPanelOnline } from '@superbaileys/shared';
 import type { FastifyInstance } from 'fastify';
@@ -14,26 +14,26 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { CrmRouteContext } from './crm-routes.js';
 
-// Queues of the inbox (58-inbox-queues). Rules live in `@superbaileys/db`; these parse and scope
+// Departments of the inbox (58-inbox-queues). Rules live in `@superbaileys/db`; these parse and scope
 // (AD-018), and keep in Redis who is using the panel.
 
-export interface QueueRouteContext extends CrmRouteContext {
+export interface DepartmentRouteContext extends CrmRouteContext {
   redis: Redis;
 }
 
 const uuid = z.string().uuid();
-const queuePatch = z
+const departmentPatch = z
   .object({
     name: z.string().max(200),
     autoAssign: z.boolean(),
     maxOpen: z.number(),
     memberIds: z.array(uuid).max(1000),
-    // the queue's bot (75-queue-bot): null for none
+    // the department's bot (75-queue-bot): null for none
     botAgentId: uuid.nullable(),
   })
   .partial()
   .strict();
-const queueBody = queuePatch
+const departmentBody = departmentPatch
   .required()
   .extend({ workspaceId: uuid, botAgentId: uuid.nullable().optional() })
   .strict();
@@ -44,12 +44,12 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown, code: string):
   return parsed.data;
 }
 
-export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext): void {
+export function registerDepartmentRoutes(app: FastifyInstance, c: DepartmentRouteContext): void {
   const { authed, scoped, idParam } = c;
 
   /** Of one workspace, or of every workspace the person sees (the inbox asks without one). */
   app.get(
-    '/queues',
+    '/departments',
     authed(async (req, _reply, auth) => {
       const { workspaceId } = parse(
         z.object({ workspaceId: uuid.optional() }),
@@ -57,55 +57,57 @@ export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext):
         'invalid_request',
       );
       if (!auth.access.ctx) return [];
-      return scoped(auth, (tx) => listQueues(tx, auth.actor, workspaceId));
+      return scoped(auth, (tx) => listDepartments(tx, auth.actor, workspaceId));
     }),
   );
 
   app.get(
-    '/queues/assignees',
+    '/departments/assignees',
     authed(async (req, _reply, auth) => {
       const { workspaceId } = parse(z.object({ workspaceId: uuid }), req.query, 'invalid_request');
-      return scoped(auth, (tx) => queueAssignees(tx, auth.actor, workspaceId));
+      return scoped(auth, (tx) => departmentAssignees(tx, auth.actor, workspaceId));
     }),
   );
 
   app.post(
-    '/queues',
+    '/departments',
     authed(async (req, reply, auth) => {
-      const body = parse(queueBody, req.body, 'invalid_queue');
-      return reply.code(201).send(await scoped(auth, (tx) => createQueue(tx, auth.actor, body)));
+      const body = parse(departmentBody, req.body, 'invalid_department');
+      return reply
+        .code(201)
+        .send(await scoped(auth, (tx) => createDepartment(tx, auth.actor, body)));
     }),
   );
 
   app.patch(
-    '/queues/:id',
+    '/departments/:id',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
-      const body = parse(queuePatch, req.body, 'invalid_queue');
-      const r = await scoped(auth, (tx) => updateQueue(tx, auth.actor, id, body));
+      const body = parse(departmentPatch, req.body, 'invalid_department');
+      const r = await scoped(auth, (tx) => updateDepartment(tx, auth.actor, id, body));
       for (const e of r.conversations) await c.publish({ ...e, kind: 'message' });
-      return r.queue;
+      return r.department;
     }),
   );
 
   app.delete(
-    '/queues/:id',
+    '/departments/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const ended = await scoped(auth, (tx) => deleteQueue(tx, auth.actor, id));
+      const ended = await scoped(auth, (tx) => deleteDepartment(tx, auth.actor, id));
       for (const e of ended) await c.publish({ ...e, kind: 'message' });
       return reply.code(204).send();
     }),
   );
 
   app.post(
-    '/conversations/:id/queue',
+    '/conversations/:id/department',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
-      const body = z.object({ queueId: uuid }).strict().safeParse(req.body);
-      if (!body.success) throw new InboxError(422, 'invalid_queue');
+      const body = z.object({ departmentId: uuid }).strict().safeParse(req.body);
+      if (!body.success) throw new InboxError(422, 'invalid_department');
       const changed = await scoped(auth, (tx) =>
-        moveToQueue(tx, id, auth.actor, body.data.queueId),
+        moveToDepartment(tx, id, auth.actor, body.data.departmentId),
       );
       await c.publish({ ...changed, kind: 'conversation' });
       return scoped(auth, (tx) => getConversation(tx, id, auth.actor));

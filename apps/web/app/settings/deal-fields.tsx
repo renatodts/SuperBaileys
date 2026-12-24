@@ -26,6 +26,7 @@ export function DealFields({ workspaceId }: { workspaceId: string }) {
   const words = fieldWords(tr).deal;
   const { fields, failed, reload } = useFields(workspaceId, 'deal');
   const setError = useToast('error');
+  const say = useToast('success');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const field = fields?.find((f) => f.id === editing);
@@ -36,6 +37,7 @@ export function DealFields({ workspaceId }: { workspaceId: string }) {
     try {
       await api(`${words.path}/${id}`, { method: 'PATCH', body: { after } });
       void reload();
+      say(tr('common.saved'));
       return true;
     } catch (err) {
       setError(errorOf(tr, err));
@@ -101,6 +103,7 @@ function FieldDialog({
   const words = fieldWords(tr).deal;
   const [draft, setDraft] = useState(() => draftOf(field));
   const [error, setError] = useState<string | null>(null);
+  const say = useToast('success');
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const leave = () => (isDirty(field, draft) ? setAsking(true) : onClose());
@@ -112,6 +115,7 @@ function FieldDialog({
     try {
       await fn();
       await onSaved();
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);

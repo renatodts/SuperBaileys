@@ -195,7 +195,7 @@ runMain(logger, async () => {
     logger.info({ queue: hooksWorker.name, callId: d.callId, ...r }, 'processed');
   });
 
-  // Round-robin of the inbox queues (58-inbox-queues): counts and workspace ids only.
+  // Round-robin of the departments (58-inbox-queues): counts and workspace ids only.
   const distributeWorker = await startInboxDistributeWorker(db.db, {
     redis,
     realtime: redisRealtime(redis),

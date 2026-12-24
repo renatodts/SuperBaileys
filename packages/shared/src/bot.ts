@@ -65,7 +65,7 @@ export const botSaySchema = ofWorkspace(
 );
 export type BotSay = z.infer<typeof botSaySchema>;
 
-/** The bot of a queue starts on a conversation that got into it at `enteredAt` (75-queue-bot). */
+/** The bot of a department starts on a conversation that got into it at `enteredAt` (75-queue-bot). */
 export const botEnterSchema = ofWorkspace(
   z
     .object({

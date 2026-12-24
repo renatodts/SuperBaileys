@@ -38,7 +38,7 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 ### Manage conversations
 
 Reply with text, files or voice notes. Quote a message or mention someone in a group.
-When you work with others, take a chat from the queue, leave a private note or pass it to a teammate.
+When you work with others, take a waiting chat, leave a private note or pass it to a teammate.
 A new direct message reopens a resolved chat.
 
 The inbox works the same on a phone.

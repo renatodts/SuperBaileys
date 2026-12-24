@@ -19,6 +19,7 @@ export function OfferedTools({ workspaceId }: { workspaceId: string }) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const setError = useToast('error');
+  const say = useToast('success');
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -31,9 +32,11 @@ export function OfferedTools({ workspaceId }: { workspaceId: string }) {
   async function toggle(id: string, show: boolean) {
     setBusy(id);
     setError(null);
+    say(null);
     try {
       const h = await setHiddenItem(api, workspaceId, 'tools', id, !show);
       setItems((prev) => prev?.map((t) => ({ ...t, hidden: h.tools.includes(t.id) })) ?? prev);
+      say(tr('common.saved'));
     } catch {
       setError(tr('common.couldntSaveTryAgain'));
     } finally {

@@ -1,37 +1,37 @@
 'use client';
 
-import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
+import { type Chip, ChipsInput, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
-import type { Translate } from '../../lib/i18n';
-import { joinNames } from '../../lib/join-names';
 import {
+  DEPARTMENT_NAME_MAX,
+  type Department,
+  departmentBotHint,
+  departmentErrorText,
   MAX_OPEN_DEFAULT,
   MAX_OPEN_LIMIT,
   peopleChips,
-  QUEUE_NAME_MAX,
-  type Queue,
-  queueBotHint,
-  queueErrorText,
-} from '../../lib/queues';
+} from '../../lib/departments';
+import type { Translate } from '../../lib/i18n';
+import { joinNames } from '../../lib/join-names';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
-  queueErrorText(tr, err instanceof ApiError ? err.code : undefined);
+  departmentErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
-/** Service › Queues (58-inbox-queues criterion 1, 82-settings-page criterion 14). */
-export function QueuesAdmin({ workspaceId }: { workspaceId: string }) {
+/** Service › Departments (58-inbox-queues criterion 1, 82-settings-page criterion 14). */
+export function DepartmentsAdmin({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
-  const [list, setList] = useState<Queue[] | null>(null);
+  const [list, setList] = useState<Department[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<Queue | 'new' | null>(null);
+  const [editing, setEditing] = useState<Department | 'new' | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setList(await api<Queue[]>(`/queues?workspaceId=${workspaceId}`));
+      setList(await api<Department[]>(`/departments?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -40,19 +40,21 @@ export function QueuesAdmin({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
-  const saved = async () => {
+  const toast = useToast('success');
+  const done = async (said: string) => {
     setEditing(null);
+    toast(said);
     await load();
   };
 
   return (
     <>
-      <AddButton label={tr('queues.newQueue')} onClick={() => setEditing('new')} />
+      <AddButton label={tr('departments.newDepartment')} onClick={() => setEditing('new')} />
       <Rows
-        label={tr('queues.workspaceQueues')}
-        head={[tr('common.queue'), tr('queues.distribution')]}
-        empty={tr('queues.noQueuesYet')}
-        failed={failed && tr('queues.couldntLoadTheQueues')}
+        label={tr('departments.workspaceDepartments')}
+        head={[tr('common.department'), tr('departments.distribution')]}
+        empty={tr('departments.noDepartmentsYet')}
+        failed={failed && tr('departments.couldntLoadTheDepartments')}
         onRetry={() => void load()}
         items={
           list &&
@@ -61,7 +63,7 @@ export function QueuesAdmin({ workspaceId }: { workspaceId: string }) {
             name: q.name,
             sub: (
               <>
-                {q.members.map((m) => m.name).join(', ') || tr('queues.noPeople')}
+                {q.members.map((m) => m.name).join(', ') || tr('departments.noPeople')}
                 {q.bot && ` · ${tr('settings.botNamed', { bot: q.bot.name })}`}
                 {q.bot && !q.bot.active && (
                   <>
@@ -71,56 +73,59 @@ export function QueuesAdmin({ workspaceId }: { workspaceId: string }) {
                 )}
               </>
             ),
-            state: q.autoAssign ? tr('queues.automatic') : tr('queues.manual'),
-            open: { label: tr('queues.editQ', { q: q.name }), onOpen: () => setEditing(q) },
+            state: q.autoAssign ? tr('departments.automatic') : tr('departments.manual'),
+            open: { label: tr('departments.editQ', { q: q.name }), onOpen: () => setEditing(q) },
           }))
         }
       />
       {editing && (
-        <QueueDialog
-          queue={editing === 'new' ? null : editing}
+        <DepartmentDialog
+          department={editing === 'new' ? null : editing}
           workspaceId={workspaceId}
           onClose={() => setEditing(null)}
-          onSaved={saved}
+          onDone={done}
         />
       )}
     </>
   );
 }
 
-function QueueDialog({
-  queue,
+function DepartmentDialog({
+  department,
   workspaceId,
   onClose,
-  onSaved,
+  onDone,
 }: {
-  queue: Queue | null;
+  department: Department | null;
   workspaceId: string;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  /** Closed with what the toast says. */
+  onDone: (said: string) => Promise<void>;
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [auto, setAuto] = useState(queue?.autoAssign ?? false);
+  const [auto, setAuto] = useState(department?.autoAssign ?? false);
   const [people, setPeople] = useState<Chip[] | null>(null);
   const [members, setMembers] = useState<Chip[]>([]);
-  // the queue's own bot shows, and stays picked, before the others arrive
+  // the department's own bot shows, and stays picked, before the others arrive
   const [bots, setBots] = useState<{ id: string; name: string; active: boolean }[]>(
-    queue?.bot ? [queue.bot] : [],
+    department?.bot ? [department.bot] : [],
   );
-  const [botId, setBotId] = useState(queue?.bot?.id ?? '');
-  const title = queue ? tr('queues.editQueue', { queue: queue.name }) : tr('queues.newQueue');
+  const [botId, setBotId] = useState(department?.bot?.id ?? '');
+  const title = department
+    ? tr('departments.editDepartment', { department: department.name })
+    : tr('departments.newDepartment');
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the members of the queue it opened with
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the members of the department it opened with
   useEffect(() => {
     let gone = false;
-    api<{ id: string; name: string }[]>(`/queues/assignees?workspaceId=${workspaceId}`).then(
+    api<{ id: string; name: string }[]>(`/departments/assignees?workspaceId=${workspaceId}`).then(
       (r) => {
         if (gone) return;
         const all = peopleChips(r);
         setPeople(all);
-        setMembers(all.filter((p) => queue?.members.some((m) => m.id === p.id)));
+        setMembers(all.filter((p) => department?.members.some((m) => m.id === p.id)));
       },
       (err) => {
         if (!gone) setError(errorOf(tr, err));
@@ -146,32 +151,32 @@ function QueueDialog({
     const body = {
       name: String(f.get('name') ?? ''),
       autoAssign: auto,
-      maxOpen: auto ? Number(f.get('maxOpen')) : (queue?.maxOpen ?? MAX_OPEN_DEFAULT),
+      maxOpen: auto ? Number(f.get('maxOpen')) : (department?.maxOpen ?? MAX_OPEN_DEFAULT),
       memberIds: members.flatMap((m) => (m.id ? [m.id] : [])),
       // only a choice made here: somebody else may have changed it meanwhile
-      ...(botId === (queue?.bot?.id ?? '') ? {} : { botAgentId: botId || null }),
+      ...(botId === (department?.bot?.id ?? '') ? {} : { botAgentId: botId || null }),
     };
     setBusy(true);
     setError(null);
     try {
-      if (queue) await api(`/queues/${queue.id}`, { method: 'PATCH', body });
-      else await api('/queues', { method: 'POST', body: { workspaceId, ...body } });
+      if (department) await api(`/departments/${department.id}`, { method: 'PATCH', body });
+      else await api('/departments', { method: 'POST', body: { workspaceId, ...body } });
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);
       return;
     }
-    await onSaved();
+    await onDone(tr('common.saved'));
   }
   async function remove(id: string) {
     setError(null);
     try {
-      await api(`/queues/${id}`, { method: 'DELETE' });
+      await api(`/departments/${id}`, { method: 'DELETE' });
     } catch (err) {
       setError(errorOf(tr, err));
       return;
     }
-    await onSaved();
+    await onDone(tr('departments.deleted'));
   }
 
   return (
@@ -180,21 +185,21 @@ function QueueDialog({
       title={title}
       onClose={onClose}
       actions={
-        queue && (
+        department && (
           <MoreMenu
-            name={queue.name}
+            name={department.name}
             items={[
               {
                 id: 'delete',
                 label: tr('common.delete'),
                 danger: true,
-                question: queue.flows?.length
-                  ? tr('queues.deleteTheQueueUsedByFlows', {
-                      q: queue.name,
-                      flows: joinNames(tr, queue.flows),
+                question: department.flows?.length
+                  ? tr('departments.deleteTheDepartmentUsedByFlows', {
+                      q: department.name,
+                      flows: joinNames(tr, department.flows),
                     })
-                  : tr('queues.deleteTheQueueQItsConversations', { q: queue.name }),
-                onSelect: () => remove(queue.id),
+                  : tr('departments.deleteTheDepartmentQItsConversations', { q: department.name }),
+                onSelect: () => remove(department.id),
               },
             ]}
           />
@@ -202,7 +207,7 @@ function QueueDialog({
       }
       footer={
         <>
-          <button className="primary" type="submit" form="queue" disabled={busy || !people}>
+          <button className="primary" type="submit" form="department" disabled={busy || !people}>
             {tr('common.save')}
           </button>
           <button type="button" onClick={onClose}>
@@ -211,14 +216,14 @@ function QueueDialog({
         </>
       }
     >
-      <form id="queue" className="stack" onSubmit={save} aria-label={title}>
+      <form id="department" className="stack" onSubmit={save} aria-label={title}>
         <label>
           {tr('common.name')}
           <input
             name="name"
             required
-            maxLength={QUEUE_NAME_MAX}
-            defaultValue={queue?.name ?? ''}
+            maxLength={DEPARTMENT_NAME_MAX}
+            defaultValue={department?.name ?? ''}
             placeholder={tr('common.eGSales')}
             autoComplete="off"
           />
@@ -227,7 +232,7 @@ function QueueDialog({
           <span className="field-label">{tr('common.people')}</span>
           <ChipsInput
             label={tr('common.people')}
-            placeholder={tr('queues.addPerson')}
+            placeholder={tr('departments.addPerson')}
             restricted
             suggestions={people ?? []}
             items={members}
@@ -240,32 +245,32 @@ function QueueDialog({
           <select
             value={botId}
             onChange={(e) => setBotId(e.target.value)}
-            aria-describedby="queue-bot-help"
+            aria-describedby="department-bot-help"
           >
-            <option value="">{tr('queues.noBot')}</option>
+            <option value="">{tr('departments.noBot')}</option>
             {bots.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
           </select>
-          <Hint id="queue-bot-help">
-            {queueBotHint(
+          <Hint id="department-bot-help">
+            {departmentBotHint(
               tr,
               bots.find((b) => b.id === botId),
-              queue?.numbers ?? [],
+              department?.numbers ?? [],
             )}
           </Hint>
         </label>
         <Switch
-          label={tr('queues.distributeAutomatically')}
-          description={tr('queues.eachNewConversationGoesToOne')}
+          label={tr('departments.distributeAutomatically')}
+          description={tr('departments.eachNewConversationGoesToOne')}
           checked={auto}
           onChange={setAuto}
         />
         {auto && (
           <label>
-            {tr('queues.limitOfOpenConversationsPerPerson')}
+            {tr('departments.limitOfOpenConversationsPerPerson')}
             <input
               name="maxOpen"
               type="number"
@@ -273,20 +278,20 @@ function QueueDialog({
               required
               min={1}
               max={MAX_OPEN_LIMIT}
-              defaultValue={queue?.maxOpen ?? MAX_OPEN_DEFAULT}
+              defaultValue={department?.maxOpen ?? MAX_OPEN_DEFAULT}
             />
           </label>
         )}
-        {queue && (
+        {department && (
           <p className="muted">
-            {tr('settings.numbersOfTheQueue')}{' '}
+            {tr('settings.numbersOfTheDepartment')}{' '}
             <a href="/numbers">
-              {queue.numbers.map((n) => n.label).join(', ') || tr('queues.noNumbers')}
+              {department.numbers.map((n) => n.label).join(', ') || tr('departments.noNumbers')}
             </a>
-            {queue.bot && (
+            {department.bot && (
               <>
                 {' · '}
-                <a href={`/bots/${queue.bot.id}`}>{tr('settings.openTheBot')}</a>
+                <a href={`/bots/${department.bot.id}`}>{tr('settings.openTheBot')}</a>
               </>
             )}
           </p>

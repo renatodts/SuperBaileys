@@ -11,6 +11,7 @@ export * from './flow.js';
 export * from './follow-up.js';
 export * from './hours.js';
 export * from './http.js';
+export * from './legacy-departments.js';
 export * from './mcp-tools.js';
 export * from './photos.js';
 export * from './products.js';

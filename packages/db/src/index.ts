@@ -47,8 +47,11 @@ export * from './deal-items.js';
 export * from './deal-sales.js';
 export * from './deal-terms.js';
 export * from './deals.js';
+export * from './department-bot.js';
+export * from './departments.js';
 export * from './erase-account.js';
 export * from './erasure.js';
+export * from './excerpt.js';
 export * from './field-values.js';
 export * from './flow-layout.js';
 export * from './group-bots.js';
@@ -71,13 +74,13 @@ export * from './person-keys.js';
 export * from './phone.js';
 export * from './pipelines.js';
 export * from './privacy-requests.js';
-export * from './queue-bot.js';
-export * from './queues.js';
 export * from './quick-replies.js';
 export * from './retention.js';
 export * from './rls-coverage.js';
 export * from './roles.js';
 export * as schema from './schema.js';
+export * from './search.js';
+export * from './search-index.js';
 export * from './signature.js';
 export * from './special.js';
 export * from './start-conversation.js';
@@ -101,6 +104,7 @@ export {
 } from './store-messages.js';
 export * from './store-orders.js';
 export { SALE_GIVE_UP_MS, type SaleFailure, saleBackoffMs } from './store-outbox.js';
+export * from './store-panel-users.js';
 export {
   type AppliedLoss,
   type AppliedSale,

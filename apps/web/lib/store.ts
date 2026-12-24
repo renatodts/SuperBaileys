@@ -294,6 +294,14 @@ export function storeAuditText(
   if (action === 'store.messages') {
     return tr('storeMessages.changed', { who, parts: messageRulesText(tr, detail), where });
   }
+  if (action === 'store.person') {
+    const person = String(detail.person ?? '');
+    if (!detail.user) return tr('storePeople.auditNobody', { who, person, where });
+    const user = String(detail.user);
+    return detail.byEmail
+      ? tr('storePeople.auditByEmail', { person, user, where })
+      : tr('storePeople.auditLinked', { who, person, user, where });
+  }
   const names: Record<string, string> = {
     ...secretLabels(tr),
     baseUrl: tr('store.addressPart'),

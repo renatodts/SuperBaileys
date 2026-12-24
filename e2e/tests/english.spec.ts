@@ -102,7 +102,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MANAGER_EMAIL, '/bots/transcription', /transcription/i],
   [E2E_MANAGER_EMAIL, '/settings/people', /^Invite person$/],
   [E2E_MANAGER_EMAIL, '/settings/people?tab=invitations', /^Invite person$/],
-  [E2E_MANAGER_EMAIL, '/settings/service', /^New queue$/],
+  [E2E_MANAGER_EMAIL, '/settings/service', /^New department$/],
   [E2E_MANAGER_EMAIL, '/settings/service?tab=quick-replies', /^New reply$/],
   [E2E_MANAGER_EMAIL, '/settings/brand', /^App name$/],
   [E2E_MANAGER_EMAIL, '/settings/brand?tab=domain', /^Register domain$/],
@@ -113,6 +113,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_SUPER_EMAIL, '/settings/platform?tab=connections', /^New connection$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For the whole platform$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=currency', /^Currency$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^One or more separate workspaces/],
 ];
 

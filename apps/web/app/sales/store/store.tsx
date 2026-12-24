@@ -21,16 +21,19 @@ import type { StoreContacts } from '../../../lib/store-contacts';
 import type { CheckStatus } from '../../../lib/store-events';
 import { numberChoices } from '../../../lib/store-messages';
 import { type StorePart, storeParts } from '../../../lib/store-parts';
+import { peopleLine, type StorePeople, waitingOf } from '../../../lib/store-people';
 import { useNumbers, useRealtime } from '../../chrome';
 import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
 import { Rows } from '../../settings/parts';
 import { RowsSkeleton } from '../../skeletons';
 import { ErrorLine, Hint, Modal } from '../../ui';
+import { useStorePeople } from '../use-store-people';
 import { ContactsCard } from './contacts-card';
 import { WorkspaceEvents } from './events';
 import { MessagesCard } from './messages-card';
 import { OrdersCard } from './orders-card';
+import { PeopleCard } from './people-card';
 import { SalesCard } from './sales-card';
 
 /** Sales › Store (69-store-products S2, 92-sales-tabs criterion 12): the connection, then what goes and comes. */
@@ -43,7 +46,13 @@ export function StoreSettings({ workspaceId }: { workspaceId: string }) {
   const [check, setCheck] = useState<CheckStatus | null>(null);
   const [test, setTest] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [opened, setOpened] = useState<StorePart | null>(null);
+  // the alert of Sales opens a part; the page then takes it out of the address
+  const [opened, setOpened] = useState<StorePart | null>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('part') === 'people'
+      ? 'people'
+      : null,
+  );
 
   const latest = useRef(0);
   /** False when it could not be read. */
@@ -154,12 +163,21 @@ function StoreParts({
 }) {
   const tr = useT();
   const { numbers } = useNumbers();
+  const team = useStorePeople(workspaceId, true);
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
   const number = numberChoices(tr, numbers, workspaceId, store.messages.defaultNumberId).find(
     (o) => o.value === (store.messages.defaultNumberId ?? ''),
   );
-  const parts = storeParts(tr, { store, queue, orders, contacts, check, number: number?.label });
+  const parts = storeParts(tr, {
+    store,
+    queue,
+    orders,
+    contacts,
+    check,
+    people: team.people,
+    number: number?.label,
+  });
   const title = parts.find((p) => p.id === opened)?.name ?? '';
   const close = () => {
     setAsking(false);
@@ -191,7 +209,15 @@ function StoreParts({
           onClose={() => (dirty ? setAsking(true) : close())}
         >
           <div className="store-part">
-            {opened === 'connection' && <Connection workspaceId={workspaceId} {...of} />}
+            {opened === 'connection' && (
+              <Connection
+                workspaceId={workspaceId}
+                people={team.people}
+                onPeople={() => onOpen('people')}
+                {...of}
+              />
+            )}
+            {opened === 'people' && <PeopleCard store={store} {...team} />}
             {opened === 'sales' && (
               <SalesCard
                 workspaceId={workspaceId}
@@ -341,12 +367,16 @@ function ConnectionForm({
 function Connection({
   workspaceId,
   store,
+  people,
+  onPeople,
   onStore,
   reload,
   onDirty,
 }: {
   workspaceId: string;
   store: StoreView;
+  people: StorePeople | undefined;
+  onPeople: () => void;
   onStore: (s: StoreView) => void;
   reload: () => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
@@ -355,6 +385,7 @@ function Connection({
   const [busy, setBusy] = useState<'test' | 'active' | null>(null);
   const [editing, setEditing] = useState(false);
   const setStateError = useToast('error');
+  const waiting = waitingOf(people).length;
   const [tested, setTested] = useState<StoreTest | null>(null);
   const stopEditing = () => {
     setEditing(false);
@@ -434,6 +465,14 @@ function Connection({
         disabled={busy !== null && busy !== 'active'}
         onChange={(active) => void turn(active)}
       />
+      {store.active && people && waiting > 0 && (
+        <div className="store-people-next">
+          <span className="sale-alert">{peopleLine(tr, people).text}</span>
+          <button type="button" onClick={onPeople}>
+            {tr('storePeople.link')}
+          </button>
+        </div>
+      )}
       <dl className="store-data">
         <div>
           <dt>{tr('store.address')}</dt>

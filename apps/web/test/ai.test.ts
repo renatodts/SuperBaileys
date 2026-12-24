@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { forceTool, parseBudget, parseMaxTokens, parseTemperature, toolState } from '../lib/ai';
+import {
+  connectionActive,
+  connectionUse,
+  forceTool,
+  keyProblem,
+  parseBudget,
+  parseMaxTokens,
+  parseTemperature,
+  toolState,
+  type UsageRow,
+  usageShown,
+} from '../lib/ai';
 import { pt } from './tr';
 
 // 13-ai-agents review fix: typed fields are never silently turned into another value.
@@ -25,6 +36,37 @@ describe('AI form fields (criteria 18, 33)', () => {
     expect(parseBudget(pt, '')).toBeUndefined();
     expect(parseBudget(pt, '-5')).toBeUndefined();
     expect(parseBudget(pt, '1,5')).toBeUndefined();
+  });
+});
+
+describe('a connection on its card (121-ai-connections-layout)', () => {
+  it('is active when a workspace that works may use it, or when Personal has none to give it to', () => {
+    const x = [{ id: 'x', name: 'X' }];
+    expect(connectionActive({ workspaceIds: ['x'] }, x, true)).toBe(true);
+    // only an archived workspace has it
+    expect(connectionActive({ workspaceIds: ['old'] }, x, true)).toBe(false);
+    expect(connectionActive({ workspaceIds: [] }, [], true)).toBe(true);
+    expect(connectionActive({ workspaceIds: [] }, [], false)).toBe(false);
+  });
+
+  it('shows in Personal the use of its workspace alone, and none while it is archived', () => {
+    const rows = [{ workspaceId: 'x' }, { workspaceId: 'old' }] as UsageRow[];
+    expect(usageShown(rows, true, undefined)).toHaveLength(2);
+    expect(usageShown(rows, false, 'x')).toEqual([rows[0]]);
+    expect(usageShown(rows, false, undefined)).toEqual([]);
+  });
+
+  it('says who uses it, and complains of a missing key only where one is needed', () => {
+    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Ainda sem uso');
+    expect(connectionUse(pt, { agents: 0, transcriptions: 1 })).toBe(
+      'Usada na transcrição de áudio',
+    );
+    expect(connectionUse(pt, { agents: 2, transcriptions: 1 })).toBe(
+      'Usada por 2 agentes e na transcrição de áudio',
+    );
+    expect(keyProblem(pt, { preset: 'openai', keyState: 'none' })).toBe('Sem chave');
+    expect(keyProblem(pt, { preset: 'litellm', keyState: 'none' })).toBeNull();
+    expect(keyProblem(pt, { preset: 'litellm', keyState: 'unreadable' })).not.toBeNull();
   });
 });
 

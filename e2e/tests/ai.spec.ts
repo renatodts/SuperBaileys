@@ -119,15 +119,16 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await expect(riviera).not.toBeChecked();
   await riviera.click();
   await expect(riviera).toBeChecked();
+  await expect(toastSaying(page, `Riviera já pode usar Fake ${tag}.`)).toBeVisible();
   await noSideScroll(page);
   await share.getByRole('button', { name: 'Fechar', exact: true }).click();
 
   const row = page.locator('.ai-list > li', { hasText: `Fake ${tag}` });
-  await expect(row).toContainText('Chave ••••1234');
-  await expect(row).toContainText('Liberada para 1 de');
+  await expect(row).toContainText('Ainda sem uso');
+  await expect(row).toContainText('Disponível para 1 de');
   await expect(page.getByText(KEY)).toHaveCount(0);
   await row.getByRole('button', { name: 'Testar' }).click();
-  await expect(row.getByRole('status')).toContainText('Conectado. 2 modelos disponíveis.');
+  await expect(toastSaying(page, `Fake ${tag}: conectada, 2 modelos disponíveis.`)).toBeVisible();
   await noSideScroll(page);
 
   // the agent, in the workspace that may use it
@@ -179,7 +180,9 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await expect(warning).toContainText('Peça a quem administra a plataforma para marcar.');
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/settings/platform?tab=connections');
+  await expect(row).toContainText('Usada por 1 agente');
   await row.getByRole('button', { name: 'Editar' }).click();
+  await expect(form).toContainText('que termina em 1234');
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
@@ -193,9 +196,9 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   // in use there, it is not taken away
   await row.getByRole('button', { name: 'Escolher workspaces' }).click();
   await riviera.click();
-  await expect(share.getByRole('alert')).toContainText(
-    `Em uso pelo agente Vendas ${tag} (Riviera)`,
-  );
+  await expect(
+    page.getByText(`Em uso pelo agente Vendas ${tag} (Riviera)`, { exact: false }),
+  ).toBeVisible();
   await expect(riviera).toBeChecked();
   await login(page, E2E_MANAGER_EMAIL);
   await page.goto(agentUrl);

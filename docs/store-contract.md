@@ -15,6 +15,7 @@ What an online store answers so that a workspace can connect it to SuperBaileys,
 | [Messages the store asks for](#messages-the-store-asks-for) | a WhatsApp message sent by a click in the store's panel |
 | [Sales the store asks for](#sales-the-store-asks-for)       | a sale made, changed or given up in the store's panel   |
 | [GET /orders](#get-orders)                                  | the orders again, for the daily check                   |
+| [GET /team](#get-team)                                      | who works in the store, to say whose a sale is          |
 | [Reading what changed](#reading-what-changed)               | what the store asks to catch up                         |
 | [Trying again](#trying-again)                               | what is repeated, when, and what is not                 |
 | [Errors](#errors)                                           | what the panel says for each answer                     |
@@ -368,8 +369,8 @@ is asked at the same address as the [orders](#orders), signed the same way:
 - `purpose` is `sale_link`, `payment_reminder`, `pickup`, `tracking`, `undelivered` or `other`.
 - The contact is found by `id`, then by `whatsapp`, with or without the ninth digit; else it is created. When the two disagree, it
   goes to the number of our contact. Nothing we already know is replaced.
-- `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
-  `orderNumber` are kept for the record, and may be left out; with `sale_link`, `saleId` is what sets `linkSentAt` of the sale.
+- `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, is the `id` of
+  [the person](#get-team). `saleId` and `orderNumber` are kept for the record. The three may be left out; with `sale_link`, `saleId` is what sets `linkSentAt` of the sale.
 - It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Settings → Sales → Store**.
   If that number is disconnected nothing is sent, and no other is used.
 
@@ -465,7 +466,8 @@ same address, signed the same way, with the same rules of `requestId`, `timestam
   `id` known here, it is 422 `invalid`. An empty text counts as `null`.
 - With an `email` and no `whatsapp`, the e-mail is kept in the field chosen there, in **Sales**. With none chosen, a contact field for it is
   made and chosen. A contact that already has another e-mail in that field keeps it, and the answer says that one.
-- The deal is won, has no owner, and is in the first stage of the default pipeline. No bot and no message comes from it.
+- The deal is won and is in the first stage of the default pipeline. Its owner is the user that `requestedById` is linked to
+  ([GET /team](#get-team)), and nobody when there is none. Only a new sale says so: who changes or gives one up later does not. No bot and no message comes from it.
 - The products, their names and prices come from `/info` and `/products`, which the store must be able to answer while it waits. The largest
   discount is the one of `/info`; what an agent may do here does not count.
 - `sold_out` and `not_for_sale` only refuse a new sale with `received: false`. `available: null` never ends.
@@ -528,6 +530,45 @@ Authorization: Bearer <the store API key>
   environment, is skipped and shown to the admin.
 - A 400 to a point that the store does not know makes the reading start from the beginning. Any other failure is
   tried again after 1, 2, 4 minutes up to one hour, from the same point, and never holds the sales or the contacts.
+
+## GET /team
+
+Optional: the people who work in the store's panel, so that a sale one of them makes there has the right owner here.
+
+```http
+GET https://store.example/api/integration/team
+Authorization: Bearer <the store API key>
+```
+
+```json
+{
+  "people": [{ "id": "op_17", "name": "Bia Reis", "email": "bia@store.example", "active": true }]
+}
+```
+
+- `id`, up to 100 characters, is the same as `requestedById` in what the store asks for. It stays when the name or the e-mail
+  changes, and comes only once in the list. At most 500 people, never a customer.
+- `email` finds the user here with the same one, whatever the case of the letters. It may be `null`. `active` is false for
+  who left; keep them in the list while they have sales.
+- A person is linked by `email` only while they have nobody, and only to a user that no other person of the store has. An admin
+  may link by hand, also several people to one user. A link stays when the `email` changes later.
+- The store does not give the e-mail of somebody of its team, of now or of before, to another person.
+- It is read when the store is tested or turned on, every hour while it is on, when the store says that it [changed](#when-the-team-changes),
+  and when an admin opens **People of the store** in **Settings → Sales → Store**.
+- Any other answer (404 of a store without this route, 401, 429, 503, silence, a broken list) changes nothing: it is never an
+  empty list. Who is no longer in the list keeps their link.
+
+### When the team changes
+
+Optional: without it, a change is known within an hour. When somebody joins or leaves the store's panel, or changes name or
+e-mail, the store sends a message to the address of the [orders](#orders), signed and repeated in the same way:
+
+```json
+{ "type": "team.changed", "timestamp": "2026-12-24T12:00:00.000Z", "data": {} }
+```
+
+It says only that something changed: never put a name or an e-mail in it, what comes in `data` is not read. The answer is 200
+`{ "applied": true }`, and `GET /team` is asked right after.
 
 ## Reading what changed
 

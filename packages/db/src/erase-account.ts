@@ -3,7 +3,15 @@ import { type AuditActor, audit, type Manager, removeMember } from './accounts.j
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { withOldKeys } from './legacy-organizations.js';
-import { auditLog, deals, invitations, users, workspaceMembers, workspaces } from './schema.js';
+import {
+  auditLog,
+  deals,
+  invitations,
+  storePanelUsers,
+  users,
+  workspaceMembers,
+  workspaces,
+} from './schema.js';
 
 // What only who operates the installation does (93-privacy criterion 31), from the command line and with the owner's
 // connection: the end of a workspace's contract, and the account of somebody of a team.
@@ -62,7 +70,7 @@ export async function eraseWorkspace(
 
 /**
  * The account of a person of a team: they leave every workspace as when somebody removes them (chats go back to
- * the queue; the last admin is refused), then the account goes. What they did stays in
+ * Waiting; the last admin is refused), then the account goes. What they did stays in
  * the log with their name, without their e-mail.
  */
 export async function eraseUser(tx: Tx, actor: AuditActor, email: string): Promise<void> {
@@ -92,6 +100,16 @@ export async function eraseUser(tx: Tx, actor: AuditActor, email: string): Promi
       or(
         and(eq(auditLog.targetType, 'user'), eq(auditLog.targetId, u.id)),
         sql`lower(${auditLog.detail} ->> 'email') = ${u.email.toLowerCase()}`,
+      ),
+    );
+  // the store's list of its team has them too (122-store-people)
+  await tx
+    .update(storePanelUsers)
+    .set({ name: null, email: null })
+    .where(
+      or(
+        eq(storePanelUsers.userId, u.id),
+        sql`lower(${storePanelUsers.email}) = ${u.email.toLowerCase()}`,
       ),
     );
   await tx.delete(users).where(eq(users.id, u.id));

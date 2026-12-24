@@ -3,14 +3,11 @@
 import { Drawer } from '@superbaileys/ui';
 import Link from 'next/link';
 import { Fragment, useRef, useState } from 'react';
-import type { SectionId, SettingsSection } from '../../lib/settings';
+import { type SectionId, type SettingsSection, startsGroup } from '../../lib/settings';
 import { useT } from '../i18n';
 import { Icon } from '../visual';
 
 const PHONE = '(max-width: 820px)';
-/** The first category that is not of one workspace: a line goes before it. */
-const isWide = (s: SettingsSection) => s.id === 'platform';
-
 /** The dot of a category with an update to see. */
 function Mark() {
   const tr = useT();
@@ -37,10 +34,9 @@ function Links({
   /** In the drawer, the category that is open only closes it. */
   onCurrent?: () => void;
 }) {
-  const first = sections.find(isWide);
-  return sections.map((s) => (
+  return sections.map((s, i) => (
     <Fragment key={s.id}>
-      {s === first && <hr />}
+      {startsGroup(sections, i) && <hr />}
       <Link
         prefetch={false}
         href={`/settings/${s.id}${s.workspace && workspace ? `?workspace=${workspace}` : ''}`}

@@ -69,6 +69,36 @@ export const storeProductsSchema = z.object({
     .refine((list) => new Set(list.map((p) => p.variantId)).size === list.length),
 });
 
+/** Most people of a team in one answer. */
+const TEAM_MAX = 500;
+
+export const teamPersonSchema = z.object({
+  /** The same as `requestedById`; it stays when their name or e-mail changes. */
+  id: z.string().min(1).max(100).refine(noNul),
+  name: z
+    .string()
+    .transform((v) => line(v, 120))
+    .refine((v) => v.length > 0),
+  /** Finds who they are here; never a customer's. */
+  email: z
+    .string()
+    .trim()
+    .max(320)
+    .refine(noNul)
+    .nullish()
+    .transform((v) => v || null),
+  /** False: they left the store. */
+  active: z.boolean(),
+});
+export type TeamPerson = z.infer<typeof teamPersonSchema>;
+
+export const storeTeamSchema = z.object({
+  people: z
+    .array(teamPersonSchema)
+    .max(TEAM_MAX)
+    .refine((list) => new Set(list.map((p) => p.id)).size === list.length),
+});
+
 /** The states and problems the panel has words for; a store may answer others. */
 export const SALE_STATES = ['waiting', 'paying', 'ordered', 'canceled'] as const;
 export const SALE_PROBLEMS = [
@@ -276,6 +306,10 @@ export function readOrderEvent(message: unknown, simHosts: readonly string[] = [
   return readOrder(envelope.data.data, simHosts);
 }
 
+/** The store says that its team changed (122-store-people criterion 16): what changed is read, never told. */
+export const isTeamChanged = (message: unknown): boolean =>
+  z.object({ type: z.literal('team.changed') }).safeParse(message).success;
+
 /** `GET /orders`: each order is read apart, so one that is no order never hides the others. */
 export const storeOrdersSchema = z.object({
   orders: z.array(z.unknown()),
@@ -323,7 +357,7 @@ const requestSchema = z.object({
   requestedBy: words(120)
     .transform((s) => line(s, 120))
     .refine((s) => s.length > 0),
-  /** The store's own; kept for the record and never read. */
+  /** The store's own: who made a new sale is its owner here (AD-143). It gives no access. */
   requestedById: orNull(words(100)),
 });
 

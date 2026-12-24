@@ -27,7 +27,7 @@ export const trace = {
   lineTagged: 'Added the tag {tag}',
   lineHadTag: 'Already had the tag {tag}',
   lineHandoff: 'Passed to an attendant',
-  lineQueue: 'Passed to the queue',
+  lineDepartment: 'Passed to the department',
   lineEnd: 'Ended the bot',
   lineResolved: 'Ended and resolved the conversation',
   lineAiReply: 'AI answered',

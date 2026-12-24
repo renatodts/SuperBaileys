@@ -98,7 +98,7 @@ const TOP_ROOM = 112;
 
 /**
  * The page of a flow (11-bot criteria 3-6, 23, 32-34; 98-flow-editor-full-page): its canvas fills
- * the window and everything else floats over it. The page has no `TopBar`, so it tells the queues
+ * the window and everything else floats over it. The page has no `TopBar`, so it tells the departments
  * that the person is here by itself.
  */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
@@ -125,7 +125,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   // of the "Deal" step (87-bot-deal-fields criterion 1); null until read
   const [people, setPeople] = useState<Choice[] | null>(null);
   const [dealFields, setDealFields] = useState<FieldDef[] | null>(null);
-  const [queues, setQueues] = useState<Choice[]>([]);
+  const [departments, setDepartments] = useState<Choice[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -208,7 +208,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         api<{ pipelines: Funnel[] }>(`/workspaces/${a.workspaceId}/pipelines`).catch(() => ({
           pipelines: [] as Funnel[],
         })),
-        api<Choice[]>(`/queues?workspaceId=${a.workspaceId}`).catch(() => [] as Choice[]),
+        api<Choice[]>(`/departments?workspaceId=${a.workspaceId}`).catch(() => [] as Choice[]),
         api<Choice[]>(`/workspaces/${a.workspaceId}/assignees`).catch(() => null),
         api<FieldDef[]>(`/deal-fields?workspaceId=${a.workspaceId}`).catch(() => null),
       ]);
@@ -216,7 +216,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setDealFields(deal);
       setCredentials(vault.items);
       setFunnels(funnel.pipelines);
-      setQueues(lines.map((x) => ({ id: x.id, name: x.name })));
+      setDepartments(lines.map((x) => ({ id: x.id, name: x.name })));
       setAiAgents(ais?.map((x) => ({ id: x.id, name: x.name })) ?? null);
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
@@ -496,7 +496,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     agents: nameOf(aiAgents ?? []),
     flows: nameOf(flows),
     tags: nameOf(tags),
-    queues: nameOf(queues),
+    departments: nameOf(departments),
     stages: stageNames(funnels),
     pipelines: nameOf(funnels.length > 1 ? funnels : funnels.map((p) => ({ ...p, name: '' }))),
   };
@@ -782,7 +782,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 funnels={funnels}
                 people={people}
                 dealFields={dealFields}
-                queues={queues}
+                departments={departments}
                 maxMessages={Number(draft.maxMessages) || 20}
                 problems={problems.filter((p) => p.stepId === stepId)}
                 variables={stepVariables(tr, draft.flow, stepId, outside, fields, known)}

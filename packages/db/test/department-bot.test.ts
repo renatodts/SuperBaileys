@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { asc, desc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type BotOutcome,
   botOnEnter,
@@ -22,6 +22,15 @@ import {
 import { type AiTurnRef, applyAiTurn } from '../src/bot-ai.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
+import { departmentEntriesDue } from '../src/department-bot.js';
+import {
+  createDepartment,
+  deleteDepartment,
+  distributeDepartments,
+  moveToDepartment,
+  openedByOwner,
+  updateDepartment,
+} from '../src/departments.js';
 import {
   type Actor,
   conversationBot,
@@ -32,15 +41,6 @@ import {
   setConversationBot,
   takeConversation,
 } from '../src/inbox.js';
-import { queueEntriesDue } from '../src/queue-bot.js';
-import {
-  createQueue,
-  deleteQueue,
-  distributeQueues,
-  moveToQueue,
-  openedByOwner,
-  updateQueue,
-} from '../src/queues.js';
 import {
   aiAgents,
   aiConnections,
@@ -49,8 +49,8 @@ import {
   botRuns,
   contacts,
   conversations,
+  departments,
   messages,
-  queues,
   users,
   waNumbers,
   workspaceMembers,
@@ -59,6 +59,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
+import { expectStoredNames } from './stored-names.js';
 
 // The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
 vi.mock('../src/bot-say.js', async (original) => ({
@@ -66,8 +67,8 @@ vi.mock('../src/bot-say.js', async (original) => ({
   OPENING_WAIT_MS: 0,
 }));
 
-// 75-queue-bot (AD-095): a queue's own bot. "Triage" answers on the number and sends customers to
-// Sales or Support; "Seller" and "Helper" are the bots of those queues.
+// 75-queue-bot (AD-095): a department's own bot. "Triage" answers on the number and sends customers to
+// Sales or Support; "Seller" and "Helper" are the bots of those departments.
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -141,7 +142,11 @@ afterAll(async () => {
 
 const flowOf = (steps: Record<string, unknown>, start: string) =>
   ({ version: 2, start, steps }) as Flow;
-const toQueue = (queueId: string) => ({ type: 'queue', queueId, text: 'Um momento' });
+const toDepartment = (departmentId: string) => ({
+  type: 'department',
+  departmentId,
+  text: 'Um momento',
+});
 /** Asks one thing, then goes to `end`. */
 const ask = (text: string, end: unknown) =>
   flowOf(
@@ -163,9 +168,9 @@ const save = (agentId: string, flow: Flow, over: Parameters<typeof updateAgent>[
       ...over,
     }),
   );
-const makeQueue = (name: string, botAgentId: string | null, autoAssign = false) =>
+const makeDepartment = (name: string, botAgentId: string | null, autoAssign = false) =>
   inX((tx) =>
-    createQueue(tx, actor, {
+    createDepartment(tx, actor, {
       workspaceId: id.x,
       name,
       autoAssign,
@@ -174,14 +179,17 @@ const makeQueue = (name: string, botAgentId: string | null, autoAssign = false) 
       botAgentId,
     }),
   ).then((q) => q.id);
-const setQueueBot = (queueId: string, botAgentId: string | null) =>
-  inX((tx) => updateQueue(tx, actor, queueId, { botAgentId }));
+const setDepartmentBot = (departmentId: string, botAgentId: string | null) =>
+  inX((tx) => updateDepartment(tx, actor, departmentId, { botAgentId }));
 /** The links are older than the messages, which carry WhatsApp's whole second. */
 const oldLinks = () =>
   asOwner(async (tx) => {
     await tx.update(waNumbers).set({ botLinkedAt: later(-HOUR) });
-    await tx.update(queues).set({ botLinkedAt: later(-HOUR) });
+    await tx.update(departments).set({ botLinkedAt: later(-HOUR) });
   });
+
+// whatever a test wrote, v0.1.0 can read (124-departments criterion 4)
+afterEach(() => expectStoredNames(owner.db));
 
 beforeEach(async () => {
   seq += 1;
@@ -190,18 +198,18 @@ beforeEach(async () => {
     await tx.delete(botRuns);
     await tx.delete(messages);
     await tx.delete(conversations);
-    await tx.delete(queues);
+    await tx.delete(departments);
     await tx.delete(botAgents).where(eq(botAgents.workspaceId, id.x));
-    await tx.update(waNumbers).set({ queueId: null });
+    await tx.update(waNumbers).set({ departmentId: null });
   });
   for (const k of ['triage', 'seller', 'helper'] as const) {
     bot[k] = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: k }))).id;
   }
   await save(bot.seller, ask('Qual produto?', person));
   await save(bot.helper, ask('Qual problema?', person));
-  sales = await makeQueue('Vendas', bot.seller);
-  support = await makeQueue('Suporte', bot.helper);
-  await save(bot.triage, ask('Seu nome?', toQueue(sales)));
+  sales = await makeDepartment('Vendas', bot.seller);
+  support = await makeDepartment('Suporte', bot.helper);
+  await save(bot.triage, ask('Seu nome?', toDepartment(sales)));
   await inX((tx) => setNumberBot(tx, actor, id.number, bot.triage));
   await oldLinks();
 });
@@ -238,14 +246,14 @@ const lines = async (event: string) =>
     .map((m) => m.payload as Record<string, unknown>)
     .filter((p) => p?.event === event);
 /** What the worker does every 10 s: the entries due, each as its `bot.enter`. */
-const due = (now?: Date) => queueEntriesDue(app.db, now);
+const due = (now?: Date) => departmentEntriesDue(app.db, now);
 const enter = async (now?: Date) => {
   const out: string[] = [];
   for (const e of await due(now)) out.push(...texts(await botOnEnter(app.db, e, now)));
   return out;
 };
 const sweep = (now?: Date) =>
-  distributeQueues(app.db, { workspaceIds: [id.x] }, [id.user], now ? { now } : {});
+  distributeDepartments(app.db, { workspaceIds: [id.x] }, [id.user], now ? { now } : {});
 /** A customer who went through Triage and now waits for Sales. */
 const triaged = async () => {
   expect(texts(await customer('oi'))).toEqual(['Seu nome?']);
@@ -256,9 +264,9 @@ const take = async () => inX(async (tx) => takeConversation(tx, (await conv()).i
 const waitingFor = { status: 'waiting', ownerType: 'none' };
 
 describe('the link (1)', () => {
-  it('is saved with the queue, audited, listed on both sides, and refuses another workspace', async () => {
-    const q = await inX((tx) => updateQueue(tx, actor, sales, { botAgentId: bot.helper }));
-    expect(q.queue.bot).toMatchObject({ id: bot.helper, name: 'helper', active: true });
+  it('is saved with the department, audited, listed on both sides, and refuses another workspace', async () => {
+    const q = await inX((tx) => updateDepartment(tx, actor, sales, { botAgentId: bot.helper }));
+    expect(q.department.bot).toMatchObject({ id: bot.helper, name: 'helper', active: true });
     const detail = async () =>
       (
         await asOwner((tx) =>
@@ -268,11 +276,12 @@ describe('the link (1)', () => {
         .map((r) => [r.action, (r.detail as { bot?: unknown }).bot])
         .sort();
     expect(await detail()).toEqual([
-      ['queue.created', 'seller'],
-      ['queue.updated', 'helper'],
+      ['department.created', 'seller'],
+      ['department.updated', 'helper'],
     ]);
     const list = await inX((tx) => listAgents(tx, actor, id.x));
-    const names = (a: { queues: { name: string }[] } | undefined) => a?.queues.map((x) => x.name);
+    const names = (a: { departments: { name: string }[] } | undefined) =>
+      a?.departments.map((x) => x.name);
     expect(names(list.items.find((a) => a.id === bot.helper))).toEqual(['Suporte', 'Vendas']);
     expect(names(list.items.find((a) => a.id === bot.seller))).toEqual([]);
     expect(names(await inX((tx) => getAgent(tx, actor, bot.helper)))).toEqual([
@@ -280,25 +289,30 @@ describe('the link (1)', () => {
       'Vendas',
     ]);
     // the same choice again writes nothing
-    await setQueueBot(sales, bot.helper);
+    await setDepartmentBot(sales, bot.helper);
     expect(await detail()).toHaveLength(2);
-    await expect(setQueueBot(sales, bot.foreign)).rejects.toEqual(code('invalid_agent'));
-    await expect(setQueueBot(sales, randomUUID())).rejects.toEqual(code('invalid_agent'));
-    await expect(makeQueue('Outra', bot.foreign)).rejects.toEqual(code('invalid_agent'));
-    expect((await setQueueBot(sales, null)).queue.bot).toBeNull();
+    await expect(setDepartmentBot(sales, bot.foreign)).rejects.toEqual(code('invalid_agent'));
+    await expect(setDepartmentBot(sales, randomUUID())).rejects.toEqual(code('invalid_agent'));
+    await expect(makeDepartment('Outra', bot.foreign)).rejects.toEqual(code('invalid_agent'));
+    expect((await setDepartmentBot(sales, null)).department.bot).toBeNull();
   });
 });
 
 describe('which bot answers (2, 3, 4)', () => {
-  const feed = (queueId: string | null) => asOwner((tx) => tx.update(waNumbers).set({ queueId }));
+  const feed = (departmentId: string | null) =>
+    asOwner((tx) => tx.update(waNumbers).set({ departmentId }));
 
-  it("the bot of the number's queue goes before the number's, and names itself", async () => {
+  it("the bot of the number's department goes before the number's, and names itself", async () => {
     await feed(sales);
     expect(texts(await customer('oi'))).toEqual(['Qual produto?']);
-    expect(await runs()).toMatchObject([{ trigger: 'queue', queueId: sales, agentId: bot.seller }]);
-    expect(await lines('bot_start')).toMatchObject([{ agentName: 'seller', queueName: 'Vendas' }]);
+    expect(await runs()).toMatchObject([
+      { trigger: 'department', departmentId: sales, agentId: bot.seller },
+    ]);
+    expect(await lines('bot_start')).toMatchObject([
+      { agentName: 'seller', departmentName: 'Vendas' },
+    ]);
     expect(texts(await customer('camisa'))).toEqual(['Vou chamar alguém']);
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueId: sales });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentId: sales });
   });
 
   it('answers on a number with no bot too', async () => {
@@ -330,7 +344,7 @@ describe('which bot answers (2, 3, 4)', () => {
     expect(texts(await customer('voltei', {}, later(3_000)))).toEqual([]);
   });
 
-  it('ends its runs when changed, removed, switched off or the queue is deleted', async () => {
+  it('ends its runs when changed, removed, switched off or the department is deleted', async () => {
     await feed(sales);
     const talking = async () => {
       await asOwner(async (tx) => {
@@ -342,23 +356,23 @@ describe('which bot answers (2, 3, 4)', () => {
     };
     const ended = async () => {
       expect(await runs()).toMatchObject([{ endReason: 'agent_off' }]);
-      expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+      expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     };
     await talking();
-    expect((await setQueueBot(sales, bot.helper)).conversations).toHaveLength(1);
+    expect((await setDepartmentBot(sales, bot.helper)).conversations).toHaveLength(1);
     await ended();
-    await setQueueBot(sales, bot.seller);
+    await setDepartmentBot(sales, bot.seller);
     await oldLinks();
     await talking();
     await inX((tx) => updateAgent(tx, actor, bot.seller, { active: false }));
     await ended();
     await inX((tx) => updateAgent(tx, actor, bot.seller, { active: true }));
     await talking();
-    expect(await inX((tx) => deleteQueue(tx, actor, sales))).toHaveLength(1);
+    expect(await inX((tx) => deleteDepartment(tx, actor, sales))).toHaveLength(1);
     await ended();
   });
 
-  it('changing the number leaves the run of the queue alone', async () => {
+  it('changing the number leaves the run of the department alone', async () => {
     await feed(sales);
     await customer('oi');
     await inX((tx) => setNumberBot(tx, actor, id.number, bot.helper));
@@ -366,7 +380,7 @@ describe('which bot answers (2, 3, 4)', () => {
   });
 
   it('linking starts nothing for who waits, nor through an old timer', async () => {
-    await setQueueBot(sales, null);
+    await setDepartmentBot(sales, null);
     await feed(sales);
     await save(bot.triage, ask('Seu nome?', person), {
       entry: { mode: 'after_minutes', minutes: 1 },
@@ -377,7 +391,7 @@ describe('which bot answers (2, 3, 4)', () => {
     const timeout = (await customer('oi', { timestamp: Math.floor(Date.now() / 1000) - 5 }))
       .schedule.timeout;
     expect(timeout).toBeTruthy();
-    await setQueueBot(sales, bot.seller);
+    await setDepartmentBot(sales, bot.seller);
     expect(await due(later(2 * MIN))).toEqual([]);
     const fired = await botOnTimeout(app.db, timeout as never, later(MIN));
     expect(texts(fired)).toEqual([]);
@@ -385,23 +399,28 @@ describe('which bot answers (2, 3, 4)', () => {
     await oldLinks();
     const next = (await customer('tem alguém?')).schedule.timeout;
     expect(texts(await botOnTimeout(app.db, next as never, later(MIN)))).toEqual(['Qual produto?']);
-    expect((await runs())[0]).toMatchObject({ trigger: 'queue', queueId: sales });
+    expect((await runs())[0]).toMatchObject({ trigger: 'department', departmentId: sales });
   });
 });
 
 describe("a flow's transfer (5, 6, 9-11)", () => {
-  it('starts the bot of the queue by itself, once, and then waits for a person', async () => {
+  it('starts the bot of the department by itself, once, and then waits for a person', async () => {
     const c = await triaged();
-    expect(c).toMatchObject({ ...waitingFor, queueId: sales, botHold: false, queueHold: true });
-    expect(c.queueBotAt).toBeInstanceOf(Date);
+    expect(c).toMatchObject({
+      ...waitingFor,
+      departmentId: sales,
+      botHold: false,
+      departmentHold: true,
+    });
+    expect(c.departmentBotAt).toBeInstanceOf(Date);
     const [entry] = await due();
     expect(await enter()).toEqual(['Qual produto?']);
-    expect(await conv()).toMatchObject({ ownerType: 'bot', queueBotAt: null });
+    expect(await conv()).toMatchObject({ ownerType: 'bot', departmentBotAt: null });
     // the same job again, and the next sweep, do nothing
     expect(texts(await botOnEnter(app.db, entry as EnterRef))).toEqual([]);
     expect(await enter()).toEqual([]);
     expect(texts(await customer('camisa'))).toEqual(['Vou chamar alguém']);
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueId: sales });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentId: sales });
     expect(await enter()).toEqual([]);
     expect(texts(await customer('alguém?'))).toEqual([]);
     expect(await runs()).toHaveLength(2);
@@ -413,14 +432,14 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     expect(await enter()).toEqual([]);
   });
 
-  it('a queue with no bot, or with one that is off, holds as before', async () => {
+  it('a department with no bot, or with one that is off, holds as before', async () => {
     await inX((tx) => updateAgent(tx, actor, bot.seller, { active: false }));
-    expect(await triaged()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+    expect(await triaged()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     expect(await due()).toEqual([]);
   });
 
   it('waits for the last words of the bot before it', async () => {
-    await save(bot.triage, ask('Seu nome?', toQueue(sales)), {
+    await save(bot.triage, ask('Seu nome?', toDepartment(sales)), {
       simulate: { on: true, minSeconds: 5, maxSeconds: 5 },
     });
     const sendAll = async () => {
@@ -439,15 +458,15 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     await customer('oi');
     await sendAll();
     await customer('Bia');
-    expect((await conv()).queueBotAt).toBeNull();
+    expect((await conv()).departmentBotAt).toBeNull();
     expect(await enter()).toEqual([]);
     await sendAll();
     expect(await enter()).toEqual(['Qual produto?']);
   });
 
-  it('a planned message of the bot of the queue leaves, on a number with no bot', async () => {
+  it('a planned message of the bot of the department leaves, on a number with no bot', async () => {
     await inX((tx) => setNumberBot(tx, actor, id.number, null));
-    await asOwner((tx) => tx.update(waNumbers).set({ queueId: sales }));
+    await asOwner((tx) => tx.update(waNumbers).set({ departmentId: sales }));
     await save(bot.seller, ask('Qual produto?', person), {
       simulate: { on: true, minSeconds: 1, maxSeconds: 1 },
     });
@@ -472,9 +491,9 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
       d.setUTCHours(h, 5, 0, 0);
       return d;
     };
-    await asOwner((tx) => tx.update(conversations).set({ queueBotAt: at(12) }));
+    await asOwner((tx) => tx.update(conversations).set({ departmentBotAt: at(12) }));
     await asOwner((tx) => tx.update(messages).set({ createdAt: at(11) }));
-    await asOwner((tx) => tx.update(queues).set({ botLinkedAt: at(1) }));
+    await asOwner((tx) => tx.update(departments).set({ botLinkedAt: at(1) }));
     expect(await due(at(13))).toEqual([]);
     expect(await enter(at(18))).toEqual(['Qual produto?']);
   });
@@ -492,7 +511,7 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     const said = await enter(later(11 * MIN));
     expect(said).toHaveLength(1);
     expect(said[0]).not.toBe('Qual produto?');
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
   });
 
   it('a message of the offline batch that asks for a person is read too (6)', async () => {
@@ -514,7 +533,7 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     await save(bot.seller, ask('Qual produto?', person), {
       entry: { mode: 'after_minutes', minutes: 10 },
     });
-    await inX((tx) => updateQueue(tx, actor, sales, { autoAssign: true }));
+    await inX((tx) => updateDepartment(tx, actor, sales, { autoAssign: true }));
     await triaged();
     // the customer writing does not start it, nor sets another timer
     expect(await customer('oi?')).toMatchObject({ sends: [], schedule: {} });
@@ -528,12 +547,12 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
   });
 
   it('opened by who got it: the bot is out', async () => {
-    await inX((tx) => updateQueue(tx, actor, sales, { autoAssign: true }));
+    await inX((tx) => updateDepartment(tx, actor, sales, { autoAssign: true }));
     const c = await triaged();
     await sweep(later(MIN));
     await inX((tx) => openedByOwner(tx, c.id, id.user));
     await inX((tx) => releaseConversation(tx, c.id, actor));
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     expect(await enter(later(2 * MIN))).toEqual([]);
   });
 
@@ -548,7 +567,7 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
   it('a handoff word, silence and a plain handoff wait for a person', async () => {
     expect(texts(await customer('oi'))).toEqual(['Seu nome?']);
     await customer('atendente');
-    expect(await conv()).toMatchObject({ botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ botHold: true, departmentBotAt: null });
 
     phone = `${phone.slice(0, -4)}9999`;
     await asOwner((tx) => tx.delete(conversations));
@@ -560,12 +579,12 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
       runId: r?.id as string,
       turn: r?.turn as number,
     });
-    expect(await conv()).toMatchObject({ botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ botHold: true, departmentBotAt: null });
     expect(await due()).toEqual([]);
   });
 
   it.each([true, false])(
-    "an AI chat's own queue is for people; a route to the block is not (simulate %s)",
+    "an AI chat's own department is for people; a route to the block is not (simulate %s)",
     async (on) => {
       const flow = flowOf(
         {
@@ -573,10 +592,10 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
             type: 'ai',
             agentId: id.ai,
             goal: 'Ajudar',
-            queueId: sales,
+            departmentId: sales,
             routes: [{ name: 'vendas', when: 'comprar', next: 'f' }],
           },
-          f: { type: 'queue', queueId: sales },
+          f: { type: 'department', departmentId: sales },
         },
         'ia',
       );
@@ -608,45 +627,53 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
       await save(bot.triage, flow, { simulate: { on, minSeconds: 1, maxSeconds: 1 } });
       const attendant = { kind: 'attendant', text: 'Vou chamar', summary: null };
       expect(await turn(attendant)).toMatchObject({
-        queueId: sales,
+        departmentId: sales,
         botHold: true,
-        queueBotAt: null,
+        departmentBotAt: null,
       });
       const route = { kind: 'route', name: 'vendas', text: 'Certo', vars: {}, summary: null };
       const c = await turn(route);
-      expect(c).toMatchObject({ queueId: sales, botHold: false });
-      expect(c.queueBotAt).toBeInstanceOf(Date);
+      expect(c).toMatchObject({ departmentId: sales, botHold: false });
+      expect(c.departmentBotAt).toBeInstanceOf(Date);
     },
   );
 
-  it('a bot that transfers to its own queue, or to one with the same bot, hands to people', async () => {
-    await save(bot.seller, ask('Qual produto?', toQueue(sales)));
+  it('a bot that transfers to its own department, or to one with the same bot, hands to people', async () => {
+    await save(bot.seller, ask('Qual produto?', toDepartment(sales)));
     await triaged();
     await enter();
     await customer('camisa');
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
-    const twin = await makeQueue('Vendas 2', bot.seller);
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
+    const twin = await makeDepartment('Vendas 2', bot.seller);
     await oldLinks();
-    await save(bot.seller, ask('Qual produto?', toQueue(twin)));
+    await save(bot.seller, ask('Qual produto?', toDepartment(twin)));
     await inX(async (tx) => setConversationBot(tx, (await conv()).id, actor, true));
     expect(texts(await customer('oi', {}, later(1_500)))).toEqual(['Qual produto?']);
     await customer('camisa', {}, later(1_600));
-    expect(await conv()).toMatchObject({ queueId: twin, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({
+      departmentId: twin,
+      botHold: true,
+      departmentBotAt: null,
+    });
   });
 
   it('a flow the run continued in does not start again by its own transfer (10)', async () => {
-    await save(bot.seller, ask('Qual produto?', toQueue(sales)));
+    await save(bot.seller, ask('Qual produto?', toDepartment(sales)));
     await save(bot.triage, ask('Seu nome?', { type: 'bridge', flowId: bot.seller }));
     await customer('oi');
     expect(texts(await customer('Bia'))).toEqual(['Qual produto?']);
     await customer('camisa');
-    expect(await conv()).toMatchObject({ queueId: sales, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({
+      departmentId: sales,
+      botHold: true,
+      departmentBotAt: null,
+    });
     expect(await enter()).toEqual([]);
   });
 
   it('two bots passing the customer to each other stop at three runs, and the line says so', async () => {
-    await save(bot.seller, ask('Qual produto?', toQueue(support)));
-    await save(bot.helper, ask('Qual problema?', toQueue(sales)));
+    await save(bot.seller, ask('Qual produto?', toDepartment(support)));
+    await save(bot.helper, ask('Qual problema?', toDepartment(sales)));
     await triaged();
     expect(await enter()).toEqual(['Qual produto?']);
     await customer('a');
@@ -655,26 +682,30 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     expect(await enter()).toEqual(['Qual produto?']);
     await customer('c');
     expect(await enter()).toEqual([]);
-    expect(await conv()).toMatchObject({ queueId: support, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({
+      departmentId: support,
+      botHold: true,
+      departmentBotAt: null,
+    });
     expect((await lines('bot_end')).at(-1)).toMatchObject({
-      queueName: 'Suporte',
-      queueBotLimit: true,
+      departmentName: 'Suporte',
+      departmentBotLimit: true,
     });
     // a person's transfer has no such limit
-    await inX(async (tx) => moveToQueue(tx, (await conv()).id, actor, sales));
+    await inX(async (tx) => moveToDepartment(tx, (await conv()).id, actor, sales));
     expect(await enter()).toEqual(['Qual produto?']);
   });
 });
 
 describe("a person's transfer (5, 7, 9, 10)", () => {
-  const move = async (queueId: string) =>
-    inX(async (tx) => moveToQueue(tx, (await conv()).id, actor, queueId));
+  const move = async (departmentId: string) =>
+    inX(async (tx) => moveToDepartment(tx, (await conv()).id, actor, departmentId));
   const reset = async () => {
     await customer('oi');
     await take();
   };
 
-  it('starts the bot; "Return to queue" later does not; the switch does', async () => {
+  it('starts the bot; "Return to department" later does not; the switch does', async () => {
     await reset();
     await move(sales);
     expect(await enter()).toEqual(['Qual produto?']);
@@ -688,12 +719,12 @@ describe("a person's transfer (5, 7, 9, 10)", () => {
     expect(texts(await customer('oi', {}, later(1_500)))).toEqual(['Qual produto?']);
   });
 
-  it('to the queue whose bot is talking: a person was asked for', async () => {
+  it('to the department whose bot is talking: a person was asked for', async () => {
     await reset();
     await move(sales);
     await enter();
     await move(sales);
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     expect(await enter()).toEqual([]);
   });
 
@@ -708,7 +739,7 @@ describe("a person's transfer (5, 7, 9, 10)", () => {
   it('nothing starts once somebody takes, answers, moves, resolves or marks it', async () => {
     const cid = async () => (await conv()).id;
     const phoneSays = () => customer('já vai', { fromMe: true } as Partial<InboundMessage>);
-    const plain = await makeQueue('Sem bot', null);
+    const plain = await makeDepartment('Sem bot', null);
     const stops: [string, () => Promise<unknown>][] = [
       ['take', take],
       ['move', () => move(plain)],
@@ -728,7 +759,7 @@ describe("a person's transfer (5, 7, 9, 10)", () => {
       await stop();
       expect(await due(), name).toEqual([]);
       expect(texts(await botOnEnter(app.db, entry as EnterRef)), name).toEqual([]);
-      expect((await conv()).queueBotAt, name).toBeNull();
+      expect((await conv()).departmentBotAt, name).toBeNull();
     }
   });
 
@@ -738,14 +769,14 @@ describe("a person's transfer (5, 7, 9, 10)", () => {
     const contact = (await conv()).contactId as string;
     await inX((tx) => setContactBotDisabled(tx, actor, contact, true));
     expect(await enter()).toEqual([]);
-    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     await asOwner((tx) => tx.update(contacts).set({ botDisabled: false }));
 
     for (const gone of [
-      () => setQueueBot(sales, bot.helper),
+      () => setDepartmentBot(sales, bot.helper),
       () => inX((tx) => updateAgent(tx, actor, bot.seller, { active: false })),
       () => inX((tx) => deleteAgent(tx, actor, bot.seller)),
-      () => inX((tx) => deleteQueue(tx, actor, sales)),
+      () => inX((tx) => deleteDepartment(tx, actor, sales)),
     ]) {
       const [seller] = await asOwner((tx) =>
         tx.select().from(botAgents).where(eq(botAgents.id, bot.seller)),
@@ -756,15 +787,15 @@ describe("a person's transfer (5, 7, 9, 10)", () => {
         ).id;
       }
       await save(bot.seller, ask('Qual produto?', person));
-      await setQueueBot(sales, bot.seller);
+      await setDepartmentBot(sales, bot.seller);
       await take();
       await move(sales);
-      expect((await conv()).queueBotAt).toBeInstanceOf(Date);
+      expect((await conv()).departmentBotAt).toBeInstanceOf(Date);
       await gone();
       // the number's bot does not come instead
       expect(texts(await customer('oi'))).toEqual([]);
       expect(await enter()).toEqual([]);
-      expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+      expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, departmentBotAt: null });
     }
   });
 });
@@ -795,7 +826,7 @@ describe('around it (8, 12, 13)', () => {
   });
 
   it('round-robin gives the bot 15 s, for an entry and for a message', async () => {
-    await inX((tx) => updateQueue(tx, actor, sales, { autoAssign: true }));
+    await inX((tx) => updateDepartment(tx, actor, sales, { autoAssign: true }));
     await triaged();
     expect((await sweep(later(10_000))).assigned).toBe(0);
     expect((await sweep(later(16_000))).assigned).toBe(1);
@@ -804,7 +835,7 @@ describe('around it (8, 12, 13)', () => {
       await tx.delete(botRuns);
       await tx.delete(messages);
       await tx.delete(conversations);
-      await tx.update(waNumbers).set({ queueId: sales });
+      await tx.update(waNumbers).set({ departmentId: sales });
     });
     await ingestInbound(app.db, {
       workspaceId: id.x,
@@ -821,14 +852,14 @@ describe('around it (8, 12, 13)', () => {
     expect((await sweep(later(16_000))).assigned).toBe(1);
   });
 
-  it('the switch of the conversation shows for the bot of its queue, or of the one it comes back to', async () => {
+  it('the switch of the conversation shows for the bot of its department, or of the one it comes back to', async () => {
     await inX((tx) => setNumberBot(tx, actor, id.number, null));
     await customer('oi');
     const seen = async () => inX(async (tx) => conversationBot(tx, (await conv()).id));
     expect(await seen()).toMatchObject({ available: false });
-    await asOwner((tx) => tx.update(waNumbers).set({ queueId: support }));
+    await asOwner((tx) => tx.update(waNumbers).set({ departmentId: support }));
     expect(await seen()).toMatchObject({ available: true, agentName: 'helper' });
-    await asOwner((tx) => tx.update(conversations).set({ queueId: sales }));
+    await asOwner((tx) => tx.update(conversations).set({ departmentId: sales }));
     expect(await seen()).toMatchObject({ available: true, agentName: 'seller' });
     await inX((tx) => updateAgent(tx, actor, bot.seller, { active: false }));
     await inX((tx) => updateAgent(tx, actor, bot.helper, { active: false }));

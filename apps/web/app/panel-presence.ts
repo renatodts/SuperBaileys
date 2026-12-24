@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { api } from '../lib/client';
-import { PRESENCE_BEAT_MS } from '../lib/queues';
+import { PRESENCE_BEAT_MS } from '../lib/departments';
 import { pageInUse, whenUsed } from './in-use';
 
 /**

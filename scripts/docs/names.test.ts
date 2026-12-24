@@ -17,7 +17,22 @@ describe('names:check (118-workspaces-only criterion 18)', () => {
     expect(oldNames('packages/db/migrations/0001_a.sql', 'agencies')).toEqual([]);
   });
 
-  it('the repository says workspace', () => {
+  it('a department is no queue, and a job queue is one (124-departments criterion 2)', () => {
+    const at = (text: string) => oldNames('apps/web/lib/i18n/pt/x.ts', text);
+    for (const old of ['q.queueId', "api('/queues')", 'an inbox queue', "'Nova fila'"]) {
+      expect(at(old)).toHaveLength(1);
+    }
+    for (const now of [
+      'new Queue(name)',
+      'queuePrefix',
+      '// 58-inbox-queues',
+      "'na fila de sincronização'",
+    ]) {
+      expect(at(now)).toEqual([]);
+    }
+  });
+
+  it('the repository says workspace and department', () => {
     const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
     const found = files
       .filter((f) => TEXT.test(f) && existsSync(join(ROOT, f)))

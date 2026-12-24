@@ -13,7 +13,7 @@ export interface NavItem {
   icon: 'chat' | 'contacts' | 'sales' | 'phone' | 'bot' | 'settings';
 }
 
-type NavMe = Pick<Me, 'workspaces' | 'isSuperAdmin' | 'canManageTeam'>;
+type NavMe = Pick<Me, 'workspaces' | 'isSuperAdmin' | 'canManageTeam' | 'platform'>;
 
 /**
  * The main navigation of a user, in order: the one list for the side rail, the tablet row and the

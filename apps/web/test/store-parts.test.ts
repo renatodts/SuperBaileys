@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StoreView } from '../lib/store';
 import type { StoreContacts } from '../lib/store-contacts';
 import { type StorePart, storeParts } from '../lib/store-parts';
+import { choiceText, namesText, type StorePerson } from '../lib/store-people';
 import { en, pt } from './tr';
 
 // 92-sales-tabs criterion 12: the store as a list, each part with its state and its problem.
@@ -31,6 +32,7 @@ const parts = (over: Partial<Parameters<typeof storeParts>[1]> = {}, tr = en) =>
     orders: { receivedAt: AT, refused: null },
     contacts: CONTACTS,
     check: null,
+    people: { storeId: 's', people: [], users: [] },
     number: 'Shop',
     ...over,
   });
@@ -48,6 +50,16 @@ describe('storeParts', () => {
     expect(all.orders.text).toMatch(/^Last order/);
     expect(all.events.text).toBeNull();
     expect(parts({}, pt).messages.name).toBe('Mensagens da loja');
+  });
+
+  it('says how many people wait for a user, else how many have one (122: 8)', () => {
+    const p = (state: StorePerson['state']) => ({ state, name: 'Bia' }) as StorePerson;
+    const row = (...people: StorePerson[]) =>
+      parts({ people: { storeId: 's', people, users: [] } }).people;
+    expect(row(p('waiting'), p('linked'))).toMatchObject({ text: '1 person to link', alert: true });
+    expect(row(p('linked'), p('nobody'))).toMatchObject({ text: '1 person linked', alert: false });
+    expect(namesText(pt, ['Bia', 'Caio', 'Dora', 'Eva'])).toBe('Bia, Caio e mais 2');
+    expect(choiceText(en, 'Bia', 'Ana', 2)).toBe('Bia is Ana here. 2 sales changed owner.');
   });
 
   it('shows the problem instead', () => {

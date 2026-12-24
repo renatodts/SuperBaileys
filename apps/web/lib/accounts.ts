@@ -221,7 +221,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       ? tr('accounts.peopleList', { list: list.join(', ') })
       : tr('accounts.noPeople');
   };
-  // 75-queue-bot: the bot of a queue, only when this change is about it
+  // 75-queue-bot: the bot of a department, only when this change is about it
   const withBot = (text: string) =>
     d.bot === undefined
       ? text
@@ -363,37 +363,37 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'quick_reply.deleted':
       return tr('accounts.whoDeletedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     // 58-inbox-queues criterion 2
-    case 'queue.created':
+    case 'department.created':
       return withBot(
-        tr('accounts.whoCreatedTheQueueNameValue', {
+        tr('accounts.whoCreatedTheDepartmentNameValue', {
           who,
           name: s('name'),
           value: names('members'),
         }),
       );
-    case 'queue.updated':
+    case 'department.updated':
       return withBot(
         d.from
-          ? tr('accounts.whoRenamedTheQueueFromTo', {
+          ? tr('accounts.whoRenamedTheDepartmentFromTo', {
               who,
               from: s('from'),
               name: s('name'),
               value: names('members'),
             })
-          : tr('accounts.whoChangedTheQueueNameValue', {
+          : tr('accounts.whoChangedTheDepartmentNameValue', {
               who,
               name: s('name'),
               value: names('members'),
             }),
       );
-    case 'queue.deleted':
-      return tr('accounts.whoDeletedTheQueueName', { who, name: s('name') });
-    case 'number.queue':
-      return d.queueName
+    case 'department.deleted':
+      return tr('accounts.whoDeletedTheDepartmentName', { who, name: s('name') });
+    case 'number.department':
+      return d.departmentName
         ? tr('accounts.whoPutTheNumberLabelIn', {
             who,
             label: s('label'),
-            queueName: s('queueName'),
+            departmentName: s('departmentName'),
           })
         : tr('accounts.whoTookTheNumberLabelOut', { who, label: s('label') });
     // written until AD-142
@@ -517,6 +517,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'deal.items':
     case 'deal.terms':
     case 'deal.store_loss':
+    case 'deal.store_owner':
     case 'deal.link_renew':
     case 'deal.link_send':
     case 'deal.delete':
@@ -687,6 +688,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'store.sending_off':
     case 'store.rules':
     case 'store.messages':
+    case 'store.person':
       return storeAuditText(tr, item.action, who, d, where);
     case 'http_credential.create':
       return tr('accounts.whoCreatedTheCredentialNameHost', {
@@ -733,7 +735,9 @@ export function auditTime(tr: Translate, iso: string): string {
 
 /** Where the login page may send the user back to: an invite, or a store's link to a conversation. */
 export function safeNext(next: string | null): string {
-  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36})$/.test(next) ? next : '/';
+  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36}|settings\/platform)$/.test(next)
+    ? next
+    : '/';
 }
 
 /** Active workspaces a person is not in yet; empty hides "Add to a workspace" (45-default-org criterion 11). */

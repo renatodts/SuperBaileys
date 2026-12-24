@@ -1,9 +1,10 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_BRAND, type Brand as Look } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
+import { severalWorkspaces } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
 import { FieldBones } from '../skeletons';
@@ -13,7 +14,7 @@ import { DomainCard } from './domain-card';
 import { InWorkspace, useSettings } from './parts';
 
 // Brand and domain of the picked workspace (06-white-label, 80-company-brand; 82-settings-page criterion
-// 15), and the default brand of the platform (118-workspaces-only).
+// 15), and the default brand of the platform, in the same place (123-settings-order criterion 4).
 
 interface BrandingSettings {
   appName: string | null;
@@ -31,18 +32,21 @@ export function Domain() {
 }
 
 export function Brand() {
+  const { onDefault } = useSettings();
+  if (onDefault) return <BrandEditor base="/admin" workspaceId={null} />;
   return <InWorkspace>{(id) => <BrandEditor base={baseOf(id)} workspaceId={id} />}</InWorkspace>;
 }
 
-/** Platform › Default brand: before signing in, and where a workspace has no brand of its own. */
-export function DefaultBrand() {
+/** Where the brand being edited shows, before and after signing in (123-settings-order criterion 6). */
+function WhereItShows({ workspaceId }: { workspaceId: string | null }) {
   const tr = useT();
-  return (
-    <>
-      <p className="muted">{tr('settings.defaultBrandIntro')}</p>
-      <BrandEditor base="/admin" workspaceId={null} />
-    </>
-  );
+  const { me } = useSettings();
+  const text = !severalWorkspaces(me)
+    ? tr('settings.brandShowsEverywhere')
+    : workspaceId
+      ? tr('settings.workspaceBrandShows')
+      : tr('settings.defaultBrandShows');
+  return <p className="ui-card-desc">{text}</p>;
 }
 
 function BrandEditor({ base, workspaceId }: { base: string; workspaceId: string | null }) {
@@ -67,7 +71,10 @@ function BrandEditor({ base, workspaceId }: { base: string; workspaceId: string 
       <Skeleton>
         <div className="ui-card">
           <header className="ui-card-head">
-            <h2>{tr('settings.brand')}</h2>
+            <div className="ui-card-title">
+              <h2>{workspaceId ? tr('settings.brand') : tr('settings.defaultBrand')}</h2>
+              <WhereItShows workspaceId={workspaceId} />
+            </div>
           </header>
           <div className="brand-columns">
             <div className="settings-form">
@@ -122,6 +129,7 @@ function BrandForm({
   const [appName, setAppName] = useState(settings.appName ?? '');
   const [color, setColor] = useState(shown);
   const { error, busy, run } = useRunner();
+  const say = useToast('success');
 
   /** Saving opens the page again, on the same place, with the new brand. */
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -132,7 +140,9 @@ function BrandForm({
       color: color === shown ? settings.color : color,
     };
     const r = await run(() => api(`${base}/branding`, { method: 'PATCH', body }));
-    if (r) window.location.reload();
+    if (!r) return;
+    say(tr('common.saved'));
+    window.location.reload();
   }
   /** The logo first: with a logo of its own, a workspace never shows the default name and logo. */
   async function clear() {
@@ -141,18 +151,23 @@ function BrandForm({
       await api(`${base}/branding`, { method: 'PATCH', body: { appName: null, color: null } });
       return true;
     });
-    if (ok) window.location.reload();
-    else await reload();
+    if (!ok) return void (await reload());
+    say(tr('common.saved'));
+    window.location.reload();
   }
   async function upload(file: File) {
     const r = await run(() =>
       uploadFile<BrandingSettings>(`${base}/branding/logo`, file, {}, 'PUT'),
     );
-    if (r) onChange(r);
+    if (!r) return;
+    say(tr('common.saved'));
+    onChange(r);
   }
   async function removeLogo() {
     const r = await run(() => api<BrandingSettings>(`${base}/branding/logo`, { method: 'DELETE' }));
-    if (r) onChange(r);
+    if (!r) return;
+    say(tr('common.saved'));
+    onChange(r);
   }
 
   const own = !!(settings.appName || settings.color || (workspaceId && settings.logoUrl));
@@ -170,7 +185,10 @@ function BrandForm({
   return (
     <form className="ui-card" onSubmit={save} aria-label={tr('settings.brand')}>
       <header className="ui-card-head">
-        <h2>{tr('settings.brand')}</h2>
+        <div className="ui-card-title">
+          <h2>{workspaceId ? tr('settings.brand') : tr('settings.defaultBrand')}</h2>
+          <WhereItShows workspaceId={workspaceId} />
+        </div>
         <div className="ui-card-actions">
           <MoreMenu
             name={tr('settings.brand')}

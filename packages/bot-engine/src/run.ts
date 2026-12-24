@@ -74,10 +74,10 @@ export interface RunState {
   dealFills?: number;
   /** A webhook run: a customer message got no answer, so a person must see it (51 criterion 32). */
   missed?: boolean;
-  /** The queue the conversation waits in if the run ends now (74-flow-queue-step). */
-  queueId?: string;
-  /** The "Transfer to queue" block chose it, so the queue's own bot may start (75-queue-bot). */
-  queueBot?: true;
+  /** The department the conversation waits in if the run ends now (74-flow-queue-step). */
+  departmentId?: string;
+  /** The "Transfer to department" block chose it, so the department's own bot may start (75-queue-bot). */
+  departmentBot?: true;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
   httpVars?: string[];
   /** "Test" only: variables read from a secret of an answer, whatever their name (116). */
@@ -373,12 +373,12 @@ function runFrom(
         out.end = { reason: 'handoff', resolve: false };
         state.stepId = null;
         return;
-      case 'queue':
+      case 'department':
         if (step.text?.trim()) out.texts.push(render(step.text, ctx, state.vars));
         note({ code: 'end' });
         out.end = { reason: 'handoff', resolve: false };
-        state.queueId = step.queueId;
-        state.queueBot = true;
+        state.departmentId = step.departmentId;
+        state.departmentBot = true;
         state.stepId = null;
         return;
       case 'end':
@@ -392,7 +392,7 @@ function runFrom(
         state.retries = 0;
         const again = !firstTime(state, 'seen', id);
         state.ai = { turns: 0, chain: state.ai?.chain ?? 0 };
-        setQueue(state, step.queueId);
+        setDepartment(state, step.departmentId);
         if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
         // going round with nothing new for the customer nor for the AI: it waits for them
         else if (!(again && repeated && !news && out.texts.length === 0)) out.awaitAi = true;
@@ -467,21 +467,21 @@ export function heard(state: RunState): RunState {
   return rest.ai ? { ...rest, ai: { ...rest.ai, chain: 0 } } : rest;
 }
 
-function setQueue(state: RunState, queueId: string | undefined): void {
-  if (queueId) state.queueId = queueId;
-  else delete state.queueId;
-  delete state.queueBot;
+function setDepartment(state: RunState, departmentId: string | undefined): void {
+  if (departmentId) state.departmentId = departmentId;
+  else delete state.departmentId;
+  delete state.departmentBot;
 }
 
 /**
- * The state with the queue of the step it waits on as the flow says now (only an `ai` step has
+ * The state with the department of the step it waits on as the flow says now (only an `ai` step has
  * one), since an admin may have changed the flow after the run got there (74-flow-queue-step
- * criterion 8). A run past its last step keeps the queue it ended with.
+ * criterion 8). A run past its last step keeps the department it ended with.
  */
-export function withStepQueue(flow: Flow, state: RunState): RunState {
+export function withStepDepartment(flow: Flow, state: RunState): RunState {
   if (!state.stepId) return state;
   const now = { ...state };
-  setQueue(now, aiStepOf(flow, state)?.queueId);
+  setDepartment(now, aiStepOf(flow, state)?.departmentId);
   return now;
 }
 
@@ -517,7 +517,7 @@ export function answerTurn(
   answer: string,
   ctx: RunContext,
 ): TurnResult {
-  const state = withStepQueue(flow, copy(previous));
+  const state = withStepDepartment(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
   delete state.loop;
@@ -681,7 +681,7 @@ export function aiTurn(
   ctx: RunContext,
   agentName: string,
 ): TurnResult {
-  const state = withStepQueue(flow, copy(previous));
+  const state = withStepDepartment(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = aiStepOf(flow, state);
   if (!step) {
@@ -720,7 +720,7 @@ export function aiTurn(
         state.stepId = null;
         return out;
       }
-      delete state.queueId;
+      delete state.departmentId;
       visit(out, here, 'nodecision');
       runFrom(flow, step.noDecision, state, ctx, out);
       return out;
@@ -745,7 +745,7 @@ export function aiTurn(
       delete state.ai;
       // keep the chain across steps so AI-to-AI routes stay bounded (criterion 20)
       state.ai = { turns: 0, chain };
-      delete state.queueId;
+      delete state.departmentId;
       visit(out, here, `route:${index}`);
       note(
         { code: 'ai_route', route: route.name, summary: choice.summary },

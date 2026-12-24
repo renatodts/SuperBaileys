@@ -1,6 +1,13 @@
 import { redirect } from 'next/navigation';
 import { getT, loadVersion, requireMe } from '../../../lib/server';
-import { agencyAddress, isSection, one, type Query, settingsSections } from '../../../lib/settings';
+import {
+  agencyAddress,
+  defaultBrandAddress,
+  isSection,
+  one,
+  type Query,
+  settingsSections,
+} from '../../../lib/settings';
 import { Settings } from '../settings';
 
 export const dynamic = 'force-dynamic';
@@ -12,10 +19,10 @@ export default async function SettingsPage({
   params: Promise<{ section: string }>;
   searchParams: Promise<Query>;
 }) {
-  const [{ section }, query, me, tr] = await Promise.all([
-    params,
-    searchParams,
-    requireMe(),
+  const [{ section }, query] = await Promise.all([params, searchParams]);
+  // Platform is opened from a workspace's domain too, where the person signed in only there
+  const [me, tr] = await Promise.all([
+    requireMe(section === 'platform' ? '/settings/platform' : undefined),
     getT(),
   ]);
   if (section === 'agency') redirect(agencyAddress(me, one(query.tab)));
@@ -25,6 +32,9 @@ export default async function SettingsPage({
     const workspace = one(query.workspace);
     redirect(`/settings/privacy${workspace ? `?${new URLSearchParams({ workspace })}` : ''}`);
   }
+  // the default brand was a tab of Platform
+  if (section === 'platform' && me.isSuperAdmin && one(query.tab) === 'brand')
+    redirect(defaultBrandAddress(me));
   const current = settingsSections(tr, me).find((s) => s.id === section);
   if (!current) redirect('/');
   return (
@@ -33,7 +43,7 @@ export default async function SettingsPage({
       section={section}
       tab={one(query.tab) ?? ''}
       workspace={one(query.workspace) ?? null}
-      version={section === 'platform' ? await loadVersion() : null}
+      version={section === 'platform' && me.isSuperAdmin ? await loadVersion() : null}
     />
   );
 }

@@ -13,7 +13,7 @@ export const numbers: Record<keyof typeof en, string> = {
   noBot: 'Sem bot',
   changeBot: 'Trocar bot',
   chooseBot: 'Escolher bot',
-  noQueue: 'Sem fila',
+  noDepartment: 'Sem setor',
   historyLoading: 'Histórico: carregando…',
   historySync: 'Sincronização do histórico',
   newNumber: 'Novo número do WhatsApp',
@@ -34,7 +34,7 @@ export const numbers: Record<keyof typeof en, string> = {
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversa} other {conversas}} sem resposta do celular nas últimas 24 h',
   resumesAtTime: 'Retoma às {time}',
-  queueN: 'Fila: {n}',
+  departmentN: 'Setor: {n}',
   detailsOf: 'Detalhes de {shown}',
   botOfTheNumberNumber: 'Bot do número: {number}',
   fInactive: '{f} (inativo)',
@@ -48,7 +48,7 @@ export const numbers: Record<keyof typeof en, string> = {
   noNumbersRegistered: 'Nenhum número do WhatsApp ainda.',
   connect: 'Conectar',
   stop: 'Desconectar',
-  createQueue: 'Criar fila',
+  createDepartment: 'Criar setor',
   details: 'Ver detalhes',
   activeAt: 'Última atividade: {time}',
   neverActive: 'Sem atividade ainda',
@@ -73,5 +73,5 @@ export const numbers: Record<keyof typeof en, string> = {
   sync: 'Sincronizar',
   broughtSoFar:
     '{conversations, plural, one {# conversa} other {# conversas}} · {messages, plural, one {# mensagem trazida} other {# mensagens trazidas}}',
-  inTheQueueAnswers: 'Na fila {queue}, quem atende é {bot}.',
+  inTheDepartmentAnswers: 'No setor {department}, quem atende é {bot}.',
 };

@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, type AiErrorCode } from '@superbaileys/ai';
-import { builderDraftSchema, emptyDraft } from '@superbaileys/bot-engine';
+import {
+  builderDraftSchema,
+  emptyDraft,
+  withDepartmentNames,
+  withQueueNames,
+} from '@superbaileys/bot-engine';
 import {
   type AiActor,
   type AiConfig,
@@ -200,7 +205,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       const turnId = randomUUID();
       const base = { userId: a.id, workspaceId, companyId: workspaceId };
       const save = (turn: StoredTurn, seconds: number) =>
-        redis.set(turnKey(turnId), JSON.stringify(turn), 'EX', seconds);
+        redis.set(turnKey(turnId), JSON.stringify(withQueueNames(turn)), 'EX', seconds);
       try {
         await save({ ...base, status: 'running' }, TURN_ALIVE_S);
       } catch (err) {
@@ -272,7 +277,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     '/bot-builder/turns/:id',
     authed(async (req, _reply, auth) => {
       const raw = await redis.get(turnKey(idParam(req)));
-      const turn = raw ? (JSON.parse(raw) as StoredTurn) : null;
+      const turn = raw ? (withDepartmentNames(JSON.parse(raw)) as StoredTurn) : null;
       // the person who started it, and only while they may still use the builder there
       if (!turn || turn.userId !== auth.actor.id) throw new InboxError(404, 'not_found');
       requireBuilder(actorOf(auth), turn.workspaceId ?? turn.companyId);
