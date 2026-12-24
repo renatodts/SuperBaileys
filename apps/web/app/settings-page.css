@@ -75,6 +75,10 @@
 .settings-body:has(.side-panel[open]) {
   max-width: 1180px;
 }
+/* its buttons stay in sight from where the page starts, under the title and the tabs */
+.settings-body .side-panel[open]:not(:modal):has(.side-panel-foot) {
+  max-height: max(360px, calc(100dvh - 240px));
+}
 .page.settings .settings-body p:not(.empty) {
   margin: 0;
 }
@@ -106,6 +110,10 @@
 .settings-tabs {
   min-height: 46px;
 }
+/* on its own line too, the main action stays at the end */
+.settings-action {
+  margin-left: auto;
+}
 /* a category of one screen has no tabs: its action is after the company */
 .settings-head:has(> .settings-action) > label {
   margin-left: auto;
@@ -131,6 +139,11 @@
 }
 .settings-tab > * {
   min-width: 0;
+}
+.settings .once strong {
+  display: block;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .settings .once {
   margin: 0;
@@ -259,6 +272,15 @@ button.settings-back {
 /* a pressed button shrinks, and the area below would shrink away from the pointer */
 .page.settings .row-open:active {
   transform: none;
+}
+.page.settings table.rows tr.editing td {
+  vertical-align: middle;
+  background: var(--tint);
+}
+/* what scrolls under the buttons ends at a line */
+.settings-body .side-panel:not(:modal) .side-panel-foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 /* the whole row opens the item, by its one button */
 .row-open::after {
@@ -486,6 +508,10 @@ button.settings-back {
   }
   .page.settings table.rows td.row-end {
     padding-inline: 0 6px;
+  }
+  /* with nothing after it, it ends as the first begins */
+  .page.settings table.rows td:nth-child(2):last-child {
+    padding-right: 14px;
   }
   .page.settings table.rows td button {
     min-height: 44px;

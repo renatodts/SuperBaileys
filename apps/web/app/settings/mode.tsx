@@ -82,6 +82,7 @@ export function OperationMode() {
           }}
           blocked={(m) => modeBlocked(tr, m, state)}
           tried={tried?.mode ?? null}
+          inUse={state.mode}
           onBlocked={(m) => {
             setNotice(null);
             setTried({ mode: m });

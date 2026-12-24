@@ -68,13 +68,13 @@ export const settings: Record<keyof typeof en, string> = {
   administrators: 'Admins',
   noAdministrators: 'Ninguém administra este workspace ainda.',
   nameYou: '{name} (você)',
-  invitedUntil: 'Convite enviado, o link vence em {date}',
+  invitedUntil: 'Convite pendente, o link vence em {date}',
   invitationExpired: 'O convite venceu',
   inviteAdministrator: 'Convidar admin',
   inviteAdministratorTo: 'Convidar admin para {name}',
   inviteLinkHint: 'Você recebe um link para enviar a essa pessoa.',
   makeTheLink: 'Gerar link',
-  manageItMyself: 'Entrar como admin',
+  manageItMyself: 'Virar admin',
   iWillManageIt: 'Vou administrar este workspace',
   iWillManageItOn: 'Você vira admin e vê as conversas dele.',
   iWillManageItOff: 'Em seguida, você convida quem vai administrar.',
@@ -83,4 +83,5 @@ export const settings: Record<keyof typeof en, string> = {
   companyUnarchived: 'Workspace desarquivado.',
   companyIsArchived:
     'Arquivado: as pessoas dele estão sem acesso e os números do WhatsApp estão pausados.',
+  linkToInvite: 'Link de convite para {email} · {name}',
 };

@@ -44,7 +44,6 @@ export const admin = {
   version: 'Version {version}',
   searchAccounts: 'Search accounts',
   searchByNameOrEmail: 'Search by name or email',
-  permission: 'Permission',
   noAccountsFound: 'No accounts found.',
   couldntLoadTheAccount: "Couldn't load the account.",
   access: 'Access',

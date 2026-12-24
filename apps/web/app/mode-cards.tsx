@@ -13,6 +13,7 @@ export function ModeCards({
   onChange,
   blocked = () => null,
   tried = null,
+  inUse = null,
   onBlocked,
 }: {
   legend: string;
@@ -22,6 +23,8 @@ export function ModeCards({
   /** Why a mode cannot be picked. Its card still takes the press, which only tells `onBlocked`. */
   blocked?: (mode: Mode) => string | null;
   tried?: Mode | null;
+  /** The one that is saved, which says so. */
+  inUse?: Mode | null;
   onBlocked?: (mode: Mode) => void;
 }) {
   const tr = useT();
@@ -54,7 +57,10 @@ export function ModeCards({
               <span className="mode-icon">
                 <Icon name={modeIcon[m]} size={26} />
               </span>
-              <strong>{name}</strong>
+              <strong>
+                {name}
+                {inUse === m && <span className="badge">{tr('mode.inUse')}</span>}
+              </strong>
               <span id={`${id}-${m}`} className="muted">
                 {line}
               </span>

@@ -121,7 +121,7 @@ describe('proxy methods (criterion 35, break H3)', () => {
 describe('29-accounts-security wording', () => {
   it('texts for the new codes (criteria 7, 14)', () => {
     expect(accountErrorText(pt, 'master_ended')).toBe(
-      'Este convite não vale mais, porque as organizações deixaram de existir. Peça a quem convidou você um convite para um workspace.',
+      'Este convite não vale mais. Peça um novo a quem convidou você.',
     );
     expect(accountErrorText(pt, 'company_archived')).toBe(
       'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',

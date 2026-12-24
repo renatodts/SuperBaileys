@@ -61,7 +61,7 @@ describe('the modes', () => {
     expect(modeHelp(pt, 'personal', { mode: 'workspaces', companies: 3 })).toEqual({
       title: 'Ainda não dá para mudar para Pessoal',
       why: 'Este modo funciona com só um workspace. Há 3 workspaces ativos.',
-      how: 'Arquive os workspaces que você não usa, até sobrar só um. Os atendentes dos workspaces arquivados perdem o acesso, mas nada é apagado.',
+      how: 'Arquive os workspaces que você não usa, até sobrar só um. As pessoas dos workspaces arquivados perdem o acesso, mas nada é apagado.',
       link: { href: WORKSPACES_HREF, label: 'Ver workspaces' },
     });
   });

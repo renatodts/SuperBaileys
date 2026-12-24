@@ -17,7 +17,7 @@ import { dateText } from '../../lib/dates';
 import { managedCompanies } from '../../lib/quick-replies';
 import { invitationsOf, type Member, peopleOf, standing } from '../../lib/settings';
 import { useT } from '../i18n';
-import { ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { ConfirmDialog, ErrorLine, Hint, Modal, MoreMenu, useRunner } from '../ui';
 import { AddButton, Rows, useSettings } from './parts';
 
 // People: its team and its invitations (82-settings-page criteria 8-10).
@@ -53,13 +53,19 @@ function useList<T>(path: string) {
 /** Shows an invitation's link, with its copy on the domain it also opens on. */
 function useInviteLink() {
   const tr = useT();
-  const { companies, showLink } = useSettings();
+  const { me, companies, showLink } = useSettings();
   /** A company's people sign in at its own domain. */
   const domainOf = (companyId: string) =>
     companies?.find((c) => c.id === companyId)?.linkDomain ?? null;
-  return (token: string, companyId: string) => {
+  return (token: string, companyId: string, email: string) => {
     const url = inviteLink(window.location.origin, token);
-    showLink({ url, note: onceNote(tr), alt: domainLink(domainOf(companyId), url) });
+    const name = me.companies.find((c) => c.id === companyId)?.name ?? '';
+    showLink({
+      url,
+      title: tr('settings.linkToInvite', { email, name }),
+      note: onceNote(tr),
+      alt: domainLink(domainOf(companyId), url),
+    });
   };
 }
 
@@ -152,7 +158,7 @@ export function Team() {
         )}
         <Rows
           label={tr('settings.team')}
-          head={[tr('team.person'), tr('team.role')]}
+          head={[tr('team.person'), companyId ? tr('team.role') : tr('admin.access')]}
           empty={tr('team.nobodyInTheTeamYetUse')}
           failed={failed}
           onRetry={() => void load()}
@@ -316,12 +322,13 @@ function InviteDialog({
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const email = String(f.get('email') ?? '');
     const to = company?.id ?? String(f.get('companyId') ?? '');
     const r = await run(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
         body: {
-          email: String(f.get('email') ?? ''),
+          email,
           role: String(f.get('role') ?? 'agent'),
           companyId: to,
         },
@@ -329,7 +336,7 @@ function InviteDialog({
     );
     if (!r) return;
     onClose();
-    showInvite(r.token, to);
+    showInvite(r.token, to, email);
     onDone?.();
   }
 
@@ -341,7 +348,7 @@ function InviteDialog({
       footer={
         <>
           <button type="submit" form="invite-form" className="primary" disabled={busy}>
-            {busy ? tr('team.inviting') : tr('team.invite')}
+            {busy ? tr('team.inviting') : tr('settings.makeTheLink')}
           </button>
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
@@ -352,7 +359,8 @@ function InviteDialog({
       <form id="invite-form" className="stack" onSubmit={invite} aria-label={tr('team.invite')}>
         <label>
           {tr('common.email')}
-          <input name="email" type="email" required />
+          <input name="email" type="email" required aria-describedby="invite-hint" />
+          <Hint id="invite-hint">{tr('settings.inviteLinkHint')}</Hint>
         </label>
         {!company && (
           <label>
@@ -400,7 +408,7 @@ function useInvitations(companyId: string | null) {
         body: { email: i.email, role: i.role, companyId: i.company.id },
       }),
     );
-    if (r) showInvite(r.token, i.company.id);
+    if (r) showInvite(r.token, i.company.id, i.email);
     await load();
   }
   const items =

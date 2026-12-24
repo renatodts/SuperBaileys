@@ -485,6 +485,26 @@ describe('access by workspace alone (118-workspaces-only criteria 1, 3, 4)', () 
       });
       await sql`delete from agency_members m using agencies a where a.id = m.agency_id and a.name = 'B'`;
       expect(await members()).toEqual(migrated);
+      // a role that was set while they were a master is theirs
+      await master('B', 'nina');
+      await sql`update company_members m set role = 'agent' from companies c, users u
+        where c.id = m.company_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
+      await sql`delete from agency_members m using agencies a where a.id = m.agency_id and a.name = 'B'`;
+      expect(await members()).toEqual({ ...migrated, 'nina B1': 'agent' });
+      // and who is taken out of that company by this version is no master any more
+      await master('B', 'nina');
+      await sql`update company_members m set role = 'agent' from companies c, users u
+        where c.id = m.company_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
+      await sql`set search_path = public`;
+      await sql`delete from company_members m using companies c, users u
+        where c.id = m.company_id and u.id = m.user_id and c.name = 'B1' and u.name = 'nina'`;
+      await sql`reset search_path`;
+      expect((await members())['nina B1']).toBeUndefined();
+      expect(
+        (
+          await sql`select 1 from agency_members m join agencies a on a.id = m.agency_id and a.name = 'B'`
+        ).length,
+      ).toBe(0);
 
       // this version: who is no admin of one of them is no master for v0.1.0, and keeps the others
       await sql`set search_path = public`;

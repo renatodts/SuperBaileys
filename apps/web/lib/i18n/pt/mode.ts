@@ -16,7 +16,7 @@ export const mode: Record<keyof typeof en, string> = {
   cantUseNow: 'Ainda não dá para mudar para {mode}',
   personalTakes: 'Este modo funciona com só um workspace.',
   archiveTheOtherCompanies:
-    'Arquive os workspaces que você não usa, até sobrar só um. Os atendentes dos workspaces arquivados perdem o acesso, mas nada é apagado.',
+    'Arquive os workspaces que você não usa, até sobrar só um. As pessoas dos workspaces arquivados perdem o acesso, mas nada é apagado.',
   unarchiveACompany: 'Desarquive o que você vai usar.',
   seeCompanies: 'Ver workspaces',
   modeSaved: 'Modo de operação salvo.',
@@ -28,4 +28,5 @@ export const mode: Record<keyof typeof en, string> = {
   tooSmall: 'Este modo aceita só um workspace ativo. Escolha outro modo.',
   singleCompany: 'O modo de operação permite só um workspace ativo.',
   whoChangedTheMode: '{who} mudou o modo de operação de {from} para {to}',
+  inUse: 'Em uso',
 };

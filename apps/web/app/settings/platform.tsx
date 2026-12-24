@@ -61,7 +61,7 @@ export function Accounts() {
         />
         <Rows
           label={tr('settings.accounts')}
-          head={[tr('team.person'), tr('admin.permission')]}
+          head={[tr('team.person'), tr('admin.access')]}
           empty={tr('admin.noAccountsFound')}
           failed={failed && tr('settings.couldntLoadTheList')}
           onRetry={() => void load()}

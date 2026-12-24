@@ -130,11 +130,13 @@ export function CopyButton({
 /** A link shown once, with "Copy link" (criteria 5, 19, 30). */
 export function OnceLink({
   url,
+  title,
   note,
   onClose,
   altUrl,
 }: {
   url: string;
+  title?: string;
   note: string;
   onClose: () => void;
   /** The same link on the company's own domain (06-white-label criteria 20, 24). */
@@ -143,6 +145,7 @@ export function OnceLink({
   const tr = useT();
   return (
     <div className="once" role="status">
+      {title && <strong>{title}</strong>}
       <code>{url}</code>
       {altUrl && (
         <>
@@ -389,11 +392,23 @@ export function Tabs<T extends string>({
     shown.current = value;
     skeletonsNavigated('tab');
   }, [value]);
+  // on a phone the row scrolls: the open tab may be out of sight
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = row.current;
+    const open = at?.querySelector<HTMLElement>(`[data-tab="${value}"]`);
+    if (!at || !open) return;
+    const by = open.getBoundingClientRect();
+    const box = at.getBoundingClientRect();
+    if (by.left < box.left || by.right > box.right)
+      at.scrollLeft += by.left - box.left - (box.width - by.width) / 2;
+  }, [value]);
   return (
-    <div className="tabs">
+    <div className="tabs" ref={row}>
       {tabs.map((t) => (
         <button
           key={t.id}
+          data-tab={t.id}
           type="button"
           aria-pressed={value === t.id}
           onClick={() => onChange(t.id)}

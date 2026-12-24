@@ -347,3 +347,10 @@ ids. It still needs Renato's yes, and S7 works without it.
   v0.1.0 reads the table whole during its last minutes (515 ms), since an index can't serve its rule beside the new one.
 - Left for S4: the page of v0.1.0 that is still open beside the new api. Left for S5: the triggers of criterion 26 and the ones that fill the
   old organization.
+- Fresh code review: no leak and no blocker. Fixed: a role that v0.1.0 gives to a master is kept when it takes the master away; who this
+  version removes is no master there any more, whatever the role; accepting and cancelling an invitation lock in one order; saving with no
+  change writes no log; bringing back a workspace of a blocked organization is logged and follows the mode.
+- Visual review: two rounds of a fresh agent on 108 screenshots; the second passed the three criteria.
+- `pnpm compat:check`: 2,214 tests of v0.1.0, 15 fail and are written in the exceptions. All of them count people or admins of a company
+  whose master is now an admin there too.
+

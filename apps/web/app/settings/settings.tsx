@@ -165,13 +165,13 @@ export function Settings({
     window.history.replaceState(null, '', `/settings/${sectionId}?${q}`);
   }, [settled, sectionId, tab, place]);
 
-  const showLink = useCallback(
-    (l: OneTimeLink) => {
-      setLink(l);
-      top.current?.scrollIntoView({ block: 'end' });
-    },
-    [setLink],
-  );
+  const showLink = useCallback((l: OneTimeLink) => setLink(l), [setLink]);
+  // after the dialog and the panel that made it gave the focus back, which scrolls to a row
+  useEffect(() => {
+    if (!link) return;
+    const frame = requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'end' }));
+    return () => cancelAnimationFrame(frame);
+  }, [link]);
   const companyId = !section?.company || isExtra ? null : chosen;
   const view: SettingsView = useMemo(
     () => ({
@@ -242,6 +242,7 @@ export function Settings({
             {link && (
               <OnceLink
                 url={link.url}
+                title={link.title}
                 altUrl={link.alt}
                 note={link.note}
                 onClose={() => setLink(null)}

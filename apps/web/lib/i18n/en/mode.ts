@@ -15,7 +15,7 @@ export const mode = {
   cantUseNow: "You can't switch to {mode} yet",
   personalTakes: 'This mode works with only one workspace.',
   archiveTheOtherCompanies:
-    'Archive the workspaces you do not use, until only one is left. The attendants of the archived workspaces lose access, but nothing is deleted.',
+    'Archive the workspaces you do not use, until only one is left. The people of the archived workspaces lose access, but nothing is deleted.',
   unarchiveACompany: 'Unarchive the one you will use.',
   seeCompanies: 'See workspaces',
   modeSaved: 'Operation mode saved.',
@@ -27,4 +27,5 @@ export const mode = {
   tooSmall: 'This mode takes only one active workspace. Pick another mode.',
   singleCompany: 'The operation mode takes only one active workspace.',
   whoChangedTheMode: '{who} changed the operation mode from {from} to {to}',
+  inUse: 'In use',
 } as const;

@@ -46,7 +46,7 @@ test("an admin changes a person's roles in the panel, and links show at the top 
   const invite = page.getByRole('dialog', { name: 'Convidar para Outra Empresa' });
   await invite.getByLabel('E-mail').fill(email);
   await check(page, 'invite');
-  await invite.getByRole('button', { name: 'Convidar' }).click();
+  await invite.getByRole('button', { name: 'Gerar link' }).click();
   const link = page.locator('.once code').first();
   await expect(link).toContainText('/invite/');
   await check(page, 'link');

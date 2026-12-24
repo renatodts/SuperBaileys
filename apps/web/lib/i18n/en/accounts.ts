@@ -208,6 +208,5 @@ export const accounts = {
   whoVerifiedTheDomainForCompany: '{who} verified the domain {domain} of the workspace {company}',
   whoCanceledTheDomainForCompany:
     '{who} canceled the registration of the domain {domain} of the workspace {company}',
-  masterInvitationEnded:
-    'This invitation is no longer valid, because organizations no longer exist. Ask who invited you for an invitation to a workspace.',
+  masterInvitationEnded: 'This invitation is no longer valid. Ask who invited you for a new one.',
 } as const;

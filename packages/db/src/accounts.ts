@@ -390,9 +390,18 @@ export async function listInvitations(tx: Tx, now = new Date()): Promise<Invitat
 }
 
 export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new Date()) {
+  const [seen] = await tx
+    .select({ companyId: invitations.companyId })
+    .from(invitations)
+    .where(eq(invitations.id, id));
+  if (!seen) throw new InboxError(404, 'not_found');
+  if (seen.companyId) {
+    requireAdminOf(m, seen.companyId);
+    // the company, then the invitation, as who accepts it does
+    await companyForUpdate(tx, seen.companyId);
+  }
   const [i] = await tx.select().from(invitations).where(eq(invitations.id, id)).for('update');
   if (!i) throw new InboxError(404, 'not_found');
-  if (i.companyId) requireAdminOf(m, i.companyId);
   if (i.acceptedAt || i.revokedAt) throw new InboxError(410, 'used');
   await tx.update(invitations).set({ revokedAt: now }).where(eq(invitations.id, id));
   await audit(tx, m, {
@@ -751,6 +760,8 @@ export async function renameCompany(tx: Tx, m: Manager, id: string, name: string
   requireAdminOf(m, id);
   const n = companyName(name);
   const c = await companyForUpdate(tx, id);
+  // the form of the platform sends the name with the limits
+  if (c.name === n) return c;
   const [row] = await tx
     .update(companies)
     .set({ name: n, updatedAt: new Date() })
@@ -776,6 +787,16 @@ export async function setCompanyStatus(
 ): Promise<WorkspaceItem> {
   await lockMode(tx);
   const c = await companyForUpdate(tx, id);
+  const log = (of: typeof c, action: 'company.archived' | 'company.unarchived') =>
+    audit(tx, actor, {
+      agencyId: of.agencyId,
+      companyId: of.id,
+      action,
+      targetType: 'company',
+      targetId: of.id,
+      detail: { name: of.name },
+    });
+  let changes = c.status !== status;
   if (status === 'active') {
     // of an organization that was blocked: it holds its companies shut in every query. Opening it for
     // this one leaves the others archived
@@ -785,23 +806,20 @@ export async function setCompanyStatus(
       .where(and(eq(agencies.id, c.agencyId), eq(agencies.status, 'blocked')))
       .returning({ id: agencies.id });
     if (opened) {
-      await tx
+      changes = true;
+      // shut as its organization was: it must not count as the active one of the mode
+      const shut = await tx
         .update(companies)
         .set({ status: 'archived' })
-        .where(and(eq(companies.agencyId, opened.id), ne(companies.id, id)));
+        .where(and(eq(companies.agencyId, opened.id), eq(companies.status, 'active')))
+        .returning();
+      for (const other of shut) if (other.id !== id) await log(other, 'company.archived');
     }
   }
-  if (c.status !== status) {
+  if (changes) {
     if (status === 'active') await assertModeTakesCompany(tx);
     await tx.update(companies).set({ status, updatedAt: new Date() }).where(eq(companies.id, id));
-    await audit(tx, actor, {
-      agencyId: c.agencyId,
-      companyId: c.id,
-      action: status === 'archived' ? 'company.archived' : 'company.unarchived',
-      targetType: 'company',
-      targetId: c.id,
-      detail: { name: c.name },
-    });
+    await log(c, status === 'archived' ? 'company.archived' : 'company.unarchived');
   }
   return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
 }
@@ -1103,6 +1121,8 @@ export async function setWorkspaceLimits(
   const c = await companyForUpdate(tx, id);
   const from = parseLimits(c.limits);
   const to = parseLimits(input);
+  if (from.numbers === to.numbers && from.users === to.users)
+    return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
   await tx.update(companies).set({ limits: to, updatedAt: new Date() }).where(eq(companies.id, id));
   await audit(tx, actor, {
     agencyId: c.agencyId,

@@ -48,7 +48,6 @@ export const admin: Record<keyof typeof en, string> = {
   version: 'Versão {version}',
   searchAccounts: 'Buscar contas',
   searchByNameOrEmail: 'Buscar por nome ou e-mail',
-  permission: 'Permissão',
   noAccountsFound: 'Nenhuma conta encontrada.',
   couldntLoadTheAccount: 'Não foi possível carregar a conta.',
   access: 'Acessos',

@@ -111,13 +111,21 @@ CREATE FUNCTION legacy_master() RETURNS trigger
     RETURN NULL;
   END $$;
 --> statement-breakpoint
+-- A role somebody sets is theirs from then on: it stays when v0.1.0 takes the master away.
+CREATE FUNCTION legacy_seat_set() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp
+  AS $$ BEGIN NEW.before_master := NULL; RETURN NEW; END $$;
+--> statement-breakpoint
+CREATE TRIGGER "legacy_seat_set" BEFORE UPDATE OF "role" ON "company_members"
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION legacy_seat_set();
+--> statement-breakpoint
 CREATE TRIGGER "legacy_master" AFTER INSERT OR DELETE ON "agency_members"
   FOR EACH ROW EXECUTE FUNCTION legacy_master();
 --> statement-breakpoint
 CREATE TRIGGER "legacy_master" AFTER INSERT ON "companies"
   FOR EACH ROW EXECUTE FUNCTION legacy_master();
 --> statement-breakpoint
--- An admin who leaves in this version, or is an agent now, is no master for v0.1.0 either.
+-- Who leaves in this version, or is an agent now, is no master for v0.1.0 either.
 CREATE FUNCTION legacy_admin_left() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
   AS $$
@@ -129,7 +137,8 @@ CREATE FUNCTION legacy_admin_left() RETURNS trigger
   END $$;
 --> statement-breakpoint
 CREATE TRIGGER "legacy_admin_left" AFTER DELETE ON "company_members"
-  FOR EACH ROW WHEN (OLD.role = 'admin' AND current_setting('search_path') = 'public')
+  -- whatever the role: v0.1.0 lets a master be an agent in one company
+  FOR EACH ROW WHEN (current_setting('search_path') = 'public')
   EXECUTE FUNCTION legacy_admin_left();
 --> statement-breakpoint
 CREATE TRIGGER "legacy_admin_demoted" AFTER UPDATE OF "role" ON "company_members"

@@ -109,7 +109,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MANAGER_EMAIL, '/settings/workspace', /^Workspace name$/],
   [E2E_MANAGER_EMAIL, '/settings/workspace?tab=audit', /^What happened$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=workspaces', /^New workspace$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Permission$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Access$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=connections', /^New connection$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For the whole platform$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],

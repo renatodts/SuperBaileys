@@ -49,12 +49,14 @@ function usageText(tr: Translate, { limits, usage }: Workspace): string {
     if (n > max) return tr('settings.overLimit', { used: text(String(n), n), max });
     return text(tr('settings.nOfMax', { n, max }), max);
   };
+  // a line breaks between the counts, never inside one
   return [
     of((n, count) => tr('settings.usedNumbers', { n, count }), usage.numbers, limits.numbers),
     of((n, count) => tr('settings.usedPeople', { n, count }), usage.users, limits.users),
     usage.pending > 0 && tr('settings.pendingInvitations', { n: usage.pending }),
   ]
-    .filter(Boolean)
+    .filter((x) => x !== false)
+    .map((x) => x.replaceAll(' ', '\u00a0'))
     .join(' · ');
 }
 
@@ -69,6 +71,7 @@ export function Workspaces() {
   const [open, setOpen] = useState<string | null>(null);
   const say = useToast('success');
   const action = useRunner('toast');
+  const saving = useRunner();
   const load = useCallback(async () => {
     const r = await api<Workspace[]>('/admin/workspaces').catch(() => null);
     if (r) setList(r);
@@ -121,7 +124,10 @@ export function Workspaces() {
               open: {
                 label: tr('admin.editA', { a: w.name }),
                 expanded: open === w.id,
-                onOpen: () => setOpen(open === w.id ? null : w.id),
+                onOpen: () => {
+                  saving.setError(null);
+                  setOpen(open === w.id ? null : w.id);
+                },
               },
             })) ?? null
           }
@@ -160,6 +166,14 @@ export function Workspaces() {
             />
           )
         }
+        footer={
+          <>
+            <ErrorLine error={saving.error} />
+            <button className="primary" type="submit" form="workspace-form" disabled={saving.busy}>
+              {saving.busy ? tr('common.saving') : tr('common.save')}
+            </button>
+          </>
+        }
       >
         {current && (
           <div className="stack workspace-panel" key={current.id}>
@@ -185,6 +199,7 @@ export function Workspaces() {
             )}
             <WorkspaceForm
               of={current}
+              saving={saving}
               onSaved={(w) => {
                 say(tr('settings.companySaved'));
                 changed(w);
@@ -198,9 +213,17 @@ export function Workspaces() {
 }
 
 /** Its name and its limits. */
-function WorkspaceForm({ of: w, onSaved }: { of: Workspace; onSaved: (w: Workspace) => void }) {
+function WorkspaceForm({
+  of: w,
+  saving: { setError, run },
+  onSaved,
+}: {
+  of: Workspace;
+  /** Its button and its error are in the foot of the panel, always in sight. */
+  saving: ReturnType<typeof useRunner>;
+  onSaved: (w: Workspace) => void;
+}) {
   const tr = useT();
-  const { error, setError, busy, run } = useRunner();
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -234,6 +257,7 @@ function WorkspaceForm({ of: w, onSaved }: { of: Workspace; onSaved: (w: Workspa
   );
   return (
     <form
+      id="workspace-form"
       className="stack"
       onSubmit={(e) => void save(e)}
       aria-label={tr('admin.editA', { a: w.name })}
@@ -255,12 +279,6 @@ function WorkspaceForm({ of: w, onSaved }: { of: Workspace; onSaved: (w: Workspa
           )}
         </Fields>
       </FieldGroup>
-      <ErrorLine error={error} />
-      <div className="row-actions">
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? tr('common.saving') : tr('common.save')}
-        </button>
-      </div>
     </form>
   );
 }
@@ -306,12 +324,16 @@ function Administrators({
       <section className="stack" aria-label={title}>
         <h3>{title}</h3>
         {failed ? (
-          <p className="error" role="alert">
-            {tr('settings.couldntLoadTheList')}{' '}
-            <button type="button" onClick={() => void load()}>
-              {tr('common.tryAgain')}
-            </button>
-          </p>
+          <>
+            <p className="error" role="alert">
+              {tr('settings.couldntLoadTheList')}
+            </p>
+            <div className="row-actions">
+              <button type="button" onClick={() => void load()}>
+                {tr('common.tryAgain')}
+              </button>
+            </div>
+          </>
         ) : (
           <Skeleton>
             <ul className="people-list">
@@ -406,9 +428,14 @@ function Administrators({
         <InviteAdministrator
           of={w}
           onClose={() => setInviting(false)}
-          onInvited={(url) => {
+          onInvited={(url, email) => {
             setInviting(false);
-            showLink({ url, alt: null, note: `${w.name}: ${onceNote(tr)}` });
+            showLink({
+              url,
+              alt: null,
+              title: tr('settings.linkToInvite', { email, name: w.name }),
+              note: onceNote(tr),
+            });
             onChanged();
             onInvited();
           }}
@@ -425,7 +452,7 @@ function InviteAdministrator({
 }: {
   of: Workspace;
   onClose: () => void;
-  onInvited: (url: string) => void;
+  onInvited: (url: string, email: string) => void;
 }) {
   const tr = useT();
   const { error, busy, run } = useRunner();
@@ -440,7 +467,7 @@ function InviteAdministrator({
         body: { email, role: 'admin' },
       }),
     );
-    if (r) onInvited(inviteLink(window.location.origin, r.token));
+    if (r) onInvited(inviteLink(window.location.origin, r.token), email);
   }
   return (
     <Modal

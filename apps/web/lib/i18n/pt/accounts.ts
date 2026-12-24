@@ -208,6 +208,5 @@ export const accounts: Record<keyof typeof en, string> = {
   whoVerifiedTheDomainForCompany: '{who} verificou o domínio {domain} do workspace {company}',
   whoCanceledTheDomainForCompany:
     '{who} cancelou o cadastro do domínio {domain} do workspace {company}',
-  masterInvitationEnded:
-    'Este convite não vale mais, porque as organizações deixaram de existir. Peça a quem convidou você um convite para um workspace.',
+  masterInvitationEnded: 'Este convite não vale mais. Peça um novo a quem convidou você.',
 };

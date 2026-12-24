@@ -59,7 +59,7 @@ test('the super-admin makes a workspace, invites who manages it, joins and archi
     .getByRole('button', { name: `Editar ${name}` })
     .click();
   await expect(panel.getByText(email)).toBeVisible();
-  await panel.getByRole('button', { name: 'Entrar como admin' }).click();
+  await panel.getByRole('button', { name: 'Virar admin' }).click();
   await expect(panel.getByText('Sara (você)')).toBeVisible();
   await shot(page, 'panel');
   await panel.getByRole('button', { name: `Mais opções de ${email}` }).click();
