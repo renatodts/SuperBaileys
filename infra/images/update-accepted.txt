@@ -16,3 +16,5 @@ written wa_numbers.status_reason   goes with the status
 written wa_numbers.last_status_at  goes with the status
 written wa_numbers.last_seen_at    the heartbeat of the gateway
 written wa_numbers.updated_at      goes with the columns above
+
+v0.1.0 changed users.mark_read_on_whatsapp  read receipts start on for everybody, once: off could not be told from never chosen (migration 0090, AD-027)

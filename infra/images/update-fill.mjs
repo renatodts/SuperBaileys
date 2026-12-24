@@ -113,11 +113,9 @@ async function fill(table, known) {
 }
 
 try {
-  // the workspace of the first number: only its columns that say whose it is
+  // whose the first number is: the rows go to the same workspace
   const [number] = await sql`select * from wa_numbers order by id limit 1`;
-  const known = Object.fromEntries(
-    Object.entries(number).filter(([c]) => /^(agency|company|workspace)_id$/.test(c)),
-  );
+  const known = Object.fromEntries(Object.entries(number).filter(([c]) => c.endsWith('_id')));
   let empty = [];
   for (const table of Object.keys(tables)) {
     const rows = await sql`select 1 from ${sql(table)} limit 1`;

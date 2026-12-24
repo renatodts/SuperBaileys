@@ -1,6 +1,6 @@
 verified_sha: 00243f8ef34a8ed72a84348d1414e4e5c48f7e89
 
-# Review of 126-update-test
+# Review of 127-update-test
 
 **Verdict: changes needed.** The gate runs where it was asked, and v0.1.0 to main passes for real.
 But the test fails falsely for every version after the next one (1), and it passes when a person loses their workspace (2).

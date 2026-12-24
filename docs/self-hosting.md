@@ -691,8 +691,8 @@ The summary of the run names a table that no made-up row fitted: nothing watches
 - **The old version's seed or api no longer fits the script** (it fails at "Fill it"): fix the script. The old version is a
   tag and does not change.
 
-- **No published version to update from**: a copy of the project under another name needs images of its own first. For its first
-  version, publish them by hand with `infra/images/publish.sh`.
+- **No published version to update from**: a private copy of the project whose images nobody published yet has nothing to update
+  from. Take the job `update` out of its `ci.yml` for its first version, and put it back for the second.
 
 A run by hand publishes nothing. To run it on your machine (Linux x86-64), build with `infra/images/build.sh` and give `update.mjs` the
 variables in its first lines.

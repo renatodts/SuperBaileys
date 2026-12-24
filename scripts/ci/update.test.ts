@@ -1,4 +1,4 @@
-// 126-update-test (AD-147): which version an update is tested from, and what makes that test fail. The job itself
+// 127-update-test (AD-147): which version an update is tested from, and what makes that test fail. The job itself
 // runs infra/images/update.mjs with the real services.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

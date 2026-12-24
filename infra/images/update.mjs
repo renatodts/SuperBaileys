@@ -168,6 +168,7 @@ async function look(people, password, dealContact) {
   for (const email of people) {
     const get = await signIn(email, password);
     const me = await get('/me');
+    const member = me.workspaces ?? me.companies; // the name in v0.1.0
     const numbers = await get('/numbers');
     const mine = {
       conversations: new Set(),
@@ -206,7 +207,7 @@ async function look(people, password, dealContact) {
     }
     seen[email] = {
       ...mine,
-      workspaces: (me.workspaces ?? me.companies).map((w) => `${w.id} ${w.role}`),
+      workspaces: member.map((w) => `${w.id} ${w.role}`),
       numbers: numbers.map((n) => `${n.id} ${n.label}`),
       conversations: [...mine.conversations],
       flows: [...mine.flows],
