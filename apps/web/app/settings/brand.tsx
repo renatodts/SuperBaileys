@@ -10,9 +10,9 @@ import { FieldBones } from '../skeletons';
 import { ErrorLine, Hint, MoreMenu, useRunner } from '../ui';
 import { Icon } from '../visual';
 import { DomainCard } from './domain-card';
-import { InCompany, useSettings } from './parts';
+import { InWorkspace, useSettings } from './parts';
 
-// Brand and domain of the picked company (06-white-label, 80-company-brand; 82-settings-page criterion
+// Brand and domain of the picked workspace (06-white-label, 80-company-brand; 82-settings-page criterion
 // 15), and the default brand of the platform (118-workspaces-only).
 
 interface BrandingSettings {
@@ -24,14 +24,14 @@ interface BrandingSettings {
   inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
-const baseOf = (companyId: string) => `/account/companies/${companyId}`;
+const baseOf = (workspaceId: string) => `/account/workspaces/${workspaceId}`;
 
 export function Domain() {
-  return <InCompany>{(id) => <DomainCard base={baseOf(id)} />}</InCompany>;
+  return <InWorkspace>{(id) => <DomainCard base={baseOf(id)} />}</InWorkspace>;
 }
 
 export function Brand() {
-  return <InCompany>{(id) => <BrandEditor base={baseOf(id)} companyId={id} />}</InCompany>;
+  return <InWorkspace>{(id) => <BrandEditor base={baseOf(id)} workspaceId={id} />}</InWorkspace>;
 }
 
 /** Platform › Default brand: before signing in, and where a workspace has no brand of its own. */
@@ -40,12 +40,12 @@ export function DefaultBrand() {
   return (
     <>
       <p className="muted">{tr('settings.defaultBrandIntro')}</p>
-      <BrandEditor base="/admin" companyId={null} />
+      <BrandEditor base="/admin" workspaceId={null} />
     </>
   );
 }
 
-function BrandEditor({ base, companyId }: { base: string; companyId: string | null }) {
+function BrandEditor({ base, workspaceId }: { base: string; workspaceId: string | null }) {
   const tr = useT();
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -95,7 +95,7 @@ function BrandEditor({ base, companyId }: { base: string; companyId: string | nu
   return (
     <BrandForm
       base={base}
-      companyId={companyId}
+      workspaceId={workspaceId}
       settings={settings}
       onChange={setSettings}
       reload={load}
@@ -105,13 +105,13 @@ function BrandEditor({ base, companyId }: { base: string; companyId: string | nu
 
 function BrandForm({
   base,
-  companyId,
+  workspaceId,
   settings,
   onChange,
   reload,
 }: {
   base: string;
-  companyId: string | null;
+  workspaceId: string | null;
   settings: BrandingSettings;
   onChange: (s: BrandingSettings) => void;
   reload: () => Promise<void>;
@@ -128,16 +128,16 @@ function BrandForm({
     e.preventDefault();
     const body = {
       appName: appName.trim() || null,
-      // a colour nobody touched stays inherited, so the next default still reaches the company
+      // a colour nobody touched stays inherited, so the next default still reaches the workspace
       color: color === shown ? settings.color : color,
     };
     const r = await run(() => api(`${base}/branding`, { method: 'PATCH', body }));
     if (r) window.location.reload();
   }
-  /** The logo first: with a logo of its own, a company never shows the default name and logo. */
+  /** The logo first: with a logo of its own, a workspace never shows the default name and logo. */
   async function clear() {
     const ok = await run(async () => {
-      if (companyId && settings.logoUrl) await api(`${base}/branding/logo`, { method: 'DELETE' });
+      if (workspaceId && settings.logoUrl) await api(`${base}/branding/logo`, { method: 'DELETE' });
       await api(`${base}/branding`, { method: 'PATCH', body: { appName: null, color: null } });
       return true;
     });
@@ -155,14 +155,14 @@ function BrandForm({
     if (r) onChange(r);
   }
 
-  const own = !!(settings.appName || settings.color || (companyId && settings.logoUrl));
-  // name and logo go together (AD-100): a company with neither shows the default
+  const own = !!(settings.appName || settings.color || (workspaceId && settings.logoUrl));
+  // name and logo go together (AD-100): a workspace with neither shows the default
   const inheritedLogo = appName.trim() ? null : settings.inherited.logoUrl;
   const preview: Look = {
     ...DEFAULT_BRAND,
     appName:
       appName.trim() ||
-      (companyId && settings.logoUrl && me.companies.find((c) => c.id === companyId)?.name) ||
+      (workspaceId && settings.logoUrl && me.workspaces.find((c) => c.id === workspaceId)?.name) ||
       settings.inherited.appName,
     logoUrl: settings.logoUrl ?? inheritedLogo,
   };
@@ -182,8 +182,8 @@ function BrandForm({
                       label: tr('team.removeLogo'),
                       danger: true,
                       disabled: busy,
-                      question: companyId
-                        ? tr('team.removeTheCompanyLogo')
+                      question: workspaceId
+                        ? tr('team.removeTheWorkspaceLogo')
                         : tr('team.removeTheLogoTheAppName'),
                       onSelect: removeLogo,
                     },
@@ -193,11 +193,13 @@ function BrandForm({
                 ? [
                     {
                       id: 'default',
-                      label: !companyId ? tr('team.backToDefault') : tr('mode.useTheDefaultBrand'),
+                      label: !workspaceId
+                        ? tr('team.backToDefault')
+                        : tr('mode.useTheDefaultBrand'),
                       danger: true,
                       disabled: busy,
                       icon: <Icon name="undo" size={16} />,
-                      question: !companyId
+                      question: !workspaceId
                         ? tr('settings.backToDefaultAsk')
                         : tr('mode.useTheDefaultBrandAsk'),
                       onSelect: clear,

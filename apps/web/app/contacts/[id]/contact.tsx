@@ -4,7 +4,7 @@ import { Bone, Card, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
-import { severalCompanies } from '../../../lib/mode';
+import { severalWorkspaces } from '../../../lib/mode';
 import { storeName } from '../../../lib/orders';
 import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, AiOffSwitch, BotSwitch } from '../../bots/switch';
@@ -84,13 +84,13 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
           </p>
         )}
         {!contact && !missing && !failed && (
-          <ContactSkeleton manages={me.companies.some((c) => c.role === 'admin')} />
+          <ContactSkeleton manages={me.workspaces.some((c) => c.role === 'admin')} />
         )}
         {contact && (
           <ContactBody
             contact={contact}
             userId={me.user.id}
-            namesCompany={severalCompanies(me)}
+            namesWorkspace={severalWorkspaces(me)}
             onChange={setContact}
             reload={() => void load()}
             version={version}
@@ -154,14 +154,14 @@ function ContactSkeleton({ manages }: { manages: boolean }) {
 function ContactBody({
   contact,
   userId,
-  namesCompany,
+  namesWorkspace,
   onChange,
   reload,
   version,
 }: {
   contact: ContactDetail;
   userId: string;
-  namesCompany: boolean;
+  namesWorkspace: boolean;
   onChange: (c: ContactDetail) => void;
   reload: () => void;
   version: number;
@@ -170,7 +170,7 @@ function ContactBody({
   const orders = useOrders({ contactId: contact.id });
   return (
     <>
-      <NameHeader contact={contact} namesCompany={namesCompany} onChange={onChange} />
+      <NameHeader contact={contact} namesWorkspace={namesWorkspace} onChange={onChange} />
       <div className="contact-grid">
         <div className="contact-main">
           <FieldsEditor
@@ -187,7 +187,7 @@ function ContactBody({
               name: contact.name,
               customerName: contact.customerName,
               phone: contact.phone,
-              companyId: contact.company.id,
+              workspaceId: contact.workspace.id,
             }}
             onCreated={reload}
           />
@@ -198,7 +198,7 @@ function ContactBody({
             <AiAutofillSwitch
               contactId={contact.id}
               off={contact.aiAutofillOff}
-              companyOn={contact.companyAiAutofill}
+              workspaceOn={contact.workspaceAiAutofill}
               onChanged={reload}
             />
             <AiOffSwitch contactId={contact.id} off={contact.aiOff} onChanged={reload} />
@@ -206,7 +206,7 @@ function ContactBody({
           <Card icon={<Icon name="tag" />} title={tr('contacts.tags')}>
             <TagEditor
               contactId={contact.id}
-              companyId={contact.company.id}
+              workspaceId={contact.workspace.id}
               tags={contact.tags}
               onChanged={reload}
             />
@@ -215,7 +215,11 @@ function ContactBody({
       </div>
       {(orders.failed || (orders.page && orders.page.total > 0)) && (
         <Card icon={<Icon name="box" />} title={storeName(tr, orders.page)}>
-          <OrderList orders={orders} companyId={contact.company.id} empty={tr('orders.noOrders')} />
+          <OrderList
+            orders={orders}
+            workspaceId={contact.workspace.id}
+            empty={tr('orders.noOrders')}
+          />
         </Card>
       )}
       <Card
@@ -297,7 +301,7 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
       {merging && (
         <MergeDialog
           contactId={contact.id}
-          companyId={contact.company.id}
+          workspaceId={contact.workspace.id}
           onClose={() => setMerging(false)}
           onMerged={(kept) => {
             window.location.href = `/contacts/${kept}`;
@@ -311,11 +315,11 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
 
 function NameHeader({
   contact,
-  namesCompany,
+  namesWorkspace,
   onChange,
 }: {
   contact: ContactDetail;
-  namesCompany: boolean;
+  namesWorkspace: boolean;
   onChange: (c: ContactDetail) => void;
 }) {
   const tr = useT();
@@ -393,7 +397,7 @@ function NameHeader({
           <PhoneLine contact={contact} onChange={onChange} />
         </div>
         <p className="muted">
-          {namesCompany && `${contact.company.name} · `}
+          {namesWorkspace && `${contact.workspace.name} · `}
           {contact.onWhatsApp ? tr('contacts.onWhatsapp') : tr('contacts.hasntTalkedOnWhatsappYet')}
         </p>
         {contact.source === 'store' && (

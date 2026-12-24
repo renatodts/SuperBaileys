@@ -2,7 +2,7 @@
 
 import { Tour } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { lacksCompany } from '../lib/brand';
+import { lacksWorkspace } from '../lib/brand';
 import { api } from '../lib/client';
 import {
   type FirstStep,
@@ -27,7 +27,7 @@ export function useOnboarding(me: Me) {
   const [welcome, setWelcome] = useState(() => stillToSee(me, 'tour'));
   const [touring, setTouring] = useState(false);
   const [wanted, setWanted] = useState(
-    () => stillToSee(me, 'steps') && me.canManageTeam && !lacksCompany(me),
+    () => stillToSee(me, 'steps') && me.canManageTeam && !lacksWorkspace(me),
   );
   const [done, setDone] = useState<FirstSteps | null>(null);
   // it ended for the person even when it could not be saved: the worst is to see it once more
@@ -125,7 +125,7 @@ export function InboxTour({ me, onClose }: { me: Me; onClose: () => void }) {
   return <Tour steps={tourSteps(tr, me, phone)} onClose={onClose} />;
 }
 
-/** What is left to set up, for who manages a company. */
+/** What is left to set up, for who manages a workspace. */
 export function FirstStepsCard({ steps, onClose }: { steps: FirstStep[]; onClose: () => void }) {
   const tr = useT();
   const phone = usePhone();

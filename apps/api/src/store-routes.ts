@@ -39,7 +39,7 @@ import {
   storeSnapshot,
 } from './store-read.js';
 
-// The company's online store and its products on a deal (69-store-products, AD-088). Rules live in
+// The workspace's online store and its products on a deal (69-store-products, AD-088). Rules live in
 // `@superbaileys/db`; the store is read here, outside any transaction, and nothing it answers is
 // logged: a failed read is a code.
 
@@ -64,9 +64,9 @@ const storeBody = z
       .optional(),
   })
   .strict();
-const newStore = storeBody.extend({ companyId: uuid }).strict();
+const newStore = storeBody.extend({ workspaceId: uuid }).strict();
 const storePatch = storeBody.partial({ baseUrl: true }).strict();
-const listQuery = z.object({ companyId: uuid });
+const listQuery = z.object({ workspaceId: uuid });
 const activeBody = z.object({ active: z.boolean() }).strict();
 const variantId = z.string().min(1).max(200);
 const quantity = z.number().int().min(1).max(1_000_000);
@@ -120,11 +120,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   const read = storeReader(c);
 
   /** Deal pages show or hide the products section (criterion 12). */
-  const storeChanged = (companyId: string) => c.publish({ companyId, kind: 'deal' });
+  const storeChanged = (workspaceId: string) => c.publish({ workspaceId, kind: 'deal' });
   const dealChanged = (ch: DealChanged | null) =>
     ch
       ? c.publish({
-          companyId: ch.companyId,
+          workspaceId: ch.workspaceId,
           kind: 'deal',
           ...(ch.dealId ? { dealId: ch.dealId } : {}),
           ...(ch.contactId ? { contactId: ch.contactId } : {}),
@@ -136,15 +136,15 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   app.get(
     '/stores',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(listQuery, req.query);
+      const { workspaceId } = parse(listQuery, req.query);
       return scoped(auth, async (tx) => {
-        const store = await getStore(tx, actorOf(auth), companyId);
+        const store = await getStore(tx, actorOf(auth), workspaceId);
         return {
           store,
           mode: c.mode,
           queue: store && (await storeQueue(tx, store.id)),
           contacts: store && (await contactsOfStore(tx, store.id)),
-          orders: store && (await ordersStatus(tx, actorOf(auth), companyId)),
+          orders: store && (await ordersStatus(tx, actorOf(auth), workspaceId)),
           check: store && (await checkStatus(tx, store.id)),
         };
       });
@@ -154,8 +154,10 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   app.post(
     '/stores',
     authed(async (req, reply, auth) => {
-      const { companyId, ...input } = parse(newStore, req.body);
-      const view = await scoped(auth, (tx) => createStore(tx, actorOf(auth), o, companyId, input));
+      const { workspaceId, ...input } = parse(newStore, req.body);
+      const view = await scoped(auth, (tx) =>
+        createStore(tx, actorOf(auth), o, workspaceId, input),
+      );
       return reply.code(201).send(view);
     }),
   );
@@ -166,11 +168,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const input = parse(storePatch, req.body);
       const id = idParam(req);
       const a = actorOf(auth);
-      const { view, companyId } = await scoped(auth, async (tx) => ({
+      const { view, workspaceId } = await scoped(auth, async (tx) => ({
         view: await updateStore(tx, a, o, id, input),
-        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+        workspaceId: (await storeToTest(tx, a, cipher, id)).workspaceId,
       }));
-      await storeChanged(companyId);
+      await storeChanged(workspaceId);
       c.hint();
       c.hintCheck();
       return view;
@@ -206,13 +208,13 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         const view = await scoped(auth, (tx) =>
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
-        await storeChanged(store.companyId);
+        await storeChanged(store.workspaceId);
         c.hint();
         c.hintCheck();
         return view;
       }
       const view = await scoped(auth, (tx) => turnStoreOff(tx, a, store.id));
-      await storeChanged(store.companyId);
+      await storeChanged(store.workspaceId);
       return view;
     }),
   );
@@ -225,11 +227,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const input = parse(rulesBody, req.body);
       const a = actorOf(auth);
       const id = idParam(req);
-      const { view, companyId } = await scoped(auth, async (tx) => ({
+      const { view, workspaceId } = await scoped(auth, async (tx) => ({
         view: await updateStoreRules(tx, a, id, input),
-        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+        workspaceId: (await storeToTest(tx, a, cipher, id)).workspaceId,
       }));
-      await storeChanged(companyId);
+      await storeChanged(workspaceId);
       return view;
     }),
   );
@@ -241,11 +243,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const input = parse(messagesBody, req.body);
       const a = actorOf(auth);
       const id = idParam(req);
-      const { view, companyId } = await scoped(auth, async (tx) => ({
+      const { view, workspaceId } = await scoped(auth, async (tx) => ({
         view: await updateStoreMessageRules(tx, a, cipher, id, input),
-        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+        workspaceId: (await storeToTest(tx, a, cipher, id)).workspaceId,
       }));
-      await storeChanged(companyId);
+      await storeChanged(workspaceId);
       return view;
     }),
   );
@@ -257,19 +259,19 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const a = actorOf(auth);
       const id = idParam(req);
       if (!sending) {
-        const { view, companyId } = await scoped(auth, async (tx) => ({
+        const { view, workspaceId } = await scoped(auth, async (tx) => ({
           view: await endSending(tx, a, id),
-          companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+          workspaceId: (await storeToTest(tx, a, cipher, id)).workspaceId,
         }));
-        await storeChanged(companyId);
+        await storeChanged(workspaceId);
         return view;
       }
       const kept = await scoped(auth, async (tx) => ({
         view: await allowSending(tx, a, id),
-        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+        workspaceId: (await storeToTest(tx, a, cipher, id)).workspaceId,
       }));
       if (kept.view) {
-        await storeChanged(kept.companyId);
+        await storeChanged(kept.workspaceId);
         return kept.view;
       }
       const store = await scoped(auth, (tx) => storeToStart(tx, a, cipher, id));
@@ -279,7 +281,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         throw new InboxError(409, 'store_check_failed', { code: r.code });
       }
       const view = await scoped(auth, (tx) => startSending(tx, a, store, r.info));
-      await storeChanged(store.companyId);
+      await storeChanged(store.workspaceId);
       c.hint();
       return view;
     }),
@@ -290,7 +292,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     authed(async (req, _reply, auth) => {
       const a = actorOf(auth);
       const s = await scoped(auth, (tx) => retryStoreSales(tx, a, idParam(req)));
-      await storeChanged(s.companyId);
+      await storeChanged(s.workspaceId);
       c.hint();
       return { id: s.storeId };
     }),
@@ -302,12 +304,12 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     authed(async (req, _reply, auth) => {
       const a = actorOf(auth);
       const id = idParam(req);
-      const { companyId } = await scoped(auth, (tx) => storeToTest(tx, a, cipher, id));
-      if (!(await withinRate(redis, `store:check:${companyId}`, STORE_TESTS_PER_MINUTE))) {
+      const { workspaceId } = await scoped(auth, (tx) => storeToTest(tx, a, cipher, id));
+      if (!(await withinRate(redis, `store:check:${workspaceId}`, STORE_TESTS_PER_MINUTE))) {
         throw new InboxError(429, 'store_rate_limited');
       }
       await scoped(auth, (tx) => requestOrdersCheck(tx, a, id));
-      await storeChanged(companyId);
+      await storeChanged(workspaceId);
       c.hintCheck();
       return { id };
     }),

@@ -42,7 +42,6 @@ import {
   auditLog,
   botAgents,
   botRuns,
-  companies,
   contacts,
   contactTags,
   conversations,
@@ -51,6 +50,7 @@ import {
   tags,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -72,7 +72,7 @@ let actor: Actor;
 let agentActor: Actor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -80,7 +80,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -91,16 +91,16 @@ beforeAll(async () => {
     const [n, n2] = await tx
       .insert(waNumbers)
       .values([
-        { companyId: x.id, label: 'Loja' },
-        { companyId: x.id, label: 'Loja 2' },
+        { workspaceId: x.id, label: 'Loja' },
+        { workspaceId: x.id, label: 'Loja 2' },
       ])
       .returning();
     const [t] = await tx
       .insert(tags)
-      .values({ companyId: x.id, name: 'Lead', color: 'blue' })
+      .values({ workspaceId: x.id, name: 'Lead', color: 'blue' })
       .returning();
     await tx.insert(customFields).values({
-      companyId: x.id,
+      workspaceId: x.id,
       key: 'idade',
       label: 'Idade',
       type: 'number',
@@ -162,7 +162,7 @@ beforeEach(async () => {
   const flow = structuredClone(menuFlow);
   (flow.steps.tag as { tagId: string }).tagId = id.tag;
   if (!agentId) {
-    agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Atende' }))).id;
+    agentId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Atende' }))).id;
   }
   await inX((tx) =>
     updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20, reentryHours: 12 }),
@@ -182,7 +182,7 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -262,7 +262,7 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     await expect(
       withSystem(owner.db, (tx) =>
         tx.insert(botRuns).values({
-          companyId: id.x,
+          workspaceId: id.x,
           conversationId: c.id,
           agentName: 'x',
           flowVersion: 1,
@@ -661,7 +661,7 @@ describe('S3: entry modes and the re-entry window', () => {
     expect(out.schedule.timeout?.delayMs).toBe(5 * 60_000);
     const c = await conv();
     const ref = {
-      companyId: id.x,
+      workspaceId: id.x,
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
     };
@@ -685,7 +685,7 @@ describe('S3: entry modes and the re-entry window', () => {
     const { out } = await customer('oi');
     const c = await conv();
     const ref = {
-      companyId: id.x,
+      workspaceId: id.x,
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
     };
@@ -744,7 +744,7 @@ describe('S3: entry modes and the re-entry window', () => {
 describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
   it('attendants cannot write; invalid flows are refused with problems (4, 5, 37)', async () => {
     await expect(
-      inX((tx) => createAgent(tx, agentActor, { companyId: id.x, name: 'x' })),
+      inX((tx) => createAgent(tx, agentActor, { workspaceId: id.x, name: 'x' })),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
       inX((tx) => updateAgent(tx, agentActor, agentId, { active: false })),
@@ -761,7 +761,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
       detail: { problems: [{ stepId: 'a', code: 'missing_step' }] },
     });
     await expect(
-      inX((tx) => createAgent(tx, actor, { companyId: id.x, name: '  ' })),
+      inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: '  ' })),
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -777,7 +777,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
           .orderBy(auditLog.createdAt),
       );
     const [n3] = await withSystem(owner.db, (tx) =>
-      tx.insert(waNumbers).values({ companyId: id.x, label: 'X3' }).returning(),
+      tx.insert(waNumbers).values({ workspaceId: id.x, label: 'X3' }).returning(),
     );
     const third = n3?.id ?? '';
     await inX((tx) => setNumberBot(tx, actor, third, agentId));
@@ -796,7 +796,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     await customer('oi');
     const c = await conv();
     const { id: other } = await inX((tx) =>
-      createAgent(tx, actor, { companyId: id.x, name: 'Outro' }),
+      createAgent(tx, actor, { workspaceId: id.x, name: 'Outro' }),
     );
     const before = (await audits()).length;
     const was = await numberRow(id.number);
@@ -835,7 +835,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     for (let i = 0; i < 25; i++) {
       phone = `55118${String(10_000_000 + seq * 100 + i)}`;
       const { id: old } = await inX((tx) =>
-        createAgent(tx, actor, { companyId: id.x, name: `Velho ${i}` }),
+        createAgent(tx, actor, { workspaceId: id.x, name: `Velho ${i}` }),
       );
       await inX((tx) => setNumberBot(tx, actor, id.number, old));
       await inX((tx) =>
@@ -860,32 +860,32 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     }
   }, 60_000);
 
-  it('refuses a number of another company and the 21st agent (2, 6)', async () => {
+  it('refuses a number of another workspace and the 21st agent (2, 6)', async () => {
     const [ny] = await withSystem(owner.db, (tx) =>
-      tx.insert(waNumbers).values({ companyId: id.y, label: 'Y' }).returning(),
+      tx.insert(waNumbers).values({ workspaceId: id.y, label: 'Y' }).returning(),
     );
     await expect(inX((tx) => setNumberBot(tx, actor, ny?.id ?? '', agentId))).rejects.toMatchObject(
       { status: 404, code: 'not_found' },
     );
     const [fy] = await withSystem(owner.db, (tx) =>
-      tx.insert(botAgents).values({ companyId: id.y, name: 'De Y', flow: {} }).returning(),
+      tx.insert(botAgents).values({ workspaceId: id.y, name: 'De Y', flow: {} }).returning(),
     );
-    // on the owner connection the flow is visible, so only the company rule refuses it
+    // on the owner connection the flow is visible, so only the workspace rule refuses it
     await expect(
       withSystem(owner.db, (tx) => setNumberBot(tx, actor, id.number, fy?.id ?? '')),
     ).rejects.toMatchObject({ status: 422, code: 'invalid_agent' });
     await withSystem(owner.db, (tx) => tx.delete(botAgents).where(eq(botAgents.id, fy?.id ?? '')));
     const existing = await inX((tx) => tx.select().from(botAgents));
     for (let i = existing.length; i < 20; i++) {
-      await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: `A${i}` }));
+      await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: `A${i}` }));
     }
     await expect(
-      inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'demais' })),
+      inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'demais' })),
     ).rejects.toMatchObject({ status: 422, code: 'limit_reached' });
   });
 
-  it('another company cannot see the agent (36)', async () => {
-    const seen = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+  it('another workspace cannot see the agent (36)', async () => {
+    const seen = await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
       tx.select().from(botRuns).where(isNull(botRuns.endedAt)),
     );
     expect(seen).toEqual([]);
@@ -894,12 +894,12 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
   it('simulate runs the edited flow and writes nothing (33)', async () => {
     const before = await withSystem(owner.db, (tx) => tx.select().from(messages));
     const first = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow: menuFlowWithTag() }),
+      simulate(tx, actor, { workspaceId: id.x, flow: menuFlowWithTag() }),
     );
     expect(first.replies).toEqual(['Olá!\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim']);
     const second = await inX((tx) =>
       simulate(tx, actor, {
-        companyId: id.x,
+        workspaceId: id.x,
         flow: menuFlowWithTag(),
         state: first.state,
         text: '2',
@@ -909,7 +909,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     const after = await withSystem(owner.db, (tx) => tx.select().from(messages));
     expect(after.length).toBe(before.length);
     await expect(
-      inX((tx) => simulate(tx, agentActor, { companyId: id.x, flow: menuFlow })),
+      inX((tx) => simulate(tx, agentActor, { workspaceId: id.x, flow: menuFlow })),
     ).rejects.toMatchObject({ status: 403 });
   });
 
@@ -1032,7 +1032,7 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     const c = await conv();
     const stranger: Actor = { id: id.user, name: 'Ana', roleIn: () => null };
     await expect(
-      withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+      withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
         setConversationBot(tx, c.id, stranger, false),
       ),
     ).rejects.toMatchObject({ status: 404 });
@@ -1091,7 +1091,7 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     await customer('quero um atendente');
     const c = await conv();
     const ref = {
-      companyId: id.x,
+      workspaceId: id.x,
       conversationId: c.id,
       messageId: first.out.schedule.timeout?.messageId ?? '',
     };
@@ -1111,7 +1111,7 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     await customer('oi');
     const c = await conv();
     const fired = await botOnTimeout(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       conversationId: c.id,
       messageId: first.out.schedule.timeout?.messageId ?? '',
     });
@@ -1145,10 +1145,18 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
 
   it('"Test" ends at the limit on the same turn (criterion 6)', async () => {
     const flow = menuFlowWithTag();
-    const first = await inX((tx) => simulate(tx, actor, { companyId: id.x, flow, maxMessages: 2 }));
+    const first = await inX((tx) =>
+      simulate(tx, actor, { workspaceId: id.x, flow, maxMessages: 2 }),
+    );
     expect(first.ended).toBeUndefined();
     const second = await inX((tx) =>
-      simulate(tx, actor, { companyId: id.x, flow, maxMessages: 2, state: first.state, text: '9' }),
+      simulate(tx, actor, {
+        workspaceId: id.x,
+        flow,
+        maxMessages: 2,
+        state: first.state,
+        text: '9',
+      }),
     );
     expect(second.ended).toEqual({ reason: 'limit' });
   });

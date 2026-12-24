@@ -6,7 +6,6 @@ import { createDeal } from '../src/deal-create.js';
 import { checkDay, getBoard, getDeal, isLate, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import {
-  companyFunnels,
   createPipeline,
   createStage,
   DEFAULT_STAGES,
@@ -16,17 +15,18 @@ import {
   pipelineUsage,
   updatePipeline,
   updateStage,
+  workspaceFunnels,
 } from '../src/pipelines.js';
 import {
   auditLog,
   botAgents,
-  companies,
-  companyMembers,
   contacts,
   dealFields,
   deals,
   pipelines,
   users,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -43,7 +43,7 @@ let x = '';
 let contact = '';
 let n = 0;
 
-const inX = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(app.db, { companyIds: [x] }, fn);
+const inX = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(app.db, { workspaceIds: [x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -60,17 +60,17 @@ beforeAll(async () => {
   agent = { ...actor, roleIn: (c) => (c === x ? 'agent' : null) };
 });
 
-/** Every test has its own company, so no test counts another's funnels. */
+/** Every test has its own workspace, so no test counts another's funnels. */
 beforeEach(async () => {
   n += 1;
   await withSystem(owner.db, async (tx) => {
     const [c] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values({ name: `X${n}` })
       .returning();
     x = c?.id ?? '';
-    await tx.insert(companyMembers).values({ companyId: x, userId: ana, role: 'admin' });
-    const [p] = await tx.insert(contacts).values({ companyId: x, name: 'Bia' }).returning();
+    await tx.insert(workspaceMembers).values({ workspaceId: x, userId: ana, role: 'admin' });
+    const [p] = await tx.insert(contacts).values({ workspaceId: x, name: 'Bia' }).returning();
     contact = p?.id ?? '';
   });
 });
@@ -81,9 +81,9 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const funnels = () => inX((tx) => companyFunnels(tx, x));
+const funnels = () => inX((tx) => workspaceFunnels(tx, x));
 const add = async (name: string) =>
-  (await inX((tx) => createPipeline(tx, actor, { companyId: x, name }))).pipelineId;
+  (await inX((tx) => createPipeline(tx, actor, { workspaceId: x, name }))).pipelineId;
 const stageOf = async (pipelineId: string, i = 0) =>
   (await funnels()).find((p) => p.id === pipelineId)?.stages[i]?.id as string;
 const deal = async (over: Partial<Parameters<typeof createDeal>[2]> = {}) =>
@@ -172,10 +172,10 @@ describe('funnels (1-4)', () => {
     expect(await funnels()).toHaveLength(10);
   });
 
-  it('only managers of the company change funnels (Surface)', async () => {
+  it('only managers of the workspace change funnels (Surface)', async () => {
     const id = await add('Pós-venda');
     const tries: ((tx: Tx) => Promise<unknown>)[] = [
-      (tx: Tx) => createPipeline(tx, agent, { companyId: x, name: 'N' }),
+      (tx: Tx) => createPipeline(tx, agent, { workspaceId: x, name: 'N' }),
       (tx: Tx) => updatePipeline(tx, agent, id, { name: 'N' }),
       (tx: Tx) => deletePipeline(tx, agent, id),
       (tx: Tx) => pipelineUsage(tx, agent, id),
@@ -260,7 +260,7 @@ describe('funnels (1-4)', () => {
           { name: 'por funil', flow: step({ pipelineId: id }) },
           { name: 'Etapa', flow: step({ stage: { from: 'stage', id: stageId } }) },
           { name: 'Outro', flow: step({}) },
-        ].map((b) => ({ companyId: x, ...b })) as never,
+        ].map((b) => ({ workspaceId: x, ...b })) as never,
       ),
     );
     await deal({ pipelineId: id });
@@ -323,7 +323,7 @@ describe('deals in several funnels (5-7)', () => {
     expect(page.pipelines).toHaveLength(2);
   });
 
-  it('refuses a funnel of another company and a stage of another funnel (Surface)', async () => {
+  it('refuses a funnel of another workspace and a stage of another funnel (Surface)', async () => {
     const id = await add('Pós-venda');
     const main = (await funnels())[0]?.id as string;
     const stageId = await stageOf(id);
@@ -430,7 +430,7 @@ describe('expected close date (9)', () => {
     }
   });
 
-  it("is late by the company's day, only while open", () => {
+  it("is late by the workspace's day, only while open", () => {
     const at = (day: string | null, now: string, status: 'open' | 'won' = 'open') =>
       isLate({ status, expectedCloseOn: day }, 'America/Sao_Paulo', new Date(now));
     // 23:30 on the 9th and 00:30 on the 10th in Sao Paulo, both the 10th in UTC
@@ -458,13 +458,13 @@ describe('expected close date (9)', () => {
 describe('deal fields (12-14)', () => {
   const field = (key: string, over: Record<string, unknown> = {}) =>
     inX((tx) =>
-      createField(tx, actor, { companyId: x, key, label: key, type: 'text', ...over }, 'deal'),
+      createField(tx, actor, { workspaceId: x, key, label: key, type: 'text', ...over }, 'deal'),
     );
 
   it('are apart from the contact fields, also with the same key (12)', async () => {
     const f = await field('origem', { label: 'Origem do negócio' });
     await inX((tx) =>
-      createField(tx, actor, { companyId: x, key: 'origem', label: 'Origem', type: 'number' }),
+      createField(tx, actor, { workspaceId: x, key: 'origem', label: 'Origem', type: 'number' }),
     );
     expect(await code(field('origem'))).toBe('field_exists');
     expect((await inX((tx) => listFields(tx, x, 'deal'))).map((r) => r.label)).toEqual([
@@ -475,7 +475,7 @@ describe('deal fields (12-14)', () => {
     expect(
       await code(
         inX((tx) =>
-          createField(tx, agent, { companyId: x, key: 'k', label: 'K', type: 'text' }, 'deal'),
+          createField(tx, agent, { workspaceId: x, key: 'k', label: 'K', type: 'text' }, 'deal'),
         ),
       ),
     ).toBe('forbidden');
@@ -487,11 +487,11 @@ describe('deal fields (12-14)', () => {
     ]);
   });
 
-  it('allows 50 per company (12)', async () => {
+  it('allows 50 per workspace (12)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(dealFields).values(
         Array.from({ length: 50 }, (_, i) => ({
-          companyId: x,
+          workspaceId: x,
           key: `k${i}`,
           label: `K${i}`,
           type: 'text' as const,
@@ -616,20 +616,20 @@ describe('deal fields (12-14)', () => {
     const mine = x;
     const seen = await withTenant(
       app.db,
-      { companyIds: ['00000000-0000-4000-8000-000000000001'] },
+      { workspaceIds: ['00000000-0000-4000-8000-000000000001'] },
       (tx) => tx.select().from(dealFields),
     );
     expect(seen).toEqual([]);
     const [other] = await withSystem(owner.db, (tx) =>
       tx
-        .insert(companies)
+        .insert(workspaces)
         .values({ name: `Y${n}` })
         .returning(),
     );
     await expect(
       inX((tx) =>
         tx.insert(dealFields).values({
-          companyId: other?.id as string,
+          workspaceId: other?.id as string,
           key: 'a',
           label: 'A',
           type: 'text',
@@ -641,7 +641,7 @@ describe('deal fields (12-14)', () => {
         tx
           .select()
           .from(dealFields)
-          .where(and(eq(dealFields.companyId, mine), eq(dealFields.key, 'a'))),
+          .where(and(eq(dealFields.workspaceId, mine), eq(dealFields.key, 'a'))),
       ),
     ).toHaveLength(1);
     expect(await inX((tx) => tx.select().from(pipelines))).toHaveLength(0);

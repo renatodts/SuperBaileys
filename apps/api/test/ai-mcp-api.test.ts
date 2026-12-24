@@ -25,9 +25,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { inOneMinute } from './one-minute.js';
 
-// 35-mcp-servers S1 and S3 through the api: company servers, global servers, hidden items,
+// 35-mcp-servers S1 and S3 through the api: workspace servers, global servers, hidden items,
 // against real Postgres and Redis and a fake MCP server. Discovery is pointed at the fake server
-// by path (the guard itself is covered in packages/ai), so company URLs stay public names.
+// by path (the guard itself is covered in packages/ai), so workspace URLs stay public names.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const run = randomBytes(3).toString('hex');
@@ -112,7 +112,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Mercado' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -130,10 +130,10 @@ beforeAll(async () => {
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
     await makeAdmins(tx, [u.Olga], z?.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [conn] = await tx
       .insert(schema.aiConnections)
@@ -143,7 +143,7 @@ beforeAll(async () => {
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Vendas',
         connectionId: conn?.id as string,
         model: 'm',
@@ -197,7 +197,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  // discovery rate keys are per company and per minute: start each test with a fresh window
+  // discovery rate keys are per workspace and per minute: start each test with a fresh window
   const keys = await redis.keys('ai:mcpdiscover:*');
   if (keys.length > 0) await redis.del(...keys);
 });
@@ -234,13 +234,13 @@ async function as(name: string) {
 }
 
 const server = (name: string, url = 'https://mcp.loja.com/ok') => ({
-  companyId: id.x,
+  workspaceId: id.x,
   name,
   url,
   headers: [{ name: 'Authorization', value: TOKEN }],
 });
 
-describe('35-mcp-servers S1: company servers', () => {
+describe('35-mcp-servers S1: workspace servers', () => {
   it('stores a server, discovers its tools at once and never shows a header value (2, 5, 6)', async () => {
     const bruno = await as('Bruno');
     const res = await bruno.post('/mcp-servers', server('Estoque'));
@@ -256,7 +256,7 @@ describe('35-mcp-servers S1: company servers', () => {
     expect(res.body).not.toContain('abc123');
     expect(seen.some((s) => s.auth === TOKEN)).toBe(true);
 
-    const list = await bruno.get(`/mcp-servers?companyId=${id.x}`);
+    const list = await bruno.get(`/mcp-servers?workspaceId=${id.x}`);
     expect(list.statusCode).toBe(200);
     expect(list.json().items).toHaveLength(1);
     expect(list.body).not.toContain('abc123');
@@ -291,11 +291,11 @@ describe('35-mcp-servers S1: company servers', () => {
     expect(ok.statusCode).toBe(201);
   });
 
-  it('keeps servers inside the company and away from attendants (1, 7)', async () => {
+  it('keeps servers inside the workspace and away from attendants (1, 7)', async () => {
     const bruno = await as('Bruno');
-    const list = await bruno.get(`/mcp-servers?companyId=${id.x}`);
+    const list = await bruno.get(`/mcp-servers?workspaceId=${id.x}`);
     const sid = list.json().items[0].id as string;
-    expect((await (await as('Ana')).get(`/mcp-servers?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await (await as('Ana')).get(`/mcp-servers?workspaceId=${id.x}`)).statusCode).toBe(403);
     for (const who of ['Yuri', 'Olga']) {
       const u = await as(who);
       expect((await u.get(`/mcp-servers/${sid}`)).statusCode).toBe(404);
@@ -335,10 +335,11 @@ describe('35-mcp-servers S1: company servers', () => {
     expect(seen.every((s) => s.auth === undefined)).toBe(true);
   });
 
-  it('limits discovery to 10 per minute per company (Surface)', () =>
+  it('limits discovery to 10 per minute per workspace (Surface)', () =>
     inOneMinute(async () => {
       const bruno = await as('Bruno');
-      const sid = (await bruno.get(`/mcp-servers?companyId=${id.x}`)).json().items[0].id as string;
+      const sid = (await bruno.get(`/mcp-servers?workspaceId=${id.x}`)).json().items[0]
+        .id as string;
       for (let i = 0; i < 10; i++) {
         expect((await bruno.post(`/mcp-servers/${sid}/discover`)).statusCode).toBe(200);
       }
@@ -363,7 +364,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
       name: 'Catálogo',
       url: `http://127.0.0.1/ok`,
       headers: [{ name: 'X-Key', value: 'globalsecret99' }],
-      dailyPerCompany: 50,
+      dailyPerWorkspace: 50,
     };
     expect((await (await as('Bruno')).post('/admin/ai/mcp', body)).statusCode).toBe(403);
     expect((await (await as('Mara')).get('/admin/ai/mcp')).statusCode).toBe(403);
@@ -371,7 +372,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
     const res = await sara.post('/admin/ai/mcp', body);
     expect(res.statusCode).toBe(201);
     expect(res.json().status).toBe('ok');
-    expect(res.json().dailyPerCompany).toBe(50);
+    expect(res.json().dailyPerWorkspace).toBe(50);
     expect(res.body).not.toContain('globalsecret99');
     gid = res.json().id;
     expect((await sara.post(`/admin/ai/mcp/${gid}/discover`)).statusCode).toBe(200);
@@ -379,8 +380,8 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
     expect(list.json().items[0].url).toBe('http://127.0.0.1/ok');
   });
 
-  it('company admins see a global server without URL or headers (26)', async () => {
-    const res = await (await as('Bruno')).get(`/mcp-servers?companyId=${id.x}`);
+  it('workspace admins see a global server without URL or headers (26)', async () => {
+    const res = await (await as('Bruno')).get(`/mcp-servers?workspaceId=${id.x}`);
     const g = res.json().globals.find((s: { id: string }) => s.id === gid);
     expect(g.tools).toHaveLength(2);
     expect(g.url).toBeUndefined();
@@ -389,37 +390,37 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
   });
 
   it('an admin hides a global server in the workspace; others get 403 or 404 (25, 28)', async () => {
-    const tools = (await (await as('Mara')).get(`/companies/${id.x}/ai-hidden/tools`)).json();
+    const tools = (await (await as('Mara')).get(`/workspaces/${id.x}/ai-hidden/tools`)).json();
     expect(tools.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
       label: 'Calculadora',
       hidden: false,
     });
     const mara = await as('Mara');
-    const bad = await mara.put(`/companies/${id.x}/ai-hidden`, {
+    const bad = await mara.put(`/workspaces/${id.x}/ai-hidden`, {
       mcp: ['nope'],
       skills: [],
       tools: [],
     });
     expect(bad.statusCode).toBe(400);
-    const res = await mara.put(`/companies/${id.x}/ai-hidden`, {
+    const res = await mara.put(`/workspaces/${id.x}/ai-hidden`, {
       mcp: [gid],
       skills: [],
       tools: [],
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().mcp).toEqual([gid]);
-    const bruno = (await (await as('Bruno')).get(`/mcp-servers?companyId=${id.x}`)).json();
+    const bruno = (await (await as('Bruno')).get(`/mcp-servers?workspaceId=${id.x}`)).json();
     expect(bruno.globals.find((s: { id: string }) => s.id === gid).hidden).toBe(true);
     const olga = await as('Olga');
-    expect((await olga.get(`/companies/${id.x}/ai-hidden`)).statusCode).toBe(404);
+    expect((await olga.get(`/workspaces/${id.x}/ai-hidden`)).statusCode).toBe(404);
   });
 
   it('a tool hidden by either name stays hidden, by its old id at rest (95: 2, 3, 5)', async () => {
     const mara = await as('Mara');
     const hide = (tools: string[]) =>
-      mara.put(`/companies/${id.x}/ai-hidden`, { mcp: [], skills: [], tools });
+      mara.put(`/workspaces/${id.x}/ai-hidden`, { mcp: [], skills: [], tools });
     const offered = async () =>
-      (await (await as('Bruno')).get(`/ai-tools?companyId=${id.x}`))
+      (await (await as('Bruno')).get(`/ai-tools?workspaceId=${id.x}`))
         .json()
         .some((t: { id: string; available: boolean }) => t.id === 'calculator' && t.available);
     expect(await offered()).toBe(true);
@@ -438,7 +439,7 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
   it('deletes a global server (23)', async () => {
     const sara = await as('Sara');
     expect((await sara.del(`/admin/ai/mcp/${gid}`)).statusCode).toBe(204);
-    expect((await (await as('Mara')).get(`/companies/${id.x}/ai-hidden`)).json().mcp).toEqual([]);
+    expect((await (await as('Mara')).get(`/workspaces/${id.x}/ai-hidden`)).json().mcp).toEqual([]);
   });
 });
 
@@ -533,7 +534,7 @@ describe('35-mcp-servers S2: agents tick MCP tools', () => {
         ++n === 1 ? toolCall(nameOf(tool), { produto: 'X2' }) : text('Pronto.'),
       );
       const res = await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agent,
         messages: [{ role: 'user', content: 'tem X2?' }],
       });

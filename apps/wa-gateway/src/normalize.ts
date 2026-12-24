@@ -24,7 +24,7 @@ import { readSpecial } from './special.js';
 
 export interface NumberContext {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
 }
 
 /** One-to-one chats: status broadcasts, broadcast lists and newsletters are out of scope. */

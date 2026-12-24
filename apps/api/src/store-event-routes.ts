@@ -4,14 +4,14 @@ import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { StoreRouteContext } from './store-routes.js';
 
-// The page of events of a company's store (73-store-check S3, AD-093). Rules live in
+// The page of events of a workspace's store (73-store-check S3, AD-093). Rules live in
 // `@superbaileys/db`.
 
 export const EVENT_RETRIES_PER_MINUTE = 60;
 
 const listQuery = z
   .object({
-    companyId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
     failed: z.enum(['0', '1']).optional(),
     cursor: z.string().min(1).max(200).optional(),
     limit: z.coerce.number().int().min(1).max(50).optional(),
@@ -26,9 +26,9 @@ export function registerStoreEventRoutes(app: FastifyInstance, c: StoreRouteCont
     authed(async (req, _reply, auth) => {
       const parsed = listQuery.safeParse(req.query ?? {});
       if (!parsed.success) throw new InboxError(400, 'invalid_request');
-      const { companyId, failed, cursor, limit } = parsed.data;
+      const { workspaceId, failed, cursor, limit } = parsed.data;
       return scoped(auth, (tx) =>
-        listStoreEvents(tx, actorOf(auth), companyId, { failed: failed === '1', cursor, limit }),
+        listStoreEvents(tx, actorOf(auth), workspaceId, { failed: failed === '1', cursor, limit }),
       );
     }),
   );
@@ -42,7 +42,7 @@ export function registerStoreEventRoutes(app: FastifyInstance, c: StoreRouteCont
         throw new InboxError(429, 'store_rate_limited');
       }
       const r = await scoped(auth, (tx) => retryStoreEvent(tx, a, id));
-      await c.publish({ companyId: r.companyId, kind: 'deal' });
+      await c.publish({ workspaceId: r.workspaceId, kind: 'deal' });
       if (r.check) c.hintCheck();
       else c.hint();
       return { id };

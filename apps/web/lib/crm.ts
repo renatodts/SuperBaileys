@@ -13,7 +13,7 @@ export interface TagView {
 
 export interface ContactItem {
   id: string;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   name: string | null;
   /** The name a text to the customer may say (68-contact-names). */
   customerName?: string | null;
@@ -65,7 +65,7 @@ export interface ContactDetail extends ContactItem {
   /** 34-ai-extra-tools criteria 8, 8a. */
   aiAutofillOff: boolean;
   aiOff: boolean;
-  companyAiAutofill: boolean;
+  workspaceAiAutofill: boolean;
   fields: Record<string, unknown>;
   definitions: FieldDef[];
   canManage: boolean;
@@ -113,7 +113,7 @@ export const fieldTypes = (tr: Translate): { value: FieldType; label: string }[]
   { value: 'money', label: tr('contacts.amountOfMoney') },
 ];
 
-/** The types whose choices the company writes. */
+/** The types whose choices the workspace writes. */
 export const hasOptions = (type: FieldType) => type === 'select' || type === 'multiselect';
 
 /** A stored link the page may open: a web address and nothing else (61-crm-tools criterion 17). */
@@ -181,12 +181,12 @@ export function fieldValueLabel(tr: Translate, def: FieldDef, value: unknown): s
 }
 
 /** `contacts-ana-s-store-2026-12-22.csv` */
-export function exportFileName(tr: Translate, company: string, now: Date): string {
-  const name = keyFromLabel(company).replace(/_/g, '-') || tr('contacts.exportFileCompany');
+export function exportFileName(tr: Translate, workspace: string, now: Date): string {
+  const name = keyFromLabel(workspace).replace(/_/g, '-') || tr('contacts.exportFileWorkspace');
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((n) => String(n).padStart(2, '0'))
     .join('-');
-  return tr('contacts.exportFileName', { company: name, day });
+  return tr('contacts.exportFileName', { workspace: name, day });
 }
 
 /** What the import cannot take back at once (61-crm-tools criterion 11): 10 000 rows, 5 MB. */
@@ -283,7 +283,7 @@ export interface TagSuggestions {
 export interface SuggestionFilter {
   id: string;
   name: string;
-  companyId: string;
+  workspaceId: string;
 }
 
 export const contactCount = (tr: Translate, n: number) =>
@@ -454,8 +454,8 @@ export function crmErrorText(
       return tr('contacts.theListChangedWhileYouWere');
     case 'limit_reached':
       return body?.limit === 'fields'
-        ? tr('contacts.limitOf50FieldsPerCompany')
-        : tr('contacts.limitOf100TagsPerCompany');
+        ? tr('contacts.limitOf50FieldsPerWorkspace')
+        : tr('contacts.limitOf100TagsPerWorkspace');
     case 'invalid_field':
       return tr('contacts.invalidValueInBody', {
         body: String(body?.label ?? body?.key ?? tr('contacts.aField')),
@@ -516,7 +516,7 @@ export interface ImportReport {
   skippedCount: number;
   unknownColumns: string[];
   newTags: string[];
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
 }
 
 /**

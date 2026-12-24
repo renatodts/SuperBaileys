@@ -63,7 +63,7 @@ beforeAll(async () => {
   const passwordHash = await hashPassword('correct horse battery');
   await system(async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -78,12 +78,12 @@ beforeAll(async () => {
       )
       .returning();
     const [ana, bruno, carla] = people.map((p) => p.id) as [string, string, string];
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana, role: 'agent' },
-      { companyId: x.id, userId: bruno, role: 'admin' },
-      { companyId: y.id, userId: carla, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana, role: 'agent' },
+      { workspaceId: x.id, userId: bruno, role: 'admin' },
+      { workspaceId: y.id, userId: carla, role: 'admin' },
     ]);
-    const of = { companyId: x.id };
+    const of = { workspaceId: x.id };
     const [n] = await tx
       .insert(schema.waNumbers)
       .values({ ...of, label: 'N', desiredState: 'running', status: 'connected' })
@@ -162,7 +162,7 @@ async function call(
   return app.inject({
     method,
     url,
-    headers: { cookie, 'x-sb-csrf': '1' },
+    headers: { cookie, 'x-sb-csrf': '1', 'x-sb-names': '2' },
     ...(payload ? { payload } : {}),
   });
 }
@@ -181,7 +181,7 @@ describe('the copy and the requests', () => {
     await system((tx) =>
       tx.insert(schema.messages).values(
         ['k/there', 'k/lost'].map((key, i) => ({
-          companyId: id.x,
+          workspaceId: id.x,
           conversationId: id.conversation,
           waNumberId: id.number,
           direction: 'in' as const,
@@ -210,7 +210,7 @@ describe('the copy and the requests', () => {
     expect(data.messages).toHaveLength(3);
     expect((await call('bruno', 'GET', `${url}?ticket=${again}`)).statusCode).toBe(404);
 
-    const list = await call('bruno', 'GET', `/companies/${id.x}/privacy/requests`);
+    const list = await call('bruno', 'GET', `/workspaces/${id.x}/privacy/requests`);
     expect(list.json().items).toMatchObject([{ kind: 'copy', outcome: 'done' }]);
     await call('bruno', 'POST', url);
     await call('bruno', 'POST', url);
@@ -228,7 +228,7 @@ describe('the copy and the requests', () => {
       drop: () => undefined,
     });
     const plan = {
-      companyId: '',
+      workspaceId: '',
       contactId: '',
       waIds: [],
       head: { format: 'x' },
@@ -251,8 +251,8 @@ describe('the copy and the requests', () => {
     });
   });
 
-  it('keeps the details and the requests of a company for who manages it', async () => {
-    const base = `/companies/${id.x}/privacy`;
+  it('keeps the details and the requests of a workspace for who manages it', async () => {
+    const base = `/workspaces/${id.x}/privacy`;
     const details = { law: 'gdpr', controller: 'X Ltd', contactEmail: 'dpo@x.test', basis: null };
     expect((await call('ana', 'GET', base)).statusCode).toBe(403);
     expect((await call('bruno', 'PUT', base, { ...details, contactEmail: 'x' })).statusCode).toBe(
@@ -264,7 +264,7 @@ describe('the copy and the requests', () => {
       open: 0,
       recipients: [],
       retention: { months: null, from: null },
-      company: 'X',
+      workspace: 'X',
     });
     const ask = { contactId: id.contact, kind: 'access', receivedOn: '2026-02-30' };
     const url = `${base}/requests`;
@@ -279,8 +279,8 @@ describe('the copy and the requests', () => {
 });
 
 describe('how long data is kept, and who is out of the AI', () => {
-  it('is for who manages the company, in the months on offer', async () => {
-    const url = `/companies/${id.x}/retention`;
+  it('is for who manages the workspace, in the months on offer', async () => {
+    const url = `/workspaces/${id.x}/retention`;
     expect((await call('ana', 'PUT', url, { months: 12 })).statusCode).toBe(403);
     expect((await call('carla', 'PUT', url, { months: 12 })).statusCode).toBe(404);
     expect((await call('bruno', 'PUT', url, { months: 7 })).statusCode).toBe(400);
@@ -291,7 +291,7 @@ describe('how long data is kept, and who is out of the AI', () => {
     const saved = await call('bruno', 'PUT', url, { months: 12 });
     expect(saved.statusCode).toBe(200);
     const read = async () =>
-      (await call('bruno', 'GET', `/companies/${id.x}/privacy`)).json().retention;
+      (await call('bruno', 'GET', `/workspaces/${id.x}/privacy`)).json().retention;
     expect(await read()).toMatchObject({ months: 12 });
     await call('bruno', 'PUT', url, { months: null });
     expect(await read()).toMatchObject({ months: null });
@@ -313,7 +313,7 @@ describe('how long data is kept, and who is out of the AI', () => {
 describe('erasing a person', () => {
   const url = () => `/contacts/${id.contact}/erasure`;
 
-  it('is for who manages the company', async () => {
+  it('is for who manages the workspace', async () => {
     for (const method of ['GET', 'POST'] as const) {
       const body = method === 'POST' ? SEEN : undefined;
       expect((await call('ana', method, url(), body)).statusCode).toBe(403);

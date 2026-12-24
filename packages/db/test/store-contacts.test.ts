@@ -43,7 +43,7 @@ const store = async (): Promise<StoreToRead> => {
   if (!s) throw new Error('no store');
   return {
     id: s.id,
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     revision: s.revision,
     baseUrl: s.baseUrl,
     readKey: '',
@@ -440,10 +440,10 @@ describe('sending (S3)', () => {
   });
 });
 
-it('keeps each company to itself', async () => {
+it('keeps each workspace to itself', async () => {
   await f.deal(cx);
   const gaps = await findRlsGaps(f.owner.sql);
   expect(gaps).toEqual([]);
-  const other = { ...f.ctx, companyIds: [f.id.y] };
+  const other = { ...f.ctx, workspaceIds: [f.id.y] };
   expect(await withTenant(f.app.db, other, (tx) => tx.select().from(storeContacts))).toEqual([]);
 });

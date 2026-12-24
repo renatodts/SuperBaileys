@@ -146,7 +146,7 @@ export const MCP_URL_MAX = 500;
  * An MCP server URL (35-mcp-servers criteria 3, 24): `https:` (`http:` only for a host of
  * `privateHosts`), no user info or fragment, at most 500 characters, a port and a query allowed;
  * `localhost`, a blocked IP literal and any name of `refuseHosts` (`AI_PRIVATE_HOSTS` for a
- * company server) are `blocked_url`. Returns the URL as parsed.
+ * workspace server) are `blocked_url`. Returns the URL as parsed.
  */
 export function normalizeMcpUrl(
   raw: string,

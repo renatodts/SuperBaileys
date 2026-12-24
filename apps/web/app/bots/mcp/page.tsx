@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function McpServersPage() {
   const me = await requireMe();
-  // 35-mcp-servers criterion 1: company admins, like Skills
+  // 35-mcp-servers criterion 1: workspace admins, like Skills
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <McpPage me={me} />;
 }

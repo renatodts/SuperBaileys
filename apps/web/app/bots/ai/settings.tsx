@@ -8,16 +8,16 @@ import { toolName } from '../../../lib/server-text';
 import { useT } from '../../i18n';
 
 /**
- * "Settings" of the AI agents of one company: "AI autofill" (34-ai-extra-tools criterion 9), the
- * company's permission, and under it which agents have a tool on that uses it, because one without
+ * "Settings" of the AI agents of one workspace: "AI autofill" (34-ai-extra-tools criterion 9), the
+ * workspace's permission, and under it which agents have a tool on that uses it, because one without
  * the other does nothing (96-global-tool-defaults, "Settings of the agents").
  */
 export function AgentSettings({
-  companyId,
+  workspaceId,
   agents,
   onClose,
 }: {
-  companyId: string;
+  workspaceId: string;
   /** Null while they load. */
   agents: AiAgentItem[] | null;
   onClose: () => void;
@@ -31,7 +31,7 @@ export function AgentSettings({
 
   useEffect(() => {
     let live = true;
-    api<{ enabled: boolean }>(`/companies/${companyId}/ai-autofill`)
+    api<{ enabled: boolean }>(`/workspaces/${workspaceId}/ai-autofill`)
       .then((r) => {
         if (live) setEnabled(r.enabled);
       })
@@ -41,7 +41,7 @@ export function AgentSettings({
     return () => {
       live = false;
     };
-  }, [companyId]);
+  }, [workspaceId]);
 
   // "Saved." only after the api answered OK
   async function toggle(next: boolean) {
@@ -49,7 +49,7 @@ export function AgentSettings({
     setError(null);
     setNotice(null);
     try {
-      const r = await api<{ enabled: boolean }>(`/companies/${companyId}/ai-autofill`, {
+      const r = await api<{ enabled: boolean }>(`/workspaces/${workspaceId}/ai-autofill`, {
         method: 'PUT',
         body: { enabled: next },
       });

@@ -28,13 +28,13 @@ import { Rows } from '../../settings/parts';
 import { RowsSkeleton } from '../../skeletons';
 import { ErrorLine, Hint, Modal } from '../../ui';
 import { ContactsCard } from './contacts-card';
-import { CompanyEvents } from './events';
+import { WorkspaceEvents } from './events';
 import { MessagesCard } from './messages-card';
 import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
 /** Sales › Store (69-store-products S2, 92-sales-tabs criterion 12): the connection, then what goes and comes. */
-export function StoreSettings({ companyId }: { companyId: string }) {
+export function StoreSettings({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const [store, setStore] = useState<StoreView | null | undefined>(undefined);
   const [queue, setQueue] = useState<StoreQueue | null>(null);
@@ -57,7 +57,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
         contacts: StoreContacts | null;
         orders: OrdersStatus | null;
         check: CheckStatus | null;
-      }>(`/stores?companyId=${companyId}`);
+      }>(`/stores?workspaceId=${workspaceId}`);
       if (ticket !== latest.current) return true;
       setStore(r.store);
       setTest(r.mode === 'test');
@@ -71,7 +71,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
       if (ticket === latest.current) setFailed(true);
       return false;
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     setStore(undefined);
@@ -83,7 +83,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
   useRealtime(
     (e) => {
       const news = e.kind === 'order' || (e.kind === 'deal' && !e.dealId);
-      if (news && e.companyId === companyId) void load();
+      if (news && e.workspaceId === workspaceId) void load();
     },
     () => void load(),
   );
@@ -103,7 +103,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
         <Card title={tr('store.connectionData')}>
           <p className="sale-muted">{tr('store.intro')}</p>
           <ConnectionForm
-            companyId={companyId}
+            workspaceId={workspaceId}
             store={null}
             onSaved={(s) => {
               setStore(s);
@@ -116,7 +116,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
       )}
       {store && (
         <StoreParts
-          {...{ companyId, store, queue, orders, contacts, check, test, opened }}
+          {...{ workspaceId, store, queue, orders, contacts, check, test, opened }}
           onOpen={setOpened}
           onStore={setStore}
           reload={load}
@@ -127,7 +127,7 @@ export function StoreSettings({ companyId }: { companyId: string }) {
 }
 
 function StoreParts({
-  companyId,
+  workspaceId,
   store,
   test,
   queue,
@@ -139,7 +139,7 @@ function StoreParts({
   onStore,
   reload,
 }: {
-  companyId: string;
+  workspaceId: string;
   store: StoreView;
   /** Nothing is real in this install. */
   test: boolean;
@@ -156,7 +156,7 @@ function StoreParts({
   const { numbers } = useNumbers();
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
-  const number = numberChoices(tr, numbers, companyId, store.messages.defaultNumberId).find(
+  const number = numberChoices(tr, numbers, workspaceId, store.messages.defaultNumberId).find(
     (o) => o.value === (store.messages.defaultNumberId ?? ''),
   );
   const parts = storeParts(tr, { store, queue, orders, contacts, check, number: number?.label });
@@ -191,31 +191,31 @@ function StoreParts({
           onClose={() => (dirty ? setAsking(true) : close())}
         >
           <div className="store-part">
-            {opened === 'connection' && <Connection companyId={companyId} {...of} />}
+            {opened === 'connection' && <Connection workspaceId={workspaceId} {...of} />}
             {opened === 'sales' && (
               <SalesCard
-                companyId={companyId}
+                workspaceId={workspaceId}
                 queue={queue}
                 onConnection={() => onOpen('connection')}
                 {...of}
               />
             )}
             {opened === 'messages' && (
-              <MessagesCard companyId={companyId} numbers={numbers} test={test} {...of} />
+              <MessagesCard workspaceId={workspaceId} numbers={numbers} test={test} {...of} />
             )}
             {opened === 'contacts' && (
               <ContactsCard store={store} contacts={contacts} reload={reload} />
             )}
             {opened === 'orders' && (
               <OrdersCard
-                companyId={companyId}
+                workspaceId={workspaceId}
                 store={store}
                 orders={orders}
                 check={check}
                 reload={reload}
               />
             )}
-            {opened === 'events' && <CompanyEvents companyId={companyId} />}
+            {opened === 'events' && <WorkspaceEvents workspaceId={workspaceId} />}
           </div>
           {asking && (
             <DiscardDialog
@@ -244,13 +244,13 @@ function errorOf(tr: Translate, err: unknown) {
 }
 
 function ConnectionForm({
-  companyId,
+  workspaceId,
   store,
   onSaved,
   onDirty,
   onCancel,
 }: {
-  companyId: string;
+  workspaceId: string;
   store: StoreView | null;
   onSaved: (s: StoreView) => void;
   onDirty?: (dirty: boolean) => void;
@@ -278,7 +278,7 @@ function ConnectionForm({
       const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
         ? await api<StoreView>(`/stores/${store.id}`, { method: 'PATCH', body })
-        : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
+        : await api<StoreView>('/stores', { method: 'POST', body: { workspaceId, ...body } });
       setTyped(null);
       setSecrets(NO_SECRETS);
       say(tr('common.saved'));
@@ -339,13 +339,13 @@ function ConnectionForm({
 }
 
 function Connection({
-  companyId,
+  workspaceId,
   store,
   onStore,
   reload,
   onDirty,
 }: {
-  companyId: string;
+  workspaceId: string;
   store: StoreView;
   onStore: (s: StoreView) => void;
   reload: () => Promise<boolean>;
@@ -399,7 +399,7 @@ function Connection({
   if (editing) {
     return (
       <ConnectionForm
-        companyId={companyId}
+        workspaceId={workspaceId}
         store={store}
         onDirty={onDirty}
         onCancel={stopEditing}

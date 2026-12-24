@@ -47,14 +47,14 @@ export function SalesTab({
   drafts,
   conversationId,
   contact,
-  companyId,
+  workspaceId,
   userId,
   closed,
 }: {
   drafts: DealDrafts;
   conversationId: string;
   contact: PickedContact;
-  companyId: string;
+  workspaceId: string;
   userId: string;
   closed: ReturnType<typeof useClosedSales>;
 }) {
@@ -94,7 +94,7 @@ export function SalesTab({
       {view.at === 'list' && (
         <SalesLists
           contact={contact}
-          companyId={companyId}
+          workspaceId={workspaceId}
           open={open}
           closed={closed}
           show={show}
@@ -104,7 +104,7 @@ export function SalesTab({
         <NewDealForm
           drafts={drafts}
           draftKey={conversationId}
-          companyId={companyId}
+          workspaceId={workspaceId}
           userId={userId}
           contact={contact}
           conversationId={conversationId}
@@ -129,7 +129,7 @@ export function SalesTab({
           <Top title={tr('chatPanel.sitePurchase')} onBack={back} />
           <OrderCard
             order={order ?? view.order}
-            companyId={companyId}
+            workspaceId={workspaceId}
             onLinked={() => {
               back();
               void closed.reload();
@@ -206,19 +206,19 @@ function PanelDeal({
 
 function SalesLists({
   contact,
-  companyId,
+  workspaceId,
   open,
   closed,
   show,
 }: {
   contact: PickedContact;
-  companyId: string;
+  workspaceId: string;
   open: ReturnType<typeof useContactDeals>;
   closed: ReturnType<typeof useClosedSales>;
   show: (v: SalesView) => void;
 }) {
   const tr = useT();
-  const several = (useFunnels(companyId).funnels?.length ?? 0) > 1;
+  const several = (useFunnels(workspaceId).funnels?.length ?? 0) > 1;
   const openList = useRef<HTMLUListElement | null>(null);
   const closedList = useRef<HTMLUListElement | null>(null);
   const { list } = closed;
@@ -275,7 +275,7 @@ function SalesLists({
       <a
         className="panel-all"
         // in the funnel of the newest open deal (63-sales-pipelines criterion 5a)
-        href={funnelHref(companyId, contact.id, open.deals?.[0]?.pipeline.id)}
+        href={funnelHref(workspaceId, contact.id, open.deals?.[0]?.pipeline.id)}
         target="_blank"
         rel="noopener"
       >

@@ -81,8 +81,8 @@ test.describe('S2: deals in the conversation', () => {
     page,
   }) => {
     await openChat(page);
-    // A stage only the other company has: it must never show in this conversation (11a).
-    const other = await page.request.get(`/api/board?companyId=${s.otherCompanyId}`);
+    // A stage only the other workspace has: it must never show in this conversation (11a).
+    const other = await page.request.get(`/api/board?workspaceId=${s.otherWorkspaceId}`);
     const otherBoard = (await other.json()) as { stages: { id: string; name: string }[] };
     const first = otherBoard.stages[0];
     if (first && first.name !== 'Só da outra') {
@@ -137,7 +137,7 @@ test.describe('S2: deals in the conversation', () => {
     expect(mine?.conversationId).toBe(s.conversationId);
 
     // the list comes back with the new deal; it opens here and moves (criterion 11), only through
-    // this company's stages (11a)
+    // this workspace's stages (11a)
     await panel.getByRole('button', { name: title }).click();
     const select = panel.getByRole('combobox', { name: 'Etapa' });
     await expect(select.locator('option', { hasText: 'Só da outra' })).toHaveCount(0);
@@ -166,7 +166,7 @@ test.describe('S2: deals in the conversation', () => {
     await expect(funnel).toHaveAttribute(
       'href',
       // in the funnel of the newest open deal (63-sales-pipelines criterion 5a)
-      `/sales?companyId=${s.companyId}&contact=${s.contactId}&pipeline=${mine?.pipeline.id}`,
+      `/sales?workspaceId=${s.workspaceId}&contact=${s.contactId}&pipeline=${mine?.pipeline.id}`,
     );
     const [tab] = await Promise.all([page.context().waitForEvent('page'), funnel.click()]);
     await tab.waitForLoadState();

@@ -32,7 +32,7 @@ export const DEAL_FIELDS_MAX = 50;
 export type DealNote = string;
 
 /**
- * Owner, date and fields as the step gives them, not read yet: only the company's data say what fits
+ * Owner, date and fields as the step gives them, not read yet: only the workspace's data say what fits
  * (87-bot-deal-fields). A field with nothing in it is kept, so a deleted one can be told.
  */
 export interface DealData {
@@ -47,7 +47,7 @@ export interface DealEffect {
   valueCents: number | null;
   /** The stage picked, or a name to match; null = the funnel's first stage. */
   stage: { id: string } | { name: string } | null;
-  /** The funnel; absent = the company's default one. */
+  /** The funnel; absent = the workspace's default one. */
   pipelineId?: string;
   data?: DealData;
   notes: DealNote[];
@@ -191,7 +191,7 @@ export function dealEffect(
   };
 }
 
-/** A funnel with its stages in order, as the company has them now. */
+/** A funnel with its stages in order, as the workspace has them now. */
 export interface DealFunnel {
   id: string;
   name: string;

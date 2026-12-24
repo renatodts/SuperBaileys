@@ -22,7 +22,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { CompanyRole } from './auth.js';
+import type { WorkspaceRole } from './auth.js';
 import { isAutomatic } from './automatic.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import { cancelSays } from './bot-say.js';
@@ -68,8 +68,6 @@ import { phoneVariants } from './phone.js';
 import {
   botAgents,
   botRuns,
-  companies,
-  companyMembers,
   contacts,
   contactTags,
   conversations,
@@ -80,6 +78,8 @@ import {
   waGroupParticipants,
   waGroups,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from './schema.js';
 import { activeSignature, signed, unsigned } from './signature.js';
 import {
@@ -99,14 +99,14 @@ import {
 } from './transcription.js';
 
 // Rules of the shared inbox (03-inbox). Worker functions take the runtime pool and scope
-// themselves to the event's company; api functions take a transaction already opened by
-// `withTenant` for the caller (AD-018), so RLS hides every other company.
+// themselves to the event's workspace; api functions take a transaction already opened by
+// `withTenant` for the caller (AD-018), so RLS hides every other workspace.
 
 export type ConversationStatus = 'waiting' | 'open' | 'resolved';
 export type MessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface InboxTenant {
-  companyId: string;
+  workspaceId: string;
 }
 
 /** What changed, for the realtime event (AD-016). */
@@ -116,7 +116,7 @@ export interface Changed extends InboxTenant {
   dealId?: string;
 }
 
-const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ workspaceIds: [t.workspaceId] });
 
 // ---------------------------------------------------------------------------------------------
 // Presentation rules that live in the tested layer: preview text and kind labels.
@@ -260,7 +260,7 @@ async function applyPollVote(
     .update(messages)
     .set({ payload: sql`${messages.payload} || ${JSON.stringify({ votes: next.votes })}::jsonb` })
     .where(eq(messages.id, m.id));
-  const result = { companyId: e.companyId, conversationId: m.conversationId };
+  const result = { workspaceId: e.workspaceId, conversationId: m.conversationId };
   // Only the customer of a one-to-one chat answers the business with a vote.
   if (vote.voter !== 'contact' || m.direction !== 'out') return result;
   const [c] = await tx
@@ -337,7 +337,7 @@ export async function groupPreview(tx: Tx, conversationId: string): Promise<stri
 }
 
 /** The name shown before a group message's preview (criterion 5), never written to contacts. */
-async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessage) {
+async function senderLabel(tx: Tx, workspaceId: string, g: Group, e: InboundMessage) {
   const s = e.sender;
   if (!s) return null;
   const ids = [s.jid, ...(s.altJid ? [s.altJid] : [])];
@@ -346,13 +346,13 @@ async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessag
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, companyId),
+        eq(contacts.workspaceId, workspaceId),
         or(inArray(contacts.jid, ids), inArray(contacts.lid, ids)),
       ),
     )
     .limit(1);
   if (c?.name) return c.name;
-  const joined = await contactsByWaIds(tx, companyId, ids);
+  const joined = await contactsByWaIds(tx, workspaceId, ids);
   const joinedName = joined.find((j) => j.contact.name)?.contact.name;
   if (joinedName) return joinedName;
   if (s.pushName) return s.pushName;
@@ -371,7 +371,7 @@ export const FORWARDED_MANY_SCORE = 5;
  * The first message from that phone, or its Brazilian ninth-digit variant, lands on it; with
  * several such contacts the oldest wins (08-crm criteria 45, 46). Never throws on a match.
  */
-async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | null)[]) {
+async function phoneOnlyContact(tx: Tx, workspaceId: string, ...forms: (Form | null)[]) {
   const jid = forms.find((f) => f?.col === 'jid')?.value;
   const phone = phoneOf(jid);
   if (!phone) return null;
@@ -380,7 +380,7 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, companyId),
+        eq(contacts.workspaceId, workspaceId),
         inArray(contacts.phone, phoneVariants(phone)),
         isNull(contacts.jid),
         isNull(contacts.lid),
@@ -394,14 +394,14 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
 /**
  * Finds the contact by the addressed form first, then by the alternate one; creates it when
  * neither matches. The missing form is filled from the alternate only when no other contact of
- * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
+ * the workspace holds it, so a split person never makes a message fail (criterion 9, break C2).
  * On `fromMe` the alternate is the business's own id and is ignored (criterion 22, break H3).
  * What WhatsApp told about the person before (68-contact-names) gives the alternate and the name
  * the message lacks. `givenName` is a name typed by somebody: it comes first.
  */
 export async function findOrCreateContact(
   tx: Tx,
-  e: Pick<InboundMessage, 'companyId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'> & {
+  e: Pick<InboundMessage, 'workspaceId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'> & {
     givenName?: string | undefined;
   },
   history = false,
@@ -414,22 +414,22 @@ export async function findOrCreateContact(
   let alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
   const push = !e.fromMe && e.pushName ? e.pushName : null;
 
-  let contact = await contactByForm(tx, e.companyId, primary, lidIn([primary, alt]));
+  let contact = await contactByForm(tx, e.workspaceId, primary, lidIn([primary, alt]));
   if (!contact && !alt) {
-    await waitForNames(tx, e.companyId);
-    alt = (await knownNames(tx, e.companyId, [primary.value])).other(primary);
+    await waitForNames(tx, e.workspaceId);
+    alt = (await knownNames(tx, e.workspaceId, [primary.value])).other(primary);
   }
-  if (!contact && alt) contact = await contactByForm(tx, e.companyId, alt, lidIn([primary, alt]));
-  if (!contact) contact = await phoneOnlyContact(tx, e.companyId, primary, alt);
+  if (!contact && alt) contact = await contactByForm(tx, e.workspaceId, alt, lidIn([primary, alt]));
+  if (!contact) contact = await phoneOnlyContact(tx, e.workspaceId, primary, alt);
   if (!contact) {
     const jid = primary.col === 'jid' ? primary.value : (alt?.value ?? null);
     const lid = primary.col === 'lid' ? primary.value : (alt?.value ?? null);
-    await waitForNames(tx, e.companyId);
-    const known = await knownNames(tx, e.companyId, [primary.value, ...(alt ? [alt.value] : [])]);
+    await waitForNames(tx, e.workspaceId);
+    const known = await knownNames(tx, e.workspaceId, [primary.value, ...(alt ? [alt.value] : [])]);
     const [created] = await tx
       .insert(contacts)
       .values({
-        companyId: e.companyId,
+        workspaceId: e.workspaceId,
         ...nameFrom({ given: e.givenName, push }, known),
         phone: phoneOf(jid),
         jid,
@@ -440,15 +440,15 @@ export async function findOrCreateContact(
     if (created) return created;
     // Another event created it meanwhile (criterion 10).
     contact =
-      (await contactBy(tx, e.companyId, primary)) ??
-      (alt && (await contactBy(tx, e.companyId, alt)));
+      (await contactBy(tx, e.workspaceId, primary)) ??
+      (alt && (await contactBy(tx, e.workspaceId, alt)));
     if (!contact) throw new Error('contact vanished during upsert');
   }
   let known = await fillForms(tx, contact, [primary, alt]);
   let filled: Partial<typeof contacts.$inferSelect> = {};
   if (!known.name) {
-    await waitForNames(tx, e.companyId);
-    const names = await knownNames(tx, e.companyId, idsOf(known));
+    await waitForNames(tx, e.workspaceId);
+    const names = await knownNames(tx, e.workspaceId, idsOf(known));
     // a name typed in the panel during the wait stays
     const [now] = await tx.select().from(contacts).where(eq(contacts.id, known.id)).for('update');
     known = now ?? known;
@@ -515,7 +515,7 @@ export async function ingestInbound(
 export interface IngestOptions {
   mediaMaxBytes?: number;
   history?: HistoryMode;
-  /** Knows who was erased (AD-113); without it a company with erasures stores nothing more. */
+  /** Knows who was erased (AD-113); without it a workspace with erasures stores nothing more. */
   personKeys?: PersonKeys | undefined;
 }
 
@@ -538,7 +538,11 @@ async function withoutErased(
   const named = isGroup ? [...(e.mentions ?? []), e.quotedParticipant] : [];
   const cards =
     e.special?.type === 'contacts' ? e.special.contacts.flatMap((c) => cardIds(c.phones)) : [];
-  const until = await erasedUntil(tx, e.companyId, options.personKeys, [...of, ...named, ...cards]);
+  const until = await erasedUntil(tx, e.workspaceId, options.personKeys, [
+    ...of,
+    ...named,
+    ...cards,
+  ]);
   if (until.size === 0) return e;
   const at = e.timestamp * 1000;
   const gone = new Set(
@@ -573,7 +577,7 @@ export async function ingestInboundTx(
   const isGroup = isGroupJid(e.chatJid);
   // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
   const group = isGroup
-    ? await ensureGroup(tx, { companyId: e.companyId, numberId: e.numberId }, e.chatJid)
+    ? await ensureGroup(tx, { workspaceId: e.workspaceId, numberId: e.numberId }, e.chatJid)
     : null;
   if (isGroup && !e.fromMe && !e.sender) return null;
   const contact = group ? null : await findOrCreateContact(tx, e, !!history);
@@ -611,13 +615,13 @@ export async function ingestInboundTx(
     media: e.media as MessageContent['media'],
     special: e.special,
   });
-  const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
+  const who = group && !e.fromMe ? await senderLabel(tx, e.workspaceId, group, e) : null;
   const preview = (who ? `${who}: ${basePreview}` : basePreview).slice(0, 120);
 
   await tx
     .insert(conversations)
     .values({
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       waNumberId: e.numberId,
       ...(group ? { groupId: group.id } : { contactId: contact?.id }),
       // A chat the business opened from the phone waits for the customer to answer; group
@@ -680,7 +684,7 @@ export async function ingestInboundTx(
   const inserted = await tx
     .insert(messages)
     .values({
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       conversationId: conversation.id,
       waNumberId: e.numberId,
       waMessageId: e.waMessageId,
@@ -711,7 +715,7 @@ export async function ingestInboundTx(
           : customerWakes(number.queueId)),
     })
     .where(eq(conversations.id, conversation.id));
-  return { companyId: e.companyId, conversationId: conversation.id };
+  return { workspaceId: e.workspaceId, conversationId: conversation.id };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -773,12 +777,12 @@ export async function applyMessageUpdate(
     if (['edited', 'deleted', 'reaction', 'poll_vote'].includes(e.change)) {
       // whose reaction or vote it is; what somebody erased did before that does not come back (AD-113)
       const who = [e.reactorJid, e.vote?.voter, e.vote?.voterAlt];
-      const until = await erasedUntil(tx, e.companyId, options.personKeys, who);
+      const until = await erasedUntil(tx, e.workspaceId, options.personKeys, who);
       const at = e.vote?.at ?? e.at ?? new Date(0).toISOString();
       if ([...until.values()].some((erasedAt) => new Date(at) <= erasedAt)) return null;
     }
     const done = (rows: { conversationId: string }[]): Changed | null =>
-      rows[0] ? { companyId: e.companyId, conversationId: rows[0].conversationId } : null;
+      rows[0] ? { workspaceId: e.workspaceId, conversationId: rows[0].conversationId } : null;
     const ret = { conversationId: messages.conversationId };
     const failed = async (where: SQL | undefined) => {
       const rows = await tx
@@ -929,7 +933,7 @@ export interface CanAct {
   queue: boolean;
 }
 
-export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
+export function canAct(c: OwnerState, me: string, role: WorkspaceRole): CanAct {
   const mine = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === me;
   const someoneElse = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId !== me;
   const manage = mine || role === 'admin';
@@ -956,8 +960,8 @@ export class InboxError extends Error {
 export interface Actor {
   id: string;
   name: string;
-  /** Role in the conversation's company (masters: admin). */
-  roleIn: (companyId: string) => CompanyRole | null;
+  /** Role in the conversation's workspace (masters: admin). */
+  roleIn: (workspaceId: string) => WorkspaceRole | null;
 }
 
 async function lockConversation(tx: Tx, id: string) {
@@ -968,8 +972,8 @@ async function lockConversation(tx: Tx, id: string) {
 
 export { lockConversation as lockInboxConversation };
 
-export function roleOf(actor: Actor, companyId: string): CompanyRole {
-  const role = actor.roleIn(companyId);
+export function roleOf(actor: Actor, workspaceId: string): WorkspaceRole {
+  const role = actor.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   return role;
 }
@@ -1006,7 +1010,7 @@ export async function history(
   queueName?: string | null,
 ) {
   await tx.insert(messages).values({
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
     direction: 'internal',
@@ -1025,7 +1029,7 @@ export async function history(
 }
 
 export const changed = (c: typeof conversations.$inferSelect): Changed => ({
-  companyId: c.companyId,
+  workspaceId: c.workspaceId,
   conversationId: c.id,
 });
 
@@ -1073,7 +1077,7 @@ export async function setOwner(
 /** "Take" / "Reopen" (criterion 25). Taking one's own open conversation is a no-op. */
 export async function takeConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
   const c = await lockConversation(tx, id);
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === actor.id)
     return changed(c);
   if (!can.take) {
@@ -1089,32 +1093,32 @@ export async function takeConversation(tx: Tx, id: string, actor: Actor): Promis
   return changed(c);
 }
 
-/** Members of the conversation's company (criterion 26). */
+/** Members of the conversation's workspace (criterion 26). */
 export async function listAssignees(
   tx: Tx,
   conversationId: string,
 ): Promise<{ id: string; name: string }[]> {
   const [c] = await tx
-    .select({ companyId: conversations.companyId })
+    .select({ workspaceId: conversations.workspaceId })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
   if (!c) throw new InboxError(404, 'not_found');
-  return listCompanyAssignees(tx, c.companyId);
+  return listWorkspaceAssignees(tx, c.workspaceId);
 }
 
 /**
- * Everyone who can work in a company, by name. The inbox transfer list and a deal's owner (09-sales
+ * Everyone who can work in a workspace, by name. The inbox transfer list and a deal's owner (09-sales
  * criterion 9) use the same list.
  */
-export async function listCompanyAssignees(
+export async function listWorkspaceAssignees(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{ id: string; name: string }[]> {
   const members = await tx
     .select({ id: users.id, name: users.name })
-    .from(companyMembers)
-    .innerJoin(users, eq(users.id, companyMembers.userId))
-    .where(eq(companyMembers.companyId, companyId));
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(eq(workspaceMembers.workspaceId, workspaceId));
   return members.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -1125,7 +1129,7 @@ export async function transferConversation(
   targetUserId: string,
 ): Promise<Changed> {
   const c = await lockConversation(tx, id);
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (c.status !== 'open') throw new InboxError(409, 'not_open');
   if (!can.transfer) throw new InboxError(403, 'forbidden');
   const target = (await listAssignees(tx, id)).find((u) => u.id === targetUserId);
@@ -1137,7 +1141,7 @@ export async function transferConversation(
 
 export async function releaseConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
   const c = await lockConversation(tx, id);
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (c.status !== 'open') throw new InboxError(409, 'not_open');
   if (!can.release) throw new InboxError(403, 'forbidden');
   await setOwner(tx, id, { status: 'waiting', ownerType: 'none', ownerUserId: null });
@@ -1157,7 +1161,7 @@ export async function resolveConversation(
   opts: { bot?: boolean } = {},
 ): Promise<Changed> {
   const c = await lockConversation(tx, id);
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (c.status === 'resolved') throw new InboxError(409, 'already_resolved');
   if (!can.resolve) throw new InboxError(403, 'forbidden');
   await setOwner(tx, id, {
@@ -1184,7 +1188,7 @@ export async function setConversationBot(
   on: boolean,
 ): Promise<Changed & { changed: boolean }> {
   const c = await lockConversation(tx, id);
-  roleOf(actor, c.companyId);
+  roleOf(actor, c.workspaceId);
   // A group's bot is set in the group panel (25-group-bots, AD-044), not by this switch.
   if (c.groupId) throw new InboxError(422, 'group_conversation');
   if (!on && c.botOff) return { ...changed(c), changed: false };
@@ -1304,7 +1308,7 @@ export const READ_RECEIPT_BATCH = 100;
 
 export interface ReadReceipts {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   /** Message row ids, to stamp once the job is queued. */
   ids: string[];
   keys: { chatJid: string; waMessageId: string; participant?: string }[];
@@ -1321,7 +1325,7 @@ async function mayMarkOnWhatsapp(tx: Tx, conversationId: string, userId: string)
       ownerType: conversations.ownerType,
       ownerUserId: conversations.ownerUserId,
       numberId: conversations.waNumberId,
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
       pref: users.markReadOnWhatsapp,
     })
     .from(conversations)
@@ -1374,7 +1378,7 @@ export async function collectBotReadReceipts(
   const [c] = await tx
     .select({
       numberId: conversations.waNumberId,
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
       ownerType: conversations.ownerType,
       botOff: conversations.botOff,
     })
@@ -1402,7 +1406,7 @@ export async function takeBotReadReceipts(
 async function receiptsOf(
   tx: Tx,
   conversationId: string,
-  c: { numberId: string; companyId: string },
+  c: { numberId: string; workspaceId: string },
   before?: Date,
 ): Promise<ReadReceipts | null> {
   const rows = await tx
@@ -1421,7 +1425,7 @@ async function receiptsOf(
   if (rows.length === 0) return null;
   return {
     numberId: c.numberId,
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     ids: rows.map((r) => r.id),
     keys: rows.map((r) => ({
       chatJid: r.chatJid,
@@ -1520,7 +1524,7 @@ export interface OutgoingMedia {
 
 export interface SendRequest {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   to: string;
   /** The text, or a file's caption (absent when the file has none). */
   text?: string;
@@ -1593,7 +1597,7 @@ export async function postMessage(
     throw new InboxError(400, 'invalid_request');
   }
   const c = await lockConversation(tx, id);
-  const role = roleOf(actor, c.companyId);
+  const role = roleOf(actor, c.workspaceId);
   const { to, group } = await recipientOf(tx, c);
   if ((input.mentions?.length || input.mentionAll) && (!group || input.note)) {
     throw new InboxError(400, 'invalid_mentions');
@@ -1633,7 +1637,7 @@ export async function postMessage(
         requeue && to
           ? {
               numberId: c.waNumberId,
-              companyId: c.companyId,
+              workspaceId: c.workspaceId,
               to,
               // a poll goes again as a poll, never as its text
               ...(storedPoll
@@ -1667,7 +1671,7 @@ export async function postMessage(
     const [row] = await tx
       .insert(messages)
       .values({
-        companyId: c.companyId,
+        workspaceId: c.workspaceId,
         conversationId: c.id,
         waNumberId: c.waNumberId,
         clientMessageId: input.clientMessageId,
@@ -1757,7 +1761,7 @@ export async function postMessage(
   const [row] = await tx
     .insert(messages)
     .values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
       clientMessageId: input.clientMessageId,
@@ -1797,7 +1801,7 @@ export async function postMessage(
     changed: changed(c),
     send: {
       numberId: c.waNumberId,
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       to,
       ...(poll ? { poll } : text ? { text: signed(signature, text) } : {}),
       clientMessageId: input.clientMessageId,
@@ -1866,7 +1870,7 @@ export async function checkMediaPost(
     }
     return { existingId: existing.id };
   }
-  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  const can = canAct(c, actor.id, roleOf(actor, c.workspaceId));
   if (!can.reply)
     throw new InboxError(409, 'not_owner', { ownerName: await ownerName(tx, c.ownerUserId) });
   const { to, group } = await recipientOf(tx, c);
@@ -1882,7 +1886,7 @@ export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved' | 'groups';
 
 export interface ConversationItem {
   id: string;
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   number: { id: string; label: string };
   /** Null for a group conversation (24-wa-groups). */
   contact: {
@@ -1918,8 +1922,8 @@ function conversationSelect(tx: Tx) {
   return tx
     .select({
       id: conversations.id,
-      companyId: companies.id,
-      companyName: companies.name,
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
       numberId: waNumbers.id,
       numberLabel: waNumbers.label,
       contactId: contacts.id,
@@ -1947,7 +1951,7 @@ function conversationSelect(tx: Tx) {
       queueName: queues.name,
     })
     .from(conversations)
-    .innerJoin(companies, eq(companies.id, conversations.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, conversations.workspaceId))
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
@@ -1959,7 +1963,7 @@ type Row = Awaited<ReturnType<ReturnType<typeof conversationSelect>['execute']>>
 
 const toItem = (r: Row): ConversationItem => ({
   id: r.id,
-  company: { id: r.companyId, name: r.companyName },
+  workspace: { id: r.workspaceId, name: r.workspaceName },
   number: { id: r.numberId, label: r.numberLabel },
   contact: r.contactId
     ? {
@@ -2014,7 +2018,7 @@ export async function listConversations(
   input: {
     view: InboxView;
     userId: string;
-    companyId?: string;
+    workspaceId?: string;
     /** A queue's id, `mine` (queues the person is in) or `none` (58-inbox-queues criterion 7). */
     queue?: string;
     /** Only contacts with this tag; a group has none (61-crm-tools criterion 12). */
@@ -2034,7 +2038,7 @@ export async function listConversations(
   // Every group conversation, of any status (24-wa-groups criterion 22).
   else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
   else conds.push(inArray(conversations.status, ['waiting', 'open']));
-  if (input.companyId) conds.push(eq(conversations.companyId, input.companyId));
+  if (input.workspaceId) conds.push(eq(conversations.workspaceId, input.workspaceId));
   if (input.queue === 'none') conds.push(isNull(conversations.queueId));
   else if (input.queue === 'mine') {
     conds.push(
@@ -2089,7 +2093,7 @@ export async function getConversation(
   if (!row) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', id));
   return {
     ...toItem(row),
-    canAct: canAct(row, actor.id, roleOf(actor, row.companyId)),
+    canAct: canAct(row, actor.id, roleOf(actor, row.workspaceId)),
     bot: await conversationBot(tx, id),
   };
 }
@@ -2169,21 +2173,21 @@ export async function listMessages(
   conversationId: string,
   before?: string,
   /** Who may see the calls a flow made to other systems (51-http-integrations criterion 18). */
-  isAdminOf: (companyId: string) => boolean = () => false,
+  isAdminOf: (workspaceId: string) => boolean = () => false,
 ): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
   const [c] = await tx
     .select({
       id: conversations.id,
       groupId: conversations.groupId,
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
     })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
   // the chat asks for this and the conversation at once: either answer must lead on (60 F1)
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', conversationId));
-  const transcribing = await transcriptionEnabled(tx, c.companyId);
+  const transcribing = await transcriptionEnabled(tx, c.workspaceId);
   const conds = [eq(messages.conversationId, conversationId)];
-  if (!isAdminOf(c.companyId)) {
+  if (!isAdminOf(c.workspaceId)) {
     conds.push(sql`${messages.payload}->>'event' is distinct from 'bot_http'`);
   }
   if (before) {
@@ -2334,14 +2338,14 @@ export async function listMessages(
 
 export async function listNumbers(tx: Tx) {
   return tx
-    .select({ n: waNumbers, companyName: companies.name })
+    .select({ n: waNumbers, workspaceName: workspaces.name })
     .from(waNumbers)
-    .innerJoin(companies, eq(companies.id, waNumbers.companyId))
-    .orderBy(asc(companies.name), asc(waNumbers.label), asc(waNumbers.id));
+    .innerJoin(workspaces, eq(workspaces.id, waNumbers.workspaceId))
+    .orderBy(asc(workspaces.name), asc(waNumbers.label), asc(waNumbers.id));
 }
 
-export async function addNumber(tx: Tx, companyId: string, label: string) {
-  const [row] = await tx.insert(waNumbers).values({ companyId, label }).returning();
+export async function addNumber(tx: Tx, workspaceId: string, label: string) {
+  const [row] = await tx.insert(waNumbers).values({ workspaceId, label }).returning();
   if (!row) throw new Error('number not stored');
   return row;
 }

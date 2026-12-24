@@ -120,7 +120,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   /** Null until read, and when it could not be read. */
   const [aiAgents, setAiAgents] = useState<Choice[] | null>(null);
   const [flows, setFlows] = useState<Choice[]>([]);
-  /** Every funnel of the company: a stage picked in any of them has its name here. */
+  /** Every funnel of the workspace: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
   // of the "Deal" step (87-bot-deal-fields criterion 1); null until read
   const [people, setPeople] = useState<Choice[] | null>(null);
@@ -188,27 +188,29 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setFailed(false);
       const [t, f] = await Promise.all([
-        api<TagDef[]>(`/tags?companyId=${a.companyId}`),
-        api<FieldDef[]>(`/custom-fields?companyId=${a.companyId}`),
+        api<TagDef[]>(`/tags?workspaceId=${a.workspaceId}`),
+        api<FieldDef[]>(`/custom-fields?workspaceId=${a.workspaceId}`),
       ]);
       setTags(t);
       setFields(f);
       setFieldsRead(true);
       // "AI chat" and "Go to another bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
-        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => null),
-        api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
+        api<Choice[]>(`/ai-agents?workspaceId=${a.workspaceId}`).catch(() => null),
+        api<{ items: Choice[] }>(`/bot-agents?workspaceId=${a.workspaceId}`).catch(() => ({
           items: [] as Choice[],
         })),
-        api<{ items: Credential[] }>(`/http-credentials?companyId=${a.companyId}`).catch(() => ({
-          items: [] as Credential[],
-        })),
-        api<{ pipelines: Funnel[] }>(`/companies/${a.companyId}/pipelines`).catch(() => ({
+        api<{ items: Credential[] }>(`/http-credentials?workspaceId=${a.workspaceId}`).catch(
+          () => ({
+            items: [] as Credential[],
+          }),
+        ),
+        api<{ pipelines: Funnel[] }>(`/workspaces/${a.workspaceId}/pipelines`).catch(() => ({
           pipelines: [] as Funnel[],
         })),
-        api<Choice[]>(`/queues?companyId=${a.companyId}`).catch(() => [] as Choice[]),
-        api<Choice[]>(`/companies/${a.companyId}/assignees`).catch(() => null),
-        api<FieldDef[]>(`/deal-fields?companyId=${a.companyId}`).catch(() => null),
+        api<Choice[]>(`/queues?workspaceId=${a.workspaceId}`).catch(() => [] as Choice[]),
+        api<Choice[]>(`/workspaces/${a.workspaceId}/assignees`).catch(() => null),
+        api<FieldDef[]>(`/deal-fields?workspaceId=${a.workspaceId}`).catch(() => null),
       ]);
       setPeople(team);
       setDealFields(deal);
@@ -703,7 +705,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
 
       <BuilderHost
         me={me}
-        companyId={agent.companyId}
+        workspaceId={agent.workspaceId}
         focus={{ kind: 'flow', id }}
         dirty={dirty}
         open={builder && canManage}
@@ -839,7 +841,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 {canManage && (
                   <Webhooks
                     agentId={agent.id}
-                    companyId={agent.companyId}
+                    workspaceId={agent.workspaceId}
                     items={webhooks}
                     onChanged={loadWebhooks}
                   />
@@ -848,7 +850,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             }
             tester={
               <Tester
-                companyId={agent.companyId}
+                workspaceId={agent.workspaceId}
                 flow={draft.flow}
                 maxMessages={Number(draft.maxMessages) || 20}
                 keywords={parseKeywords(draft.keywords.join(','))}

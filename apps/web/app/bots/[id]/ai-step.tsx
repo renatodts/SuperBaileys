@@ -48,7 +48,7 @@ function StepSelect({
   );
 }
 
-/** A queue of the company (74-flow-queue-step criteria 1, 2). */
+/** A queue of the workspace (74-flow-queue-step criteria 1, 2). */
 export function QueueSelect({
   id,
   label,
@@ -71,8 +71,8 @@ export function QueueSelect({
   if (queues.length === 0 && !gone) {
     return (
       <p className="muted wide">
-        {label}: {tr('flow.noQueueInThisCompany')}{' '}
-        <Link href="/settings/service">{tr('queues.companyQueues')}</Link>.
+        {label}: {tr('flow.noQueueInThisWorkspace')}{' '}
+        <Link href="/settings/service">{tr('queues.workspaceQueues')}</Link>.
       </p>
     );
   }
@@ -310,7 +310,7 @@ export function BridgeFields({
           {tr('flow.theConversationContinuesInTheFlow', { target: target.name })}
         </p>
       )}
-      {flows.length === 0 && <p className="muted wide">{tr('flow.noOtherFlowInThisCompany')}</p>}
+      {flows.length === 0 && <p className="muted wide">{tr('flow.noOtherFlowInThisWorkspace')}</p>}
     </>
   );
 }

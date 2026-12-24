@@ -43,7 +43,7 @@ export const WRITE_TOOLS: readonly CrmTool[] = [
   'suggest_tag',
 ];
 /**
- * The tools that fill the contact's record: a contact or company with auto-fill off never gets
+ * The tools that fill the contact's record: a contact or workspace with auto-fill off never gets
  * them offered (34-ai-extra-tools criterion 7, AD-051).
  */
 export const AUTOFILL_TOOLS: readonly CrmTool[] = [
@@ -267,11 +267,11 @@ export function toolSpec(id: ToolId): AiToolSpec {
   return { name: id, description: t.description, parameters: t.parameters };
 }
 
-/** The tools that name a funnel when the company has two or more (63-sales-pipelines door 5). */
+/** The tools that name a funnel when the workspace has two or more (63-sales-pipelines door 5). */
 export const DEAL_TOOLS: readonly ToolId[] = ['create_deal', 'move_deal'];
 
 /**
- * A deal tool with the company's funnels and the data the agent may fill; with a single funnel and
+ * A deal tool with the workspace's funnels and the data the agent may fill; with a single funnel and
  * nothing picked it stays as it always was.
  */
 export function dealToolSpec(
@@ -332,7 +332,7 @@ function funnelToolSpec(
   };
 }
 
-/** `search_knowledge` with the company's document titles (36-knowledge-base criterion 8). */
+/** `search_knowledge` with the workspace's document titles (36-knowledge-base criterion 8). */
 export function knowledgeToolSpec(titles: readonly string[]): AiToolSpec {
   const t = TOOLS.search_knowledge;
   return {
@@ -502,7 +502,7 @@ export interface ExecutorDeps {
   crm: (tool: CrmTool, args: Record<string, string>) => Promise<ToolOutcome>;
   readPage: (url: string) => Promise<ToolOutcome>;
   search: (query: string) => Promise<ToolOutcome>;
-  /** `search_knowledge`: the company's passages for the query (36-knowledge-base criterion 9). */
+  /** `search_knowledge`: the workspace's passages for the query (36-knowledge-base criterion 9). */
   knowledge?: (query: string) => Promise<ToolOutcome>;
   /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;

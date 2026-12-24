@@ -76,7 +76,7 @@ export const redisRealtime =
     publishRealtime(redis, event);
 
 export const conversationEvent = (c: Changed, kind: 'conversation' | 'message'): RealtimeEvent => ({
-  companyId: c.companyId,
+  workspaceId: c.workspaceId,
   conversationId: c.conversationId,
   kind,
 });
@@ -106,7 +106,7 @@ export async function processWaStatus(
   const e = parse(waSessionStatusSchema, data, 'wa.session.status');
   const changed = await applyWaStatus(db, {
     numberId: e.numberId,
-    companyId: e.companyId,
+    workspaceId: e.workspaceId,
     sessionToken: e.sessionToken,
     sessionStart: e.sessionStart,
     gatewayId: e.gatewayId,
@@ -118,7 +118,7 @@ export async function processWaStatus(
   // Panels refetch the number list; heartbeats alone do not change what they show.
   if (changed && e.status !== 'heartbeat' && realtime) {
     await realtime({
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       kind: 'number',
       numberId: e.numberId,
     });
@@ -138,7 +138,7 @@ export async function processWaInbound(
   media?: MediaOptions,
 ): Promise<Changed | null> {
   const e = parse(waInboundSchema, data, 'wa.message.inbound');
-  await touchLastMessage(db, { id: e.numberId, companyId: e.companyId }, new Date(e.at));
+  await touchLastMessage(db, { id: e.numberId, workspaceId: e.workspaceId }, new Date(e.at));
   const changed = await ingestInbound(db, e, {
     personKeys: media?.personKeys,
     mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
@@ -147,7 +147,7 @@ export async function processWaInbound(
   // lost after the commit is recovered; the job ids dedupe (04-inbox-media criterion 1, break H2).
   if (media && isFetchedKindName(e.kind) && e.media?.mediaKey && e.media.directPath) {
     const ref = {
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       numberId: e.numberId,
       waMessageId: e.waMessageId,
     };
@@ -179,7 +179,7 @@ export async function processWaInbound(
   // It needs the queue connection, which the worker always passes with `media`.
   if (media) {
     const outcome = await botOnInbound(db, {
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       numberId: e.numberId,
       waMessageId: e.waMessageId,
       offline: e.offline,
@@ -211,7 +211,7 @@ export async function processWaHistory(
     // The number's sync progress moved (28-history-progress criterion 7): ids only.
     if (changed.length > 0) {
       await realtime({
-        companyId: e.companyId,
+        workspaceId: e.workspaceId,
         kind: 'history',
         numberId: e.numberId,
       });
@@ -233,7 +233,7 @@ export async function processWaContactNames(
   const e = parse(waContactNamesSchema, data, 'wa.contact.names');
   const changed = await applyContactNames(db, e, { personKeys });
   if (changed > 0) {
-    await realtime?.({ companyId: e.companyId, kind: 'contact' });
+    await realtime?.({ workspaceId: e.workspaceId, kind: 'contact' });
   }
   return changed;
 }
@@ -287,7 +287,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
       options.connection,
       {
         type: 'bot.timeout',
-        companyId: timeout.companyId,
+        workspaceId: timeout.workspaceId,
         conversationId: timeout.conversationId,
         messageId: timeout.messageId,
         at,
@@ -302,7 +302,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
       options.connection,
       {
         type: 'bot.idle',
-        companyId: idle.companyId,
+        workspaceId: idle.workspaceId,
         conversationId: idle.conversationId,
         runId: idle.runId,
         turn: idle.turn,
@@ -318,7 +318,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
       options.connection,
       {
         type: 'bot.ai',
-        companyId: ai.companyId,
+        workspaceId: ai.workspaceId,
         conversationId: ai.conversationId,
         runId: ai.runId,
         turn: ai.turn,
@@ -346,7 +346,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
     if (t) await options.realtime(conversationEvent(t, 'message'));
     if (outcome.contactId && t) {
       await options.realtime({
-        companyId: t.companyId,
+        workspaceId: t.workspaceId,
         kind: 'contact',
         contactId: outcome.contactId,
       });
@@ -355,7 +355,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
     for (const d of outcome.deals ?? []) {
       if (!t) break;
       await options.realtime({
-        companyId: t.companyId,
+        workspaceId: t.workspaceId,
         kind: 'deal',
         dealId: d.dealId,
         contactId: d.contactId,
@@ -376,7 +376,7 @@ async function scheduleSay(
   const now = Date.now();
   const base = {
     type: 'bot.say' as const,
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     conversationId: say.conversationId,
     messageId: say.messageId,
     at: new Date(now).toISOString(),
@@ -409,7 +409,7 @@ async function queueBotRead(
       options.connection,
       {
         numberId: read.numberId,
-        companyId: read.companyId,
+        workspaceId: read.workspaceId,
         keys: read.keys,
       },
       options.prefix ? { prefix: options.prefix } : {},
@@ -439,7 +439,7 @@ export async function processBotSay(
       options.connection,
       {
         numberId: outcome.presence.numberId,
-        companyId: outcome.presence.companyId,
+        workspaceId: outcome.presence.workspaceId,
         to: outcome.presence.to,
         state: 'composing',
       },
@@ -506,7 +506,7 @@ export async function processMediaExpiry(
 ): Promise<boolean> {
   const e = parse(waMediaExpirySchema, data, 'wa.media.expire');
   const ref = {
-    companyId: e.companyId,
+    workspaceId: e.workspaceId,
     numberId: e.numberId,
     waMessageId: e.waMessageId,
   };
@@ -549,13 +549,13 @@ export async function processWaUpdate(
 ): Promise<WaMessageUpdate> {
   const e = parse(waMessageUpdateSchema, data, 'wa.message.update');
   if (e.change === 'sent') {
-    await touchLastMessage(db, { id: e.numberId, companyId: e.companyId }, new Date(e.at));
+    await touchLastMessage(db, { id: e.numberId, workspaceId: e.workspaceId }, new Date(e.at));
   }
   const change = e.change;
   const mediaResult =
     change === 'media' && e.media
       ? await applyMediaResult(db, {
-          companyId: e.companyId,
+          workspaceId: e.workspaceId,
           numberId: e.numberId,
           waMessageId: e.waMessageId ?? '',
           status: e.media.status,
@@ -582,8 +582,8 @@ export async function processWaUpdate(
     }
     if (options.realtime) {
       await options.realtime(conversationEvent(result, 'message'));
-      const { companyId, dealId } = result as Changed;
-      if (dealId) await options.realtime({ companyId, kind: 'deal', dealId });
+      const { workspaceId, dealId } = result as Changed;
+      if (dealId) await options.realtime({ workspaceId, kind: 'deal', dealId });
     }
   }
   return e;
@@ -616,7 +616,7 @@ export async function processWaSendExpiry(
     const update: WaMessageUpdate = waMessageUpdateSchema.parse({
       type: 'wa.message.update',
       numberId: e.numberId,
-      companyId: e.companyId,
+      workspaceId: e.workspaceId,
       at: new Date().toISOString(),
       change: 'failed',
       reason: 'expired',

@@ -15,8 +15,8 @@ const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>>
   url: 'url',
 };
 const placeholders = (tr: Translate): Partial<Record<FieldDef['type'], string>> => ({
-  email: tr('contacts.nameCompanyCom'),
-  url: tr('contacts.wwwCompanyCom'),
+  email: tr('contacts.nameWorkspaceCom'),
+  url: tr('contacts.wwwWorkspaceCom'),
 });
 const MAX_LENGTH: Partial<Record<FieldDef['type'], number>> = { text: 500, url: 500, email: 254 };
 
@@ -32,7 +32,7 @@ export const inputValue = (tr: Translate, v: unknown, type: FieldDef['type']) =>
           : numberInput(v, tr.locale)
         : String(v);
 
-/** Several choices as switches; one the company removed stays until it is turned off. */
+/** Several choices as switches; one the workspace removed stays until it is turned off. */
 function Choices({
   def,
   value,
@@ -63,7 +63,7 @@ function Choices({
   );
 }
 
-/** The input of one of the company's own fields, by its type, with its label. */
+/** The input of one of the workspace's own fields, by its type, with its label. */
 export function FieldInput({
   def: d,
   inputId,

@@ -7,17 +7,17 @@ export const mode = {
   operationMode: 'Operation mode',
   howWillYouUse: 'How will you use it?',
   itCanBeYourName: 'It can be your own name.',
-  activeCompanies:
+  activeWorkspaces:
     '{n, plural, one {There is # active workspace.} other {There are # active workspaces.}}',
-  noActiveCompany: 'There is no active workspace.',
-  needsOneCompany: 'Needs a single active workspace. There are {n}.',
-  needsACompany: 'Needs an active workspace. There is none.',
+  noActiveWorkspace: 'There is no active workspace.',
+  needsOneWorkspace: 'Needs a single active workspace. There are {n}.',
+  needsAWorkspace: 'Needs an active workspace. There is none.',
   cantUseNow: "You can't switch to {mode} yet",
   personalTakes: 'This mode works with only one workspace.',
-  archiveTheOtherCompanies:
+  archiveTheOtherWorkspaces:
     'Archive the workspaces you do not use, until only one is left. The people of the archived workspaces lose access, but nothing is deleted.',
-  unarchiveACompany: 'Unarchive the one you will use.',
-  seeCompanies: 'See workspaces',
+  unarchiveAWorkspace: 'Unarchive the one you will use.',
+  seeWorkspaces: 'See workspaces',
   modeSaved: 'Operation mode saved.',
   couldntLoadTheMode: "Couldn't load the operation mode.",
   useTheDefaultBrand: 'Use the default brand',
@@ -25,7 +25,7 @@ export const mode = {
     "Use the default brand? This workspace's name, color and logo are removed.",
   forEverybody: 'For the whole platform',
   tooSmall: 'This mode takes only one active workspace. Pick another mode.',
-  singleCompany: 'The operation mode takes only one active workspace.',
+  singleWorkspace: 'The operation mode takes only one active workspace.',
   whoChangedTheMode: '{who} changed the operation mode from {from} to {to}',
   inUse: 'In use',
 } as const;

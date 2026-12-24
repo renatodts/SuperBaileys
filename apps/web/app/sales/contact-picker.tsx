@@ -12,13 +12,13 @@ export const ignoreEnter = (e: KeyboardEvent<HTMLInputElement>) => {
   if (e.key === 'Enter') e.preventDefault();
 };
 
-/** A contact of the company, by name or phone. */
+/** A contact of the workspace, by name or phone. */
 export function ContactPicker({
-  companyId,
+  workspaceId,
   picked,
   onPick,
 }: {
-  companyId: string;
+  workspaceId: string;
   picked: PickedContact | null;
   onPick: (c: PickedContact) => void;
 }) {
@@ -28,14 +28,14 @@ export function ContactPicker({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const p = new URLSearchParams({ companyId });
+      const p = new URLSearchParams({ workspaceId });
       if (q.trim()) p.set('q', q.trim());
       void api<ContactPage>(`/contacts?${p}`)
         .then((r) => setFound(r.items.slice(0, 8)))
         .catch(() => setFound([]));
     }, 250);
     return () => clearTimeout(t);
-  }, [q, companyId]);
+  }, [q, workspaceId]);
 
   return (
     <fieldset className="contact-picker">

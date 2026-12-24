@@ -31,7 +31,6 @@ import { dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  companies,
   contacts,
   conversations,
   customFields,
@@ -41,6 +40,7 @@ import {
   stores,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { claimContact } from '../src/store-contacts.js';
 import { saleBackoffMs } from '../src/store-outbox.js';
@@ -89,7 +89,7 @@ const product = (variantId: string, priceCents = 1000): StoreProduct => ({
   available: null,
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -98,7 +98,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const us = await tx
@@ -108,7 +108,7 @@ beforeAll(async () => {
         { name: 'Bia', email: 'bia@x.test', passwordHash: 'x' },
       ])
       .returning();
-    const of = { companyId: x?.id as string };
+    const of = { workspaceId: x?.id as string };
     const [n] = await tx
       .insert(waNumbers)
       .values({ ...of, label: 'N' })
@@ -145,7 +145,7 @@ const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
   const [c] = await asOwner((tx) =>
     tx
       .insert(contacts)
-      .values({ companyId: id.x, name: 'Cx', ...over })
+      .values({ workspaceId: id.x, name: 'Cx', ...over })
       .returning(),
   );
   return c?.id as string;
@@ -373,7 +373,7 @@ describe('turning sending on (S1)', () => {
   it('is covered by RLS', async () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
     await win();
-    const other = { companyIds: [id.y] };
+    const other = { workspaceIds: [id.y] };
     expect(await withTenant(app.db, other, (tx) => tx.select().from(dealSales))).toEqual([]);
   });
 });
@@ -687,14 +687,14 @@ describe('what makes a version (S3)', () => {
 });
 
 describe('the queue (S3)', () => {
-  it('names the stores with work, of active companies only (11)', async () => {
+  it('names the stores with work, of active workspaces only (11)', async () => {
     expect(await storesToSend(app.db)).toEqual([]);
     await win();
-    const ref = { companyId: id.x, storeId };
+    const ref = { workspaceId: id.x, storeId };
     expect(await storesToSend(app.db)).toEqual([ref]);
-    await asOwner((tx) => tx.update(companies).set({ status: 'archived' }));
+    await asOwner((tx) => tx.update(workspaces).set({ status: 'archived' }));
     expect(await storesToSend(app.db)).toEqual([]);
-    await asOwner((tx) => tx.update(companies).set({ status: 'active' }));
+    await asOwner((tx) => tx.update(workspaces).set({ status: 'active' }));
     await taken();
     // whoever bought is due too (72-store-contacts)
     const s = await sweepStore();
@@ -1035,7 +1035,7 @@ describe('the link to the customer (S4)', () => {
       tx
         .insert(conversations)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.number,
           contactId: id.cx,
           ...over,
@@ -1105,7 +1105,7 @@ describe('the link to the customer (S4)', () => {
     await asOwner((tx) => tx.update(contacts).set({ jid: '554899990000@s.whatsapp.net' }));
     const older = await conversation({ lastMessageAt: new Date(Date.now() - 60_000) });
     const [n] = await asOwner((tx) =>
-      tx.insert(waNumbers).values({ companyId: id.x, label: 'Other' }).returning(),
+      tx.insert(waNumbers).values({ workspaceId: id.x, label: 'Other' }).returning(),
     );
     const newer = await conversation({ waNumberId: n?.id as string, lastMessageAt: new Date() });
     const besides = (c?: string) => inX((tx) => dealSale(tx, agent, cipher, dealId, c));
@@ -1140,7 +1140,7 @@ describe('the link to the customer (S4)', () => {
   it('is hidden from what a model reads, however it was written (27)', async () => {
     await sold();
     const c = await conversation();
-    const of = { companyId: id.x, conversationId: c, waNumberId: id.number };
+    const of = { workspaceId: id.x, conversationId: c, waNumberId: id.number };
     await asOwner((tx) =>
       tx.insert(messages).values([
         { ...of, direction: 'out', authorType: 'user', kind: 'text', text: saleLinkText(LINK) },

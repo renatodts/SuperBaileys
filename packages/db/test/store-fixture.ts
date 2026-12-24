@@ -5,7 +5,6 @@ import { createDb } from '../src/client.js';
 import { mergeContacts, previewMerge } from '../src/contact-merge.js';
 import type { Actor } from '../src/inbox.js';
 import {
-  companies,
   contacts,
   conversations,
   customFields,
@@ -18,6 +17,7 @@ import {
   stores,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { receiveOrder, storeToReceive } from '../src/store-orders.js';
 import { STORE_CIPHER_INFO } from '../src/stores.js';
@@ -25,7 +25,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase } from './helpers.js';
 
-// Two companies, each with a store that sends, for the tests of what a store hears of who bought
+// Two workspaces, each with a store that sends, for the tests of what a store hears of who bought
 // (72-store-contacts).
 
 export const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
@@ -49,7 +49,7 @@ export async function startFixture() {
   };
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [u] = await tx
@@ -57,11 +57,11 @@ export async function startFixture() {
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     Object.assign(id, { x: x?.id, y: y?.id, user: u?.id });
-    for (const [companyId, pipe, stage] of [
+    for (const [workspaceId, pipe, stage] of [
       [id.x, 'pipeline', 'stage'],
       [id.y, 'pipelineY', 'stageY'],
     ] as const) {
-      const of = { companyId };
+      const of = { workspaceId };
       await tx.insert(customFields).values([
         { ...of, key: 'mail', label: 'Mail', type: 'email' },
         { ...of, key: 'work', label: 'Work', type: 'email' },
@@ -83,11 +83,11 @@ export async function startFixture() {
     name: 'Ana',
     roleIn: (c) => (c === id.x ? 'admin' : null),
   };
-  const ctx = { companyIds: [id.x] };
+  const ctx = { workspaceIds: [id.x] };
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(app.db, ctx, fn);
 
   const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
-    const values = { companyId: id.x, name: 'Cx', ...over };
+    const values = { workspaceId: id.x, name: 'Cx', ...over };
     const [c] = await asOwner((tx) => tx.insert(contacts).values(values).returning());
     return c?.id as string;
   };
@@ -112,8 +112,8 @@ export async function startFixture() {
         const rows = await tx
           .insert(stores)
           .values(
-            [id.x, id.y].map((companyId) => ({
-              companyId,
+            [id.x, id.y].map((workspaceId) => ({
+              workspaceId,
               baseUrl: 'https://store.example/api',
               active: true,
               sending: true,
@@ -126,8 +126,8 @@ export async function startFixture() {
             })),
           )
           .returning();
-        id.store = rows.find((r) => r.companyId === id.x)?.id as string;
-        id.storeY = rows.find((r) => r.companyId === id.y)?.id as string;
+        id.store = rows.find((r) => r.workspaceId === id.x)?.id as string;
+        id.storeY = rows.find((r) => r.workspaceId === id.y)?.id as string;
       });
     },
     /** A deal won now with a product of the store, unless told otherwise. */
@@ -136,7 +136,7 @@ export async function startFixture() {
       over: Partial<typeof deals.$inferInsert> = {},
       item: Partial<typeof dealItems.$inferInsert> | null = {},
     ) {
-      const of = { companyId: id.x };
+      const of = { workspaceId: id.x };
       return asOwner(async (tx) => {
         const [d] = await tx
           .insert(deals)
@@ -178,7 +178,7 @@ export async function startFixture() {
     /** A conversation of the contact, on a number of its own. */
     talk: (contactId: string) =>
       asOwner(async (tx) => {
-        const of = { companyId: id.x };
+        const of = { workspaceId: id.x };
         const [n] = await tx
           .insert(waNumbers)
           .values({ ...of, label: 'N' })

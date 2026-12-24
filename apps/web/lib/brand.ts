@@ -3,8 +3,8 @@ import type { Translate } from './i18n';
 import type { Me } from './types';
 
 export interface Brand {
-  /** The company whose brand it is, or null when it is the default one (118-workspaces-only). */
-  companyId: string | null;
+  /** The workspace whose brand it is, or null when it is the default one (118-workspaces-only). */
+  workspaceId: string | null;
   appName: string;
   color: string;
   logoUrl: string | null;
@@ -12,7 +12,7 @@ export interface Brand {
 }
 
 export const DEFAULT_BRAND: Brand = {
-  companyId: null,
+  workspaceId: null,
   appName: 'SuperBaileys',
   color: '#12805c',
   logoUrl: null,
@@ -26,7 +26,7 @@ export function brandOrDefault(raw: unknown): Brand {
   if (!raw || typeof raw !== 'object') return DEFAULT_BRAND;
   const r = raw as Partial<Brand>;
   return {
-    companyId: typeof r.companyId === 'string' ? r.companyId : null,
+    workspaceId: typeof r.workspaceId === 'string' ? r.workspaceId : null,
     appName: typeof r.appName === 'string' && r.appName.trim() ? r.appName : DEFAULT_BRAND.appName,
     color: typeof r.color === 'string' && HEX.test(r.color) ? r.color : DEFAULT_BRAND.color,
     logoUrl:
@@ -49,7 +49,7 @@ export function weakColor(hex: string): string {
 export const brandVars = (b: Brand) =>
   ({ '--brand': b.color, '--brand-weak': weakColor(b.color) }) as Record<string, string>;
 
-/** The same link on a company's own domain (criteria 20, 24), or null. */
+/** The same link on a workspace's own domain (criteria 20, 24), or null. */
 export function domainLink(domain: string | null | undefined, url: string): string | null {
   if (!domain) return null;
   try {
@@ -64,10 +64,10 @@ export function domainLink(domain: string | null | undefined, url: string): stri
 export const domainLinkLabel = (tr: Translate) => tr('shell.onTheCustomDomainOnceDns');
 
 /**
- * A page that opens on a company has none to read for a person in none, and must say so instead of
+ * A page that opens on a workspace has none to read for a person in none, and must say so instead of
  * loading for ever.
  */
-export const lacksCompany = (me: Pick<Me, 'companies'>) => me.companies.length === 0;
+export const lacksWorkspace = (me: Pick<Me, 'workspaces'>) => me.workspaces.length === 0;
 
-/** Conversations and Numbers only for someone who can work in a company (criterion 26). */
-export const canWork = (me: Pick<Me, 'companies'>) => me.companies.length > 0;
+/** Conversations and Numbers only for someone who can work in a workspace (criterion 26). */
+export const canWork = (me: Pick<Me, 'workspaces'>) => me.workspaces.length > 0;

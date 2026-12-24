@@ -13,7 +13,7 @@ import { ErrorLine } from '../../ui';
  * "Default tools" of a workspace (35-mcp-servers criterion 25): its admins hide a default tool from
  * every agent of it. For all its agents, so it is not on each agent's page.
  */
-export function OfferedTools({ companyId }: { companyId: string }) {
+export function OfferedTools({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const [items, setItems] = useState<HiddenToolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,18 +21,18 @@ export function OfferedTools({ companyId }: { companyId: string }) {
   const setError = useToast('error');
 
   useEffect(() => {
-    if (!companyId) return;
-    api<HiddenToolItem[]>(`/companies/${companyId}/ai-hidden/tools`)
+    if (!workspaceId) return;
+    api<HiddenToolItem[]>(`/workspaces/${workspaceId}/ai-hidden/tools`)
       .then(setItems)
       .catch(() => setFailed(true));
-  }, [companyId]);
+  }, [workspaceId]);
 
   // the box follows the api: it changes only after the save answered OK (38 criterion 2)
   async function toggle(id: string, show: boolean) {
     setBusy(id);
     setError(null);
     try {
-      const h = await setHiddenItem(api, companyId, 'tools', id, !show);
+      const h = await setHiddenItem(api, workspaceId, 'tools', id, !show);
       setItems((prev) => prev?.map((t) => ({ ...t, hidden: h.tools.includes(t.id) })) ?? prev);
     } catch {
       setError(tr('common.couldntSaveTryAgain'));

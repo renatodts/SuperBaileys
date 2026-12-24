@@ -64,14 +64,14 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   const ids = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(schema.users)
       .values({ name: 'Admin', email: 'a@x.test', passwordHash: 'x' })
       .returning();
-    return { company: c?.id as string, user: u?.id as string };
+    return { workspace: c?.id as string, user: u?.id as string };
   });
-  number = (await createWaNumber(owner.db, { companyId: ids.company, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId: ids.workspace, label: 'n' })) as WaNumber;
   await withSystem(owner.db, (tx) =>
     tx
       .update(schema.waNumbers)
@@ -88,8 +88,8 @@ beforeAll(async () => {
     start: 'fim',
     steps: { fim: { type: 'end', text: 'Pedido {{pedido}} pago' } },
   };
-  webhookId = await withTenant(app.db, { companyIds: [number.companyId] }, async (tx) => {
-    const agent = await createAgent(tx, actor, { companyId: number.companyId, name: 'Avisos' });
+  webhookId = await withTenant(app.db, { workspaceIds: [number.workspaceId] }, async (tx) => {
+    const agent = await createAgent(tx, actor, { workspaceId: number.workspaceId, name: 'Avisos' });
     // the webhook that gives `pedido` is made after the flow
     await updateAgent(tx, actor, agent.id, { active: true, flow }, { checkVariables: false });
     const w = await createWebhook(tx, actor, cipher, agent.id, {
@@ -120,14 +120,14 @@ async function call(known = false) {
   if (known) {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.contacts).values({
-        companyId: number.companyId,
+        workspaceId: number.workspaceId,
         name: 'Bia',
         phone,
         jid: `${phone}@s.whatsapp.net`,
       }),
     );
   }
-  const tenant = { companyId: number.companyId };
+  const tenant = { workspaceId: number.workspaceId };
   const r = await receiveWebhook(app.db, cipher, tenant, webhookId, {
     secret: '',
     body: Buffer.from(JSON.stringify({ telefone: phone, pedido: 'segredo-77' })),

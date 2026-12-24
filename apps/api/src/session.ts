@@ -31,13 +31,13 @@ export interface Auth {
 export const requestHost = (req: FastifyRequest) =>
   hostOf(String(req.headers['x-forwarded-host'] ?? ''));
 
-/** The company the request's host pins to, or the former organization while its domain waits for one. */
+/** The workspace the request's host pins to, or the former organization while its domain waits for one. */
 export const hostPin = (db: Db, req: FastifyRequest) => pinnedPanel(db, requestHost(req));
 
 /**
  * What a user may do on this request's host: the only way to an `Access` in the api (AD-100). On a
- * company's domain it is that company alone, and nobody is a super-admin there. A domain that waits
- * for its company (118-workspaces-only criterion 10) opens those its organization held. Null when the
+ * workspace's domain it is that workspace alone, and nobody is a super-admin there. A domain that waits
+ * for its workspace (118-workspaces-only criterion 10) opens those its organization held. Null when the
  * host is not theirs.
  */
 export async function requestAccess(
@@ -48,7 +48,7 @@ export async function requestAccess(
   const pin = await hostPin(db, req);
   const access = await loadAccess(db, user.id, pin);
   if (pin && !access.ctx) return null;
-  return { access, pin, isSuperAdmin: user.isSuperAdmin && !pin?.companyId };
+  return { access, pin, isSuperAdmin: user.isSuperAdmin && !pin?.workspaceId };
 }
 
 declare module 'fastify' {
@@ -102,12 +102,12 @@ export async function authenticate(db: Db, req: FastifyRequest): Promise<Auth | 
   if (!token) return null;
   const found = await resolveSession(db, token);
   if (!found) return null;
-  // A session that lost the company of this host (blocked, archived, membership removed)
+  // A session that lost the workspace of this host (blocked, archived, membership removed)
   // is logged out here, never moved to another (break H1 of 06).
   const r = await requestAccess(db, req, { id: found.user.id, isSuperAdmin: found.isSuperAdmin });
-  // Whoever controls a company's DNS could collect the cookies of its domain, so a session is worth
-  // something only on the kind of host it began on, and a company's only on that company's (AD-100).
-  if (!r || (r.pin?.companyId ?? null) !== found.companyId) return null;
+  // Whoever controls a workspace's DNS could collect the cookies of its domain, so a session is worth
+  // something only on the kind of host it began on, and a workspace's only on that workspace's (AD-100).
+  if (!r || (r.pin?.workspaceId ?? null) !== found.workspaceId) return null;
   const session = { ...found, isSuperAdmin: r.isSuperAdmin };
   return { session, access: r.access, actor: actorFor(session, r.access), pin: r.pin };
 }

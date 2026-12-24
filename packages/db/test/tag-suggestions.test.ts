@@ -35,8 +35,6 @@ import {
   botAgents,
   botBuilderApplies,
   botRuns,
-  companies,
-  companyMembers,
   contacts,
   contactTags,
   conversations,
@@ -47,11 +45,12 @@ import {
   tags,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import {
   applyTagSuggestion,
   assertSuggestionFilter,
-  companiesWithTags,
   dismissTagPair,
   dismissTagSuggestion,
   listTagSuggestions,
@@ -59,6 +58,7 @@ import {
   refreshSimilarTags,
   repointId,
   SUGGESTIONS_OPEN_MAX,
+  workspacesWithTags,
 } from '../src/tag-suggestions.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
@@ -69,10 +69,10 @@ let app: DbHandle;
 const id = { x: '', y: '', number: '', admin: '', ana: '', conn: '' };
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
-const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { companyIds }, fn);
+const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], workspaceIds = [id.x]) =>
+  withTenant(app.db, { workspaceIds }, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
-const base = () => ({ companyId: id.x });
+const base = () => ({ workspaceId: id.x });
 
 const admin: Actor = {
   get id() {
@@ -95,7 +95,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await system(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [dora, an] = await tx
@@ -104,16 +104,16 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const [conn] = await tx
       .insert(aiConnections)
       .values({ name: 'C', preset: 'openrouter', baseUrl: 'https://o.ai/v1' })
       .returning();
     await allowConnections(tx);
-    await tx.insert(companyMembers).values([
-      { companyId: x?.id as string, userId: dora?.id as string, role: 'admin' },
-      { companyId: x?.id as string, userId: an?.id as string, role: 'agent' },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x?.id as string, userId: dora?.id as string, role: 'admin' },
+      { workspaceId: x?.id as string, userId: an?.id as string, role: 'agent' },
     ]);
     Object.assign(id, {
       x: x?.id,
@@ -148,7 +148,7 @@ beforeEach(async () => {
     ]) {
       await tx.delete(t);
     }
-    await tx.update(companies).set({ aiAutofill: true });
+    await tx.update(workspaces).set({ aiAutofill: true });
   });
 });
 
@@ -213,7 +213,7 @@ async function chat(over: Partial<typeof contacts.$inferInsert> = {}, crmTags: s
 }
 
 const newTag = async (name: string, on: string[] = []) => {
-  const t = await inX((tx) => createTag(tx, admin, { companyId: id.x, name, color: 'red' }));
+  const t = await inX((tx) => createTag(tx, admin, { workspaceId: id.x, name, color: 'red' }));
   if (on.length) {
     await system((tx) =>
       tx.insert(contactTags).values(on.map((contactId) => ({ ...base(), contactId, tagId: t.id }))),
@@ -312,7 +312,7 @@ describe('S1: the AI suggests', () => {
     expect(await a.use('internal_note', { text: 'Resumo' })).toMatchObject({ noteAdded: true });
   });
 
-  it('stops at the open names of the company, not at those already open (4, 8)', async () => {
+  it('stops at the open names of the workspace, not at those already open (4, 8)', async () => {
     const other = await contact();
     await system(async (tx) => {
       const rows = await tx
@@ -382,7 +382,7 @@ describe('S1: the AI suggests', () => {
     const off = await chat({ aiAutofillOff: true });
     expect((await off.suggest('Atacado')).content).toContain('preenchimento automático desligado');
     const a = await chat();
-    await system((tx) => tx.update(companies).set({ aiAutofill: false }));
+    await system((tx) => tx.update(workspaces).set({ aiAutofill: false }));
     expect(await a.suggest('Atacado')).toMatchObject({ ok: false });
     expect((await list()).names).toEqual([]);
   });
@@ -421,7 +421,7 @@ describe('S1: the AI suggests', () => {
 });
 
 describe('S2: deciding', () => {
-  it('only admins of the company see and use suggestions (8)', async () => {
+  it('only admins of the workspace see and use suggestions (8)', async () => {
     const a = await chat();
     await a.suggest('Atacado');
     const sid = await idOf('Atacado');
@@ -448,7 +448,7 @@ describe('S2: deciding', () => {
     const suggestionId = await idOf('Atacado');
     const page = await inX((tx) => listContacts(tx, { suggestionId }));
     expect(page.items.map((c) => c.name)).toEqual(['Ana']);
-    const csv = await inX((tx) => exportContacts(tx, admin, { companyId: id.x, suggestionId }));
+    const csv = await inX((tx) => exportContacts(tx, admin, { workspaceId: id.x, suggestionId }));
     expect(csv).toContain('Ana');
     expect(csv).not.toContain('Bia');
   });
@@ -539,7 +539,7 @@ describe('S2: deciding', () => {
       inX((tx) => applyTagSuggestion(tx, admin, sid)),
       inX((tx) =>
         importContacts(tx, admin, {
-          companyId: id.x,
+          workspaceId: id.x,
           file: Buffer.from(csv.join('\n')),
           dryRun: false,
         }),
@@ -553,14 +553,14 @@ describe('S3: similar tags', () => {
   const sweep = () => refreshSimilarTags(app.db, base());
   const pairs = async () => (await list()).pairs;
 
-  it('lists companies with tags to compare, active ones only (11)', async () => {
+  it('lists workspaces with tags to compare, active ones only (11)', async () => {
     await newTag('VIP');
-    expect(await companiesWithTags(app.db)).toEqual([]);
+    expect(await workspacesWithTags(app.db)).toEqual([]);
     await newTag('Atacado');
-    expect(await companiesWithTags(app.db)).toEqual([base()]);
-    await system((tx) => tx.update(companies).set({ status: 'archived' }));
-    expect(await companiesWithTags(app.db)).toEqual([]);
-    await system((tx) => tx.update(companies).set({ status: 'active' }));
+    expect(await workspacesWithTags(app.db)).toEqual([base()]);
+    await system((tx) => tx.update(workspaces).set({ status: 'archived' }));
+    expect(await workspacesWithTags(app.db)).toEqual([]);
+    await system((tx) => tx.update(workspaces).set({ status: 'active' }));
   });
 
   it('stores the pairs once and drops what stopped being alike (11, 12)', async () => {
@@ -633,8 +633,9 @@ describe('S3: similar tags', () => {
     const [one, two] = [await contact(), await contact()];
     const keep = await newTag('VIP', [one]);
     const other = await newTag('Vips', [one, two]);
-    const flow = (await inX((tx) => createAgent(tx, admin, { companyId: id.x, name: 'Principal' })))
-      .id;
+    const flow = (
+      await inX((tx) => createAgent(tx, admin, { workspaceId: id.x, name: 'Principal' }))
+    ).id;
     await system((tx) =>
       tx
         .update(botAgents)

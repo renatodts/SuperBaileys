@@ -51,7 +51,7 @@ let appDb: DbHandle;
 let app: FastifyInstance;
 let sim: SimStore;
 const logs: string[] = [];
-const events: { kind: string; companyId: string; dealId?: string }[] = [];
+const events: { kind: string; workspaceId: string; dealId?: string }[] = [];
 const id = { x: '', y: '', contact: '', number: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
@@ -63,7 +63,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -78,15 +78,15 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Customer',
         phone: '5548999990000',
         jid: '5548999990000@s.whatsapp.net',
@@ -94,7 +94,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'N' })
+      .values({ workspaceId: x.id, label: 'N' })
       .returning();
     Object.assign(id, { x: x.id, y: y.id, contact: c?.id, number: n?.id });
   });
@@ -177,7 +177,7 @@ async function as(name: string) {
 }
 const [shirt] = simProducts() as [ReturnType<typeof simProducts>[number]];
 const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(appDb.db, { companyIds: [id.x] }, fn);
+  withTenant(appDb.db, { workspaceIds: [id.x] }, fn);
 let storeId = '';
 
 /** What the worker does with one sale. */
@@ -210,7 +210,7 @@ describe('won deals in the store', () => {
   it('is turned on by an admin after a good read (1, 4)', async () => {
     const [bruno, ana, yuri] = [await as('Bruno'), await as('Ana'), await as('Yuri')];
     const made = await bruno('POST', '/stores', {
-      companyId: id.x,
+      workspaceId: id.x,
       baseUrl: sim.baseUrl,
       secrets: { readKey: SIM_READ_KEY },
     });
@@ -336,8 +336,8 @@ describe('won deals in the store', () => {
       const elsewhere = [
         await ana('GET', `/deals/${dealId}`),
         await ana('GET', `/deals/${dealId}/activity`),
-        await ana('GET', `/board?companyId=${id.x}&status=won`),
-        await (await as('Bruno'))('GET', `/stores?companyId=${id.x}`),
+        await ana('GET', `/board?workspaceId=${id.x}&status=won`),
+        await (await as('Bruno'))('GET', `/stores?workspaceId=${id.x}`),
       ];
       for (const r of elsewhere) {
         expect(r.status).toBe(200);
@@ -396,7 +396,7 @@ describe('won deals in the store', () => {
         tx
           .insert(schema.conversations)
           .values({
-            companyId: id.x,
+            workspaceId: id.x,
             waNumberId: id.number,
             contactId: id.contact,
           })
@@ -440,7 +440,7 @@ describe('won deals in the store', () => {
       await deliver();
       const bruno = await as('Bruno');
       expect((await bruno('DELETE', `/deals/${dealId}`)).status).toBe(204);
-      expect((await bruno('GET', `/stores?companyId=${id.x}`)).body.queue).toMatchObject({
+      expect((await bruno('GET', `/stores?workspaceId=${id.x}`)).body.queue).toMatchObject({
         waiting: expect.any(Number),
         hold: null,
       });

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type CompanySale,
-  type CompanySales,
-  mergeCompanySales,
+  mergeWorkspaceSales,
   type SaleFilter,
   saleFilters,
   saleFrom,
   saleStateText,
   saleWhat,
   saleWho,
+  type WorkspaceSale,
+  type WorkspaceSales,
 } from '../lib/closed-sales';
 import type { StoreOrder } from '../lib/orders';
 import { en, pt } from './tr';
@@ -24,7 +24,7 @@ const order = (over: Partial<StoreOrder> = {}) =>
     buyer: { name: 'Zé', whatsapp: null, email: null },
     ...over,
   }) as StoreOrder;
-const sale = (over: Partial<CompanySale> = {}): CompanySale => ({
+const sale = (over: Partial<WorkspaceSale> = {}): WorkspaceSale => ({
   kind: 'deal',
   id: 'd',
   at: '2026-12-22T12:00:00Z',
@@ -43,7 +43,7 @@ const sale = (over: Partial<CompanySale> = {}): CompanySale => ({
 
 describe('a row (criteria 3, 8, 9)', () => {
   it('says its state in words, never "paid" of a sale nobody said was paid', () => {
-    const said = (over: Partial<CompanySale>) => saleStateText(pt, sale(over));
+    const said = (over: Partial<WorkspaceSale>) => saleStateText(pt, sale(over));
     expect(said({})).toEqual({ text: 'Ganho', tone: 'good' });
     expect(said({ state: 'attention', trouble: true, order: order() }).text).toBe(
       'Precisa de atenção',
@@ -99,17 +99,17 @@ describe('the list (criteria 4, 8)', () => {
   });
 
   it('joins pages once, with the numbers of the first', () => {
-    const page = (n: number, ids: string[]): CompanySales => ({
+    const page = (n: number, ids: string[]): WorkspaceSales => ({
       items: ids.map((id) => sale({ id })),
       total: 41,
       page: n,
       pageSize: 20,
       ...(n === 1 ? { counts: none, month: { team: 1, site: 2 }, store: true } : {}),
     });
-    const joined = mergeCompanySales([page(1, ['a', 'b']), page(2, ['b', 'c'])]);
+    const joined = mergeWorkspaceSales([page(1, ['a', 'b']), page(2, ['b', 'c'])]);
     expect(joined?.items.map((s) => s.id)).toEqual(['a', 'b', 'c']);
     expect(joined).toMatchObject({ more: true, month: { team: 1, site: 2 } });
-    expect(mergeCompanySales([page(1, ['a']), page(2, []), page(3, [])])?.more).toBe(false);
-    expect(mergeCompanySales([])).toBeNull();
+    expect(mergeWorkspaceSales([page(1, ['a']), page(2, []), page(3, [])])?.more).toBe(false);
+    expect(mergeWorkspaceSales([])).toBeNull();
   });
 });

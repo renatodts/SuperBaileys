@@ -16,7 +16,7 @@ import { type InviteRole, inviteLink, onceNote, parseLimitInput } from '../../li
 import { api } from '../../lib/client';
 import { dateText } from '../../lib/dates';
 import type { Translate } from '../../lib/i18n';
-import { severalCompanies } from '../../lib/mode';
+import { severalWorkspaces } from '../../lib/mode';
 import type { Member } from '../../lib/settings';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, Modal, MoreMenu, useRunner } from '../ui';
@@ -86,7 +86,7 @@ export function Workspaces() {
   function changed(w?: Workspace) {
     if (w) setList((now) => now?.map((x) => (x.id === w.id ? w : x)) ?? null);
     else void load();
-    // `me` holds the companies the menu and the pickers offer
+    // `me` holds the workspaces the menu and the pickers offer
     router.refresh();
   }
   async function setStatus(w: Workspace, to: 'archive' | 'unarchive') {
@@ -94,20 +94,20 @@ export function Workspaces() {
       api<Workspace>(`/admin/workspaces/${w.id}/${to}`, { method: 'POST' }),
     );
     if (!r) return;
-    say(tr(to === 'archive' ? 'settings.companyArchived' : 'settings.companyUnarchived'));
+    say(tr(to === 'archive' ? 'settings.workspaceArchived' : 'settings.workspaceUnarchived'));
     changed(r);
   }
 
   return (
     <div className="side-panel-host">
       <div>
-        {(severalCompanies(me) || list?.length === 0) && (
-          <AddButton label={tr('team.newCompany')} onClick={() => setAdding(true)} />
+        {(severalWorkspaces(me) || list?.length === 0) && (
+          <AddButton label={tr('team.newWorkspace')} onClick={() => setAdding(true)} />
         )}
         <Rows
-          label={tr('settings.companies')}
-          head={[tr('common.company'), tr('common.status')]}
-          empty={tr('team.noCompaniesYet')}
+          label={tr('settings.workspaces')}
+          head={[tr('common.workspace'), tr('common.status')]}
+          empty={tr('team.noWorkspacesYet')}
           failed={failed && !list && tr('settings.couldntLoadTheList')}
           onRetry={() => void load()}
           items={
@@ -137,7 +137,7 @@ export function Workspaces() {
             onClose={() => setAdding(false)}
             onCreated={(id, joined) => {
               setAdding(false);
-              say(tr('team.companyCreated'));
+              say(tr('team.workspaceCreated'));
               changed();
               // somebody has to be invited to manage it
               if (!joined) setOpen(id);
@@ -179,7 +179,7 @@ export function Workspaces() {
           <div className="stack workspace-panel" key={current.id}>
             {current.status === 'archived' && (
               <div className="stack">
-                <p className="muted">{tr('settings.companyIsArchived')}</p>
+                <p className="muted">{tr('settings.workspaceIsArchived')}</p>
                 <button
                   type="button"
                   disabled={action.busy}
@@ -201,7 +201,7 @@ export function Workspaces() {
               of={current}
               saving={saving}
               onSaved={(w) => {
-                say(tr('settings.companySaved'));
+                say(tr('settings.workspaceSaved'));
                 changed(w);
               }}
             />
@@ -349,7 +349,7 @@ function Administrators({
         )}
       </section>
     );
-  const admins = people.members.filter((m) => m.companies.some((c) => c.role === 'admin'));
+  const admins = people.members.filter((m) => m.workspaces.some((c) => c.role === 'admin'));
   const invited = people.invitations.filter((i) => i.role === 'admin');
   const here = admins.some((m) => m.id === me.user.id);
   return (
@@ -372,7 +372,7 @@ function Administrators({
                 items={[
                   {
                     id: 'remove',
-                    label: tr(self ? 'team.leaveTheCompany' : 'team.removeFromTheCompany'),
+                    label: tr(self ? 'team.leaveTheWorkspace' : 'team.removeFromTheWorkspace'),
                     danger: true,
                     question: self
                       ? tr('team.leaveCYouLoseAccessTo', { c: w.name })
@@ -529,7 +529,7 @@ function NewWorkspace({
     );
     if (r) onCreated(r.id, join);
   }
-  const title = tr('team.newCompany');
+  const title = tr('team.newWorkspace');
   return (
     <Modal
       label={title}
@@ -538,7 +538,7 @@ function NewWorkspace({
       footer={
         <>
           <button className="primary" type="submit" form="new-workspace" disabled={busy}>
-            {busy ? tr('admin.creating') : tr('team.createCompany')}
+            {busy ? tr('admin.creating') : tr('team.createWorkspace')}
           </button>
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}

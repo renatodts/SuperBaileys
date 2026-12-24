@@ -1,7 +1,7 @@
-import type { ChoiceStore } from './company-choice';
 import type { Translate } from './i18n';
 import { orderState, type StoreOrder, type Tone } from './orders';
 import { dealStatusLabels } from './sales';
+import type { ChoiceStore } from './workspace-choice';
 
 // The panel beside a conversation (88-chat-sales-panel): what the browser remembers of it, and the words
 // of what a contact bought.

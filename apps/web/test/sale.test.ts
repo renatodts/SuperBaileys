@@ -413,7 +413,7 @@ describe('refusals and history', () => {
       auditSentence(pt, {
         id: '1',
         at: '2026-12-22T12:00:00.000Z',
-        company: null,
+        workspace: null,
         actorName: 'Ana',
         action,
         targetType: 'store',

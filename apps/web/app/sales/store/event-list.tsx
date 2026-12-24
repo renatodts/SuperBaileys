@@ -21,9 +21,9 @@ import { useT } from '../../i18n';
 /** Several events come together: one read shows them all. */
 const SETTLE_MS = 400;
 
-/** The events of a company, read again as they happen (73-store-check criteria 14, 16). */
-export function useStoreEvents(q: { companyId: string; failed: boolean; limit: number }) {
-  const { companyId, failed: onlyFailed, limit } = q;
+/** The events of a workspace, read again as they happen (73-store-check criteria 14, 16). */
+export function useStoreEvents(q: { workspaceId: string; failed: boolean; limit: number }) {
+  const { workspaceId, failed: onlyFailed, limit } = q;
   const [pages, setPages] = useState<EventPage[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -32,12 +32,12 @@ export function useStoreEvents(q: { companyId: string; failed: boolean; limit: n
 
   const load = useCallback(
     async (count: number) => {
-      if (!companyId) return;
+      if (!workspaceId) return;
       const mine = ++turn.current;
       try {
         const got: EventPage[] = [];
         for (let cursor: string | null = null; got.length < count; ) {
-          const query = new URLSearchParams({ companyId, limit: String(limit) });
+          const query = new URLSearchParams({ workspaceId, limit: String(limit) });
           if (onlyFailed) query.set('failed', '1');
           if (cursor) query.set('cursor', cursor);
           const page: EventPage = await api<EventPage>(`/store-events?${query}`);
@@ -53,7 +53,7 @@ export function useStoreEvents(q: { companyId: string; failed: boolean; limit: n
         if (mine === turn.current) setFailed(true);
       }
     },
-    [companyId, onlyFailed, limit],
+    [workspaceId, onlyFailed, limit],
   );
   const reload = useCallback(() => load(shown.current), [load]);
 
@@ -69,7 +69,7 @@ export function useStoreEvents(q: { companyId: string; failed: boolean; limit: n
   useEffect(() => () => clearTimeout(later.current), []);
   useRealtime(
     (e) => {
-      if (e.companyId !== companyId || (e.kind !== 'order' && e.kind !== 'deal')) return;
+      if (e.workspaceId !== workspaceId || (e.kind !== 'order' && e.kind !== 'deal')) return;
       clearTimeout(later.current);
       later.current = setTimeout(() => void now.current(), SETTLE_MS);
     },

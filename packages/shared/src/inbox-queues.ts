@@ -46,33 +46,33 @@ export interface OnlineSet {
 const ONLINE_KEY = 'inbox:online';
 
 /** Ours, and those of v0.1.0, which has one for each organization. */
-async function onlineKeys(companyIds: readonly string[]): Promise<string[]> {
-  const old = await Promise.all(companyIds.map(oldOrganization));
+async function onlineKeys(workspaceIds: readonly string[]): Promise<string[]> {
+  const old = await Promise.all(workspaceIds.map(oldOrganization));
   return [ONLINE_KEY, ...new Set(old.map((id) => `${ONLINE_KEY}:${id}`))];
 }
 
-/** Somebody is using the panel, in these companies (58-inbox-queues criterion 10). */
+/** Somebody is using the panel, in these workspaces (58-inbox-queues criterion 10). */
 export async function markPanelOnline(
   redis: OnlineSet,
-  companyIds: readonly string[],
+  workspaceIds: readonly string[],
   userId: string,
   now = Date.now(),
 ): Promise<void> {
-  for (const key of await onlineKeys(companyIds)) {
+  for (const key of await onlineKeys(workspaceIds)) {
     await redis.zadd(key, now, userId);
     await redis.zremrangebyscore(key, '-inf', now - PANEL_ONLINE_MS);
     await redis.pexpire(key, PANEL_ONLINE_MS);
   }
 }
 
-/** Who is; in which companies each one works is asked elsewhere. */
+/** Who is; in which workspaces each one works is asked elsewhere. */
 export async function panelOnline(
   redis: OnlineSet,
-  companyIds: readonly string[],
+  workspaceIds: readonly string[],
   now = Date.now(),
 ): Promise<string[]> {
   const from = `(${now - PANEL_ONLINE_MS}`;
-  const keys = await onlineKeys(companyIds);
+  const keys = await onlineKeys(workspaceIds);
   const seen = await Promise.all(keys.map((key) => redis.zrangebyscore(key, from, '+inf')));
   return [...new Set(seen.flat())];
 }

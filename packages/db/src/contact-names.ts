@@ -27,11 +27,11 @@ export const lidIn = (forms: (Form | null)[]) => forms.find((f) => f?.col === 'l
 export const idsOf = (c: Pick<Contact, 'jid' | 'lid'>) =>
   [c.jid, c.lid].filter((v): v is string => !!v);
 
-export async function contactBy(tx: Tx, companyId: string, f: Form): Promise<Contact | null> {
+export async function contactBy(tx: Tx, workspaceId: string, f: Form): Promise<Contact | null> {
   const [row] = await tx
     .select()
     .from(contacts)
-    .where(and(eq(contacts.companyId, companyId), eq(contacts[f.col], f.value)));
+    .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts[f.col], f.value)));
   return row ?? null;
 }
 
@@ -39,20 +39,20 @@ export async function contactBy(tx: Tx, companyId: string, f: Form): Promise<Con
  * The contact a merge gave this id to (60-contact-merge criteria 8, 21). An id made from a typed
  * phone is believed only while the message brings no LID that is another person's.
  */
-async function contactByMerge(tx: Tx, companyId: string, f: Form, lid: string | undefined) {
-  const [hit] = await contactsByWaIds(tx, companyId, [f.value]);
+async function contactByMerge(tx: Tx, workspaceId: string, f: Form, lid: string | undefined) {
+  const [hit] = await contactsByWaIds(tx, workspaceId, [f.value]);
   if (!hit) return null;
   if (hit.seen || !lid || lid === hit.contact.lid) return hit.contact;
-  const [other] = await contactsByWaIds(tx, companyId, [lid]);
+  const [other] = await contactsByWaIds(tx, workspaceId, [lid]);
   return other?.contact.id === hit.contact.id ? hit.contact : null;
 }
 
 /** Who holds this id, on the contact itself or through a merge. */
-export const contactByForm = async (tx: Tx, companyId: string, f: Form, lid?: string) =>
-  (await contactBy(tx, companyId, f)) ?? (await contactByMerge(tx, companyId, f, lid));
+export const contactByForm = async (tx: Tx, workspaceId: string, f: Form, lid?: string) =>
+  (await contactBy(tx, workspaceId, f)) ?? (await contactByMerge(tx, workspaceId, f, lid));
 
 /**
- * Gives a contact the ids it lacks, each only when no other contact of the company holds it. A
+ * Gives a contact the ids it lacks, each only when no other contact of the workspace holds it. A
  * phone id somebody else holds is only shown as the phone, so the duplicates tab offers the pair.
  */
 export async function fillForms(
@@ -65,7 +65,7 @@ export async function fillForms(
   for (const f of forms) {
     if (!f || known[f.col]) continue;
     const digits = f.col === 'jid' ? phoneOf(f.value) : null;
-    const holder = await contactByForm(tx, known.companyId, f, lid);
+    const holder = await contactByForm(tx, known.workspaceId, f, lid);
     let filled: Partial<Contact>;
     if (holder && holder.id !== known.id) {
       if (!digits || known.phone) continue;
@@ -75,7 +75,9 @@ export async function fillForms(
       if (holder) {
         await tx
           .delete(contactWaIds)
-          .where(and(eq(contactWaIds.companyId, known.companyId), eq(contactWaIds.waId, f.value)));
+          .where(
+            and(eq(contactWaIds.workspaceId, known.workspaceId), eq(contactWaIds.waId, f.value)),
+          );
       }
       // WhatsApp showed the number: a typed phone that is another one stops being an id
       if (digits) await dropTypedIds(tx, known.id, digits);
@@ -103,9 +105,9 @@ export interface KnownNames {
   other(f: Form): Form | null;
 }
 
-/** What the company's numbers know about a person, by any of their ids; the newest value wins. */
-export async function knownNames(tx: Tx, companyId: string, ids: string[]): Promise<KnownNames> {
-  const mine = eq(waContactNames.companyId, companyId);
+/** What the workspace's numbers know about a person, by any of their ids; the newest value wins. */
+export async function knownNames(tx: Tx, workspaceId: string, ids: string[]): Promise<KnownNames> {
+  const mine = eq(waContactNames.workspaceId, workspaceId);
   const read = (list: string[]) =>
     tx
       .select()
@@ -151,18 +153,19 @@ export function customerName(c: Pick<Contact, 'name' | 'savedName' | 'pushName'>
   return c.savedName && c.name === c.savedName ? c.pushName : c.name;
 }
 
-const lockKey = (companyId: string) => sql`hashtextextended(${`contact-names:${companyId}`}, 0)`;
+const lockKey = (workspaceId: string) =>
+  sql`hashtextextended(${`contact-names:${workspaceId}`}, 0)`;
 
 /**
  * Taken before reading the names for a contact without one, until the commit: a batch being
  * stored is seen, or waits and then sees the contact (criterion 4).
  */
-export async function waitForNames(tx: Tx, companyId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock_shared(${lockKey(companyId)})`);
+export async function waitForNames(tx: Tx, workspaceId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${lockKey(workspaceId)})`);
 }
 
-const ctxOf = (t: { companyId: string }): TenantContext => ({
-  companyIds: [t.companyId],
+const ctxOf = (t: { workspaceId: string }): TenantContext => ({
+  workspaceIds: [t.workspaceId],
 });
 
 /** One entry per id: a repeated id would fail the insert. */
@@ -175,26 +178,26 @@ function byId(entries: WaContactName[]): WaContactName[] {
 /** Nobody who was erased is stored again while they are not a contact (93-privacy criterion 11). */
 async function withoutErased(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   entries: WaContactName[],
   personKeys: PersonKeys | undefined,
 ): Promise<WaContactName[]> {
   const idsOfEntry = (e: WaContactName) => (e.altId ? [e.waId, e.altId] : [e.waId]);
-  const erased = await erasedUntil(tx, companyId, personKeys, entries.flatMap(idsOfEntry));
+  const erased = await erasedUntil(tx, workspaceId, personKeys, entries.flatMap(idsOfEntry));
   if (erased.size === 0) return entries;
-  const back = await idsOfOthers(tx, companyId, [...erased.keys()], null);
+  const back = await idsOfOthers(tx, workspaceId, [...erased.keys()], null);
   return entries.filter(
     (e) => idsOfEntry(e).every((v) => !erased.has(v)) || idsOfEntry(e).some((v) => back.has(v)),
   );
 }
 
 /**
- * Of these WhatsApp ids, the ones a contact of the company answers to, by the id, by a merge or by the phone;
+ * Of these WhatsApp ids, the ones a contact of the workspace answers to, by the id, by a merge or by the phone;
  * `except` is a contact that does not count.
  */
 export async function idsOfOthers(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   ids: string[],
   except: string | null,
 ): Promise<Set<string>> {
@@ -209,7 +212,7 @@ export async function idsOfOthers(
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, companyId),
+        eq(contacts.workspaceId, workspaceId),
         except ? ne(contacts.id, except) : undefined,
         or(
           inArray(contacts.jid, ids),
@@ -223,7 +226,7 @@ export async function idsOfOthers(
     .from(contactWaIds)
     .where(
       and(
-        eq(contactWaIds.companyId, companyId),
+        eq(contactWaIds.workspaceId, workspaceId),
         inArray(contactWaIds.waId, ids),
         except ? ne(contactWaIds.contactId, except) : undefined,
       ),
@@ -243,12 +246,12 @@ export async function applyContactNames(
   batch: WaContactNames,
   options: { personKeys?: PersonKeys | undefined } = {},
 ): Promise<number> {
-  const { companyId, numberId } = batch;
+  const { workspaceId, numberId } = batch;
   let entries = byId(batch.entries);
   const stored = await withTenant(appDb, ctxOf(batch), async (tx) => {
-    entries = await withoutErased(tx, companyId, entries, options.personKeys);
+    entries = await withoutErased(tx, workspaceId, entries, options.personKeys);
     if (entries.length === 0) return false;
-    await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(companyId)})`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(workspaceId)})`);
     const [number] = await tx
       .select({ forgottenAt: waNumbers.namesForgottenAt })
       .from(waNumbers)
@@ -263,7 +266,7 @@ export async function applyContactNames(
       .values(
         entries.map((e) => ({
           numberId,
-          companyId,
+          workspaceId,
           waId: e.waId,
           altId: e.altId ?? null,
           savedName: e.saved ?? null,
@@ -285,7 +288,7 @@ export async function applyContactNames(
   if (!stored) return 0;
 
   const lacking = await withTenant(appDb, ctxOf(batch), async (tx) => {
-    const { ids } = await knownNames(tx, companyId, [
+    const { ids } = await knownNames(tx, workspaceId, [
       ...new Set(entries.flatMap((e) => (e.altId ? [e.waId, e.altId] : [e.waId]))),
     ]);
     const merged = tx
@@ -293,7 +296,7 @@ export async function applyContactNames(
       .from(contactWaIds)
       .where(
         and(
-          eq(contactWaIds.companyId, companyId),
+          eq(contactWaIds.workspaceId, workspaceId),
           eq(contactWaIds.seen, true),
           inArray(contactWaIds.waId, ids),
         ),
@@ -303,7 +306,7 @@ export async function applyContactNames(
       .from(contacts)
       .where(
         and(
-          eq(contacts.companyId, companyId),
+          eq(contacts.workspaceId, workspaceId),
           or(inArray(contacts.jid, ids), inArray(contacts.lid, ids), inArray(contacts.id, merged)),
           or(
             sql`coalesce(btrim(${contacts.name}), '') = ''`,
@@ -330,7 +333,7 @@ async function completeContact(tx: Tx, id: string): Promise<boolean> {
     .select({ waId: contactWaIds.waId })
     .from(contactWaIds)
     .where(and(eq(contactWaIds.contactId, id), eq(contactWaIds.seen, true)));
-  const known = await knownNames(tx, contact.companyId, [
+  const known = await knownNames(tx, contact.workspaceId, [
     ...idsOf(contact),
     ...merged.map((m) => m.waId),
   ]);
@@ -349,7 +352,7 @@ async function completeContact(tx: Tx, id: string): Promise<boolean> {
   return full !== contact || Object.keys(set).length > 0;
 }
 
-type NumberRef = { id: string; companyId: string };
+type NumberRef = { id: string; workspaceId: string };
 
 /** Whether the phone's address book was never read for this number (criterion 6). */
 export async function lacksContactNames(appDb: Db, n: NumberRef): Promise<boolean> {
@@ -385,7 +388,7 @@ export async function lidsWithoutPhone(appDb: Db, n: NumberRef): Promise<string[
 /** The number was unlinked: its names go, and the next phone's address book is read (criterion 10). */
 export async function forgetContactNames(tx: Tx, n: NumberRef): Promise<void> {
   // a batch being stored ends first, a later one sees the time
-  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(n.companyId)})`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(n.workspaceId)})`);
   await tx.delete(waContactNames).where(eq(waContactNames.numberId, n.id));
   await tx
     .update(waNumbers)

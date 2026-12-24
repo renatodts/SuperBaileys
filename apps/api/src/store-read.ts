@@ -10,7 +10,7 @@ import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
 import type { Redis } from 'ioredis';
 import { withinRate } from './ai-routes.js';
 
-// Reading a company's store for a request (69-store-products, AD-088): outside any transaction, a
+// Reading a workspace's store for a request (69-store-products, AD-088): outside any transaction, a
 // few times a minute, and nothing it answers is logged.
 
 export interface StoreReadContext {
@@ -24,7 +24,7 @@ export interface StoreReadContext {
   timeoutMs?: number | undefined;
 }
 
-/** Reads of a company's store a minute, one count for each use (69-store-products criteria 8, 21). */
+/** Reads of a workspace's store a minute, one count for each use (69-store-products criteria 8, 21). */
 export const STORE_TESTS_PER_MINUTE = 20;
 export const STORE_READS_PER_MINUTE = 60;
 export const STORE_SAVES_PER_MINUTE = 60;
@@ -34,7 +34,7 @@ type Read = StoreRead | { ok: false; code: 'key_unreadable' };
 export const storeReader =
   (c: StoreReadContext) =>
   async (s: StoreToRead, use: string, limit: number): Promise<Read> => {
-    if (!(await withinRate(c.redis, `store:${use}:${s.companyId}`, limit))) {
+    if (!(await withinRate(c.redis, `store:${use}:${s.workspaceId}`, limit))) {
       throw new InboxError(429, 'store_rate_limited');
     }
     if (s.readKey === null) return { ok: false, code: 'key_unreadable' };

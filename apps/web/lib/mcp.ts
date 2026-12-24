@@ -1,5 +1,5 @@
 // MCP servers (35-mcp-servers): the shapes of `/mcp-servers`, `/admin/ai/mcp` and
-// `/companies/:id/ai-hidden`, and the Portuguese text of every code they answer (criteria 8, 9).
+// `/workspaces/:id/ai-hidden`, and the Portuguese text of every code they answer (criteria 8, 9).
 
 import type { Translate } from './i18n';
 
@@ -27,7 +27,7 @@ export interface McpServer {
   status: string | null;
   statusAt: string | null;
   agents?: number;
-  dailyPerCompany?: number;
+  dailyPerWorkspace?: number;
   hidden?: boolean;
   headersDropped?: string[];
 }
@@ -43,7 +43,7 @@ export interface HiddenLists {
   tools: string[];
 }
 
-/** A default tool on the workspace's page (`GET /companies/:id/ai-hidden/tools`). */
+/** A default tool on the workspace's page (`GET /workspaces/:id/ai-hidden/tools`). */
 export interface HiddenToolItem {
   id: string;
   label: string;
@@ -66,7 +66,7 @@ export interface McpDraft {
   name: string;
   url: string;
   headers: HeaderDraft[];
-  dailyPerCompany?: string;
+  dailyPerWorkspace?: string;
 }
 
 /** The request body of a save: a stored header left blank is sent with no value (criterion 10). */
@@ -83,9 +83,9 @@ export function draftBody(d: McpDraft, global: boolean): Record<string, unknown>
       ),
   };
   if (global) {
-    const raw = (d.dailyPerCompany ?? '').trim();
+    const raw = (d.dailyPerWorkspace ?? '').trim();
     // blank keeps the default (or the stored limit); anything not a whole number is refused there
-    if (raw !== '') body.dailyPerCompany = /^\d+$/.test(raw) ? Number(raw) : -1;
+    if (raw !== '') body.dailyPerWorkspace = /^\d+$/.test(raw) ? Number(raw) : -1;
   }
   return body;
 }
@@ -183,12 +183,12 @@ export function togglePick(list: McpPick[], p: McpPick, on: boolean): McpPick[] 
 /** Hides or shows one global item in one workspace (criterion 25); its admins. */
 export async function setHiddenItem(
   call: <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>,
-  companyId: string,
+  workspaceId: string,
   kind: keyof HiddenLists,
   id: string,
   hide: boolean,
 ): Promise<HiddenLists> {
-  const path = `/companies/${companyId}/ai-hidden`;
+  const path = `/workspaces/${workspaceId}/ai-hidden`;
   const h = await call<HiddenLists>(path);
   const list = hide ? [...new Set([...h[kind], id])] : h[kind].filter((x) => x !== id);
   return call<HiddenLists>(path, { method: 'PUT', body: { ...h, [kind]: list } });

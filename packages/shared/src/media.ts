@@ -11,7 +11,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 
 /**
  * Media of the inbox (04-inbox-media, AD-019, AD-020). The worker queues a fetch when it stores a
@@ -67,21 +67,21 @@ export const mediaExpiryJobId = (numberId: string, waMessageId: string) =>
   `mexp-${sha256(`${numberId}:${waMessageId}`)}`;
 
 interface KeyTenant {
-  companyId: string;
+  workspaceId: string;
   numberId: string;
 }
 
 /** S3 key of a received file (AD-020, door 1). */
 export const receivedMediaKey = (t: KeyTenant, waMessageId: string) =>
-  `media/${t.companyId}/${t.numberId}/in/${sha256(waMessageId)}`;
+  `media/${t.workspaceId}/${t.numberId}/in/${sha256(waMessageId)}`;
 
 /** S3 key of a file an agent sent (AD-020, door 1). */
 export const sentMediaKey = (t: KeyTenant, clientMessageId: string) =>
-  `media/${t.companyId}/${t.numberId}/out/${clientMessageId}`;
+  `media/${t.workspaceId}/${t.numberId}/out/${clientMessageId}`;
 
 /** S3 key of a contact's WhatsApp photo; the next one overwrites it (61-crm-tools door 1). */
-export const contactPhotoKey = (t: { companyId: string }, contactId: string) =>
-  `contacts/${t.companyId}/${contactId}`;
+export const contactPhotoKey = (t: { workspaceId: string }, contactId: string) =>
+  `contacts/${t.workspaceId}/${contactId}`;
 
 /** S3 key of the small JPEG a sent video travels with (AD-077, 59-inbox-media-v2 door 2). */
 export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
@@ -89,11 +89,11 @@ export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
 const uuid = z.string().uuid();
 const tenant = {
   numberId: uuid,
-  companyId: uuid,
+  workspaceId: uuid,
   at: z.string().datetime(),
 };
 
-export const waMediaFetchSchema = ofCompany(
+export const waMediaFetchSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.media.fetch'),
     ...tenant,
@@ -112,7 +112,7 @@ export const waMediaFetchSchema = ofCompany(
 );
 export type WaMediaFetch = z.infer<typeof waMediaFetchSchema>;
 
-export const waMediaExpirySchema = ofCompany(
+export const waMediaExpirySchema = ofWorkspace(
   z.object({
     type: z.literal('wa.media.expire'),
     ...tenant,
@@ -152,7 +152,7 @@ export async function enqueueMediaFetch(
     const expire: WaMediaExpiry = {
       type: 'wa.media.expire',
       numberId: fetch.numberId,
-      companyId: fetch.companyId,
+      workspaceId: fetch.workspaceId,
       at: (options.now ?? new Date()).toISOString(),
       waMessageId: fetch.waMessageId,
       ...(options.attempt ? { attempt: options.attempt } : {}),

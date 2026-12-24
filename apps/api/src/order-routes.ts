@@ -1,5 +1,4 @@
 import {
-  companySales,
   contactSales,
   type DealChanged,
   InboxError,
@@ -17,6 +16,7 @@ import {
   storeToReceive,
   type Tx,
   withTenant,
+  workspaceSales,
 } from '@superbaileys/db';
 import { readOrderEvent, readRequest, type StoreRequest, verifyMessage } from '@superbaileys/store';
 import { sql } from 'drizzle-orm';
@@ -33,7 +33,7 @@ import {
 } from './store-requests.js';
 import type { StoreRouteContext } from './store-routes.js';
 
-// Orders of the company's store (71-store-orders, AD-090): the public address the store calls, and what
+// Orders of the workspace's store (71-store-orders, AD-090): the public address the store calls, and what
 // the panel reads. Rules live in `@superbaileys/db`. A message, a header or a name is never logged.
 
 /** Messages a minute of one store (criterion 2). */
@@ -47,12 +47,12 @@ const page = z.coerce.number().int().min(1).max(100_000).optional();
 const listQuery = z.union([
   z.object({ contactId: uuid, page }).strict(),
   z.object({ dealId: uuid, page }).strict(),
-  z.object({ companyId: uuid, unlinked: z.enum(['0', '1']).optional(), page }).strict(),
+  z.object({ workspaceId: uuid, unlinked: z.enum(['0', '1']).optional(), page }).strict(),
 ]);
 const pageQuery = z.object({ page }).strict();
 const salesQuery = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     state: z.enum([...SALE_STATES, 'none']).optional(),
     mine: z.enum(['0', '1']).optional(),
     q: z.string().max(100).optional(),
@@ -101,24 +101,24 @@ export function registerOrderRoutes(
     return parsed.data;
   };
   const changed = async (ch: OrderChanged, before?: string | null) => {
-    const { companyId, contactId, dealId, created } = ch;
+    const { workspaceId, contactId, dealId, created } = ch;
     if (created && contactId) {
-      await c.publish({ companyId, kind: 'contact', contactId });
+      await c.publish({ workspaceId, kind: 'contact', contactId });
     }
-    const of = { companyId, kind: 'order' as const, ...(dealId ? { dealId } : {}) };
+    const of = { workspaceId, kind: 'order' as const, ...(dealId ? { dealId } : {}) };
     await c.publish({ ...of, ...(contactId ? { contactId } : {}) });
     if (before && before !== contactId) await c.publish({ ...of, contactId: before });
   };
 
   /** The store page and its events listen to this. */
-  const eventsChanged = (t: { companyId: string }) =>
+  const eventsChanged = (t: { workspaceId: string }) =>
     c.publish({ ...t, kind: 'deal' }).catch(() => undefined);
 
   app.get(
     '/store-orders',
     authed(async (req, _reply, auth) => {
       const { page: n, ...q } = parse(listQuery, req.query);
-      const scope = 'companyId' in q ? { ...q, unlinked: q.unlinked === '1' } : q;
+      const scope = 'workspaceId' in q ? { ...q, unlinked: q.unlinked === '1' } : q;
       return scoped(auth, (tx) => listOrders(tx, auth.actor, scope, n));
     }),
   );
@@ -141,18 +141,18 @@ export function registerOrderRoutes(
     }),
   );
 
-  // what a company sold: the deals that ended and the orders in one list (92-sales-tabs)
+  // what a workspace sold: the deals that ended and the orders in one list (92-sales-tabs)
   app.get(
     '/sales',
     authed(async (req, _reply, auth) => {
-      const { companyId, page: n, mine, state, q, contact } = parse(salesQuery, req.query);
+      const { workspaceId, page: n, mine, state, q, contact } = parse(salesQuery, req.query);
       const filters = {
         ...(state ? { state } : {}),
         ...(q ? { q } : {}),
         ...(contact ? { contact } : {}),
         ...(mine === '1' ? { ownerId: auth.session.user.id } : {}),
       };
-      return scoped(auth, (tx) => companySales(tx, auth.actor, companyId, filters, n));
+      return scoped(auth, (tx) => workspaceSales(tx, auth.actor, workspaceId, filters, n));
     }),
   );
 
@@ -188,7 +188,7 @@ export function registerOrderRoutes(
         const tenant = await storeForCall(c.db, id);
         if (!tenant) return reply.code(404).send({ error: 'not_found' });
         const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-          withTenant(c.db, { companyIds: [tenant.companyId] }, fn);
+          withTenant(c.db, { workspaceIds: [tenant.workspaceId] }, fn);
         const of = { ...tenant, storeId: id.toLowerCase() };
         // the id of a message with a good signature; before that anybody may be writing
         let message: string | null = null;
@@ -335,11 +335,11 @@ export function registerOrderRoutes(
           const { message: made } = r;
           const screens = async () => {
             if (r.known || !made.changed) return;
-            const { companyId } = tenant;
+            const { workspaceId } = tenant;
             await c.publish({ ...made.changed, kind: 'message' });
             await c.publish({ ...made.changed, kind: 'conversation' });
             if (r.createdContact && made.contactId) {
-              await c.publish({ companyId, kind: 'contact', contactId: made.contactId });
+              await c.publish({ workspaceId, kind: 'contact', contactId: made.contactId });
             }
           };
           const told = soon(screens());

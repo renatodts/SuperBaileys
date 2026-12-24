@@ -34,7 +34,7 @@ export const transcription = {
   addConnection: 'Open AI connections',
   thisProviderDoesntOfferAudioTranscription:
     "This provider doesn't offer audio transcription. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or a compatible server.",
-  theCompanysAudioIsSentTo:
+  theWorkspacesAudioIsSentTo:
     "The workspace's audio is sent to the provider of the chosen connection to become text.",
   usedThisMonthMinutesusedOfLimitminutes: 'Used this month: {minutesUsed} of {limitMinutes} min',
 } as const;

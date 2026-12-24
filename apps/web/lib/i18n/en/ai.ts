@@ -47,7 +47,7 @@ export const ai = {
   tooManyTestsInARow: 'Too many tests in a row. Wait a minute.',
   tooManyModelRequestsWaitA: 'Too many model requests. Wait a minute.',
   waitForThePreviousTestTo: 'Wait for the previous test to finish.',
-  thisCompanyHasReachedTheMonthly:
+  thisWorkspaceHasReachedTheMonthly:
     'This workspace has reached the monthly token limit of this connection. Ask whoever runs the platform to raise it.',
   theTestConversationIsOverThe:
     'The test conversation is over the limit (30 messages of up to 4,000 characters).',
@@ -121,7 +121,7 @@ export const ai = {
     'Talks to the agent as it is on screen, without saving. Each message uses tokens from the connection.',
   thinking: 'Thinking…',
   couldntLoadTheTools: "Couldn't load the tools.",
-  theCompanyHasNoTagsYet: 'The workspace has no tags yet.',
+  theWorkspaceHasNoTagsYet: 'The workspace has no tags yet.',
   theAiDoesntReadDealValues:
     "The AI doesn't read the deal's value, doesn't delete data and doesn't mark deals as won or lost.",
   noSkillsYetCreateOneIn: 'No skills yet. Create one in the <a>Skills</a> tab.',

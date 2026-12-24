@@ -10,7 +10,7 @@ import { aiConnections, aiTranscription, aiUsage, messages } from './schema.js';
 import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// Audio transcription (27-audio-transcription, AD-046). The setting is one row per company; the
+// Audio transcription (27-audio-transcription, AD-046). The setting is one row per workspace; the
 // transcript lives in `messages.payload.transcript`; the provider call happens in the worker's
 // `transcribe` job, outside any transaction. Every rule that decides an outcome is here.
 
@@ -22,7 +22,7 @@ export const TRANSCRIBE_MAX_BYTES = 25 * 1024 * 1024;
 export const TRANSCRIPT_STALE_MS = 10 * 60_000;
 /** How long an AI turn waits for a customer's audio (PO proxy Q5, criterion 19). */
 export const BOT_AUDIO_WAIT_MS = 30_000;
-/** Default monthly cap per company on a connection (PO proxy Q2, door 3). */
+/** Default monthly cap per workspace on a connection (PO proxy Q2, door 3). */
 export const DEFAULT_AUDIO_MINUTES = 300;
 export const AUDIO_MINUTES_MAX = 100_000;
 /** Bytes per second used when WhatsApp gave no duration (criterion 14). */
@@ -152,7 +152,7 @@ function tooLong(payload: unknown): boolean {
 // ------------------------------------------------------------------ setting (criteria 1, 2)
 
 export interface TranscriptionSetting {
-  companyId: string;
+  workspaceId: string;
   enabled: boolean;
   connectionId: string | null;
   model: string;
@@ -168,16 +168,16 @@ export interface TranscriptionInput {
   model: string;
 }
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
 
-/** Seconds of audio a company transcribed on a connection in the current UTC month (criterion 13). */
+/** Seconds of audio a workspace transcribed on a connection in the current UTC month (criterion 13). */
 export async function audioSecondsThisMonth(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   connectionId: string,
   now = new Date(),
 ): Promise<number> {
@@ -187,7 +187,7 @@ export async function audioSecondsThisMonth(
     .from(aiUsage)
     .where(
       and(
-        eq(aiUsage.companyId, companyId),
+        eq(aiUsage.workspaceId, workspaceId),
         eq(aiUsage.connectionId, connectionId),
         eq(aiUsage.source, 'transcribe'),
         gte(aiUsage.createdAt, from),
@@ -197,17 +197,17 @@ export async function audioSecondsThisMonth(
   return Number(r?.n ?? 0);
 }
 
-async function settingRow(tx: Tx, companyId: string, lock = false) {
-  const q = tx.select().from(aiTranscription).where(eq(aiTranscription.companyId, companyId));
+async function settingRow(tx: Tx, workspaceId: string, lock = false) {
+  const q = tx.select().from(aiTranscription).where(eq(aiTranscription.workspaceId, workspaceId));
   const [row] = lock ? await q.for('update') : await q;
   return row ?? null;
 }
 
-async function viewOf(tx: Tx, companyId: string): Promise<TranscriptionSetting> {
-  const row = await settingRow(tx, companyId);
+async function viewOf(tx: Tx, workspaceId: string): Promise<TranscriptionSetting> {
+  const row = await settingRow(tx, workspaceId);
   if (!row) {
     return {
-      companyId,
+      workspaceId,
       enabled: false,
       connectionId: null,
       model: '',
@@ -216,15 +216,15 @@ async function viewOf(tx: Tx, companyId: string): Promise<TranscriptionSetting> 
     };
   }
   const [conn] = await tx
-    .select({ limit: aiConnections.monthlyAudioMinutesPerCompany })
+    .select({ limit: aiConnections.monthlyAudioMinutesPerWorkspace })
     .from(aiConnections)
     .where(eq(aiConnections.id, row.connectionId));
   return {
-    companyId,
+    workspaceId,
     enabled: row.enabled,
     connectionId: row.connectionId,
     model: row.model,
-    usedSeconds: await audioSecondsThisMonth(tx, companyId, row.connectionId),
+    usedSeconds: await audioSecondsThisMonth(tx, workspaceId, row.connectionId),
     limitMinutes: conn?.limit ?? null,
   };
 }
@@ -232,43 +232,43 @@ async function viewOf(tx: Tx, companyId: string): Promise<TranscriptionSetting> 
 export async function getTranscriptionSetting(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<TranscriptionSetting> {
-  requireAdminOf(a, companyId);
-  return viewOf(tx, companyId);
+  requireAdminOf(a, workspaceId);
+  return viewOf(tx, workspaceId);
 }
 
-/** Saves the company's setting (criteria 1, 2); writes only what changed and one audit row. */
+/** Saves the workspace's setting (criteria 1, 2); writes only what changed and one audit row. */
 export async function putTranscriptionSetting(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   input: TranscriptionInput,
 ): Promise<TranscriptionSetting> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const model = input.model.trim().replace(/\s+/g, ' ');
   if (model.length > 200) throw new InboxError(400, 'invalid_model');
   if (!input.connectionId) {
     if (input.enabled) throw new InboxError(400, 'connection_required');
-    // "None" (46-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
+    // "None" (46-aiconn-delete criterion 7): the workspace's choice is cleared, so it no longer
     // holds the connection; a delete of that connection may have cleared it already
-    const existing = await settingRow(tx, companyId, true);
+    const existing = await settingRow(tx, workspaceId, true);
     if (existing) {
       await tx.delete(aiTranscription).where(eq(aiTranscription.id, existing.id));
-      await auditSetting(tx, a, companyId, {
+      await auditSetting(tx, a, workspaceId, {
         enabled: false,
         connection: null,
         cleared: true,
         ...(existing.enabled ? { wasEnabled: true } : {}),
       });
     }
-    return viewOf(tx, companyId);
+    return viewOf(tx, workspaceId);
   }
   if (input.enabled && !model) throw new InboxError(400, 'model_required');
   // lock order: the connection, then the setting row, as `release` (criterion 11)
-  const conn = await holdConnection(tx, companyId, input.connectionId);
+  const conn = await holdConnection(tx, workspaceId, input.connectionId);
   if (!conn) throw new InboxError(404, 'connection_not_found');
-  const existing = await settingRow(tx, companyId, true);
+  const existing = await settingRow(tx, workspaceId, true);
   // a disabled row keeps its model; an empty model is stored only while off, as the last one
   const nextModel = model || existing?.model || '-';
   if (
@@ -277,7 +277,7 @@ export async function putTranscriptionSetting(
     existing.connectionId === conn.id &&
     existing.model === nextModel
   ) {
-    return viewOf(tx, companyId);
+    return viewOf(tx, workspaceId);
   }
   if (existing) {
     await tx
@@ -291,34 +291,34 @@ export async function putTranscriptionSetting(
       .where(eq(aiTranscription.id, existing.id));
   } else {
     await tx.insert(aiTranscription).values({
-      companyId,
+      workspaceId,
       enabled: input.enabled,
       connectionId: conn.id,
       model: nextModel,
     });
   }
-  await auditSetting(tx, a, companyId, { enabled: input.enabled, connection: conn.name });
-  return viewOf(tx, companyId);
+  await auditSetting(tx, a, workspaceId, { enabled: input.enabled, connection: conn.name });
+  return viewOf(tx, workspaceId);
 }
 
 async function auditSetting(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   detail: { enabled: boolean; connection: string | null; cleared?: true; wasEnabled?: true },
 ): Promise<void> {
   await audit(tx, a, {
-    companyId,
+    workspaceId,
     action: 'transcription.update',
-    targetType: 'company',
-    targetId: companyId,
+    targetType: 'workspace',
+    targetId: workspaceId,
     detail,
   });
 }
 
-/** Whether a company transcribes (criterion 19, the bot's wait); false without a row. */
-export async function transcriptionEnabled(tx: Tx, companyId: string): Promise<boolean> {
-  const row = await settingRow(tx, companyId);
+/** Whether a workspace transcribes (criterion 19, the bot's wait); false without a row. */
+export async function transcriptionEnabled(tx: Tx, workspaceId: string): Promise<boolean> {
+  const row = await settingRow(tx, workspaceId);
   return !!row?.enabled;
 }
 
@@ -326,7 +326,7 @@ export async function transcriptionEnabled(tx: Tx, companyId: string): Promise<b
 
 export interface TranscribeJobRef {
   messageId: string;
-  companyId: string;
+  workspaceId: string;
   attempt: string;
 }
 
@@ -354,7 +354,7 @@ export async function queueTranscription(
   const [m] = await tx
     .select({
       id: messages.id,
-      companyId: messages.companyId,
+      workspaceId: messages.workspaceId,
       conversationId: messages.conversationId,
       kind: messages.kind,
       direction: messages.direction,
@@ -371,7 +371,7 @@ export async function queueTranscription(
   if (payload.history && !opts.manual) return null;
   const media = mediaOf(m.payload);
   if (media.status !== 'stored' || !media.key) return refuse(422, 'media_not_stored');
-  const setting = await settingRow(tx, m.companyId);
+  const setting = await settingRow(tx, m.workspaceId);
   if (!setting?.enabled) return refuse(409, 'transcription_off');
   if (await aiIsOffFor(tx, m)) return refuse(409, 'ai_off');
   const current = storedTranscript(m.payload);
@@ -384,13 +384,13 @@ export async function queueTranscription(
   }
   if (opts.manual) {
     const [conn] = await tx
-      .select({ limit: aiConnections.monthlyAudioMinutesPerCompany })
+      .select({ limit: aiConnections.monthlyAudioMinutesPerWorkspace })
       .from(aiConnections)
       .where(eq(aiConnections.id, setting.connectionId));
     const limit = conn?.limit ?? 0;
     if (
       limit <= 0 ||
-      (await audioSecondsThisMonth(tx, m.companyId, setting.connectionId, now)) >= limit * 60
+      (await audioSecondsThisMonth(tx, m.workspaceId, setting.connectionId, now)) >= limit * 60
     ) {
       throw new InboxError(429, 'audio_budget_exhausted');
     }
@@ -407,15 +407,15 @@ export async function queueTranscription(
     })
     .where(eq(messages.id, m.id));
   if (next.status === 'failed') return null;
-  return { messageId: m.id, companyId: m.companyId, attempt };
+  return { messageId: m.id, workspaceId: m.workspaceId, attempt };
 }
 
 /** The worker's entry after a file became stored (criterion 3): its own tenant transaction. */
 export async function autoTranscription(
   appDb: Db,
-  ref: { companyId: string; messageId: string },
+  ref: { workspaceId: string; messageId: string },
 ): Promise<TranscribeJobRef | null> {
-  return withTenant(appDb, { companyIds: [ref.companyId] }, (tx) =>
+  return withTenant(appDb, { workspaceIds: [ref.workspaceId] }, (tx) =>
     queueTranscription(tx, ref.messageId),
   );
 }
@@ -445,24 +445,24 @@ export async function prepareTranscription(
 ): Promise<PreparedTranscription> {
   return withTenant(
     appDb,
-    { companyIds: [job.companyId] },
+    { workspaceIds: [job.workspaceId] },
     async (tx): Promise<PreparedTranscription> => {
       const [m] = await tx
         .select({
           id: messages.id,
           conversationId: messages.conversationId,
-          companyId: messages.companyId,
+          workspaceId: messages.workspaceId,
           payload: messages.payload,
           deletedAt: messages.deletedAt,
         })
         .from(messages)
-        .where(and(eq(messages.id, job.messageId), eq(messages.companyId, job.companyId)))
+        .where(and(eq(messages.id, job.messageId), eq(messages.workspaceId, job.workspaceId)))
         .for('update');
       if (!m) return { kind: 'skip' };
       const t = storedTranscript(m.payload);
       if (t?.status !== 'pending' || t.attempt !== job.attempt) return { kind: 'skip' };
       const changed: Changed = {
-        companyId: job.companyId,
+        workspaceId: job.workspaceId,
         conversationId: m.conversationId,
       };
       const fail = async (reason: string): Promise<PreparedTranscription> => {
@@ -471,7 +471,7 @@ export async function prepareTranscription(
       };
       // a message deleted for everyone is never sent (criterion 6): no write, no call
       if (m.deletedAt) return { kind: 'skip' };
-      const setting = await settingRow(tx, job.companyId);
+      const setting = await settingRow(tx, job.workspaceId);
       if (!setting?.enabled) return fail('transcription_off');
       if (await aiIsOffFor(tx, m)) return fail('ai_off');
       const media = mediaOf(m.payload);
@@ -479,21 +479,21 @@ export async function prepareTranscription(
       const fileName = audioFileName(media.mimetype);
       if (!fileName) return fail('unsupported_format');
       if (tooLong(m.payload)) return fail('audio_too_long');
-      // the connection comes only from the company's own setting (Must never, criterion 9)
+      // the connection comes only from the workspace's own setting (Must never, criterion 9)
       const [conn] = await tx
         .select()
         .from(aiConnections)
         .where(eq(aiConnections.id, setting.connectionId));
       if (!conn) return fail('ai_unreachable');
-      const limit = conn.monthlyAudioMinutesPerCompany;
+      const limit = conn.monthlyAudioMinutesPerWorkspace;
       const seconds = audioSeconds(m.payload);
-      // one company's budget check at a time, counting the calls in flight (review finding 3)
+      // one workspace's budget check at a time, counting the calls in flight (review finding 3)
       await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`transcribe:${job.companyId}`}))`,
+        sql`select pg_advisory_xact_lock(hashtext(${`transcribe:${job.workspaceId}`}))`,
       );
       const used =
-        (await audioSecondsThisMonth(tx, job.companyId, conn.id)) +
-        (await audioSecondsInFlight(tx, job.companyId, m.id));
+        (await audioSecondsThisMonth(tx, job.workspaceId, conn.id)) +
+        (await audioSecondsInFlight(tx, job.workspaceId, m.id));
       if (limit <= 0 || used >= limit * 60) return fail('audio_budget_exhausted');
       let apiKey: string | null = null;
       if (conn.apiKey) {
@@ -531,13 +531,17 @@ export async function prepareTranscription(
 /** How long a reservation of a call in flight counts against the budget (the call times out at 60 s). */
 const IN_FLIGHT_MS = 3 * 60_000;
 
-/** Seconds of the company's other audios whose provider call is in flight (review finding 3). */
-async function audioSecondsInFlight(tx: Tx, companyId: string, exceptId: string): Promise<number> {
+/** Seconds of the workspace's other audios whose provider call is in flight (review finding 3). */
+async function audioSecondsInFlight(
+  tx: Tx,
+  workspaceId: string,
+  exceptId: string,
+): Promise<number> {
   const since = new Date(Date.now() - IN_FLIGHT_MS).toISOString();
   const rows = await tx.execute<{ s: number }>(sql`
     select coalesce(sum((m.payload->'transcript'->'calling'->>'seconds')::int), 0)::int as s
     from messages m
-    where m.company_id = ${companyId} and m.id <> ${exceptId}
+    where m.workspace_id = ${workspaceId} and m.id <> ${exceptId}
       and m.payload->'transcript'->>'status' = 'pending'
       and (m.payload->'transcript'->'calling'->>'at')::timestamptz > ${since}::timestamptz`);
   return Number(rows[0]?.s ?? 0);
@@ -592,11 +596,11 @@ export async function applyTranscription(
   result: TranscriptionResult,
   meta: TranscriptionMeta,
 ): Promise<Changed | null> {
-  return withTenant(appDb, { companyIds: [job.companyId] }, async (tx) => {
+  return withTenant(appDb, { workspaceIds: [job.workspaceId] }, async (tx) => {
     const [m] = await tx
       .select({ conversationId: messages.conversationId, deletedAt: messages.deletedAt })
       .from(messages)
-      .where(and(eq(messages.id, job.messageId), eq(messages.companyId, job.companyId)))
+      .where(and(eq(messages.id, job.messageId), eq(messages.workspaceId, job.workspaceId)))
       .for('update');
     if (!m) return null;
     let outcome: string;
@@ -627,10 +631,10 @@ export async function applyTranscription(
     }
     if (!wrote) return null;
     if ('error' in result && result.noCall) {
-      return { companyId: job.companyId, conversationId: m.conversationId };
+      return { workspaceId: job.workspaceId, conversationId: m.conversationId };
     }
     await tx.insert(aiUsage).values({
-      companyId: job.companyId,
+      workspaceId: job.workspaceId,
       agentId: null,
       connectionId: meta.connectionId,
       source: 'transcribe',
@@ -641,7 +645,7 @@ export async function applyTranscription(
       outcome,
       audioSeconds: seconds,
     });
-    return { companyId: job.companyId, conversationId: m.conversationId };
+    return { workspaceId: job.workspaceId, conversationId: m.conversationId };
   });
 }
 
@@ -654,11 +658,11 @@ export async function applyTranscription(
  */
 export async function audioNotReady(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   conversationId: string,
   now = new Date(),
 ): Promise<boolean> {
-  if (!(await transcriptionEnabled(tx, companyId))) return false;
+  if (!(await transcriptionEnabled(tx, workspaceId))) return false;
   const since = new Date(now.getTime() - BOT_AUDIO_WAIT_MS);
   const rows = await tx.execute<{ n: number }>(sql`
     select count(*)::int as n from messages m

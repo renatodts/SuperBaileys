@@ -19,20 +19,18 @@ import {
 } from '../src/bot-agents.js';
 import { type AiCall, type AiTurnRef, applyAiTurn, prepareAiTurn } from '../src/bot-ai.js';
 import { applyDealFill } from '../src/bot-deal-ai.js';
-import { companyToday, dealDataSpec, dealPrivacy, picksOf } from '../src/bot-deal-data.js';
+import { dealDataSpec, dealPrivacy, picksOf, workspaceToday } from '../src/bot-deal-data.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { createField, deleteField } from '../src/contacts.js';
 import { createDeal } from '../src/deal-create.js';
 import { updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound } from '../src/inbox.js';
-import { companyFunnels, createPipeline, deletePipeline } from '../src/pipelines.js';
+import { createPipeline, deletePipeline, workspaceFunnels } from '../src/pipelines.js';
 import {
   aiAgents,
   aiConnections,
   auditLog,
   botRuns,
-  companies,
-  companyMembers,
   contacts,
   conversations,
   dealSales,
@@ -41,6 +39,8 @@ import {
   stores,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { hashOfLink } from '../src/store-messages.js';
 import { withSystem, withTenant } from '../src/tenant.js';
@@ -75,7 +75,7 @@ let mainId = '';
 let today = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const FIELDS = [
@@ -92,7 +92,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const us = await tx
@@ -118,17 +118,17 @@ beforeAll(async () => {
       string,
       string,
     ];
-    await tx.insert(companyMembers).values([
+    await tx.insert(workspaceMembers).values([
       ...[ana, rui, lia1, lia2].map((userId) => ({
-        companyId: x?.id as string,
+        workspaceId: x?.id as string,
         userId,
         role: 'agent' as const,
       })),
-      { companyId: y?.id as string, userId: zeca, role: 'agent' as const },
+      { workspaceId: y?.id as string, userId: zeca, role: 'agent' as const },
     ]);
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
@@ -143,7 +143,7 @@ beforeAll(async () => {
     const [ai] = await tx
       .insert(aiAgents)
       .values({
-        companyId: x?.id as string,
+        workspaceId: x?.id as string,
         name: 'Vendas',
         connectionId: connId,
         model: 'm1',
@@ -162,19 +162,19 @@ beforeAll(async () => {
     });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x || c === id.y ? 'admin' : null) };
-  mainId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Principal' }))).id;
+  mainId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Principal' }))).id;
   await inX(async (tx) => {
-    for (const f of FIELDS) await createField(tx, actor, { companyId: id.x, ...f }, 'deal');
+    for (const f of FIELDS) await createField(tx, actor, { workspaceId: id.x, ...f }, 'deal');
   });
-  await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+  await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
     createField(
       tx,
       actor,
-      { companyId: id.y, key: 'alheio', label: 'Alheio', type: 'text' },
+      { workspaceId: id.y, key: 'alheio', label: 'Alheio', type: 'text' },
       'deal',
     ),
   );
-  today = await inX((tx) => companyToday(tx, id.x));
+  today = await inX((tx) => workspaceToday(tx, id.x));
 });
 
 afterAll(async () => {
@@ -222,7 +222,7 @@ async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -278,7 +278,7 @@ const later = (days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const refOf = (r: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: r.conversationId,
   runId: r.runId,
   turn: r.turn,
@@ -352,8 +352,8 @@ describe('the step (4, 5, 7)', () => {
     ['an e-mail', 'RUI@x.test', 'rui'],
     ['two people with the name', 'Lia', null],
     ['one of them by e-mail', 'lia1@x.test', 'twin'],
-    ['a person of another company', 'Zeca', null],
-    ["another company's e-mail", 'zeca@x.test', null],
+    ['a person of another workspace', 'Zeca', null],
+    ["another workspace's e-mail", 'zeca@x.test', null],
     ['nobody', 'Beto', null],
   ] as const)('owner by text: %s', async (_n, given, who) => {
     const { row, line } = await born({ owner: text(given) });
@@ -376,18 +376,23 @@ describe('the step (4, 5, 7)', () => {
       expect(line.notes).toEqual(stored ? undefined : ['closeOn']);
     }
     const zone = (timezone: string) =>
-      asOwner((tx) => tx.update(companies).set({ timezone }).where(eq(companies.id, id.x)));
+      asOwner((tx) => tx.update(workspaces).set({ timezone }).where(eq(workspaces.id, id.x)));
     await zone('Pacific/Kiritimati');
-    const east = await inX((tx) => companyToday(tx, id.x));
+    const east = await inX((tx) => workspaceToday(tx, id.x));
     await zone('Pacific/Pago_Pago');
-    const west = await inX((tx) => companyToday(tx, id.x));
+    const west = await inX((tx) => workspaceToday(tx, id.x));
     await zone('America/Sao_Paulo');
     expect(east > west).toBe(true);
   });
 
   it('a value that does not fit, a person or a field gone since: noted, and the deal is made', async () => {
     const extra = await inX((tx) =>
-      createField(tx, actor, { companyId: id.x, key: 'some', label: 'Some', type: 'text' }, 'deal'),
+      createField(
+        tx,
+        actor,
+        { workspaceId: id.x, key: 'some', label: 'Some', type: 'text' },
+        'deal',
+      ),
     );
     const step = deal({
       owner: { from: 'user', id: id.rui },
@@ -398,8 +403,8 @@ describe('the step (4, 5, 7)', () => {
       ],
     });
     await setFlow(flowOf({ neg: step }));
-    const member = eq(companyMembers.userId, id.rui);
-    await asOwner((tx) => tx.delete(companyMembers).where(member));
+    const member = eq(workspaceMembers.userId, id.rui);
+    await asOwner((tx) => tx.delete(workspaceMembers).where(member));
     await inX((tx) => deleteField(tx, extra.id, actor, 'deal'));
     try {
       await customer('oi');
@@ -409,7 +414,7 @@ describe('the step (4, 5, 7)', () => {
       expect((await linesOf(c.id))[0]?.notes).toEqual(['owner', 'field:Origem', 'field:some']);
     } finally {
       await asOwner((tx) =>
-        tx.insert(companyMembers).values({ companyId: id.x, userId: id.rui, role: 'agent' }),
+        tx.insert(workspaceMembers).values({ workspaceId: id.x, userId: id.rui, role: 'agent' }),
       );
     }
   });
@@ -427,7 +432,7 @@ describe('the step (4, 5, 7)', () => {
     });
     const before = await asOwner((tx) => tx.select().from(deals));
     const r = await inX((tx) =>
-      simulateFlow(tx, actor, { companyId: id.x, flow, maxMessages: 20 } as never),
+      simulateFlow(tx, actor, { workspaceId: id.x, flow, maxMessages: 20 } as never),
     );
     expect(r.deals).toMatchObject([
       {
@@ -446,12 +451,12 @@ describe('saving the flow (3)', () => {
     inX((tx) => updateAgent(tx, actor, mainId, { flow: flowOf({ neg: deal(over) }) }));
   it.each<[string, () => Record<string, unknown>, string]>([
     [
-      "another company's person",
+      "another workspace's person",
       () => ({ owner: { from: 'user', id: id.alien } }),
       'missing_owner',
     ],
     [
-      "another company's field",
+      "another workspace's field",
       () => ({ fields: [{ key: 'alheio', fill: text('x') }] }),
       'missing_field',
     ],
@@ -706,7 +711,7 @@ describe("the AI's tools (8, 10-14)", () => {
       } as never),
     );
     await asOwner(async (tx) => {
-      const base = { companyId: id.x };
+      const base = { workspaceId: id.x };
       const [s] = await tx
         .insert(stores)
         .values({ ...base, baseUrl: 'https://loja.test', readKey: Buffer.from('k') } as never)
@@ -772,12 +777,12 @@ describe("the AI's tools (8, 10-14)", () => {
       const { defer, commit, add, only } = await talk();
       await add();
       const other = await inX((tx) =>
-        createPipeline(tx, actor, { companyId: id.x, name: 'Pós-venda' }),
+        createPipeline(tx, actor, { workspaceId: id.x, name: 'Pós-venda' }),
       );
       try {
         const list: DeferredCrm[] = [];
         await defer(list, { tool: 'move_deal', args: { field_cep: 'novo' } });
-        const there = (await inX((tx) => companyFunnels(tx, id.x))).find(
+        const there = (await inX((tx) => workspaceFunnels(tx, id.x))).find(
           (f) => f.name === 'Pós-venda',
         );
         const stageId = there?.stages[0]?.id as string;
@@ -808,7 +813,7 @@ describe("the AI's tools (8, 10-14)", () => {
         createField(
           tx,
           actor,
-          { companyId: id.x, key: 'fugaz', label: 'Fugaz', type: 'text' },
+          { workspaceId: id.x, key: 'fugaz', label: 'Fugaz', type: 'text' },
           'deal',
         ),
       );
@@ -816,8 +821,8 @@ describe("the AI's tools (8, 10-14)", () => {
       const args = { title: 'Velas', owner: 'Rui Sá', field_cep: '1', field_fugaz: '2' };
       expect(await defer(list, { tool: 'create_deal', args })).toMatchObject({ ok: true });
       await inX((tx) => deleteField(tx, f.id, actor, 'deal'));
-      const member = eq(companyMembers.userId, id.rui);
-      await asOwner((tx) => tx.delete(companyMembers).where(member));
+      const member = eq(workspaceMembers.userId, id.rui);
+      await asOwner((tx) => tx.delete(workspaceMembers).where(member));
       try {
         const out = await applyAiTurn(
           app.db,
@@ -831,7 +836,7 @@ describe("the AI's tools (8, 10-14)", () => {
         expect(out?.deals).toEqual([{ dealId: d.id, contactId: c.contactId }]);
       } finally {
         await asOwner((tx) =>
-          tx.insert(companyMembers).values({ companyId: id.x, userId: id.rui, role: 'agent' }),
+          tx.insert(workspaceMembers).values({ workspaceId: id.x, userId: id.rui, role: 'agent' }),
         );
       }
       expect(await notesOf(c.id)).toContain(
@@ -847,7 +852,7 @@ describe("the AI's tools (8, 10-14)", () => {
       createField(
         tx,
         actor,
-        { companyId: id.x, key: 'corrida', label: 'Corrida', type: 'text' },
+        { workspaceId: id.x, key: 'corrida', label: 'Corrida', type: 'text' },
         'deal',
       ),
     );

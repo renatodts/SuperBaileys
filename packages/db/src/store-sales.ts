@@ -55,7 +55,7 @@ import type { AuthCipher } from './wa-crypto.js';
 
 // A sale that the store's panel asks for, and the end of one (79-store-sales, AD-099). Each comes from
 // somebody's click: one `requestId` is applied once. Locks, in this order: the store (shared, or alone for a
-// buyer with only an e-mail), the contacts of the company, the deal, its sale. Nothing here logs.
+// buyer with only an e-mail), the contacts of the workspace, the deal, its sale. Nothing here logs.
 
 type StoreRow = typeof stores.$inferSelect;
 type DealRow = typeof deals.$inferSelect;
@@ -169,7 +169,7 @@ export async function planSale(
     const { d, r } = await saleOf(tx, s, data.saleId);
     await assertChangeable(tx, d, r);
   } else if (!data.contact.id) checkPerson(data.contact);
-  const store = await activeStore(tx, cipher, s.companyId);
+  const store = await activeStore(tx, cipher, s.workspaceId);
   if (!store) throw new InboxError(503, 'store_changed');
   return { kind: 'read', store };
 }
@@ -187,7 +187,7 @@ export async function applySale(
   const { email, whatsapp } = data.contact;
   let s = await holdStore(tx, seen, data.saleId === null && !!email && !whatsapp);
   await wait();
-  await lockContacts(tx, s.companyId);
+  await lockContacts(tx, s.workspaceId);
   await wait();
   const known = await knownSale(tx, s, data.requestId);
   if (known) return known;
@@ -204,9 +204,9 @@ export async function applySale(
     createdContact = who.created;
     s = who.store;
     await wait();
-    const { companyId } = s;
+    const { workspaceId } = s;
     const made = await createWonDeal(tx, by, {
-      companyId,
+      workspaceId,
       contactId: who.id,
       title: titleOfItems(items),
       items,
@@ -303,7 +303,7 @@ export async function applyLoss(
   assertSending(s);
   // an order of this sale waits for them too, so one that is being paid is seen
   await patience(tx, o.until);
-  await lockContacts(tx, s.companyId);
+  await lockContacts(tx, s.workspaceId);
   const meanwhile = await known();
   if (meanwhile) return meanwhile;
   const { d, r } = await saleOf(tx, s, data.saleId, () => patience(tx, o.until));
@@ -311,7 +311,7 @@ export async function applyLoss(
   if (!d || d.status === 'lost') return { known: false, dealId: r.dealId, changed: null };
   const by = askedBy(s, data);
   const of = {
-    companyId: d.companyId,
+    workspaceId: d.workspaceId,
     targetType: 'deal',
     targetId: d.id,
   };
@@ -349,7 +349,7 @@ export async function applyLoss(
 // ------------------------------------------------------------------ the sale that is named
 
 const changedOf = (d: DealRow): DealChanged => ({
-  companyId: d.companyId,
+  workspaceId: d.workspaceId,
   dealId: d.id,
   contactId: d.contactId,
 });
@@ -366,7 +366,7 @@ async function saleOf(tx: Tx, s: StoreRow, saleId: string, lock?: () => Promise<
   const deal = tx
     .select()
     .from(deals)
-    .where(and(eq(deals.id, saleId), eq(deals.companyId, s.companyId)));
+    .where(and(eq(deals.id, saleId), eq(deals.workspaceId, s.workspaceId)));
   await lock?.();
   const [d] = lock ? await deal.for('update') : await deal;
   if (lock) {
@@ -406,7 +406,7 @@ async function keepRequest(
 ) {
   const { requestId, requestedBy, requestedById } = data;
   await tx.insert(storeRequests).values({
-    companyId: s.companyId,
+    workspaceId: s.workspaceId,
     storeId: s.id,
     requestId,
     kind,
@@ -476,13 +476,13 @@ async function changeDeal(
   items: SoldItem[],
   terms: DealTerms,
 ): Promise<void> {
-  const { companyId } = d;
+  const { workspaceId } = d;
   const valueCents = saleValue(sumOfItems(items as ItemRow[]), terms);
   await tx.delete(dealItems).where(eq(dealItems.dealId, d.id));
   await tx.insert(dealItems).values(
     items.map((i) => ({
       ...i,
-      companyId,
+      workspaceId,
       dealId: d.id,
       pricedAt: i.pricedAt ?? sql`clock_timestamp()`,
     })),
@@ -491,7 +491,7 @@ async function changeDeal(
     .update(deals)
     .set({ ...terms, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, d.id));
-  const of = { companyId, targetType: 'deal', targetId: d.id };
+  const of = { workspaceId, targetType: 'deal', targetId: d.id };
   const products = changesOf(rows, items as Parameters<typeof changesOf>[1]);
   const changes = termChanges(termsOf(d), terms);
   const value = { from: d.valueCents, to: valueCents };
@@ -530,7 +530,7 @@ function checkPerson(c: Person): void {
 
 /**
  * The contact of a new sale, found or made, and the store as it is then; the caller holds the contacts of
- * the company, and the store alone when an e-mail comes without a phone.
+ * the workspace, and the store alone when an e-mail comes without a phone.
  */
 async function buyerOf(
   tx: Tx,
@@ -538,12 +538,12 @@ async function buyerOf(
   c: Person,
 ): Promise<{ id: string; created: boolean; store: StoreRow }> {
   const phone = storePhone(c.whatsapp);
-  let id = await contactById(tx, s.companyId, c.id);
+  let id = await contactById(tx, s.workspaceId, c.id);
   let store = s;
   let retell = false;
   if (!id) {
     checkPerson(c);
-    if (phone) id = await contactByPhone(tx, s.companyId, phone);
+    if (phone) id = await contactByPhone(tx, s.workspaceId, phone);
     if (!id) {
       const [one, two] = await buyersByEmail(tx, s, c.email);
       // two people with this address: a phone tells that it is neither of them
@@ -561,7 +561,7 @@ async function buyerOf(
   const created = !id;
   if (id) await fillContact(tx, store, id, { ...c, phone });
   else id = await createBuyer(tx, store, { ...c, phone });
-  if (retell) await retellContacts(tx, store.id, store.companyId);
+  if (retell) await retellContacts(tx, store.id, store.workspaceId);
   return { id, created, store };
 }
 
@@ -569,12 +569,12 @@ async function buyerOf(
 async function fillBuyer(tx: Tx, s: StoreRow, d: DealRow, c: Person): Promise<void> {
   const phone = storePhone(c.whatsapp);
   if (c.id) {
-    if ((await contactById(tx, s.companyId, c.id)) !== d.contactId) return;
+    if ((await contactById(tx, s.workspaceId, c.id)) !== d.contactId) return;
   } else if (phone) {
     const [buyer] = await tx.select().from(contacts).where(eq(contacts.id, d.contactId));
     const theirs = buyer?.phone ?? jidDigits(buyer?.jid);
     if (theirs && phoneKey(theirs) !== phoneKey(phone)) return;
-    const holder = await contactByPhone(tx, s.companyId, phone);
+    const holder = await contactByPhone(tx, s.workspaceId, phone);
     if (holder && holder !== d.contactId) return;
   }
   await fillContact(tx, s, d.contactId, { ...c, phone });

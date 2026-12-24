@@ -35,12 +35,12 @@ import {
   aiTranscription,
   aiUsage,
   botRuns,
-  companies,
   contacts,
   conversations,
   messages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -59,7 +59,7 @@ let mainId = '';
 let supportId = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -67,7 +67,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -76,7 +76,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
@@ -92,14 +92,14 @@ beforeAll(async () => {
       .insert(aiAgents)
       .values([
         {
-          companyId: x?.id as string,
+          workspaceId: x?.id as string,
           name: 'Vendas',
           connectionId: connId,
           model: 'm1',
           instructions: 'Seja breve.',
         },
         {
-          companyId: y?.id as string,
+          workspaceId: y?.id as string,
           name: 'Outra',
           connectionId: connId,
           model: 'm1',
@@ -117,8 +117,9 @@ beforeAll(async () => {
     });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
-  mainId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Principal' }))).id;
-  supportId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Suporte' }))).id;
+  mainId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Principal' }))).id;
+  supportId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Suporte' })))
+    .id;
 });
 
 afterAll(async () => {
@@ -198,7 +199,7 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -248,7 +249,7 @@ const runOf = async (conversationId: string) =>
   ).at(-1);
 
 const refOf = (ai: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: ai.conversationId,
   runId: ai.runId,
   turn: ai.turn,
@@ -302,7 +303,7 @@ describe('S1: the AI step on a real conversation', () => {
     const c = await conv();
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId: c.id,
         waNumberId: id.number,
         direction: 'internal',
@@ -374,7 +375,7 @@ describe('S1: the AI step on a real conversation', () => {
   it('an attendant taking over ends the run; the answer is discarded (14, 15)', async () => {
     const ref = await aiTurnFor('oi');
     const c = await conv();
-    await withTenant(app.db, { companyIds: [id.x] }, (tx) => takeConversation(tx, c.id, actor));
+    await withTenant(app.db, { workspaceIds: [id.x] }, (tx) => takeConversation(tx, c.id, actor));
     const out = await applyAiTurn(
       app.db,
       ref,
@@ -480,7 +481,7 @@ describe('S1: the AI step on a real conversation', () => {
     await withSystem(owner.db, (tx) =>
       tx
         .update(aiConnections)
-        .set({ monthlyTokensPerCompany: 0 })
+        .set({ monthlyTokensPerWorkspace: 0 })
         .where(eq(aiConnections.id, id.conn)),
     );
     try {
@@ -491,7 +492,7 @@ describe('S1: the AI step on a real conversation', () => {
       await withSystem(owner.db, (tx) =>
         tx
           .update(aiConnections)
-          .set({ monthlyTokensPerCompany: 2_000_000 })
+          .set({ monthlyTokensPerWorkspace: 2_000_000 })
           .where(eq(aiConnections.id, id.conn)),
       );
     }
@@ -503,7 +504,7 @@ describe('S1: the AI step on a real conversation', () => {
       await recordBotUsage(
         app.db,
         {
-          companyId: id.x,
+          workspaceId: id.x,
           aiAgentId: id.ai,
           connectionId: id.conn,
           runId: ref.runId,
@@ -520,7 +521,7 @@ describe('S1: the AI step on a real conversation', () => {
     // one of them read an answer again, which no cap counts (114-check-before-answer criterion 6)
     expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('call');
     await recordBotUsage(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
       runId: ref.runId,
@@ -682,7 +683,7 @@ describe('S1: the AI step on a real conversation', () => {
       tx
         .insert(aiUsage)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           source: 'test',
           model: 'm',
           outcome: 'ok',
@@ -691,7 +692,7 @@ describe('S1: the AI step on a real conversation', () => {
         .returning(),
     );
     await recordBotUsage(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
       runId: randomUUID(),
@@ -764,7 +765,7 @@ describe('S2: bridges and references', () => {
     expect((await runOf((await conv()).id))?.endReason).toBe('flow_changed');
   });
 
-  it('saving refuses an agent or a flow of another company, and the flow itself (4, 27)', async () => {
+  it('saving refuses an agent or a flow of another workspace, and the flow itself (4, 27)', async () => {
     const bad = (flow: Flow) =>
       inX((tx) => updateAgent(tx, actor, mainId, { flow })).catch((e) => e.detail?.problems);
     expect(await bad(mainFlow({ agentId: id.aiY }))).toEqual([
@@ -778,9 +779,9 @@ describe('S2: bridges and references', () => {
     ).toEqual([{ stepId: 'b', code: 'missing_flow' }]);
   });
 
-  it('a new flow has the only AI agent of its company, or waits for one (112-ai-starter-flow 2, 3)', async () => {
+  it('a new flow has the only AI agent of its workspace, or waits for one (112-ai-starter-flow 2, 3)', async () => {
     const make = async (name: string) => {
-      const made = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name }));
+      const made = await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name }));
       const flow = (await inX((tx) => getAgent(tx, actor, made.id))).flow;
       return { id: made.id, agentId: (flow.steps[flow.start] as { agentId?: string }).agentId };
     };
@@ -792,7 +793,7 @@ describe('S2: bridges and references', () => {
       tx
         .insert(aiAgents)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           name: 'Segunda',
           connectionId: id.conn,
           model: 'm1',
@@ -845,7 +846,7 @@ describe('27-audio-transcription: the AI reads what the customer said (criteria 
       tx
         .insert(aiTranscription)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           enabled: true,
           connectionId: id.conn,
           model: 'whisper-1',
@@ -882,7 +883,7 @@ describe('27-audio-transcription: the AI reads what the customer said (criteria 
       });
     } finally {
       await withSystem(owner.db, (tx) =>
-        tx.delete(aiTranscription).where(eq(aiTranscription.companyId, id.x)),
+        tx.delete(aiTranscription).where(eq(aiTranscription.workspaceId, id.x)),
       );
     }
   });
@@ -938,7 +939,7 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
   }
   const spend = (tokens: number) =>
     recordBotUsage(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       aiAgentId: id.ai,
       connectionId: id.conn,
       runId: randomUUID(),
@@ -1011,7 +1012,7 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     ) =>
       withSystem(owner.db, (tx) =>
         tx.insert(messages).values({
-          companyId: id.x,
+          workspaceId: id.x,
           conversationId: c.id,
           waNumberId: id.number,
           direction: 'out',
@@ -1076,7 +1077,7 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     await spend(1);
     expect(await keysOf(ref)).toEqual([]);
     expect(before).toBeLessThanOrEqual(budget * 0.9);
-    await withSystem(owner.db, (tx) => tx.delete(aiUsage).where(eq(aiUsage.companyId, id.x)));
+    await withSystem(owner.db, (tx) => tx.delete(aiUsage).where(eq(aiUsage.workspaceId, id.x)));
   });
 });
 
@@ -1175,7 +1176,7 @@ describe('115-service-border: a new service does not act on the one before', () 
     await customer('quanto custa o X2?');
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId,
         waNumberId: id.number,
         direction: 'out',
@@ -1213,7 +1214,7 @@ describe('115-service-border: a new service does not act on the one before', () 
     const fresh = (await customer('e ai')).out.schedule.timeout;
     const fire = (t: typeof old) =>
       botOnTimeout(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId,
         messageId: t?.messageId as string,
       });

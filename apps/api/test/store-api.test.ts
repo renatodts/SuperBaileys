@@ -46,7 +46,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -61,14 +61,14 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
-      .values({ companyId: x.id, name: 'Customer' })
+      .values({ workspaceId: x.id, name: 'Customer' })
       .returning();
     Object.assign(id, { x: x.id, y: y.id, contact: c?.id });
   });
@@ -148,13 +148,13 @@ const [shirtM, shirtG, , agenda] = simProducts() as [
   ReturnType<typeof simProducts>[number],
 ];
 
-describe('the store of a company', () => {
+describe('the store of a workspace', () => {
   const secrets = { readKey: SIM_READ_KEY, sendSecret: WHSEC };
   let storeId = '';
 
   it('is saved by an admin, off, and shows no secret (2, 3, 10)', async () => {
     const bruno = await as('Bruno');
-    expect((await bruno('GET', `/stores?companyId=${id.x}`)).body).toEqual({
+    expect((await bruno('GET', `/stores?workspaceId=${id.x}`)).body).toEqual({
       store: null,
       queue: null,
       contacts: null,
@@ -163,14 +163,14 @@ describe('the store of a company', () => {
       orders: null,
     });
     const made = await bruno('POST', '/stores', {
-      companyId: id.x,
+      workspaceId: id.x,
       baseUrl: `${sim.baseUrl}/`,
       secrets,
     });
     expect(made.status).toBe(201);
     storeId = made.body.id;
     expect(made.body).toMatchObject({ baseUrl: sim.baseUrl, active: false, check: null });
-    const read = await bruno('GET', `/stores?companyId=${id.x}`);
+    const read = await bruno('GET', `/stores?workspaceId=${id.x}`);
     expect(read.body.store.secrets).toEqual({
       sendSecret: true,
       receiveSecret: false,
@@ -179,7 +179,7 @@ describe('the store of a company', () => {
     });
     expect(made.raw + read.raw).not.toMatch(/whsec_|simulated-store/);
     const twice = await bruno('POST', '/stores', {
-      companyId: id.x,
+      workspaceId: id.x,
       baseUrl: sim.baseUrl,
       secrets,
     });
@@ -188,10 +188,10 @@ describe('the store of a company', () => {
     expect([wrong.status, wrong.body]).toEqual([400, { error: 'invalid_store', field: 'baseUrl' }]);
   });
 
-  it('is refused to an agent and unknown to another company (2)', async () => {
+  it('is refused to an agent and unknown to another workspace (2)', async () => {
     const [ana, yuri] = [await as('Ana'), await as('Yuri')];
-    expect((await ana('GET', `/stores?companyId=${id.x}`)).status).toBe(403);
-    expect((await yuri('GET', `/stores?companyId=${id.x}`)).status).toBe(404);
+    expect((await ana('GET', `/stores?workspaceId=${id.x}`)).status).toBe(403);
+    expect((await yuri('GET', `/stores?workspaceId=${id.x}`)).status).toBe(404);
     for (const path of ['test', 'active']) {
       const body = path === 'active' ? { active: true } : {};
       expect((await ana('POST', `/stores/${storeId}/${path}`, body)).status).toBe(403);
@@ -218,7 +218,7 @@ describe('the store of a company', () => {
     sim.reset();
     sim.state.info.test = false; // a live store, and this install is a test one
     expect(await test()).toMatchObject({ ok: false, code: 'other_environment' });
-    const kept = await bruno('GET', `/stores?companyId=${id.x}`);
+    const kept = await bruno('GET', `/stores?workspaceId=${id.x}`);
     expect(kept.body.store.check).toMatchObject({ code: 'other_environment', name: null });
   });
 
@@ -264,12 +264,12 @@ describe('the store of a company', () => {
 
     it('says what it shows without reading the store, and lists the products (1, 2)', async () => {
       const bruno = await as('Bruno');
-      const field = { companyId: id.x, key: 'size', label: 'Size', type: 'text' };
+      const field = { workspaceId: id.x, key: 'size', label: 'Size', type: 'text' };
       const made = await bruno('POST', '/deal-fields', { ...field, showOnCreate: false });
       expect(made.body.showOnCreate).toBe(false);
       sim.requests.length = 0;
       const ana = await as('Ana');
-      const form = () => ana('GET', `/companies/${id.x}/deal-form`);
+      const form = () => ana('GET', `/workspaces/${id.x}/deal-form`);
       expect((await form()).body).toMatchObject({ store: { name: 'Loja Simulada' }, fields: [] });
       await bruno('PATCH', `/deal-fields/${made.body.id}`, { showOnCreate: true });
       expect((await form()).body.fields).toMatchObject([{ key: 'size' }]);
@@ -278,7 +278,7 @@ describe('the store of a company', () => {
       const contact = await bruno('POST', '/custom-fields', { ...field, showOnCreate: true });
       expect(contact.status).toBe(400);
 
-      const list = await ana('GET', `/companies/${id.x}/store-products`);
+      const list = await ana('GET', `/workspaces/${id.x}/store-products`);
       expect(list.body.products).toHaveLength(5);
       expect(Object.keys(list.body).sort()).toEqual([
         'can',
@@ -290,9 +290,9 @@ describe('the store of a company', () => {
       expect(list.body.can).toEqual((await form()).body.can);
       const yuri = await as('Yuri');
       for (const path of ['deal-form', 'store-products']) {
-        expect((await yuri('GET', `/companies/${id.x}/${path}`)).status).toBe(404);
+        expect((await yuri('GET', `/workspaces/${id.x}/${path}`)).status).toBe(404);
       }
-      expect((await yuri('GET', `/companies/${id.y}/store-products`)).body).toEqual({
+      expect((await yuri('GET', `/workspaces/${id.y}/store-products`)).body).toEqual({
         error: 'store_off',
       });
     });
@@ -444,7 +444,7 @@ describe('the store of a company', () => {
 
   it('left no secret in the history or the logs (3, 7)', async () => {
     const rows = await withSystem(owner.db, (tx) =>
-      tx.select().from(schema.auditLog).where(eq(schema.auditLog.companyId, id.x)),
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.workspaceId, id.x)),
     );
     expect(rows.some((r) => r.action === 'store.create')).toBe(true);
     expect(JSON.stringify(rows) + logs.join('')).not.toMatch(/whsec_|simulated-store/);

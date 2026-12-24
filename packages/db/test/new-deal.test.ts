@@ -12,8 +12,6 @@ import type { Actor } from '../src/inbox.js';
 import { createPipeline } from '../src/pipelines.js';
 import {
   auditLog,
-  companies,
-  companyMembers,
   contacts,
   dealFields,
   dealItems,
@@ -21,6 +19,8 @@ import {
   deals,
   stores,
   users,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import {
   createStore,
@@ -62,9 +62,9 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
   ...over,
 });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const code = (p: Promise<unknown>) =>
   p.then(
@@ -79,7 +79,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -89,20 +89,20 @@ beforeAll(async () => {
     const [cx, cy] = await tx
       .insert(contacts)
       .values([
-        { companyId: x?.id as string, name: 'Cx' },
-        { companyId: y?.id as string, name: 'Cy' },
+        { workspaceId: x?.id as string, name: 'Cx' },
+        { workspaceId: y?.id as string, name: 'Cy' },
       ])
       .returning();
-    await tx.insert(companyMembers).values([
-      { companyId: x?.id as string, userId: u?.id as string, role: 'admin' },
-      { companyId: y?.id as string, userId: u?.id as string, role: 'agent' },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x?.id as string, userId: u?.id as string, role: 'admin' },
+      { workspaceId: y?.id as string, userId: u?.id as string, role: 'agent' },
     ]);
     Object.assign(id, { x: x?.id, y: y?.id, ana: u?.id, cx: cx?.id, cy: cy?.id });
   });
-  const who = (company: () => string, role: 'admin' | 'agent') => ({
+  const who = (workspace: () => string, role: 'admin' | 'agent') => ({
     id: id.ana,
     name: 'Ana',
-    roleIn: (c: string) => (c === company() ? role : null),
+    roleIn: (c: string) => (c === workspace() ? role : null),
   });
   admin = who(() => id.x, 'admin');
   agent = who(() => id.x, 'agent');
@@ -174,7 +174,7 @@ const sales = (dealId: string) =>
 
 describe('a deal with everything it has (3)', () => {
   it('takes the store prices and names, the terms and the fields', async () => {
-    const field = { companyId: id.x, key: 'size', label: 'Size', type: 'text' as const };
+    const field = { workspaceId: id.x, key: 'size', label: 'Size', type: 'text' as const };
     await inX((tx) => createField(tx, admin, field, 'deal'));
     const dealId = await create({
       items: [item('a', 2), item('b', 1, 250)],
@@ -223,7 +223,7 @@ describe('a deal with everything it has (3)', () => {
   });
 });
 
-describe('what the store and the company allow (4, 5)', () => {
+describe('what the store and the workspace allow (4, 5)', () => {
   it('refuses what the store would not sell at the price seen', async () => {
     const products = [
       product('a'),
@@ -289,13 +289,13 @@ describe('one deal for each form (6)', () => {
     expect(await count()).toBe(1);
   });
 
-  it("never sees nor stops another company's", async () => {
+  it("never sees nor stops another workspace's", async () => {
     const requestId = randomUUID();
     await create({ requestId });
     const other = await inY((tx) =>
       createDeal(tx, yuri, { contactId: id.cy, title: 'Other', requestId }),
     );
-    expect(other.companyId).toBe(id.y);
+    expect(other.workspaceId).toBe(id.y);
     expect(await count()).toBe(2);
   });
 });
@@ -303,7 +303,7 @@ describe('one deal for each form (6)', () => {
 describe('a deal born won (7)', () => {
   it('is told to the store once, and again only when it changes', async () => {
     await startUp();
-    const second = await inX((tx) => createPipeline(tx, admin, { companyId: id.x, name: 'B2B' }));
+    const second = await inX((tx) => createPipeline(tx, admin, { workspaceId: id.x, name: 'B2B' }));
     const dealId = await create({
       items: [item('a', 2)],
       won: true,
@@ -337,7 +337,7 @@ describe('the form (1, 14)', () => {
         createField(
           tx,
           admin,
-          { companyId: id.x, key, label: key, type: 'text', showOnCreate },
+          { workspaceId: id.x, key, label: key, type: 'text', showOnCreate },
           'deal',
         ),
       );
@@ -363,7 +363,7 @@ describe('the form (1, 14)', () => {
     expect(await form()).toMatchObject({ store: null, sending: false });
   });
 
-  it('is of a member of the company', async () => {
+  it('is of a member of the workspace', async () => {
     expect(await code(inX((tx) => dealForm(tx, yuri, id.x)))).not.toBe('ok');
     expect(
       await code(inX((tx) => prepareDeal(tx, yuri, cipher, { contactId: id.cx, title: 'x' }))),

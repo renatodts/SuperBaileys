@@ -37,10 +37,10 @@ import {
 import { NO_BUYER } from './store-orders.js';
 import { lockContacts } from './store-people.js';
 
-// Erasing a person (93-privacy S1, S2, AD-113): everything the company keeps about them goes, in one
+// Erasing a person (93-privacy S1, S2, AD-113): everything the workspace keeps about them goes, in one
 // transaction; the audit log keeps what was done, when and by whom. A new place that stores something of a
 // person is erased here: `test/erasure.test.ts` looks for them in every column of the database.
-// Locks, in this order: the erasures of the company, its contacts, its deal fields, the conversations by id,
+// Locks, in this order: the erasures of the workspace, its contacts, its deal fields, the conversations by id,
 // the contact, its deals.
 
 type Contact = typeof contacts.$inferSelect;
@@ -99,8 +99,8 @@ export const wroteInGroup = (waIds: string[]) =>
     sql`${messages.payload} -> 'sender' ->> 'jid' = any(${array(waIds)})`,
     sql`${messages.payload} -> 'sender' ->> 'altJid' = any(${array(waIds)})`,
   );
-export const inGroupsOf = (companyId: string) =>
-  sql`${messages.conversationId} in (select v.id from conversations v where v.company_id = ${companyId}::uuid and v.group_id is not null)`;
+export const inGroupsOf = (workspaceId: string) =>
+  sql`${messages.conversationId} in (select v.id from conversations v where v.workspace_id = ${workspaceId}::uuid and v.group_id is not null)`;
 
 export async function loadPerson(
   tx: Tx,
@@ -111,12 +111,12 @@ export async function loadPerson(
   const query = tx.select().from(contacts).where(eq(contacts.id, id));
   const [c] = await (lock ? query.for('update') : query);
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
-  assertCanManage(actor, c.companyId);
+  assertCanManage(actor, c.workspaceId);
   return c;
 }
 
 export async function whoIs(tx: Tx, c: Contact): Promise<Person> {
-  const { companyId } = c;
+  const { workspaceId } = c;
   const merged = await tx
     .select({ waId: contactWaIds.waId })
     .from(contactWaIds)
@@ -135,11 +135,11 @@ export async function whoIs(tx: Tx, c: Contact): Promise<Person> {
     known = waIds.length;
     const pairs = await tx.execute<{ a: string; b: string }>(sql`
       select jid as a, alt_jid as b from wa_group_participants
-        where company_id = ${companyId}::uuid and alt_jid is not null
+        where workspace_id = ${workspaceId}::uuid and alt_jid is not null
           and (jid = any(${array(waIds)}) or alt_jid = any(${array(waIds)}))
       union
       select wa_id, alt_id from wa_contact_names
-        where company_id = ${companyId}::uuid and alt_id is not null
+        where workspace_id = ${workspaceId}::uuid and alt_id is not null
           and (wa_id = any(${array(waIds)}) or alt_id = any(${array(waIds)}))
     `);
     const all = new Set([...waIds, ...pairs.flatMap((p) => [p.a, p.b])]);
@@ -157,9 +157,9 @@ export async function whoIs(tx: Tx, c: Contact): Promise<Person> {
     .where(eq(conversations.contactId, c.id))
     .orderBy(asc(conversations.id));
   const names = await tx.execute<{ name: string | null }>(sql`
-    select saved_name as name from wa_contact_names where company_id = ${companyId}::uuid and wa_id = any(${array(waIds)})
-    union select push_name from wa_contact_names where company_id = ${companyId}::uuid and wa_id = any(${array(waIds)})
-    union select name from wa_group_participants where company_id = ${companyId}::uuid and jid = any(${array(waIds)})
+    select saved_name as name from wa_contact_names where workspace_id = ${workspaceId}::uuid and wa_id = any(${array(waIds)})
+    union select push_name from wa_contact_names where workspace_id = ${workspaceId}::uuid and wa_id = any(${array(waIds)})
+    union select name from wa_group_participants where workspace_id = ${workspaceId}::uuid and jid = any(${array(waIds)})
   `);
   const known = [c.name, c.savedName, c.pushName, ...names.map((n) => n.name)];
   return {
@@ -183,7 +183,7 @@ export async function whoIs(tx: Tx, c: Contact): Promise<Person> {
 
 /** Without the ids another contact answers to: two people may share a phone (criteria 5, 12). */
 async function onlyTheirs(tx: Tx, c: Contact, ids: string[]): Promise<string[]> {
-  const others = await idsOfOthers(tx, c.companyId, ids, c.id);
+  const others = await idsOfOthers(tx, c.workspaceId, ids, c.id);
   return ids.filter((v) => !others.has(v));
 }
 
@@ -192,7 +192,7 @@ async function emailsOf(tx: Tx, c: Contact): Promise<string[]> {
   const fields = await tx
     .select({ key: customFields.key })
     .from(customFields)
-    .where(and(eq(customFields.companyId, c.companyId), eq(customFields.type, 'email')));
+    .where(and(eq(customFields.workspaceId, c.workspaceId), eq(customFields.type, 'email')));
   const mine = c.customFields as Record<string, unknown>;
   const ordered = await tx
     .select({ email: sql<string | null>`${storeOrders.data} -> 'customer' ->> 'email'` })
@@ -209,7 +209,7 @@ async function emailsOf(tx: Tx, c: Contact): Promise<string[]> {
           .from(contacts)
           .where(
             and(
-              eq(contacts.companyId, c.companyId),
+              eq(contacts.workspaceId, c.workspaceId),
               sql`${contacts.id} <> ${c.id}::uuid`,
               or(
                 ...fields.map(
@@ -229,7 +229,7 @@ async function emailsOf(tx: Tx, c: Contact): Promise<string[]> {
 export function ordersOf(p: Person): SQL | undefined {
   const customer = (key: string) => sql`${storeOrders.data} -> 'customer' ->> ${key}::text`;
   return and(
-    eq(storeOrders.companyId, p.contact.companyId),
+    eq(storeOrders.workspaceId, p.contact.workspaceId),
     or(
       eq(storeOrders.contactId, p.contact.id),
       and(
@@ -255,11 +255,11 @@ interface Shown {
 }
 
 /**
- * Looks through every group message of the company, and every contact card: seconds in a big company, so it
+ * Looks through every group message of the workspace, and every contact card: seconds in a big workspace, so it
  * is done before the locks. `again` then looks only at what was written meanwhile.
  */
 async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): Promise<Shown> {
-  const { companyId } = p.contact;
+  const { workspaceId } = p.contact;
   const [snapshot] = await tx.execute<{ xmin: string }>(
     sql`select pg_snapshot_xmin(pg_current_snapshot())::text as xmin`,
   );
@@ -271,7 +271,7 @@ async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): P
         .from(messages)
         .where(
           and(
-            eq(messages.companyId, companyId),
+            eq(messages.workspaceId, workspaceId),
             sql`age(${messages}.xmin) <= age(${before.since}::xid8::xid)`,
           ),
         )
@@ -286,8 +286,8 @@ async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): P
     tx
       .select({ id: messages.id, waMessageId: messages.waMessageId })
       .from(messages)
-      .where(and(eq(messages.companyId, companyId), fresh, where));
-  const group = inGroupsOf(companyId);
+      .where(and(eq(messages.workspaceId, workspaceId), fresh, where));
+  const group = inGroupsOf(workspaceId);
   const found = p.waIds.length
     ? await find(
         and(
@@ -318,7 +318,7 @@ async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): P
         .from(messages)
         .where(
           and(
-            eq(messages.companyId, companyId),
+            eq(messages.workspaceId, workspaceId),
             fresh,
             sql`${messages.payload} #>> '{special,type}' = 'contacts'`,
           ),
@@ -335,7 +335,7 @@ async function findShown(tx: Tx, p: Person, runIds: string[], before?: Shown): P
 }
 
 async function countOf(tx: Tx, p: Person, shown: Shown): Promise<ErasureCounts> {
-  const { id, companyId, photoKey } = p.contact;
+  const { id, workspaceId, photoKey } = p.contact;
   const [n] = await tx.execute<Record<keyof ErasureCounts, number>>(sql`
     with mine as (
       select m.payload from messages m
@@ -343,7 +343,7 @@ async function countOf(tx: Tx, p: Person, shown: Shown): Promise<ErasureCounts> 
         and m.kind <> 'event'
     ), grouped as (
       select ${messages.payload} as payload from ${messages}
-      where ${messages.id} = any(${array(shown.ids, 'uuid')}) and ${inGroupsOf(companyId)}
+      where ${messages.id} = any(${array(shown.ids, 'uuid')}) and ${inGroupsOf(workspaceId)}
         and ${wroteInGroup(p.waIds)}
     )
     select
@@ -367,7 +367,7 @@ export async function isElsewhere(tx: Tx, c: Contact): Promise<boolean> {
   const p = await whoIs(tx, c);
   const [r] = await tx.execute<{ found: boolean }>(sql`
     select exists (select 1 from ${storeOrders} where ${ordersOf(p)})
-      or exists (select 1 from wa_group_participants p where p.company_id = ${c.companyId}::uuid
+      or exists (select 1 from wa_group_participants p where p.workspace_id = ${c.workspaceId}::uuid
         and (p.jid = any(${array(p.waIds)}) or p.alt_jid = any(${array(p.waIds)}))) as found
   `);
   return !!r?.found;
@@ -395,7 +395,7 @@ export async function eraseContact(
         throw new InboxError(409, 'contact_changed');
       return true;
     },
-    keys: (companyId, p) => [...p.waIds, ...p.emails].map((v) => o.personKeys(companyId, v)),
+    keys: (workspaceId, p) => [...p.waIds, ...p.emails].map((v) => o.personKeys(workspaceId, v)),
     // what they asked for is done
     before: (contact) => fulfil(tx, actor, contact, 'erasure'),
   });
@@ -403,7 +403,7 @@ export async function eraseContact(
   return done;
 }
 
-/** Nobody of the team: what the company's own rule does (`retention.ts`). */
+/** Nobody of the team: what the workspace's own rule does (`retention.ts`). */
 export type Eraser = Omit<Actor, 'id'> & { id: string | null };
 
 /** `check` runs with everything locked; false leaves the person as they are. */
@@ -415,18 +415,18 @@ export async function erase(
     kind: 'request' | 'retention';
     /** `shown`: the messages in groups where they may be. */
     check: (p: Person, shown: string[]) => Promise<boolean>;
-    keys?: (companyId: string, p: Person) => string[];
+    keys?: (workspaceId: string, p: Person) => string[];
     before?: (contact: Contact) => Promise<void>;
   },
 ): Promise<Erased | null> {
   const first = await loadPerson(tx, actor, id);
-  const { companyId } = first;
+  const { workspaceId } = first;
   const runsOf = (who: Person) =>
     who.waIds.length
       ? tx
           .select()
           .from(botRuns)
-          .where(and(eq(botRuns.companyId, companyId), inArray(botRuns.participant, who.waIds)))
+          .where(and(eq(botRuns.workspaceId, workspaceId), inArray(botRuns.participant, who.waIds)))
       : [];
   const early = await whoIs(tx, first);
   const search = async (who: Person, before?: Shown) =>
@@ -438,9 +438,9 @@ export async function erase(
     );
   // nobody waits while the long search runs
   const seenEarly = await search(early);
-  await lockErasures(tx, companyId, 'exclusive');
-  await lockContacts(tx, companyId);
-  await lockDealFields(tx, companyId, 'save');
+  await lockErasures(tx, workspaceId, 'exclusive');
+  await lockContacts(tx, workspaceId);
+  await lockDealFields(tx, workspaceId, 'save');
   // with the two locks above nothing here gains a message or changes its ids
   const before = await whoIs(tx, await loadPerson(tx, actor, id));
   const groupRuns = await runsOf(before);
@@ -473,7 +473,7 @@ export async function erase(
   const p = await whoIs(tx, contact);
   if (!(await o.check(p, shown.ids))) return null;
   const counts = await countOf(tx, p, shown);
-  const of = { companyId };
+  const of = { workspaceId };
 
   await o.before?.(contact);
 
@@ -485,7 +485,7 @@ export async function erase(
         .where(
           and(
             sql`${messages.id} = any(${array(shown.ids, 'uuid')})`,
-            inGroupsOf(companyId),
+            inGroupsOf(workspaceId),
             or(
               wroteInGroup(p.waIds),
               sql`${messages.payload} ->> 'botRunId' = any(${array(runIds)})`,
@@ -522,7 +522,7 @@ export async function erase(
         .delete(waGroupParticipants)
         .where(
           and(
-            eq(waGroupParticipants.companyId, companyId),
+            eq(waGroupParticipants.workspaceId, workspaceId),
             or(
               inArray(waGroupParticipants.jid, p.waIds),
               inArray(waGroupParticipants.altJid, p.waIds),
@@ -536,7 +536,7 @@ export async function erase(
         })
         .where(
           and(
-            eq(waGroups.companyId, companyId),
+            eq(waGroups.workspaceId, workspaceId),
             sql`${waGroups.botParticipants} && ${array(p.waIds)}`,
           ),
         );
@@ -545,7 +545,7 @@ export async function erase(
       .delete(waContactNames)
       .where(
         and(
-          eq(waContactNames.companyId, companyId),
+          eq(waContactNames.workspaceId, workspaceId),
           or(inArray(waContactNames.waId, p.waIds), inArray(waContactNames.altId, p.waIds)),
         ),
       );
@@ -553,7 +553,7 @@ export async function erase(
 
   // what other systems asked to send them: not started yet, or without its content
   const asked = and(
-    eq(botWebhookCalls.companyId, companyId),
+    eq(botWebhookCalls.workspaceId, workspaceId),
     sql`${botWebhookCalls.input} ->> 'phone' = any(${array(p.phones)})`,
   );
   await tx.delete(botWebhookCalls).where(and(asked, eq(botWebhookCalls.status, 'pending')));
@@ -617,7 +617,7 @@ export async function erase(
     ...of,
     kind: o.kind,
     counts,
-    personKeys: o.keys?.(companyId, p) ?? [],
+    personKeys: o.keys?.(workspaceId, p) ?? [],
     contactIds: p.contactIds,
     dealIds,
     conversationIds: p.conversationIds,
@@ -666,7 +666,7 @@ export async function recordErasure(
   const contactId = o.contactIds[0];
   if (!contactId) throw new Error('an erasure names its contact');
   await tx.insert(erasures).values({
-    companyId: o.companyId,
+    workspaceId: o.workspaceId,
     contactId,
     kind: o.kind,
     personKeys: o.personKeys ?? [],
@@ -675,7 +675,7 @@ export async function recordErasure(
     erasedByName: actor.name,
   });
   await tx.execute(sql`
-    select anonymize_audit(${o.companyId}::uuid, ${array(o.contactIds, 'uuid')},
+    select anonymize_audit(${o.workspaceId}::uuid, ${array(o.contactIds, 'uuid')},
       ${array(o.dealIds ?? [], 'uuid')}, ${array(o.conversationIds ?? [], 'uuid')},
       ${array(o.phones)}, ${array(o.names)})
   `);
@@ -685,24 +685,24 @@ export async function recordErasure(
 export function filesOf(m: Message): string[] {
   const { media } = m.payload as { media?: { key?: unknown; status?: unknown } };
   if (!media) return [];
-  const { companyId, waNumberId: numberId } = m;
+  const { workspaceId, waNumberId: numberId } = m;
   if (typeof media.key === 'string') {
     return m.kind === 'video' && m.direction === 'out'
       ? [media.key, videoThumbKey(media.key)]
       : [media.key];
   }
   return media.status === 'pending' && m.waMessageId
-    ? [receivedMediaKey({ companyId, numberId }, m.waMessageId)]
+    ? [receivedMediaKey({ workspaceId, numberId }, m.waMessageId)]
     : [];
 }
 
 /** In the transaction that deletes the rows, so no file is left without anybody who knows it (door 4). */
 export async function keepFilesToDelete(tx: Tx, of: InboxTenant, keys: string[]): Promise<void> {
-  const list = [...new Set(await withOldKeys(tx, of.companyId, keys))];
+  const list = [...new Set(await withOldKeys(tx, of.workspaceId, keys))];
   for (let i = 0; i < list.length; i += 1000) {
     await tx
       .insert(fileDeletions)
-      .values(list.slice(i, i + 1000).map((key) => ({ key, companyId: of.companyId })))
+      .values(list.slice(i, i + 1000).map((key) => ({ key, workspaceId: of.workspaceId })))
       .onConflictDoUpdate({
         target: fileDeletions.key,
         set: { dueAt: sql`clock_timestamp()`, passes: 0 },
@@ -777,22 +777,22 @@ async function takeOut(tx: Tx, p: Person, shown: Shown, theirs: Message[]): Prom
 export const SECOND_PASS_MS = 60 * 60_000;
 export const FILES_AT_ONCE = 200;
 
-export async function companiesWithFilesDue(db: {
+export async function workspacesWithFilesDue(db: {
   execute: Tx['execute'];
 }): Promise<InboxTenant[]> {
-  const rows = await db.execute<{ company_id: string }>(
-    sql`select company_id from companies_with_files_due()`,
+  const rows = await db.execute<{ workspace_id: string }>(
+    sql`select workspace_id from workspaces_with_files_due()`,
   );
-  return rows.map((r) => ({ companyId: r.company_id }));
+  return rows.map((r) => ({ workspaceId: r.workspace_id }));
 }
 
 /** Files to delete now. Each is out of reach for five minutes: a sweep that died is repeated then. */
-export async function claimFiles(tx: Tx, companyId: string): Promise<string[]> {
+export async function claimFiles(tx: Tx, workspaceId: string): Promise<string[]> {
   const rows = await tx.execute<{ key: string }>(sql`
     update file_deletions set due_at = clock_timestamp() + interval '5 minutes'
     where key in (
       select key from file_deletions
-      where company_id = ${companyId}::uuid and due_at <= clock_timestamp()
+      where workspace_id = ${workspaceId}::uuid and due_at <= clock_timestamp()
       order by due_at limit ${FILES_AT_ONCE} for update skip locked)
     returning key
   `);

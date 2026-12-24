@@ -42,11 +42,11 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   workers = startWaWorkers(redis, app.db, {
     prefix,
     realtime: async (e) => {
@@ -75,7 +75,7 @@ const row = async () =>
   )[0];
 const tenant = () => ({
   numberId: number.id,
-  companyId: number.companyId,
+  workspaceId: number.workspaceId,
 });
 
 async function waitFor(check: () => Promise<boolean>, ms = 5000) {
@@ -160,7 +160,7 @@ describe('worker consumers of gateway events', () => {
     const conversationId = (await stored())?.conversationId;
     await waitFor(async () => realtimeEvents.some((e) => e.conversationId === conversationId));
     const event = realtimeEvents.find((e) => e.conversationId === conversationId);
-    expect(Object.keys(event ?? {}).sort()).toEqual(['companyId', 'conversationId', 'kind']);
+    expect(Object.keys(event ?? {}).sort()).toEqual(['conversationId', 'kind', 'workspaceId']);
     expect(await stored()).toMatchObject({ direction: 'in', text: 'quero um orçamento' });
   });
 
@@ -327,7 +327,7 @@ describe('worker consumers of gateway events', () => {
     await withSystem(owner.db, async (tx) => {
       const [c] = await tx.select().from(schema.conversations).limit(1);
       await tx.insert(schema.messages).values({
-        companyId: number.companyId,
+        workspaceId: number.workspaceId,
         conversationId: c?.id as string,
         waNumberId: number.id,
         clientMessageId,
@@ -393,7 +393,7 @@ describe('worker consumers of gateway events', () => {
 describe('names of synced contacts (68-contact-names criterion 8)', () => {
   it('names the contact and publishes one event with no id or name; a repeat publishes none', async () => {
     const jid = '5511933334444@s.whatsapp.net';
-    const tenant = { companyId: number.companyId };
+    const tenant = { workspaceId: number.workspaceId };
     await owner.db.insert(schema.contacts).values({ ...tenant, jid, phone: '5511933334444' });
     const q = queue(WA_CONTACT_NAMES_QUEUE);
     const events = new QueueEvents(q.name, { connection: { url: REDIS_URL }, prefix });

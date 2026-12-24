@@ -37,11 +37,11 @@ async function connected(deps: Partial<SessionDeps> = {}) {
   return { n, sock };
 }
 
-type N = { id: string; companyId: string };
+type N = { id: string; workspaceId: string };
 const presence = (n: N, to: string, now?: Date) =>
   enqueuePresence(
     h.redis,
-    { numberId: n.id, companyId: n.companyId, to, state: 'composing' },
+    { numberId: n.id, workspaceId: n.workspaceId, to, state: 'composing' },
     { prefix: h.prefix, ...(now ? { now } : {}) },
   );
 
@@ -121,7 +121,7 @@ describe('presence in the gateway', () => {
     await expect(
       enqueuePresence(h.redis, {
         numberId: '00000000-0000-4000-8000-000000000001',
-        companyId: '00000000-0000-4000-8000-000000000001',
+        workspaceId: '00000000-0000-4000-8000-000000000001',
         to: '5511888887777',
         state: 'available' as 'composing',
       }),
@@ -139,7 +139,7 @@ describe('typing watch', () => {
       h.redis,
       {
         numberId: n.id,
-        companyId: n.companyId,
+        workspaceId: n.workspaceId,
         conversationId: CONVERSATION,
         jids,
       },
@@ -148,20 +148,20 @@ describe('typing watch', () => {
   const says = (sock: FakeSocket, id: string, state: string) =>
     sock.ev.emit('presence.update', { id, presences: { [id]: { lastKnownPresence: state } } });
 
-  async function listen(numberCompany: string) {
+  async function listen(numberWorkspace: string) {
     const events: RealtimeEvent[] = [];
     const sub = h.redis.duplicate(SUBSCRIBER_REDIS);
     await sub.subscribe(REALTIME_CHANNEL);
     sub.on('message', (_c, m: string) => {
-      const e = JSON.parse(m) as RealtimeEvent;
-      if (e.companyId === numberCompany && e.kind === 'typing') events.push(e);
+      const e = JSON.parse(m) as RealtimeEvent & { companyId: string };
+      if (e.companyId === numberWorkspace && e.kind === 'typing') events.push(e);
     });
     return { events, end: () => sub.disconnect() };
   }
 
   it('subscribes once, goes online and tells only the watched chat (19, 22, 23)', async () => {
     const { n, sock } = await connected();
-    const { events, end } = await listen(n.companyId);
+    const { events, end } = await listen(n.workspaceId);
     says(sock, JID, 'composing');
     await watch(n);
     await waitFor(() => sock.subscribed.length === 2);
@@ -194,7 +194,7 @@ describe('typing watch', () => {
 
   it('goes offline and quiet when the watch ends (22)', async () => {
     const { n, sock } = await connected({ typingWatchMs: 300 });
-    const { events, end } = await listen(n.companyId);
+    const { events, end } = await listen(n.workspaceId);
     await watch(n);
     await waitFor(() => sock.online.length === 3);
     expect(sock.online).toEqual(['unavailable', 'available', 'unavailable']);

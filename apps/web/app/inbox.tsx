@@ -20,7 +20,7 @@ import {
   pasteAttaches,
 } from '../lib/attachments';
 import { resolveChoice } from '../lib/bots';
-import { lacksCompany } from '../lib/brand';
+import { lacksWorkspace } from '../lib/brand';
 import { type PanelTab, readPanel, salesButtonLabel, writePanel } from '../lib/chat-panel';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
@@ -69,7 +69,7 @@ import {
   picksIn,
 } from '../lib/groups';
 import type { Translate } from '../lib/i18n';
-import { severalCompanies } from '../lib/mode';
+import { severalWorkspaces } from '../lib/mode';
 import {
   type Draft,
   inFront,
@@ -145,7 +145,7 @@ import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-repli
 import { newDealDrafts } from './sales/new-deal';
 import { ChatSkeleton, ConversationsSkeleton } from './skeletons';
 import { SpecialCard } from './special-card';
-import { Modal, NoCompany, Sep } from './ui';
+import { Modal, NoWorkspace, Sep } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
@@ -205,7 +205,7 @@ type Detail = ConversationItem & {
 export function Inbox({ me }: { me: Me }) {
   const tr = useT();
   const [view, setView] = useState<InboxView>('all');
-  const [companyId, setCompanyId] = useState('');
+  const [workspaceId, setWorkspaceId] = useState('');
   const [items, setItems] = useState<ConversationItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [listError, setListError] = useState(false);
@@ -317,14 +317,14 @@ export function Inbox({ me }: { me: Me }) {
   useEffect(() => {
     void loadQueues();
   }, [loadQueues]);
-  const offered = queuesOf(queues, companyId);
-  // a queue deleted, or of another company: the filter goes back to every conversation
+  const offered = queuesOf(queues, workspaceId);
+  // a queue deleted, or of another workspace: the filter goes back to every conversation
   useEffect(() => {
-    if (queuesLoaded) setQueue((f) => keepFilter(f, queues, companyId));
-  }, [queues, queuesLoaded, companyId]);
-  // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another company, filters no more
+    if (queuesLoaded) setQueue((f) => keepFilter(f, queues, workspaceId));
+  }, [queues, queuesLoaded, workspaceId]);
+  // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another workspace, filters no more
   const [tagId, setTagId] = useState('');
-  const { tags: tagsRead } = useTags(companyId || null);
+  const { tags: tagsRead } = useTags(workspaceId || null);
   // the filter stays in its place while the tags of another workspace are read
   const [tags, setTags] = useState(tagsRead);
   useEffect(() => {
@@ -351,15 +351,15 @@ export function Inbox({ me }: { me: Me }) {
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filters: ListFilter[] = [];
-  if (me.companies.length > 1) {
+  if (me.workspaces.length > 1) {
     filters.push({
-      id: 'company',
-      label: tr('common.company'),
-      value: companyId,
-      onChange: setCompanyId,
+      id: 'workspace',
+      label: tr('common.workspace'),
+      value: workspaceId,
+      onChange: setWorkspaceId,
       options: [
-        { value: '', label: tr('inbox.allCompanies') },
-        ...me.companies.map((c) => ({ value: c.id, label: c.name })),
+        { value: '', label: tr('inbox.allWorkspaces') },
+        ...me.workspaces.map((c) => ({ value: c.id, label: c.name })),
       ],
     });
   }
@@ -373,7 +373,7 @@ export function Inbox({ me }: { me: Me }) {
         { value: '', label: tr('inbox.allQueues') },
         { value: 'mine', label: tr('inbox.myQueues') },
         { value: 'none', label: tr('inbox.noQueue') },
-        ...offered.map((q) => ({ value: q.id, label: queueLabel(q, offered, me.companies) })),
+        ...offered.map((q) => ({ value: q.id, label: queueLabel(q, offered, me.workspaces) })),
       ],
     });
   }
@@ -385,7 +385,7 @@ export function Inbox({ me }: { me: Me }) {
       onChange: setTagId,
       options: [
         { value: '', label: tr('inbox.allTags') },
-        ...tags.map((t) => ({ value: t.id, label: queueLabel(t, tags, me.companies) })),
+        ...tags.map((t) => ({ value: t.id, label: queueLabel(t, tags, me.workspaces) })),
       ],
     });
   }
@@ -393,13 +393,13 @@ export function Inbox({ me }: { me: Me }) {
   const query = useCallback(
     (cursor?: string) => {
       const p = new URLSearchParams({ view });
-      if (companyId) p.set('companyId', companyId);
+      if (workspaceId) p.set('workspaceId', workspaceId);
       if (queue) p.set('queue', queue);
       if (tag) p.set('tagId', tag);
       if (cursor) p.set('cursor', cursor);
       return `/conversations?${p}`;
     },
-    [view, companyId, queue, tag],
+    [view, workspaceId, queue, tag],
   );
 
   const latestList = useRef(0);
@@ -548,8 +548,8 @@ export function Inbox({ me }: { me: Me }) {
           {phone && onboarding.steps && (
             <FirstStepsCard steps={onboarding.steps} onClose={onboarding.endSteps} />
           )}
-          {lacksCompany(me) ? (
-            <NoCompany />
+          {lacksWorkspace(me) ? (
+            <NoWorkspace />
           ) : listError ? (
             <div className="empty">
               <p>{tr('inbox.couldntLoadTheConversations')}</p>
@@ -573,7 +573,7 @@ export function Inbox({ me }: { me: Me }) {
                   }[view]
                 }
               </strong>
-              {view === 'all' && !companyId && !queue && !tag ? (
+              {view === 'all' && !workspaceId && !queue && !tag ? (
                 numbers?.length === 0 ? (
                   <a href="/numbers">{tr('inbox.seeWhatsappNumbers')}</a>
                 ) : (
@@ -584,7 +584,7 @@ export function Inbox({ me }: { me: Me }) {
                   type="button"
                   onClick={() => {
                     setView('all');
-                    setCompanyId('');
+                    setWorkspaceId('');
                     setQueue('');
                     setTagId('');
                   }}
@@ -613,7 +613,7 @@ export function Inbox({ me }: { me: Me }) {
                     </span>
                     <span className="preview">{previewLine(tr, c.preview ?? '')}</span>
                     <span className="meta">
-                      {severalCompanies(me) && <span className="tag">{c.company.name}</span>}
+                      {severalWorkspaces(me) && <span className="tag">{c.workspace.name}</span>}
                       <span className="number-name">{c.number.label}</span>
                       {c.queue && <span>· {c.queue.name}</span>}
                       <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
@@ -1393,11 +1393,11 @@ function Chat({
   }
 
   const can = detail?.canAct;
-  // 58-inbox-queues criterion 5: the other queues of the company; the same one is "Return"
+  // 58-inbox-queues criterion 5: the other queues of the workspace; the same one is "Return"
   const moveTo = can?.queue
     ? queues.filter(
         (q) =>
-          q.companyId === detail?.company.id &&
+          q.workspaceId === detail?.workspace.id &&
           !(detail?.status === 'waiting' && q.id === detail.queue?.id),
       )
     : [];
@@ -1415,7 +1415,7 @@ function Chat({
   const options: MentionOption[] =
     mention && isGroup && !noteMode ? mentionOptions(tr, people, mention.query) : [];
   // Quick replies (57-inbox-replies criteria 6-9): the list `/` opens, or the button's own.
-  const quick = useQuickReplies(detail?.company.id);
+  const quick = useQuickReplies(detail?.workspace.id);
   const [quickIndex, setQuickIndex] = useState(0);
   const [quickClosed, setQuickClosed] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
@@ -1646,7 +1646,7 @@ function Chat({
             {detail.contact?.phone && detail.contact.name
               ? `${phoneLabel(tr, detail.contact.phone)} · `
               : ''}
-            {severalCompanies(me) ? `${detail.company.name} · ` : ''}
+            {severalWorkspaces(me) ? `${detail.workspace.name} · ` : ''}
             {detail.number.label}
             {detail.queue ? tr('inbox.queueQueue', { queue: detail.queue.name }) : ''}{' '}
             <span className="owner">{ownerLine}</span>
@@ -1860,8 +1860,8 @@ function Chat({
               <QuickReplyPicker
                 list={quick.list ?? []}
                 state={quickState}
-                canManage={me.companies.some(
-                  (c) => c.id === detail.company.id && c.role === 'admin',
+                canManage={me.workspaces.some(
+                  (c) => c.id === detail.workspace.id && c.role === 'admin',
                 )}
                 onPick={pickReply}
                 onRetry={() => void quick.load()}
@@ -2139,7 +2139,7 @@ function Chat({
             contact={
               <ContactTab
                 contactId={detail.contact.id}
-                namesCompany={severalCompanies(me)}
+                namesWorkspace={severalWorkspaces(me)}
                 conversationId={detail.id}
                 {...(detail.bot
                   ? {
@@ -2157,7 +2157,7 @@ function Chat({
                 drafts={dealDrafts}
                 conversationId={detail.id}
                 contact={detail.contact}
-                companyId={detail.company.id}
+                workspaceId={detail.workspace.id}
                 userId={me.user.id}
                 closed={closedSales}
               />

@@ -6,10 +6,10 @@ import { personLabel } from '../../lib/crm';
 import type { DealStatus, FunnelCount, SalesTab } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { Tabs } from '../ui';
 import { Icon } from '../visual';
+import { useWorkspaceChoice } from '../workspace-choice';
 import { SalesBoard } from './board';
 import { ClosedSales } from './closed';
 import { useFunnelChoice } from './funnels';
@@ -29,29 +29,29 @@ function setAddress(change: Record<string, string | null>) {
 
 /**
  * "Sales" (92-sales-tabs, AD-112): what is being negotiated, what was won and what was lost, in one
- * switch (Renato, 2026-12-23). The company, the search, the person's own and the contact of a link hold in all.
+ * switch (Renato, 2026-12-23). The workspace, the search, the person's own and the contact of a link hold in all.
  */
 export function Sales({
   me,
-  companyId: wantedCompany,
+  workspaceId: wantedWorkspace,
   contact: wantedContact,
   pipeline: wantedPipeline,
   tab: wantedTab,
 }: {
   me: Me;
-  companyId?: string | undefined;
+  workspaceId?: string | undefined;
   contact?: string | undefined;
   /** The funnel a link opens (63-sales-pipelines criterion 5). */
   pipeline?: string | undefined;
   tab: SalesTab;
 }) {
   const tr = useT();
-  const companies = [...me.companies].sort(
+  const workspaces = [...me.workspaces].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
-  // 48-screen-layout criterion 11: the link's company, else the remembered one, the default, the first
-  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
-  const funnel = useFunnelChoice(me.user.id, companyId, wantedPipeline);
+  // 48-screen-layout criterion 11: the link's workspace, else the remembered one, the default, the first
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(me.user.id, workspaces, wantedWorkspace);
+  const funnel = useFunnelChoice(me.user.id, workspaceId, wantedPipeline);
   const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   const [tab, setTab] = useState<SalesTab>(wantedTab);
   // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Clear"
@@ -74,7 +74,7 @@ export function Sales({
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  /** The pipeline on the board, which is the company's default when nobody picked one. */
+  /** The pipeline on the board, which is the workspace's default when nobody picked one. */
   const shown = useRef<string | null>(null);
   /** Grows when a deal was made here, so the tab reads again and a filter of its own is off. */
   const [made, setMade] = useState(0);
@@ -115,7 +115,7 @@ export function Sales({
     setMade((n) => n + 1);
   }
 
-  const canManage = me.companies.some((c) => c.id === companyId && c.role === 'admin');
+  const canManage = me.workspaces.some((c) => c.id === workspaceId && c.role === 'admin');
   const closed = tab === 'closed';
   const search: ReactNode = (
     <input
@@ -139,7 +139,7 @@ export function Sales({
       </span>
     </p>
   );
-  const shared = { companyId, query, search, contactId: contact?.id, contactChip, mine };
+  const shared = { workspaceId, query, search, contactId: contact?.id, contactChip, mine };
 
   return (
     <div className="app">
@@ -148,21 +148,21 @@ export function Sales({
         <div className="sales-head">
           <div className="sales-title">
             <h1>{tr('sales.sales')}</h1>
-            {companies.length > 1 && (
+            {workspaces.length > 1 && (
               <select
-                aria-label={tr('common.company')}
-                value={companyId}
+                aria-label={tr('common.workspace')}
+                value={workspaceId}
                 onChange={(e) => {
                   funnel.unlink();
                   shown.current = null;
                   setFunnels([]);
-                  // the contact of the link is not of the other company
+                  // the contact of the link is not of the other workspace
                   clearContact();
-                  setCompanyId(e.target.value);
-                  setAddress({ companyId: e.target.value, pipeline: null });
+                  setWorkspaceId(e.target.value);
+                  setAddress({ workspaceId: e.target.value, pipeline: null });
                 }}
               >
-                {companies.map((c) => (
+                {workspaces.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -172,7 +172,7 @@ export function Sales({
           </div>
           <div className="row-actions">
             {canManage && (
-              <a className="button" href={`/settings/sales?company=${companyId}`}>
+              <a className="button" href={`/settings/sales?workspace=${workspaceId}`}>
                 {tr('closedSales.configure')}
               </a>
             )}
@@ -190,9 +190,9 @@ export function Sales({
           value={tab}
           onChange={show}
         />
-        {companyId && tab !== 'closed' && (
+        {workspaceId && tab !== 'closed' && (
           <SalesBoard
-            key={`${companyId} ${tab}`}
+            key={`${workspaceId} ${tab}`}
             {...shared}
             funnel={funnel}
             funnels={funnels}
@@ -204,12 +204,12 @@ export function Sales({
             made={made}
           />
         )}
-        {companyId && tab === 'closed' && (
-          <ClosedSales key={`${companyId} ${made}`} {...shared} onMine={setMine} />
+        {workspaceId && tab === 'closed' && (
+          <ClosedSales key={`${workspaceId} ${made}`} {...shared} onMine={setMine} />
         )}
-        {creating && companyId && (
+        {creating && workspaceId && (
           <NewDealDialog
-            companyId={companyId}
+            workspaceId={workspaceId}
             userId={me.user.id}
             pipelineId={funnel.id ?? undefined}
             onClose={() => setCreating(false)}

@@ -23,6 +23,6 @@ export const shell = {
     "You don't have access to any workspace yet. Ask an admin of the workspace for an invitation.",
   nothingRecordedYet: 'Nothing recorded yet.',
   theNumberNIsDisconnected: 'The WhatsApp number {n} is disconnected.',
-  theNumberNCompanyIsDisconnected: 'The WhatsApp number {n} ({company}) is disconnected.',
+  theNumberNWorkspaceIsDisconnected: 'The WhatsApp number {n} ({workspace}) is disconnected.',
   seeNumbers: 'See numbers',
 } as const;

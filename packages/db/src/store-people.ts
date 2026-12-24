@@ -8,19 +8,19 @@ import { normalizePhone, phoneVariants } from './phone.js';
 import { contacts, customFields, stores } from './schema.js';
 
 // Who a store talks about (71-store-orders criteria 10, 11; 78-store-messages): the contact of an order
-// or of a request, found or made. The caller holds the contacts of the company.
+// or of a request, found or made. The caller holds the contacts of the workspace.
 
 type StoreRow = typeof stores.$inferSelect;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The lock of the import, "New contact", the merge and a phone edit. */
-export const lockContacts = (tx: Tx, companyId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+export const lockContacts = (tx: Tx, workspaceId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`}))`);
 
 /** The contact a store names, also one joined to another since. */
 export async function contactById(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   id: string | null,
 ): Promise<string | null> {
   if (!id || !UUID.test(id)) return null;
@@ -28,7 +28,7 @@ export async function contactById(
   const [c] = await tx
     .select({ id: contacts.id })
     .from(contacts)
-    .where(and(eq(contacts.id, to), eq(contacts.companyId, companyId)));
+    .where(and(eq(contacts.id, to), eq(contacts.workspaceId, workspaceId)));
   return c?.id ?? null;
 }
 
@@ -38,7 +38,7 @@ export const storePhone = (whatsapp: string | null) =>
 
 export async function contactByPhone(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   phone: string,
 ): Promise<string | null> {
   const phones = phoneVariants(phone);
@@ -48,11 +48,11 @@ export async function contactByPhone(
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, companyId),
+        eq(contacts.workspaceId, workspaceId),
         or(inArray(contacts.phone, phones), inArray(contacts.jid, jids)),
       ),
     );
-  const merged = (await contactsByWaIds(tx, companyId, jids)).map((m) => m.contact);
+  const merged = (await contactsByWaIds(tx, workspaceId, jids)).map((m) => m.contact);
   const onWhatsApp = (c: { jid: string | null; lid: string | null }) => (c.jid || c.lid ? 0 : 1);
   const [first] = [...rows, ...merged].sort(
     (a, b) =>
@@ -63,10 +63,10 @@ export async function contactByPhone(
   return first?.id ?? null;
 }
 
-/** Up to two with this e-mail in the field the company chose. */
+/** Up to two with this e-mail in the field the workspace chose. */
 export async function contactsByEmail(
   tx: Tx,
-  s: Pick<StoreRow, 'companyId' | 'emailField'>,
+  s: Pick<StoreRow, 'workspaceId' | 'emailField'>,
   email: string | null,
 ): Promise<string[]> {
   if (!email || !s.emailField) return [];
@@ -75,7 +75,7 @@ export async function contactsByEmail(
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, s.companyId),
+        eq(contacts.workspaceId, s.workspaceId),
         sql`lower(${contacts.customFields} ->> ${s.emailField}) = lower(${email})`,
       ),
     )
@@ -86,11 +86,11 @@ export async function contactsByEmail(
 
 /**
  * The same for a buyer who may have nothing but the address (93-store-email-buyer criterion 1): when nobody
- * has it in the chosen field, whoever has it in any other e-mail field of the company.
+ * has it in the chosen field, whoever has it in any other e-mail field of the workspace.
  */
 export async function buyersByEmail(
   tx: Tx,
-  s: Pick<StoreRow, 'companyId' | 'emailField'>,
+  s: Pick<StoreRow, 'workspaceId' | 'emailField'>,
   email: string | null,
 ): Promise<string[]> {
   const chosen = await contactsByEmail(tx, s, email);
@@ -100,8 +100,8 @@ export async function buyersByEmail(
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, s.companyId),
-        sql`exists (select 1 from custom_fields f where f.company_id = ${s.companyId}::uuid
+        eq(contacts.workspaceId, s.workspaceId),
+        sql`exists (select 1 from custom_fields f where f.workspace_id = ${s.workspaceId}::uuid
           and f.type = 'email' and lower(${contacts.customFields} ->> f.key) = lower(${email}))`,
       ),
     )
@@ -115,7 +115,7 @@ const STORE_EMAIL_FIELD = 'store_email';
 
 /**
  * The store with a field that keeps the e-mail of its buyers (93-store-email-buyer criterion 2). With none
- * chosen its own field is, never another one the company has: those may hold addresses nobody chose to
+ * chosen its own field is, never another one the workspace has: those may hold addresses nobody chose to
  * send. Null when its key is a field of another type. The caller holds the store for no key update, and the
  * contacts; `reused` asks it to tell the contacts again once the buyer is written.
  */
@@ -127,21 +127,21 @@ export async function withEmailField(
     const [field] = await tx
       .select({ type: customFields.type })
       .from(customFields)
-      .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, key)));
+      .where(and(eq(customFields.workspaceId, s.workspaceId), eq(customFields.key, key)));
     return field?.type;
   };
   if (s.emailField && (await typeOf(s.emailField)) === 'email') return { store: s, reused: false };
   // the lock of whoever makes a field in the panel
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${s.companyId}`}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${s.workspaceId}`}))`);
   const there = await typeOf(STORE_EMAIL_FIELD);
   if (there && there !== 'email') return null;
-  const of = { companyId: s.companyId };
+  const of = { workspaceId: s.workspaceId };
   const by = { id: null, name: storeLabel(s) };
   if (!there) {
     const [last] = await tx
       .select({ position: sql<number>`coalesce(max(${customFields.position}), -1)::int` })
       .from(customFields)
-      .where(eq(customFields.companyId, s.companyId));
+      .where(eq(customFields.workspaceId, s.workspaceId));
     const label = `E-mail (${storeLabel(s)})`.slice(0, FIELD_LABEL_MAX);
     const [field] = await tx
       .insert(customFields)
@@ -184,7 +184,7 @@ export async function createBuyer(
   s: StoreRow,
   who: { name: string | null; phone: string | null; email: string | null },
 ): Promise<string> {
-  const of = { companyId: s.companyId };
+  const of = { workspaceId: s.workspaceId };
   const [c] = await tx
     .insert(contacts)
     .values({
@@ -223,7 +223,7 @@ export async function fillContact(
   if (!c.name && who.name) set.name = who.name;
   // an account that WhatsApp already gave has its own number
   if (!c.phone && !c.jid && !c.lid && who.phone) {
-    if (!(await contactByPhone(tx, s.companyId, who.phone))) set.phone = who.phone;
+    if (!(await contactByPhone(tx, s.workspaceId, who.phone))) set.phone = who.phone;
   }
   const fields = c.customFields as Record<string, unknown>;
   if (s.emailField && !fields[s.emailField]) {
@@ -239,13 +239,13 @@ export async function fillContact(
 
 export const storeLabel = (s: StoreRow) => s.storeName ?? new URL(s.baseUrl).hostname;
 
-/** The buyer's e-mail in the field the company chose, when it is still there and takes it. */
+/** The buyer's e-mail in the field the workspace chose, when it is still there and takes it. */
 export async function emailFields(tx: Tx, s: StoreRow, email: string | null) {
   if (!email || !s.emailField) return {};
   const [field] = await tx
     .select({ type: customFields.type })
     .from(customFields)
-    .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, s.emailField)));
+    .where(and(eq(customFields.workspaceId, s.workspaceId), eq(customFields.key, s.emailField)));
   if (field?.type !== 'email') return {};
   const value = emailValue(email);
   return value === null ? {} : { [s.emailField]: value };

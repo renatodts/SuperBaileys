@@ -19,7 +19,7 @@ export const inbox: Record<keyof typeof en, string> = {
   useAShortcutOfUpTo:
     'Use um atalho de até 30 letras, números, - ou _, sem espaços, e um texto de até 4096 caracteres.',
   aReplyWithThisShortcutAlready: 'Já existe uma resposta com esse atalho.',
-  thisCompanyAlreadyHas200Quick:
+  thisWorkspaceAlreadyHas200Quick:
     'Este workspace já tem 200 respostas rápidas. Exclua alguma para criar outra.',
   thisReplyNoLongerExistsRefresh: 'Essa resposta não existe mais. Atualize a página.',
   quickReplies: 'Respostas rápidas',
@@ -90,7 +90,7 @@ export const inbox: Record<keyof typeof en, string> = {
   createReplies: 'Criar respostas',
   notEverythingWasSentToD: 'Nem tudo foi enviado para {d}. {error}',
   openConversation: 'Abrir conversa',
-  allCompanies: 'Todos os workspaces',
+  allWorkspaces: 'Todos os workspaces',
   allQueues: 'Todas as filas',
   myQueues: 'Minhas filas',
   noQueue: 'Sem fila',

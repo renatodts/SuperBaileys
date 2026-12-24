@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function AiAgentsPage() {
   const me = await requireMe();
-  // 13-ai-agents criteria 16, 21: company admins
+  // 13-ai-agents criteria 16, 21: workspace admins
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <AiAgentList me={me} />;
 }

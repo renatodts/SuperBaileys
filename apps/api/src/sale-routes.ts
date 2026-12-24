@@ -16,11 +16,11 @@ import { z } from 'zod';
 import { withinRate } from './ai-routes.js';
 import type { StoreRouteContext } from './store-routes.js';
 
-// A won deal in the company's store (70-store-sale-link S4). Rules live in `@superbaileys/db`. The
+// A won deal in the workspace's store (70-store-sale-link S4). Rules live in `@superbaileys/db`. The
 // answer of `GET /deals/:id/sale` is the only one that carries the purchase link: it is never logged,
 // published nor put in an error.
 
-/** Reads of sales a minute, for the whole company. */
+/** Reads of sales a minute, for the whole workspace. */
 export const SALE_READS_PER_MINUTE = 60;
 export const SALE_RETRIES_PER_MINUTE = 20;
 
@@ -39,8 +39,8 @@ export function registerSaleRoutes(
   c: StoreRouteContext & { dealChanged: (ch: DealChanged | null) => Promise<unknown> },
 ): void {
   const { authed, scoped, idParam, cipher, redis } = c;
-  const limit = async (use: string, companyId: string, perMinute: number) => {
-    if (!(await withinRate(redis, `store:${use}:${companyId}`, perMinute))) {
+  const limit = async (use: string, workspaceId: string, perMinute: number) => {
+    if (!(await withinRate(redis, `store:${use}:${workspaceId}`, perMinute))) {
       throw new InboxError(429, 'store_rate_limited');
     }
   };
@@ -61,7 +61,7 @@ export function registerSaleRoutes(
       const conversationId = besideOf(req.body);
       const store = await scoped(auth, (tx) => saleToRefresh(tx, auth.actor, cipher, dealId));
       if (store) {
-        await limit('sale', store.companyId, SALE_READS_PER_MINUTE);
+        await limit('sale', store.workspaceId, SALE_READS_PER_MINUTE);
         const { baseUrl, readKey } = store;
         if (readKey === null) {
           throw new InboxError(503, 'store_unavailable', { code: 'key_unreadable' });
@@ -104,7 +104,7 @@ export function registerSaleRoutes(
       await scoped(auth, (tx) => stopWaiting(tx, auth.actor, id));
       const ch = await scoped(auth, async (tx) => {
         const done = await retrySale(tx, auth.actor, id);
-        await limit('retry', done.companyId, SALE_RETRIES_PER_MINUTE);
+        await limit('retry', done.workspaceId, SALE_RETRIES_PER_MINUTE);
         return done;
       });
       await c.dealChanged(ch);
@@ -125,16 +125,16 @@ export function registerSaleRoutes(
       );
       // after the commit: a crash here leaves the message pending, and the same request queues it
       if (r.send) {
-        const { numberId, companyId, to, text } = r.send;
+        const { numberId, workspaceId, to, text } = r.send;
         await enqueueSend(
           redis,
-          { numberId, companyId, to, text, clientMessageId },
+          { numberId, workspaceId, to, text, clientMessageId },
           c.queuePrefix ? { prefix: c.queuePrefix } : {},
         );
       }
       await c.publish({ ...r.changed, kind: 'message' });
       await c.dealChanged({
-        companyId: r.changed.companyId,
+        workspaceId: r.changed.workspaceId,
         dealId: id,
       });
       return reply.code(202).send({ conversationId: r.conversationId, messageId: r.messageId });

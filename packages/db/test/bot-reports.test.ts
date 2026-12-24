@@ -11,7 +11,7 @@ import {
 } from '../src/bot-reports.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { type Actor, ingestInbound } from '../src/inbox.js';
-import { botAgents, botRuns, companies, conversations, users, waNumbers } from '../src/schema.js';
+import { botAgents, botRuns, conversations, users, waNumbers, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -26,15 +26,15 @@ let attendant: Actor;
 let seq = 0;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
-async function conversation(company: 'x' | 'y' = 'x') {
+async function conversation(workspace: 'x' | 'y' = 'x') {
   seq += 1;
   const phone = `55119${String(20_000_000 + seq)}`;
-  const companyId = company === 'x' ? id.x : id.y;
+  const workspaceId = workspace === 'x' ? id.x : id.y;
   await ingestInbound(app.db, {
-    companyId,
-    numberId: company === 'x' ? id.number : id.numberY,
+    workspaceId,
+    numberId: workspace === 'x' ? id.number : id.numberY,
     waMessageId: `R-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
     fromMe: false,
@@ -47,7 +47,7 @@ async function conversation(company: 'x' | 'y' = 'x') {
     tx
       .select()
       .from(conversations)
-      .where(eq(conversations.companyId, companyId))
+      .where(eq(conversations.workspaceId, workspaceId))
       .orderBy(conversations.createdAt),
   ).then((rows) => rows.slice(-1));
   if (!c) throw new Error('no conversation');
@@ -61,12 +61,12 @@ async function run(opts: {
   startedAt: string;
   reason: BotEndReason | null;
   flowId?: string;
-  company?: 'x' | 'y';
+  workspace?: 'x' | 'y';
 }) {
-  const c = await conversation(opts.company ?? 'x');
+  const c = await conversation(opts.workspace ?? 'x');
   await withSystem(owner.db, (tx) =>
     tx.insert(botRuns).values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       conversationId: c.id,
       agentId: opts.agentId,
       agentName: opts.agentName,
@@ -91,7 +91,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X', timezone: 'America/Sao_Paulo' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -102,15 +102,15 @@ beforeAll(async () => {
     const [n, ny] = await tx
       .insert(waNumbers)
       .values([
-        { companyId: x.id, label: 'Loja' },
-        { companyId: y.id, label: 'Outra' },
+        { workspaceId: x.id, label: 'Loja' },
+        { workspaceId: y.id, label: 'Outra' },
       ])
       .returning();
     const [t, v] = await tx
       .insert(botAgents)
       .values([
-        { companyId: x.id, name: 'Triagem', flow: {}, flowVersion: 1 },
-        { companyId: x.id, name: 'Vendas', flow: {}, flowVersion: 1 },
+        { workspaceId: x.id, name: 'Triagem', flow: {}, flowVersion: 1 },
+        { workspaceId: x.id, name: 'Vendas', flow: {}, flowVersion: 1 },
       ])
       .returning();
     Object.assign(id, {
@@ -193,13 +193,13 @@ beforeAll(async () => {
     reason: 'loop',
     flowId: randomUUID(),
   });
-  // another company's run never shows
+  // another workspace's run never shows
   await run({
     agentId: null,
     agentName: 'Y bot',
     startedAt: '2026-12-03T12:00:00Z',
     reason: 'end',
-    company: 'y',
+    workspace: 'y',
   });
 });
 
@@ -252,9 +252,9 @@ describe('pure rules', () => {
 });
 
 describe('the report', () => {
-  it('counts runs by entry flow in the company time zone (criteria 14, 16)', async () => {
-    const r = await inX((tx) => botReport(tx, admin, { companyId: id.x, ...PERIOD }));
-    expect(r.company).toMatchObject({ id: id.x, timezone: 'America/Sao_Paulo' });
+  it('counts runs by entry flow in the workspace time zone (criteria 14, 16)', async () => {
+    const r = await inX((tx) => botReport(tx, admin, { workspaceId: id.x, ...PERIOD }));
+    expect(r.workspace).toMatchObject({ id: id.x, timezone: 'America/Sao_Paulo' });
     expect(r.by).toBe('start');
     expect(r.agents.map((a) => a.name)).toEqual(['Triagem', 'Vendas', 'Antigo']);
     const [t, v, old] = r.agents;
@@ -291,7 +291,7 @@ describe('the report', () => {
   });
 
   it('by final flow credits the flow a bridged run ended in (criterion 14a)', async () => {
-    const r = await inX((tx) => botReport(tx, admin, { companyId: id.x, ...PERIOD, by: 'end' }));
+    const r = await inX((tx) => botReport(tx, admin, { workspaceId: id.x, ...PERIOD, by: 'end' }));
     const byName = Object.fromEntries(r.agents.map((a) => [a.name, a]));
     expect(byName.Triagem).toMatchObject({ runs: 8, finished: 2 });
     expect(byName.Vendas).toMatchObject({ runs: 2, finished: 1, failed: 1 });
@@ -305,8 +305,8 @@ describe('the report', () => {
   });
 
   it('only counts and names leave the report (Must never)', async () => {
-    const r = await inX((tx) => botReport(tx, admin, { companyId: id.x, days: 7 }));
-    expect(Object.keys(r).sort()).toEqual(['agents', 'by', 'company', 'from', 'to', 'totals']);
+    const r = await inX((tx) => botReport(tx, admin, { workspaceId: id.x, days: 7 }));
+    expect(Object.keys(r).sort()).toEqual(['agents', 'by', 'from', 'to', 'totals', 'workspace']);
     expect(Object.keys(r.totals).sort()).toEqual(
       [
         'active',
@@ -325,15 +325,17 @@ describe('the report', () => {
     );
   });
 
-  it('refuses a bad period, an attendant and another company (criteria 15, 17)', async () => {
+  it('refuses a bad period, an attendant and another workspace (criteria 15, 17)', async () => {
     await expect(
-      inX((tx) => botReport(tx, admin, { companyId: id.x, from: '2026-12-08', to: '2026-12-01' })),
+      inX((tx) =>
+        botReport(tx, admin, { workspaceId: id.x, from: '2026-12-08', to: '2026-12-01' }),
+      ),
     ).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
     await expect(
-      inX((tx) => botReport(tx, attendant, { companyId: id.x, ...PERIOD })),
+      inX((tx) => botReport(tx, attendant, { workspaceId: id.x, ...PERIOD })),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      inX((tx) => botReport(tx, admin, { companyId: id.y, ...PERIOD })),
+      inX((tx) => botReport(tx, admin, { workspaceId: id.y, ...PERIOD })),
     ).rejects.toMatchObject({ status: 404 });
   });
 });

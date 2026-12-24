@@ -17,15 +17,15 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
     const cos = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     await tx.insert(schema.fileDeletions).values([
       ...Array.from({ length: 250 }, (_, i) => ({
         key: `x${i}`,
-        companyId: cos[0]?.id as string,
+        workspaceId: cos[0]?.id as string,
       })),
-      { key: 'y', companyId: cos[1]?.id as string },
+      { key: 'y', workspaceId: cos[1]?.id as string },
     ]);
   });
 });
@@ -42,7 +42,7 @@ const later = () =>
   );
 
 describe('the sweep', () => {
-  it('deletes every file, in every company, again an hour later, and one that failed until it goes', async () => {
+  it('deletes every file, in every workspace, again an hour later, and one that failed until it goes', async () => {
     const deleted: string[] = [];
     let broken = true;
     const errors: string[] = [];
@@ -57,7 +57,7 @@ describe('the sweep', () => {
               deleted.push(key);
             },
           },
-          onError: (companyId) => errors.push(companyId),
+          onError: (workspaceId) => errors.push(workspaceId),
         },
       );
     expect(await sweep()).toEqual({ deleted: 250, failed: 1 });
@@ -75,18 +75,18 @@ describe('the sweep', () => {
     expect(deleted.filter((k) => k === 'y')).toHaveLength(2);
   });
 
-  it('applies the time each company chose, with no storage too (25)', async () => {
+  it('applies the time each workspace chose, with no storage too (25)', async () => {
     const old = new Date(Date.now() - 400 * 24 * 3_600_000);
     await withSystem(owner.db, async (tx) => {
       const [x] = await tx
-        .update(schema.companies)
+        .update(schema.workspaces)
         .set({ retentionMonths: 12, retentionFrom: old })
-        .where(eq(schema.companies.name, 'X'))
+        .where(eq(schema.workspaces.name, 'X'))
         .returning();
-      const [y] = await tx.select().from(schema.companies).where(eq(schema.companies.name, 'Y'));
+      const [y] = await tx.select().from(schema.workspaces).where(eq(schema.workspaces.name, 'Y'));
       for (const c of [x, y])
         await tx.insert(schema.contacts).values({
-          companyId: c?.id as string,
+          workspaceId: c?.id as string,
           name: c?.name as string,
           createdAt: old,
           updatedAt: old,

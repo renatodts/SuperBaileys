@@ -1,5 +1,5 @@
 /* Bot by flow (11-bot): the agents list, the agent page, its step cards and "Test". */
-/* A page of Bots (95-ux-review criterion 10): the category, its company and the main button. */
+/* A page of Bots (95-ux-review criterion 10): the category, its workspace and the main button. */
 .bots-head,
 .bots-tabs {
   display: flex;

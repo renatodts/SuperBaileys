@@ -25,6 +25,6 @@ export const shell: Record<keyof typeof en, string> = {
     'Você ainda não tem acesso a nenhum workspace. Peça um convite a um admin do workspace.',
   nothingRecordedYet: 'Nada registrado ainda.',
   theNumberNIsDisconnected: 'O número do WhatsApp {n} está desconectado.',
-  theNumberNCompanyIsDisconnected: 'O número do WhatsApp {n} ({company}) está desconectado.',
+  theNumberNWorkspaceIsDisconnected: 'O número do WhatsApp {n} ({workspace}) está desconectado.',
   seeNumbers: 'Ver números',
 };

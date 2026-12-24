@@ -153,7 +153,7 @@ export interface SessionDeps {
 
 export interface NumberTarget {
   id: string;
-  companyId: string;
+  workspaceId: string;
   desiredState: 'running' | 'logout';
   desiredVersion: number;
 }
@@ -321,7 +321,7 @@ export class Session {
     this.sock = sock;
     const ctx = {
       numberId: this.target.id,
-      companyId: this.target.companyId,
+      workspaceId: this.target.workspaceId,
     };
 
     sock.ev.on('creds.update', () => {
@@ -546,7 +546,7 @@ export class Session {
   private groupCtx() {
     return {
       numberId: this.target.id,
-      companyId: this.target.companyId,
+      workspaceId: this.target.workspaceId,
     };
   }
 
@@ -753,7 +753,7 @@ export class Session {
       return this.deps.publisher.update({
         type: 'wa.message.update',
         numberId: ref.data.numberId,
-        companyId: ref.data.companyId,
+        workspaceId: ref.data.workspaceId,
         clientMessageId: ref.data.clientMessageId,
         at: new Date().toISOString(),
         change: 'failed',
@@ -763,7 +763,7 @@ export class Session {
     const m = parsed.data;
     const base = {
       numberId: m.numberId,
-      companyId: m.companyId,
+      workspaceId: m.workspaceId,
       clientMessageId: m.clientMessageId,
     };
     const failed = (reason: string) =>
@@ -1246,7 +1246,7 @@ export class Session {
 
   private publishTyping(event: TypingEvent): void {
     publishRealtime(this.deps.redis, {
-      companyId: this.target.companyId,
+      workspaceId: this.target.workspaceId,
       kind: 'typing',
       ...event,
     }).catch(() => this.log.info({}, 'publish typing failed'));
@@ -1280,7 +1280,7 @@ export class Session {
       found = { failed: true };
     }
     await this.deps.publisher.hook({
-      companyId: l.companyId,
+      workspaceId: l.workspaceId,
       callId: l.callId,
       found,
     });
@@ -1373,7 +1373,7 @@ export class Session {
     if (!parsed.success) throw new UnrecoverableError('invalid wa.media.fetch payload');
     const f = parsed.data;
     const ref = {
-      companyId: f.companyId,
+      workspaceId: f.workspaceId,
       numberId: f.numberId,
       waMessageId: f.waMessageId,
     };
@@ -1390,7 +1390,7 @@ export class Session {
       this.deps.publisher.update({
         type: 'wa.message.update',
         numberId: f.numberId,
-        companyId: f.companyId,
+        workspaceId: f.workspaceId,
         at: new Date().toISOString(),
         waMessageId: f.waMessageId,
         chatJid: f.chatJid,
@@ -1484,7 +1484,7 @@ export class Session {
         await this.deps.publisher.update({
           type: 'wa.message.update',
           numberId: this.target.id,
-          companyId: this.target.companyId,
+          workspaceId: this.target.workspaceId,
           clientMessageId: parsed.data.clientMessageId,
           at: new Date().toISOString(),
           change: 'failed',
@@ -1635,7 +1635,7 @@ export class Session {
     await this.deps.publisher.status({
       type: 'wa.session.status',
       numberId: this.target.id,
-      companyId: this.target.companyId,
+      workspaceId: this.target.workspaceId,
       at: new Date().toISOString(),
       sessionToken: this.token,
       gatewayId: this.deps.gatewayId,

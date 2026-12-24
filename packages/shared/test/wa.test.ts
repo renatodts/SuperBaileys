@@ -4,7 +4,7 @@ import { waInboundSchema } from '../src/wa.js';
 const base = {
   type: 'wa.message.inbound',
   numberId: '0b9e9a2e-9f43-4b7e-8d64-2f8b1f0c9a11',
-  companyId: '2b9e9a2e-9f43-4b7e-8d64-2f8b1f0c9a11',
+  workspaceId: '2b9e9a2e-9f43-4b7e-8d64-2f8b1f0c9a11',
   at: '2026-12-20T12:00:00.000Z',
   waMessageId: 'M1',
   chatJid: '5511888887777@s.whatsapp.net',

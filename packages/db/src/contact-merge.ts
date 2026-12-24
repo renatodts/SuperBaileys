@@ -175,7 +175,7 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
   const defs = await tx
     .select({ key: customFields.key, label: customFields.label })
     .from(customFields)
-    .where(eq(customFields.companyId, keep.companyId))
+    .where(eq(customFields.workspaceId, keep.workspaceId))
     .orderBy(asc(customFields.position), asc(customFields.id));
   const mine = keep.customFields as Record<string, unknown>;
   const theirs = other.customFields as Record<string, unknown>;
@@ -197,7 +197,7 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
   const numbers = await tx
     .select({ id: waNumbers.id, label: waNumbers.label })
     .from(waNumbers)
-    .where(eq(waNumbers.companyId, keep.companyId))
+    .where(eq(waNumbers.workspaceId, keep.workspaceId))
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
   const ownerIds = convs.map((c) => c.ownerUserId).filter((v): v is string => !!v);
   const people = ownerIds.length
@@ -227,7 +227,7 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
   };
 }
 
-/** Both contacts of one company, seen by the caller, who manages it (criteria 2, 3). */
+/** Both contacts of one workspace, seen by the caller, who manages it (criteria 2, 3). */
 async function loadPair(tx: Tx, actor: Actor, keepId: string, otherId: string) {
   if (keepId === otherId) throw new InboxError(400, 'invalid_request');
   const rows = await tx
@@ -236,10 +236,10 @@ async function loadPair(tx: Tx, actor: Actor, keepId: string, otherId: string) {
     .where(inArray(contacts.id, [keepId, otherId]));
   const keep = rows.find((r) => r.id === keepId);
   const other = rows.find((r) => r.id === otherId);
-  if (!keep || !other || keep.companyId !== other.companyId) {
+  if (!keep || !other || keep.workspaceId !== other.workspaceId) {
     throw new InboxError(404, 'not_found');
   }
-  assertCanManage(actor, keep.companyId);
+  assertCanManage(actor, keep.workspaceId);
   return { keep, other };
 }
 
@@ -355,11 +355,13 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
 async function moved(
   tx: Tx,
   kind: 'contact' | 'conversation',
-  old: { id: string; companyId: string },
+  old: { id: string; workspaceId: string },
   newId: string,
 ) {
   await tx.update(mergedRecords).set({ newId }).where(eq(mergedRecords.newId, old.id));
-  await tx.insert(mergedRecords).values({ oldId: old.id, companyId: old.companyId, kind, newId });
+  await tx
+    .insert(mergedRecords)
+    .values({ oldId: old.id, workspaceId: old.workspaceId, kind, newId });
 }
 
 /** Locks the pair in the order the inbox uses: conversations by id, then contacts by id. */
@@ -401,11 +403,11 @@ export async function mergeContacts(
   version: string,
 ): Promise<Merged> {
   const seen = await loadPair(tx, actor, keepId, otherId);
-  const { companyId } = seen.keep;
+  const { workspaceId } = seen.keep;
   // the lock of the import and of "New contact"
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`}))`);
   // it writes deals in its own order, and so does the deletion of a deal field
-  await lockDealFields(tx, companyId, 'save');
+  await lockDealFields(tx, workspaceId, 'save');
   const rows = await lockPair(tx, [keepId, otherId]);
   const keep = rows.find((r) => r.id === keepId);
   const other = rows.find((r) => r.id === otherId);
@@ -439,20 +441,20 @@ export async function mergeContacts(
     .set({ contactId: keepId })
     .where(eq(privacyRequests.contactId, otherId));
   await tx.execute(sql`
-    insert into contact_tags (contact_id, tag_id, company_id, created_by, created_at)
-    select ${keepId}::uuid, tag_id, company_id, created_by, created_at
+    insert into contact_tags (contact_id, tag_id, workspace_id, created_by, created_at)
+    select ${keepId}::uuid, tag_id, workspace_id, created_by, created_at
     from contact_tags where contact_id = ${otherId}::uuid
     on conflict do nothing
   `);
   await tx.execute(sql`
-    insert into tag_suggestion_contacts (suggestion_id, contact_id, company_id, created_at)
-    select suggestion_id, ${keepId}::uuid, company_id, created_at
+    insert into tag_suggestion_contacts (suggestion_id, contact_id, workspace_id, created_at)
+    select suggestion_id, ${keepId}::uuid, workspace_id, created_at
     from tag_suggestion_contacts where contact_id = ${otherId}::uuid
     on conflict do nothing
   `);
   await tx.execute(sql`
-    insert into contact_distinct (contact_a, contact_b, company_id, created_by, created_at)
-    select least(x.id, ${keepId}::uuid), greatest(x.id, ${keepId}::uuid), company_id, created_by, created_at
+    insert into contact_distinct (contact_a, contact_b, workspace_id, created_by, created_at)
+    select least(x.id, ${keepId}::uuid), greatest(x.id, ${keepId}::uuid), workspace_id, created_by, created_at
     from contact_distinct d,
       lateral (select case when d.contact_a = ${otherId}::uuid then d.contact_b else d.contact_a end as id) x
     where ${otherId}::uuid in (d.contact_a, d.contact_b) and x.id <> ${keepId}::uuid
@@ -485,12 +487,12 @@ export async function mergeContacts(
     })
     .where(eq(contacts.id, keepId));
   for (const w of plan.waIds) {
-    const row = { companyId, contactId: keepId, ...w };
+    const row = { workspaceId, contactId: keepId, ...w };
     const insert = tx.insert(contactWaIds).values(row);
     // an id WhatsApp showed for this person wins over one made from a typed phone
     await (w.seen
       ? insert.onConflictDoUpdate({
-          target: [contactWaIds.companyId, contactWaIds.waId],
+          target: [contactWaIds.workspaceId, contactWaIds.waId],
           set: { contactId: keepId, seen: true },
           setWhere: eq(contactWaIds.seen, false),
         })
@@ -499,7 +501,7 @@ export async function mergeContacts(
   if (keep.botDisabled !== other.botDisabled) await endRunsWhere(tx, { contactId: keepId });
 
   await audit(tx, actor, {
-    companyId,
+    workspaceId,
     action: 'contact.merge',
     targetType: 'contact',
     targetId: keepId,
@@ -512,12 +514,12 @@ export async function mergeContacts(
     },
   });
   return {
-    companyId,
+    workspaceId,
     contactId: keepId,
     removedId: otherId,
     dealsMoved: movedDeals.length > 0,
     removedPhoto: other.photoKey,
-    conversations: [...touched].map((conversationId) => ({ companyId, conversationId })),
+    conversations: [...touched].map((conversationId) => ({ workspaceId, conversationId })),
   };
 }
 
@@ -537,15 +539,15 @@ const keySql = (col: unknown) =>
 export async function listDuplicates(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{ items: DuplicatePair[]; more: boolean }> {
-  assertCanManage(actor, companyId);
+  assertCanManage(actor, workspaceId);
   const rows = await tx.execute<{ a: string; b: string; reason: DuplicateReason }>(sql`
     with c as (
       select id, jid, lid, ${foldSql(sql`btrim(name)`)} as name,
         ${keySql(sql`split_part(jid, '@', 1)`)} as jid_key,
         ${keySql(sql`coalesce(split_part(jid, '@', 1), phone)`)} as key
-      from contacts where company_id = ${companyId}::uuid
+      from contacts where workspace_id = ${workspaceId}::uuid
     ),
     pairs as (
       select a.id as x, b.id as y, 1 as rank
@@ -556,7 +558,7 @@ export async function listDuplicates(
         join c a on a.lid in (p.jid, p.alt_jid)
         join c b on b.key = ${keySql(sql`split_part(case when p.jid like '%@lid' then p.alt_jid else p.jid end, '@', 1)`)}
           and b.id <> a.id
-      where p.company_id = ${companyId}::uuid and p.alt_jid is not null
+      where p.workspace_id = ${workspaceId}::uuid and p.alt_jid is not null
       union all
       select a.id, b.id, 3
       from c a join c b on b.name = a.name and b.id <> a.id
@@ -604,20 +606,20 @@ export async function dismissDuplicate(
 ): Promise<ContactChanged> {
   const { keep, other } = await loadPair(tx, actor, idA, idB);
   const [a, b] = keep.id < other.id ? [keep, other] : [other, keep];
-  const { companyId } = keep;
+  const { workspaceId } = keep;
   const added = await tx
     .insert(contactDistinct)
-    .values({ contactA: a.id, contactB: b.id, companyId, createdBy: actor.id })
+    .values({ contactA: a.id, contactB: b.id, workspaceId, createdBy: actor.id })
     .onConflictDoNothing()
     .returning({ a: contactDistinct.contactA });
   if (added.length > 0) {
     await audit(tx, actor, {
-      companyId,
+      workspaceId,
       action: 'contact.not_duplicate',
       targetType: 'contact',
       targetId: a.id,
       detail: { name: a.name, phone: a.phone, other: { id: b.id, name: b.name, phone: b.phone } },
     });
   }
-  return { companyId, contactId: a.id };
+  return { workspaceId, contactId: a.id };
 }

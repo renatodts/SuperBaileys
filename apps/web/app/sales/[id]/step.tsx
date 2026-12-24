@@ -284,7 +284,7 @@ export function NextStep({
       link(
         'store',
         tr('dealPage.openStorePage'),
-        `/settings/sales?tab=store&company=${deal.company.id}`,
+        `/settings/sales?tab=store&workspace=${deal.workspace.id}`,
       ),
     send: () => {
       const label = sale?.sent && !sale.sent.old ? 'dealPage.sendAgain' : 'sale.sendLink';
@@ -417,7 +417,7 @@ export function NextStep({
       {(orders.failed || (orders.page && orders.page.items.length > 0)) && (
         <OrderList
           orders={orders}
-          companyId={deal.company.id}
+          workspaceId={deal.workspace.id}
           empty=""
           next={step.primary === 'order'}
         />

@@ -37,7 +37,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -52,16 +52,16 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bia || !caio) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bia.id, role: 'admin' },
-      { companyId: y.id, userId: caio.id, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bia.id, role: 'admin' },
+      { workspaceId: y.id, userId: caio.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão', status: 'connected' },
-        { companyId: y.id, label: 'Oficina', status: 'connected' },
+        { workspaceId: x.id, label: 'Balcão', status: 'connected' },
+        { workspaceId: y.id, label: 'Oficina', status: 'connected' },
       ])
       .returning();
     const conn = randomUUID();
@@ -110,11 +110,11 @@ const api = (cookie: string) => ({
 
 let seq = 0;
 /** A received audio whose file is stored. */
-async function storedAudio(companyId = id.x, numberId = id.nx) {
+async function storedAudio(workspaceId = id.x, numberId = id.nx) {
   seq += 1;
   const waMessageId = `TA-${run}-${seq}`;
   await ingestInbound(appDb.db, {
-    companyId,
+    workspaceId,
     numberId,
     waMessageId,
     chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
@@ -145,13 +145,13 @@ async function jobs(): Promise<TranscribeJob[]> {
   return list.map((j) => j.data as TranscribeJob);
 }
 
-describe('GET and PUT /companies/:id/transcription (criteria 1, 2)', () => {
-  it('an admin reads and saves; an attendant gets 403; another company 404; no session 401', async () => {
+describe('GET and PUT /workspaces/:id/transcription (criteria 1, 2)', () => {
+  it('an admin reads and saves; an attendant gets 403; another workspace 404; no session 401', async () => {
     const bia = api(await login('bia'));
-    const first = await bia.get(`/companies/${id.x}/transcription`);
+    const first = await bia.get(`/workspaces/${id.x}/transcription`);
     expect(first.statusCode).toBe(200);
     expect(first.json()).toMatchObject({ enabled: false, connectionId: null });
-    const saved = await bia.put(`/companies/${id.x}/transcription`, {
+    const saved = await bia.put(`/workspaces/${id.x}/transcription`, {
       enabled: true,
       connectionId: id.conn,
       model: 'whisper-large-v3-turbo',
@@ -159,27 +159,27 @@ describe('GET and PUT /companies/:id/transcription (criteria 1, 2)', () => {
     expect(saved.statusCode).toBe(200);
     expect(saved.json()).toMatchObject({ enabled: true, connectionId: id.conn, limitMinutes: 300 });
     const ana = api(await login('ana'));
-    expect((await ana.get(`/companies/${id.x}/transcription`)).statusCode).toBe(403);
-    expect((await bia.get(`/companies/${id.y}/transcription`)).statusCode).toBe(404);
-    const anon = await app.inject({ method: 'GET', url: `/companies/${id.x}/transcription` });
+    expect((await ana.get(`/workspaces/${id.x}/transcription`)).statusCode).toBe(403);
+    expect((await bia.get(`/workspaces/${id.y}/transcription`)).statusCode).toBe(404);
+    const anon = await app.inject({ method: 'GET', url: `/workspaces/${id.x}/transcription` });
     expect(anon.statusCode).toBe(401);
   });
 
   it('refuses a bad body, an empty model and an unknown connection', async () => {
     const bia = api(await login('bia'));
     expect(
-      (await bia.put(`/companies/${id.x}/transcription`, { enabled: 'yes' })).json(),
+      (await bia.put(`/workspaces/${id.x}/transcription`, { enabled: 'yes' })).json(),
     ).toMatchObject({
       error: 'invalid_request',
     });
-    const empty = await bia.put(`/companies/${id.x}/transcription`, {
+    const empty = await bia.put(`/workspaces/${id.x}/transcription`, {
       enabled: true,
       connectionId: id.conn,
       model: '',
     });
     expect(empty.statusCode).toBe(400);
     expect(empty.json().error).toBe('model_required');
-    const unknown = await bia.put(`/companies/${id.x}/transcription`, {
+    const unknown = await bia.put(`/workspaces/${id.x}/transcription`, {
       enabled: true,
       connectionId: randomUUID(),
       model: 'm',
@@ -192,7 +192,7 @@ describe('GET and PUT /companies/:id/transcription (criteria 1, 2)', () => {
 describe('POST /messages/:id/transcription (criterion 23)', () => {
   it('an attendant asks; it answers 202 with one job; again is 409 busy', async () => {
     const bia = api(await login('bia'));
-    await bia.put(`/companies/${id.x}/transcription`, {
+    await bia.put(`/workspaces/${id.x}/transcription`, {
       enabled: true,
       connectionId: id.conn,
       model: 'whisper-large-v3-turbo',
@@ -213,7 +213,7 @@ describe('POST /messages/:id/transcription (criterion 23)', () => {
     });
   });
 
-  it('another company or a missing message is 404; off is 409; no session 401', async () => {
+  it('another workspace or a missing message is 404; off is 409; no session 401', async () => {
     const m = await storedAudio(id.y, id.ny);
     const ana = api(await login('ana'));
     expect((await ana.post(`/messages/${m.id}/transcription`)).statusCode).toBe(404);

@@ -37,13 +37,13 @@ async function fits(page: Page) {
   expect(over).toBeLessThanOrEqual(0);
 }
 
-/** Leaves the company as other specs expect it: only its default funnel, no deal of this test. */
-async function clean(page: Page, companyId: string, contactId: string) {
+/** Leaves the workspace as other specs expect it: only its default funnel, no deal of this test. */
+async function clean(page: Page, workspaceId: string, contactId: string) {
   const deals = await page.request.get(`/api/deals?contactId=${contactId}`);
   for (const d of ((await deals.json()) as { items: { id: string; title: string }[] }).items) {
     if (d.title.startsWith('Funis ')) await del(page, `/deals/${d.id}`);
   }
-  const r = await page.request.get(`/api/companies/${companyId}/pipelines`);
+  const r = await page.request.get(`/api/workspaces/${workspaceId}/pipelines`);
   const { pipelines } = (await r.json()) as { pipelines: { id: string; isDefault: boolean }[] };
   for (const p of pipelines) if (!p.isDefault) await del(page, `/pipelines/${p.id}`);
 }
@@ -53,14 +53,14 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
 }) => {
   await login(page);
   const tag = `Funis ${test.info().project.name}`;
-  const { otherCompanyId } = seeded();
+  const { otherWorkspaceId } = seeded();
   const contact = await post(page, '/contacts', {
-    companyId: otherCompanyId,
+    workspaceId: otherWorkspaceId,
     name: `${tag} cliente`,
     phone: `55119${String(Date.now()).slice(-8)}`,
   });
   try {
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await expect(page.locator('.kanban > .column').first()).toBeVisible();
     const selector = page.getByRole('combobox', { name: 'Funil' });
     await expect(selector).toHaveCount(0);
@@ -105,7 +105,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await dialog.getByRole('button', { name: 'Fechar' }).last().click();
 
     // the other funnel on screen, and the new deal starts in it (criteria 5, 8)
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await expect(selector).toBeVisible();
     await selector.selectOption({ label: 'Pós-venda (0)' });
     await expect(page.getByRole('region', { name: 'Pós-venda' })).toBeVisible();
@@ -135,7 +135,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await expect(card).toHaveCount(1);
     await expect(card.getByText('Atrasado, previsto para 29/02/2020')).toBeVisible();
     // remembered for the next visit (criterion 5)
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await expect(selector.locator('option:checked')).toHaveText('Pós-venda (1)');
 
     // a funnel with a deal is not deleted, and the screen says why (criterion 4)
@@ -145,7 +145,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await remove();
     await expect(dialog.getByText('Este funil tem 1 negócio aberto.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Fechar' }).last().click();
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
 
     // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)
     await card.getByRole('link').click();
@@ -168,7 +168,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await fits(page);
 
     // now empty, it goes; the remembered funnel is forgotten and the default opens (criterion 5)
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await configure(page, 'Funis');
     await page.getByRole('button', { name: 'Editar Pós-venda' }).click();
     await remove();
@@ -177,11 +177,11 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await sure.getByRole('button', { name: 'Excluir' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(rows).toHaveCount(1);
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await expect(selector).toHaveCount(0);
     await expect(page.locator('.kanban .card').filter({ hasText: title })).toBeVisible();
   } finally {
-    await clean(page, otherCompanyId, contact.id);
+    await clean(page, otherWorkspaceId, contact.id);
     await del(page, `/contacts/${contact.id}`);
   }
 });
@@ -191,18 +191,18 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
 }) => {
   await login(page);
   const tag = `Funis ${test.info().project.name}`;
-  const { otherCompanyId } = seeded();
+  const { otherWorkspaceId } = seeded();
   const contact = await post(page, '/contacts', {
-    companyId: otherCompanyId,
+    workspaceId: otherWorkspaceId,
     name: `${tag} campos`,
     phone: `55118${String(Date.now()).slice(-8)}`,
   });
   const deal = await post(page, '/deals', { contactId: contact.id, title: `${tag} campos` });
   try {
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await configure(page, 'Campos');
     const main = page.getByRole('main');
-    await expect(main.getByRole('combobox', { name: 'Workspace' })).toHaveValue(otherCompanyId);
+    await expect(main.getByRole('combobox', { name: 'Workspace' })).toHaveValue(otherWorkspaceId);
     await main.getByRole('button', { name: 'Novo campo' }).click();
     const form = page.getByRole('dialog', { name: 'Novo campo' });
     await form.getByLabel('Nome do campo').fill('Mensalidade');
@@ -271,8 +271,8 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
 
     // the deletion says how many deals hold a value (criterion 14)
     // the address there was before (92-sales-tabs)
-    await page.goto(`/sales/fields?companyId=${otherCompanyId}`);
-    await expect(page).toHaveURL(`/settings/sales?tab=fields&company=${otherCompanyId}`);
+    await page.goto(`/sales/fields?workspaceId=${otherWorkspaceId}`);
+    await expect(page).toHaveURL(`/settings/sales?tab=fields&workspace=${otherWorkspaceId}`);
     await edit.click();
     const field = page.getByRole('dialog', { name: 'Editar Mensalidade' });
     await moreOption(field, 'Excluir');
@@ -281,7 +281,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await ask.getByRole('button', { name: 'Excluir' }).click();
     await expect(main.getByText('Nenhum campo ainda.')).toBeVisible();
   } finally {
-    const r = await page.request.get(`/api/deal-fields?companyId=${otherCompanyId}`);
+    const r = await page.request.get(`/api/deal-fields?workspaceId=${otherWorkspaceId}`);
     for (const f of (await r.json()) as { id: string }[]) await del(page, `/deal-fields/${f.id}`);
     await del(page, `/deals/${deal.id}`);
     await del(page, `/contacts/${contact.id}`);

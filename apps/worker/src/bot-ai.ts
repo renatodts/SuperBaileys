@@ -67,8 +67,8 @@ import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } fr
 // The "AI chat" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
 
-/** AI turns in flight per company (criterion 20b, break H4). */
-export const AI_IN_FLIGHT_PER_COMPANY = 2;
+/** AI turns in flight per workspace (criterion 20b, break H4). */
+export const AI_IN_FLIGHT_PER_WORKSPACE = 2;
 export const AI_BUSY_RETRY_MS = 3_000;
 /** How often a turn looks again for a transcript or a photo it waits on (criterion 19). */
 export const AI_MEDIA_WAIT_RETRY_MS = 2_000;
@@ -135,9 +135,9 @@ export function webTools(o: {
       if (!config) return UNAVAILABLE;
       return limitedSearch({
         query,
-        companyId: ref.companyId,
+        workspaceId: ref.workspaceId,
         limits: {
-          dailyPerCompany: call.settings.searchDailyPerCompany,
+          dailyPerWorkspace: call.settings.searchDailyPerWorkspace,
           monthlyInstance: call.settings.searchMonthlyInstance,
         },
         privacy: call.privacy,
@@ -164,7 +164,7 @@ export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): A
   });
 }
 
-const slotsKey = (companyId: string) => `bot-ai:slots:${companyId}`;
+const slotsKey = (workspaceId: string) => `bot-ai:slots:${workspaceId}`;
 // above the worst turn: 60 s of calls plus a last model call (capped at AI_BOT_TIMEOUT_MS, 30 s,
 // whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1), then the check of the answer
 const AI_SLOT_LIFETIME_MS = 240_000 + CHECK_MAX_MS;
@@ -214,8 +214,8 @@ export async function processBotAi(
   const ref: BotAi = parsed.data;
   const release = await takeSlot(
     options.redis,
-    slotsKey(ref.companyId),
-    AI_IN_FLIGHT_PER_COMPANY,
+    slotsKey(ref.workspaceId),
+    AI_IN_FLIGHT_PER_WORKSPACE,
     AI_SLOT_LIFETIME_MS,
   );
   if (!release) return { status: 'busy', calls: 0, tokens: 0 };
@@ -227,7 +227,7 @@ export async function processBotAi(
     const prepared = await prepareAiTurn(db, options.cipher, ref);
     if (prepared.kind === 'skip') {
       const owed = options.retried
-        ? await withTenant(db, { companyIds: [ref.companyId] }, (tx) => resumeRun(tx, ref))
+        ? await withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) => resumeRun(tx, ref))
         : null;
       if (!owed) return { status: 'skip', calls: 0, tokens: 0 };
       await deliverBot(owed, options);
@@ -239,7 +239,7 @@ export async function processBotAi(
       return { status: 'done', calls: 0, tokens: 0 };
     }
     const usage = {
-      companyId: ref.companyId,
+      workspaceId: ref.workspaceId,
       aiAgentId: prepared.call.aiAgentId,
       connectionId: prepared.call.connectionId,
       runId: ref.runId,
@@ -281,8 +281,8 @@ export async function processBotAi(
     };
     const mcpEntries = new Map(call.mcp.map((e) => [e.modelName, e]));
     const knowledge = (query: string) =>
-      withTenant(db, { companyIds: [ref.companyId] }, (tx) =>
-        searchKnowledge(tx, ref.companyId, query),
+      withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) =>
+        searchKnowledge(tx, ref.workspaceId, query),
       );
     const execute = createToolExecutor({
       offered: new Set(call.offered),
@@ -308,9 +308,9 @@ export async function processBotAi(
         // the boards open refresh as with a deal of the flow (87-bot-deal-fields criterion 15)
         const dealId = dealTouched(tool, r);
         if (dealId && call.contactId && options.realtime) {
-          const { companyId } = ref;
+          const { workspaceId } = ref;
           await options
-            .realtime({ companyId, kind: 'deal', dealId, contactId: call.contactId })
+            .realtime({ workspaceId, kind: 'deal', dealId, contactId: call.contactId })
             .catch(() => undefined);
         }
         return r;
@@ -434,7 +434,7 @@ export async function processBotMcp(
   // a committed write must not vanish quietly: the job fails and stays a day (review 10)
   if (!options.mcp) throw new UnrecoverableError('mcp_unavailable');
   const ref = {
-    companyId: job.companyId,
+    workspaceId: job.workspaceId,
     conversationId: job.conversationId,
     runId: job.runId,
     turn: job.turn,
@@ -459,7 +459,7 @@ export async function processBotMcp(
   return { status: 'done', calls };
 }
 
-/** The `bot-ai` consumer; a busy company's job goes back to delayed (criterion 20b). */
+/** The `bot-ai` consumer; a busy workspace's job goes back to delayed (criterion 20b). */
 export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?: number }): Worker {
   return new Worker(
     BOT_AI_QUEUE,

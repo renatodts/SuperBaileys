@@ -58,7 +58,7 @@ export interface StoreEventInput {
 }
 
 export interface EventOf {
-  companyId: string;
+  workspaceId: string;
   storeId: string;
 }
 
@@ -230,15 +230,15 @@ const lastDays = gt(storeEvents.at, sql`clock_timestamp() - ${KEPT_DAYS} * inter
 export async function listStoreEvents(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   q: { failed?: boolean; cursor?: string | undefined; limit?: number | undefined } = {},
 ): Promise<StoreEventPage> {
-  const role = a.roleIn(companyId);
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
   const limit = Math.min(EVENTS_PAGE, Math.max(1, q.limit ?? EVENTS_PAGE));
   const from = q.cursor === undefined ? null : cursorOf(q.cursor);
-  const [store] = await tx.select().from(stores).where(eq(stores.companyId, companyId));
+  const [store] = await tx.select().from(stores).where(eq(stores.workspaceId, workspaceId));
   const rows = await tx
     .select({
       e: storeEvents,
@@ -248,7 +248,7 @@ export async function listStoreEvents(
     .from(storeEvents)
     .where(
       and(
-        eq(storeEvents.companyId, companyId),
+        eq(storeEvents.workspaceId, workspaceId),
         lastDays,
         ...(q.failed ? [inArray(storeEvents.result, ['refused', 'failed'])] : []),
         ...(from
@@ -403,7 +403,7 @@ export async function retryStoreEvent(
     .select()
     .from(storeEvents)
     .where(and(eq(storeEvents.id, id), lastDays));
-  const role = e && a.roleIn(e.companyId);
+  const role = e && a.roleIn(e.workspaceId);
   if (!e || !role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
   const cannot = () => new InboxError(409, 'cannot_retry');
@@ -412,7 +412,7 @@ export async function retryStoreEvent(
   if (e.result !== 'failed' || !(kind || isCheck)) throw cannot();
   const [here] = await tx.select().from(stores).where(eq(stores.id, e.storeId));
   if (!here) throw cannot();
-  const of = { companyId: e.companyId, storeId: e.storeId };
+  const of = { workspaceId: e.workspaceId, storeId: e.storeId };
   if (isCheck) {
     if (here.active && here.ordersRunId !== e.key) throw cannot();
     await requestOrdersCheck(tx, a, e.storeId);
@@ -469,8 +469,8 @@ export async function noteWaiting(
           ];
   await tx.execute(sql`
     insert into store_events as e
-      (company_id, store_id, direction, key, type, record_id, version, result, code)
-    select t.company_id, t.store_id, 'out', t.message_id::text, ${type}, ${id}, t.version,
+      (workspace_id, store_id, direction, key, type, record_id, version, result, code)
+    select t.workspace_id, t.store_id, 'out', t.message_id::text, ${type}, ${id}, t.version,
       'failed', ${code}
     from ${table} t join stores s on s.id = t.store_id
     where t.store_id = ${store.id}::uuid and t.settled_version < t.version

@@ -10,32 +10,32 @@ import { leaving } from '../../form-dialog';
 import { rich, useT } from '../../i18n';
 import { EmptyState } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 import { NameDialog } from '../name-dialog';
 import { AgentSettings } from './settings';
 
-/** "Bots › AI agents" (13-ai-agents criteria 16, 17): the company's AI agents. */
+/** "Bots › AI agents" (13-ai-agents criteria 16, 17): the workspace's AI agents. */
 export function AiAgentList({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [list, setList] = useState<AiAgentItem[] | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
 
-  // the way here from an agent whose tools the company switched off
+  // the way here from an agent whose tools the workspace switched off
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('settings')) setSettings(true);
   }, []);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
       const [agents, conns] = await Promise.all([
-        api<AiAgentItem[]>(`/ai-agents?companyId=${companyId}`),
-        api<ConnectionChoice[]>(`/ai-connections?companyId=${companyId}`),
+        api<AiAgentItem[]>(`/ai-agents?workspaceId=${workspaceId}`),
+        api<ConnectionChoice[]>(`/ai-connections?workspaceId=${workspaceId}`),
       ]);
       setList(agents);
       setConnections(conns);
@@ -43,7 +43,7 @@ export function AiAgentList({ me }: { me: Me }) {
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -53,7 +53,7 @@ export function AiAgentList({ me }: { me: Me }) {
     try {
       const { id } = await api<{ id: string }>('/ai-agents', {
         method: 'POST',
-        body: { companyId, name },
+        body: { workspaceId, name },
       });
       window.location.href = `/bots/ai/${id}`;
       return leaving();
@@ -73,10 +73,10 @@ export function AiAgentList({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="agents"
-      company={company}
+      workspace={workspace}
       action={
         <>
-          <button type="button" disabled={!companyId} onClick={() => setSettings(true)}>
+          <button type="button" disabled={!workspaceId} onClick={() => setSettings(true)}>
             <Icon name="settings" /> {tr('settings.settings')}
           </button>
           {(connections ? connections.length > 0 : !failed) && (
@@ -92,10 +92,10 @@ export function AiAgentList({ me }: { me: Me }) {
         </>
       }
     >
-      {settings && companyId && (
+      {settings && workspaceId && (
         <AgentSettings
-          key={companyId}
-          companyId={companyId}
+          key={workspaceId}
+          workspaceId={workspaceId}
           agents={list}
           onClose={() => setSettings(false)}
         />

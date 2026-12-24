@@ -9,7 +9,7 @@ import {
   createHttpCredential,
   deleteHttpCredential,
   HTTP_CIPHER_INFO,
-  HTTP_CREDENTIALS_PER_COMPANY,
+  HTTP_CREDENTIALS_PER_WORKSPACE,
   type HttpCredentialInput,
   listHttpCredentials,
   openCredential,
@@ -17,7 +17,7 @@ import {
 } from '../src/http-credentials.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
-import { auditLog, companies, httpCredentials, users } from '../src/schema.js';
+import { auditLog, httpCredentials, users, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -34,7 +34,7 @@ let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 
 const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -42,7 +42,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 6 });
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     const [u] = await tx
@@ -73,8 +73,8 @@ const bearer = (name: string, over: Partial<HttpCredentialInput> = {}): HttpCred
   secret: { value: 'segredo-muito-longo' },
   ...over,
 });
-const create = (input: HttpCredentialInput, company = id.x, who = admin) =>
-  inScope((tx) => createHttpCredential(tx, who, cipher, company, input));
+const create = (input: HttpCredentialInput, workspace = id.x, who = admin) =>
+  inScope((tx) => createHttpCredential(tx, who, cipher, workspace, input));
 const update = (cid: string, input: HttpCredentialInput, who = admin) =>
   inScope((tx) => updateHttpCredential(tx, who, cipher, cid, input));
 const rowOf = async (cid: string) => {
@@ -167,7 +167,7 @@ describe('the vault', () => {
     for (const x of both) {
       if (x.status === 'rejected') expect(x.reason).toMatchObject({ code: 'name_taken' });
     }
-    // the same name is free in another company
+    // the same name is free in another workspace
     await create(bearer('Dupla'), id.y);
   });
 
@@ -188,7 +188,7 @@ describe('the vault', () => {
 
   it('a credential a flow uses cannot be deleted nor change site (4)', async () => {
     const c = await create(bearer('Em uso'));
-    const f = await inScope((tx) => createAgent(tx, admin, { companyId: id.x, name: 'Pedidos' }));
+    const f = await inScope((tx) => createAgent(tx, admin, { workspaceId: id.x, name: 'Pedidos' }));
     await inScope((tx) => updateAgent(tx, admin, f.id, { flow: flowWith(c.id) }));
     const used = { status: 409, code: 'credential_in_use', detail: { flows: ['Pedidos'] } };
     await expect(inScope((tx) => deleteHttpCredential(tx, admin, c.id))).rejects.toMatchObject(
@@ -198,7 +198,7 @@ describe('the vault', () => {
     await update(c.id, bearer('Em uso', { secret: { value: 'trocado-ok' } }));
     const listed = await inScope((tx) => listHttpCredentials(tx, admin, id.x));
     expect(listed.find((x) => x.id === c.id)?.flows).toEqual(['Pedidos']);
-    // a flow takes only the company's credentials, on their own site (9)
+    // a flow takes only the workspace's credentials, on their own site (9)
     const refused = async (flow: Flow) =>
       inScope((tx) => updateAgent(tx, admin, f.id, { flow })).then(
         () => null,
@@ -211,14 +211,14 @@ describe('the vault', () => {
     ]);
   });
 
-  it('only admins of the company; other companies and agencies see nothing (1)', async () => {
+  it('only admins of the workspace; other workspaces see nothing (1)', async () => {
     const c = await create(bearer('Privada'));
     await expect(create(bearer('N'), id.x, agent)).rejects.toMatchObject({ status: 403 });
     await expect(inScope((tx) => listHttpCredentials(tx, agent, id.x))).rejects.toMatchObject({
       status: 403,
     });
     await expect(update(c.id, bearer('N'), agent)).rejects.toMatchObject({ status: 403 });
-    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) =>
+    const other = await withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
       tx.select().from(httpCredentials),
     );
     expect(other).toEqual([]);
@@ -238,9 +238,9 @@ describe('the vault', () => {
     );
   });
 
-  it('stops at the limit of the company (2)', async () => {
+  it('stops at the limit of the workspace (2)', async () => {
     const n = (await inScope((tx) => listHttpCredentials(tx, admin, id.y))).length;
-    for (let i = n; i < HTTP_CREDENTIALS_PER_COMPANY; i++) await create(bearer(`c${i}`), id.y);
+    for (let i = n; i < HTTP_CREDENTIALS_PER_WORKSPACE; i++) await create(bearer(`c${i}`), id.y);
     await expect(create(bearer('demais'), id.y)).rejects.toMatchObject({
       code: 'too_many_credentials',
     });

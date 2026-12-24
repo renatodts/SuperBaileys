@@ -21,9 +21,9 @@ import {
   isEmail,
   listAccounts,
   listAudit,
-  listCompanies,
   listInvitations,
   listMembers,
+  listOwnWorkspaces,
   listWorkspaces,
   type Manager,
   MODES,
@@ -34,15 +34,15 @@ import {
   type PanelPin,
   pinHolds,
   removeMember,
-  renameCompany,
+  renameWorkspace,
   revokeInvitation,
   schema,
-  setCompanyStatus,
   setCurrency,
   setMemberRole,
   setMode,
   setupNeeded,
   setWorkspaceLimits,
+  setWorkspaceStatus,
   storesOn,
   type Tx,
   useReset,
@@ -129,14 +129,14 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     const r = await requestAccess(db, req, u);
     if (!r) throw new InboxError(404, 'not_found');
     const { access, pin, isSuperAdmin } = r;
-    const companyId = pin?.companyId ?? null;
-    const { token } = await createSession(db, userId, undefined, companyId);
+    const workspaceId = pin?.workspaceId ?? null;
+    const { token } = await createSession(db, userId, undefined, workspaceId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: u.id, name: u.name, email: u.email },
       isSuperAdmin,
-      companyId,
+      workspaceId,
       expiresAt: new Date(),
     };
     return c.meOf({ session, access, actor: actorFor(session, access) });
@@ -157,8 +157,8 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         name: name80,
         email: z.string().max(320),
         password,
-        // 45-default-org criterion 4: names the default company
-        companyName: name80,
+        // 45-default-org criterion 4: names the default workspace
+        workspaceName: name80,
         // 91-operation-mode criterion 2
         mode: z.enum(MODES).optional(),
         // 103-platform-currency criterion 2
@@ -192,11 +192,11 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return fn(req, reply, { id: auth.session.user.id, name: auth.session.user.name });
     });
   const sys = <T>(fn: (tx: Tx) => Promise<T>) => withSystem(ownerDb, fn);
-  /** The super-admin as who manages one company, a member of it or not. */
+  /** The super-admin as who manages one workspace, a member of it or not. */
   const platform = (actor: AuditActor, id: string): Manager => ({
     id: String(actor.id),
     name: actor.name,
-    adminCompanyIds: [id],
+    adminWorkspaceIds: [id],
     platform: true,
   });
 
@@ -240,7 +240,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         req,
       );
       return sys(async (tx) => {
-        if (b.name !== undefined) await renameCompany(tx, platform(actor, id), id, b.name);
+        if (b.name !== undefined) await renameWorkspace(tx, platform(actor, id), id, b.name);
         if (b.limits !== undefined) await setWorkspaceLimits(tx, actor, id, b.limits);
         return (await listWorkspaces(tx, id))[0];
       });
@@ -254,7 +254,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       `/admin/workspaces/:id/${path}`,
       superAdmin(async (req, _reply, actor) => {
         const id = param(req, 'id');
-        return sys((tx) => setCompanyStatus(tx, actor, id, status));
+        return sys((tx) => setWorkspaceStatus(tx, actor, id, status));
       }),
     );
   }
@@ -359,7 +359,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // ---------------------------------------------------------------- team (S4)
 
-  /** An admin of a company, in the scope of those they are an admin of (criterion 20). */
+  /** An admin of a workspace, in the scope of those they are an admin of (criterion 20). */
   const managing = <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, m: Manager, auth: Auth) => Promise<T>,
   ) =>
@@ -371,15 +371,15 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
   const as = <T>(m: Manager, fn: (tx: Tx) => Promise<T>) => withTenant(db, manageCtx(m), fn);
 
   app.get(
-    '/account/companies',
-    managing(async (_req, _reply, m) => as(m, (tx) => listCompanies(tx))),
+    '/account/workspaces',
+    managing(async (_req, _reply, m) => as(m, (tx) => listOwnWorkspaces(tx))),
   );
   app.patch(
-    '/account/companies/:id',
+    '/account/workspaces/:id',
     managing(async (req, _reply, m) => {
       const id = param(req, 'id');
       const b = body(z.object({ name: name80 }), req);
-      const row = await as(m, (tx) => renameCompany(tx, m, id, b.name));
+      const row = await as(m, (tx) => renameWorkspace(tx, m, id, b.name));
       return { id: row?.id, name: row?.name, status: row?.status };
     }),
   );
@@ -387,7 +387,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/account/members',
     managing(async (_req, _reply, m) => as(m, (tx) => listMembers(tx))),
   );
-  /** Who acts on the people of a company, and where: its admin, or the super-admin on any (118). */
+  /** Who acts on the people of a workspace, and where: its admin, or the super-admin on any (118). */
   type Manages = <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, m: Manager) => Promise<T>,
   ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
@@ -404,25 +404,25 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     ),
   );
   for (const [base, by] of [
-    ['/account/companies', managing],
+    ['/account/workspaces', managing],
     ['/admin/workspaces', operating],
   ] as [string, Manages][]) {
     app.put(
       `${base}/:id/members/:userId`,
       by(async (req, _reply, m) => {
-        const companyId = param(req, 'id');
+        const workspaceId = param(req, 'id');
         const userId = param(req, 'userId');
         const { role } = body(z.object({ role: z.enum(['admin', 'agent']) }), req);
-        await as(m, (tx) => setMemberRole(tx, m, companyId, userId, role));
-        return { companyId, userId, role };
+        await as(m, (tx) => setMemberRole(tx, m, workspaceId, userId, role));
+        return { workspaceId, userId, role };
       }),
     );
     app.delete(
       `${base}/:id/members/:userId`,
       by(async (req, reply, m) => {
-        const companyId = param(req, 'id');
+        const workspaceId = param(req, 'id');
         const userId = param(req, 'userId');
-        const released = await as(m, (tx) => removeMember(tx, m, companyId, userId));
+        const released = await as(m, (tx) => removeMember(tx, m, workspaceId, userId));
         for (const r of released) await c.publish({ ...r, kind: 'conversation' });
         return reply.code(204).send();
       }),
@@ -437,14 +437,14 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
   app.post(
     '/account/invitations',
     managing(async (req, reply, m) => {
-      const b = body(invited.extend({ companyId: uuid }), req);
+      const b = body(invited.extend({ workspaceId: uuid }), req);
       return reply.code(201).send(await as(m, (tx) => createInvitation(tx, m, b)));
     }),
   );
   app.post(
     '/admin/workspaces/:id/invitations',
     operating(async (req, reply, m) => {
-      const b = { ...body(invited, req), companyId: param(req, 'id') };
+      const b = { ...body(invited, req), workspaceId: param(req, 'id') };
       return reply.code(201).send(await as(m, (tx) => createInvitation(tx, m, b)));
     }),
   );
@@ -468,20 +468,20 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/account/audit',
     managing(async (req, _reply, m) => {
       const asked = z
-        .object({ cursor: z.string().optional(), companyId: uuid.optional() })
+        .object({ cursor: z.string().optional(), workspaceId: uuid.optional() })
         .safeParse(req.query);
       if (!asked.success) throw new InboxError(400, 'invalid_request');
       const q = asked.data;
-      return as(m, (tx) => listAudit(tx, q.cursor, q.companyId));
+      return as(m, (tx) => listAudit(tx, q.cursor, q.workspaceId));
     }),
   );
 
   // ---------------------------------------------------------------- invitations (S5)
 
   // 06-white-label criterion 18b, 80-company-brand 8: on a domain, an invitation of another
-  // company is not found.
+  // workspace is not found.
   const pinnedOk = async (pin: PanelPin | null, view: InvitationView) => {
-    if (!(await pinHolds(db, pin, view.companyId))) throw new InboxError(404, 'not_found');
+    if (!(await pinHolds(db, pin, view.workspaceId))) throw new InboxError(404, 'not_found');
   };
 
   /** The account behind an e-mail and its password, under the login's own limits. */
@@ -503,7 +503,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     // criterion 23: the invite page shows the brand of who invites
     // `passwordHere`: signing in on this domain comes only after accepting, so the page asks for the
     // password of an account that exists (break H3 of 80)
-    return { ...view, brand: await brandOfPanel(db, view.companyId), passwordHere: pin !== null };
+    return { ...view, brand: await brandOfPanel(db, view.workspaceId), passwordHere: pin !== null };
   });
 
   app.post('/invitations/:token/accept', async (req, reply) => {

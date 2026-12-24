@@ -26,7 +26,7 @@ async function noSideScroll(page: Page) {
 
 test('a credential, an HTTP block and its test', async ({ page }, info) => {
   const name = `Loja ${info.project.name}`;
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
 
   // the vault (criteria 1-3)
@@ -61,7 +61,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   // the block (criteria 6, 7): added from the palette, its fields in the panel
   const created = await page.request.post('/api/bot-agents', {
     headers: CSRF,
-    data: { companyId, name: `Pedidos ${info.project.name}` },
+    data: { workspaceId, name: `Pedidos ${info.project.name}` },
   });
   const { id } = (await created.json()) as { id: string };
   const stored = await page.request.patch(`/api/bot-agents/${id}`, {
@@ -138,11 +138,11 @@ test('a webhook of a flow, from its form to a call from another system', async (
   page,
   playwright,
 }, info) => {
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
   const created = await page.request.post('/api/bot-agents', {
     headers: CSRF,
-    data: { companyId, name: `Avisos ${info.project.name}` },
+    data: { workspaceId, name: `Avisos ${info.project.name}` },
   });
   const { id } = (await created.json()) as { id: string };
   await page.goto(`/bots/${id}`);

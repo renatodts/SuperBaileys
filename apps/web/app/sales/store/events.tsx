@@ -7,10 +7,10 @@ import { EventList, useStoreEvents } from './event-list';
 const PAGE = 50;
 
 /** What went to the store and came from it (73-store-check criterion 14). */
-export function CompanyEvents({ companyId }: { companyId: string }) {
+export function WorkspaceEvents({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const [failed, setFailed] = useState(false);
-  const events = useStoreEvents({ companyId, failed, limit: PAGE });
+  const events = useStoreEvents({ workspaceId, failed, limit: PAGE });
   return (
     <>
       <fieldset className="tabs status-filter">

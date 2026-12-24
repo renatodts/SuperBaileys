@@ -46,8 +46,8 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize(size);
 }
 
-async function turnOff(page: Page, companyId: string) {
-  const r = await page.request.get(`/api/stores?companyId=${companyId}`);
+async function turnOff(page: Page, workspaceId: string) {
+  const r = await page.request.get(`/api/stores?workspaceId=${workspaceId}`);
   const { store } = (await r.json()) as { store: { id: string } | null };
   if (!store) return;
   await page.request.post(`/api/stores/${store.id}/active`, {
@@ -64,12 +64,12 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
   page,
 }) => {
   await login(page);
-  const { otherCompanyId } = seeded();
+  const { otherWorkspaceId } = seeded();
   const tag = `Loja ${test.info().project.name}`;
   const made = await page.request.post('/api/contacts', {
     headers: CSRF,
     data: {
-      companyId: otherCompanyId,
+      workspaceId: otherWorkspaceId,
       name: `${tag} cliente`,
       phone: `55119${String(Date.now()).slice(-8)}`,
     },
@@ -87,8 +87,8 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(page.getByRole('heading', { name: 'Dados', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Produtos' })).toHaveCount(0);
 
-    // one link from Sales to its settings, on the same company (92-sales-tabs)
-    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    // one link from Sales to its settings, on the same workspace (92-sales-tabs)
+    await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
     await page.getByRole('link', { name: 'Configurar' }).click();
     await page.getByRole('main').getByRole('button', { name: 'Loja', exact: true }).click();
     // the second size finds the connection of the first
@@ -145,7 +145,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await fits(page);
     // it sends from then on; this test is about the products alone, so an admin turns that off (AD-131)
     const shown = (await (
-      await page.request.get(`/api/stores?companyId=${otherCompanyId}`)
+      await page.request.get(`/api/stores?workspaceId=${otherWorkspaceId}`)
     ).json()) as { store: { id: string; sales: { sending: boolean } } };
     expect(shown.store.sales.sending).toBe(true);
     await page.request.post(`/api/stores/${shown.store.id}/sending`, {
@@ -269,7 +269,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(page.locator('.deal-worth')).toContainText(money('170,00'));
   } finally {
-    await turnOff(page, otherCompanyId);
+    await turnOff(page, otherWorkspaceId);
     await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
     sim.reset();
   }
@@ -281,7 +281,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   test.slow();
   await login(page);
   const s = seeded();
-  const { companyId } = s;
+  const { workspaceId } = s;
   const project = test.info().project.name;
   const contactId = s.buyers[project];
   if (!contactId) throw new Error('no contact seeded');
@@ -297,7 +297,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   // the second size finds the store of the first, at another address
   const { store } = await call<{ store: { id: string } | null }>(
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -305,10 +305,10 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   };
   const { id: storeId } = store
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   await call('POST', `/stores/${storeId}/active`, { active: true });
-  const numbers = await call<{ id: string; company: { id: string } }[]>('GET', '/numbers');
-  const numberId = numbers.find((n) => n.company.id === companyId)?.id;
+  const numbers = await call<{ id: string; workspace: { id: string } }[]>('GET', '/numbers');
+  const numberId = numbers.find((n) => n.workspace.id === workspaceId)?.id;
   await call('POST', `/contacts/${contactId}/conversations`, { numberId });
   const deal = await call<{ id: string }>('POST', '/deals', {
     contactId,
@@ -318,9 +318,9 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   const products = page.getByRole('region', { name: 'Produtos' });
   const section = page.getByRole('region', { name: 'Próximo passo' });
   try {
-    // the company turns the sending on and says who may do what, in one save (criteria 1, 4)
+    // the workspace turns the sending on and says who may do what, in one save (criteria 1, 4)
     await call('POST', `/stores/${storeId}/sending`, { sending: false });
-    const card = await openStorePart(page, companyId, 'Vendas');
+    const card = await openStorePart(page, workspaceId, 'Vendas');
     const toggle = card.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
@@ -467,7 +467,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(section.getByText(/A loja ainda não sabe da última mudança/)).toBeVisible();
     await expect(link).toHaveCount(0);
     delete sim.state.saleFaults[deal.id];
-    await openStorePart(page, companyId, 'Vendas');
+    await openStorePart(page, workspaceId, 'Vendas');
     await expect(card.getByText('1 venda esperando para ser enviada.')).toBeVisible();
     // off drops nothing that the store already knows, and on again catches up (criterion 2)
     await toggle.click();
@@ -491,7 +491,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await fits(page);
     await shot(page, 'paid');
   } finally {
-    await turnOff(page, companyId);
+    await turnOff(page, workspaceId);
     await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
     sim.reset();
   }

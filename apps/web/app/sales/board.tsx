@@ -15,11 +15,11 @@ import { DealSummary } from './deals';
 import type { useFunnelChoice } from './funnels';
 
 /**
- * "In negotiation" and "Lost" (09-sales S1, S2, S4; 92-sales-tabs criterion 7): the company's funnel as a
+ * "In negotiation" and "Lost" (09-sales S1, S2, S4; 92-sales-tabs criterion 7): the workspace's funnel as a
  * kanban of its deals by stage. A won deal is in the list of the won ones.
  */
 export function SalesBoard({
-  companyId,
+  workspaceId,
   funnel,
   funnels,
   setFunnels,
@@ -34,7 +34,7 @@ export function SalesBoard({
   made,
   shown,
 }: {
-  companyId: string;
+  workspaceId: string;
   funnel: ReturnType<typeof useFunnelChoice>;
   /** Kept outside, so that the choice stays on screen from one tab to the other. */
   funnels: FunnelCount[];
@@ -71,7 +71,7 @@ export function SalesBoard({
   const loadRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async () => {
     const p = filterParams();
-    p.set('companyId', companyId);
+    p.set('workspaceId', workspaceId);
     if (funnelId) p.set('pipelineId', funnelId);
     const ticket = ++latest.current;
     try {
@@ -93,7 +93,7 @@ export function SalesBoard({
       if (err instanceof ApiError && err.code === 'pipeline_not_found') forget();
       else setFailed(true);
     }
-  }, [companyId, funnelId, forget, filterParams, shown, setFunnels]);
+  }, [workspaceId, funnelId, forget, filterParams, shown, setFunnels]);
 
   // what runs later reads the funnel on screen by then, not the one it started with
   loadRef.current = load;
@@ -106,7 +106,7 @@ export function SalesBoard({
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useRealtime(
     (e) => {
-      if (e.kind !== 'deal' || e.companyId !== companyId) return;
+      if (e.kind !== 'deal' || e.workspaceId !== workspaceId) return;
       if (pending.current) clearTimeout(pending.current);
       // a card being dragged or saved keeps its place until the move ends (48-screen-layout 33)
       const later = () => {

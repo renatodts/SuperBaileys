@@ -4,7 +4,7 @@ import { en, pt } from './tr';
 
 // 46-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
 describe('connection_in_use text', () => {
-  const a = (name: string, company: string) => ({ name, company });
+  const a = (name: string, workspace: string) => ({ name, workspace });
   it('one agent', () => {
     expect(inUseText(pt, { agents: 1, agentNames: [a('Vendas', 'Loja X')] })).toBe(
       'Em uso pelo agente Vendas (Loja X). Troque a conexão antes de excluir.',
@@ -15,11 +15,11 @@ describe('connection_in_use text', () => {
       'Em uso pelos agentes A (X), B (X) e C (Y). Troque a conexão antes de excluir.',
     );
   });
-  it('companies only, one and several', () => {
-    expect(inUseText(pt, { agents: 0, transcriptions: 1, companies: ['Loja X'] })).toBe(
+  it('workspaces only, one and several', () => {
+    expect(inUseText(pt, { agents: 0, transcriptions: 1, workspaces: ['Loja X'] })).toBe(
       'Em uso pela transcrição de áudio de Loja X. Troque a conexão antes de excluir.',
     );
-    expect(inUseText(pt, { agents: 0, transcriptions: 2, companies: ['Loja X', 'Loja Y'] })).toBe(
+    expect(inUseText(pt, { agents: 0, transcriptions: 2, workspaces: ['Loja X', 'Loja Y'] })).toBe(
       'Em uso pela transcrição de áudio de Loja X e Loja Y. Troque a conexão antes de excluir.',
     );
   });
@@ -28,7 +28,7 @@ describe('connection_in_use text', () => {
       agents: 1,
       agentNames: [a('Lia', 'Acme')],
       transcriptions: 1,
-      companies: ['Acme'],
+      workspaces: ['Acme'],
     };
     expect(inUseText(pt, body)).toContain('Lia (Acme) e pela transcrição');
     expect(inUseText(en, body)).toBe(
@@ -39,7 +39,7 @@ describe('connection_in_use text', () => {
   it('both, with "and N more"', () => {
     const names = Array.from({ length: 10 }, (_, i) => a(`A${i}`, 'X'));
     expect(
-      inUseText(pt, { agents: 12, agentNames: names, transcriptions: 1, companies: ['Loja Y'] }),
+      inUseText(pt, { agents: 12, agentNames: names, transcriptions: 1, workspaces: ['Loja Y'] }),
     ).toBe(
       `Em uso pelos agentes ${names.map((n) => `${n.name} (X)`).join(', ')} e mais 2; e pela transcrição de áudio de Loja Y. Troque a conexão antes de excluir.`,
     );

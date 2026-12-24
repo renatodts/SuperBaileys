@@ -78,7 +78,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   page,
 }, info) => {
   const tag = info.project.name;
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   const title = `Trocas ${tag}`;
   await login(page, E2E_MANAGER_EMAIL);
 
@@ -90,7 +90,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   );
   await expect(page.getByRole('note').first()).toContainText('podem citar qualquer trecho');
   const pick = page.getByLabel('Workspace');
-  if (await pick.count()) await pick.selectOption(companyId);
+  if (await pick.count()) await pick.selectOption(workspaceId);
   await page.getByRole('button', { name: 'Adicionar texto' }).click();
   const form = page.getByRole('form', { name: 'Novo texto' });
   await expect(form.getByRole('note')).toContainText('podem citar qualquer trecho');
@@ -105,7 +105,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   const conn = await addConnection({ name: `Base ${tag}`, baseUrl: base, apiKey: 'sk-e2e-kb' });
   const agent = await page.request.post('/api/ai-agents', {
     headers: CSRF,
-    data: { companyId, name: `Base ${tag}` },
+    data: { workspaceId, name: `Base ${tag}` },
   });
   const { id } = (await agent.json()) as { id: string };
   const patched = await page.request.patch(`/api/ai-agents/${id}`, {
@@ -128,7 +128,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   await noSideScroll(page);
 
   await page.goto('/bots/knowledge');
-  if (await pick.count()) await pick.selectOption(companyId);
+  if (await pick.count()) await pick.selectOption(workspaceId);
   const again = page.getByRole('row', { name: new RegExp(title) });
   await moreOption(again, 'Excluir');
   const dialog = page.getByRole('dialog', { name: 'Excluir' });

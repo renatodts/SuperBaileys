@@ -24,7 +24,7 @@ export const builder = {
   thisProposalHasAlreadyBeenApplied: 'This proposal has already been applied.',
   thisChangeCanNoLongerBe: 'This change can no longer be undone.',
   thisModelIsNoLongerAvailable: 'This model is no longer available. Choose another and send again.',
-  theCompanyHasReachedTheLimit:
+  theWorkspaceHasReachedTheLimit:
     'The workspace has reached the limit of bots (20) or AI agents (50).',
   theProposalHasAValueThat: "The proposal has a value that can't be saved. Ask the AI to redo it.",
   undoTheLastChangeApplied: 'Undo the last change applied?',

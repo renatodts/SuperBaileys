@@ -5,6 +5,7 @@ import { type Brand, brandOrDefault, DEFAULT_BRAND } from './brand';
 import { translator } from './i18n';
 import { CURRENCY_COOKIE, pickCurrency } from './i18n/currency';
 import { LOCALE_COOKIE, type Locale, pickLocale } from './i18n/locale';
+import { NAMES } from './names';
 import { pickTheme, THEME_COOKIE } from './theme';
 import type { Me } from './types';
 import { UNKNOWN_VERSION, type VersionInfo } from './version';
@@ -15,10 +16,11 @@ const fetchMe = cache(async (): Promise<Response | null> => {
   if (!cookie) return null;
   const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3001';
   const h = await headers();
-  // the host pins the session to the agency of that domain (06-white-label criterion 18a)
+  // the host pins the session to the workspace of that domain (06-white-label criterion 18a)
   const host = hostHeader(h);
   return fetch(`${api}/me`, {
     headers: {
+      ...NAMES,
       cookie: `sb_session=${cookie.value}`,
       'x-forwarded-proto': h.get('x-forwarded-proto') ?? 'http',
       ...(host ? { 'x-forwarded-host': host } : {}),
@@ -58,6 +60,7 @@ export async function loadVersion(): Promise<VersionInfo> {
     const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3001';
     const res = await fetch(`${api}/admin/version`, {
       headers: {
+        ...NAMES,
         ...(cookie ? { cookie: `sb_session=${cookie.value}` } : {}),
         ...(host ? { 'x-forwarded-host': host } : {}),
       },
@@ -136,6 +139,7 @@ export const loadBrand = cache(async (): Promise<Brand> => {
     const host = hostHeader(h);
     const res = await fetch(`${api}/branding`, {
       headers: {
+        ...NAMES,
         ...(cookie ? { cookie: `sb_session=${cookie.value}` } : {}),
         ...(host ? { 'x-forwarded-host': host } : {}),
       },

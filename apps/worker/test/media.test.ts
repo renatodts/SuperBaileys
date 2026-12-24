@@ -48,11 +48,11 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   mediaQ = new Queue(waMediaQueueName(number.id), { connection: redis, prefix });
   expiryQ = new Queue(MEDIA_QUEUES.expiry, { connection: redis, prefix });
 });
@@ -70,7 +70,7 @@ afterAll(async () => {
 
 const tenant = () => ({
   numberId: number.id,
-  companyId: number.companyId,
+  workspaceId: number.workspaceId,
 });
 let seq = 0;
 const inbound = (extra: Record<string, unknown> = {}) => ({
@@ -244,7 +244,7 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
     const [row] = await withSystem(owner.db, (tx) =>
       tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, e.waMessageId)),
     );
-    const page = await withTenant(app.db, { companyIds: [number.companyId] }, (tx) =>
+    const page = await withTenant(app.db, { workspaceIds: [number.workspaceId] }, (tx) =>
       listMessages(tx, row?.conversationId as string),
     );
     expect(page.items.find((i) => i.id === row?.id)?.media?.status).toBe('too_large');
@@ -270,7 +270,7 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
       app.db,
       update(stored.waMessageId, { status: 'stored', key: 'kk', size: 4 }),
     );
-    const ctx = { companyIds: [number.companyId] };
+    const ctx = { workspaceIds: [number.workspaceId] };
     const items = async () => {
       const [row] = await withSystem(owner.db, (tx) =>
         tx
@@ -416,7 +416,7 @@ describe('26-history-sync: the history lane (criteria 7, 10)', () => {
     // the number's sync progress moved: one `history` event, ids only (28-history-progress criterion 7)
     expect(events.filter((x) => x.kind === 'history')).toEqual([
       {
-        companyId: number.companyId,
+        workspaceId: number.workspaceId,
         kind: 'history',
         numberId: number.id,
       },

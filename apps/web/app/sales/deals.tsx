@@ -37,7 +37,7 @@ export function DealSummary({
   showStage,
 }: {
   deal: DealItem;
-  /** In a list; `funnel` names it too, in a company with several. */
+  /** In a list; `funnel` names it too, in a workspace with several. */
   showStage?: 'stage' | 'funnel';
 }) {
   const tr = useT();
@@ -191,7 +191,7 @@ export function ContactDeals({
   userId,
   onCreated,
 }: {
-  contact: PickedContact & { companyId: string };
+  contact: PickedContact & { workspaceId: string };
   /** The person at the panel, the owner a new deal starts with. */
   userId: string;
   /** The contact page reloads, so "Delete" goes away (criterion 34). */
@@ -199,7 +199,7 @@ export function ContactDeals({
 }) {
   const tr = useT();
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
-  const several = (useFunnels(contact.companyId).funnels?.length ?? 0) > 1;
+  const several = (useFunnels(contact.workspaceId).funnels?.length ?? 0) > 1;
   const [creating, setCreating] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(listRef, deals?.length ?? 0);
@@ -242,7 +242,7 @@ export function ContactDeals({
         {hasMore && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
         {creating && (
           <NewDealDialog
-            companyId={contact.companyId}
+            workspaceId={contact.workspaceId}
             userId={userId}
             contact={contact}
             onClose={() => setCreating(false)}

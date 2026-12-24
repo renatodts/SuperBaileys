@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function NumbersPage() {
   const me = await requireMe();
-  // 06-white-label criterion 26: no numbers page for someone with no company to work in
+  // 06-white-label criterion 26: no numbers page for someone with no workspace to work in
   if (!canWork(me)) redirect('/');
   return <Numbers me={me} />;
 }

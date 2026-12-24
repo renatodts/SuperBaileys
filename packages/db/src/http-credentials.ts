@@ -5,15 +5,15 @@ import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { botAgents, companies, httpCredentials } from './schema.js';
+import { botAgents, httpCredentials, workspaces } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The credential vault of a company (51-http-integrations S1, door 1): what the "HTTP request"
+// The credential vault of a workspace (51-http-integrations S1, door 1): what the "HTTP request"
 // step signs in with. The secret goes in and never comes out: no view, audit row or error carries
 // it, not even a hint. Only `openCredential`, called right before a request, reads it.
 
 export const HTTP_CIPHER_INFO = 'http_credentials/v1';
-export const HTTP_CREDENTIALS_PER_COMPANY = 50;
+export const HTTP_CREDENTIALS_PER_WORKSPACE = 50;
 export const HTTP_CREDENTIAL_KINDS = ['header', 'bearer', 'basic'] as const;
 export type HttpCredentialKind = (typeof HTTP_CREDENTIAL_KINDS)[number];
 const NAME_MAX = 60;
@@ -41,7 +41,7 @@ export interface HttpCredentialView {
   kind: HttpCredentialKind;
   host: string;
   headerName: string | null;
-  /** Names of the company's flows that use it. */
+  /** Names of the workspace's flows that use it. */
   flows: string[];
 }
 
@@ -50,8 +50,8 @@ type Row = typeof httpCredentials.$inferSelect;
 const bad = (field: string) => new InboxError(400, 'invalid_credential', { field });
 const aadOf = (id: string) => `http_credentials:${id}:secret`;
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -125,12 +125,12 @@ export function openCredential(cipher: AuthCipher, row: Row): OpenCredential {
     : { name: row.headerName ?? '', value, mask: [value] };
 }
 
-/** Names of the company's flows whose `http` steps use each credential. */
-async function flowsUsing(tx: Tx, companyId: string): Promise<Map<string, string[]>> {
+/** Names of the workspace's flows whose `http` steps use each credential. */
+async function flowsUsing(tx: Tx, workspaceId: string): Promise<Map<string, string[]>> {
   const rows = await tx
     .select({ name: botAgents.name, flow: botAgents.flow })
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId))
+    .where(eq(botAgents.workspaceId, workspaceId))
     .orderBy(asc(botAgents.name));
   const out = new Map<string, string[]>();
   for (const r of rows) {
@@ -157,15 +157,15 @@ const view = (r: Row, flows: string[]): HttpCredentialView => ({
 export async function listHttpCredentials(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<HttpCredentialView[]> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const rows = await tx
     .select()
     .from(httpCredentials)
-    .where(eq(httpCredentials.companyId, companyId))
+    .where(eq(httpCredentials.workspaceId, workspaceId))
     .orderBy(sql`lower(${httpCredentials.name})`, asc(httpCredentials.id));
-  const uses = await flowsUsing(tx, companyId);
+  const uses = await flowsUsing(tx, workspaceId);
   return rows.map((r) => view(r, uses.get(r.id) ?? []));
 }
 
@@ -176,27 +176,27 @@ async function rowOf(tx: Tx, a: AiActor, id: string): Promise<Row> {
     .where(eq(httpCredentials.id, id))
     .for('update');
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
-/** Serialises the limit and the names among the saves of a company. */
-async function lockCompany(tx: Tx, companyId: string): Promise<void> {
+/** Serialises the limit and the names among the saves of a workspace. */
+async function lockWorkspace(tx: Tx, workspaceId: string): Promise<void> {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
 }
 
-async function refuseTaken(tx: Tx, companyId: string, name: string, except?: string) {
+async function refuseTaken(tx: Tx, workspaceId: string, name: string, except?: string) {
   const rows = await tx
     .select({ id: httpCredentials.id })
     .from(httpCredentials)
     .where(
       and(
-        eq(httpCredentials.companyId, companyId),
+        eq(httpCredentials.workspaceId, workspaceId),
         sql`lower(${httpCredentials.name}) = lower(${name})`,
       ),
     );
@@ -208,28 +208,28 @@ export async function createHttpCredential(
   tx: Tx,
   a: AiActor,
   cipher: AuthCipher,
-  companyId: string,
+  workspaceId: string,
   input: HttpCredentialInput,
 ): Promise<HttpCredentialView> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const name = cleanName(input.name);
   const host = cleanHost(input.host);
   const headerName = cleanHeaderName(input.kind, input.headerName);
   if (!input.secret) throw new InboxError(400, 'secret_required');
   const secret = cleanSecret(input.kind, input.secret);
-  await lockCompany(tx, companyId);
+  await lockWorkspace(tx, workspaceId);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(httpCredentials)
-    .where(eq(httpCredentials.companyId, companyId));
-  if (n >= HTTP_CREDENTIALS_PER_COMPANY) throw new InboxError(409, 'too_many_credentials');
-  await refuseTaken(tx, companyId, name);
+    .where(eq(httpCredentials.workspaceId, workspaceId));
+  if (n >= HTTP_CREDENTIALS_PER_WORKSPACE) throw new InboxError(409, 'too_many_credentials');
+  await refuseTaken(tx, workspaceId, name);
   const id = randomUUID();
   const [row] = await tx
     .insert(httpCredentials)
     .values({
       id,
-      companyId,
+      workspaceId,
       name,
       kind: input.kind,
       host,
@@ -238,7 +238,7 @@ export async function createHttpCredential(
     })
     .returning();
   await audit(tx, a, {
-    companyId,
+    workspaceId,
     action: 'http_credential.create',
     targetType: 'http_credential',
     targetId: id,
@@ -259,7 +259,7 @@ export async function updateHttpCredential(
   const name = cleanName(input.name);
   const host = cleanHost(input.host);
   const headerName = cleanHeaderName(input.kind, input.headerName);
-  const flows = (await flowsUsing(tx, row.companyId)).get(id) ?? [];
+  const flows = (await flowsUsing(tx, row.workspaceId)).get(id) ?? [];
   if (host !== row.host && flows.length > 0) {
     throw new InboxError(409, 'credential_in_use', { flows });
   }
@@ -268,8 +268,8 @@ export async function updateHttpCredential(
   }
   const secret = input.secret ? cleanSecret(input.kind, input.secret) : null;
   if (name !== row.name) {
-    await lockCompany(tx, row.companyId);
-    await refuseTaken(tx, row.companyId, name, id);
+    await lockWorkspace(tx, row.workspaceId);
+    await refuseTaken(tx, row.workspaceId, name, id);
   }
   const changed = [
     ...(name !== row.name ? ['name'] : []),
@@ -292,7 +292,7 @@ export async function updateHttpCredential(
     .where(eq(httpCredentials.id, id))
     .returning();
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'http_credential.update',
     targetType: 'http_credential',
     targetId: id,
@@ -304,11 +304,11 @@ export async function updateHttpCredential(
 /** `DELETE /http-credentials/:id` (criterion 4). */
 export async function deleteHttpCredential(tx: Tx, a: AiActor, id: string): Promise<void> {
   const row = await rowOf(tx, a, id);
-  const flows = (await flowsUsing(tx, row.companyId)).get(id) ?? [];
+  const flows = (await flowsUsing(tx, row.workspaceId)).get(id) ?? [];
   if (flows.length > 0) throw new InboxError(409, 'credential_in_use', { flows });
   await tx.delete(httpCredentials).where(eq(httpCredentials.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'http_credential.delete',
     targetType: 'http_credential',
     targetId: id,
@@ -316,16 +316,16 @@ export async function deleteHttpCredential(tx: Tx, a: AiActor, id: string): Prom
   });
 }
 
-/** The site of each of these credentials of the company, for a flow's reference check. */
+/** The site of each of these credentials of the workspace, for a flow's reference check. */
 export async function credentialHosts(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   ids: string[],
 ): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const rows = await tx
     .select({ id: httpCredentials.id, host: httpCredentials.host })
     .from(httpCredentials)
-    .where(and(eq(httpCredentials.companyId, companyId), inArray(httpCredentials.id, ids)));
+    .where(and(eq(httpCredentials.workspaceId, workspaceId), inArray(httpCredentials.id, ids)));
   return new Map(rows.map((r) => [r.id, r.host]));
 }

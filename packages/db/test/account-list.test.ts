@@ -5,14 +5,14 @@ import type { Tx } from '../src/client.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   auditLog,
-  companies,
-  companyMembers,
   contacts,
   conversations,
   messages,
   userSessions,
   users,
   waNumbers,
+  workspaceMembers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem } from '../src/tenant.js';
 import {
@@ -47,7 +47,7 @@ beforeAll(async () => {
     };
     await add(['x', 'y', 'old', 'z', 'c'], (n) =>
       tx
-        .insert(companies)
+        .insert(workspaces)
         .values({
           name: n,
           status: n === 'old' ? 'archived' : 'active',
@@ -68,8 +68,8 @@ beforeAll(async () => {
         .returning(),
     );
     const seat = (c: string, u: string, role: 'admin' | 'agent') =>
-      tx.insert(companyMembers).values({
-        companyId: id[c] ?? '',
+      tx.insert(workspaceMembers).values({
+        workspaceId: id[c] ?? '',
         userId: id[u] ?? '',
         role,
       });
@@ -94,7 +94,7 @@ describe('the list', () => {
     const got: Record<string, unknown> = {};
     for (const n of ['root', 'mara', 'ana', 'caio', 'gone', 'shut', 'nobody'])
       got[n] = await permissionOf(n);
-    // an archived company and a blocked organization give nothing
+    // an archived workspace and a blocked organization give nothing
     expect(got).toEqual({
       root: 'super',
       mara: 'admin',
@@ -157,10 +157,10 @@ describe('the list', () => {
 });
 
 describe('one account', () => {
-  it('lists each company with what the person is there (criterion 4)', async () => {
+  it('lists each workspace with what the person is there (criterion 4)', async () => {
     const seats = async (name: string) =>
-      (await get(name)).companies.map((c) => [c.name, c.status, c.role]);
-    expect((await get('mara')).companies[0]).toEqual({
+      (await get(name)).workspaces.map((c) => [c.name, c.status, c.role]);
+    expect((await get('mara')).workspaces[0]).toEqual({
       id: id.x,
       name: 'x',
       status: 'active',
@@ -192,7 +192,7 @@ describe('one account', () => {
       messagesSent: 0,
     });
     await sys(async (tx) => {
-      const tenant = { companyId: id.x ?? '' };
+      const tenant = { workspaceId: id.x ?? '' };
       const session = (createdAt: Date, expiresAt: Date) => ({
         userId: ana,
         tokenHash: Buffer.from(randomUUID()),

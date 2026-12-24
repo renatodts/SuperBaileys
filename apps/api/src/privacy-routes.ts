@@ -3,7 +3,6 @@ import { Readable } from 'node:stream';
 import {
   claimPersonData,
   closeRequest,
-  companyPrivacy,
   eraseContact,
   InboxError,
   LEGAL_BASES,
@@ -21,6 +20,7 @@ import {
   registerRequest,
   savePrivacy,
   saveRetention,
+  workspacePrivacy,
 } from '@superbaileys/db';
 import { hintPrivacy, removeSends } from '@superbaileys/shared';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
@@ -95,8 +95,8 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
       const done = await scoped(auth, (tx) =>
         eraseContact(tx, auth.actor, id, { personKeys: c.personKeys, seen }),
       );
-      const { companyId, counts } = done;
-      c.log.info({ contactId: id, companyId, ...counts }, 'contact erased');
+      const { workspaceId, counts } = done;
+      c.log.info({ contactId: id, workspaceId, ...counts }, 'contact erased');
       // it is erased whatever happens from here: a job left finds no message, and the sweep comes anyway
       const queues = { prefix: c.queuePrefix };
       await removeSends(c.redis, done.sends, queues).catch((err: unknown) =>
@@ -106,7 +106,7 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
         ),
       );
       await hintPrivacy(c.redis, queues).catch(() => undefined);
-      const of = { companyId };
+      const of = { workspaceId };
       const events = [
         ...done.conversations.map((v) => ({ ...v, kind: 'conversation' as const })),
         { ...of, kind: 'contact' as const, contactId: id },
@@ -178,13 +178,13 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
   );
 
   app.get(
-    '/companies/:id/privacy',
+    '/workspaces/:id/privacy',
     authed(async (req, _reply, auth) =>
-      scoped(auth, (tx) => companyPrivacy(tx, auth.actor, idParam(req))),
+      scoped(auth, (tx) => workspacePrivacy(tx, auth.actor, idParam(req))),
     ),
   );
   app.put(
-    '/companies/:id/privacy',
+    '/workspaces/:id/privacy',
     authed(async (req, _reply, auth) => {
       const body = parse(detailsBody, req.body);
       return scoped(auth, (tx) => savePrivacy(tx, auth.actor, idParam(req), body));
@@ -192,28 +192,28 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
   );
   // S6: what a time would delete is asked before it is chosen
   app.get(
-    '/companies/:id/retention/preview',
+    '/workspaces/:id/retention/preview',
     authed(async (req, _reply, auth) => {
       const { months } = parse(z.object({ months: z.coerce.number().pipe(monthsBody) }), req.query);
       return scoped(auth, (tx) => previewRetention(tx, auth.actor, idParam(req), months));
     }),
   );
   app.put(
-    '/companies/:id/retention',
+    '/workspaces/:id/retention',
     authed(async (req, _reply, auth) => {
       const { months } = parse(z.object({ months: monthsBody.nullable() }).strict(), req.body);
       return scoped(auth, (tx) => saveRetention(tx, auth.actor, idParam(req), months));
     }),
   );
   app.get(
-    '/companies/:id/privacy/requests',
+    '/workspaces/:id/privacy/requests',
     authed(async (req, _reply, auth) => {
       const { page } = parse(pageQuery, req.query);
       return scoped(auth, (tx) => listRequests(tx, auth.actor, idParam(req), page));
     }),
   );
   app.post(
-    '/companies/:id/privacy/requests',
+    '/workspaces/:id/privacy/requests',
     authed(async (req, reply, auth) => {
       const body = parse(requestBody, req.body);
       const r = await scoped(auth, (tx) => registerRequest(tx, auth.actor, idParam(req), body));

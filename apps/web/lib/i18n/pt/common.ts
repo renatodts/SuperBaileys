@@ -37,7 +37,7 @@ export const common: Record<keyof typeof en, string> = {
   loading: 'Carregando…',
   loadMore: 'Carregar mais',
   deals: 'Negócios',
-  company: 'Workspace',
+  workspace: 'Workspace',
   delete: 'Excluir',
   contact: 'Contato',
   copy: 'Copiar',

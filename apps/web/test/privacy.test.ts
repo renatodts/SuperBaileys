@@ -30,7 +30,7 @@ const none = {
 const row = (action: string, detail: Record<string, unknown>) => ({
   id: '1',
   at: '2026-12-23T10:00:00.000Z',
-  company: null,
+  workspace: null,
   actorName: 'Dora',
   action,
   targetType: 'contact',
@@ -166,11 +166,11 @@ describe('how long data is kept (23, 24)', () => {
 });
 
 describe('the record of processing (29)', () => {
-  it('has who answers, who receives and for how long, and what the company still has to write', () => {
+  it('has who answers, who receives and for how long, and what the workspace still has to write', () => {
     const text = processingRecord(
       en,
       {
-        company: 'Shop',
+        workspace: 'Shop',
         open: 0,
         details: { law: 'gdpr', controller: 'Shop Ltd', contactEmail: '', basis: 'contract' },
         retention: { months: 24, from: '2026-01-01T00:00:00Z' },

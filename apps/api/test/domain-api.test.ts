@@ -30,14 +30,13 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let on: FastifyInstance;
 let off: FastifyInstance;
-const agencyId = '';
 let master = '';
 let admin = '';
 let agent = '';
 let root = '';
 let rootmaster = '';
 let login: (n: string, host?: string) => Promise<string>;
-let companyId = '';
+let workspaceId = '';
 
 let dns: DnsAnswers | null = { txt: [], addresses: [] };
 let https: HttpsResult = 'unreachable';
@@ -51,7 +50,7 @@ const net: DomainNet = {
   probe: async (domain, answer) => {
     probed.push(domain);
     await duringProbe();
-    return https === 'ok' && !answer({ companyId: null }) && !answer({ companyId })
+    return https === 'ok' && !answer({ workspaceId: null }) && !answer({ workspaceId })
       ? 'other_site'
       : https;
   },
@@ -63,7 +62,7 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     const [m, c, , rm, ra, ag] = await tx
       .insert(schema.users)
       .values(
@@ -76,11 +75,11 @@ beforeAll(async () => {
       )
       .returning();
     if (!x || !m || !c || !rm || !ra || !ag) throw new Error('seed');
-    companyId = x.id;
+    workspaceId = x.id;
     await makeAdmins(tx, [m.id, rm.id], x.id);
-    await tx.insert(schema.companyMembers).values(
+    await tx.insert(schema.workspaceMembers).values(
       [c, ra, ag].map((u) => ({
-        companyId: x.id,
+        workspaceId: x.id,
         userId: u.id,
         role: u === ag ? ('agent' as const) : ('admin' as const),
       })),
@@ -114,7 +113,7 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
-const base = () => `/account/companies/${companyId}`;
+const base = () => `/account/workspaces/${workspaceId}`;
 type Method = 'GET' | 'PUT' | 'POST' | 'DELETE';
 async function call(
   method: Method,
@@ -134,7 +133,7 @@ async function call(
   return { status: res.statusCode, body: res.body ? res.json() : null };
 }
 async function check() {
-  await redis.del(`domain:check:${companyId}:pace`);
+  await redis.del(`domain:check:${workspaceId}:pace`);
   return (await call('POST', `${base()}/domain/check`)).body;
 }
 const allowed = async (d: string) =>
@@ -169,8 +168,8 @@ describe('who and when (criteria 2, 18, 19)', () => {
     const o = { app: off, cookie: rootmaster };
     const put = (to: string, domain: string, extra: object = {}) =>
       call('PUT', `${to}/domain`, { ...o, ...extra, payload: { domain } });
-    const x = `/account/companies/${companyId}`;
-    // a super-admin of no agency, and a company admin, get nothing new
+    const x = `/account/workspaces/${workspaceId}`;
+    // a workspace admin gets nothing new
     expect((await put(x, H, { cookie: root })).status).toBe(403);
     expect((await put(x, H, { cookie: admin })).body.error).toBe('domains_disabled');
 
@@ -183,9 +182,9 @@ describe('who and when (criteria 2, 18, 19)', () => {
     const audits = await owner.db
       .select()
       .from(schema.auditLog)
-      .where(eq(schema.auditLog.action, 'company.domain_set'));
-    expect(audits.map((a) => [a.companyId, a.detail])).toEqual([
-      [companyId, { from: null, to: H, company: 'X' }],
+      .where(eq(schema.auditLog.action, 'workspace.domain_set'));
+    expect(audits.map((a) => [a.workspaceId, a.detail])).toEqual([
+      [workspaceId, { from: null, to: H, workspace: 'X' }],
     ]);
     // not the one in use, neither taken away nor changed
     expect(
@@ -198,7 +197,7 @@ describe('who and when (criteria 2, 18, 19)', () => {
       ).body.error,
     ).toBe('domains_disabled');
     const brand = await call('GET', '/branding', { app: off, host: H, cookie: 'x=1' });
-    expect(brand.body).toMatchObject({ companyId, pinned: true });
+    expect(brand.body).toMatchObject({ workspaceId, pinned: true });
     // on that domain the super-admin has no instance power
     expect((await call('GET', `${x}/domain`, { ...o, host: H })).status).toBe(401);
     expect((await call('DELETE', `${x}/domain/${H}`, o)).body.live).toBeNull();
@@ -266,8 +265,8 @@ describe('from the form to the certificate (criteria 1, 3, 10, 11, 14)', () => {
     expect(await allowed(D)).toBe(403);
     const [a] = await owner.db
       .select()
-      .from(schema.companies)
-      .where(eq(schema.companies.id, companyId));
+      .from(schema.workspaces)
+      .where(eq(schema.workspaces.id, workspaceId));
     expect([a?.domain, a?.domainSetup]).toEqual([null, null]);
   });
   it('the permission route needs a domain', async () => {

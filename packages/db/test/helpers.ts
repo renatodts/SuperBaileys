@@ -135,13 +135,13 @@ export async function createTestDatabase(
 export const allowConnections = (tx: { execute: (q: SQL) => PromiseLike<unknown> }) =>
   tx.execute(sql`
     insert into workspace_ai_connections (workspace_id, connection_id)
-    select c.id, x.id from companies c cross join ai_connections x
+    select c.id, x.id from workspaces c cross join ai_connections x
     on conflict do nothing`);
 
-/** The organization of the companies made since the update (migration 0085). */
+/** The organization of the workspaces made since the update (migration 0085). */
 export const LATER_ORGANIZATION = '00000000-0000-4000-8000-0000000000ff';
 
-/** What v0.1.0 has above a company; only its state in the database is of interest here. */
+/** What v0.1.0 has above a workspace; only its state in the database is of interest here. */
 export const agencies = pgTable('agencies', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -163,19 +163,19 @@ const list = (ids: (string | undefined)[]) =>
     sql`, `,
   );
 
-/** Makes each person an admin of each company. */
+/** Makes each person an admin of each workspace. */
 export const makeAdmins = (
   tx: Runs,
   users: (string | undefined)[],
   ...of: (string | undefined)[]
 ) =>
   tx.execute(sql`
-    insert into company_members (company_id, user_id, role)
-    select c.id, u.id, 'admin' from companies c cross join users u
+    insert into workspace_members (workspace_id, user_id, role)
+    select c.id, u.id, 'admin' from workspaces c cross join users u
     where c.id in (${list(of)}) and u.id in (${list(users)})
-    on conflict (company_id, user_id) do update set role = 'admin'`);
+    on conflict (workspace_id, user_id) do update set role = 'admin'`);
 
-/** Companies, still empty, as v0.1.0 left them: inside an organization. Its id. */
+/** Workspaces, still empty, as v0.1.0 left them: inside an organization. Its id. */
 export async function insideOrganization(
   tx: Runs,
   o: { name?: string; domain?: string | null; branding?: object },
@@ -186,7 +186,7 @@ export async function insideOrganization(
     insert into agencies (id, name, slug, domain, branding) values
       (${id}::uuid, ${o.name ?? 'Old'}, ${id}, ${o.domain ?? null}, ${JSON.stringify(o.branding ?? {})}::jsonb)`);
   if (of.length > 0)
-    await tx.execute(sql`update companies set agency_id = ${id}::uuid where id in (${list(of)})`);
+    await tx.execute(sql`update workspaces set agency_id = ${id}::uuid where id in (${list(of)})`);
   return id;
 }
 

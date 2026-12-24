@@ -23,7 +23,7 @@ const errorOf = (tr: Translate, err: unknown) =>
   queueErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
 /** Service › Queues (58-inbox-queues criterion 1, 82-settings-page criterion 14). */
-export function QueuesAdmin({ companyId }: { companyId: string }) {
+export function QueuesAdmin({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const [list, setList] = useState<Queue[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -31,12 +31,12 @@ export function QueuesAdmin({ companyId }: { companyId: string }) {
 
   const load = useCallback(async () => {
     try {
-      setList(await api<Queue[]>(`/queues?companyId=${companyId}`));
+      setList(await api<Queue[]>(`/queues?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -49,7 +49,7 @@ export function QueuesAdmin({ companyId }: { companyId: string }) {
     <>
       <AddButton label={tr('queues.newQueue')} onClick={() => setEditing('new')} />
       <Rows
-        label={tr('queues.companyQueues')}
+        label={tr('queues.workspaceQueues')}
         head={[tr('common.queue'), tr('queues.distribution')]}
         empty={tr('queues.noQueuesYet')}
         failed={failed && tr('queues.couldntLoadTheQueues')}
@@ -79,7 +79,7 @@ export function QueuesAdmin({ companyId }: { companyId: string }) {
       {editing && (
         <QueueDialog
           queue={editing === 'new' ? null : editing}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setEditing(null)}
           onSaved={saved}
         />
@@ -90,12 +90,12 @@ export function QueuesAdmin({ companyId }: { companyId: string }) {
 
 function QueueDialog({
   queue,
-  companyId,
+  workspaceId,
   onClose,
   onSaved,
 }: {
   queue: Queue | null;
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -115,7 +115,7 @@ function QueueDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the members of the queue it opened with
   useEffect(() => {
     let gone = false;
-    api<{ id: string; name: string }[]>(`/queues/assignees?companyId=${companyId}`).then(
+    api<{ id: string; name: string }[]>(`/queues/assignees?workspaceId=${workspaceId}`).then(
       (r) => {
         if (gone) return;
         const all = peopleChips(r);
@@ -126,7 +126,7 @@ function QueueDialog({
         if (!gone) setError(errorOf(tr, err));
       },
     );
-    api<AgentList>(`/bot-agents?companyId=${companyId}`).then(
+    api<AgentList>(`/bot-agents?workspaceId=${workspaceId}`).then(
       (r) => {
         if (!gone) setBots(r.items);
       },
@@ -137,7 +137,7 @@ function QueueDialog({
     return () => {
       gone = true;
     };
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -155,7 +155,7 @@ function QueueDialog({
     setError(null);
     try {
       if (queue) await api(`/queues/${queue.id}`, { method: 'PATCH', body });
-      else await api('/queues', { method: 'POST', body: { companyId, ...body } });
+      else await api('/queues', { method: 'POST', body: { workspaceId, ...body } });
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);

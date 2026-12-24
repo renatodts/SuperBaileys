@@ -28,7 +28,7 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   const area = page.getByRole('dialog', { name: 'Revisar etiquetas' });
   const review = async () => {
     await tab.click();
-    await tags.getByRole('combobox', { name: 'Workspace' }).selectOption(s.companyId);
+    await tags.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
     await tags.getByRole('button', { name: 'Revisar' }).click();
   };
   await review();
@@ -93,7 +93,9 @@ test('an admin sees the contacts of a suggested tag, applies it, discards one an
   await expect(page.getByText(`adicionou a etiqueta Atacado ${project}`)).toBeVisible();
   await expect(page.getByText(`Fidelidade ${project}`).first()).toBeVisible();
 
-  const left = (await (await page.request.get(`/api/tags?companyId=${s.companyId}`)).json()) as {
+  const left = (await (
+    await page.request.get(`/api/tags?workspaceId=${s.workspaceId}`)
+  ).json()) as {
     id: string;
     name: string;
   }[];

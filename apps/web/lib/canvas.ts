@@ -481,7 +481,7 @@ export const lacksAgent = (step: Step): boolean => step.type === 'ai' && !step.a
 
 /** What to do about it; `noAiAgents`: the workspace has none to choose. */
 export const agentToChoose = (tr: Translate, noAiAgents: boolean): string =>
-  noAiAgents ? tr('flow.createAnAiAgentFirst') : tr('bots.chooseOneOfThisCompanysAi');
+  noAiAgents ? tr('flow.createAnAiAgentFirst') : tr('bots.chooseOneOfThisWorkspacesAi');
 
 /** The problems a block shows: the api's, in words, and what is still to choose on it, once each. */
 export function blockProblems(

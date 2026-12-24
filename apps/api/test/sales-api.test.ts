@@ -36,7 +36,7 @@ const id = {
 const c = { ana: '', bruno: '', alvaro: '', loose: '', inY: '', inZ: '', inOther: '', inW: '' };
 const conv = { ana: '', bruno: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
-const events: { kind: string; companyId: string; dealId?: string; contactId?: string }[] = [];
+const events: { kind: string; workspaceId: string; dealId?: string; contactId?: string }[] = [];
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -45,7 +45,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, z, w, ox] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([
         { name: 'Padaria' },
         { name: 'Oficina' },
@@ -66,18 +66,18 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !carla || !mara || !dora) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'admin' },
-      { companyId: x.id, userId: dora.id, role: 'agent' },
-      { companyId: y.id, userId: carla.id, role: 'agent' },
-      { companyId: y.id, userId: ana.id, role: 'agent' },
-      { companyId: z.id, userId: ana.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'admin' },
+      { workspaceId: x.id, userId: dora.id, role: 'agent' },
+      { workspaceId: y.id, userId: carla.id, role: 'agent' },
+      { workspaceId: y.id, userId: ana.id, role: 'agent' },
+      { workspaceId: z.id, userId: ana.id, role: 'agent' },
     ]);
     await makeAdmins(tx, [mara.id], x.id, y.id, z.id, w.id);
     const [nx] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'Balcão' })
+      .values({ workspaceId: x.id, label: 'Balcão' })
       .returning();
     if (!nx) throw new Error('seed');
     const ins = async (row: typeof schema.contacts.$inferInsert) => {
@@ -85,7 +85,7 @@ beforeAll(async () => {
       if (!r) throw new Error('seed');
       return r.id;
     };
-    const ax = { companyId: x.id };
+    const ax = { workspaceId: x.id };
     c.ana = await ins({
       ...ax,
       name: 'Ana Cliente',
@@ -100,11 +100,11 @@ beforeAll(async () => {
     });
     c.alvaro = await ins({ ...ax, name: 'Álvaro Souza', phone: '5511987654321' });
     c.loose = await ins({ ...ax, name: 'Sem conversa', phone: '5511911111111' });
-    c.inY = await ins({ companyId: y.id, name: 'Yara', phone: '5521900000001' });
-    c.inZ = await ins({ companyId: z.id, name: 'Zuleica', phone: '5531900000001' });
-    c.inW = await ins({ companyId: w.id, name: 'Wanda', phone: '5541900000009' });
+    c.inY = await ins({ workspaceId: y.id, name: 'Yara', phone: '5521900000001' });
+    c.inZ = await ins({ workspaceId: z.id, name: 'Zuleica', phone: '5531900000001' });
+    c.inW = await ins({ workspaceId: w.id, name: 'Wanda', phone: '5541900000009' });
     c.inOther = await ins({
-      companyId: ox.id,
+      workspaceId: ox.id,
       name: 'Olga',
       phone: '5541900000001',
     });
@@ -187,7 +187,7 @@ const waitFor = async (pred: () => boolean) => {
 };
 
 type Board = {
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   pipeline: { id: string; name: string };
   canManage: boolean;
   stages: {
@@ -220,8 +220,8 @@ const auditRows = (targetId: string) =>
 describe('S1: the board and creating and moving deals', () => {
   it('creates the default funnel once, even on two first opens at once (2)', async () => {
     const [one, two] = await Promise.all([
-      board('mara', `?companyId=${id.w}`),
-      board('mara', `?companyId=${id.w}`),
+      board('mara', `?workspaceId=${id.w}`),
+      board('mara', `?workspaceId=${id.w}`),
     ]);
     expect(one.pipeline.name).toBe('Funil de vendas');
     expect(one.stages.map((s) => s.name)).toEqual([
@@ -232,30 +232,30 @@ describe('S1: the board and creating and moving deals', () => {
     ]);
     expect(two.pipeline.id).toBe(one.pipeline.id);
     const rows = await withSystem(owner.db, (tx) =>
-      tx.select().from(schema.pipelines).where(eq(schema.pipelines.companyId, id.w)),
+      tx.select().from(schema.pipelines).where(eq(schema.pipelines.workspaceId, id.w)),
     );
     expect(rows).toHaveLength(1);
     const st = await withSystem(owner.db, (tx) =>
-      tx.select().from(schema.stages).where(eq(schema.stages.companyId, id.w)),
+      tx.select().from(schema.stages).where(eq(schema.stages.workspaceId, id.w)),
     );
     expect(st).toHaveLength(4);
   });
 
-  it('defaults to the first company by name and switches with companyId (6)', async () => {
+  it('defaults to the first workspace by name and switches with workspaceId (6)', async () => {
     const ana = await board('ana');
-    expect(ana.company.name).toBe('Oficina');
-    const bakery = await board('ana', `?companyId=${id.x}`);
-    expect(bakery.company.name).toBe('Padaria');
+    expect(ana.workspace.name).toBe('Oficina');
+    const bakery = await board('ana', `?workspaceId=${id.x}`);
+    expect(bakery.workspace.name).toBe('Padaria');
     expect(bakery.canManage).toBe(false);
-    expect((await board('bruno', `?companyId=${id.x}`)).canManage).toBe(true);
+    expect((await board('bruno', `?workspaceId=${id.x}`)).canManage).toBe(true);
   });
 
-  it('answers 404 for a company, deal or stage the caller cannot see (5)', async () => {
+  it('answers 404 for a workspace, deal or stage the caller cannot see (5)', async () => {
     const ana = await as('ana');
-    expect((await ana.get(`/board?companyId=${id.w}`)).statusCode).toBe(404);
-    expect((await ana.get(`/board?companyId=${id.z}`)).statusCode).toBe(404);
-    expect((await ana.get(`/board?companyId=${id.ox}`)).statusCode).toBe(404);
-    const wBoard = await board('mara', `?companyId=${id.w}`);
+    expect((await ana.get(`/board?workspaceId=${id.w}`)).statusCode).toBe(404);
+    expect((await ana.get(`/board?workspaceId=${id.z}`)).statusCode).toBe(404);
+    expect((await ana.get(`/board?workspaceId=${id.ox}`)).statusCode).toBe(404);
+    const wBoard = await board('mara', `?workspaceId=${id.w}`);
     const dw = await newDeal('mara', { contactId: c.inW, title: 'Do Wagner' });
     expect((await ana.get(`/deals/${dw}`)).statusCode).toBe(404);
     expect((await ana.patch(`/deals/${dw}`, { title: 'x' })).statusCode).toBe(404);
@@ -265,9 +265,9 @@ describe('S1: the board and creating and moving deals', () => {
   });
 
   it('creates an open deal in the first stage owned by the caller (7)', async () => {
-    const before = await board('ana', `?companyId=${id.x}`);
+    const before = await board('ana', `?workspaceId=${id.x}`);
     const dealId = await newDeal('ana', { contactId: c.alvaro, title: '  Bolo de casamento  ' });
-    const after = await board('ana', `?companyId=${id.x}`);
+    const after = await board('ana', `?workspaceId=${id.x}`);
     const first = after.stages[0];
     expect(first?.items[0]).toMatchObject({
       id: dealId,
@@ -309,7 +309,7 @@ describe('S1: the board and creating and moving deals', () => {
     expect((await post({ valueCents: 12.5 })).statusCode).toBe(400);
     expect((await post({ valueCents: -1 })).statusCode).toBe(400);
     expect((await post({ ownerUserId: id.carla })).json()).toEqual({ error: 'invalid_owner' });
-    expect((await post({ ownerUserId: id.mara })).statusCode).toBe(201); // master of the agency
+    expect((await post({ ownerUserId: id.mara })).statusCode).toBe(201); // an admin
     expect((await post({ ownerUserId: null })).statusCode).toBe(201);
     const yStage = (await board('carla')).stages[0]?.id;
     expect((await post({ stageId: yStage })).json()).toEqual({ error: 'invalid_stage' });
@@ -325,12 +325,12 @@ describe('S1: the board and creating and moving deals', () => {
   });
 
   it('moves a deal to another stage, writes deal.move and publishes kind deal (13, 15, 22)', async () => {
-    const b = await board('ana', `?companyId=${id.x}`);
+    const b = await board('ana', `?workspaceId=${id.x}`);
     const dealId = await newDeal('ana', { contactId: c.bruno, title: 'Mover' });
     events.length = 0;
     const res = await (await as('ana')).patch(`/deals/${dealId}`, { stageId: b.stages[2]?.id });
     expect(res.statusCode).toBe(200);
-    const after = await board('ana', `?companyId=${id.x}`);
+    const after = await board('ana', `?workspaceId=${id.x}`);
     expect(after.stages[2]?.items[0]?.id).toBe(dealId);
     await waitFor(() => events.some((e) => e.dealId === dealId));
     expect(events.find((e) => e.dealId === dealId)).toEqual({
@@ -346,13 +346,13 @@ describe('S1: the board and creating and moving deals', () => {
   });
 
   it('shows 50 per column with hasMore, and the next page through /deals (4)', async () => {
-    const b = await board('mara', `?companyId=${id.w}`);
+    const b = await board('mara', `?workspaceId=${id.w}`);
     const stage = b.stages[3];
     await withSystem(owner.db, async (tx) => {
       const p = b.pipeline.id;
       await tx.insert(schema.deals).values(
         Array.from({ length: 52 }, (_, i) => ({
-          companyId: id.w,
+          workspaceId: id.w,
           pipelineId: p,
           stageId: stage?.id ?? '',
           contactId: c.inW,
@@ -363,7 +363,7 @@ describe('S1: the board and creating and moving deals', () => {
         })),
       );
     });
-    const after = (await board('mara', `?companyId=${id.w}`)).stages[3];
+    const after = (await board('mara', `?workspaceId=${id.w}`)).stages[3];
     expect(after?.count).toBe(52);
     expect(after?.items).toHaveLength(50);
     expect(after?.hasMore).toBe(true);
@@ -405,9 +405,9 @@ describe('S2: edit, win, lose, reopen and history', () => {
     let d = (await ana.get(`/deals/${dealId}`)).json();
     expect(d.status).toBe('won');
     expect(d.closedAt).not.toBeNull();
-    const open = await board('ana', `?companyId=${id.x}`);
+    const open = await board('ana', `?workspaceId=${id.x}`);
     expect(open.stages.flatMap((s) => s.items).some((i) => i.id === dealId)).toBe(false);
-    const won = await board('ana', `?companyId=${id.x}&status=won`);
+    const won = await board('ana', `?workspaceId=${id.x}&status=won`);
     expect(won.stages[0]?.items.some((i) => i.id === dealId)).toBe(true);
     await ana.patch(`/deals/${dealId}`, { status: 'open' });
     d = (await ana.get(`/deals/${dealId}`)).json();
@@ -479,7 +479,7 @@ describe('S2: edit, win, lose, reopen and history', () => {
 
   it('moving a won deal keeps its status and closedAt and writes deal.move (21c, PO condition 3)', async () => {
     const ana = await as('ana');
-    const b = await board('ana', `?companyId=${id.x}`);
+    const b = await board('ana', `?workspaceId=${id.x}`);
     const dealId = await newDeal('ana', { contactId: c.ana, title: 'Ganho movido' });
     await ana.patch(`/deals/${dealId}`, { status: 'won' });
     const closedAt = (await ana.get(`/deals/${dealId}`)).json().closedAt;
@@ -496,12 +496,12 @@ describe('S2: edit, win, lose, reopen and history', () => {
   it('filters by mine and searches title, contact name and phone (22a)', async () => {
     const dora = await newDeal('dora', { contactId: c.alvaro, title: 'Pão de queijo' });
     const titles = async (q: string) =>
-      (await board('ana', `?companyId=${id.x}${q}`)).stages.flatMap((s) =>
+      (await board('ana', `?workspaceId=${id.x}${q}`)).stages.flatMap((s) =>
         s.items.map((i) => i.id),
       );
     expect(await titles('&mine=1')).not.toContain(dora);
     expect(
-      (await board('dora', `?companyId=${id.x}&mine=1`)).stages
+      (await board('dora', `?workspaceId=${id.x}&mine=1`)).stages
         .flatMap((s) => s.items)
         .every((i) => i.owner?.id === id.dora),
     ).toBe(true);
@@ -530,7 +530,7 @@ describe('S2: edit, win, lose, reopen and history', () => {
     expect(res.nextCursor).toBeNull();
   });
 
-  it('keeps an owner who left the company; only a changed owner is validated (9, 32, break H3)', async () => {
+  it('keeps an owner who left the workspace; only a changed owner is validated (9, 32, break H3)', async () => {
     const ana = await as('ana');
     const dealId = await newDeal('ana', {
       contactId: c.ana,
@@ -540,9 +540,12 @@ describe('S2: edit, win, lose, reopen and history', () => {
     const other = await newDeal('ana', { contactId: c.ana, title: 'Outro' });
     await withSystem(owner.db, (tx) =>
       tx
-        .delete(schema.companyMembers)
+        .delete(schema.workspaceMembers)
         .where(
-          and(eq(schema.companyMembers.userId, id.dora), eq(schema.companyMembers.companyId, id.x)),
+          and(
+            eq(schema.workspaceMembers.userId, id.dora),
+            eq(schema.workspaceMembers.workspaceId, id.x),
+          ),
         ),
     );
     expect((await ana.patch(`/deals/${dealId}`, { title: 'Dono saiu 2' })).statusCode).toBe(200);
@@ -554,16 +557,18 @@ describe('S2: edit, win, lose, reopen and history', () => {
       error: 'invalid_owner',
     });
     await withSystem(owner.db, (tx) =>
-      tx.insert(schema.companyMembers).values({ companyId: id.x, userId: id.dora, role: 'agent' }),
+      tx
+        .insert(schema.workspaceMembers)
+        .values({ workspaceId: id.x, userId: id.dora, role: 'agent' }),
     );
   });
 });
 
 describe('S9: manual deal order (48-screen-layout criteria 24-31, 33)', () => {
   const ids = async (stage: number) =>
-    ((await board('mara', `?companyId=${id.w}`)).stages[stage]?.items ?? []).map((i) => i.id);
+    ((await board('mara', `?workspaceId=${id.w}`)).stages[stage]?.items ?? []).map((i) => i.id);
   const stageId = async (stage: number) =>
-    (await board('mara', `?companyId=${id.w}`)).stages[stage]?.id ?? '';
+    (await board('mara', `?workspaceId=${id.w}`)).stages[stage]?.id ?? '';
 
   it('puts new deals on top and moves one after a sibling without touching it otherwise (25, 26, 29, 33)', async () => {
     const s1 = await stageId(1);
@@ -603,7 +608,7 @@ describe('S9: manual deal order (48-screen-layout criteria 24-31, 33)', () => {
     expect((await ids(2))[0]).toBe(n);
   });
 
-  it('refuses itself with 400, a sibling gone, elsewhere or of another company with 409 (30, 31)', async () => {
+  it('refuses itself with 400, a sibling gone, elsewhere or of another workspace with 409 (30, 31)', async () => {
     const [s1, s2] = [await stageId(1), await stageId(2)];
     const p = await newDeal('mara', { contactId: c.inW, title: 'Recusa P', stageId: s1 });
     const q = await newDeal('mara', { contactId: c.inW, title: 'Recusa Q', stageId: s2 });
@@ -617,7 +622,7 @@ describe('S9: manual deal order (48-screen-layout criteria 24-31, 33)', () => {
     expect((await mara.del(`/deals/${q}`)).statusCode).toBe(204);
     expect((await mara.patch(`/deals/${p}`, { stageId: s2, after: q })).statusCode).toBe(409);
     expect(await ids(1)).toEqual(order);
-    // ana sees only company X: a deal of company W is as good as missing
+    // ana sees only workspace X: a deal of workspace W is as good as missing
     const mine = await newDeal('ana', { contactId: c.alvaro, title: 'Da Ana' });
     const res = await (await as('ana')).patch(`/deals/${mine}`, { after: p });
     expect(res.statusCode).toBe(409);
@@ -659,15 +664,15 @@ describe('S3: deals of a contact', () => {
   });
 
   it('counts the open deals of a contact over every page (32-chat-deals-ids 1)', async () => {
-    const b = await board('ana', `?companyId=${id.x}`);
+    const b = await board('ana', `?workspaceId=${id.x}`);
     const stageId = b.stages[0]?.id ?? '';
     const contactId = await withSystem(owner.db, async (tx) => {
       const [ct] = await tx
         .insert(schema.contacts)
-        .values({ companyId: id.x, name: 'Atacado', phone: '5511933333333' })
+        .values({ workspaceId: id.x, name: 'Atacado', phone: '5511933333333' })
         .returning();
       const base = {
-        companyId: id.x,
+        workspaceId: id.x,
         pipelineId: b.pipeline.id,
         stageId,
         contactId: ct?.id ?? '',
@@ -704,7 +709,7 @@ describe('S3: deals of a contact', () => {
       valueCents: 700,
     });
     await newDeal('bruno', { contactId: c.bruno, title: 'Álvaro no título, outro contato' });
-    const b = await board('bruno', `?companyId=${id.x}&contact=${c.alvaro}`);
+    const b = await board('bruno', `?workspaceId=${id.x}&contact=${c.alvaro}`);
     const all = b.stages.flatMap((s) => s.items);
     expect(all.length).toBeGreaterThan(0);
     expect(all.every((i) => i.id === mine || i.title !== 'Álvaro no título, outro contato')).toBe(
@@ -720,20 +725,20 @@ describe('S3: deals of a contact', () => {
     expect(page.items.every((i: { contact: { id: string } }) => i.contact.id === c.alvaro)).toBe(
       true,
     );
-    // a contact of another company: empty stages, never someone else's deals
-    const other = await board('bruno', `?companyId=${id.x}&contact=${c.inY}`);
+    // a contact of another workspace: empty stages, never someone else's deals
+    const other = await board('bruno', `?workspaceId=${id.x}&contact=${c.inY}`);
     expect(other.stages.every((s) => s.count === 0 && s.items.length === 0)).toBe(true);
-    expect((await bruno.get(`/board?companyId=${id.x}&contact=abc`)).statusCode).toBe(400);
+    expect((await bruno.get(`/board?workspaceId=${id.x}&contact=abc`)).statusCode).toBe(400);
   });
 
-  it('creates a deal from the chat for a company with no funnel yet (25, 26)', async () => {
+  it('creates a deal from the chat for a workspace with no funnel yet (25, 26)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx.insert(schema.companies).values({ name: 'Nova' }).returning();
+      const [co] = await tx.insert(schema.workspaces).values({ name: 'Nova' }).returning();
       await makeAdmins(tx, [id.mara], co?.id);
       const [ct] = await tx
         .insert(schema.contacts)
         .values({
-          companyId: co?.id ?? '',
+          workspaceId: co?.id ?? '',
           name: 'Nina',
           phone: '5511922222222',
         })
@@ -760,7 +765,7 @@ describe('S3: deals of a contact', () => {
     const before = await withSystem(owner.db, (tx) =>
       tx.select().from(schema.conversations).where(eq(schema.conversations.id, conv.ana)),
     );
-    const b = await board('bruno', `?companyId=${id.x}`);
+    const b = await board('bruno', `?workspaceId=${id.x}`);
     const bruno = await as('bruno');
     const dealId = await newDeal('bruno', {
       contactId: c.ana,
@@ -779,19 +784,19 @@ describe('S3: deals of a contact', () => {
 });
 
 describe('S4: stages', () => {
-  it('lists the stages alone for a member of the company (57-flow-deal-step 2)', async () => {
+  it('lists the stages alone for a member of the workspace (57-flow-deal-step 2)', async () => {
     const ana = await as('ana');
-    const r = await ana.get(`/companies/${id.x}/stages`);
-    const b = await board('ana', `?companyId=${id.x}`);
+    const r = await ana.get(`/workspaces/${id.x}/stages`);
+    const b = await board('ana', `?workspaceId=${id.x}`);
     expect(r.json()).toEqual({ stages: b.stages.map((s) => ({ id: s.id, name: s.name })) });
     const mara = await as('mara');
-    expect((await mara.get(`/companies/${randomUUID()}/stages`)).statusCode).toBe(404);
+    expect((await mara.get(`/workspaces/${randomUUID()}/stages`)).statusCode).toBe(404);
     const bruno = await as('bruno');
-    expect((await bruno.get(`/companies/${id.y}/stages`)).statusCode).toBe(404);
+    expect((await bruno.get(`/workspaces/${id.y}/stages`)).statusCode).toBe(404);
   });
 
   it('lets only admins and masters manage stages and delete deals (27, 31)', async () => {
-    const b = await board('ana', `?companyId=${id.x}`);
+    const b = await board('ana', `?workspaceId=${id.x}`);
     const ana = await as('ana');
     expect((await ana.post('/stages', { pipelineId: b.pipeline.id, name: 'X' })).statusCode).toBe(
       403,
@@ -806,13 +811,13 @@ describe('S4: stages', () => {
     expect((await bruno.del(`/deals/${dealId}`)).statusCode).toBe(204);
     expect((await auditRows(dealId)).map((r) => r.action)).toContain('deal.delete');
     expect((await bruno.get(`/deals/${dealId}`)).statusCode).toBe(404);
-    expect(await (await board('ana', `?companyId=${id.x}`)).stages.map((s) => s.name)).toEqual(
+    expect(await (await board('ana', `?workspaceId=${id.x}`)).stages.map((s) => s.name)).toEqual(
       b.stages.map((s) => s.name),
     );
   });
 
   it('adds, renames and moves stages with unique names and a limit of 20 (28, 30)', async () => {
-    const b = await board('mara', `?companyId=${id.y}`);
+    const b = await board('mara', `?workspaceId=${id.y}`);
     const mara = await as('mara');
     const created = await mara.post('/stages', { pipelineId: b.pipeline.id, name: 'Fechamento' });
     expect(created.statusCode).toBe(201);
@@ -825,7 +830,7 @@ describe('S4: stages', () => {
     });
     await mara.patch(`/stages/${sid}`, { name: 'Fechar' });
     await mara.patch(`/stages/${sid}`, { move: 'left' });
-    const names = (await board('mara', `?companyId=${id.y}`)).stages.map((s) => s.name);
+    const names = (await board('mara', `?workspaceId=${id.y}`)).stages.map((s) => s.name);
     expect(names).toEqual(['Novo', 'Qualificação', 'Proposta', 'Fechar', 'Negociação']);
     const actions = (await auditRows(sid)).map((r) => r.action).sort();
     expect(actions).toEqual(['stage.create', 'stage.update', 'stage.update']);
@@ -840,7 +845,7 @@ describe('S4: stages', () => {
   });
 
   it('refuses to delete a stage with deals or the last stage (29)', async () => {
-    const b = await board('mara', `?companyId=${id.y}`);
+    const b = await board('mara', `?workspaceId=${id.y}`);
     const mara = await as('mara');
     const prop = b.stages.find((s) => s.name === 'Proposta');
     const res = await mara.del(`/stages/${prop?.id}`);
@@ -853,11 +858,11 @@ describe('S4: stages', () => {
 
   it('serialises concurrent stage writes on one funnel (28a, break H1)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx.insert(schema.companies).values({ name: 'Concorrida' }).returning();
+      const [co] = await tx.insert(schema.workspaces).values({ name: 'Concorrida' }).returning();
       await makeAdmins(tx, [id.mara], co?.id);
       return co?.id ?? '';
     });
-    const b = await board('mara', `?companyId=${fresh}`);
+    const b = await board('mara', `?workspaceId=${fresh}`);
     const mara = await as('mara');
     // delete down to two empty stages, then delete both at once
     await mara.del(`/stages/${b.stages[0]?.id}`);
@@ -868,7 +873,7 @@ describe('S4: stages', () => {
     ]);
     expect([r1.statusCode, r2.statusCode].sort()).toEqual([204, 409]);
     expect([r1, r2].find((r) => r.statusCode === 409)?.json()).toEqual({ error: 'last_stage' });
-    expect((await board('mara', `?companyId=${fresh}`)).stages).toHaveLength(1);
+    expect((await board('mara', `?workspaceId=${fresh}`)).stages).toHaveLength(1);
     for (let i = 0; i < 18; i++)
       await mara.post('/stages', { pipelineId: b.pipeline.id, name: `S${i}` });
     const [a1, a2] = await Promise.all([
@@ -876,20 +881,20 @@ describe('S4: stages', () => {
       mara.post('/stages', { pipelineId: b.pipeline.id, name: 'B' }),
     ]);
     expect([a1.statusCode, a2.statusCode].sort()).toEqual([201, 422]);
-    expect((await board('mara', `?companyId=${fresh}`)).stages).toHaveLength(20);
+    expect((await board('mara', `?workspaceId=${fresh}`)).stages).toHaveLength(20);
   });
 
   it('places a stage after another by id, refusing stale and invalid targets (41-base-components 5-7)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
-      const [co] = await tx.insert(schema.companies).values({ name: 'Ordenada' }).returning();
+      const [co] = await tx.insert(schema.workspaces).values({ name: 'Ordenada' }).returning();
       await makeAdmins(tx, [id.mara], co?.id);
       return co?.id ?? '';
     });
-    const b = await board('mara', `?companyId=${fresh}`);
+    const b = await board('mara', `?workspaceId=${fresh}`);
     const mara = await as('mara');
     const [a, bb, cc, d] = b.stages.map((s) => s.id);
     const names = async () =>
-      (await board('mara', `?companyId=${fresh}`)).stages.map((s) => s.name);
+      (await board('mara', `?workspaceId=${fresh}`)).stages.map((s) => s.name);
     // D first
     expect((await mara.patch(`/stages/${d}`, { after: null })).statusCode).toBe(200);
     expect(await names()).toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);
@@ -908,7 +913,7 @@ describe('S4: stages', () => {
       expect(res.json()).toEqual({ error: 'invalid_request' });
     }
     // a stage of another funnel, or one deleted meanwhile: 409, order unchanged
-    const other = (await board('mara', `?companyId=${id.y}`)).stages[0]?.id;
+    const other = (await board('mara', `?workspaceId=${id.y}`)).stages[0]?.id;
     expect((await mara.patch(`/stages/${bb}`, { after: other })).json()).toEqual({
       error: 'order_changed',
     });
@@ -916,22 +921,22 @@ describe('S4: stages', () => {
     const stale = await mara.patch(`/stages/${bb}`, { after: cc });
     expect(stale.statusCode).toBe(409);
     expect(await names()).toEqual(['Negociação', 'Qualificação', 'Novo']);
-    // a company agent: 403, like a rename
-    const x = await board('ana', `?companyId=${id.x}`);
+    // a workspace agent: 403, like a rename
+    const x = await board('ana', `?workspaceId=${id.x}`);
     expect(
       (await (await as('ana')).patch(`/stages/${x.stages[1]?.id}`, { after: null })).statusCode,
     ).toBe(403);
   });
 
-  it('lists the company assignees for the owner select', async () => {
-    const res = await (await as('ana')).get(`/companies/${id.x}/assignees`);
+  it('lists the workspace assignees for the owner select', async () => {
+    const res = await (await as('ana')).get(`/workspaces/${id.x}/assignees`);
     expect(res.json().map((u: { name: string }) => u.name)).toEqual([
       'Ana',
       'Bruno',
       'Dora',
       'Mara',
     ]);
-    expect((await (await as('carla')).get(`/companies/${id.x}/assignees`)).statusCode).toBe(404);
+    expect((await (await as('carla')).get(`/workspaces/${id.x}/assignees`)).statusCode).toBe(404);
   });
 });
 
@@ -943,33 +948,33 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
 
   beforeAll(async () => {
     await withSystem(owner.db, async (tx) => {
-      const [row] = await tx.insert(schema.companies).values({ name: 'Vários' }).returning();
+      const [row] = await tx.insert(schema.workspaces).values({ name: 'Vários' }).returning();
       co = row?.id ?? '';
-      await tx.insert(schema.companyMembers).values([
-        { companyId: co, userId: id.ana, role: 'agent' },
-        { companyId: co, userId: id.bruno, role: 'admin' },
+      await tx.insert(schema.workspaceMembers).values([
+        { workspaceId: co, userId: id.ana, role: 'agent' },
+        { workspaceId: co, userId: id.bruno, role: 'admin' },
       ]);
       const [k] = await tx
         .insert(schema.contacts)
-        .values({ companyId: co, name: 'Vera' })
+        .values({ workspaceId: co, name: 'Vera' })
         .returning();
       contact = k?.id ?? '';
     });
-    main = (await board('bruno', `?companyId=${co}`)).pipeline.id;
+    main = (await board('bruno', `?workspaceId=${co}`)).pipeline.id;
   });
 
   it('creates, changes and deletes funnels, with an event without ids (1-4, Surface)', async () => {
     const bruno = await as('bruno');
     events.length = 0;
-    const made = await bruno.post('/pipelines', { companyId: co, name: 'Pós-venda' });
+    const made = await bruno.post('/pipelines', { workspaceId: co, name: 'Pós-venda' });
     expect(made.statusCode).toBe(201);
     second = made.json().id;
     await waitFor(() => events.length > 0);
     expect(events).toEqual([expect.objectContaining({ kind: 'deal', companyId: co })]);
     expect(events[0]?.dealId).toBeUndefined();
-    const again = await bruno.post('/pipelines', { companyId: co, name: 'pós-venda' });
+    const again = await bruno.post('/pipelines', { workspaceId: co, name: 'pós-venda' });
     expect([again.statusCode, again.json()]).toEqual([409, { error: 'pipeline_exists' }]);
-    for (const bad of [{ companyId: co }, { companyId: co, name: '' }]) {
+    for (const bad of [{ workspaceId: co }, { workspaceId: co, name: '' }]) {
       expect((await bruno.post('/pipelines', bad)).statusCode).toBe(400);
     }
     expect((await bruno.patch(`/pipelines/${second}`, { name: 'Depois' })).statusCode).toBe(200);
@@ -993,7 +998,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
 
   it('a member reads funnels and changes none; others see nothing (Surface)', async () => {
     const ana = await as('ana');
-    const list = await ana.get(`/companies/${co}/pipelines`);
+    const list = await ana.get(`/workspaces/${co}/pipelines`);
     expect(list.json()).toMatchObject({
       canManage: false,
       pipelines: [
@@ -1003,18 +1008,18 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
     });
     const tries = (who: Awaited<ReturnType<typeof as>>) =>
       Promise.all([
-        who.post('/pipelines', { companyId: co, name: 'N' }),
+        who.post('/pipelines', { workspaceId: co, name: 'N' }),
         who.patch(`/pipelines/${second}`, { name: 'N' }),
         who.del(`/pipelines/${second}`),
         who.get(`/pipelines/${second}/usage`),
-        who.post('/deal-fields', { companyId: co, key: 'k', label: 'K', type: 'text' }),
+        who.post('/deal-fields', { workspaceId: co, key: 'k', label: 'K', type: 'text' }),
       ]).then((rs) => rs.map((r) => r.statusCode));
     expect(await tries(ana)).toEqual([403, 403, 403, 403, 403]);
     const carla = await as('carla');
     expect(await tries(carla)).toEqual([404, 404, 404, 404, 404]);
-    expect((await carla.get(`/companies/${co}/pipelines`)).statusCode).toBe(404);
+    expect((await carla.get(`/workspaces/${co}/pipelines`)).statusCode).toBe(404);
     // the panel of the previous release still reads the default funnel's stages
-    expect((await ana.get(`/companies/${co}/stages`)).json().stages).toHaveLength(4);
+    expect((await ana.get(`/workspaces/${co}/stages`)).json().stages).toHaveLength(4);
   });
 
   it('the board and the new deal take a funnel, an owner and a date (5, 8, 9)', async () => {
@@ -1026,7 +1031,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
       ownerUserId: id.bruno,
       expectedCloseOn: '2020-02-29',
     });
-    const b = (await ana.get(`/board?companyId=${co}&pipelineId=${second}`)).json();
+    const b = (await ana.get(`/board?workspaceId=${co}&pipelineId=${second}`)).json();
     expect(b.pipelines).toEqual([
       { id: main, name: 'Funil de vendas', isDefault: true, count: 0 },
       { id: second, name: 'Depois', isDefault: false, count: 1 },
@@ -1038,7 +1043,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
       late: true,
       owner: { id: id.bruno },
     });
-    const none = await ana.get(`/board?companyId=${co}&pipelineId=${id.x}`);
+    const none = await ana.get(`/board?workspaceId=${co}&pipelineId=${id.x}`);
     expect([none.statusCode, none.json()]).toEqual([404, { error: 'pipeline_not_found' }]);
     const bad = async (over: object) => {
       const r = await ana.post('/deals', { contactId: contact, title: 'T', ...over });
@@ -1061,7 +1066,13 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
   it('deal fields: managed like contact fields, filled on the deal by any member (12-14)', async () => {
     const bruno = await as('bruno');
     const ana = await as('ana');
-    const body = { companyId: co, key: 'origem', label: 'Origem', type: 'select', options: ['A'] };
+    const body = {
+      workspaceId: co,
+      key: 'origem',
+      label: 'Origem',
+      type: 'select',
+      options: ['A'],
+    };
     const f = await bruno.post('/deal-fields', body);
     expect(f.statusCode).toBe(201);
     const dup = await bruno.post('/deal-fields', body);
@@ -1084,8 +1095,8 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
       definitions: [{ key: 'origem', type: 'select', options: ['A', 'B'] }],
       canManage: false,
     });
-    expect((await ana.get(`/deal-fields?companyId=${co}`)).json()).toMatchObject([{ uses: 1 }]);
-    expect((await ana.get(`/custom-fields?companyId=${co}`)).json()).toEqual([]);
+    expect((await ana.get(`/deal-fields?workspaceId=${co}`)).json()).toMatchObject([{ uses: 1 }]);
+    expect((await ana.get(`/custom-fields?workspaceId=${co}`)).json()).toEqual([]);
     expect((await bruno.del(`/deal-fields/${fid}`)).statusCode).toBe(204);
     expect((await ana.get(`/deals/${d}`)).json()).toMatchObject({ fields: {}, definitions: [] });
   });

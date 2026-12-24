@@ -13,7 +13,7 @@ import { pt } from './tr';
 describe('own domain texts (52-agency-domains S3)', () => {
   it('every problem of the api has its own line (criterion 16)', () => {
     const source = readFileSync(
-      new URL('../../../packages/db/src/agency-domains.ts', import.meta.url),
+      new URL('../../../packages/db/src/workspace-domains.ts', import.meta.url),
       'utf8',
     );
     const union = /export type DomainProblem =([^;]+);/.exec(source)?.[1] ?? '';

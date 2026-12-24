@@ -17,7 +17,7 @@ export const inbox = {
   useAShortcutOfUpTo:
     'Use a shortcut of up to 30 letters, numbers, - or _, without spaces, and a text of up to 4096 characters.',
   aReplyWithThisShortcutAlready: 'A reply with this shortcut already exists.',
-  thisCompanyAlreadyHas200Quick:
+  thisWorkspaceAlreadyHas200Quick:
     'This workspace already has 200 quick replies. Delete one to create another.',
   thisReplyNoLongerExistsRefresh: 'This reply no longer exists. Refresh the page.',
   quickReplies: 'Quick replies',
@@ -88,7 +88,7 @@ export const inbox = {
   createReplies: 'Create replies',
   notEverythingWasSentToD: 'Not everything was sent to {d}. {error}',
   openConversation: 'Open conversation',
-  allCompanies: 'All workspaces',
+  allWorkspaces: 'All workspaces',
   allQueues: 'All queues',
   myQueues: 'My queues',
   noQueue: 'No queue',

@@ -1,12 +1,12 @@
 import type { Currency } from '@superbaileys/bot-engine';
 import { asc, desc, eq, sql } from 'drizzle-orm';
-import { insertCompany, upsertCompanyMember } from './accounts.js';
+import { insertWorkspace, upsertWorkspaceMember } from './accounts.js';
 import type { Db } from './client.js';
 import { setCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { lockMode, type Mode, setMode } from './mode.js';
 import { hashPassword } from './password.js';
-import { auditLog, companies, users } from './schema.js';
+import { auditLog, users, workspaces } from './schema.js';
 
 export const MIN_SUPERADMIN_PASSWORD = 12;
 
@@ -52,8 +52,8 @@ export type SetupResult =
  * The first-install page (05-accounts criterion 2): creates the super-admin with a name, under the
  * same advisory lock as `bootstrapSuperAdmin`, and records `setup.completed`. Once any super-admin
  * exists it never creates another. In the same transaction (45-default-org criteria 1, 5) it makes
- * the super-admin an admin of the installation's default company: created, named `companyName`, unless
- * the CLI made companies before any super-admin, and then the first of them is joined instead.
+ * the super-admin an admin of the installation's default workspace: created, named `workspaceName`, unless
+ * the CLI made workspaces before any super-admin, and then the first of them is joined instead.
  */
 export async function completeSetup(
   ownerDb: Db,
@@ -61,13 +61,13 @@ export async function completeSetup(
     name: string;
     email: string;
     password: string;
-    companyName: string;
+    workspaceName: string;
     mode?: Mode;
     currency?: Currency;
   },
 ): Promise<SetupResult> {
-  const companyName = input.companyName.trim();
-  if (!companyName || companyName.length > 80) throw new InboxError(400, 'invalid_request');
+  const workspaceName = input.workspaceName.trim();
+  if (!workspaceName || workspaceName.length > 80) throw new InboxError(400, 'invalid_request');
   return ownerDb.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(7302118003)`);
     const existing = await tx
@@ -99,14 +99,14 @@ export async function completeSetup(
     const actor = { id: u.id, name: u.name };
     await lockMode(tx);
     const [found] = await tx
-      .select({ id: companies.id })
-      .from(companies)
-      .where(eq(companies.status, 'active'))
-      .orderBy(desc(companies.isDefault), asc(companies.createdAt))
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.status, 'active'))
+      .orderBy(desc(workspaces.isDefault), asc(workspaces.createdAt))
       .limit(1);
-    const companyId = found?.id ?? (await insertCompany(tx, actor, companyName)).id;
-    await upsertCompanyMember(tx, actor, { companyId, userId: u.id, role: 'admin' });
-    // 91-operation-mode criterion 2: companies the CLI made before may not fit
+    const workspaceId = found?.id ?? (await insertWorkspace(tx, actor, workspaceName)).id;
+    await upsertWorkspaceMember(tx, actor, { workspaceId, userId: u.id, role: 'admin' });
+    // 91-operation-mode criterion 2: workspaces the CLI made before may not fit
     await setMode(tx, actor, input.mode ?? 'workspaces');
     if (input.currency) await setCurrency(tx, actor, input.currency);
     return { status: 'created', userId: u.id } as const;

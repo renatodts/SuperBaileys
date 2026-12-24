@@ -1,7 +1,7 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 
-// Sending won deals to the companies' stores (70-store-sale-link door 5). What must be sent is in the
+// Sending won deals to the workspaces' stores (70-store-sale-link door 5). What must be sent is in the
 // database (`deal_sales`); a job only says "look now".
 
 export const STORE_SEND_QUEUE = 'store-send';

@@ -6,7 +6,7 @@ import { api } from '../../lib/client';
 import { useT } from '../i18n';
 
 /**
- * "The bot answers this contact" (11-bot criterion 30): any member of the company switches it. A switch says
+ * "The bot answers this contact" (11-bot criterion 30): any member of the workspace switches it. A switch says
  * what happens when it is on, so the stored "off" values are shown turned around.
  */
 export function BotSwitch({
@@ -47,18 +47,18 @@ export function BotSwitch({
 }
 
 /**
- * "AI can change this contact" (34-ai-extra-tools criteria 8, 8a): any member of the company.
- * Shown disabled while the company turned auto-fill off; the contact's own value is kept.
+ * "AI can change this contact" (34-ai-extra-tools criteria 8, 8a): any member of the workspace.
+ * Shown disabled while the workspace turned auto-fill off; the contact's own value is kept.
  */
 export function AiAutofillSwitch({
   contactId,
   off,
-  companyOn,
+  workspaceOn,
   onChanged,
 }: {
   contactId: string;
   off: boolean;
-  companyOn: boolean;
+  workspaceOn: boolean;
   onChanged: () => void;
 }) {
   const tr = useT();
@@ -81,18 +81,18 @@ export function AiAutofillSwitch({
       <Switch
         label={tr('bots.aiCanChangeThisContact')}
         description={
-          companyOn ? tr('bots.savesFieldsAndTags') : tr('bots.turnedOffForTheWholeCompany')
+          workspaceOn ? tr('bots.savesFieldsAndTags') : tr('bots.turnedOffForTheWholeWorkspace')
         }
-        checked={companyOn && !off}
+        checked={workspaceOn && !off}
         busy={busy}
-        disabled={!companyOn}
+        disabled={!workspaceOn}
         onChange={(on) => void toggle(!on)}
       />
     </div>
   );
 }
 
-/** "Send to AI" (93-privacy criterion 30): any member of the company. */
+/** "Send to AI" (93-privacy criterion 30): any member of the workspace. */
 export function AiOffSwitch({
   contactId,
   off,

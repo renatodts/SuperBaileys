@@ -17,7 +17,7 @@ export interface DealItem {
   status: DealStatus;
   stage: { id: string; name: string };
   pipeline: { id: string; name: string; isDefault: boolean };
-  /** `YYYY-MM-DD`, a day of the company; `late` is the api's (63-sales-pipelines criterion 9). */
+  /** `YYYY-MM-DD`, a day of the workspace; `late` is the api's (63-sales-pipelines criterion 9). */
   expectedCloseOn: string | null;
   late: boolean;
   contact: { id: string; name: string | null; phone: string | null };
@@ -27,7 +27,7 @@ export interface DealItem {
   closedAt: string | null;
 }
 
-/** A funnel with its stages, in order (`GET /companies/:id/pipelines`). */
+/** A funnel with its stages, in order (`GET /workspaces/:id/pipelines`). */
 export interface Funnel {
   id: string;
   name: string;
@@ -54,12 +54,12 @@ export interface BoardStage {
 }
 
 export interface Board {
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   pipeline: { id: string; name: string };
   pipelines: FunnelCount[];
   stages: BoardStage[];
   canManage: boolean;
-  /** The company has a store (71-store-orders criteria 20, 26). */
+  /** The workspace has a store (71-store-orders criteria 20, 26). */
   store: boolean;
 }
 
@@ -73,7 +73,7 @@ export interface DealPage {
 }
 
 export interface DealDetail extends Omit<DealItem, 'owner'> {
-  company: { id: string; name: string };
+  workspace: { id: string; name: string };
   owner: { id: string; name: string; active: boolean } | null;
   lostReason: string | null;
   createdAt: string;
@@ -125,11 +125,11 @@ export const closeDateLabel = (
     ? `${d.late ? tr('sales.lateExpectedOn') : tr('sales.expectedOn')} ${dayLabel(tr, d.expectedCloseOn)}`
     : '';
 
-/** "After-sales · New", or the stage alone in a company with one funnel (criterion 7). */
+/** "After-sales · New", or the stage alone in a workspace with one funnel (criterion 7). */
 export const stageLabel = (d: Pick<DealItem, 'stage' | 'pipeline'>, several: boolean): string =>
   several ? `${d.pipeline.name} · ${d.stage.name}` : d.stage.name;
 
-/** Names of every funnel's stages by id, with the funnel's in a company with several (criterion 16). */
+/** Names of every funnel's stages by id, with the funnel's in a workspace with several (criterion 16). */
 export const stageNames = (funnels: Funnel[]): Record<string, string> =>
   Object.fromEntries(
     funnels.flatMap((pipeline) =>
@@ -168,7 +168,7 @@ function changeValue(tr: Translate, field: string, v: unknown): string {
   return String(v);
 }
 
-/** The value of one of the company's own deal fields, as text, whatever its options are now. */
+/** The value of one of the workspace's own deal fields, as text, whatever its options are now. */
 function fieldText(tr: Translate, type: FieldType, v: unknown): string {
   if (type === 'boolean' && v) return yesNoText(tr, String(v));
   if (typeof v === 'string' && type !== 'date') return v || tr('common.empty');
@@ -284,7 +284,7 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
       });
     }
     case 'deal.update': {
-      // a field of the company, by its label and in quotes: never read as a built-in one (63, 13)
+      // a field of the workspace, by its label and in quotes: never read as a built-in one (63, 13)
       if (typeof d.field === 'string') {
         const show = (v: unknown) => fieldText(tr, d.type as FieldType, v);
         return tr('sales.actornameChangedTheFieldFieldFrom', {
@@ -405,8 +405,8 @@ export function salesErrorText(
     case 'order_changed':
       return tr('sales.theListChangedWhileYouWere');
     case 'limit_reached':
-      if (body?.limit === 'pipelines') return tr('sales.theCompanyAlreadyHasTheMaximum');
-      if (body?.limit === 'fields') return tr('sales.limitOf50FieldsPerCompany');
+      if (body?.limit === 'pipelines') return tr('sales.theWorkspaceAlreadyHasTheMaximum');
+      if (body?.limit === 'fields') return tr('sales.limitOf50FieldsPerWorkspace');
       return tr('sales.thePipelineAlreadyHasTheMaximum');
     case 'forbidden':
       return tr('sales.onlyAdminsCanDoThis');
@@ -530,22 +530,22 @@ export function hasMoreDeals(list: { items: unknown[]; total: number }): boolean
 }
 
 /**
- * "See all in the pipeline": Sales on the conversation's company, filtered by the contact's id (13), in
+ * "See all in the pipeline": Sales on the conversation's workspace, filtered by the contact's id (13), in
  * the funnel of the contact's first listed deal (63-sales-pipelines criterion 5a).
  */
-export function funnelHref(companyId: string, contactId: string, pipelineId?: string): string {
+export function funnelHref(workspaceId: string, contactId: string, pipelineId?: string): string {
   return `/sales?${new URLSearchParams({
-    companyId,
+    workspaceId,
     contact: contactId,
     ...(pipelineId ? { pipeline: pipelineId } : {}),
   })}`;
 }
 
-/** The browser storage key of a person's funnel in a company (criterion 5). */
-export const pipelineKey = (userId: string, companyId: string) =>
-  `sb:pipeline:${userId}:${companyId}`;
+/** The browser storage key of a person's funnel in a workspace (criterion 5). */
+export const pipelineKey = (userId: string, workspaceId: string) =>
+  `sb:pipeline:${userId}:${workspaceId}`;
 
-/** The Sales page's starting company: the address's, when it is one of the user's (13). */
-export function initialCompany(companies: { id: string }[], wanted: string | undefined): string {
-  return companies.find((c) => c.id === wanted)?.id ?? companies[0]?.id ?? '';
+/** The Sales page's starting workspace: the address's, when it is one of the user's (13). */
+export function initialWorkspace(workspaces: { id: string }[], wanted: string | undefined): string {
+  return workspaces.find((c) => c.id === wanted)?.id ?? workspaces[0]?.id ?? '';
 }

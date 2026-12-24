@@ -23,7 +23,7 @@ import { withTenant } from './tenant.js';
 export type Group = typeof waGroups.$inferSelect;
 export type GroupAdmin = 'member' | 'admin' | 'superadmin';
 
-const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
+const tenantCtx = (t: InboxTenant) => ({ workspaceIds: [t.workspaceId] });
 
 /** The group row of `(number, jid)`, created with an unknown subject when new (criterion 4). */
 export async function ensureGroup(
@@ -33,7 +33,7 @@ export async function ensureGroup(
 ): Promise<Group> {
   await tx
     .insert(waGroups)
-    .values({ companyId: t.companyId, waNumberId: t.numberId, jid })
+    .values({ workspaceId: t.workspaceId, waNumberId: t.numberId, jid })
     .onConflictDoNothing();
   const [g] = await tx
     .select()
@@ -56,7 +56,7 @@ export async function touchParticipant(
   await tx
     .insert(waGroupParticipants)
     .values({
-      companyId: g.companyId,
+      workspaceId: g.workspaceId,
       groupId: g.id,
       jid: sender.jid,
       altJid: sender.altJid ?? null,
@@ -102,7 +102,7 @@ async function upsertParticipants(
     await tx
       .insert(waGroupParticipants)
       .values({
-        companyId: g.companyId,
+        workspaceId: g.workspaceId,
         groupId: g.id,
         jid: p.jid,
         altJid: p.altJid ?? null,
@@ -130,7 +130,7 @@ async function withoutErased(
   personKeys: PersonKeys | undefined,
 ) {
   const idsOf = (p: (typeof list)[number]) => (p.altJid ? [p.jid, p.altJid] : [p.jid]);
-  const erased = await erasedUntil(tx, g.companyId, personKeys, list.flatMap(idsOf));
+  const erased = await erasedUntil(tx, g.workspaceId, personKeys, list.flatMap(idsOf));
   if (erased.size === 0) return list;
   const ids = [...erased.keys()];
   const here = await tx
@@ -159,7 +159,7 @@ export async function applyGroupUpdate(
 ): Promise<Changed[]> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     const at = new Date(e.at);
-    const t = { companyId: e.companyId, numberId: e.numberId };
+    const t = { workspaceId: e.workspaceId, numberId: e.numberId };
     if (e.kind === 'all') {
       // Every group the number is in: the stored ones missing from the list were left (32).
       const jids = e.groupJids ?? [];
@@ -281,11 +281,11 @@ async function conversationsOf(tx: Tx, groupIds: string[]): Promise<Changed[]> {
   const rows = await tx
     .select({
       id: conversations.id,
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
     })
     .from(conversations)
     .where(inArray(conversations.groupId, groupIds));
-  return rows.map((r) => ({ companyId: r.companyId, conversationId: r.id }));
+  return rows.map((r) => ({ workspaceId: r.workspaceId, conversationId: r.id }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -364,10 +364,10 @@ export async function nameBook(
     if (r.altJid) ids.add(r.altJid);
   }
   const list = [...ids];
-  // Only the group's own company: a user who sees several companies must never get a name or a
-  // contact link from another company's CRM (criteria 6, 13; review F1).
+  // Only the group's own workspace: a user who sees several workspaces must never get a name or a
+  // contact link from another workspace's CRM (criteria 6, 13; review F1).
   const [g] = await tx
-    .select({ companyId: waGroups.companyId })
+    .select({ workspaceId: waGroups.workspaceId })
     .from(waGroups)
     .where(eq(waGroups.id, groupId));
   const found =
@@ -377,7 +377,7 @@ export async function nameBook(
           .from(contacts)
           .where(
             and(
-              eq(contacts.companyId, g.companyId),
+              eq(contacts.workspaceId, g.workspaceId),
               or(inArray(contacts.jid, list), inArray(contacts.lid, list)),
             ),
           )
@@ -388,7 +388,7 @@ export async function nameBook(
     if (c.lid) contactBy.set(c.lid, c);
   }
   // the ids a merge left beside the contact (60-contact-merge criterion 23)
-  for (const w of g ? await contactsByWaIds(tx, g.companyId, list) : []) {
+  for (const w of g ? await contactsByWaIds(tx, g.workspaceId, list) : []) {
     if (!contactBy.has(w.waId)) contactBy.set(w.waId, w.contact);
   }
   const contactFor = (jid: string, alt?: string | null) => {
@@ -474,7 +474,7 @@ export async function previewMentions(
 }
 
 export interface GroupPanel {
-  companyId: string;
+  workspaceId: string;
   subject: string | null;
   description: string | null;
   size: number | null;
@@ -523,7 +523,7 @@ export async function groupPanel(tx: Tx, conversationId: string): Promise<GroupP
         a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }),
     );
   return {
-    companyId: g.companyId,
+    workspaceId: g.workspaceId,
     subject: g.subject,
     description: g.description,
     size: g.size ?? parts.length,
@@ -551,7 +551,7 @@ export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 // Media fetched when a person asks (criteria 29, 38; 59-inbox-media-v2).
 
 export interface OnDemandFetch {
-  companyId: string;
+  workspaceId: string;
   numberId: string;
   conversationId: string;
   waMessageId: string;
@@ -641,7 +641,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     })
     .where(eq(messages.id, m.id));
   return {
-    companyId: m.companyId,
+    workspaceId: m.workspaceId,
     numberId: m.waNumberId,
     conversationId: m.conversationId,
     waMessageId: m.waMessageId,

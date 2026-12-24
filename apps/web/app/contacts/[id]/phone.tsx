@@ -116,7 +116,7 @@ export function PhoneLine({
         <MergeDialog
           contactId={contact.id}
           otherId={holder}
-          companyId={contact.company.id}
+          workspaceId={contact.workspace.id}
           onClose={() => setMerging(false)}
           onMerged={(kept) => {
             window.location.href = `/contacts/${kept}`;

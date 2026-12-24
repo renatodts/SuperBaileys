@@ -18,11 +18,10 @@ it('hears events when it subscribes before the connection is ready, and after a 
   // the worst moment: connected, not ready yet
   await new Promise<void>((done) => subscriber.once('connect', () => done()));
   await hub.start();
-  const agencyId = randomUUID();
-  const companyId = randomUUID();
+  const workspaceId = randomUUID();
   let heard = 0;
   hub.add({
-    ctx: { companyIds: [companyId] },
+    ctx: { workspaceIds: [workspaceId] },
     send: () => {
       heard += 1;
     },
@@ -30,7 +29,7 @@ it('hears events when it subscribes before the connection is ready, and after a 
   });
   // published again on each try: what is sent while the connection is down is lost
   const hears = async (from: number) => {
-    await publishRealtime(redis, { companyId, kind: 'conversation' });
+    await publishRealtime(redis, { workspaceId, kind: 'conversation' });
     return heard > from;
   };
   await expect.poll(() => hears(0), { timeout: 5000 }).toBe(true);

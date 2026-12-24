@@ -45,12 +45,12 @@ const shot = (page: Page, name: string) =>
       : test.info().outputPath(`${name}.png`),
   });
 
-/** The company's store on and taking sales, at this run's address. */
-async function storeOn(page: Page, companyId: string) {
+/** The workspace's store on and taking sales, at this run's address. */
+async function storeOn(page: Page, workspaceId: string) {
   const { store } = await call<{ store: { id: string } | null }>(
     page,
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -58,7 +58,7 @@ async function storeOn(page: Page, companyId: string) {
   };
   const { id } = store
     ? await call<{ id: string }>(page, 'PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>(page, 'POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>(page, 'POST', '/stores', { workspaceId, ...data });
   await call(page, 'POST', `/stores/${id}/active`, { active: true });
   await call(page, 'POST', `/stores/${id}/sending`, { sending: true });
   return async () => {
@@ -75,15 +75,15 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
 }) => {
   await login(page);
   const s = seeded();
-  const { companyId } = s;
+  const { workspaceId } = s;
   const project = test.info().project.name;
   const contactId = s.buyers[project] as string;
-  const off = await storeOn(page, companyId);
+  const off = await storeOn(page, workspaceId);
   const label = `Ocasião ${project}`;
   const fieldIds: string[] = [];
   try {
     // a field shows in the form unless it is told not to (14)
-    await page.goto(`/settings/sales?tab=fields&company=${companyId}`);
+    await page.goto(`/settings/sales?tab=fields&workspace=${workspaceId}`);
     for (const [name, show] of [
       [label, true],
       [`Interno ${project}`, false],
@@ -100,7 +100,7 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
     const all = await call<{ id: string; label: string }[]>(
       page,
       'GET',
-      `/deal-fields?companyId=${companyId}`,
+      `/deal-fields?workspaceId=${workspaceId}`,
     );
     fieldIds.push(...all.filter((f) => f.label.endsWith(` ${project}`)).map((f) => f.id));
     expect(fieldIds).toHaveLength(2);
@@ -198,14 +198,14 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
 test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ page }) => {
   await login(page);
   const s = seeded();
-  const { companyId } = s;
+  const { workspaceId } = s;
   const project = test.info().project.name;
   const contactId = s.buyers[project] as string;
-  const off = await storeOn(page, companyId);
+  const off = await storeOn(page, workspaceId);
   const made: string[] = [];
   try {
     sim.state.fault = 503;
-    await page.goto(`/sales?companyId=${companyId}`);
+    await page.goto(`/sales?workspaceId=${workspaceId}`);
     await page.getByRole('button', { name: 'Novo negócio' }).click();
     const form = page.getByRole('dialog', { name: 'Novo negócio' });
     // the value takes the products' place, with the reason (8)

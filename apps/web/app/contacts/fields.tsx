@@ -29,14 +29,14 @@ import { fieldsToSend, invalidFieldText } from '../../lib/field-input';
 import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { EmptyState, ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { Icon } from '../visual';
+import { useWorkspaceChoice } from '../workspace-choice';
 import { FieldInput, inputValue } from './field-input';
 import { errorOf } from './tags';
 
-export type CompanyField = FieldDef & { companyId: string; uses: number };
+export type WorkspaceField = FieldDef & { workspaceId: string; uses: number };
 
 /** What the fields are of: contacts, or deals (63-sales-pipelines criteria 12-14). */
 export type FieldOwner = 'contact' | 'deal';
@@ -44,7 +44,7 @@ export const fieldWords = (tr: Translate) =>
   ({
     contact: {
       path: '/custom-fields',
-      list: tr('contacts.companyFields'),
+      list: tr('contacts.workspaceFields'),
       column: tr('contacts.contacts'),
       one: tr('contacts.contact'),
       many: tr('contacts.contacts2'),
@@ -60,23 +60,23 @@ export const fieldWords = (tr: Translate) =>
     },
   }) as const;
 
-export function useFields(companyId: string, owner: FieldOwner) {
+export function useFields(workspaceId: string, owner: FieldOwner) {
   const tr = useT();
   const { path } = fieldWords(tr)[owner];
-  const [fields, setFields] = useState<CompanyField[] | null>(null);
+  const [fields, setFields] = useState<WorkspaceField[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     try {
-      if (!companyId) return;
-      setFields(await api<CompanyField[]>(`${path}?companyId=${companyId}`));
+      if (!workspaceId) return;
+      setFields(await api<WorkspaceField[]>(`${path}?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFields((now) => now ?? []);
       setFailed(true);
     }
-  }, [companyId, path]);
+  }, [workspaceId, path]);
   useEffect(() => {
-    // never the fields of the company before, also when this read fails
+    // never the fields of the workspace before, also when this read fails
     setFields(null);
     void load();
   }, [load]);
@@ -147,7 +147,7 @@ export function FieldsEditor({
   const [busy, setBusy] = useState(false);
 
   if (definitions.length === 0) {
-    return frame(<p className="muted">{tr('contacts.theCompanyHasNoCustomFields')}</p>);
+    return frame(<p className="muted">{tr('contacts.theWorkspaceHasNoCustomFields')}</p>);
   }
 
   function start() {
@@ -256,12 +256,12 @@ function ShowOnCreate({
 
 /** "New field" in a dialog (48-screen-layout criterion 18). */
 export function NewFieldDialog({
-  companyId,
+  workspaceId,
   owner,
   onClose,
   onCreated,
 }: {
-  companyId: string;
+  workspaceId: string;
   owner: FieldOwner;
   onClose: () => void;
   onCreated: () => Promise<unknown>;
@@ -286,7 +286,7 @@ export function NewFieldDialog({
       await api(words.path, {
         method: 'POST',
         body: {
-          companyId,
+          workspaceId,
           key,
           label,
           type,
@@ -388,17 +388,17 @@ export interface FieldDraft {
   options: string[];
   show: boolean;
 }
-export const draftOf = (f: CompanyField): FieldDraft => ({
+export const draftOf = (f: WorkspaceField): FieldDraft => ({
   label: f.label,
   options: f.options,
   show: showsOnCreate(f),
 });
-export const isDirty = (f: CompanyField, draft: FieldDraft) =>
+export const isDirty = (f: WorkspaceField, draft: FieldDraft) =>
   draft.label !== f.label ||
   draft.show !== showsOnCreate(f) ||
   (hasOptions(f.type) && draft.options.join('\n') !== f.options.join('\n'));
 /** What `PATCH` of a field gets. */
-export const fieldBody = (f: CompanyField, owner: FieldOwner, draft: FieldDraft) => ({
+export const fieldBody = (f: WorkspaceField, owner: FieldOwner, draft: FieldDraft) => ({
   label: draft.label,
   ...(hasOptions(f.type) ? { options: draft.options } : {}),
   ...(owner === 'deal' ? { showOnCreate: draft.show } : {}),
@@ -412,7 +412,7 @@ export function FieldEditForm({
   onDraft,
   onSubmit,
 }: {
-  field: CompanyField;
+  field: WorkspaceField;
   owner: FieldOwner;
   draft: FieldDraft;
   onDraft: (d: FieldDraft) => void;
@@ -458,12 +458,18 @@ export function FieldEditForm({
   );
 }
 
-/** The company's contact fields (criteria 22-25), and in Settings those of its deals (settings/deal-fields.tsx): company admins and masters only. */
-export function FieldsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+/** The workspace's contact fields (criteria 22-25), and in Settings those of its deals (settings/deal-fields.tsx): workspace admins and masters only. */
+export function FieldsAdmin({
+  workspaces,
+  userId,
+}: {
+  workspaces: Me['workspaces'];
+  userId: string;
+}) {
   const tr = useT();
   const words = fieldWords(tr).contact;
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
-  const { fields, reload } = useFields(companyId, 'contact');
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(userId, workspaces);
+  const { fields, reload } = useFields(workspaceId, 'contact');
   const [error, setError] = useState<string | null>(null);
   const refuse = useToast('error');
   // "New field" in a dialog (48-screen-layout criterion 18)
@@ -475,14 +481,14 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const editingField = fields?.find((f) => f.id === editing) ?? null;
   const dirty = !!editingField && isDirty(editingField, draft);
 
-  function openEditor(f: CompanyField) {
+  function openEditor(f: WorkspaceField) {
     setError(null);
     setDraft(draftOf(f));
     setEditing(f.id);
   }
 
   /** "Edit" on a field: never throws away what was typed for another one without asking. */
-  function edit(f: CompanyField) {
+  function edit(f: WorkspaceField) {
     if (editing === f.id) return;
     if (dirty) setAskDiscard(f.id);
     else openEditor(f);
@@ -520,13 +526,13 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   return (
     <section aria-label={words.list}>
       <div className="contact-filters">
-        {companies.length > 1 && (
+        {workspaces.length > 1 && (
           <select
-            aria-label={tr('common.company')}
-            value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
+            aria-label={tr('common.workspace')}
+            value={workspaceId}
+            onChange={(e) => setWorkspaceId(e.target.value)}
           >
-            {companies.map((c) => (
+            {workspaces.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -541,7 +547,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
       </div>
       {creating && (
         <NewFieldDialog
-          companyId={companyId}
+          workspaceId={workspaceId}
           owner="contact"
           onClose={() => setCreating(false)}
           onCreated={reload}

@@ -132,9 +132,10 @@ One file per side, `legacy-names.ts`, deleted in the version after:
 
 - **Queues and realtime:** what is read takes both names; what is written carries both, with the old `agencyId` from a map the api and
   the worker load at boot. Needed because the api of the new version works for minutes with the old worker and gateway.
-- **api:** a request without the header `x-sb-names: 2`, or `?names=2` where a page cannot send one (the live stream, images,
-  downloads), is an old page still open: addresses, bodies and answers are translated, and `/me` answers in the old shape. Only for a
-  written list of panel routes, never `/hooks` or the store's. Old logo addresses keep working.
+- **api:** a request without the header `x-sb-names: 2` is of an old page still open. Old addresses and `companyId` in the query work for
+  every request, as nothing new uses them, so the live stream, images and downloads, which cannot send a header, need nothing. Bodies are
+  read in the old names, and answers carry the old names beside the new ones: a page of this version whose header an old web container
+  drops still reads them. The live stream always carries both. Never for `/hooks` or the store's addresses.
 - **Panel addresses:** `/settings/agency` and `?company=` go to the new ones.
 - **Commands:** `company add|erase`, `--company` keep working and say the new name; `--agency` is ignored with a notice. `agency add`
   and `master add` stop with what to use instead.

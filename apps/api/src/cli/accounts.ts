@@ -3,7 +3,7 @@ import { createDb } from '@superbaileys/db';
 import { createS3, deleteFilesUnder } from '@superbaileys/shared';
 import { runAccountsCli } from './accounts-commands.js';
 
-// Operator CLI for companies and users (03-inbox S6). Owner connection only.
+// Operator CLI for workspaces and users (03-inbox S6). Owner connection only.
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);

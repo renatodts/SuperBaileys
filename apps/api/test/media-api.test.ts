@@ -92,7 +92,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, w] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Loja' }])
       .returning();
     if (!x || !y || !w) throw new Error('seed');
@@ -107,17 +107,17 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !davi) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'agent' },
-      { companyId: y.id, userId: davi.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: y.id, userId: davi.id, role: 'agent' },
     ]);
     const [nx, ny, nw] = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão', status: 'connected' },
-        { companyId: y.id, label: 'Oficina' },
-        { companyId: w.id, label: 'Loja' },
+        { workspaceId: x.id, label: 'Balcão', status: 'connected' },
+        { workspaceId: y.id, label: 'Oficina' },
+        { workspaceId: w.id, label: 'Loja' },
       ])
       .returning();
     Object.assign(id, {
@@ -180,17 +180,17 @@ async function receivedFile(
     fileName?: string;
     body?: Buffer;
     numberId?: string;
-    companyId?: string;
+    workspaceId?: string;
     store?: boolean;
   } = {},
 ) {
   seq++;
   const numberId = opts.numberId ?? id.nx;
-  const companyId = opts.companyId ?? id.x;
+  const workspaceId = opts.workspaceId ?? id.x;
   const waMessageId = `MED-${run}-${seq}`;
   const body = opts.body ?? Buffer.from(`file-${seq}`);
   const changed = await ingestInbound(appDb.db, {
-    companyId,
+    workspaceId,
     numberId,
     waMessageId,
     chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
@@ -205,7 +205,7 @@ async function receivedFile(
     },
   });
   if (opts.store !== false) {
-    const key = receivedMediaKey({ companyId, numberId }, waMessageId);
+    const key = receivedMediaKey({ workspaceId, numberId }, waMessageId);
     await s3.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -215,7 +215,7 @@ async function receivedFile(
       }),
     );
     await applyMediaResult(appDb.db, {
-      companyId,
+      workspaceId,
       numberId,
       waMessageId,
       status: 'stored',
@@ -249,11 +249,11 @@ describe('S2: download safely (criteria 9-11, 13)', () => {
     });
   });
 
-  it('answers 404 to another company, another agency, a pending file, a text and a deleted file', async () => {
-    const other = await receivedFile({ numberId: id.ny, companyId: id.y });
-    const otherAgency = await receivedFile({
+  it('answers 404 to other workspaces, a pending file, a text and a deleted file', async () => {
+    const other = await receivedFile({ numberId: id.ny, workspaceId: id.y });
+    const third = await receivedFile({
       numberId: id.nw,
-      companyId: id.w,
+      workspaceId: id.w,
     });
     const pending = await receivedFile({ store: false });
     const deleted = await receivedFile();
@@ -263,7 +263,7 @@ describe('S2: download safely (criteria 9-11, 13)', () => {
         .set({ deletedAt: new Date() })
         .where(eq(schema.messages.id, deleted.messageId)),
     );
-    for (const m of [other, otherAgency, pending, deleted]) {
+    for (const m of [other, third, pending, deleted]) {
       const res = await get('ana', `/messages/${m.messageId}/media`);
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: 'not_found' });
@@ -368,7 +368,7 @@ describe('S3: send a file (criteria 15-18)', () => {
       media: { status: 'stored', mimetype: 'image/png', fileName: 'foto.png', size: png.length },
     });
     expect(item.media.url).toBe(`/api/messages/${item.id}/media`);
-    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ workspaceId: id.x, numberId: id.nx }, cid);
     expect(await object(key)).toEqual(png);
     const job = (await sendJobs()).find((j) => j.id === cid);
     expect(job?.data).toMatchObject({
@@ -404,7 +404,7 @@ describe('S3: send a file (criteria 15-18)', () => {
     expect(again.statusCode).toBe(202);
     expect(again.json().id).toBe(first.json().id);
     expect(again.json().media.fileName).toBe('a.pdf');
-    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ workspaceId: id.x, numberId: id.nx }, cid);
     expect(await object(key)).toEqual(Buffer.from('A'));
     expect((await sendJobs()).filter((j) => j.id === cid)).toHaveLength(1);
   });
@@ -474,7 +474,7 @@ describe('S3: send a file (criteria 15-18)', () => {
     );
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: 'not_owner', ownerName: 'Ana' });
-    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ workspaceId: id.x, numberId: id.nx }, cid);
     await expect(object(key)).rejects.toBeDefined();
   });
 
@@ -650,7 +650,7 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     expect(res.statusCode).toBe(202);
     expect(res.json().media.seconds).toBe(2);
     const key = sentMediaKey(
-      { companyId: id.x, numberId: id.nx },
+      { workspaceId: id.x, numberId: id.nx },
       res.json().id === undefined
         ? ''
         : ((
@@ -771,7 +771,7 @@ describe('59-inbox-media-v2: video and stickers (criteria 7-9)', () => {
       text: 'olha',
       media: { kind: 'video', mimetype: 'video/mp4' },
     });
-    const key = sentMediaKey({ companyId: id.x, numberId: id.nx }, cid);
+    const key = sentMediaKey({ workspaceId: id.x, numberId: id.nx }, cid);
     expect((await object(videoThumbKey(key))).toString()).toBe('jpg');
   });
 
@@ -936,7 +936,7 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
   const GROUP = '120363000000000055@g.us';
   const ANA_LID = '111111111111111@lid';
   const BIA_LID = '222222222222222@lid';
-  const tenant = () => ({ companyId: id.x, numberId: id.nx });
+  const tenant = () => ({ workspaceId: id.x, numberId: id.nx });
   let gseq = 0;
   const groupIn = async (over: Record<string, unknown> = {}) => {
     gseq++;
@@ -961,7 +961,7 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
   const post = async (who: string, url: string, payload: Record<string, unknown> = {}) =>
     app.inject({ method: 'POST', url, headers: { cookie: await login(who), ...CSRF }, payload });
 
-  it('the group panel: subject and participants; another company is 404', async () => {
+  it('the group panel: subject and participants; another workspace is 404', async () => {
     const { conversationId } = await groupIn();
     await applyGroupUpdate(appDb.db, {
       ...tenant(),

@@ -72,7 +72,7 @@ export const apiSchema = baseSchema.extend({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
   /**
    * The host agencies point their own domains at (52-agency-domains, AD-067), served by the TLS
-   * edge. Empty = agencies cannot register domains in the panel.
+   * edge. Empty = workspaces cannot register domains in the panel.
    */
   CUSTOM_DOMAIN_TARGET: z
     .string()
@@ -126,7 +126,7 @@ export const waCliSchema = baseSchema.extend({
   DATABASE_OWNER_URL: url(['postgres:', 'postgresql:']),
 });
 
-/** `accounts company erase` also deletes the company's files; nothing else there needs storage. */
+/** `accounts workspace erase` also deletes the workspace's files; nothing else there needs storage. */
 export const accountsCliSchema = waCliSchema.extend(s3Schema.partial().shape);
 
 export type ApiConfig = z.infer<typeof apiSchema>;

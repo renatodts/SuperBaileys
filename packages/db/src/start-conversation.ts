@@ -21,7 +21,7 @@ export interface FoundAccount {
 export type StartResult =
   | { kind: 'done'; id: string; created: boolean; changed: Changed | null }
   /** Ask WhatsApp for this phone, then call `startConversation` again with the answer. */
-  | { kind: 'ask'; phone: string; companyId: string };
+  | { kind: 'ask'; phone: string; workspaceId: string };
 
 /** A conversation with something said or noted in it; the lines of the system do not count. */
 const spokenIn = (contactId: string) =>
@@ -91,14 +91,14 @@ export async function holderOf(tx: Tx, c: Contact, jid: string, lid: string | nu
     .from(contacts)
     .where(
       and(
-        eq(contacts.companyId, c.companyId),
+        eq(contacts.workspaceId, c.workspaceId),
         ne(contacts.id, c.id),
         or(inArray(contacts.jid, jids), lid ? eq(contacts.lid, lid) : undefined),
       ),
     )
     .limit(1);
   if (hit) return hit.id;
-  const merged = await contactsByWaIds(tx, c.companyId, [...jids, ...(lid ? [lid] : [])]);
+  const merged = await contactsByWaIds(tx, c.workspaceId, [...jids, ...(lid ? [lid] : [])]);
   return merged.find((m) => m.contact.id !== c.id)?.contact.id ?? null;
 }
 
@@ -143,18 +143,20 @@ export async function startConversation(
   answer?: { phone: string; found: FoundAccount },
 ): Promise<StartResult> {
   const [before] = await tx
-    .select({ companyId: contacts.companyId })
+    .select({ workspaceId: contacts.workspaceId })
     .from(contacts)
     .where(eq(contacts.id, contactId));
   if (!before) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', contactId));
-  if (!actor.roleIn(before.companyId)) throw new InboxError(404, 'not_found');
+  if (!actor.roleIn(before.workspaceId)) throw new InboxError(404, 'not_found');
   // the lock of the import, "New contact", the merge and a phone edit
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`);
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.workspaceId}`}))`,
+  );
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', contactId));
   const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, numberId));
   if (!number) throw new InboxError(404, 'not_found');
-  if (number.companyId !== c.companyId) throw new InboxError(409, 'number_off');
+  if (number.workspaceId !== c.workspaceId) throw new InboxError(409, 'number_off');
 
   const existing = async () => {
     const [conv] = await tx
@@ -171,14 +173,14 @@ export async function startConversation(
   if (!c.jid && !c.lid) {
     if (!c.phone) throw new InboxError(422, 'invalid_phone');
     if (!answer) {
-      return { kind: 'ask', phone: c.phone, companyId: c.companyId };
+      return { kind: 'ask', phone: c.phone, workspaceId: c.workspaceId };
     }
     await saveFound(tx, c, answer.phone, answer.found);
   }
   const [created] = await tx
     .insert(conversations)
     .values({
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       waNumberId: numberId,
       contactId,
       status: 'open',
@@ -197,7 +199,7 @@ export async function startConversation(
   }
   await history(tx, created, actor, 'start');
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'conversation.start',
     targetType: 'conversation',
     targetId: created.id,

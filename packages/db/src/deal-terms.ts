@@ -47,9 +47,9 @@ export interface TermsPower {
   receive: boolean;
 }
 
-export async function termsPower(tx: Tx, actor: Actor, companyId: string): Promise<TermsPower> {
-  const [store] = await tx.select().from(stores).where(eq(stores.companyId, companyId));
-  return powerIn(store, actor.roleIn(companyId) === 'admin');
+export async function termsPower(tx: Tx, actor: Actor, workspaceId: string): Promise<TermsPower> {
+  const [store] = await tx.select().from(stores).where(eq(stores.workspaceId, workspaceId));
+  return powerIn(store, actor.roleIn(workspaceId) === 'admin');
 }
 
 function powerIn(store: StoreRow | undefined, admin: boolean): TermsPower {
@@ -164,7 +164,7 @@ export async function setDealTerms(
 ): Promise<DealChanged | null> {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId)).for('update');
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
+  assertMember(actor, d.workspaceId);
   if (d.status === 'lost') throw new InboxError(409, 'deal_closed');
   const items = await tx.select().from(dealItems).where(eq(dealItems.dealId, dealId));
   if (items.length === 0) throw new InboxError(409, 'no_products');
@@ -174,7 +174,7 @@ export async function setDealTerms(
   const next = termsOf(input.terms);
   const changes = termChanges(now, next);
   if (Object.keys(changes).length === 0) return null;
-  const power = await termsPower(tx, actor, d.companyId);
+  const power = await termsPower(tx, actor, d.workspaceId);
   assertUnlocked(d, power);
   const sum = itemsSum(d, items, await currentSale(tx, dealId));
   const valueCents = checkTerms(sum, next, now, power);
@@ -183,13 +183,13 @@ export async function setDealTerms(
     .set({ ...next, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
   await audit(tx, actor, {
-    companyId: d.companyId,
+    workspaceId: d.workspaceId,
     action: 'deal.terms',
     targetType: 'deal',
     targetId: dealId,
     detail: { changes, valueCents: { from: d.valueCents, to: valueCents } },
   });
-  return { companyId: d.companyId, dealId, contactId: d.contactId };
+  return { workspaceId: d.workspaceId, dealId, contactId: d.contactId };
 }
 
 /**

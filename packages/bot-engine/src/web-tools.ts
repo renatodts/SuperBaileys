@@ -19,7 +19,7 @@ export interface Counter {
 }
 
 export interface SearchLimits {
-  dailyPerCompany: number;
+  dailyPerWorkspace: number;
   monthlyInstance: number;
 }
 
@@ -41,16 +41,16 @@ const month = (d: Date) => d.toISOString().slice(0, 7);
 /** Takes one search from both limits, or false with nothing taken (criteria 32, 36, 37). */
 export async function takeSearch(
   counter: Counter,
-  companyId: string,
+  workspaceId: string,
   limits: SearchLimits,
   now: Date,
 ): Promise<boolean> {
-  if (limits.dailyPerCompany <= 0 || limits.monthlyInstance <= 0) return false;
-  const dk = `ai-search:day:${companyId}:${day(now)}`;
+  if (limits.dailyPerWorkspace <= 0 || limits.monthlyInstance <= 0) return false;
+  const dk = `ai-search:day:${workspaceId}:${day(now)}`;
   const mk = `ai-search:month:${month(now)}`;
   const d = await counter.incr(dk);
   if (d === 1) await counter.expire(dk, 2 * 86_400);
-  if (d > limits.dailyPerCompany) {
+  if (d > limits.dailyPerWorkspace) {
     await counter.decr(dk);
     return false;
   }
@@ -91,7 +91,7 @@ export async function readLinkedPage(
 /** `search_web` with the privacy rule and both limits (criteria 31, 32, 37, 39). */
 export async function limitedSearch(input: {
   query: string;
-  companyId: string;
+  workspaceId: string;
   limits: SearchLimits;
   privacy: Privacy | null;
   counter: Counter;
@@ -103,7 +103,7 @@ export async function limitedSearch(input: {
   if (input.privacy && leaksContact(q, input.privacy.phone, input.privacy.values)) {
     return { content: ERR_SEARCH_PRIVACY, ok: false };
   }
-  if (!(await takeSearch(input.counter, input.companyId, input.limits, input.now))) {
+  if (!(await takeSearch(input.counter, input.workspaceId, input.limits, input.now))) {
     return { content: ERR_SEARCH_LIMIT, ok: false };
   }
   const r = await input.search(q);

@@ -778,7 +778,7 @@ fieldset.status-filter {
 .new-deal-products .pick-list {
   max-height: min(280px, 36vh);
 }
-/* its parts: who, what, the company's fields, the rest */
+/* its parts: who, what, the workspace's fields, the rest */
 #new-deal > :is(.new-deal-products, .ui-fields, .new-deal-place):not(:first-child) {
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -909,7 +909,7 @@ fieldset.status-filter {
   border-top: 1px solid var(--line);
 }
 
-/* The closed sales of a company (92-sales-tabs) */
+/* The closed sales of a workspace (92-sales-tabs) */
 .sales-title {
   display: flex;
   flex-wrap: wrap;

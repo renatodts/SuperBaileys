@@ -45,7 +45,7 @@ let sim: SimStore;
 let base = '';
 let storeId = '';
 const logs: string[] = [];
-const events: { kind: string; companyId: string; dealId?: string; contactId?: string }[] = [];
+const events: { kind: string; workspaceId: string; dealId?: string; contactId?: string }[] = [];
 const id = { x: '', y: '', contact: '', number: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
@@ -57,7 +57,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -72,15 +72,15 @@ beforeAll(async () => {
       )
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Customer',
         phone: '5548999990000',
         jid: '5548999990000@s.whatsapp.net',
@@ -88,7 +88,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: x.id, label: 'N' })
+      .values({ workspaceId: x.id, label: 'N' })
       .returning();
     Object.assign(id, { x: x.id, y: y.id, contact: c?.id, number: n?.id });
   });
@@ -178,7 +178,7 @@ async function as(name: string) {
 async function connect(): Promise<string> {
   const bruno = await as('Bruno');
   const secrets = { readKey: SIM_READ_KEY, receiveSecret: SIM_RECEIVE_SECRET };
-  const made = await bruno('POST', '/stores', { companyId: id.x, baseUrl: sim.baseUrl, secrets });
+  const made = await bruno('POST', '/stores', { workspaceId: id.x, baseUrl: sim.baseUrl, secrets });
   expect(made.status).toBe(201);
   expect((await bruno('POST', `/stores/${made.body.id}/active`, { active: true })).status).toBe(
     200,
@@ -190,7 +190,7 @@ const send = (data: unknown, o: Parameters<typeof sendOrder>[2] = {}, to = store
 const stored = () => withSystem(owner.db, (tx) => tx.select().from(schema.storeOrders));
 const refused = async () => {
   const bruno = await as('Bruno');
-  return (await bruno('GET', `/stores?companyId=${id.x}`)).body.orders;
+  return (await bruno('GET', `/stores?workspaceId=${id.x}`)).body.orders;
 };
 /** Realtime events arrive after the answer. */
 const seen = (n: number) =>
@@ -226,16 +226,16 @@ describe('the address the store calls', () => {
     });
     const other = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
     await withSystem(owner.db, (tx) =>
-      tx.insert(schema.companies).values({ name: 'Z', domain: 'z.example' }),
+      tx.insert(schema.workspaces).values({ name: 'Z', domain: 'z.example' }),
     );
     await withSystem(owner.db, (tx) =>
-      tx.insert(schema.companies).values({ name: 'S', domain: 's.example' }),
+      tx.insert(schema.workspaces).values({ name: 'S', domain: 's.example' }),
     );
     expect((await send({}, { ...at('evil.example'), secret: other })).status).toBe(401);
     await send(sim.order(), at('panel.example', 'http'));
     await send(sim.order(), at('localhost'));
     await send(sim.order(), at('z.example'));
-    await send(sim.order(), at('s.example')); // another company of the same agency (80)
+    await send(sim.order(), at('s.example')); // another workspace (80)
     expect(await heard()).toBeNull();
     await send(sim.order(), at('panel.example'));
     expect(await heard()).toBe('https://panel.example');
@@ -282,7 +282,7 @@ describe('the address the store calls', () => {
     const o = sim.order();
     const eventsOf = async () => {
       const bruno = await as('Bruno');
-      const r = await bruno('GET', `/store-events?companyId=${id.x}`);
+      const r = await bruno('GET', `/store-events?workspaceId=${id.x}`);
       expect(r.status).toBe(200);
       return r.body.items as Record<string, unknown>[];
     };
@@ -305,9 +305,9 @@ describe('the address the store calls', () => {
     await expect.poll(() => events.filter((e) => e.kind === 'deal').length).toBe(2);
     const ana = await as('Ana');
     const yuri = await as('Yuri');
-    expect((await ana('GET', `/store-events?companyId=${id.x}`)).status).toBe(403);
-    expect((await yuri('GET', `/store-events?companyId=${id.x}`)).status).toBe(404);
-    for (const q of ['', `companyId=${id.x}&limit=51`, `companyId=${id.x}&cursor=zz`]) {
+    expect((await ana('GET', `/store-events?workspaceId=${id.x}`)).status).toBe(403);
+    expect((await yuri('GET', `/store-events?workspaceId=${id.x}`)).status).toBe(404);
+    for (const q of ['', `workspaceId=${id.x}&limit=51`, `workspaceId=${id.x}&cursor=zz`]) {
       expect((await (await as('Bruno'))('GET', `/store-events?${q}`)).status).toBe(400);
     }
     const retry = await (await as('Bruno'))('POST', `/store-events/${list[0]?.id}/retry`);
@@ -322,7 +322,7 @@ describe('the address the store calls', () => {
     }
     expect(await send(o, again)).toEqual({ status: 200, body: { applied: true } });
     const bruno = await as('Bruno');
-    const list = (await bruno('GET', `/store-events?companyId=${id.x}`)).body.items;
+    const list = (await bruno('GET', `/store-events?workspaceId=${id.x}`)).body.items;
     expect(list).toMatchObject([{ result: 'done', code: null, number: o.number, count: 3 }]);
     // ids that are not ours refuse nothing
     expect(await stored()).toMatchObject([{ number: o.number, saleId: 'simulada-1' }]);
@@ -336,7 +336,7 @@ describe('the address the store calls', () => {
     expect((await ana('POST', path)).status).toBe(403);
     expect((await yuri('POST', path)).status).toBe(404);
     expect(await bruno('POST', path)).toEqual({ status: 200, body: { id: storeId } });
-    const { check } = (await bruno('GET', `/stores?companyId=${id.x}`)).body;
+    const { check } = (await bruno('GET', `/stores?workspaceId=${id.x}`)).body;
     expect(check).toMatchObject({ at: null, running: true, code: null });
     await bruno('POST', `/stores/${storeId}/active`, { active: false });
     expect(await bruno('POST', path)).toEqual({ status: 409, body: { error: 'store_off' } });
@@ -384,7 +384,7 @@ describe('the address the store calls', () => {
 });
 
 describe('the panel', () => {
-  it('reads the orders of a contact, a deal and the company, each member of their own (15-21)', async () => {
+  it('reads the orders of a contact, a deal and the workspace, each member of their own (15-21)', async () => {
     const ana = await as('Ana');
     const yuri = await as('Yuri');
     const made = await ana('POST', '/deals', { contactId: id.contact, title: 'D' });
@@ -398,11 +398,11 @@ describe('the panel', () => {
       expect(r.body.items[0]).toMatchObject({ number: o.number, dealId, via: 'contact' });
       expect((await yuri('GET', `/store-orders?${q}`)).status).toBe(404);
     }
-    const all = await ana('GET', `/store-orders?companyId=${id.x}`);
+    const all = await ana('GET', `/store-orders?workspaceId=${id.x}`);
     expect(all.body.total).toBe(2);
-    const loose = await ana('GET', `/store-orders?companyId=${id.x}&unlinked=1`);
+    const loose = await ana('GET', `/store-orders?workspaceId=${id.x}&unlinked=1`);
     expect(loose.body.items).toMatchObject([{ contact: null, buyer: { name: 'Zé' } }]);
-    expect((await yuri('GET', `/store-orders?companyId=${id.x}`)).status).toBe(404);
+    expect((await yuri('GET', `/store-orders?workspaceId=${id.x}`)).status).toBe(404);
     // 88-chat-sales-panel 1
     const sales = `/contacts/${id.contact}/sales`;
     expect((await ana('GET', `${sales}?page=1`)).body).toMatchObject({ page: 1, pageSize: 20 });
@@ -415,7 +415,7 @@ describe('the panel', () => {
     events.length = 0;
     const orderId = all.body.items.find((i: { number: number }) => i.number === o.number).id;
     const other = await ana('POST', '/contacts', {
-      companyId: id.x,
+      workspaceId: id.x,
       name: 'Bia',
       phone: '5548911112222',
     });
@@ -429,9 +429,9 @@ describe('the panel', () => {
       .toEqual([other.body.id, id.contact]);
   });
 
-  it('lists what the company sold, and one order (92-sales-tabs 1, 9)', async () => {
+  it('lists what the workspace sold, and one order (92-sales-tabs 1, 9)', async () => {
     const [ana, yuri] = [await as('Ana'), await as('Yuri')];
-    const path = `/sales?companyId=${id.x}`;
+    const path = `/sales?workspaceId=${id.x}`;
     await send(sim.order({ status: 'paid', contactId: id.contact }));
     expect((await app.inject({ url: path })).statusCode).toBe(401);
     expect((await yuri('GET', path)).status).toBe(404);
@@ -442,7 +442,7 @@ describe('the panel', () => {
       expect((await ana('GET', `${path}&${bad}`)).status).toBe(400);
     }
     expect((await ana('GET', '/sales')).status).toBe(400);
-    const all = await ana('GET', `/store-orders?companyId=${id.x}`);
+    const all = await ana('GET', `/store-orders?workspaceId=${id.x}`);
     const order = all.body.items[0];
     expect((await ana('GET', `/store-orders/${order.id}`)).body).toEqual(order);
     expect((await yuri('GET', `/store-orders/${order.id}`)).status).toBe(404);

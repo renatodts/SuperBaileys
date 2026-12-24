@@ -1,6 +1,6 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 
 // Audio transcription (27-audio-transcription door 2, AD-046): one job per attempt on its own
 // queue, consumed by the worker; the attempt in the id lets "Try again" queue again while a
@@ -18,11 +18,11 @@ export const TRANSCRIBE_JOB_OPTIONS = {
 
 const uuid = z.string().uuid();
 
-export const transcribeSchema = ofCompany(
+export const transcribeSchema = ofWorkspace(
   z
     .object({
       type: z.literal('transcribe'),
-      companyId: uuid,
+      workspaceId: uuid,
       messageId: uuid,
       attempt: uuid,
     })

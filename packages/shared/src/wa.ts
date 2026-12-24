@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 import { waPollSchema, waSpecialSchema } from './special.js';
 
 /**
@@ -69,7 +69,7 @@ const iso = z.string().datetime();
 
 const tenant = {
   numberId: uuid,
-  companyId: uuid,
+  workspaceId: uuid,
   at: iso,
 };
 
@@ -86,7 +86,7 @@ export const WA_SESSION_STATUSES = [
   'heartbeat',
 ] as const;
 
-export const waSessionStatusSchema = ofCompany(
+export const waSessionStatusSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.session.status'),
     ...tenant,
@@ -115,7 +115,7 @@ export const WA_MESSAGE_KINDS = [
   'other',
 ] as const;
 
-export const waInboundSchema = ofCompany(
+export const waInboundSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.message.inbound'),
     ...tenant,
@@ -187,7 +187,7 @@ export const WA_MESSAGE_CHANGES = [
   'poll_vote',
 ] as const;
 
-export const waMessageUpdateSchema = ofCompany(
+export const waMessageUpdateSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.message.update'),
     ...tenant,
@@ -233,7 +233,7 @@ export const waRecipientSchema = z
   .string()
   .regex(/^(\d{8,15}|\d{8,15}@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/, 'invalid_recipient');
 
-export const waSendSchema = ofCompany(
+export const waSendSchema = ofWorkspace(
   z
     .object({
       type: z.literal('wa.message.send'),
@@ -284,15 +284,15 @@ export type WaSend = z.infer<typeof waSendSchema>;
  * What every send job carries, whatever its version (59-inbox-media-v2 criterion 20): enough for a
  * gateway older than the api to report a job it cannot read as `failed`.
  */
-export const waSendRefSchema = ofCompany(
+export const waSendRefSchema = ofWorkspace(
   z.object({
     numberId: uuid,
-    companyId: uuid,
+    workspaceId: uuid,
     clientMessageId: uuid,
   }),
 );
 
-export const waSendExpirySchema = ofCompany(
+export const waSendExpirySchema = ofWorkspace(
   z.object({
     type: z.literal('wa.message.expire'),
     ...tenant,
@@ -309,7 +309,7 @@ export function toRecipientJid(to: string): string | null {
 
 export interface EnqueueSendInput {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   to: string;
   /** Required unless `media` or `poll` is set; with `media` it is the caption. */
   text?: string;
@@ -344,7 +344,7 @@ export async function enqueueSend(
   const job = waSendSchema.parse({
     type: 'wa.message.send',
     numberId: input.numberId,
-    companyId: input.companyId,
+    workspaceId: input.workspaceId,
     at: now.toISOString(),
     clientMessageId: input.clientMessageId ?? randomUUID(),
     to: input.to,
@@ -367,7 +367,7 @@ export async function enqueueSend(
     const expire: WaSendExpiry = {
       type: 'wa.message.expire',
       numberId: job.numberId,
-      companyId: job.companyId,
+      workspaceId: job.workspaceId,
       at: job.at,
       clientMessageId: job.clientMessageId,
     };
@@ -398,7 +398,7 @@ export const WA_READ_JOB_OPTIONS = {
   backoff: { type: 'exponential', delay: 5_000 },
 } as const;
 
-export const waReadSchema = ofCompany(
+export const waReadSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.message.read'),
     ...tenant,
@@ -423,7 +423,7 @@ export type WaRead = z.infer<typeof waReadSchema>;
 
 export interface EnqueueReadInput {
   numberId: string;
-  companyId: string;
+  workspaceId: string;
   keys: WaRead['keys'];
 }
 
@@ -436,7 +436,7 @@ export async function enqueueRead(
   const job = waReadSchema.parse({
     type: 'wa.message.read',
     numberId: input.numberId,
-    companyId: input.companyId,
+    workspaceId: input.workspaceId,
     at: (options.now ?? new Date()).toISOString(),
     keys: input.keys,
   });
@@ -463,7 +463,7 @@ export const waGroupParticipantSchema = z.object({
 
 export const WA_GROUP_UPDATE_KINDS = ['snapshot', 'patch', 'participants', 'all'] as const;
 
-export const waGroupUpdateSchema = ofCompany(
+export const waGroupUpdateSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.group.update'),
     ...tenant,
@@ -560,7 +560,7 @@ export const waHistoryAnchorSchema = z.object({
 });
 export type WaHistoryAnchor = z.infer<typeof waHistoryAnchorSchema>;
 
-export const waHistoryFetchSchema = ofCompany(
+export const waHistoryFetchSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.history.fetch'),
     ...tenant,
@@ -577,7 +577,7 @@ export type WaHistoryFetch = z.infer<typeof waHistoryFetchSchema>;
 
 export const WA_HISTORY_OUTCOMES = ['received', 'empty', 'timeout', 'failed'] as const;
 
-export const waHistoryBatchSchema = ofCompany(
+export const waHistoryBatchSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.history.batch'),
     ...tenant,
@@ -615,7 +615,7 @@ export const waContactNameSchema = z.object({
 });
 export type WaContactName = z.infer<typeof waContactNameSchema>;
 
-export const waContactNamesSchema = ofCompany(
+export const waContactNamesSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.contact.names'),
     ...tenant,
@@ -670,7 +670,7 @@ export const WA_PRESENCE_JOB_OPTIONS = {
 /** Only chat states: never `available`, which would stop the business phone's notifications. */
 export const WA_PRESENCE_STATES = ['composing', 'paused'] as const;
 
-export const waPresenceSchema = ofCompany(
+export const waPresenceSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.presence'),
     ...tenant,
@@ -685,7 +685,7 @@ export type WaPresence = z.infer<typeof waPresenceSchema>;
  * while an attendant looks at the conversation, and only for a number whose admin switched it on,
  * because the number stays online meanwhile (AD-068).
  */
-export const waPresenceWatchSchema = ofCompany(
+export const waPresenceWatchSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.presence.watch'),
     ...tenant,
@@ -710,7 +710,7 @@ export const waLookupQueueName = (numberId: string) => `wa-lookup-${numberId}`;
 /** A webhook call older than this starts nothing (criterion 27), so its lookup is dropped too. */
 export const WA_LOOKUP_MAX_AGE_MS = 10 * 60_000;
 
-export const waLookupSchema = ofCompany(
+export const waLookupSchema = ofWorkspace(
   z.object({
     type: z.literal('wa.lookup'),
     ...tenant,

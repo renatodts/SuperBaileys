@@ -12,7 +12,7 @@ const RETRY_MS = 3000;
  * the list. Null: nothing to read.
  */
 export function usePages<T>(path: string | null, wants: (e: RealtimeEvent) => boolean) {
-  // with what it answers: the rows of another contact or company are never shown as these
+  // with what it answers: the rows of another contact or workspace are never shown as these
   const [read, setRead] = useState<{ path: string; pages: T[] } | null>(null);
   const pages = read && read.path === path ? read.pages : null;
   const [failed, setFailed] = useState(false);

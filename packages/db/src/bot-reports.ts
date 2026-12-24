@@ -3,9 +3,9 @@ import type { BotEndReason } from './bot.js';
 import type { Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
-import { botAgents, botRuns, companies } from './schema.js';
+import { botAgents, botRuns, workspaces } from './schema.js';
 
-// Bot reports (33-bot-fixes-reports S3, AD-050): counts of a company's bot runs per flow and
+// Bot reports (33-bot-fixes-reports S3, AD-050): counts of a workspace's bot runs per flow and
 // period, read from `bot_runs` only. Counts, ids and names leave this file; never message text or
 // contact data (Must never).
 
@@ -60,7 +60,7 @@ export interface ReportRow {
 }
 
 export interface BotReport {
-  company: { id: string; name: string; timezone: string };
+  workspace: { id: string; name: string; timezone: string };
   from: string;
   to: string;
   by: ReportBy;
@@ -94,7 +94,7 @@ export type PeriodInput = { from: string; to: string } | { days: number };
 
 /**
  * The period of a request (criteria 15, 19): `from`..`to` inclusive, or the last `days` days
- * ending today in the company's time zone; null when it is not a valid period.
+ * ending today in the workspace's time zone; null when it is not a valid period.
  */
 export function reportPeriod(
   input: PeriodInput,
@@ -143,21 +143,21 @@ const pct = (row: ReportRow) =>
   row.runs === 0 ? null : Math.round((row.finished * 100) / row.runs);
 
 /**
- * The report (criteria 14-17): every run of the company that started in the period, in the
- * company's time zone, grouped by the flow that started it (`by: 'start'`) or the flow it ended in
+ * The report (criteria 14-17): every run of the workspace that started in the period, in the
+ * workspace's time zone, grouped by the flow that started it (`by: 'start'`) or the flow it ended in
  * (`by: 'end'`, `state.flowId`), most runs first, then name.
  */
 export async function botReport(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; by?: ReportBy } & PeriodInput,
+  input: { workspaceId: string; by?: ReportBy } & PeriodInput,
   now: Date = new Date(),
 ): Promise<BotReport> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const [co] = await tx
-    .select({ id: companies.id, name: companies.name, timezone: companies.timezone })
-    .from(companies)
-    .where(eq(companies.id, input.companyId));
+    .select({ id: workspaces.id, name: workspaces.name, timezone: workspaces.timezone })
+    .from(workspaces)
+    .where(eq(workspaces.id, input.workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
   const period = reportPeriod(input, co.timezone, now);
   if (!period) throw new InboxError(400, 'invalid_request');
@@ -178,7 +178,11 @@ export async function botReport(
     })
     .from(botRuns)
     .where(
-      and(eq(botRuns.companyId, co.id), gte(botRuns.startedAt, start), lt(botRuns.startedAt, end)),
+      and(
+        eq(botRuns.workspaceId, co.id),
+        gte(botRuns.startedAt, start),
+        lt(botRuns.startedAt, end),
+      ),
     )
     .groupBy(key, botRuns.agentName, botRuns.endReason);
 
@@ -187,7 +191,7 @@ export async function botReport(
     ? await tx
         .select({ id: botAgents.id, name: botAgents.name })
         .from(botAgents)
-        .where(and(eq(botAgents.companyId, co.id), inArray(botAgents.id, ids)))
+        .where(and(eq(botAgents.workspaceId, co.id), inArray(botAgents.id, ids)))
     : [];
   const names = new Map(agents.map((a) => [a.id, a.name]));
 
@@ -219,5 +223,5 @@ export async function botReport(
   for (const row of list) row.finishedPct = pct(row);
   totals.finishedPct = pct(totals);
   list.sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name, 'pt-BR'));
-  return { company: co, from: period.from, to: period.to, by, totals, agents: list };
+  return { workspace: co, from: period.from, to: period.to, by, totals, agents: list };
 }

@@ -3,7 +3,7 @@ import type { Readable } from 'node:stream';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import {
   type BrandEditor,
-  brandCompany,
+  brandWorkspace,
   clearLogo,
   type Db,
   getBrandingSettings,
@@ -30,7 +30,7 @@ import { PANEL_BASE, panelManaging } from './panel-routes.js';
 import { type Auth, authenticate, requestHost } from './session.js';
 
 // White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of each
-// company (80-company-brand, AD-100), the platform's default (118-workspaces-only) and the logo files. Rules live in
+// workspace (80-company-brand, AD-100), the platform's default (118-workspaces-only) and the logo files. Rules live in
 // `@superbaileys/db` branding.ts.
 
 export interface BrandingRouteContext {
@@ -59,13 +59,13 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
     reply.header('cache-control', 'no-store');
     const brand = await brandOfRequest(db, req);
     // the domain check of v0.1.0 asks a panel for it
-    const agencyId = brand.companyId ? await oldOrganization(brand.companyId) : null;
+    const agencyId = brand.workspaceId ? await oldOrganization(brand.workspaceId) : null;
     return { ...brand, agencyId };
   });
 
   const sendLogo = async (
     reply: FastifyReply,
-    of: 'default' | { organizationId: string } | { companyId: string },
+    of: 'default' | { organizationId: string } | { workspaceId: string },
   ) => {
     const logo = await storedLogo(db, of);
     if (!logo || !media) throw new InboxError(404, 'not_found');
@@ -93,8 +93,10 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
       organizationId: String((req.params as { organizationId?: string }).organizationId ?? ''),
     }),
   );
-  app.get('/branding/logo/company/:companyId', async (req, reply) =>
-    sendLogo(reply, { companyId: String((req.params as { companyId?: string }).companyId ?? '') }),
+  app.get('/branding/logo/workspace/:workspaceId', async (req, reply) =>
+    sendLogo(reply, {
+      workspaceId: String((req.params as { workspaceId?: string }).workspaceId ?? ''),
+    }),
   );
 
   // --------------------------------------------------------------- settings (S1, S2; 77 S1)
@@ -110,12 +112,12 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
   ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
 
   const managed = panelManaging(db, authed);
-  const ofCompany: Managing = (fn) =>
-    managed((req, _reply, m, companyId) =>
+  const ofWorkspace: Managing = (fn) =>
+    managed((req, _reply, m, workspaceId) =>
       fn(req, {
-        by: { m, companyId },
+        by: { m, workspaceId },
         run: (work) => withTenant(db, manageCtx(m), work),
-        key: (id) => logoKey(companyId, id),
+        key: (id) => logoKey(workspaceId, id),
       }),
     );
   const ofPlatform: Managing = (fn) =>
@@ -140,7 +142,7 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
   };
 
   const places: [string, Managing][] = [
-    [PANEL_BASE, ofCompany],
+    [PANEL_BASE, ofWorkspace],
     ['/admin', ofPlatform],
   ];
   for (const [base, managing] of places) {
@@ -242,6 +244,6 @@ export async function brandOfRequest(db: Db, req: FastifyRequest) {
   const auth = await authenticate(db, req).catch(() => null);
   return resolveBrand(db, {
     host: requestHost(req),
-    companyId: auth ? brandCompany(auth.access) : null,
+    workspaceId: auth ? brandWorkspace(auth.access) : null,
   });
 }

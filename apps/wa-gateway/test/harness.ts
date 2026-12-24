@@ -386,7 +386,7 @@ export interface Harness {
   redis: Redis;
   lockRedis: Redis;
   prefix: string;
-  companyId: string;
+  workspaceId: string;
   publisher: RecordingPublisher;
   logLines: string[];
   deps: (overrides?: Partial<SessionDeps>) => SessionDeps;
@@ -406,8 +406,8 @@ export async function createHarness(): Promise<Harness> {
   });
   await redisReady(lockRedis);
   const prefix = `test-${randomBytes(4).toString('hex')}`;
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     if (!c) throw new Error('seed');
     return c.id;
   });
@@ -426,7 +426,7 @@ export async function createHarness(): Promise<Harness> {
     redis,
     lockRedis,
     prefix,
-    companyId,
+    workspaceId,
     publisher,
     logLines,
     deps: (overrides = {}) => ({
@@ -444,7 +444,7 @@ export async function createHarness(): Promise<Harness> {
       ...overrides,
     }),
     addNumber: async (desired = 'running') => {
-      const n = await createWaNumber(owner.db, { companyId, label: 'test' });
+      const n = await createWaNumber(owner.db, { workspaceId, label: 'test' });
       if (!n) throw new Error('number');
       if (desired === 'stopped') return n;
       return (await setDesiredState(owner.db, n.id, desired)) as WaNumber;
@@ -473,7 +473,7 @@ export async function waitFor(
 
 export const targetOf = (n: WaNumber) => ({
   id: n.id,
-  companyId: n.companyId,
+  workspaceId: n.workspaceId,
   desiredState: n.desiredState as 'running' | 'logout',
   desiredVersion: n.desiredVersion,
 });

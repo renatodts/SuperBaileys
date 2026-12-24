@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 
 /**
  * Realtime (AD-016): services publish ids-only events on one Redis pub/sub channel; the api
- * forwards each to the browsers of its company as Server-Sent Events. Never put
+ * forwards each to the browsers of its workspace as Server-Sent Events. Never put
  * message text, names or any content in an event (03-inbox Must never).
  */
 export const REALTIME_CHANNEL = 'rt:events';
@@ -16,10 +16,10 @@ export const REALTIME_CHANNEL = 'rt:events';
  */
 export const SUBSCRIBER_REDIS = { maxRetriesPerRequest: null, enableReadyCheck: false } as const;
 
-export const realtimeEventSchema = ofCompany(
+export const realtimeEventSchema = ofWorkspace(
   z
     .object({
-      companyId: z.string().uuid(),
+      workspaceId: z.string().uuid(),
       /** `history`: a number's history sync progress moved (28-history-progress door 2). */
       kind: z.enum([
         'conversation',

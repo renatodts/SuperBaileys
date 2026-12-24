@@ -23,7 +23,7 @@ let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
 const id = { x: '', y: '', other: '', nx: '', ny: '', contact: '', conv: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
-const events: { kind: string; companyId: string; conversationId?: string }[] = [];
+const events: { kind: string; workspaceId: string; conversationId?: string }[] = [];
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -32,7 +32,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, other] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Alheia' }])
       .returning();
     if (!x || !y || !other) throw new Error('seed');
@@ -47,22 +47,22 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !olga) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'admin' },
-      { companyId: other.id, userId: olga.id, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'admin' },
+      { workspaceId: other.id, userId: olga.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão' },
-        { companyId: y.id, label: 'Oficina' },
+        { workspaceId: x.id, label: 'Balcão' },
+        { workspaceId: y.id, label: 'Oficina' },
       ])
       .returning();
     const [k] = await tx
       .insert(schema.contacts)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Cliente',
         phone: '5511900000002',
         jid: '5511900000002@s.whatsapp.net',
@@ -71,7 +71,7 @@ beforeAll(async () => {
     const [cv] = await tx
       .insert(schema.conversations)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         waNumberId: nx?.id as string,
         contactId: k?.id as string,
         status: 'open',
@@ -144,11 +144,11 @@ describe('bot agents through the api', () => {
   it('an admin creates an inactive agent with the starter flow; attendants get 403 (2, 37)', async () => {
     const bruno = await as('bruno');
     const ana = await as('ana');
-    expect((await ana.post('/bot-agents', { companyId: id.x, name: 'Atende' })).statusCode).toBe(
+    expect((await ana.post('/bot-agents', { workspaceId: id.x, name: 'Atende' })).statusCode).toBe(
       403,
     );
-    expect((await bruno.post('/bot-agents', { companyId: id.x, name: '' })).statusCode).toBe(400);
-    const res = await bruno.post('/bot-agents', { companyId: id.x, name: 'Atende' });
+    expect((await bruno.post('/bot-agents', { workspaceId: id.x, name: '' })).statusCode).toBe(400);
+    const res = await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Atende' });
     expect(res.statusCode).toBe(201);
     agentId = res.json().id;
     const got = (await bruno.get(`/bot-agents/${agentId}`)).json();
@@ -167,7 +167,7 @@ describe('bot agents through the api', () => {
       tx.select().from(schema.auditLog).where(eq(schema.auditLog.targetId, agentId)),
     );
     expect(audit.map((a) => a.action)).toEqual(['bot_agent.create']);
-    // no AI agent in this company, so the starter flow waits for one (112-ai-starter-flow); the tests
+    // no AI agent in this workspace, so the starter flow waits for one (112-ai-starter-flow); the tests
     // below need a flow that can be saved and turned on
     const steps = {
       oi: { type: 'message', text: 'Obrigado por entrar em contato.', next: 'menu' },
@@ -265,7 +265,7 @@ describe('bot agents through the api', () => {
     const [foreign] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.botAgents)
-        .values({ companyId: id.y, name: 'De outra', flow: {} })
+        .values({ workspaceId: id.y, name: 'De outra', flow: {} })
         .returning(),
     );
     for (const agent of [nowhere, foreign?.id]) {
@@ -282,7 +282,7 @@ describe('bot agents through the api', () => {
     // a choice that ends a conversation's run tells the inbox
     await withSystem(owner.db, async (tx) => {
       await tx.insert(schema.botRuns).values({
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId: id.conv,
         agentId,
         agentName: 'Atende',
@@ -321,7 +321,7 @@ describe('bot agents through the api', () => {
   it('"Test" keeps the queue between turns and the queues tell their flows (74-flow-queue-step 11, 13)', async () => {
     const bruno = await as('bruno');
     const made = await bruno.post('/queues', {
-      companyId: id.x,
+      workspaceId: id.x,
       name: 'Suporte',
       autoAssign: false,
       maxOpen: 20,
@@ -337,20 +337,20 @@ describe('bot agents through the api', () => {
         f: { type: 'queue', queueId },
       },
     };
-    const first = await bruno.post('/bot-agents/simulate', { companyId: id.x, flow });
+    const first = await bruno.post('/bot-agents/simulate', { workspaceId: id.x, flow });
     const state = first.json().state;
     // a state that already carries a queue, as an AI chat's does
     const r = await bruno.post('/bot-agents/simulate', {
-      companyId: id.x,
+      workspaceId: id.x,
       flow,
       state: { ...state, run: { ...state.run, queueId } },
       text: 'Bia',
     });
     expect(r.statusCode).toBe(200);
     expect(r.json().ended).toEqual({ reason: 'handoff', queue: 'Suporte' });
-    const bot = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Fila' })).json().id;
+    const bot = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Fila' })).json().id;
     expect((await bruno.patch(`/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
-    const list = (await bruno.get(`/queues?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/queues?workspaceId=${id.x}`)).json();
     expect(list).toMatchObject([{ id: queueId, flows: ['Fila'] }]);
     // the bot of a queue (75-queue-bot criterion 1)
     const patch = (botAgentId: unknown) => bruno.patch(`/queues/${queueId}`, { botAgentId });
@@ -358,7 +358,7 @@ describe('bot agents through the api', () => {
       id: queueId,
       bot: { id: bot, name: 'Fila', active: false, entryMode: 'always' },
     });
-    const bots = (await bruno.get(`/bot-agents?companyId=${id.x}`)).json().items;
+    const bots = (await bruno.get(`/bot-agents?workspaceId=${id.x}`)).json().items;
     expect(bots.find((b: { id: string }) => b.id === bot).queues).toEqual([
       { id: queueId, name: 'Suporte' },
     ]);
@@ -375,11 +375,11 @@ describe('bot agents through the api', () => {
   it('"Test" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
     const bruno = await as('bruno');
     const flow = (await bruno.get(`/bot-agents/${agentId}`)).json().flow;
-    const first = await bruno.post('/bot-agents/simulate', { companyId: id.x, flow });
+    const first = await bruno.post('/bot-agents/simulate', { workspaceId: id.x, flow });
     expect(first.statusCode).toBe(200);
     expect(first.json().replies[0]).toContain('Obrigado por entrar em contato.');
     const second = await bruno.post('/bot-agents/simulate', {
-      companyId: id.x,
+      workspaceId: id.x,
       flow,
       state: first.json().state,
       text: '1',
@@ -389,26 +389,27 @@ describe('bot agents through the api', () => {
       ended: { reason: 'handoff' },
     });
     const invalid = await bruno.post('/bot-agents/simulate', {
-      companyId: id.x,
+      workspaceId: id.x,
       flow: { version: 1, start: 'x', steps: {} },
     });
     expect(invalid.statusCode).toBe(422);
     expect(
-      (await (await as('ana')).post('/bot-agents/simulate', { companyId: id.x, flow })).statusCode,
+      (await (await as('ana')).post('/bot-agents/simulate', { workspaceId: id.x, flow }))
+        .statusCode,
     ).toBe(403);
   });
 
-  it('another agency sees nothing (36)', async () => {
+  it('another workspace sees nothing (36)', async () => {
     const olga = await as('olga');
     expect((await olga.get(`/bot-agents/${agentId}`)).statusCode).toBe(404);
     expect((await olga.patch(`/bot-agents/${agentId}`, { active: false })).statusCode).toBe(404);
-    expect((await olga.get(`/bot-agents?companyId=${id.x}`)).statusCode).toBe(404);
+    expect((await olga.get(`/bot-agents?workspaceId=${id.x}`)).statusCode).toBe(404);
   });
 
   it('"Don\'t use bot" on a contact ends its run at once and is audited (30, 38)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.botRuns).values({
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId: id.conv,
         agentId,
         agentName: 'Atende',
@@ -450,7 +451,7 @@ describe('bot agents through the api', () => {
 describe('33-bot-fixes-reports through the api', () => {
   it('saves the re-entry hours and refuses a bad value with 422 (criterion 12)', async () => {
     const bruno = await as('bruno');
-    agentId = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Janela' })).json().id;
+    agentId = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Janela' })).json().id;
     const bad = await bruno.patch(`/bot-agents/${agentId}`, { reentryHours: 0 });
     expect(bad.statusCode).toBe(422);
     expect(bad.json()).toMatchObject({ error: 'invalid_reentry' });
@@ -458,37 +459,37 @@ describe('33-bot-fixes-reports through the api', () => {
     expect((await bruno.get(`/bot-agents/${agentId}`)).json().reentryHours).toBe(6);
   });
 
-  it('reports to admins only, per company, and refuses bad periods (criteria 14-17)', async () => {
+  it('reports to admins only, per workspace, and refuses bad periods (criteria 14-17)', async () => {
     const bruno = await as('bruno');
-    const ok = await bruno.get(`/bot-reports?companyId=${id.x}`);
+    const ok = await bruno.get(`/bot-reports?workspaceId=${id.x}`);
     expect(ok.statusCode).toBe(200);
     const body = ok.json();
-    expect(body).toMatchObject({ company: { id: id.x, name: 'Padaria' }, by: 'start' });
+    expect(body).toMatchObject({ workspace: { id: id.x, name: 'Padaria' }, by: 'start' });
     expect(body.totals.runs).toBe(
       body.agents.reduce((n: number, a: { runs: number }) => n + a.runs, 0),
     );
     const custom = await bruno.get(
-      `/bot-reports?companyId=${id.x}&from=2026-12-01&to=2026-12-07&by=end`,
+      `/bot-reports?workspaceId=${id.x}&from=2026-12-01&to=2026-12-07&by=end`,
     );
     expect(custom.json()).toMatchObject({ from: '2026-12-01', to: '2026-12-07', by: 'end' });
     for (const q of ['from=2026-12-07&to=2026-12-01', 'from=2026-12-01', 'days=367', 'by=x']) {
-      expect((await bruno.get(`/bot-reports?companyId=${id.x}&${q}`)).statusCode).toBe(400);
+      expect((await bruno.get(`/bot-reports?workspaceId=${id.x}&${q}`)).statusCode).toBe(400);
     }
-    expect((await (await as('ana')).get(`/bot-reports?companyId=${id.x}`)).statusCode).toBe(403);
-    expect((await (await as('olga')).get(`/bot-reports?companyId=${id.x}`)).statusCode).toBe(404);
+    expect((await (await as('ana')).get(`/bot-reports?workspaceId=${id.x}`)).statusCode).toBe(403);
+    expect((await (await as('olga')).get(`/bot-reports?workspaceId=${id.x}`)).statusCode).toBe(404);
     expect(
-      (await app.inject({ method: 'GET', url: `/bot-reports?companyId=${id.x}` })).statusCode,
+      (await app.inject({ method: 'GET', url: `/bot-reports?workspaceId=${id.x}` })).statusCode,
     ).toBe(401);
   });
 });
 
 describe('the group bot through the api (25-group-bots criteria 30, 31)', () => {
-  it('admins save it, attendants 403, other companies 404, 1:1 404, no session 401', async () => {
+  it('admins save it, attendants 403, other workspaces 404, 1:1 404, no session 401', async () => {
     const gconv = await withSystem(owner.db, async (tx) => {
       const [g] = await tx
         .insert(schema.waGroups)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.nx,
           jid: '120363000000009999@g.us',
           subject: 'Clientes',
@@ -497,7 +498,7 @@ describe('the group bot through the api (25-group-bots criteria 30, 31)', () => 
       const [c] = await tx
         .insert(schema.conversations)
         .values({
-          companyId: id.x,
+          workspaceId: id.x,
           waNumberId: id.nx,
           groupId: g?.id as string,
         })
@@ -505,7 +506,7 @@ describe('the group bot through the api (25-group-bots criteria 30, 31)', () => 
       return c?.id as string;
     });
     const flow = (
-      await (await as('bruno')).post('/bot-agents', { companyId: id.x, name: 'Grupo' })
+      await (await as('bruno')).post('/bot-agents', { workspaceId: id.x, name: 'Grupo' })
     ).json().id as string;
     const body = {
       agentId: flow,

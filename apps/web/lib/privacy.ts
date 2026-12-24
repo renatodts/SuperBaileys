@@ -118,13 +118,13 @@ export interface RetentionPreview {
   contacts: number;
 }
 
-export interface CompanyPrivacy {
+export interface WorkspacePrivacy {
   details: PrivacyDetails;
   open: number;
   recipients: Recipient[];
   retention: Retention;
   /** Its name in the panel. */
-  company: string;
+  workspace: string;
 }
 
 export interface PrivacyRequest {
@@ -219,8 +219,8 @@ const plain = (v: string) =>
     .trim()
     .replace(/[\\`*_[\]<>#|~&]/g, '\\$&');
 
-/** The record of processing (criterion 29), in Markdown, with what the company still has to write. */
-export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Date()): string {
+/** The record of processing (criterion 29), in Markdown, with what the workspace still has to write. */
+export function processingRecord(tr: Translate, p: WorkspacePrivacy, now = new Date()): string {
   const { details: d } = p;
   const part = (title: MessageKey, lines: string[]) =>
     [`## ${tr(title)}`, '', ...lines.map((l) => `- ${l}`), ''].join('\n');
@@ -228,7 +228,7 @@ export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Dat
   return [
     `# ${tr('privacy.recordTitle')}`,
     '',
-    tr('privacy.recordOf', { company: plain(p.company), date: dateText(tr, now) }),
+    tr('privacy.recordOf', { workspace: plain(p.workspace), date: dateText(tr, now) }),
     '',
     part('privacy.recordWho', [
       tr('privacy.recordController', { name: plain(d.controller ?? '') || missing }),

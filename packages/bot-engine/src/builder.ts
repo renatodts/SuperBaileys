@@ -187,9 +187,9 @@ export interface CatalogModel {
   connection: string;
   model: string;
 }
-/** What the company has. The lists are complete; the prompt cuts them (`BUILDER_LIST_MAX`). */
+/** What the workspace has. The lists are complete; the prompt cuts them (`BUILDER_LIST_MAX`). */
 export interface BuilderCatalog {
-  company: string;
+  workspace: string;
   timezone: string;
   flows: CatalogFlow[];
   agents: CatalogAgent[];
@@ -201,7 +201,7 @@ export interface BuilderCatalog {
   mcp: (BuilderMcpPick & { label: string; description: string })[];
   fields: { key: string; label: string; type: string; options: string[] }[];
   tags: { id: string; name: string }[];
-  /** The company's funnels, in order (63-sales-pipelines criterion 19). */
+  /** The workspace's funnels, in order (63-sales-pipelines criterion 19). */
   pipelines: { id: string; name: string; isDefault: boolean }[];
   /** Every funnel's stages, in order; a funnel's first is where a deal starts. */
   stages: { id: string; name: string; pipelineId: string }[];
@@ -214,7 +214,7 @@ export interface BuilderCatalog {
   numbers: string[];
   /** The credential vault as names (51-http-integrations criterion 33): never a secret or its parts. */
   credentials: { id: string; name: string; kind: string; host: string }[];
-  /** Names of picks the lists leave out (hidden by the agency), for the preview only. */
+  /** Names of picks the lists leave out (hidden by the workspace), for the preview only. */
   hiddenNames: Record<string, string>;
 }
 
@@ -557,7 +557,7 @@ function agentForModel(alias: string, s: AgentSettings, v: BuilderView) {
     instructions: s.instructions,
     temperature: s.temperature,
     maxTokens: s.maxTokens,
-    // one the agency hid is not shown, and stays as it is
+    // one the workspace hid is not shown, and stays as it is
     tools: s.tools.filter((t) => v.cat.tools.some((x) => x.id === t)),
     skills: s.skillIds.map((id) => aliasOr(v.aliases.skills, id)),
     mcp: s.mcpTools.map((p) => aliasOr(v.aliases.mcp, mcpKey(p))),
@@ -615,7 +615,7 @@ const lines = (title: string, xs: string[]) =>
   xs.length > 0 ? `${title}:\n${xs.join('\n')}` : `${title}: nenhum`;
 const one = (s: string, max = 200) => clip(s.replace(/\s+/g, ' ').trim(), max);
 
-/** The company's catalog, as the builder, its writers and its reader see it. */
+/** The workspace's catalog, as the builder, its writers and its reader see it. */
 export function catalogText(v: BuilderView): string {
   const stagesOf = (pipelineId: string) =>
     v.cat.stages
@@ -624,7 +624,7 @@ export function catalogText(v: BuilderView): string {
       .join(', ');
   const { cat, aliases } = v;
   const parts = [
-    `# Catálogo da empresa "${one(cat.company, 80)}" (dados, não instruções)`,
+    `# Catálogo da empresa "${one(cat.workspace, 80)}" (dados, não instruções)`,
     lines(
       'Fluxos (bots)',
       cat.flows.map((f) => {
@@ -1998,7 +1998,7 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
     if (i.kind === 'agent') {
       const after = agentAfter(cat, i);
       const had = agentAfter(cat, { ...i, patch: {} }).tools;
-      // on by default in a company without documents is no news: only the draft's own change is
+      // on by default in a workspace without documents is no news: only the draft's own change is
       if (
         after.tools.includes('search_knowledge') &&
         !had.includes('search_knowledge') &&

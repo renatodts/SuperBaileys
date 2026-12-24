@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 54-number-bot: a number's one bot is chosen on its card; the bot's page only says where it is
-// in use. Works in the second company with its own number, so other specs keep their seed.
+// in use. Works in the second workspace with its own number, so other specs keep their seed.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -18,7 +18,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   page,
 }, info) => {
   await login(page);
-  const companyId = seeded().otherCompanyId;
+  const workspaceId = seeded().otherWorkspaceId;
   const tag = `${info.project.name} ${info.retry}`;
   const post = async (url: string, data: object) => {
     const res = await page.request.post(`/api${url}`, { headers: CSRF, data });
@@ -27,8 +27,8 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   };
   const label = `Balcão ${tag}`;
   const bot = `Recepção ${tag}`;
-  await post('/numbers', { companyId, label });
-  const botId = await post('/bot-agents', { companyId, name: bot });
+  await post('/numbers', { workspaceId, label });
+  const botId = await post('/bot-agents', { workspaceId, name: bot });
 
   // unused: the page says so and has no control that links numbers
   await page.goto(`/bots/${botId}`);

@@ -23,7 +23,7 @@ import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
 import { EmptyState, Modal, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
 type Mode =
   | { kind: 'list' }
@@ -37,8 +37,8 @@ const errorOf = (tr: Translate, err: unknown) =>
 /** "Bots › Knowledge base" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
 export function KnowledgeList({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
@@ -48,14 +48,14 @@ export function KnowledgeList({ me }: { me: Me }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      setList(await api<KbList>(`/kb/documents?companyId=${companyId}`));
+      setList(await api<KbList>(`/kb/documents?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -89,7 +89,7 @@ export function KnowledgeList({ me }: { me: Me }) {
     try {
       const blob =
         file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' });
-      await uploadFile('/kb/documents/pdf', blob, { companyId, fileName: file.name });
+      await uploadFile('/kb/documents/pdf', blob, { workspaceId, fileName: file.name });
       await done(tr('knowledge.pdfAdded'), false);
     } catch (err) {
       setError(errorOf(tr, err));
@@ -134,7 +134,7 @@ export function KnowledgeList({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="knowledge"
-      company={company}
+      workspace={workspace}
       className="skills-page kb-page"
       action={
         <>
@@ -171,14 +171,14 @@ export function KnowledgeList({ me }: { me: Me }) {
       {mode.kind === 'text' && (
         <TextForm
           doc={mode.doc}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onSaved={() => done(tr('common.saved'))}
           onClose={() => setMode({ kind: 'list' })}
         />
       )}
       {mode.kind === 'page' && (
         <PageForm
-          companyId={companyId}
+          workspaceId={workspaceId}
           onSaved={() => done(tr('knowledge.pageAdded'))}
           onClose={() => setMode({ kind: 'list' })}
         />
@@ -323,12 +323,12 @@ export function KnowledgeList({ me }: { me: Me }) {
 /** "Add text", "Edit" and "Rename" (criteria 2, 6). */
 function TextForm({
   doc,
-  companyId,
+  workspaceId,
   onSaved,
   onClose,
 }: {
   doc: KbDocumentDetail | null;
-  companyId: string;
+  workspaceId: string;
   onSaved: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -350,7 +350,7 @@ function TextForm({
           body: textOnly ? { title, content } : { title },
         });
       } else {
-        await api('/kb/documents', { method: 'POST', body: { companyId, title, content } });
+        await api('/kb/documents', { method: 'POST', body: { workspaceId, title, content } });
       }
       await onSaved();
       return null;
@@ -395,11 +395,11 @@ function TextForm({
 
 /** "Import page" (criterion 19). */
 function PageForm({
-  companyId,
+  workspaceId,
   onSaved,
   onClose,
 }: {
-  companyId: string;
+  workspaceId: string;
   onSaved: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -411,7 +411,7 @@ function PageForm({
     try {
       await api('/kb/documents/page', {
         method: 'POST',
-        body: { companyId, url, ...(title.trim() ? { title } : {}) },
+        body: { workspaceId, url, ...(title.trim() ? { title } : {}) },
       });
       await onSaved();
       return null;

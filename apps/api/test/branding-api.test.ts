@@ -38,7 +38,7 @@ const converter: MediaConverter = {
 };
 const email = (n: string) => `${n}-${run}@x.com`;
 const PASSWORD = 'correct horse battery';
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
 const MAIN = 'app.example.com';
 const SOL = `painel-${run}.sol.com.br`;
 let tdb: TestDatabase;
@@ -49,8 +49,8 @@ let ip = 0;
 const nextIp = () => `10.77.${Math.floor(++ip / 250)}.${ip % 250}`;
 const id = { a: '', b: '', x: '', z: '' };
 
-/** Company X's brand, which its admins Carla and Mario edit. */
-const BASE = () => `/account/companies/${id.x}/branding`;
+/** Workspace X's brand, which its admins Carla and Mario edit. */
+const BASE = () => `/account/workspaces/${id.x}/branding`;
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(100, 1)]);
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
@@ -63,7 +63,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, z] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'X' }, { name: 'Z' }])
       .returning();
     if (!x || !z) throw new Error('seed');
@@ -83,8 +83,8 @@ beforeAll(async () => {
     await makeAdmins(tx, [u.mario, u.duo], x.id);
     await makeAdmins(tx, [u.bea, u.duo], z.id);
     await tx
-      .insert(schema.companyMembers)
-      .values({ companyId: x.id, userId: u.carla as string, role: 'admin' });
+      .insert(schema.workspaceMembers)
+      .values({ workspaceId: x.id, userId: u.carla as string, role: 'admin' });
     Object.assign(id, { a, x: x.id, z: z.id });
   });
   app = buildApp({
@@ -147,7 +147,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({
       agencyId: null, // the domain check of v0.1.0 asks for it
-      companyId: null,
+      workspaceId: null,
       appName: 'SuperBaileys',
       color: '#12805c',
       logoUrl: null,
@@ -172,7 +172,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
     cookies.carla = await login('carla');
     const b = (await as(cookies.carla).get('/branding')).json();
     expect(b).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       appName: 'Agência Sol',
       color: '#0b5cad',
       pinned: false,
@@ -188,7 +188,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
     expect(extra.statusCode).toBe(400);
   });
 
-  it('the admin of another company gets 403, no session 401 (criteria 6, 7)', async () => {
+  it('the admin of another workspace gets 403, no session 401 (criteria 6, 7)', async () => {
     cookies.bea = await login('bea');
     expect((await as(cookies.bea).get(BASE())).statusCode).toBe(403);
     expect((await as(cookies.bea).send('PATCH', BASE(), { appName: 'X' })).statusCode).toBe(403);
@@ -227,7 +227,7 @@ describe('S2: logo (criteria 9-12)', () => {
     });
     expect(r.statusCode).toBe(200);
     const url = r.json().logoUrl as string;
-    expect(url).toMatch(new RegExp(`^/api/branding/logo/company/${id.x}\\?v=[0-9a-f-]{36}$`));
+    expect(url).toMatch(new RegExp(`^/api/branding/logo/workspace/${id.x}\\?v=[0-9a-f-]{36}$`));
     const got = await as().get(url.replace('/api', ''));
     expect(got.statusCode).toBe(200);
     expect(got.headers['content-type']).toBe('image/png');
@@ -277,14 +277,14 @@ describe('S2: logo (criteria 9-12)', () => {
     expect(before).not.toBeNull();
   });
 
-  it('the admin of another company may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
+  it('the admin of another workspace may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
     const r = await as(cookies.bea).send('PUT', `${BASE()}/logo`, PNG, {
       'content-type': 'image/png',
     });
     expect(r.statusCode).toBe(403);
     const del = await as(cookies.mario).send('DELETE', `${BASE()}/logo`);
     expect([del.statusCode, del.json().logoUrl]).toEqual([200, null]);
-    expect((await as().get(`/branding/logo/company/${id.x}`)).statusCode).toBe(404);
+    expect((await as().get(`/branding/logo/workspace/${id.x}`)).statusCode).toBe(404);
     expect((await as().get('/branding/logo/not-a-uuid')).statusCode).toBe(404);
   });
 });
@@ -298,12 +298,12 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     const url = '/admin/domains/waiting';
     expect((await as(cookies.mario).get(url)).statusCode).toBe(403);
     const settle = (by: string | undefined, payload: object) => as(by).send('POST', url, payload);
-    expect((await settle(cookies.mario, { domain: SOL, companyId: id.x })).statusCode).toBe(403);
+    expect((await settle(cookies.mario, { domain: SOL, workspaceId: id.x })).statusCode).toBe(403);
     expect((await as(cookies.root).get(url)).json()).toEqual([
       { domain: SOL, name: 'Sol', workspaces: [{ id: id.x, name: 'X', domain: null }] },
     ]);
     expect((await settle(cookies.root, { domain: SOL })).statusCode).toBe(400);
-    expect((await settle(cookies.root, { domain: SOL, companyId: id.z })).statusCode).toBe(404);
+    expect((await settle(cookies.root, { domain: SOL, workspaceId: id.z })).statusCode).toBe(404);
   });
 
   it('the domain shows the agency brand to a logged-out visitor (criterion 17)', async () => {
@@ -314,7 +314,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
   it('only its people log in there, and see what it held alone (criterion 18)', async () => {
     cookies.duoSol = await login('duo', SOL);
     const me = (await as(cookies.duoSol, SOL).get('/me')).json();
-    expect(me.companies.map((c: { id: string }) => c.id)).toEqual([id.x]);
+    expect(me.workspaces.map((c: { id: string }) => c.id)).toEqual([id.x]);
     for (const n of ['bea', 'root']) {
       const r = await as(undefined, SOL).send('POST', '/auth/login', {
         email: email(n),
@@ -325,7 +325,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     }
   });
 
-  it('a session that loses its companies is logged out there, never moved (criterion 18a)', async () => {
+  it('a session that loses its workspaces is logged out there, never moved (criterion 18a)', async () => {
     await withSystem(owner.db, (tx) => blockOrganization(tx, id.a));
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(401);
     // the blocked organization still shows its brand (criterion 17), nobody logs in (18)
@@ -339,7 +339,7 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(200);
   });
 
-  it('the invitation of another company is not found on the domain (criterion 18b)', async () => {
+  it('the invitation of another workspace is not found on the domain (criterion 18b)', async () => {
     const inv = await as(cookies.root).send('POST', `/admin/workspaces/${id.z}/invitations`, {
       email: email('newbie'),
       role: 'admin',
@@ -357,29 +357,29 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
       .from(schema.users)
       .where(eq(schema.users.email, email('newbie')));
     expect(u).toBeUndefined();
-    // on the main host it works, with what the company shows (criterion 23)
+    // on the main host it works, with what the workspace shows (criterion 23)
     const view = (await as().get(`/invitations/${token}`)).json();
-    expect(view.brand).toMatchObject({ companyId: id.z, appName: 'SuperBaileys' });
+    expect(view.brand).toMatchObject({ workspaceId: id.z, appName: 'SuperBaileys' });
   });
 
-  it('the invitation view carries the brand of the company (criterion 23)', async () => {
+  it('the invitation view carries the brand of the workspace (criterion 23)', async () => {
     const inv = await as(cookies.mario).send('POST', '/account/invitations', {
       email: email('solnew'),
       role: 'agent',
-      companyId: id.x,
+      workspaceId: id.x,
     });
     const view = (await as().get(`/invitations/${inv.json().token}`)).json();
-    expect(view.brand).toMatchObject({ companyId: id.x, color: '#0b5cad' });
+    expect(view.brand).toMatchObject({ workspaceId: id.x, color: '#0b5cad' });
   });
 
-  it('given to a company it opens that one alone, and nothing waits', async () => {
+  it('given to a workspace it opens that one alone, and nothing waits', async () => {
     const r = await as(cookies.root).send('POST', '/admin/domains/waiting', {
       domain: SOL,
-      companyId: id.x,
+      workspaceId: id.x,
     });
     expect([r.statusCode, r.json()]).toEqual([200, []]);
     expect((await as(undefined, SOL).get('/branding')).json()).toMatchObject({
-      companyId: id.x,
+      workspaceId: id.x,
       pinned: true,
     });
     // who was in through the agency signs in once more

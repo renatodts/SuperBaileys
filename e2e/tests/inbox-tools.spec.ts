@@ -27,7 +27,7 @@ const box = (page: Page) => page.locator('.composer').getByRole('textbox', { nam
 async function makeReply(page: Page, shortcut: string, text: string) {
   const res = await page.request.post('/api/quick-replies', {
     headers: CSRF,
-    data: { companyId: s.companyId, shortcut, text },
+    data: { workspaceId: s.workspaceId, shortcut, text },
   });
   expect(res.status()).toBe(201);
   const { id } = (await res.json()) as { id: string };

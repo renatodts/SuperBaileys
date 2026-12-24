@@ -17,7 +17,7 @@ import {
 // The one form of a new deal (84-new-deal-form): what it shows, what it sends and what its buttons say.
 // The api decides what a save may do.
 
-/** `GET /companies/:id/deal-form`. */
+/** `GET /workspaces/:id/deal-form`. */
 export interface DealForm {
   store: { name: string | null } | null;
   /** The store takes won deals, and gives back the purchase link. */
@@ -130,6 +130,6 @@ const PLACE_ERRORS = [
 export const isPlaceError = (code: string | undefined): boolean =>
   PLACE_ERRORS.includes(code ?? '');
 
-/** The company's fields that were filled in, or which one is not valid. */
+/** The workspace's fields that were filled in, or which one is not valid. */
 export const newFields = (tr: Translate, defs: FieldDef[], draft: Record<string, string>) =>
   fieldsToSend(tr, defs, {}, draft);

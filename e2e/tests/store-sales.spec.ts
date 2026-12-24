@@ -27,7 +27,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
   baseURL,
 }) => {
   test.slow();
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   const project = test.info().project.name;
   const phone = `554893618130${project === 'desktop' ? 0 : 1}`;
   const shot = (name: string) =>
@@ -48,7 +48,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
   };
   const { store } = await call<{ store: { id: string } | null }>(
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -60,7 +60,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
   };
   const { id: storeId } = store
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   await call('POST', `/stores/${storeId}/active`, { active: true });
   await call('POST', `/stores/${storeId}/sending`, { sending: true });
   try {
@@ -70,7 +70,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
     expect(asked).toMatchObject({ status: 200, body: { sale: { version: 1 } } });
     const saleId = (asked.body as { sale: { id: string } }).sale.id;
 
-    const events = await openStorePart(page, companyId, 'Eventos');
+    const events = await openStorePart(page, workspaceId, 'Eventos');
     const event = (text: string) => events.getByRole('listitem').filter({ hasText: text }).first();
     await expect(event('Venda pedida pela loja')).toContainText('Feito');
     await page.goto(`/sales/${saleId}`);

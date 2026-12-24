@@ -54,7 +54,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, w] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Loja' }])
       .returning();
     if (!x || !y || !w) throw new Error('seed');
@@ -69,19 +69,19 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !carla) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'agent' },
-      { companyId: y.id, userId: bruno.id, role: 'agent' },
-      { companyId: x.id, userId: carla.id, role: 'admin' },
-      { companyId: w.id, userId: ana.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: y.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: x.id, userId: carla.id, role: 'admin' },
+      { workspaceId: w.id, userId: ana.id, role: 'agent' },
     ]);
     const nums = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão' },
-        { companyId: x.id, label: 'Entregas' },
-        { companyId: y.id, label: 'Oficina' },
+        { workspaceId: x.id, label: 'Balcão' },
+        { workspaceId: x.id, label: 'Entregas' },
+        { workspaceId: y.id, label: 'Oficina' },
       ])
       .returning();
     Object.assign(id, {
@@ -154,10 +154,10 @@ function api(cookie: string) {
 }
 
 let seq = 0;
-async function newConversation(numberId = id.nx, companyId = id.x) {
+async function newConversation(numberId = id.nx, workspaceId = id.x) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    companyId,
+    workspaceId,
     numberId,
     waMessageId: `API-${run}-${seq}`,
     chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
@@ -188,7 +188,7 @@ describe('login and session (criteria 1-4, 7)', () => {
     expect(rows.some((r) => r.tokenHash.toString('utf8') === token)).toBe(false);
     expect(res.json()).toMatchObject({
       user: { name: 'Ana' },
-      companies: [{ name: 'Loja' }, { name: 'Padaria' }],
+      workspaces: [{ name: 'Loja' }, { name: 'Padaria' }],
     });
   });
 
@@ -271,9 +271,9 @@ describe('login and session (criteria 1-4, 7)', () => {
     expect((await api(cookie).get('/me')).statusCode).toBe(401);
   });
 
-  it('shows the companies of two former organizations together (118 criterion 2)', async () => {
+  it('shows the workspaces of two former organizations together (118 criterion 2)', async () => {
     const me = (await api(await login('ana')).get('/me')).json();
-    expect(me.companies).toEqual([
+    expect(me.workspaces).toEqual([
       { id: id.w, name: 'Loja', role: 'agent', isDefault: false },
       { id: id.x, name: 'Padaria', role: 'agent', isDefault: false },
     ]);
@@ -281,7 +281,7 @@ describe('login and session (criteria 1-4, 7)', () => {
 });
 
 describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
-  it('lists only visible companies; another company is 404', async () => {
+  it('lists only visible workspaces; another workspace is 404', async () => {
     const mine = await newConversation();
     const other = await newConversation(id.ny, id.y);
     const ana = api(await login('ana'));
@@ -445,16 +445,16 @@ describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
     expect((await ana.get('/me/first-steps')).statusCode).toBe(403);
     const before = (await carla.get('/me/first-steps')).json();
     expect(before).toMatchObject({ team: true, flow: false });
-    // of another company of the same agency, which this admin does not manage
+    // of another workspace, which this admin does not manage
     const flow = { name: 'Outro', flow: { version: 1, start: '', steps: {} } };
     const [y] = await owner.db
       .insert(schema.botAgents)
-      .values({ ...flow, companyId: id.y })
+      .values({ ...flow, workspaceId: id.y })
       .returning();
     expect((await carla.get('/me/first-steps')).json().flow).toBe(false);
     const [x] = await owner.db
       .insert(schema.botAgents)
-      .values({ ...flow, companyId: id.x })
+      .values({ ...flow, workspaceId: id.x })
       .returning();
     expect((await carla.get('/me/first-steps')).json().flow).toBe(true);
     for (const b of [x, y])
@@ -478,9 +478,9 @@ describe('numbers (criteria 32-34)', () => {
     expect(list.every((n: { canManage: boolean }) => !n.canManage)).toBe(true);
     expect((await ana.post(`/numbers/${id.nx}/start`)).statusCode).toBe(403);
     expect((await ana.get(`/numbers/${id.nx}/qr`)).statusCode).toBe(403);
-    expect((await ana.post('/numbers', { companyId: id.x, label: 'Novo' })).statusCode).toBe(403);
+    expect((await ana.post('/numbers', { workspaceId: id.x, label: 'Novo' })).statusCode).toBe(403);
 
-    const added = await carla.post('/numbers', { companyId: id.x, label: 'Novo' });
+    const added = await carla.post('/numbers', { workspaceId: id.x, label: 'Novo' });
     expect(added.statusCode).toBe(201);
     const nudges: string[] = [];
     const sub = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
@@ -552,25 +552,25 @@ describe('realtime (criterion 8)', () => {
     throw new Error('timed out');
   };
 
-  it('forwards only the events of the session agency and companies, ids only', async () => {
+  it('forwards only the events of the session workspaces, ids only', async () => {
     expect((await app.inject({ method: 'GET', url: '/events' })).statusCode).toBe(401);
     const ana = await stream(await login('ana'));
     const bruno = await stream(await login('bruno'));
     expect(ana.res.headers.get('content-type')).toMatch(/text\/event-stream/);
     await publishRealtime(redis, {
-      companyId: id.y,
+      workspaceId: id.y,
       kind: 'conversation',
       conversationId: randomUUID(),
     });
     const forX = {
-      companyId: id.x,
+      workspaceId: id.x,
       kind: 'message' as const,
       conversationId: randomUUID(),
     };
     await publishRealtime(redis, forX);
     await wait(() => ana.events.length >= 1 && bruno.events.length >= 2);
-    expect(ana.events).toEqual([forX]);
-    expect(bruno.events.map((e) => e.companyId)).toEqual([id.y, id.x]);
+    expect(ana.events).toEqual([{ ...forX, companyId: id.x }]);
+    expect(bruno.events.map((e) => e.workspaceId)).toEqual([id.y, id.x]);
     ana.stop();
     bruno.stop();
   });
@@ -584,7 +584,7 @@ describe('realtime (criterion 8)', () => {
     const cookie2 = await login('bruno');
     const s2 = await stream(cookie2);
     await withSystem(owner.db, (tx) =>
-      tx.delete(schema.companyMembers).where(eq(schema.companyMembers.userId, id.bruno)),
+      tx.delete(schema.workspaceMembers).where(eq(schema.workspaceMembers.userId, id.bruno)),
     );
     await wait(() => s2.ended());
     expect((await api(cookie2).get('/conversations')).json().items).toEqual([]);

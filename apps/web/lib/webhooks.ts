@@ -165,7 +165,7 @@ export function callText(tr: Translate, c: Pick<WebhookCall, 'status' | 'reason'
 
 const fieldTexts = (tr: Translate): Record<string, string> => ({
   name: tr('webhooks.enterANameOfUpTo'),
-  numberId: tr('webhooks.chooseOneOfTheCompanysNumbers'),
+  numberId: tr('webhooks.chooseOneOfTheWorkspacesNumbers'),
   phonePath: tr('webhooks.enterThePhoneFieldLikeCustomer'),
   namePath: tr('webhooks.checkTheNameFieldLikeCustomer'),
   vars: tr('webhooks.checkTheVariablesEachOneNeeds'),

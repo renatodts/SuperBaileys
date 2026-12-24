@@ -194,13 +194,13 @@ describe('the store page (criterion 6)', () => {
   });
 });
 
-it('tells who linked an order, in the company history and on the contact', () => {
+it('tells who linked an order, in the workspace history and on the contact', () => {
   const row = { id: 'x', action: 'store_order.link', actorName: 'Rui', detail: { number: 1001 } };
   expect(
     auditSentence(pt, {
       ...row,
       at: '2026-12-22T12:00:00.000Z',
-      company: null,
+      workspace: null,
       targetType: 'contact',
       targetId: null,
     }),

@@ -3,7 +3,6 @@ import { currentToolIds } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   type AuthCipher,
-  companyDiscoveryTarget,
   createGlobalMcp,
   createMcpServer,
   type Db,
@@ -26,6 +25,7 @@ import {
   updateGlobalMcp,
   updateMcpServer,
   withSystem,
+  workspaceDiscoveryTarget,
 } from '@superbaileys/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { Auth } from './session.js';
 
-// MCP servers (35-mcp-servers S1, S3): a company's servers on Bots › MCPs, the instance's global
+// MCP servers (35-mcp-servers S1, S3): a workspace's servers on Bots › MCPs, the instance's global
 // servers in Platform › AI, and what a workspace hides. Discovery runs outside any transaction (the
 // server may take 15 s), then its result is stored only if the row did not change meanwhile.
 
@@ -49,14 +49,14 @@ export interface McpRouteContext {
   redis: Redis;
   /** HKDF info `mcp_servers/v1` (door 2). */
   cipher: AuthCipher;
-  /** `AI_PRIVATE_HOSTS`: refused for company servers, allowed for global ones (criteria 3, 24). */
+  /** `AI_PRIVATE_HOSTS`: refused for workspace servers, allowed for global ones (criteria 3, 24). */
   privateHosts: readonly string[];
   /** Platform › AI's global servers need the owner pool; absent = no admin routes. */
   ownerDb?: Db;
   discover?: McpDiscover;
 }
 
-/** "Discover tools" per company (or per super-admin) per minute (plan Surface). */
+/** "Discover tools" per workspace (or per super-admin) per minute (plan Surface). */
 export const DISCOVER_PER_MINUTE = 10;
 /** The status stored when the headers cannot be decrypted (the instance key changed). */
 export const KEY_UNREADABLE = 'mcp_key_unreadable';
@@ -71,7 +71,7 @@ const serverBody = z
     headers: z.array(header).max(20).default([]),
   })
   .strict();
-const companyBody = serverBody.extend({ companyId: z.string().uuid() }).strict();
+const workspaceBody = serverBody.extend({ workspaceId: z.string().uuid() }).strict();
 const serverPatch = z
   .object({
     name: z.string().max(1000).optional(),
@@ -79,8 +79,8 @@ const serverPatch = z
     headers: z.array(header).max(20).optional(),
   })
   .strict();
-const globalBody = serverBody.extend({ dailyPerCompany: z.number().int().optional() }).strict();
-const globalPatch = serverPatch.extend({ dailyPerCompany: z.number().int().optional() }).strict();
+const globalBody = serverBody.extend({ dailyPerWorkspace: z.number().int().optional() }).strict();
+const globalPatch = serverPatch.extend({ dailyPerWorkspace: z.number().int().optional() }).strict();
 const hiddenBody = z
   .object({
     mcp: z.array(z.string().max(64)).max(200),
@@ -88,7 +88,7 @@ const hiddenBody = z
     tools: z.array(z.string().max(40)).max(20).transform(currentToolIds),
   })
   .strict();
-const listQuery = z.object({ companyId: z.string().uuid() });
+const listQuery = z.object({ workspaceId: z.string().uuid() });
 
 const defined = <T extends Record<string, unknown>>(o: T) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
@@ -124,15 +124,15 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
     }
   };
 
-  // ---------------------------------------------------------------- company servers (S1)
+  // ---------------------------------------------------------------- workspace servers (S1)
 
-  const discoverCompany = async (auth: Auth, id: string) => {
+  const discoverWorkspace = async (auth: Auth, id: string) => {
     const target = await scoped(auth, (tx) =>
-      companyDiscoveryTarget(tx, actorOf(auth), cipher, id),
+      workspaceDiscoveryTarget(tx, actorOf(auth), cipher, id),
     );
-    const outcome = await outcomeOf('company', target);
+    const outcome = await outcomeOf('workspace', target);
     const version = 'unreadable' in target ? null : target.version;
-    await scoped(auth, (tx) => saveDiscovery(tx, 'company', id, version, outcome));
+    await scoped(auth, (tx) => saveDiscovery(tx, 'workspace', id, version, outcome));
     return scoped(auth, (tx) => getMcpServer(tx, actorOf(auth), id));
   };
 
@@ -140,19 +140,19 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
     '/mcp-servers',
     authed(async (req, _reply, auth) => {
       const q = parse(listQuery, req.query);
-      return scoped(auth, (tx) => listMcpServers(tx, actorOf(auth), q.companyId));
+      return scoped(auth, (tx) => listMcpServers(tx, actorOf(auth), q.workspaceId));
     }),
   );
 
   app.post(
     '/mcp-servers',
     authed(async (req, reply, auth) => {
-      const body = parse(companyBody, req.body);
+      const body = parse(workspaceBody, req.body);
       const created = await scoped(auth, (tx) =>
         createMcpServer(tx, actorOf(auth), cipher, rules, body),
       );
       // Criterion 2: discovery at once; the save stands whatever the server answers.
-      const item = await discoverCompany(auth, created.id);
+      const item = await discoverWorkspace(auth, created.id);
       return reply.code(201).send(item);
     }),
   );
@@ -173,7 +173,7 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
         updateMcpServer(tx, actorOf(auth), cipher, rules, id, body),
       );
       // Criterion 10: a changed URL or header runs a discovery.
-      return { ...(rediscover ? await discoverCompany(auth, id) : item), headersDropped };
+      return { ...(rediscover ? await discoverWorkspace(auth, id) : item), headersDropped };
     }),
   );
 
@@ -189,39 +189,39 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
     '/mcp-servers/:id/discover',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
-      // Access first (404/403 before 429), then the per-company rate.
+      // Access first (404/403 before 429), then the per-workspace rate.
       const server = await scoped(auth, (tx) => getMcpServer(tx, actorOf(auth), id));
-      const companyId = await scoped(auth, (tx) =>
-        companyDiscoveryTarget(tx, actorOf(auth), cipher, id).then((t) =>
-          'unreadable' in t ? null : t.companyId,
+      const workspaceId = await scoped(auth, (tx) =>
+        workspaceDiscoveryTarget(tx, actorOf(auth), cipher, id).then((t) =>
+          'unreadable' in t ? null : t.workspaceId,
         ),
       );
-      const rateKey = `ai:mcpdiscover:${companyId ?? server.id}`;
+      const rateKey = `ai:mcpdiscover:${workspaceId ?? server.id}`;
       if (!(await withinRate(redis, rateKey, DISCOVER_PER_MINUTE))) {
         throw new InboxError(429, 'discover_rate_limited');
       }
-      return discoverCompany(auth, id);
+      return discoverWorkspace(auth, id);
     }),
   );
 
   // ---------------------------------------------------------------- hidden global items (S3)
 
   app.get(
-    '/companies/:id/ai-hidden',
+    '/workspaces/:id/ai-hidden',
     authed(async (req, _reply, auth) =>
       scoped(auth, (tx) => getHidden(tx, actorOf(auth), idParam(req))),
     ),
   );
 
   app.get(
-    '/companies/:id/ai-hidden/tools',
+    '/workspaces/:id/ai-hidden/tools',
     authed(async (req, _reply, auth) =>
       scoped(auth, (tx) => getHiddenTools(tx, actorOf(auth), idParam(req))),
     ),
   );
 
   app.put(
-    '/companies/:id/ai-hidden',
+    '/workspaces/:id/ai-hidden',
     authed(async (req, _reply, auth) => {
       const body = parse(hiddenBody, req.body);
       return scoped(auth, (tx) => setHidden(tx, actorOf(auth), idParam(req), body));

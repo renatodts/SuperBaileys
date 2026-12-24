@@ -3,46 +3,46 @@
 import { SectionNav, skeletonsNavigated } from '@superbaileys/ui';
 import { type ReactNode, useEffect, useInsertionEffect, useRef } from 'react';
 import { type BotPage, botAreas, fromTabOf } from '../../lib/bot-areas';
-import { lacksCompany } from '../../lib/brand';
+import { lacksWorkspace } from '../../lib/brand';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
-import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { NoCompany } from '../ui';
+import { NoWorkspace } from '../ui';
+import { useWorkspaceChoice } from '../workspace-choice';
 
-export interface BotCompany {
-  /** The companies whose bots the person manages. */
-  list: Me['companies'];
+export interface BotWorkspace {
+  /** The workspaces whose bots the person manages. */
+  list: Me['workspaces'];
   /** '' until the page is in the browser. */
   id: string;
   pick: (id: string) => void;
 }
 
-/** The company of a page of Bots, remembered for every page with a picker. */
-export function useBotCompany(me: Me): BotCompany {
-  const list = me.companies
+/** The workspace of a page of Bots, remembered for every page with a picker. */
+export function useBotWorkspace(me: Me): BotWorkspace {
+  const list = me.workspaces
     .filter((c) => c.role === 'admin')
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [id, pick] = useCompanyChoice(me.user.id, list);
+  const [id, pick] = useWorkspaceChoice(me.user.id, list);
   return { list, id, pick };
 }
 
 /**
  * A page of Bots (95-ux-review criteria 9, 10): the categories beside it, then one head with the
- * category, the company and the main button, and the tabs of the category.
+ * category, the workspace and the main button, and the tabs of the category.
  */
 export function BotArea({
   me,
   page,
-  company,
+  workspace,
   action,
   className,
   children,
 }: {
   me: Me;
   page: BotPage;
-  /** Absent on a page of no single company. */
-  company?: BotCompany;
+  /** Absent on a page of no single workspace. */
+  workspace?: BotWorkspace;
   /** The main button. */
   action?: ReactNode;
   className?: string;
@@ -65,7 +65,7 @@ export function BotArea({
     nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, []);
   if (!area) return null;
-  const empty = !!company && lacksCompany(me);
+  const empty = !!workspace && lacksWorkspace(me);
   const main = !empty && action ? <div className="bots-action">{action}</div> : null;
   return (
     <div className="app">
@@ -74,11 +74,11 @@ export function BotArea({
         <SectionNav label={tr('common.bots')} items={areas} current={area.id}>
           <div className="bots-head">
             <h1>{area.label}</h1>
-            {company && company.list.length > 1 && (
+            {workspace && workspace.list.length > 1 && (
               <label>
-                {tr('common.company')}
-                <select value={company.id} onChange={(e) => company.pick(e.target.value)}>
-                  {company.list.map((c) => (
+                {tr('common.workspace')}
+                <select value={workspace.id} onChange={(e) => workspace.pick(e.target.value)}>
+                  {workspace.list.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -100,7 +100,7 @@ export function BotArea({
               {main}
             </div>
           )}
-          {empty ? <NoCompany /> : children}
+          {empty ? <NoWorkspace /> : children}
         </SectionNav>
       </main>
     </div>

@@ -15,7 +15,7 @@ import { useT } from '../../i18n';
 import { FieldBones } from '../../skeletons';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
 interface Choice {
   id: string;
@@ -24,7 +24,7 @@ interface Choice {
 }
 
 interface Setting {
-  companyId: string;
+  workspaceId: string;
   enabled: boolean;
   connectionId: string | null;
   model: string;
@@ -41,8 +41,8 @@ interface Draft {
 /** "Bots › Transcription" (27-audio-transcription criteria 1, 2, 25). */
 export function TranscriptionSettings({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [connections, setConnections] = useState<Choice[] | null>(null);
   const [setting, setSetting] = useState<Setting | null>(null);
   const [draft, setDraft] = useState<Draft>({ enabled: false, connectionId: '', model: '' });
@@ -52,11 +52,11 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
       const [list, s] = await Promise.all([
-        api<Choice[]>(`/ai-connections?companyId=${companyId}`),
-        api<Setting>(`/companies/${companyId}/transcription`),
+        api<Choice[]>(`/ai-connections?workspaceId=${workspaceId}`),
+        api<Setting>(`/workspaces/${workspaceId}/transcription`),
       ]);
       setConnections(list);
       setSetting(s);
@@ -72,7 +72,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     setNotice(null);
@@ -84,7 +84,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
     setError(null);
     setNotice(null);
     try {
-      const saved = await api<Setting>(`/companies/${companyId}/transcription`, {
+      const saved = await api<Setting>(`/workspaces/${workspaceId}/transcription`, {
         method: 'PUT',
         body: {
           enabled: draft.enabled,
@@ -106,7 +106,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const none = connections !== null && connections.length === 0;
 
   return (
-    <BotArea me={me} page="transcription" company={company}>
+    <BotArea me={me} page="transcription" workspace={workspace}>
       {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
       {!failed && (!connections || !setting) && (
         <section className="bot-box">
@@ -209,7 +209,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
           {chosen && !servesTranscription(chosen.preset) && (
             <p className="muted">{tr('transcription.thisProviderDoesntOfferAudioTranscription')}</p>
           )}
-          <p className="muted">{tr('transcription.theCompanysAudioIsSentTo')}</p>
+          <p className="muted">{tr('transcription.theWorkspacesAudioIsSentTo')}</p>
           {setting.limitMinutes !== null && (
             <p className="muted">
               {tr('transcription.usedThisMonthMinutesusedOfLimitminutes', {

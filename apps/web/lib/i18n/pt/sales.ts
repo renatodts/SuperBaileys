@@ -40,8 +40,8 @@ export const sales: Record<keyof typeof en, string> = {
   thePipelineNeedsAtLeastOne: 'O funil precisa de pelo menos uma etapa.',
   theListChangedWhileYouWere:
     'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.',
-  theCompanyAlreadyHasTheMaximum: 'O workspace já tem o máximo de 10 funis.',
-  limitOf50FieldsPerCompany: 'Limite de 50 campos por workspace atingido.',
+  theWorkspaceAlreadyHasTheMaximum: 'O workspace já tem o máximo de 10 funis.',
+  limitOf50FieldsPerWorkspace: 'Limite de 50 campos por workspace atingido.',
   thePipelineAlreadyHasTheMaximum: 'O funil já tem o máximo de 20 etapas.',
   onlyAdminsCanDoThis: 'Só administradores podem fazer isso.',
   notFoundItMayHaveBeen: 'Não encontrado. Ele pode ter sido excluído.',

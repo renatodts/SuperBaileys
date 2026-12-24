@@ -57,15 +57,15 @@ function WaitingCard({
   const [chosen, setChosen] = useState('');
   const [leaving, setLeaving] = useState(false);
 
-  async function settle(companyId: string | null) {
+  async function settle(workspaceId: string | null) {
     const r = await run(() =>
       api<WaitingDomain[]>('/admin/domains/waiting', {
         method: 'POST',
-        body: { domain, companyId },
+        body: { domain, workspaceId },
       }),
     );
     if (!r) return void onRefused();
-    const workspace = workspaces.find((w) => w.id === companyId)?.name;
+    const workspace = workspaces.find((w) => w.id === workspaceId)?.name;
     say(
       workspace
         ? tr('domains.domainGiven', { domain, workspace })
@@ -90,7 +90,7 @@ function WaitingCard({
       </p>
       {!none && (
         <label className="waiting-pick">
-          {tr('common.company')}
+          {tr('common.workspace')}
           <select
             required
             value={chosen}

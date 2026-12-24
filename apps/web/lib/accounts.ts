@@ -15,7 +15,7 @@ export const INVITE_ROLES: readonly InviteRole[] = ['admin', 'agent'];
 export type LimitKind = 'numbers' | 'users';
 
 export const roleLabels = (tr: Translate): Record<InviteRole, string> => ({
-  admin: tr('accounts.companyAdmin'),
+  admin: tr('accounts.workspaceAdmin'),
   agent: tr('accounts.attendant'),
 });
 
@@ -34,7 +34,7 @@ export interface AccountDetails {
   email: string;
   isSuperAdmin: boolean;
   createdAt: string;
-  companies: { id: string; name: string; status: 'active' | 'archived'; role: InviteRole }[];
+  workspaces: { id: string; name: string; status: 'active' | 'archived'; role: InviteRole }[];
   stats: {
     lastSignInAt: string | null;
     sessions: number;
@@ -63,7 +63,7 @@ const limitNames = (tr: Translate): Record<LimitKind, string> => ({
   users: tr('accounts.users'),
 });
 
-/** Criteria 13, 14: "Company limit reached (2). Talk to the platform administrator." */
+/** Criteria 13, 14: "Workspace limit reached (2). Talk to the platform administrator." */
 export const limitText = (tr: Translate, kind: LimitKind, max: number) =>
   tr('accounts.youHaveReachedTheLimitOf', { limitname: limitNames(tr)[kind], max });
 
@@ -103,17 +103,17 @@ export function accountErrorText(
       return tr('currency.storeOn');
     case 'mode_too_small':
       return tr('mode.tooSmall');
-    case 'mode_single_company':
-      return tr('mode.singleCompany');
+    case 'mode_single_workspace':
+      return tr('mode.singleWorkspace');
     case 'already_member':
       return tr('accounts.thisPersonAlreadyHasThisAccess');
     // 29-accounts-security criteria 7, 14
     case 'last_admin':
-      return tr('accounts.thisCompanyNeedsAtLeastOne');
+      return tr('accounts.thisWorkspaceNeedsAtLeastOne');
     // an invitation to be the master of an organization, made before 118-workspaces-only
     case 'master_ended':
       return tr('accounts.masterInvitationEnded');
-    case 'company_archived':
+    case 'workspace_archived':
       return tr('accounts.thisInvitationCantBeAcceptedNow2');
     case 'invalid_signature':
       return tr('accounts.useUpTo40CharactersIn');
@@ -172,7 +172,7 @@ export function accountErrorText(
 export interface AuditItem {
   id: string;
   at: string;
-  company: { id: string; name: string } | null;
+  workspace: { id: string; name: string } | null;
   actorName: string;
   action: string;
   targetType: string;
@@ -209,8 +209,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
   const s = (k: string) => String(d[k] ?? '');
   const erased = erasedSentence(tr, item, who);
   if (erased) return erased;
-  const where = d.companyName
-    ? tr('accounts.inCompanyname', { companyName: s('companyName') })
+  const where = d.workspaceName
+    ? tr('accounts.inWorkspacename', { workspaceName: s('workspaceName') })
     : '';
   const privacy = privacySentence(tr, item, who, where);
   if (privacy) return privacy;
@@ -263,50 +263,50 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoVerifiedTheDomainDomain', { who, domain: s('domain') });
     case 'agency.domain_cancelled':
       return tr('accounts.whoCanceledTheRegistrationOfThe', { who, domain: s('domain') });
-    case 'company.branding_updated':
-      return tr('accounts.whoChangedTheBrandOfCompany', { who, company: s('company') });
-    case 'company.domain_set': {
+    case 'workspace.branding_updated':
+      return tr('accounts.whoChangedTheBrandOfWorkspace', { who, workspace: s('workspace') });
+    case 'workspace.domain_set': {
       const to = d.to ? String(d.to) : null;
       return to
-        ? tr('accounts.whoSetTheDomainOfCompanyTo', { who, company: s('company'), to })
-        : tr('accounts.whoRemovedTheDomainOfCompany', { who, company: s('company') });
+        ? tr('accounts.whoSetTheDomainOfWorkspaceTo', { who, workspace: s('workspace'), to })
+        : tr('accounts.whoRemovedTheDomainOfWorkspace', { who, workspace: s('workspace') });
     }
-    case 'company.domain_requested':
-      return tr('accounts.whoRegisteredTheDomainForCompany', {
+    case 'workspace.domain_requested':
+      return tr('accounts.whoRegisteredTheDomainForWorkspace', {
         who,
         domain: s('domain'),
-        company: s('company'),
+        workspace: s('workspace'),
       });
-    case 'company.domain_verified':
-      return tr('accounts.whoVerifiedTheDomainForCompany', {
+    case 'workspace.domain_verified':
+      return tr('accounts.whoVerifiedTheDomainForWorkspace', {
         who,
         domain: s('domain'),
-        company: s('company'),
+        workspace: s('workspace'),
       });
-    case 'company.domain_cancelled':
-      return tr('accounts.whoCanceledTheDomainForCompany', {
+    case 'workspace.domain_cancelled':
+      return tr('accounts.whoCanceledTheDomainForWorkspace', {
         who,
         domain: s('domain'),
-        company: s('company'),
+        workspace: s('workspace'),
       });
     case 'agency.blocked':
       return tr('accounts.whoBlockedTheAgencyName', { who, name: s('name') });
     case 'agency.unblocked':
       return tr('accounts.whoUnblockedTheAgencyName', { who, name: s('name') });
-    case 'company.created':
-      return tr('accounts.whoCreatedTheCompanyName', { who, name: s('name') });
-    case 'company.renamed':
-      return tr('accounts.whoRenamedTheCompanyFromTo', { who, from: s('from'), to: s('to') });
-    case 'company.limits_changed':
-      return tr('accounts.whoChangedTheCompanysLimits', { who, name: s('name') });
-    case 'company.archived':
-      return tr('accounts.whoArchivedTheCompanyName', { who, name: s('name') });
-    case 'company.erased':
-      return tr('accounts.whoErasedTheCompanyName', { who, name: s('name') });
+    case 'workspace.created':
+      return tr('accounts.whoCreatedTheWorkspaceName', { who, name: s('name') });
+    case 'workspace.renamed':
+      return tr('accounts.whoRenamedTheWorkspaceFromTo', { who, from: s('from'), to: s('to') });
+    case 'workspace.limits_changed':
+      return tr('accounts.whoChangedTheWorkspacesLimits', { who, name: s('name') });
+    case 'workspace.archived':
+      return tr('accounts.whoArchivedTheWorkspaceName', { who, name: s('name') });
+    case 'workspace.erased':
+      return tr('accounts.whoErasedTheWorkspaceName', { who, name: s('name') });
     case 'user.erased':
       return tr('accounts.whoErasedTheAccountOf', { who, name: s('name') });
-    case 'company.unarchived':
-      return tr('accounts.whoUnarchivedTheCompanyName', { who, name: s('name') });
+    case 'workspace.unarchived':
+      return tr('accounts.whoUnarchivedTheWorkspaceName', { who, name: s('name') });
     case 'invitation.created':
       return tr('accounts.whoInvitedEmailAsRolewordWhere', {
         who,
@@ -336,12 +336,13 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         where,
       });
     case 'member.removed':
-      if (d.self) return tr('accounts.whoLeftCompanyname', { who, companyName: s('companyName') });
-      return tr('accounts.whoRemovedNameCompanyname', {
+      if (d.self)
+        return tr('accounts.whoLeftWorkspacename', { who, workspaceName: s('workspaceName') });
+      return tr('accounts.whoRemovedNameWorkspacename', {
         who,
         name: s('name'),
-        companyName: d.companyName
-          ? tr('accounts.fromCompanyname', { companyName: s('companyName') })
+        workspaceName: d.workspaceName
+          ? tr('accounts.fromWorkspacename', { workspaceName: s('workspaceName') })
           : '',
       });
     case 'master.added':
@@ -499,7 +500,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return d.to
         ? tr('accounts.whoTurnedOffAiAutofillFor', { who })
         : tr('accounts.whoTurnedOnAiAutofillFor', { who });
-    case 'company.ai_autofill':
+    case 'workspace.ai_autofill':
       return d.to
         ? tr('accounts.whoTurnedOnAiAutofillFor2', { who })
         : tr('accounts.whoTurnedOffAiAutofillFor2', { who });
@@ -734,11 +735,11 @@ export function safeNext(next: string | null): string {
   return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36})$/.test(next) ? next : '/';
 }
 
-/** Active companies a person is not in yet; empty hides "Add to a company" (45-default-org criterion 11). */
-export function companiesToAdd<T extends { id: string }>(
+/** Active workspaces a person is not in yet; empty hides "Add to a workspace" (45-default-org criterion 11). */
+export function workspacesToAdd<T extends { id: string }>(
   active: T[],
-  person: { companies: { id: string }[] },
+  person: { workspaces: { id: string }[] },
 ): T[] {
-  const mine = new Set(person.companies.map((c) => c.id));
+  const mine = new Set(person.workspaces.map((c) => c.id));
   return active.filter((c) => !mine.has(c.id));
 }

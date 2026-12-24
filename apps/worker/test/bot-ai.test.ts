@@ -89,8 +89,8 @@ beforeAll(async () => {
       values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base}')
       on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
   app = createDb(tdb.appUrl, { max: 4 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     connId = randomUUID();
     await tx.insert(schema.aiConnections).values({
       id: connId,
@@ -107,7 +107,7 @@ beforeAll(async () => {
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({
-        companyId: c?.id as string,
+        workspaceId: c?.id as string,
         name: 'Vendas',
         connectionId: connId,
         model: 'fake-model',
@@ -117,7 +117,7 @@ beforeAll(async () => {
     aiAgentId = ag?.id as string;
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   const [u] = await withSystem(owner.db, (tx) =>
     tx
       .insert(schema.users)
@@ -125,10 +125,10 @@ beforeAll(async () => {
       .returning(),
   );
   actor = { id: u?.id as string, name: 'Admin', roleIn: () => 'admin' };
-  const scope = { companyIds: [companyId] };
+  const scope = { workspaceIds: [workspaceId] };
   flowId = (
     await withTenant(app.db, scope, (tx) =>
-      createAgent(tx, actor, { companyId, name: 'Principal' }),
+      createAgent(tx, actor, { workspaceId, name: 'Principal' }),
     )
   ).id;
   await withTenant(app.db, scope, (tx) =>
@@ -185,7 +185,7 @@ const phone = () => `55119${String(30_000_000 + ++seq)}`;
 
 function inboundOf(p: string, text: string) {
   return {
-    companyId: number.companyId,
+    workspaceId: number.workspaceId,
     numberId: number.id,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${p}@s.whatsapp.net`,
@@ -315,9 +315,9 @@ describe('the AI step in the worker', () => {
     expect(r).toMatchObject({ status: 'error', calls: 2, code: 'empty_answer' });
   });
 
-  it('a company with 2 AI turns in flight waits without calling (20b)', async () => {
+  it('a workspace with 2 AI turns in flight waits without calling (20b)', async () => {
     const job = await direct(phone(), 'oi');
-    const key = `bot-ai:slots:${number.companyId}`;
+    const key = `bot-ai:slots:${number.workspaceId}`;
     const live = Date.now() + 60_000;
     await redis.zadd(key, live, 'a', live, 'b');
     try {
@@ -589,7 +589,7 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
 
   beforeAll(async () => {
     await withSystem(owner.db, async (tx) => {
-      const base = { companyId: number.companyId };
+      const base = { workspaceId: number.workspaceId };
       await tx.insert(schema.customFields).values([
         { ...base, key: 'email', label: 'E-mail', type: 'text', position: 0 },
         { ...base, key: 'nascimento', label: 'Data de nascimento', type: 'date', position: 1 },
@@ -854,7 +854,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
   let picked = '';
 
   beforeAll(async () => {
-    const base = { companyId: number.companyId };
+    const base = { workspaceId: number.workspaceId };
     const [t] = await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.tags)
@@ -904,7 +904,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
         },
       });
       // the timeline signs it with the agent and the flow; the end summary stays "Bot" (5)
-      const timeline = await withTenant(app.db, { companyIds: [number.companyId] }, (tx) =>
+      const timeline = await withTenant(app.db, { workspaceIds: [number.workspaceId] }, (tx) =>
         listMessages(tx, job.conversationId),
       );
       const shown = timeline.items.find((m) => m.kind === 'note');
@@ -1011,10 +1011,10 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
 
   it('signs the note with the flow the run is in after a bridge (2, review 2)', async () => {
     await setAgent(['internal_note'], { fields: [], tags: [] });
-    const scope = { companyIds: [number.companyId] };
+    const scope = { workspaceIds: [number.workspaceId] };
     const support = (
       await withTenant(app.db, scope, (tx) =>
-        createAgent(tx, actor, { companyId: number.companyId, name: 'Suporte' }),
+        createAgent(tx, actor, { workspaceId: number.workspaceId, name: 'Suporte' }),
       )
     ).id;
     await withTenant(app.db, scope, (tx) =>
@@ -1064,7 +1064,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       await withSystem(owner.db, (tx) =>
         tx.insert(schema.messages).values(
           [90, 91, 92].map((turn) => ({
-            companyId: number.companyId,
+            workspaceId: number.workspaceId,
             conversationId: job.conversationId,
             waNumberId: number.id,
             direction: 'internal' as const,
@@ -1124,7 +1124,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
     }
   });
 
-  it('a contact or company with auto-fill off gets no fill tools; a late switch refuses (7, 10)', async () => {
+  it('a contact or workspace with auto-fill off gets no fill tools; a late switch refuses (7, 10)', async () => {
     await setAgent(['read_contact', 'save_field', 'add_tag', 'internal_note'], {
       fields: ['nome'],
       tags: [picked],
@@ -1146,22 +1146,22 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       expect(offeredOf(0)).not.toContain('save_field');
       expect(offeredOf(0)).not.toContain('add_tag');
       expect(requestOf(0).messages[0]?.content).not.toContain('save_field');
-      // company switch
+      // workspace switch
       provider.requests.length = 0;
       await withSystem(owner.db, (tx) =>
         tx
-          .update(schema.companies)
+          .update(schema.workspaces)
           .set({ aiAutofill: false })
-          .where(eq(schema.companies.id, number.companyId)),
+          .where(eq(schema.workspaces.id, number.workspaceId)),
       );
       const job2 = await direct(phone(), 'oi');
       await processBotAi(app.db, job2, options());
       expect(offeredOf(0)).not.toContain('save_field');
       await withSystem(owner.db, (tx) =>
         tx
-          .update(schema.companies)
+          .update(schema.workspaces)
           .set({ aiAutofill: true })
-          .where(eq(schema.companies.id, number.companyId)),
+          .where(eq(schema.workspaces.id, number.workspaceId)),
       );
       // switched off after the turn was prepared
       provider.requests.length = 0;
@@ -1197,9 +1197,9 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       await setAgent([], { fields: [], tags: [] });
       await withSystem(owner.db, (tx) =>
         tx
-          .update(schema.companies)
+          .update(schema.workspaces)
           .set({ aiAutofill: true })
-          .where(eq(schema.companies.id, number.companyId)),
+          .where(eq(schema.workspaces.id, number.workspaceId)),
       );
     }
   });
@@ -1380,7 +1380,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
       if (tools.length === 0) return;
       await tx.insert(schema.aiAgentMcpTools).values(
         tools.map((t, i) => ({
-          companyId: number.companyId,
+          workspaceId: number.workspaceId,
           agentId: aiAgentId,
           serverId: t.global ? null : t.serverId,
           globalServerId: t.global ? t.serverId : null,
@@ -1467,7 +1467,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     await withSystem(owner.db, async (tx) => {
       await tx.insert(schema.mcpServers).values({
         id: serverId,
-        companyId: number.companyId,
+        workspaceId: number.workspaceId,
         name: 'Estoque',
         url: 'https://mcp.loja.com/mcp',
         headers: mcpCipher.encrypt(
@@ -1485,7 +1485,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
         url: 'https://catalogo.example.com/mcp',
         tools: TOOLS,
         status: 'ok',
-        dailyPerCompany: 1,
+        dailyPerWorkspace: 1,
       });
     });
   });
@@ -1643,7 +1643,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     expect(toolCalls).toHaveLength(0);
   });
 
-  it('a global server counts calls per company per day; a hidden one is not offered (24a, 25)', async () => {
+  it('a global server counts calls per workspace per day; a hidden one is not offered (24a, 25)', async () => {
     await pick([{ serverId: globalId, global: true, tool: 'consultar_estoque' }]);
     const keys = await redis.keys('mcp:daily:*');
     if (keys.length > 0) await redis.del(...keys);
@@ -1662,7 +1662,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     await withSystem(owner.db, (tx) =>
       tx
         .insert(schema.workspaceAiHidden)
-        .values({ workspaceId: number.companyId, kind: 'mcp', ref: globalId }),
+        .values({ workspaceId: number.workspaceId, kind: 'mcp', ref: globalId }),
     );
     try {
       provider.requests.length = 0;
@@ -1682,7 +1682,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     await withSystem(owner.db, (tx) =>
       tx
         .update(schema.aiGlobalMcpServers)
-        .set({ dailyPerCompany: 0 })
+        .set({ dailyPerWorkspace: 0 })
         .where(eq(schema.aiGlobalMcpServers.id, globalId)),
     );
     let n = 0;
@@ -1702,7 +1702,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
 
 // 57-flow-deal-step in the worker: one job fills a deal, and a failing one still goes on (7, 7b).
 describe('a deal the AI fills', () => {
-  const scope = () => ({ companyIds: [number.companyId] });
+  const scope = () => ({ workspaceIds: [number.workspaceId] });
   const setFlow = (steps: Record<string, unknown>, start: string) =>
     withTenant(app.db, scope(), (tx) =>
       updateAgent(tx, actor, flowId, { flow: { version: 2, start, steps } }),
@@ -1935,11 +1935,11 @@ describe('76-ai-vision: a turn with photos', () => {
         .from(schema.aiUsage)
         .where(eq(schema.aiUsage.connectionId, connId)),
     );
-    const limit = (monthlyTokensPerCompany: number) =>
+    const limit = (monthlyTokensPerWorkspace: number) =>
       withSystem(owner.db, (tx) =>
         tx
           .update(schema.aiConnections)
-          .set({ monthlyTokensPerCompany })
+          .set({ monthlyTokensPerWorkspace })
           .where(eq(schema.aiConnections.id, connId)),
       );
     // 10 tokens under the 90%: the first call of 20 crosses it

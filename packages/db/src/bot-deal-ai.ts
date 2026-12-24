@@ -43,7 +43,7 @@ import { dealDataSpec } from './bot-deal-data.js';
 import type { Db, Tx } from './client.js';
 import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
-import { companyFunnels } from './pipelines.js';
+import { workspaceFunnels } from './pipelines.js';
 import { aiAgents, aiUsage, deals } from './schema.js';
 import { withTenant } from './tenant.js';
 import type { AuthCipher } from './wa-crypto.js';
@@ -139,7 +139,7 @@ export async function fillRequest(
   },
 ): Promise<FillCall> {
   // the funnel the deal will land in: its stages for the AI, its open titles (63-sales-pipelines 15, 17)
-  const place = pickPlace(await companyFunnels(tx, o.aiAgent.companyId), {
+  const place = pickPlace(await workspaceFunnels(tx, o.aiAgent.workspaceId), {
     stage: o.step.stage?.from === 'stage' ? { id: o.step.stage.id } : null,
     ...(o.step.pipelineId ? { pipelineId: o.step.pipelineId } : {}),
   });
@@ -160,7 +160,7 @@ export async function fillRequest(
       : [];
   const names = o.step.stage?.from === 'ai' ? (place?.funnel.stages ?? []).map((s) => s.name) : [];
   const { owner, closeOn, fields } = o.step;
-  const data = await dealDataSpec(tx, o.aiAgent.companyId, {
+  const data = await dealDataSpec(tx, o.aiAgent.workspaceId, {
     owner: owner?.from === 'ai' ? owner : undefined,
     closeOn: closeOn?.from === 'ai' ? closeOn : undefined,
     fields: (fields ?? []).flatMap((f) =>
@@ -186,13 +186,13 @@ export async function fillRequest(
   };
 }
 
-/** The AI agent of a step, when it is the company's. */
-export async function fillAgent(tx: Tx, companyId: string, step: DealStep) {
+/** The AI agent of a step, when it is the workspace's. */
+export async function fillAgent(tx: Tx, workspaceId: string, step: DealStep) {
   if (!step.agentId) return null;
   const [a] = await tx
     .select()
     .from(aiAgents)
-    .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.companyId, companyId)));
+    .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.workspaceId, workspaceId)));
   return a ?? null;
 }
 
@@ -214,14 +214,14 @@ export async function prepareFill(
   // the flow was edited while the run waited: nothing left for the AI to fill
   if (!dealUsesAi(step)) return without();
   if (aiOff) return without('ai_off');
-  const aiAgent = await fillAgent(tx, c.companyId, step);
+  const aiAgent = await fillAgent(tx, c.workspaceId, step);
   if (!aiAgent) return without('missing_agent');
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(aiUsage)
     .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
   if (Number(n) >= AI_CALLS_PER_RUN) return without('ai_limit');
-  const link = await agentConnection(tx, cipher, c.companyId, aiAgent);
+  const link = await agentConnection(tx, cipher, c.workspaceId, aiAgent);
   if ('code' in link) return without(link.code);
   return {
     kind: 'fill',
@@ -230,7 +230,7 @@ export async function prepareFill(
       stepId: state.stepId as string,
       aiAgent,
       conn: link.conn,
-      vars: await hideSaleLinks(tx, c.companyId, state.vars),
+      vars: await hideSaleLinks(tx, c.workspaceId, state.vars),
       context: await contextOf(tx, c.id, run),
       contactId: c.contactId,
     }),
@@ -250,7 +250,7 @@ export async function applyDealFill(
   filled: DealFilled | null,
   note?: string,
 ): Promise<BotOutcome | null> {
-  const ctx = { companyIds: [ref.companyId] };
+  const ctx = { workspaceIds: [ref.workspaceId] };
   return withTenant(appDb, ctx, async (tx) => {
     const loaded = await loadTurn(tx, ref);
     if (!loaded) return null;

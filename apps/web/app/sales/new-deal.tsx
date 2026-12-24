@@ -58,15 +58,15 @@ import { useFunnels } from './funnels';
 import { PickList } from './pick-list';
 import { TermsFields } from './terms-fields';
 
-/** A refusal that says the store, its products or the company's fields are not those on screen. */
+/** A refusal that says the store, its products or the workspace's fields are not those on screen. */
 const isStale = (err: ApiError) =>
   /^(store_|invalid_items|invalid_terms|invalid_field|received_locked)/.test(err.code ?? '');
 
-/** Companies whose form had no store: only the shape shown while it is read again follows it. */
+/** Workspaces whose form had no store: only the shape shown while it is read again follows it. */
 const noStore = new Set<string>();
 
 /** The form's data and the store's products; the store is only read when there is one (criterion 8). */
-function useDealForm(companyId: string) {
+function useDealForm(workspaceId: string) {
   const tr = useT();
   const [form, setForm] = useState<DealForm | null>(null);
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
@@ -80,18 +80,18 @@ function useDealForm(companyId: string) {
     const current = () => ticket === latest.current;
     setReading(true);
     try {
-      const f = await api<DealForm>(`/companies/${companyId}/deal-form`);
+      const f = await api<DealForm>(`/workspaces/${workspaceId}/deal-form`);
       if (!current()) return;
       setForm(f);
-      if (f.store) noStore.delete(companyId);
-      else noStore.add(companyId);
+      if (f.store) noStore.delete(workspaceId);
+      else noStore.add(workspaceId);
       setFailed(false);
       let read: StoreCatalog | null = null;
       let reason: string | null = null;
       if (f.store) {
         try {
           const got = await api<StoreCatalog & Partial<Pick<DealForm, 'can'>>>(
-            `/companies/${companyId}/store-products`,
+            `/workspaces/${workspaceId}/store-products`,
           );
           read = got;
           // the limits as this read left them
@@ -111,7 +111,7 @@ function useDealForm(companyId: string) {
       if (current()) setFailed(true);
     }
     if (current()) setReading(false);
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -141,7 +141,7 @@ export interface DealFormParts {
 export function NewDealForm({
   drafts,
   draftKey: key,
-  companyId,
+  workspaceId,
   userId,
   contact,
   conversationId,
@@ -152,7 +152,7 @@ export function NewDealForm({
 }: {
   drafts: DealDrafts;
   draftKey: string;
-  companyId: string;
+  workspaceId: string;
   userId: string;
   contact?: PickedContact;
   conversationId?: string;
@@ -164,7 +164,7 @@ export function NewDealForm({
   frame: (parts: DealFormParts) => ReactNode;
 }) {
   const tr = useT();
-  const { form, catalog, unread, failed, reading, load } = useDealForm(companyId);
+  const { form, catalog, unread, failed, reading, load } = useDealForm(workspaceId);
   const read = () => drafts.get(key);
   const { typed, busy, refused } = useSyncExternalStore(drafts.subscribe, read, read);
   const { picked, terms, termsOpen, value, valueOpen, fields: draft, closeOn } = typed;
@@ -174,7 +174,7 @@ export function NewDealForm({
   const person = contact ?? chosenPerson;
   const title = typed.title ?? firstTitle(tr, person);
   // reading the funnels creates the first one (63-sales-pipelines criterion 26)
-  const { funnels, reload: reloadFunnels } = useFunnels(companyId);
+  const { funnels, reload: reloadFunnels } = useFunnels(workspaceId);
   const place = keepPlace(funnels ?? [], typed.place ?? { pipelineId: onScreen });
   const stages = funnels?.find((p) => p.id === place.pipelineId)?.stages ?? [];
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
@@ -185,10 +185,10 @@ export function NewDealForm({
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
-    void api<{ id: string; name: string }[]>(`/companies/${companyId}/assignees`)
+    void api<{ id: string; name: string }[]>(`/workspaces/${workspaceId}/assignees`)
       .then(setPeople)
       .catch(() => setPeople([]));
-  }, [companyId]);
+  }, [workspaceId]);
 
   const rows = useMemo(() => pickRows([], catalog), [catalog]);
   const chosen = pickedRows(rows, picked);
@@ -320,13 +320,13 @@ export function NewDealForm({
             )}
           </p>
         ) : (
-          <ContactPicker companyId={companyId} picked={person} onPick={setPerson} />
+          <ContactPicker workspaceId={workspaceId} picked={person} onPick={setPerson} />
         )}
 
         {reading && !catalog && (
           // one skeleton for both reads: with a store its products come, else the value alone
           <Skeleton {...(form?.store ? { label: tr('newDeal.checking') } : {})}>
-            {(form ? form.store : !noStore.has(companyId)) ? (
+            {(form ? form.store : !noStore.has(workspaceId)) ? (
               <section className="new-deal-products">
                 <h3>{tr('store.products')}</h3>
                 <PickBones />
@@ -507,7 +507,7 @@ export function NewDealDialog({
   onCreated,
   ...of
 }: {
-  companyId: string;
+  workspaceId: string;
   userId: string;
   contact?: PickedContact;
   pipelineId?: string | undefined;

@@ -10,12 +10,12 @@ import {
   aiConnections,
   aiUsage,
   auditLog,
-  companies,
   contacts,
   conversations,
   messages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import {
@@ -34,7 +34,7 @@ import {
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 27-audio-transcription: the company setting, queueing, the job's checks and writes, the
+// 27-audio-transcription: the workspace setting, queueing, the job's checks and writes, the
 // timeline view and the bot's wait, against Postgres with RLS. The provider call is the worker's
 // (apps/worker/test/transcribe.test.ts).
 
@@ -47,7 +47,7 @@ let admin: AiActor;
 let agent: AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const cfgCfg = { cipher, privateHosts: [] as string[] };
 
 beforeAll(async () => {
@@ -56,13 +56,13 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     await tx.insert(users).values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' });
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja' })
+      .values({ workspaceId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     const otherConn = randomUUID();
@@ -77,7 +77,7 @@ beforeAll(async () => {
           `ai_connections:${connId}:api_key`,
         ),
         keyHint: '1234',
-        monthlyAudioMinutesPerCompany: 10,
+        monthlyAudioMinutesPerWorkspace: 10,
       },
     ]);
     await allowConnections(tx);
@@ -128,7 +128,7 @@ async function receivedAudio(
   seq += 1;
   const waMessageId = `WA-${randomUUID()}`;
   await ingestInbound(app.db, {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId,
     chatJid: `55119${String(30_000_000 + seq)}@s.whatsapp.net`,
@@ -158,7 +158,7 @@ async function receivedAudio(
     over.store === false
       ? null
       : await applyMediaResult(app.db, {
-          companyId: id.x,
+          workspaceId: id.x,
           numberId: id.number,
           waMessageId,
           status: 'stored',
@@ -183,7 +183,7 @@ const transcriptOf = async (messageId: string) =>
 
 const meta = { connectionId: '', model: 'whisper-large-v3-turbo', seconds: 12, durationMs: 800 };
 
-describe('the company setting (criteria 1, 2)', () => {
+describe('the workspace setting (criteria 1, 2)', () => {
   it('reads as off without a row; an admin turns it on and an audit row is written', async () => {
     const before = await inX((tx) => getTranscriptionSetting(tx, admin, id.x));
     expect(before).toMatchObject({ enabled: false, connectionId: null, limitMinutes: null });
@@ -207,7 +207,7 @@ describe('the company setting (criteria 1, 2)', () => {
     expect(again).toHaveLength(audits.length);
   });
 
-  it('refuses an empty model, no connection, one not allowed, attendants and other companies', async () => {
+  it('refuses an empty model, no connection, one not allowed, attendants and other workspaces', async () => {
     await expect(
       inX((tx) =>
         putTranscriptionSetting(tx, admin, id.x, {
@@ -239,7 +239,7 @@ describe('the company setting (criteria 1, 2)', () => {
     });
   });
 
-  it('a connection used by a company setting cannot be deleted (door 1)', async () => {
+  it('a connection used by a workspace setting cannot be deleted (door 1)', async () => {
     await enable();
     const master: AiActor = { ...admin, roleIn: () => 'admin' };
     await expect(
@@ -252,7 +252,7 @@ describe('a contact out of the AI (93-privacy criterion 30)', () => {
   it('has no audio transcribed: not by itself, not asked, not what was queued', async () => {
     await enable();
     const { m } = await receivedAudio();
-    const ref = { companyId: id.x, messageId: m.id };
+    const ref = { workspaceId: id.x, messageId: m.id };
     const queued = await autoTranscription(app.db, ref);
     const [chat] = await withSystem(owner.db, (tx) =>
       tx.select().from(conversations).where(eq(conversations.id, m.conversationId)),
@@ -280,13 +280,13 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     await enable();
     const { m } = await receivedAudio();
     const job = await autoTranscription(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       messageId: m.id,
     });
-    expect(job).toMatchObject({ messageId: m.id, companyId: id.x });
+    expect(job).toMatchObject({ messageId: m.id, workspaceId: id.x });
     expect(await transcriptOf(m.id)).toMatchObject({ status: 'pending', attempt: job?.attempt });
     const again = await autoTranscription(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       messageId: m.id,
     });
     expect(again).toBeNull();
@@ -300,7 +300,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const off = await receivedAudio();
     expect(
       await autoTranscription(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         messageId: off.m.id,
       }),
     ).toBeNull();
@@ -312,7 +312,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     );
     expect(
       await autoTranscription(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         messageId: deleted.m.id,
       }),
     ).toBeNull();
@@ -323,7 +323,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const long = await receivedAudio({ seconds: 601 });
     expect(
       await autoTranscription(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         messageId: long.m.id,
       }),
     ).toBeNull();
@@ -334,14 +334,14 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const edge = await receivedAudio({ seconds: 600 });
     expect(
       await autoTranscription(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         messageId: edge.m.id,
       }),
     ).not.toBeNull();
     const big = await receivedAudio({ seconds: 0, size: 26 * 1024 * 1024 });
     expect(
       await autoTranscription(app.db, {
-        companyId: id.x,
+        workspaceId: id.x,
         messageId: big.m.id,
       }),
     ).toBeNull();
@@ -409,7 +409,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
         })
         .where(eq(messages.id, m.id)),
     );
-    expect(await autoTranscription(app.db, { companyId: id.x, messageId: m.id })).toBeNull();
+    expect(await autoTranscription(app.db, { workspaceId: id.x, messageId: m.id })).toBeNull();
     expect(await inX((tx) => queueTranscription(tx, m.id, { manual: true }))).not.toBeNull();
   });
 });
@@ -419,14 +419,14 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     await enable();
     const { m } = await receivedAudio(over);
     const job = await autoTranscription(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       messageId: m.id,
     });
     if (!job) throw new Error('not queued');
     return { m, job };
   }
 
-  it('prepares the call from the company setting with the decrypted key and the file name', async () => {
+  it('prepares the call from the workspace setting with the decrypted key and the file name', async () => {
     const { job } = await queued();
     const p = await prepareTranscription(app.db, cipher, job);
     expect(p).toMatchObject({
@@ -448,7 +448,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       { text: ' quero agendar ' },
       { ...meta, connectionId: id.conn },
     );
-    expect(changed).toMatchObject({ companyId: id.x });
+    expect(changed).toMatchObject({ workspaceId: id.x });
     expect(await transcriptOf(m.id)).toMatchObject({ status: 'done', text: 'quero agendar' });
     expect(
       await applyTranscription(
@@ -528,7 +528,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     const used = await inX((tx) => getTranscriptionSetting(tx, admin, id.x));
     await withSystem(owner.db, (tx) =>
       tx.insert(aiUsage).values({
-        companyId: id.x,
+        workspaceId: id.x,
         connectionId: id.conn,
         source: 'transcribe',
         model: 'm',
@@ -555,7 +555,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     });
     // a master raises the cap; 0 would block every call
     await withSystem(owner.db, (tx) =>
-      updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 0 }),
+      updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerWorkspace: 0 }),
     );
     const blocked = await queued();
     expect(await prepareTranscription(app.db, cipher, blocked.job)).toMatchObject({
@@ -563,11 +563,11 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     });
     await expect(
       withSystem(owner.db, (tx) =>
-        updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 1.5 }),
+        updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerWorkspace: 1.5 }),
       ),
     ).rejects.toMatchObject({ code: 'invalid_audio_minutes' });
     await withSystem(owner.db, (tx) =>
-      updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 100_000 }),
+      updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerWorkspace: 100_000 }),
     );
   });
 
@@ -575,14 +575,14 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     const master: AiActor = { ...admin, roleIn: () => 'admin' };
     const setCap = (minutes: number) =>
       withSystem(owner.db, (tx) =>
-        updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: minutes }),
+        updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerWorkspace: minutes }),
       );
     // a clean month: no usage and no earlier call in flight
     await withSystem(owner.db, async (tx) => {
       await tx.delete(aiUsage).where(eq(aiUsage.source, 'transcribe'));
-      await tx.update(messages).set({ payload: {} }).where(eq(messages.companyId, id.x));
+      await tx.update(messages).set({ payload: {} }).where(eq(messages.workspaceId, id.x));
       await tx.insert(aiUsage).values({
-        companyId: id.x,
+        workspaceId: id.x,
         connectionId: id.conn,
         source: 'transcribe',
         model: 'm',
@@ -629,7 +629,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     await applyTranscription(app.db, job, { text: 'segredo' }, { ...meta, connectionId: id.conn });
     expect(await transcriptOf(m.id)).toMatchObject({ status: 'done' });
     await applyMessageUpdate(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       numberId: id.number,
       change: 'deleted',
       waMessageId: m.waMessageId as string,
@@ -671,7 +671,7 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     const page = await inX((tx) => listMessages(tx, m.conversationId));
     expect(page.items.at(-1)).toMatchObject({ transcript: null, canTranscribe: true });
     const job = await autoTranscription(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       messageId: m.id,
     });
     await applyTranscription(
@@ -698,7 +698,7 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
       tx
         .insert(messages)
         .values({
-          companyId: pending.m.companyId,
+          workspaceId: pending.m.workspaceId,
           conversationId: pending.m.conversationId,
           waNumberId: pending.m.waNumberId,
           direction: 'out',
@@ -729,7 +729,7 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     const w2 = () => inX((tx) => audioNotReady(tx, id.x, stored.m.conversationId));
     expect(await w2()).toBe(true); // stored without a transcript yet
     const job = await autoTranscription(app.db, {
-      companyId: id.x,
+      workspaceId: id.x,
       messageId: stored.m.id,
     });
     expect(await w2()).toBe(true); // pending

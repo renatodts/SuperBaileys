@@ -11,15 +11,15 @@ export const linesOf = (text: string): string[] =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** The company's numbers; the one that is saved shows even when it is no longer among them. */
+/** The workspace's numbers; the one that is saved shows even when it is no longer among them. */
 export function numberChoices(
   tr: Translate,
   numbers: NumberItem[] | null,
-  companyId: string,
+  workspaceId: string,
   saved: string | null,
 ): { value: string; label: string }[] {
   const mine = (numbers ?? [])
-    .filter((n) => n.company.id === companyId)
+    .filter((n) => n.workspace.id === workspaceId)
     .map((n) => ({ value: n.id, label: n.label }));
   const lost = saved !== null && !mine.some((n) => n.value === saved);
   return [

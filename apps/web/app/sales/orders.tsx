@@ -27,10 +27,10 @@ import { MoreDeals, useMoreFocus } from './deals';
 import { usePages } from './pages';
 
 // The store's orders (71-store-orders S3), in the conversation, on the contact, on the deal and on the
-// company's page.
+// workspace's page.
 
 export type OrdersOf =
-  { contactId: string } | { dealId: string } | { companyId: string; unlinked: boolean };
+  { contactId: string } | { dealId: string } | { workspaceId: string; unlinked: boolean };
 
 /** Orders that keep up by themselves (criterion 22). Null: nothing to read. */
 export function useOrders(of: OrdersOf | null) {
@@ -38,7 +38,7 @@ export function useOrders(of: OrdersOf | null) {
     of && `/store-orders?${new URLSearchParams(queryOf(of))}`,
     (e) => {
       if (!of || (e.kind !== 'order' && e.kind !== 'contact')) return false;
-      if ('companyId' in of) return e.companyId === of.companyId;
+      if ('workspaceId' in of) return e.workspaceId === of.workspaceId;
       if ('contactId' in of) return !e.contactId || e.contactId === of.contactId;
       // one that names nobody is of many orders at once (73-store-check criterion 8)
       const many = !e.dealId && !e.contactId;
@@ -49,8 +49,8 @@ export function useOrders(of: OrdersOf | null) {
 }
 
 const queryOf = (of: OrdersOf): Record<string, string> =>
-  'companyId' in of
-    ? { companyId: of.companyId, ...(of.unlinked ? { unlinked: '1' } : {}) }
+  'workspaceId' in of
+    ? { workspaceId: of.workspaceId, ...(of.unlinked ? { unlinked: '1' } : {}) }
     : { ...of };
 
 export type Orders = ReturnType<typeof useOrders>;
@@ -58,13 +58,13 @@ export type Orders = ReturnType<typeof useOrders>;
 /** The list with its loading, failure and "Load more". `whose` also names each order's contact. */
 export function OrderList({
   orders,
-  companyId,
+  workspaceId,
   whose = false,
   empty,
   next = false,
 }: {
   orders: Orders;
-  companyId: string;
+  workspaceId: string;
   whose?: boolean;
   empty: string;
   /** Opening it in the store is the next step of its deal (111-deal-actions criterion 10). */
@@ -104,7 +104,7 @@ export function OrderList({
             <li key={o.id}>
               <OrderCard
                 order={o}
-                companyId={companyId}
+                workspaceId={workspaceId}
                 whose={whose}
                 next={next}
                 onLinked={() => void reload()}
@@ -122,13 +122,13 @@ export function OrderList({
 
 export function OrderCard({
   order: o,
-  companyId,
+  workspaceId,
   whose = false,
   next = false,
   onLinked,
 }: {
   order: StoreOrder;
-  companyId: string;
+  workspaceId: string;
   whose?: boolean;
   next?: boolean;
   onLinked: () => void;
@@ -213,7 +213,7 @@ export function OrderCard({
       {linking && (
         <LinkDialog
           order={o}
-          companyId={companyId}
+          workspaceId={workspaceId}
           onClose={() => setLinking(false)}
           onLinked={() => {
             setLinking(false);
@@ -228,12 +228,12 @@ export function OrderCard({
 /** Another contact for an order (criterion 13). */
 function LinkDialog({
   order,
-  companyId,
+  workspaceId,
   onClose,
   onLinked,
 }: {
   order: StoreOrder;
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onLinked: () => void;
 }) {
@@ -288,7 +288,7 @@ function LinkDialog({
       }
     >
       {buyer && <p className="muted">{buyer}</p>}
-      <ContactPicker companyId={companyId} picked={picked} onPick={setPicked} />
+      <ContactPicker workspaceId={workspaceId} picked={picked} onPick={setPicked} />
       <ErrorLine error={error} />
     </Modal>
   );

@@ -23,7 +23,7 @@ export interface DomainNet {
   probe(domain: string, answer: BrandCheck, addresses?: string[]): Promise<HttpsResult>;
 }
 /** Whether a `GET /branding` body is the expected panel's. */
-export type BrandCheck = (body: { companyId: string | null }) => boolean;
+export type BrandCheck = (body: { workspaceId: string | null }) => boolean;
 
 /** The part of `dns.promises.Resolver` used here, so tests can answer. */
 export type DnsResolver = Pick<
@@ -178,8 +178,10 @@ export function createDomainNet(o: DomainNetOptions = {}): DomainNet {
         if (res.status !== 200) return 'other_site';
         const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
         if (!body || typeof body.pinned !== 'boolean') return 'other_site';
-        const companyId = typeof body.companyId === 'string' ? body.companyId : null;
-        return answer({ companyId }) ? 'ok' : 'other_site';
+        // `companyId`: the api of v0.1.0 answers while an update runs (118-workspaces-only)
+        const id = body.workspaceId ?? body.companyId;
+        const workspaceId = typeof id === 'string' ? id : null;
+        return answer({ workspaceId }) ? 'ok' : 'other_site';
       } catch (err) {
         const code = String((err as { cause?: { code?: string } }).cause?.code ?? '');
         return /CERT|SSL|TLS|SIGNATURE|EPROTO/.test(code) && code !== 'UND_ERR_CONNECT_TIMEOUT'

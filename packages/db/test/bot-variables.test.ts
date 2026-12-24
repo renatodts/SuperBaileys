@@ -12,7 +12,7 @@ import {
   withSystem,
   withTenant,
 } from '../src/index.js';
-import { botAgents, botWebhooks, companies, users, waNumbers } from '../src/schema.js';
+import { botAgents, botWebhooks, users, waNumbers, workspaces } from '../src/schema.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 96-flow-variables criteria 5 to 7: a save refuses a new variable that nothing fills, and never
@@ -25,7 +25,7 @@ let actor: Actor & AiActor;
 const id = { x: '', y: '', number: '', user: '' };
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const say = (text: string, next?: string): Step => ({
   type: 'message',
@@ -33,7 +33,7 @@ const say = (text: string, next?: string): Step => ({
   ...(next && { next }),
 });
 const flow = (steps: Record<string, Step>): Flow => ({ version: 2, start: 'a', steps });
-const make = (name: string) => inX((tx) => createAgent(tx, actor, { companyId: id.x, name }));
+const make = (name: string) => inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name }));
 const save = (flowId: string, f: Flow) => inX((tx) => updateAgent(tx, actor, flowId, { flow: f }));
 const refused = (stepId: string, names: string[]) => ({
   code: 'invalid_flow',
@@ -46,7 +46,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await system(async (tx) => {
     const [x, y] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
@@ -55,7 +55,7 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ companyId: x?.id as string, label: 'Loja', phone: '5511900000001' })
+      .values({ workspaceId: x?.id as string, label: 'Loja', phone: '5511900000001' })
       .returning();
     Object.assign(id, { x: x?.id, y: y?.id, user: u?.id, number: n?.id });
   });
@@ -85,7 +85,7 @@ describe('saving a flow with a variable nothing fills', () => {
     const f = await make('Pago');
     await system((tx) =>
       tx.insert(botWebhooks).values({
-        companyId: id.x,
+        workspaceId: id.x,
         agentId: f.id,
         waNumberId: id.number,
         name: 'Loja',
@@ -106,17 +106,17 @@ describe('saving a flow with a variable nothing fills', () => {
     ).rejects.toMatchObject(refused('b', ['{{pedido}}']));
   });
 
-  it('accepts what a flow of the same company brings by a bridge', async () => {
+  it('accepts what a flow of the same workspace brings by a bridge', async () => {
     const [target, from] = [await make('Destino'), await make('Origem')];
     const uses = flow({ a: say('{{produto}}') });
     const gives = flow({
       a: { type: 'question', text: '?', save: { to: 'var', name: 'produto' }, next: 'b' },
       b: { type: 'bridge', flowId: target.id },
     });
-    // another company's flow that names this one counts for nothing
+    // another workspace's flow that names this one counts for nothing
     await system((tx) =>
       tx.insert(botAgents).values({
-        companyId: id.y,
+        workspaceId: id.y,
         name: 'De Y',
         flow: gives,
       } as typeof botAgents.$inferInsert),

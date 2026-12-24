@@ -13,7 +13,7 @@ export const skills: Record<keyof typeof en, string> = {
   couldntDeleteTheSkill: 'Não foi possível excluir a skill.',
   editSkill: 'Editar skill',
   newSkill: 'Nova skill',
-  companySkills: 'Skills do workspace',
+  workspaceSkills: 'Skills do workspace',
   skill: 'Skill',
   agents: 'Agentes',
   globalSkills: 'Skills globais',

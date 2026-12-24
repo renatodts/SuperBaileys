@@ -57,13 +57,12 @@ import { dealFieldRows } from './deals.js';
 import { type FieldValue, fieldContext } from './field-values.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { credentialHosts } from './http-credentials.js';
-import { type Actor, type Changed, InboxError, listCompanyAssignees } from './inbox.js';
-import { companyFunnels } from './pipelines.js';
+import { type Actor, type Changed, InboxError, listWorkspaceAssignees } from './inbox.js';
+import { workspaceFunnels } from './pipelines.js';
 import {
   aiAgents,
   botAgents,
   botWebhooks,
-  companies,
   contacts,
   conversations,
   customFields,
@@ -72,12 +71,13 @@ import {
   stages,
   waGroups,
   waNumbers,
+  workspaces,
 } from './schema.js';
 import { lockConversations } from './start-conversation.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
-// `withTenant`; only company admins write (criterion 37).
+// `withTenant`; only workspace admins write (criterion 37).
 
 export const AGENT_LIMIT = 20;
 export const AGENT_NAME_MAX = 60;
@@ -108,7 +108,7 @@ export interface AgentItem {
 }
 
 export interface AgentDetail extends AgentItem {
-  companyId: string;
+  workspaceId: string;
   flow: Flow;
   maxMessages: number;
   /** "Answer again after" (33-bot-fixes-reports criterion 12, AD-050). */
@@ -127,7 +127,7 @@ export interface AgentDetail extends AgentItem {
 
 /** What changed, for realtime events after the commit. */
 export interface AgentChanged {
-  companyId: string;
+  workspaceId: string;
   /** Conversations whose run ended (realtime `message`). */
   conversations: Changed[];
   numbers: boolean;
@@ -148,19 +148,19 @@ const entryOf = (a: Row): AgentEntry => ({
   hours: a.hours as Record<string, string[]>,
 });
 
-async function numbersByAgent(tx: Tx, companyId: string) {
+async function numbersByAgent(tx: Tx, workspaceId: string) {
   return tx
     .select({ id: waNumbers.id, label: waNumbers.label, agentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.companyId, companyId))
+    .where(eq(waNumbers.workspaceId, workspaceId))
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
 }
 
-async function queuesByAgent(tx: Tx, companyId: string) {
+async function queuesByAgent(tx: Tx, workspaceId: string) {
   return tx
     .select({ id: queues.id, name: queues.name, agentId: queues.botAgentId })
     .from(queues)
-    .where(eq(queues.companyId, companyId))
+    .where(eq(queues.workspaceId, workspaceId))
     .orderBy(asc(sql`lower(${queues.name})`), asc(queues.id));
 }
 
@@ -171,28 +171,28 @@ async function loadAgent(tx: Tx, id: string, lock = false): Promise<Row> {
   return a;
 }
 
-/** `GET /bot-agents` (criterion 1): the company's agents by name. */
+/** `GET /bot-agents` (criterion 1): the workspace's agents by name. */
 export async function listAgents(
   tx: Tx,
   actor: Actor,
-  companyId: string,
-): Promise<{ company: { id: string; name: string }; items: AgentItem[]; canManage: boolean }> {
-  assertMember(actor, companyId);
+  workspaceId: string,
+): Promise<{ workspace: { id: string; name: string }; items: AgentItem[]; canManage: boolean }> {
+  assertMember(actor, workspaceId);
   const [co] = await tx
-    .select({ id: companies.id, name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ id: workspaces.id, name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
   const rows = await tx
     .select()
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId))
+    .where(eq(botAgents.workspaceId, workspaceId))
     .orderBy(asc(botAgents.name), asc(botAgents.id));
-  const nums = await numbersByAgent(tx, companyId);
-  const inQueues = await queuesByAgent(tx, companyId);
+  const nums = await numbersByAgent(tx, workspaceId);
+  const inQueues = await queuesByAgent(tx, workspaceId);
   return {
-    company: co,
-    canManage: canManageCrm(actor, companyId),
+    workspace: co,
+    canManage: canManageCrm(actor, workspaceId),
     items: rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -205,12 +205,12 @@ export async function listAgents(
   };
 }
 
-/** The AI agent a new flow starts with: the company's only one; with several the person chooses. */
-async function onlyAiAgent(tx: Tx, companyId: string): Promise<string | undefined> {
+/** The AI agent a new flow starts with: the workspace's only one; with several the person chooses. */
+async function onlyAiAgent(tx: Tx, workspaceId: string): Promise<string | undefined> {
   const found = await tx
     .select({ id: aiAgents.id })
     .from(aiAgents)
-    .where(eq(aiAgents.companyId, companyId))
+    .where(eq(aiAgents.workspaceId, workspaceId))
     .limit(2);
   return found.length === 1 ? found[0]?.id : undefined;
 }
@@ -220,34 +220,34 @@ export async function createAgent(
   tx: Tx,
   actor: Actor,
   /** `id`: drawn beforehand by the bot builder, so a flow can name another (50-bot-builder). */
-  input: { companyId: string; name: string; id?: string },
+  input: { workspaceId: string; name: string; id?: string },
 ): Promise<{ id: string }> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const name = cleanAgentName(input.name);
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, input.companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, input.workspaceId))
     // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const existing = await tx
     .select({ id: botAgents.id })
     .from(botAgents)
-    .where(eq(botAgents.companyId, co.id));
+    .where(eq(botAgents.workspaceId, co.id));
   if (existing.length >= AGENT_LIMIT) throw new InboxError(422, 'limit_reached');
   const [row] = await tx
     .insert(botAgents)
     .values({
       ...(input.id ? { id: input.id } : {}),
-      companyId: co.id,
+      workspaceId: co.id,
       name,
       flow: starterFlow(await onlyAiAgent(tx, co.id)),
     })
     .returning({ id: botAgents.id });
   if (!row) throw new Error('agent not stored');
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'bot_agent.create',
     targetType: 'bot_agent',
     targetId: row.id,
@@ -258,18 +258,18 @@ export async function createAgent(
 
 export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentDetail> {
   const a = await loadAgent(tx, id);
-  assertMember(actor, a.companyId);
-  const nums = await numbersByAgent(tx, a.companyId);
-  const inQueues = await queuesByAgent(tx, a.companyId);
+  assertMember(actor, a.workspaceId);
+  const nums = await numbersByAgent(tx, a.workspaceId);
+  const inQueues = await queuesByAgent(tx, a.workspaceId);
   const groups = await tx
     .select({ conversationId: conversations.id, name: waGroups.subject })
     .from(waGroups)
     .innerJoin(conversations, eq(conversations.groupId, waGroups.id))
-    .where(and(eq(waGroups.botAgentId, a.id), eq(waGroups.companyId, a.companyId)))
+    .where(and(eq(waGroups.botAgentId, a.id), eq(waGroups.workspaceId, a.workspaceId)))
     .orderBy(asc(waGroups.subject), asc(conversations.id));
   return {
     id: a.id,
-    companyId: a.companyId,
+    workspaceId: a.workspaceId,
     name: a.name,
     active: a.active,
     entry: entryOf(a),
@@ -282,9 +282,9 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
     queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
     groups,
-    outside: await flowOutside(tx, a.companyId, a.id),
+    outside: await flowOutside(tx, a.workspaceId, a.id),
     updatedAt: a.updatedAt.toISOString(),
-    canManage: canManageCrm(actor, a.companyId),
+    canManage: canManageCrm(actor, a.workspaceId),
   };
 }
 
@@ -312,11 +312,11 @@ function invalidFlow(problems: Problem[]): never {
 
 /**
  * The references of a flow (16-ai-step criteria 4, 27): every `ai` step names an AI agent and
- * every bridge another flow of the flow's own company. Read under the caller's tenant.
+ * every bridge another flow of the flow's own workspace. Read under the caller's tenant.
  */
 export async function flowRefProblems(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   selfId: string | null,
   flow: Flow,
 ): Promise<Problem[]> {
@@ -332,17 +332,17 @@ export async function flowRefProblems(
     ? await tx
         .select({ id: aiAgents.id })
         .from(aiAgents)
-        .where(and(eq(aiAgents.companyId, companyId), inArray(aiAgents.id, agentIds)))
+        .where(and(eq(aiAgents.workspaceId, workspaceId), inArray(aiAgents.id, agentIds)))
     : [];
   const flows = flowIds.length
     ? await tx
         .select({ id: botAgents.id })
         .from(botAgents)
-        .where(and(eq(botAgents.companyId, companyId), inArray(botAgents.id, flowIds)))
+        .where(and(eq(botAgents.workspaceId, workspaceId), inArray(botAgents.id, flowIds)))
     : [];
   const hosts = await credentialHosts(
     tx,
-    companyId,
+    workspaceId,
     steps.flatMap(([, s]) => (s.type === 'http' && s.credentialId ? [s.credentialId] : [])),
   );
   const stageIds = steps.flatMap(([, s]) =>
@@ -354,7 +354,7 @@ export async function flowRefProblems(
           await tx
             .select({ id: stages.id, pipelineId: stages.pipelineId })
             .from(stages)
-            .where(and(eq(stages.companyId, companyId), inArray(stages.id, stageIds)))
+            .where(and(eq(stages.workspaceId, workspaceId), inArray(stages.id, stageIds)))
         ).map((s) => [s.id, s.pipelineId] as const)
       : [],
   );
@@ -367,7 +367,7 @@ export async function flowRefProblems(
           await tx
             .select({ id: pipelines.id })
             .from(pipelines)
-            .where(and(eq(pipelines.companyId, companyId), inArray(pipelines.id, pipelineIds)))
+            .where(and(eq(pipelines.workspaceId, workspaceId), inArray(pipelines.id, pipelineIds)))
         ).map((p) => p.id)
       : [],
   );
@@ -380,7 +380,7 @@ export async function flowRefProblems(
           await tx
             .select({ id: queues.id })
             .from(queues)
-            .where(and(eq(queues.companyId, companyId), inArray(queues.id, queueIds)))
+            .where(and(eq(queues.workspaceId, workspaceId), inArray(queues.id, queueIds)))
         ).map((q) => q.id)
       : [],
   );
@@ -388,13 +388,13 @@ export async function flowRefProblems(
     s.type === 'deal' && s.owner?.from === 'user' ? [s.owner.id] : [],
   );
   const people = new Set(
-    owners.length ? (await listCompanyAssignees(tx, companyId)).map((p) => p.id) : [],
+    owners.length ? (await listWorkspaceAssignees(tx, workspaceId)).map((p) => p.id) : [],
   );
   const dealKeys = steps.flatMap(([, s]) =>
     s.type === 'deal' ? (s.fields ?? []).map((f) => f.key) : [],
   );
   const okKeys = new Set(
-    dealKeys.length ? (await dealFieldRows(tx, companyId)).map((f) => f.key) : [],
+    dealKeys.length ? (await dealFieldRows(tx, workspaceId)).map((f) => f.key) : [],
   );
   const okAgents = new Set(agents.map((a) => a.id));
   const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
@@ -431,12 +431,12 @@ export async function flowRefProblems(
   return problems;
 }
 
-/** How many flows of a company name an AI agent in an `ai` or `deal` step (criterion 31). */
-export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: string) {
+/** How many flows of a workspace name an AI agent in an `ai` or `deal` step (criterion 31). */
+export async function flowsUsingAiAgent(tx: Tx, workspaceId: string, aiAgentId: string) {
   const rows = await tx
     .select({ flow: botAgents.flow })
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId));
+    .where(eq(botAgents.workspaceId, workspaceId));
   return rows.filter((r) =>
     Object.values(
       ((r.flow as Flow).steps ?? {}) as Record<string, { type?: string; agentId?: string }>,
@@ -444,12 +444,12 @@ export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: st
   ).length;
 }
 
-/** Another flow of the company continues in this one. */
-async function hasBridgeTo(tx: Tx, companyId: string, flowId: string): Promise<boolean> {
+/** Another flow of the workspace continues in this one. */
+async function hasBridgeTo(tx: Tx, workspaceId: string, flowId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: botAgents.id, flow: botAgents.flow })
     .from(botAgents)
-    .where(eq(botAgents.companyId, companyId));
+    .where(eq(botAgents.workspaceId, workspaceId));
   return rows.some(
     (r) =>
       r.id !== flowId &&
@@ -489,7 +489,7 @@ export async function updateAgent(
   } = {},
 ): Promise<AgentChanged> {
   const a = await loadAgent(tx, id, true);
-  assertCanManage(actor, a.companyId);
+  assertCanManage(actor, a.workspaceId);
   const set: Partial<typeof botAgents.$inferInsert> = {};
   const changed: string[] = [];
   if (patch.name !== undefined) {
@@ -503,14 +503,16 @@ export async function updateAgent(
     const checked = checkFlow(patch.flow);
     // a bridge runs its target even while that is off
     const mayWait =
-      agentsToChoose && !(patch.active ?? a.active) && !(await hasBridgeTo(tx, a.companyId, a.id));
+      agentsToChoose &&
+      !(patch.active ?? a.active) &&
+      !(await hasBridgeTo(tx, a.workspaceId, a.id));
     const waits = (problems: Problem[]) =>
       mayWait && onlyAgentsToChoose(patch.flow as Flow, problems);
     if (!checked.ok && !waits(checked.problems)) invalidFlow(checked.problems);
     const flow = checked.ok ? checked.flow : (patch.flow as Flow);
-    const refs = await flowRefProblems(tx, a.companyId, a.id, flow);
+    const refs = await flowRefProblems(tx, a.workspaceId, a.id, flow);
     if (checkVariables)
-      refs.push(...(await flowVariableProblems(tx, a.companyId, a.id, flow, a.flow as Flow)));
+      refs.push(...(await flowVariableProblems(tx, a.workspaceId, a.id, flow, a.flow as Flow)));
     if (refs.length > 0 && !waits(refs)) invalidFlow(refs);
     set.flow = { ...flow, version: FLOW_VERSION };
     set.flowVersion = a.flowVersion + 1;
@@ -582,7 +584,7 @@ export async function updateAgent(
     changed.push('active');
   }
   const out: AgentChanged = {
-    companyId: a.companyId,
+    workspaceId: a.workspaceId,
     conversations: [],
     numbers: false,
   };
@@ -597,7 +599,7 @@ export async function updateAgent(
   // the Numbers page shows the flow's name and whether it is on (54-number-bot)
   out.numbers = set.active !== undefined || set.name !== undefined;
   await audit(tx, actor, {
-    companyId: a.companyId,
+    workspaceId: a.workspaceId,
     action: 'bot_agent.update',
     targetType: 'bot_agent',
     targetId: id,
@@ -613,7 +615,7 @@ export async function updateAgent(
 /** `DELETE /bot-agents/:id` (criterion 23): its active runs end first, then the row goes. */
 export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<AgentChanged> {
   const a = await loadAgent(tx, id, true);
-  assertCanManage(actor, a.companyId);
+  assertCanManage(actor, a.workspaceId);
   const conversations = await endRunsWhere(tx, { agentId: id });
   // its webhooks go with it (51-http-integrations criterion 37)
   const hooks = await tx
@@ -622,13 +624,13 @@ export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<Age
     .where(eq(botWebhooks.agentId, id));
   await tx.delete(botAgents).where(eq(botAgents.id, id));
   await audit(tx, actor, {
-    companyId: a.companyId,
+    workspaceId: a.workspaceId,
     action: 'bot_agent.delete',
     targetType: 'bot_agent',
     targetId: id,
     detail: { name: a.name, ...(hooks.length ? { webhooks: hooks.map((h) => h.name) } : {}) },
   });
-  return { companyId: a.companyId, conversations, numbers: true };
+  return { workspaceId: a.workspaceId, conversations, numbers: true };
 }
 
 /**
@@ -645,13 +647,13 @@ export async function setNumberBot(
 ): Promise<AgentChanged> {
   const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, numberId));
   if (!n) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, n.companyId);
+  assertCanManage(actor, n.workspaceId);
   let agent: Row | undefined;
   if (agentId) {
     [agent] = await tx
       .select()
       .from(botAgents)
-      .where(and(eq(botAgents.id, agentId), eq(botAgents.companyId, n.companyId)))
+      .where(and(eq(botAgents.id, agentId), eq(botAgents.workspaceId, n.workspaceId)))
       .for('update');
     if (agent?.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
   }
@@ -661,7 +663,7 @@ export async function setNumberBot(
     .from(waNumbers)
     .where(eq(waNumbers.id, n.id));
   const out: AgentChanged = {
-    companyId: n.companyId,
+    workspaceId: n.workspaceId,
     conversations: [],
     numbers: false,
   };
@@ -688,7 +690,7 @@ export async function setNumberBot(
     .set({ botAgentId: agentId, botLinkedAt: agentId ? at : null, updatedAt: at })
     .where(eq(waNumbers.id, n.id));
   await audit(tx, actor, {
-    companyId: n.companyId,
+    workspaceId: n.workspaceId,
     action: 'number.bot',
     targetType: 'number',
     targetId: n.id,
@@ -704,7 +706,7 @@ export async function setContactBotDisabled(
   contactId: string,
   disabled: boolean,
 ): Promise<{
-  companyId: string;
+  workspaceId: string;
   contactId: string;
   conversations: Changed[];
 } | null> {
@@ -712,26 +714,26 @@ export async function setContactBotDisabled(
   if (disabled) await lockConversations(tx, contactId);
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   if (c.botDisabled === disabled) return null;
   await tx
     .update(contacts)
     .set({ botDisabled: disabled, updatedAt: new Date() })
     .where(eq(contacts.id, contactId));
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'contact.bot',
     targetType: 'contact',
     targetId: contactId,
     detail: { from: c.botDisabled, to: disabled },
   });
   const conversations = disabled ? await endRunsWhere(tx, { contactId }) : [];
-  return { companyId: c.companyId, contactId, conversations };
+  return { workspaceId: c.workspaceId, contactId, conversations };
 }
 
 /**
  * "AI doesn't change this contact" (34-ai-extra-tools criterion 8) and "Don't send to AI" (93-privacy criterion 30):
- * any member of the company. Each touches only its own column: no run ends here, and an AI turn asks before it reads.
+ * any member of the workspace. Each touches only its own column: no run ends here, and an AI turn asks before it reads.
  */
 export async function setContactAi(
   tx: Tx,
@@ -739,23 +741,23 @@ export async function setContactAi(
   contactId: string,
   column: 'aiAutofillOff' | 'aiOff',
   off: boolean,
-): Promise<{ companyId: string; contactId: string } | null> {
+): Promise<{ workspaceId: string; contactId: string } | null> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
+  assertMember(actor, c.workspaceId);
   if (c[column] === off) return null;
   await tx
     .update(contacts)
     .set({ [column]: off, updatedAt: new Date() })
     .where(eq(contacts.id, contactId));
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: column === 'aiOff' ? 'contact.ai_off' : 'contact.ai_autofill',
     targetType: 'contact',
     targetId: contactId,
     detail: { from: c[column], to: off },
   });
-  return { companyId: c.companyId, contactId };
+  return { workspaceId: c.workspaceId, contactId };
 }
 
 // ------------------------------------------------------------------ "Test" (S4, criteria 33, 34)
@@ -773,7 +775,7 @@ export interface SimState {
 export interface SimDeal {
   title: string;
   stage: string | null;
-  /** The funnel, when the company has two or more (63-sales-pipelines criterion 19). */
+  /** The funnel, when the workspace has two or more (63-sales-pipelines criterion 19). */
   pipeline?: string;
   valueCents: number | null;
   owner?: string;
@@ -804,7 +806,7 @@ export interface SimResult {
 }
 
 export interface SimInput {
-  companyId: string;
+  workspaceId: string;
   flow: unknown;
   state?: SimState | undefined;
   text?: string | undefined;
@@ -824,8 +826,11 @@ const emptySim = (): SimState => ({
   ended: false,
 });
 
-async function simContext(tx: Tx, companyId: string, prev: SimState): Promise<RunContext> {
-  const defs = await tx.select().from(customFields).where(eq(customFields.companyId, companyId));
+async function simContext(tx: Tx, workspaceId: string, prev: SimState): Promise<RunContext> {
+  const defs = await tx
+    .select()
+    .from(customFields)
+    .where(eq(customFields.workspaceId, workspaceId));
   return {
     name: prev.name,
     fields: { ...prev.fields } as Record<string, unknown>,
@@ -853,7 +858,7 @@ export async function simFlow(tx: Tx, input: SimInput, prev: SimState): Promise<
   const [row] = await tx
     .select()
     .from(botAgents)
-    .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, input.companyId)));
+    .where(and(eq(botAgents.id, flowId), eq(botAgents.workspaceId, input.workspaceId)));
   const saved = row ? checkFlow(row.flow) : null;
   if (!saved?.ok)
     throw new InboxError(422, 'invalid_flow', { problems: [{ code: 'missing_flow' }] });
@@ -868,14 +873,14 @@ async function waitingHttp(tx: Tx, input: SimInput, run: RunState) {
 }
 
 /** The deals a real run would create, with the stage each would land in (57 criterion 13). */
-async function simDeals(tx: Tx, companyId: string, result: TurnResult) {
+async function simDeals(tx: Tx, workspaceId: string, result: TurnResult) {
   const made = result.effects.filter((e): e is DealEffect => e.type === 'createDeal');
   if (made.length === 0) return {};
-  const funnels = await companyFunnels(tx, companyId);
+  const funnels = await workspaceFunnels(tx, workspaceId);
   const deals: SimDeal[] = [];
   for (const e of made) {
     const place = pickPlace(funnels, e);
-    const data = await readDealData(tx, companyId, e.data);
+    const data = await readDealData(tx, workspaceId, e.data);
     deals.push({
       title: e.title,
       stage: place?.stage?.name ?? null,
@@ -900,9 +905,9 @@ export async function simulateDealFill(
   filled: DealFilled | null,
   note?: string,
 ): Promise<SimResult> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const flow = await simFlow(tx, input, input.state);
-  const ctx = await simContext(tx, input.companyId, input.state);
+  const ctx = await simContext(tx, input.workspaceId, input.state);
   return finishSim(tx, input, input.state, ctx, dealTurn(flow, input.state.run, filled, ctx, note));
 }
 
@@ -949,7 +954,7 @@ async function finishSim(
     const [row] = await tx
       .select()
       .from(botAgents)
-      .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, input.companyId)));
+      .where(and(eq(botAgents.id, flowId), eq(botAgents.workspaceId, input.workspaceId)));
     const checked = row ? checkFlow(row.flow) : null;
     if (!row || !checked?.ok) {
       stopped({ code: 'bridge_broken' });
@@ -990,7 +995,7 @@ async function finishSim(
   }
   const secrets = [...simSecrets(prev), ...secretsOf(result.state, ctx.fields), ...hidden];
   const queue =
-    end && !result.end?.resolve ? await queueAtEnd(tx, input.companyId, end, result.state) : null;
+    end && !result.end?.resolve ? await queueAtEnd(tx, input.workspaceId, end, result.state) : null;
   return {
     replies,
     state: {
@@ -1013,7 +1018,7 @@ async function finishSim(
     ...(!end && result.awaitHttp ? await waitingHttp(tx, input, result.state) : {}),
     ...(bridges.length ? { bridges } : {}),
     ...(route ? { route } : {}),
-    ...maskSecrets(await simDeals(tx, input.companyId, result), secrets),
+    ...maskSecrets(await simDeals(tx, input.workspaceId, result), secrets),
     path,
     trace: maskSecrets(trace, secrets),
   };
@@ -1021,13 +1026,13 @@ async function finishSim(
 
 /**
  * Runs the flow as edited (unsaved included) without writing anything: same engine, same
- * joining of texts, the company's real field definitions, the keyword and message limits.
+ * joining of texts, the workspace's real field definitions, the keyword and message limits.
  */
 export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<SimResult> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const prev: SimState = input.state ?? emptySim();
   const flow = await simFlow(tx, input, prev);
-  const ctx = await simContext(tx, input.companyId, prev);
+  const ctx = await simContext(tx, input.workspaceId, prev);
   const first = input.state === undefined;
   const keywords = input.handoffKeywords ?? DEFAULT_HANDOFF_KEYWORDS;
   const said = input.text ?? '';
@@ -1072,7 +1077,7 @@ export async function simulateAiChoice(
   /** URLs the test turn's searches returned (18-ai-tools criterion 26a). */
   urls: string[] = [],
 ): Promise<SimResult> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const prev: SimState =
     urls.length > 0
       ? {
@@ -1084,7 +1089,7 @@ export async function simulateAiChoice(
         }
       : input.state;
   const flow = await simFlow(tx, input, prev);
-  const ctx = await simContext(tx, input.companyId, prev);
+  const ctx = await simContext(tx, input.workspaceId, prev);
   const turn = aiTurn(flow, prev.run, choice, ctx, aiAgentName);
   const route =
     choice.kind === 'route' ? choice.name : choice.kind === 'attendant' ? 'atendente' : undefined;
@@ -1100,8 +1105,8 @@ export async function simulateLoopEnd(
   actor: Actor,
   input: SimInput & { state: SimState },
 ): Promise<SimResult> {
-  assertCanManage(actor, input.companyId);
-  const ctx = await simContext(tx, input.companyId, input.state);
+  assertCanManage(actor, input.workspaceId);
+  const ctx = await simContext(tx, input.workspaceId, input.state);
   const { run } = input.state;
   if (run.stepId) {
     const flow = await simFlow(tx, input, input.state);
@@ -1117,7 +1122,7 @@ export async function simulateLoopEnd(
 
 /**
  * The call of a simulated `http` step (51-http-integrations criterion 20): the draft flow, the
- * tester's variables, the company's own credential, the same refusals as a real run.
+ * tester's variables, the workspace's own credential, the same refusals as a real run.
  */
 export async function prepareSimHttp(
   tx: Tx,
@@ -1125,15 +1130,15 @@ export async function prepareSimHttp(
   cipher: AuthCipher,
   input: SimInput & { state: SimState },
 ): Promise<PreparedCall & { method: string }> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const step = httpStepOf(await simFlow(tx, input, input.state), input.state.run);
   if (!step) throw new InboxError(409, 'not_waiting_http');
-  const ctx = await simContext(tx, input.companyId, input.state);
+  const ctx = await simContext(tx, input.workspaceId, input.state);
   // the 21st call of a run never leaves (criterion 17); the turn after it ends as a loop
   if ((input.state.run.httpCalls ?? 0) >= HTTP_CALLS_PER_RUN) {
     return { ok: false, code: 'http_limit', site: httpSiteOf(step.url) ?? '', method: step.method };
   }
-  const call = await buildHttpCall(tx, cipher, input.companyId, step, ctx, input.state.run.vars);
+  const call = await buildHttpCall(tx, cipher, input.workspaceId, step, ctx, input.state.run.vars);
   return { ...call, method: step.method };
 }
 
@@ -1144,7 +1149,7 @@ export async function simulateHttpResult(
   input: SimInput & { state: SimState },
   answer: { ok: boolean; text: string },
 ): Promise<SimResult & { saved: Record<string, string>; preview: string }> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const flow = await simFlow(tx, input, input.state);
   const step = httpStepOf(flow, input.state.run);
   if (!step) throw new InboxError(409, 'not_waiting_http');
@@ -1152,7 +1157,7 @@ export async function simulateHttpResult(
   // a value read from a secret of the answer stays hidden under any name (116 criterion 8)
   const hidden = secretsIn(answer.text);
   const run: RunState = { ...input.state.run, httpCalls: calls };
-  const ctx = await simContext(tx, input.companyId, input.state);
+  const ctx = await simContext(tx, input.workspaceId, input.state);
   const saved = readSaves(answer.text, step.save);
   const secret = (step.save ?? [])
     .filter((s) => savesSecret(s.path, saved[s.name] ?? '', hidden))

@@ -20,10 +20,10 @@ export function ContactTab({
   contactId,
   conversationId,
   conversationBot,
-  namesCompany,
+  namesWorkspace,
 }: {
   contactId: string;
-  namesCompany: boolean;
+  namesWorkspace: boolean;
   conversationId?: string;
   /** The bot options of the chat's conversation (12-bot-resolve S2). */
   conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
@@ -85,7 +85,7 @@ export function ContactTab({
           <div className="panel-who">
             <strong>{contactName(tr, contact.name)}</strong>
             <span className="muted">{phoneLabel(tr, contact.phone)}</span>
-            {namesCompany && <span className="muted">{contact.company.name}</span>}
+            {namesWorkspace && <span className="muted">{contact.workspace.name}</span>}
           </div>
           <section className="switch-lines" aria-label={tr('contacts.service')}>
             <h3>{tr('contacts.service')}</h3>
@@ -100,7 +100,7 @@ export function ContactTab({
             <AiAutofillSwitch
               contactId={contact.id}
               off={contact.aiAutofillOff}
-              companyOn={contact.companyAiAutofill}
+              workspaceOn={contact.workspaceAiAutofill}
               onChanged={() => void load()}
             />
             {conversationId && conversationBot && (
@@ -111,7 +111,7 @@ export function ContactTab({
             <h3>{tr('contacts.tags')}</h3>
             <TagEditor
               contactId={contact.id}
-              companyId={contact.company.id}
+              workspaceId={contact.workspace.id}
               tags={contact.tags}
               onChanged={() => void load()}
             />

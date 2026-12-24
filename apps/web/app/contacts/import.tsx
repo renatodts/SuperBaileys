@@ -6,33 +6,33 @@ import { crmErrorText, type ImportReport } from '../../lib/crm';
 import type { Translate } from '../../lib/i18n';
 import { skippedReason } from '../../lib/server-text';
 import type { Me } from '../../lib/types';
-import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
+import { useWorkspaceChoice } from '../workspace-choice';
 import { errorOf } from './tags';
 
 export const foreignHint = (tr: Translate) => tr('contacts.numbersFromOtherCountriesNeedTo');
 
-/** The company picker of the two panels: hidden when there is only one choice. */
-function CompanyPick({
-  companies,
+/** The workspace picker of the two panels: hidden when there is only one choice. */
+function WorkspacePick({
+  workspaces,
   value,
   onChange,
   id,
 }: {
-  companies: Me['companies'];
+  workspaces: Me['workspaces'];
   value: string;
   onChange: (v: string) => void;
   id: string;
 }) {
   const tr = useT();
-  if (companies.length <= 1) return null;
+  if (workspaces.length <= 1) return null;
   return (
     <label htmlFor={id}>
-      {tr('common.company')}
+      {tr('common.workspace')}
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        {companies.map((c) => (
+        {workspaces.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
           </option>
@@ -48,9 +48,9 @@ function ReportView({ report, done }: { report: ImportReport; done: boolean }) {
   return (
     <div className="import-report" aria-live="polite">
       <h3>
-        {tr('contacts.valueInCompany', {
+        {tr('contacts.valueInWorkspace', {
           value: done ? tr('contacts.importFinished') : tr('contacts.preview'),
-          company: report.company.name,
+          workspace: report.workspace.name,
         })}
       </h3>
       <p>
@@ -100,15 +100,15 @@ function ReportView({ report, done }: { report: ImportReport; done: boolean }) {
 
 /** "Import CSV" (criteria 32-42): a dry run first, then the same file for real. */
 export function ImportButton({
-  companies,
+  workspaces,
   userId,
 }: {
-  companies: Me['companies'];
+  workspaces: Me['workspaces'];
   userId: string;
 }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(userId, workspaces);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportReport | null>(null);
   const [result, setResult] = useState<ImportReport | null>(null);
@@ -127,7 +127,7 @@ export function ImportButton({
     setError(null);
     try {
       const report = await uploadFile<ImportReport>('/contacts/import', file, {
-        companyId,
+        workspaceId,
         fileName: file.name,
         ...(dryRun ? { dryRun: '1' } : {}),
       });
@@ -171,12 +171,12 @@ export function ImportButton({
                 void send(true);
               }}
             >
-              <CompanyPick
-                id="import-company"
-                companies={companies}
-                value={companyId}
+              <WorkspacePick
+                id="import-workspace"
+                workspaces={workspaces}
+                value={workspaceId}
                 onChange={(v) => {
-                  setCompanyId(v);
+                  setWorkspaceId(v);
                   setPreview(null);
                 }}
               />
@@ -220,9 +220,9 @@ export function ImportButton({
                 >
                   {busy
                     ? tr('contacts.importing')
-                    : tr('contacts.importTowriteContactIntoCompany', {
+                    : tr('contacts.importTowriteContactIntoWorkspace', {
                         toWrite,
-                        company: preview.company.name,
+                        workspace: preview.workspace.name,
                       })}
                 </button>
                 <button type="button" onClick={reset}>
@@ -255,15 +255,15 @@ export function ImportButton({
 
 /** "New contact" (criteria 43, 43a): any member; a known phone offers the existing contact. */
 export function NewContactButton({
-  companies,
+  workspaces,
   userId,
 }: {
-  companies: Me['companies'];
+  workspaces: Me['workspaces'];
   userId: string;
 }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
+  const [workspaceId, setWorkspaceId] = useWorkspaceChoice(userId, workspaces);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -277,7 +277,7 @@ export function NewContactButton({
     try {
       const { id } = await api<{ id: string }>('/contacts', {
         method: 'POST',
-        body: { companyId, name, phone },
+        body: { workspaceId, name, phone },
       });
       window.location.href = `/contacts/${id}`;
     } catch (err) {
@@ -308,11 +308,11 @@ export function NewContactButton({
               void save();
             }}
           >
-            <CompanyPick
-              id="new-contact-company"
-              companies={companies}
-              value={companyId}
-              onChange={setCompanyId}
+            <WorkspacePick
+              id="new-contact-workspace"
+              workspaces={workspaces}
+              value={workspaceId}
+              onChange={setWorkspaceId}
             />
             <label htmlFor="new-contact-name">
               {tr('common.name')}

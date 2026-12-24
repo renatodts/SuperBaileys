@@ -81,7 +81,7 @@ async function noSideScroll(page: Page) {
 
 test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, info) => {
   const tag = info.project.name;
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page);
 
   // set-up through the api: the connection and the AI agent are 13-ai-agents' screens
@@ -91,7 +91,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
     apiKey: KEY,
   });
   const ai = await post<{ id: string }>(page, '/ai-agents', {
-    companyId,
+    workspaceId,
     name: `Vendedor ${tag}`,
   });
   await post(
@@ -101,7 +101,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
     'PATCH',
   );
   const bot = await post<{ id: string }>(page, '/bot-agents', {
-    companyId,
+    workspaceId,
     name: `Loja IA ${tag}`,
   });
   await post(
@@ -182,15 +182,15 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
 test('a new flow asks for its AI agent, and turns on once that is saved (112-ai-starter-flow)', async ({
   page,
 }) => {
-  const companyId = seeded().otherCompanyId;
+  const workspaceId = seeded().otherWorkspaceId;
   await login(page);
   const conn = await addConnection({
     name: 'Fake novo fluxo',
     baseUrl: base,
     apiKey: KEY,
   });
-  const bot = await post<{ id: string }>(page, '/bot-agents', { companyId, name: 'Primeiro' });
-  const ai = await post<{ id: string }>(page, '/ai-agents', { companyId, name: 'Sofia' });
+  const bot = await post<{ id: string }>(page, '/bot-agents', { workspaceId, name: 'Primeiro' });
+  const ai = await post<{ id: string }>(page, '/ai-agents', { workspaceId, name: 'Sofia' });
   await post(page, `/ai-agents/${ai.id}`, { connectionId: conn, model: 'modelo-a' }, 'PATCH');
 
   await page.goto(`/bots/${bot.id}`);

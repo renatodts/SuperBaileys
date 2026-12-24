@@ -15,31 +15,31 @@ import { useT } from '../../i18n';
 import { SkillForm } from '../../skill-form';
 import { EmptyState, ErrorLine, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
 const EMPTY: SkillDraft = { name: '', when: '', content: '' };
 
 type Editing = { id: string | null; draft: SkillDraft } | null;
 
-/** "Bots › Skills" (18-ai-tools criteria 20-22): the company's skills and the global ones. */
+/** "Bots › Skills" (18-ai-tools criteria 20-22): the workspace's skills and the global ones. */
 export function SkillList({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [lists, setLists] = useState<SkillLists | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
   const [editing, setEditing] = useState<Editing>(null);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      setLists(await api<SkillLists>(`/ai-skills?companyId=${companyId}`));
+      setLists(await api<SkillLists>(`/ai-skills?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -59,7 +59,7 @@ export function SkillList({ me }: { me: Me }) {
     if (editing?.id) {
       await api(`/ai-skills/${editing.id}`, { method: 'PATCH', body: d });
     } else {
-      await api('/ai-skills', { method: 'POST', body: { companyId, ...d } });
+      await api('/ai-skills', { method: 'POST', body: { workspaceId, ...d } });
     }
     setEditing(null);
     await load();
@@ -73,7 +73,7 @@ export function SkillList({ me }: { me: Me }) {
     setError(null);
     setHiding(id);
     try {
-      await setHiddenItem(api, companyId, 'skills', id, on);
+      await setHiddenItem(api, workspaceId, 'skills', id, on);
       await load();
     } catch {
       setError(tr('skills.theGlobalSkillCouldntBeChanged'));
@@ -96,7 +96,7 @@ export function SkillList({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="skills"
-      company={company}
+      workspace={workspace}
       className="skills-page"
       action={
         <button
@@ -146,7 +146,7 @@ export function SkillList({ me }: { me: Me }) {
               text={tr('skills.whatASkillIs')}
             />
           ) : (
-            <table aria-label={tr('skills.companySkills')}>
+            <table aria-label={tr('skills.workspaceSkills')}>
               <thead>
                 <tr>
                   <th>{tr('skills.skill')}</th>

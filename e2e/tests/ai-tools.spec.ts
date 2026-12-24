@@ -76,7 +76,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   page,
 }, info) => {
   const tag = info.project.name;
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   await login(page, E2E_MANAGER_EMAIL);
   const conn = await addConnection({
     name: `Ferramentas ${tag}`,
@@ -85,7 +85,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
   });
   const agent = await page.request.post('/api/ai-agents', {
     headers: CSRF,
-    data: { companyId, name: `Calculista ${tag}` },
+    data: { workspaceId, name: `Calculista ${tag}` },
   });
   expect(agent.status()).toBe(201);
   const { id } = (await agent.json()) as { id: string };

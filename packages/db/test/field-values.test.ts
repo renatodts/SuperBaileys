@@ -69,7 +69,7 @@ describe('parseFieldValue, the new types (criterion 17)', () => {
     expect(parse('multiselect', raw, cities)).toEqual(want);
   });
 
-  it('a choice the company removed is accepted only where it already is', () => {
+  it('a choice the workspace removed is accepted only where it already is', () => {
     expect(parse('multiselect', ['Rio', 'Manaus'], cities, ['Manaus'])).toEqual(['Rio', 'Manaus']);
     expect(parse('select', 'Manaus', cities, 'Manaus')).toBe('Manaus');
     expect(parse('select', 'Manaus', cities)).toBe('invalid');

@@ -15,7 +15,7 @@
   background: var(--glass);
   border-right: 1px solid var(--line);
 }
-/* the panel beside the chat narrows the list: the company and who has it matter more */
+/* the panel beside the chat narrows the list: the workspace and who has it matter more */
 .list {
   container: conversations / inline-size;
 }

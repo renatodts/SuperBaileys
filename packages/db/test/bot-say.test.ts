@@ -25,12 +25,12 @@ import {
 import {
   auditLog,
   botRuns,
-  companies,
   contacts,
   conversations,
   messages,
   users,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -119,20 +119,20 @@ let app: DbHandle;
 const id = { x: '', number: '', user: '' };
 let actor: Actor;
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(workspaces).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !u) throw new Error('seed');
-    const [n] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'Loja' }).returning();
+    const [n] = await tx.insert(waNumbers).values({ workspaceId: x.id, label: 'Loja' }).returning();
     Object.assign(id, { x: x.id, number: n?.id, user: u.id });
   });
   actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
@@ -176,7 +176,7 @@ beforeEach(async () => {
   seq += 1;
   phone = `55119${String(20_000_000 + seq)}`;
   if (!agentId) {
-    agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Atende' }))).id;
+    agentId = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Atende' }))).id;
   }
   await inX((tx) =>
     updateAgent(tx, actor, agentId, {
@@ -199,7 +199,7 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
     chatJid: `${phone}@s.whatsapp.net`,
@@ -248,7 +248,7 @@ const planned = (rows: Awaited<ReturnType<typeof botMessages>>) =>
   rows.filter((m) => m.direction === 'out' && m.status === 'pending');
 const planOf = (m: { payload: unknown }) => (m.payload as { botSay?: BotSayPlan }).botSay;
 const say = (c: { id: string }, messageId: string, step: 'typing' | 'send') => ({
-  companyId: id.x,
+  workspaceId: id.x,
   conversationId: c.id,
   messageId,
   step,
@@ -546,7 +546,7 @@ describe('S2: a person or a switch stops a planned reply (criteria 9-12a)', () =
     if (!m) throw new Error('no plan');
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values({
-        companyId: id.x,
+        workspaceId: id.x,
         conversationId: c.id,
         waNumberId: id.number,
         direction: 'out',

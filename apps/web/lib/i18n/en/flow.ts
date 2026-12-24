@@ -53,7 +53,7 @@ export const flow = {
   noDecisionGoesTo: 'No decision goes to',
   queueNamed: 'Queue {queue}',
   queueNotFound: 'Queue not found',
-  noQueueInThisCompany: 'This workspace has no queue yet. Create one in',
+  noQueueInThisWorkspace: 'This workspace has no queue yet. Create one in',
   ifNobodyIsAvailableTheCustomer:
     'If nobody is available, the customer waits in the queue. Use the message to tell them what comes next.',
   queueForTheAttendant: 'Queue for the attendant',
@@ -144,7 +144,7 @@ export const flow = {
     "The bot's message limit ({maxMessages}) is lower than the maximum answers of this step.",
   theConversationContinuesInTheFlow:
     'The conversation continues in the flow {target}, with its variables.',
-  noOtherFlowInThisCompany: 'No other flow in this workspace.',
+  noOtherFlowInThisWorkspace: 'No other flow in this workspace.',
   nameInstructionForTheAi: '{name}: instruction for the AI',
   createsADealForTheCustomer:
     "Creates a deal for the customer in the sales pipeline, after the bot's message is sent. In groups, this step is skipped. An open deal with the same title isn't repeated.",
@@ -155,7 +155,7 @@ export const flow = {
   defaultPipeline: 'Default pipeline',
   pipelineStage: 'Pipeline stage',
   firstStage: 'First stage',
-  noAiAgentInThisCompany: 'No AI agent in this workspace. Create one in',
+  noAiAgentInThisWorkspace: 'No AI agent in this workspace. Create one in',
   method: 'Method',
   address: 'Address',
   credential: 'Credential',

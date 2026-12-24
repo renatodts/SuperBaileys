@@ -4,7 +4,7 @@ import type { Tx } from './client.js';
 import { assertCanManage, assertMember, CONTROL_CHARS, canManageCrm } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
 import { placeAfter } from './order.js';
-import { botAgents, companies, deals, pipelines, stages } from './schema.js';
+import { botAgents, deals, pipelines, stages, workspaces } from './schema.js';
 
 // Funnels and their stages (09-sales, 63-sales-pipelines, AD-029, AD-082). Deals are in `deals.ts`.
 
@@ -17,7 +17,7 @@ export const STAGE_NAME_MAX = 40;
 
 /** What a write changed, for the realtime event published after the commit (door 2). */
 export interface DealChanged {
-  companyId: string;
+  workspaceId: string;
   dealId?: string;
   contactId?: string;
 }
@@ -35,11 +35,11 @@ export function cleanText(raw: string, max: number): string {
 
 const byOrder = [asc(pipelines.position), asc(pipelines.createdAt), asc(pipelines.id)];
 
-async function companyInScope(tx: Tx, companyId: string) {
+async function workspaceInScope(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
   return co;
 }
@@ -47,7 +47,7 @@ async function companyInScope(tx: Tx, companyId: string) {
 const addDefaultStages = (tx: Tx, p: typeof pipelines.$inferSelect) =>
   tx.insert(stages).values(
     DEFAULT_STAGES.map((name, i) => ({
-      companyId: p.companyId,
+      workspaceId: p.workspaceId,
       pipelineId: p.id,
       name,
       position: i,
@@ -55,24 +55,24 @@ const addDefaultStages = (tx: Tx, p: typeof pipelines.$inferSelect) =>
   );
 
 /**
- * The company's default funnel, created with its default stages on first use (criteria 2, 26).
+ * The workspace's default funnel, created with its default stages on first use (criteria 2, 26).
  * Two first uses at once: the unique partial index makes the second insert wait and do nothing,
  * and it then reads the winner's funnel and stages.
  */
-export async function ensurePipeline(tx: Tx, companyId: string) {
+export async function ensurePipeline(tx: Tx, workspaceId: string) {
   const find = async () => {
     const [p] = await tx
       .select()
       .from(pipelines)
-      .where(and(eq(pipelines.companyId, companyId), eq(pipelines.isDefault, true)));
+      .where(and(eq(pipelines.workspaceId, workspaceId), eq(pipelines.isDefault, true)));
     return p;
   };
   const found = await find();
   if (found) return found;
-  await companyInScope(tx, companyId);
+  await workspaceInScope(tx, workspaceId);
   const [created] = await tx
     .insert(pipelines)
-    .values({ companyId, name: DEFAULT_PIPELINE_NAME, isDefault: true })
+    .values({ workspaceId, name: DEFAULT_PIPELINE_NAME, isDefault: true })
     .onConflictDoNothing()
     .returning();
   if (!created) {
@@ -92,18 +92,18 @@ export interface Funnel {
   stages: { id: string; name: string }[];
 }
 
-/** Every funnel of the company, the default one created when there is none yet. */
-export async function companyFunnels(tx: Tx, companyId: string): Promise<Funnel[]> {
-  await ensurePipeline(tx, companyId);
+/** Every funnel of the workspace, the default one created when there is none yet. */
+export async function workspaceFunnels(tx: Tx, workspaceId: string): Promise<Funnel[]> {
+  await ensurePipeline(tx, workspaceId);
   const list = await tx
     .select()
     .from(pipelines)
-    .where(eq(pipelines.companyId, companyId))
+    .where(eq(pipelines.workspaceId, workspaceId))
     .orderBy(...byOrder);
   const all = await tx
     .select()
     .from(stages)
-    .where(eq(stages.companyId, companyId))
+    .where(eq(stages.workspaceId, workspaceId))
     .orderBy(asc(stages.position), asc(stages.id));
   return list.map((p) => ({
     id: p.id,
@@ -113,18 +113,18 @@ export async function companyFunnels(tx: Tx, companyId: string): Promise<Funnel[
   }));
 }
 
-/** `GET /companies/:id/pipelines` (63-sales-pipelines): the funnels, for every screen that picks one. */
-export async function listPipelines(tx: Tx, actor: Actor, companyId: string) {
-  assertMember(actor, companyId);
+/** `GET /workspaces/:id/pipelines` (63-sales-pipelines): the funnels, for every screen that picks one. */
+export async function listPipelines(tx: Tx, actor: Actor, workspaceId: string) {
+  assertMember(actor, workspaceId);
   return {
-    pipelines: await companyFunnels(tx, companyId),
-    canManage: canManageCrm(actor, companyId),
+    pipelines: await workspaceFunnels(tx, workspaceId),
+    canManage: canManageCrm(actor, workspaceId),
   };
 }
 
-/** `GET /companies/:id/stages`: the default funnel's, read by the panel of the previous release. */
-export async function listStages(tx: Tx, actor: Actor, companyId: string) {
-  const { pipelines: all } = await listPipelines(tx, actor, companyId);
+/** `GET /workspaces/:id/stages`: the default funnel's, read by the panel of the previous release. */
+export async function listStages(tx: Tx, actor: Actor, workspaceId: string) {
+  const { pipelines: all } = await listPipelines(tx, actor, workspaceId);
   return { stages: all.find((p) => p.isDefault)?.stages ?? [] };
 }
 
@@ -158,9 +158,9 @@ export async function lockStage(tx: Tx, stageId: string): Promise<boolean> {
 
 // ------------------------------------------------------------------ funnels (63-sales-pipelines S1)
 
-/** One change to a company's funnels at a time: their number, order and default (criterion 3). */
-const lockFunnels = (tx: Tx, companyId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pipelines:${companyId}`}))`);
+/** One change to a workspace's funnels at a time: their number, order and default (criterion 3). */
+const lockFunnels = (tx: Tx, workspaceId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pipelines:${workspaceId}`}))`);
 
 export type PipelineChanged = DealChanged & { pipelineId: string };
 
@@ -168,39 +168,39 @@ export type PipelineChanged = DealChanged & { pipelineId: string };
 export async function createPipeline(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; name: string },
+  input: { workspaceId: string; name: string },
 ): Promise<PipelineChanged> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const name = cleanText(input.name, PIPELINE_NAME_MAX);
-  const co = await companyInScope(tx, input.companyId);
+  const co = await workspaceInScope(tx, input.workspaceId);
   await lockFunnels(tx, co.id);
   await ensurePipeline(tx, co.id);
-  const list = await tx.select().from(pipelines).where(eq(pipelines.companyId, co.id));
+  const list = await tx.select().from(pipelines).where(eq(pipelines.workspaceId, co.id));
   if (list.length >= PIPELINE_LIMIT) {
     throw new InboxError(422, 'limit_reached', { limit: 'pipelines' });
   }
   const position = list.reduce((m, p) => Math.max(m, p.position), -1) + 1;
   const [p] = await uniqueName(tx, 'pipeline_exists', (sp) =>
-    sp.insert(pipelines).values({ companyId: co.id, name, position }).returning(),
+    sp.insert(pipelines).values({ workspaceId: co.id, name, position }).returning(),
   );
   if (!p) throw new Error('funnel insert returned nothing');
   await addDefaultStages(tx, p);
   await audit(tx, actor, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'pipeline.create',
     targetType: 'pipeline',
     targetId: p.id,
     detail: { name },
   });
-  return { companyId: co.id, pipelineId: p.id };
+  return { workspaceId: co.id, pipelineId: p.id };
 }
 
-/** The funnel of a manager's change, read again under the company's lock. */
+/** The funnel of a manager's change, read again under the workspace's lock. */
 async function loadPipelineLocked(tx: Tx, actor: Actor, id: string) {
   const [seen] = await tx.select().from(pipelines).where(eq(pipelines.id, id));
   if (!seen) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, seen.companyId);
-  await lockFunnels(tx, seen.companyId);
+  assertCanManage(actor, seen.workspaceId);
+  await lockFunnels(tx, seen.workspaceId);
   return lockPipeline(tx, id);
 }
 
@@ -227,7 +227,7 @@ export async function updatePipeline(
     const list = await tx
       .select()
       .from(pipelines)
-      .where(eq(pipelines.companyId, p.companyId))
+      .where(eq(pipelines.workspaceId, p.workspaceId))
       .orderBy(...byOrder);
     const order = placeAfter(
       list.map((x) => x.id),
@@ -243,24 +243,24 @@ export async function updatePipeline(
     }
   }
   if (patch.isDefault && !p.isDefault) {
-    // off first: the index allows one default per company, and nobody else sees the gap
+    // off first: the index allows one default per workspace, and nobody else sees the gap
     await tx
       .update(pipelines)
       .set({ isDefault: false })
-      .where(and(eq(pipelines.companyId, p.companyId), eq(pipelines.isDefault, true)));
+      .where(and(eq(pipelines.workspaceId, p.workspaceId), eq(pipelines.isDefault, true)));
     await tx.update(pipelines).set({ isDefault: true }).where(eq(pipelines.id, id));
     details.push({ name, isDefault: true });
   }
   for (const detail of details) {
     await audit(tx, actor, {
-      companyId: p.companyId,
+      workspaceId: p.workspaceId,
       action: 'pipeline.update',
       targetType: 'pipeline',
       targetId: id,
       detail,
     });
   }
-  return details.length > 0 ? { companyId: p.companyId } : null;
+  return details.length > 0 ? { workspaceId: p.workspaceId } : null;
 }
 
 async function dealCounts(tx: Tx, pipelineId: string) {
@@ -282,12 +282,12 @@ async function dealCounts(tx: Tx, pipelineId: string) {
 export async function pipelineUsage(tx: Tx, actor: Actor, id: string) {
   const [p] = await tx.select().from(pipelines).where(eq(pipelines.id, id));
   if (!p) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, p.companyId);
+  assertCanManage(actor, p.workspaceId);
   const refs = [id, ...(await stagesOf(tx, id)).map((s) => s.id)];
   const flows = await tx
     .select({ name: botAgents.name, flow: botAgents.flow })
     .from(botAgents)
-    .where(eq(botAgents.companyId, p.companyId))
+    .where(eq(botAgents.workspaceId, p.workspaceId))
     .orderBy(sql`lower(${botAgents.name})`);
   return {
     deals: await dealCounts(tx, id),
@@ -315,13 +315,13 @@ export async function deletePipeline(tx: Tx, actor: Actor, id: string): Promise<
   if (n.open + n.won + n.lost > 0) throw new InboxError(409, 'pipeline_not_empty', n);
   await tx.delete(pipelines).where(eq(pipelines.id, id));
   await audit(tx, actor, {
-    companyId: p.companyId,
+    workspaceId: p.workspaceId,
     action: 'pipeline.delete',
     targetType: 'pipeline',
     targetId: id,
     detail: { name: p.name },
   });
-  return { companyId: p.companyId };
+  return { workspaceId: p.workspaceId };
 }
 
 // ------------------------------------------------------------------ stages (S4)
@@ -347,7 +347,7 @@ export async function createStage(
 ): Promise<DealChanged & { stageId: string }> {
   const [visible] = await tx.select().from(pipelines).where(eq(pipelines.id, input.pipelineId));
   if (!visible) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, visible.companyId);
+  assertCanManage(actor, visible.workspaceId);
   const name = cleanText(input.name, STAGE_NAME_MAX);
   const p = await lockPipeline(tx, input.pipelineId);
   const list = await stagesOf(tx, p.id);
@@ -356,24 +356,24 @@ export async function createStage(
   const [s] = await uniqueName(tx, 'stage_exists', (sp) =>
     sp
       .insert(stages)
-      .values({ companyId: p.companyId, pipelineId: p.id, name, position })
+      .values({ workspaceId: p.workspaceId, pipelineId: p.id, name, position })
       .returning({ id: stages.id }),
   );
   if (!s) throw new Error('stage insert returned nothing');
   await audit(tx, actor, {
-    companyId: p.companyId,
+    workspaceId: p.workspaceId,
     action: 'stage.create',
     targetType: 'stage',
     targetId: s.id,
     detail: { name },
   });
-  return { companyId: p.companyId, stageId: s.id };
+  return { workspaceId: p.workspaceId, stageId: s.id };
 }
 
 async function loadStageLocked(tx: Tx, actor: Actor, id: string) {
   const [s] = await tx.select().from(stages).where(eq(stages.id, id));
   if (!s) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, s.companyId);
+  assertCanManage(actor, s.workspaceId);
   const p = await lockPipeline(tx, s.pipelineId);
   // re-read under the lock: a concurrent delete or move may have changed it
   const list = await stagesOf(tx, p.id);
@@ -404,7 +404,7 @@ export async function updateStage(
         sp.update(stages).set({ name }).where(eq(stages.id, id)),
       );
       await audit(tx, actor, {
-        companyId: p.companyId,
+        workspaceId: p.workspaceId,
         action: 'stage.update',
         targetType: 'stage',
         targetId: id,
@@ -427,7 +427,7 @@ export async function updateStage(
           await tx.update(stages).set({ position: k }).where(eq(stages.id, s.id));
       }
       await audit(tx, actor, {
-        companyId: p.companyId,
+        workspaceId: p.workspaceId,
         action: 'stage.update',
         targetType: 'stage',
         targetId: id,
@@ -450,7 +450,7 @@ export async function updateStage(
       const before =
         patch.after === null ? null : (list.find((x) => x.id === patch.after)?.name ?? null);
       await audit(tx, actor, {
-        companyId: p.companyId,
+        workspaceId: p.workspaceId,
         action: 'stage.update',
         targetType: 'stage',
         targetId: id,
@@ -459,7 +459,7 @@ export async function updateStage(
       changed = true;
     }
   }
-  return changed ? { companyId: p.companyId } : null;
+  return changed ? { workspaceId: p.workspaceId } : null;
 }
 
 /** `DELETE /stages/:id` (criteria 29, 28a): only an empty stage, never the last one. */
@@ -475,11 +475,11 @@ export async function deleteStage(tx: Tx, actor: Actor, id: string): Promise<Dea
   if (list.length <= 1) throw new InboxError(409, 'last_stage');
   await tx.delete(stages).where(eq(stages.id, id));
   await audit(tx, actor, {
-    companyId: p.companyId,
+    workspaceId: p.workspaceId,
     action: 'stage.delete',
     targetType: 'stage',
     targetId: id,
     detail: { name: stage.name },
   });
-  return { companyId: p.companyId };
+  return { workspaceId: p.workspaceId };
 }

@@ -17,11 +17,11 @@ import {
 import { createPersonKeys } from '../src/person-keys.js';
 import {
   closeRequest,
-  companyPrivacy,
   listRequests,
   recipientsOf,
   registerRequest,
   savePrivacy,
+  workspacePrivacy,
 } from '../src/privacy-requests.js';
 import {
   aiAgents,
@@ -29,7 +29,6 @@ import {
   auditLog,
   botAgents,
   botRuns,
-  companies,
   contacts,
   customFields,
   messages,
@@ -38,6 +37,7 @@ import {
   waGroupParticipants,
   waGroups,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { type Fixture, startFixture } from './store-fixture.js';
 
@@ -53,7 +53,7 @@ const personKeys = createPersonKeys('s'.repeat(40));
 beforeAll(async () => {
   f = await startFixture();
   const [n] = await f.asOwner((tx) =>
-    tx.insert(waNumbers).values({ companyId: f.id.x, label: 'Shop' }).returning(),
+    tx.insert(waNumbers).values({ workspaceId: f.id.x, label: 'Shop' }).returning(),
   );
   number = n?.id as string;
 });
@@ -65,7 +65,7 @@ beforeEach(async () => {
     );
     await tx.delete(botAgents);
     await tx.delete(aiConnections);
-    await tx.update(companies).set({ privacy: {} });
+    await tx.update(workspaces).set({ privacy: {} });
   });
   await f.reset();
 });
@@ -75,7 +75,7 @@ const said = (chatJid: string, over: Partial<Parameters<typeof ingestInbound>[1]
   return ingestInbound(
     f.app.db,
     {
-      companyId: f.id.x,
+      workspaceId: f.id.x,
       numberId: number,
       waMessageId: `P${seq}`,
       chatJid,
@@ -116,7 +116,7 @@ describe('requests (17 to 21)', () => {
   });
   const list = () => f.inX((tx) => listRequests(tx, f.admin, f.id.x));
 
-  it('has the deadline of the law of the company, and lists open ones first', async () => {
+  it('has the deadline of the law of the workspace, and lists open ones first', async () => {
     const id = await f.contact({ name: 'A', phone: PHONE });
     const first = await register(id);
     await f.inX((tx) =>
@@ -139,7 +139,7 @@ describe('requests (17 to 21)', () => {
     ]);
     expect(items[0]).toMatchObject({ dueOn: '2026-02-28', contact: { id, name: 'A' } });
     expect(items[2]).toMatchObject({ dueOn: '2026-02-15', closedByName: 'Ana' });
-    expect(await f.inX((tx) => companyPrivacy(tx, f.admin, f.id.x))).toMatchObject({
+    expect(await f.inX((tx) => workspacePrivacy(tx, f.admin, f.id.x))).toMatchObject({
       details: {
         law: 'gdpr',
         controller: 'Shop Ltd',
@@ -150,10 +150,10 @@ describe('requests (17 to 21)', () => {
     });
   });
 
-  it('refuses a day to come, a contact of another company, closing twice and an attendant', async () => {
+  it('refuses a day to come, a contact of another workspace, closing twice and an attendant', async () => {
     const id = await f.contact();
     await expect(register(id, { receivedOn: day(2) })).rejects.toMatchObject({ status: 422 });
-    const y = await f.contact({ companyId: f.id.y });
+    const y = await f.contact({ workspaceId: f.id.y });
     await expect(register(y)).rejects.toMatchObject({ status: 404 });
     const r = await register(id);
     await f.inX((tx) => closeRequest(tx, f.admin, r.id, 'done'));
@@ -163,7 +163,7 @@ describe('requests (17 to 21)', () => {
     const who = { ...f.admin, roleIn: () => 'agent' as const };
     for (const run of [
       (tx: Tx) => listRequests(tx, who, f.id.x),
-      (tx: Tx) => companyPrivacy(tx, who, f.id.x),
+      (tx: Tx) => workspacePrivacy(tx, who, f.id.x),
       (tx: Tx) => closeRequest(tx, who, r.id, 'done'),
       (tx: Tx) => claimPersonData(tx, who, id),
       (tx: Tx) => planPersonData(tx, who, id),
@@ -201,7 +201,7 @@ describe('requests (17 to 21)', () => {
 describe('the copy (14, 15)', () => {
   it('has what is stored of the person, the team without names and nobody else', async () => {
     const [field] = await f.asOwner((tx) =>
-      tx.select().from(customFields).where(eq(customFields.companyId, f.id.x)),
+      tx.select().from(customFields).where(eq(customFields.workspaceId, f.id.x)),
     );
     await said(JID, { pushName: 'Ana Lima', text: 'I want one' });
     const [c] = await f.asOwner((tx) => tx.select().from(contacts).where(eq(contacts.jid, JID)));
@@ -222,7 +222,7 @@ describe('the copy (14, 15)', () => {
       tx.select().from(messages).where(eq(messages.text, 'I want one')),
     );
     const base = {
-      companyId: f.id.x,
+      workspaceId: f.id.x,
       waNumberId: number,
       conversationId: chat?.conversationId as string,
       direction: 'out',
@@ -268,7 +268,7 @@ describe('the copy (14, 15)', () => {
     ]);
     expect(plan.head).toMatchObject({
       format: 'superbaileys-person/v1',
-      company: { name: 'X', law: 'lgpd' },
+      workspace: { name: 'X', law: 'lgpd' },
       contact: { name: 'Ana Lima', phone: PHONE, fields: [{ value: 'a@lima.test' }] },
       conversations: [{ number: 'Shop' }],
       deals: [{ title: 'Blue one' }],
@@ -314,7 +314,7 @@ describe('the copy (14, 15)', () => {
         .set({ payload: sql`${messages.payload} || ${JSON.stringify(cast)}::jsonb` })
         .where(eq(messages.text, 'words of Joana'));
       const [group] = await tx.select().from(waGroups);
-      const of = { companyId: f.id.x };
+      const of = { workspaceId: f.id.x };
       await tx
         .insert(waGroupParticipants)
         .values({ ...of, groupId: group?.id as string, jid: JID });
@@ -351,7 +351,7 @@ describe('the copy (14, 15)', () => {
   it("has the store's orders field by field, and the buyer only when it is them", async () => {
     const id = await f.contact({ name: 'Ana Lima', phone: PHONE });
     const order = (number: number, whatsapp: string) => ({
-      companyId: f.id.x,
+      workspaceId: f.id.x,
       storeId: f.id.store,
       origin: 'shop',
       number,
@@ -393,7 +393,7 @@ describe('the copy (14, 15)', () => {
 
 describe('who receives data (27)', () => {
   it('lists what is on, once each, with its address', async () => {
-    const of = { companyId: f.id.x };
+    const of = { workspaceId: f.id.x };
     await f.asOwner(async (tx) => {
       const [c] = await tx
         .insert(aiConnections)

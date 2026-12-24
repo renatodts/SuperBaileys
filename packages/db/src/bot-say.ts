@@ -363,7 +363,7 @@ export async function botSayStep(
   ref: SayRef,
   now: Date = new Date(),
 ): Promise<SayOutcome> {
-  return withTenant(appDb, { companyIds: [ref.companyId] }, async (tx) => {
+  return withTenant(appDb, { workspaceIds: [ref.workspaceId] }, async (tx) => {
     const [c] = await tx
       .select()
       .from(conversations)
@@ -374,7 +374,7 @@ export async function botSayStep(
     if (!m || m.conversationId !== c.id || m.status !== 'pending') return { kind: 'none' };
     const plan = sayOf(m.payload);
     if (!plan) return { kind: 'none' };
-    const tenant = { companyId: c.companyId };
+    const tenant = { workspaceId: c.workspaceId };
     const changed: Changed = { ...tenant, conversationId: c.id };
     const quoted = (m.payload as { quoted?: BotSend['quoted'] }).quoted;
     const sendOf = (to: string): BotSend => ({
@@ -470,9 +470,9 @@ async function recipientOfRow(tx: Tx, c: Conversation): Promise<string | null> {
 /** After the send step queued the message: marks it so no later step or retry acts again (criterion 7). */
 export async function markSayQueued(
   appDb: Db,
-  ref: Pick<SayRef, 'companyId' | 'messageId'>,
+  ref: Pick<SayRef, 'workspaceId' | 'messageId'>,
 ): Promise<void> {
-  await withTenant(appDb, { companyIds: [ref.companyId] }, async (tx) => {
+  await withTenant(appDb, { workspaceIds: [ref.workspaceId] }, async (tx) => {
     await tx
       .update(messages)
       .set({

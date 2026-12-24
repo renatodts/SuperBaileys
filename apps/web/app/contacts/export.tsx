@@ -16,36 +16,36 @@ import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
 /**
- * "Export CSV" (61-crm-tools criteria 8-11): says which company, how many contacts and which
+ * "Export CSV" (61-crm-tools criteria 8-11): says which workspace, how many contacts and which
  * filters before the file is made, and what the import needs to read it back.
  */
 export function ExportButton({
-  companies,
-  companyId,
+  workspaces,
+  workspaceId,
   q,
   tag,
   suggestion,
 }: {
-  companies: Me['companies'];
-  /** The list's company; '' when it shows every company. */
-  companyId: string;
+  workspaces: Me['workspaces'];
+  /** The list's workspace; '' when it shows every workspace. */
+  workspaceId: string;
   q: string;
-  tag: { id: string; name: string; companyId: string } | null;
+  tag: { id: string; name: string; workspaceId: string } | null;
   /** The suggested tag the list is about (64-tag-suggestions criterion 8). */
   suggestion: SuggestionFilter | null;
 }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  const only = companies.length === 1 ? (companies[0]?.id ?? '') : '';
+  const only = workspaces.length === 1 ? (workspaces[0]?.id ?? '') : '';
   const [picked, setPicked] = useState('');
   const [total, setTotal] = useState<number | null>(null);
   const [size, setSize] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const company = companies.find((c) => c.id === picked);
+  const workspace = workspaces.find((c) => c.id === picked);
   const search = q.trim();
-  const tagId = tag && tag.companyId === picked ? tag.id : '';
-  const suggestionId = suggestion && suggestion.companyId === picked ? suggestion.id : '';
+  const tagId = tag && tag.workspaceId === picked ? tag.id : '';
+  const suggestionId = suggestion && suggestion.workspaceId === picked ? suggestion.id : '';
 
   useEffect(() => {
     if (!open || !picked) return;
@@ -53,7 +53,7 @@ export function ExportButton({
     setTotal(null);
     setSize(null);
     setError(null);
-    const p = new URLSearchParams({ companyId: picked });
+    const p = new URLSearchParams({ workspaceId: picked });
     if (search) p.set('q', search);
     if (tagId) p.set('tagId', tagId);
     if (suggestionId) p.set('suggestionId', suggestionId);
@@ -66,16 +66,16 @@ export function ExportButton({
   }, [open, picked, search, tagId, suggestionId, tr]);
 
   function start() {
-    // "all companies" asks for one; a tag already says which
-    const wanted = companyId || tag?.companyId || suggestion?.companyId || only;
-    setPicked(companies.some((c) => c.id === wanted) ? wanted : '');
+    // "all workspaces" asks for one; a tag already says which
+    const wanted = workspaceId || tag?.workspaceId || suggestion?.workspaceId || only;
+    setPicked(workspaces.some((c) => c.id === wanted) ? wanted : '');
     setSize(null);
     setError(null);
     setOpen(true);
   }
 
   async function download() {
-    if (!company) return;
+    if (!workspace) return;
     setBusy(true);
     setError(null);
     try {
@@ -83,12 +83,12 @@ export function ExportButton({
         await downloadFile(
           '/contacts/export',
           {
-            companyId: company.id,
+            workspaceId: workspace.id,
             ...(search ? { q: search } : {}),
             ...(tagId ? { tagId } : {}),
             ...(suggestionId ? { suggestionId } : {}),
           },
-          exportFileName(tr, company.name, new Date()),
+          exportFileName(tr, workspace.name, new Date()),
         ),
       );
     } catch (err) {
@@ -113,7 +113,7 @@ export function ExportButton({
               <button
                 type="button"
                 className="primary"
-                disabled={!company || !total || busy}
+                disabled={!workspace || !total || busy}
                 onClick={() => void download()}
               >
                 {busy ? tr('contacts.exporting') : tr('contacts.downloadFile')}
@@ -125,12 +125,12 @@ export function ExportButton({
           }
         >
           <div className="stack">
-            {companies.length > 1 && (
+            {workspaces.length > 1 && (
               <label>
-                {tr('common.company')}
+                {tr('common.workspace')}
                 <select value={picked} onChange={(e) => setPicked(e.target.value)}>
-                  <option value="">{tr('contacts.chooseTheCompany')}</option>
-                  {companies.map((c) => (
+                  <option value="">{tr('contacts.chooseTheWorkspace')}</option>
+                  {workspaces.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -138,7 +138,7 @@ export function ExportButton({
                 </select>
               </label>
             )}
-            {company && (
+            {workspace && (
               <div aria-live="polite">
                 {total === null ? (
                   !error && (
@@ -151,7 +151,7 @@ export function ExportButton({
                 ) : (
                   <p>
                     <strong>{contactCount(tr, total)}</strong>{' '}
-                    {tr('contacts.fromCompany', { company: company.name })}
+                    {tr('contacts.fromWorkspace', { workspace: workspace.name })}
                     {search && <>{tr('contacts.matchingTheSearchSearch', { search })}</>}
                     {tagId && <>{tr('contacts.withTheTagTag', { tag: tag?.name })}</>}
                     {suggestionId && (

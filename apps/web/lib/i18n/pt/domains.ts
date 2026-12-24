@@ -58,7 +58,7 @@ export const domains: Record<keyof typeof en, string> = {
   domainGiven: '{domain} agora abre {workspace}.',
   domainLetGo: '{domain} não abre mais o painel.',
   continue: 'Continuar',
-  panelYourcompanyCom: 'painel.seudominio.com.br',
+  panelYourworkspaceCom: 'painel.seudominio.com.br',
   theDomainPointsToAnotherAddress:
     'O domínio aponta para outro endereço{found}. Troque pelo valor indicado e apague os registros antigos deste nome.',
   removeDomainItStopsOpeningYour:
@@ -77,7 +77,7 @@ export const domains: Record<keyof typeof en, string> = {
     'Alguns provedores completam o nome com o seu domínio. Nesse caso, digite só a parte que vem antes dele.',
   state: 'Situação',
   domain: 'Domínio',
-  useASubdomainLikePanelYourcompany:
+  useASubdomainLikePanelYourworkspace:
     'Use um subdomínio, como painel.seudominio.com.br. O seu site continua onde está.',
   thisLooksLikeYourSitesAddress:
     'Este parece ser o endereço do seu site. Se continuar, o site que está nele deixa de abrir quando você mudar o DNS.',
@@ -86,5 +86,5 @@ export const domains: Record<keyof typeof en, string> = {
   byHandHint:
     'Vale assim que você salvar. O DNS e o HTTPS dele precisam estar configurados no servidor, como explica o guia de instalação.',
   byHandReplaces: '{current} deixa de abrir este painel assim que você salvar.',
-  companyDomainsUnavailable: 'O domínio próprio ainda não está disponível nesta instalação.',
+  workspaceDomainsUnavailable: 'O domínio próprio ainda não está disponível nesta instalação.',
 };

@@ -8,7 +8,13 @@ import { useT } from './i18n';
 import { ErrorLine, useRunner } from './ui';
 
 /** The audit log, newest first, 50 at a time (05-accounts criterion 33). */
-export function AuditList({ path, showCompany = false }: { path: string; showCompany?: boolean }) {
+export function AuditList({
+  path,
+  showWorkspace = false,
+}: {
+  path: string;
+  showWorkspace?: boolean;
+}) {
   const tr = useT();
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -50,8 +56,8 @@ export function AuditList({ path, showCompany = false }: { path: string; showCom
               <tr key={i.id}>
                 <td>
                   {auditSentence(tr, i)}
-                  {showCompany && (
-                    <div className="muted">{i.company?.name ?? tr('shell.platform')}</div>
+                  {showWorkspace && (
+                    <div className="muted">{i.workspace?.name ?? tr('shell.platform')}</div>
                   )}
                 </td>
                 <td>{auditTime(tr, i.at)}</td>

@@ -3,18 +3,18 @@ import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { assertCanManage, assertMember, CONTROL_CHARS } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
-import { companies, quickReplies } from './schema.js';
+import { quickReplies, workspaces } from './schema.js';
 
-// Saved answers of a company (57-inbox-replies S1): admins write them, every member inserts them
+// Saved answers of a workspace (57-inbox-replies S1): admins write them, every member inserts them
 // in the message box with `/`.
 
-export const QUICK_REPLIES_PER_COMPANY = 200;
+export const QUICK_REPLIES_PER_WORKSPACE = 200;
 export const QUICK_REPLY_TEXT_MAX = 4096;
 const SHORTCUT_RE = /^[\p{L}\p{N}_-]{1,30}$/u;
 
 export interface QuickReply {
   id: string;
-  companyId: string;
+  workspaceId: string;
   shortcut: string;
   text: string;
 }
@@ -36,33 +36,33 @@ function cleanText(raw: string): string {
 
 const view = (r: typeof quickReplies.$inferSelect): QuickReply => ({
   id: r.id,
-  companyId: r.companyId,
+  workspaceId: r.workspaceId,
   shortcut: r.shortcut,
   text: r.text,
 });
 
-/** `GET /quick-replies` (criterion 3): every member of the company. */
+/** `GET /quick-replies` (criterion 3): every member of the workspace. */
 export async function listQuickReplies(
   tx: Tx,
   actor: Actor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<QuickReply[]> {
-  assertMember(actor, companyId);
+  assertMember(actor, workspaceId);
   const rows = await tx
     .select()
     .from(quickReplies)
-    .where(eq(quickReplies.companyId, companyId))
+    .where(eq(quickReplies.workspaceId, workspaceId))
     .orderBy(asc(quickReplies.shortcut), asc(quickReplies.id));
   return rows.map(view);
 }
 
-async function assertFree(tx: Tx, companyId: string, shortcut: string, except?: string) {
+async function assertFree(tx: Tx, workspaceId: string, shortcut: string, except?: string) {
   const [taken] = await tx
     .select({ id: quickReplies.id })
     .from(quickReplies)
     .where(
       and(
-        eq(quickReplies.companyId, companyId),
+        eq(quickReplies.workspaceId, workspaceId),
         sql`lower(${quickReplies.shortcut}) = ${shortcut}`,
         ...(except ? [ne(quickReplies.id, except)] : []),
       ),
@@ -70,12 +70,12 @@ async function assertFree(tx: Tx, companyId: string, shortcut: string, except?: 
   if (taken) throw new InboxError(409, 'name_taken');
 }
 
-/** Locks the company, so the limit and the name check hold for writers at the same moment. */
-async function lockCompany(tx: Tx, companyId: string) {
+/** Locks the workspace, so the limit and the name check hold for writers at the same moment. */
+async function lockWorkspace(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for('update');
   if (!co) throw new InboxError(404, 'not_found');
   return co;
@@ -84,21 +84,21 @@ async function lockCompany(tx: Tx, companyId: string) {
 export async function createQuickReply(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; shortcut: string; text: string },
+  input: { workspaceId: string; shortcut: string; text: string },
 ): Promise<QuickReply> {
-  assertCanManage(actor, input.companyId);
+  assertCanManage(actor, input.workspaceId);
   const shortcut = cleanShortcut(input.shortcut);
   const text = cleanText(input.text);
-  const co = await lockCompany(tx, input.companyId);
+  const co = await lockWorkspace(tx, input.workspaceId);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(quickReplies)
-    .where(eq(quickReplies.companyId, co.id));
-  if (Number(n) >= QUICK_REPLIES_PER_COMPANY) throw new InboxError(409, 'limit_reached');
+    .where(eq(quickReplies.workspaceId, co.id));
+  if (Number(n) >= QUICK_REPLIES_PER_WORKSPACE) throw new InboxError(409, 'limit_reached');
   await assertFree(tx, co.id, shortcut);
   const [row] = await tx
     .insert(quickReplies)
-    .values({ companyId: co.id, shortcut, text })
+    .values({ workspaceId: co.id, shortcut, text })
     .returning();
   if (!row) throw new Error('quick reply not stored');
   await auditReply(tx, actor, row, 'quick_reply.created');
@@ -108,7 +108,7 @@ export async function createQuickReply(
 async function ownReply(tx: Tx, actor: Actor, id: string) {
   const [row] = await tx.select().from(quickReplies).where(eq(quickReplies.id, id));
   if (!row) throw new InboxError(404, 'not_found');
-  assertCanManage(actor, row.companyId);
+  assertCanManage(actor, row.workspaceId);
   return row;
 }
 
@@ -123,8 +123,8 @@ export async function updateQuickReply(
   const text = patch.text === undefined ? row.text : cleanText(patch.text);
   if (shortcut === row.shortcut && text === row.text) return view(row);
   if (shortcut !== row.shortcut) {
-    await lockCompany(tx, row.companyId);
-    await assertFree(tx, row.companyId, shortcut, id);
+    await lockWorkspace(tx, row.workspaceId);
+    await assertFree(tx, row.workspaceId, shortcut, id);
   }
   const [saved] = await tx
     .update(quickReplies)
@@ -146,11 +146,11 @@ export async function deleteQuickReply(tx: Tx, actor: Actor, id: string): Promis
 async function auditReply(
   tx: Tx,
   actor: Actor,
-  row: { id: string; companyId: string; shortcut: string },
+  row: { id: string; workspaceId: string; shortcut: string },
   action: string,
 ) {
   await audit(tx, actor, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action,
     targetType: 'quick_reply',
     targetId: row.id,

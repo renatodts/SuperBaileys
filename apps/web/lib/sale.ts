@@ -16,7 +16,7 @@ import {
   storeFailureText,
 } from './store';
 
-// A won deal in the company's store (70-store-sale-link): what the deal page and the store page say
+// A won deal in the workspace's store (70-store-sale-link): what the deal page and the store page say
 // about it. The api decides what may be done; this only puts it in words.
 
 /** `GET /deals/:id/sale`. */

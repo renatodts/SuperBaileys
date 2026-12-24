@@ -102,7 +102,7 @@ function useSheet(): boolean {
   return sheet;
 }
 
-/** "✦ Use the builder" (criterion 1): shown only to people who can manage the company's bots. */
+/** "✦ Use the builder" (criterion 1): shown only to people who can manage the workspace's bots. */
 export function BuilderButton({
   open,
   disabled,
@@ -129,7 +129,7 @@ export function BuilderButton({
 
 export interface BuilderHostProps {
   me: Me;
-  companyId: string;
+  workspaceId: string;
   /** The flow or AI agent on screen; absent on the list. */
   focus?: BuilderFocus;
   /** The AI agent's own model: the suggested one on its page (criterion 3). */
@@ -152,14 +152,14 @@ export interface BuilderHostProps {
 /** The page's content with the builder beside it (a sheet on a phone). */
 export function BuilderHost(props: BuilderHostProps) {
   const tr = useT();
-  const { me, companyId, focus, dirty = false, open, onOpenChange, onStored, onShowFlow } = props;
+  const { me, workspaceId, focus, dirty = false, open, onOpenChange, onStored, onShowFlow } = props;
   const sheet = useSheet();
-  const key = sessionKey(me.user.id, companyId);
-  // the key travels with the session, so a company switch never writes one over the other
+  const key = sessionKey(me.user.id, workspaceId);
+  // the key travels with the session, so a workspace switch never writes one over the other
   const [held, setHeld] = useState<{ key: string; s: Session } | null>(null);
-  // held with its company: a slow answer of another one is never shown here
-  const [loaded, setLoaded] = useState<{ companyId: string; state: BuilderState } | null>(null);
-  const state = loaded?.companyId === companyId ? loaded.state : null;
+  // held with its workspace: a slow answer of another one is never shown here
+  const [loaded, setLoaded] = useState<{ workspaceId: string; state: BuilderState } | null>(null);
+  const state = loaded?.workspaceId === workspaceId ? loaded.state : null;
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -188,25 +188,25 @@ export function BuilderHost(props: BuilderHostProps) {
   const update = useCallback(
     (fn: (s: Session) => Session) => {
       if (keyNow.current === key) setHeld((h) => (h?.key === key ? { key, s: fn(h.s) } : h));
-      // the person moved to another company meanwhile: the stored conversation gets it
+      // the person moved to another workspace meanwhile: the stored conversation gets it
       else writeSession(tabStore(), key, fn(readSession(tabStore(), key)));
     },
     [key],
   );
 
-  const companyNow = useRef(companyId);
-  companyNow.current = companyId;
+  const workspaceNow = useRef(workspaceId);
+  workspaceNow.current = workspaceId;
   const refresh = useCallback(async () => {
     try {
-      const next = await api<BuilderState>(`/bot-builder?companyId=${companyId}`);
-      if (companyNow.current === companyId) setLoaded({ companyId, state: next });
+      const next = await api<BuilderState>(`/bot-builder?workspaceId=${workspaceId}`);
+      if (workspaceNow.current === workspaceId) setLoaded({ workspaceId, state: next });
     } catch (err) {
-      if (companyNow.current === companyId) setError(failText(tr, err));
+      if (workspaceNow.current === workspaceId) setError(failText(tr, err));
     }
-  }, [companyId, tr]);
+  }, [workspaceId, tr]);
   useEffect(() => {
-    if (open && companyId) void refresh();
-  }, [open, companyId, refresh]);
+    if (open && workspaceId) void refresh();
+  }, [open, workspaceId, refresh]);
 
   // the box is where the work goes on; never on a phone, where it opens the keyboard
   useEffect(() => {
@@ -278,7 +278,7 @@ export function BuilderHost(props: BuilderHostProps) {
       const r = await api<{ turnId: string }>('/bot-builder/messages', {
         method: 'POST',
         body: {
-          companyId,
+          workspaceId,
           ...(focus ? { focus } : {}),
           model: { connectionId: model.connectionId, model: model.model },
           messages: transcript(lines),
@@ -344,7 +344,7 @@ export function BuilderHost(props: BuilderHostProps) {
     try {
       const r = await api<{ items: AppliedItem[] }>('/bot-builder/apply', {
         method: 'POST',
-        body: { companyId, draft: s.draft },
+        body: { workspaceId, draft: s.draft },
       });
       update((x) => withApplied(tr, x, r.items));
       await onStored(r.items, false);

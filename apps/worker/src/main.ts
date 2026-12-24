@@ -189,12 +189,12 @@ runMain(logger, async () => {
     logger.info({ queue: hooksWorker.name, callId: d.callId, ...r }, 'processed');
   });
 
-  // Round-robin of the inbox queues (58-inbox-queues): counts and company ids only.
+  // Round-robin of the inbox queues (58-inbox-queues): counts and workspace ids only.
   const distributeWorker = await startInboxDistributeWorker(db.db, {
     redis,
     realtime: redisRealtime(redis),
-    onError: (companyId, err) =>
-      logger.warn({ companyId, code: errorCode(err) }, 'distributing conversations failed'),
+    onError: (workspaceId, err) =>
+      logger.warn({ workspaceId, code: errorCode(err) }, 'distributing conversations failed'),
   });
   distributeWorker.on('failed', (job, err) =>
     logger.warn(
@@ -207,7 +207,7 @@ runMain(logger, async () => {
       logger.info({ queue: distributeWorker.name, ...r }, 'processed');
   });
 
-  // Won deals to the companies' stores (70-store-sale-link): store ids, codes and counts only.
+  // Won deals to the workspaces' stores (70-store-sale-link): store ids, codes and counts only.
   const storeWorker = await startStoreSendWorker(db.db, {
     redis,
     realtime: redisRealtime(redis),
@@ -252,16 +252,16 @@ runMain(logger, async () => {
     }
   });
 
-  // What companies no longer keep, and the files of who was erased (93-privacy): counts and company ids only.
+  // What workspaces no longer keep, and the files of who was erased (93-privacy): counts and workspace ids only.
   const privacyWorker = await startPrivacyWorker(db.db, {
     redis,
     store: stored,
-    onError: (companyId, err) =>
+    onError: (workspaceId, err) =>
       logger.warn(
-        { companyId, err: err instanceof Error ? err.name : 'unknown', code: errorCode(err) },
+        { workspaceId, err: err instanceof Error ? err.name : 'unknown', code: errorCode(err) },
         'deleting old data or files failed',
       ),
-    onRetention: (companyId, done) => logger.info({ companyId, ...done }, 'old data deleted'),
+    onRetention: (workspaceId, done) => logger.info({ workspaceId, ...done }, 'old data deleted'),
   });
   privacyWorker.on('failed', (job, err) =>
     logger.warn(
@@ -273,12 +273,12 @@ runMain(logger, async () => {
     if (r.deleted || r.failed) logger.info({ queue: privacyWorker.name, ...r }, 'processed');
   });
 
-  // Tags that look alike (64-tag-suggestions): counts and company ids only.
+  // Tags that look alike (64-tag-suggestions): counts and workspace ids only.
   const similarWorker = await startTagSimilarWorker(db.db, {
     redis,
     realtime: redisRealtime(redis),
-    onError: (companyId, err) =>
-      logger.warn({ companyId, code: errorCode(err) }, 'comparing tags failed'),
+    onError: (workspaceId, err) =>
+      logger.warn({ workspaceId, code: errorCode(err) }, 'comparing tags failed'),
   });
   similarWorker.on('failed', (job, err) =>
     logger.warn(
@@ -310,9 +310,9 @@ runMain(logger, async () => {
     );
   });
   transcribeWorker.on('completed', (job, r) => {
-    const d = job.data as { messageId?: string; companyId?: string };
+    const d = job.data as { messageId?: string; workspaceId?: string };
     logger.info(
-      { queue: transcribeWorker.name, messageId: d.messageId, companyId: d.companyId, ...r },
+      { queue: transcribeWorker.name, messageId: d.messageId, workspaceId: d.workspaceId, ...r },
       'processed',
     );
   });

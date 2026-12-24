@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_PASSWORD, E2E_SUPER_EMAIL, toastSaying } from '../fixtures.js';
 
 // 91-operation-mode: the setup's cards, and the panel in each mode. Personal takes one active
-// company, so the test archives the others while it runs and puts everything back.
+// workspace, so the test archives the others while it runs and puts everything back.
 
 const headers = { 'x-sb-csrf': '1' };
 const shot = async (page: Page, name: string) => {
@@ -48,13 +48,13 @@ test('the setup asks how it will be used (criterion 7)', async ({ page }) => {
   await expect(page.locator('p.error[role="alert"]')).toBeVisible();
   expect(sent).toMatchObject({
     mode: 'personal',
-    companyName: 'Ana',
+    workspaceName: 'Ana',
     code: 'abc',
     currency: 'USD',
   });
 });
 
-// its own time, also when the test ran out of it: every later spec needs the other companies
+// its own time, also when the test ran out of it: every later spec needs the other workspaces
 let restore: (() => Promise<void>) | null = null;
 test.afterEach(async () => {
   const back = restore;
@@ -118,7 +118,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(toastSaying(page, 'Workspace salvo.')).toBeVisible();
   await shot(page, 'personal-details');
 
-  // one brand, with no picker, until the company has its own
+  // one brand, with no picker, until the workspace has its own
   await page.goto('/settings/brand');
   await expect(page.getByLabel('Nome do app')).toBeVisible();
   await expect(main.getByRole('combobox')).toHaveCount(0);

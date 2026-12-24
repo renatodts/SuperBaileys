@@ -67,7 +67,7 @@ function CallAnswer({ call }: { call: SimHttpCall }) {
 
 /** "Test" (11-bot criteria 33, 34): runs the flow as edited; nothing reaches WhatsApp or is stored. */
 export function Tester({
-  companyId,
+  workspaceId,
   flow,
   maxMessages,
   keywords,
@@ -79,7 +79,7 @@ export function Tester({
   names,
   fieldLabels,
 }: {
-  companyId: string;
+  workspaceId: string;
   flow: Flow;
   maxMessages: number;
   keywords: string[];
@@ -181,7 +181,7 @@ export function Tester({
     const r = await api<SimAiResult>('/bot-agents/simulate-ai', {
       method: 'POST',
       body: {
-        companyId,
+        workspaceId,
         flow: cleanFlow(sent),
         state: at.state,
         transcript: transcriptOf(all),
@@ -217,7 +217,7 @@ export function Tester({
   async function httpTurn(sent: Flow, all: Line[], at: SimResult, send: boolean) {
     const r = await api<SimHttpResult>('/bot-agents/simulate-http', {
       method: 'POST',
-      body: { companyId, flow: cleanFlow(sent), state: at.state, maxMessages, send },
+      body: { workspaceId, flow: cleanFlow(sent), state: at.state, maxMessages, send },
     });
     const before: Line[] = [
       ...all,
@@ -301,7 +301,7 @@ export function Tester({
       const r = await api<SimResult>('/bot-agents/simulate', {
         method: 'POST',
         body: {
-          companyId,
+          workspaceId,
           flow: cleanFlow(flow),
           ...(input !== undefined && state ? { state, text: input } : {}),
           maxMessages,

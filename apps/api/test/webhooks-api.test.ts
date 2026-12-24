@@ -46,7 +46,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, z] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Mercado' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -63,10 +63,10 @@ beforeAll(async () => {
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
     await makeAdmins(tx, [u.Olga], z?.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     Object.assign(id, { x: x.id, y: y.id });
   });
@@ -95,11 +95,14 @@ beforeAll(async () => {
   numberId = await withSystem(owner.db, async (tx) => {
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ companyId: id.x, label: 'Loja' })
+      .values({ workspaceId: id.x, label: 'Loja' })
       .returning();
     return n?.id as string;
   });
-  const made = await (await as('Bruno')).post('/bot-agents', { companyId: id.x, name: 'Pedidos' });
+  const made = await (await as('Bruno')).post('/bot-agents', {
+    workspaceId: id.x,
+    name: 'Pedidos',
+  });
   flowId = made.json().id;
 });
 
@@ -175,7 +178,7 @@ const call = (
   });
 
 describe('who manages webhooks (21, 22)', () => {
-  it('admins and masters; not agents, other companies or agencies', async () => {
+  it('admins; not agents or other workspaces', async () => {
     const w = await make();
     const url = `/bot-agents/${flowId}/webhooks`;
     expect((await (await as('Mara')).get(url)).statusCode).toBe(200);
@@ -253,7 +256,7 @@ describe('the public address (23-25)', () => {
     ).toBe(404);
   });
 
-  it('a wrong id, a wrong secret and a company that is off look the same', async () => {
+  it('a wrong id, a wrong secret and a workspace that is off look the same', async () => {
     const w = await make();
     const wrong = [
       await call({ id: randomUUID(), secret: w.secret }),
@@ -261,11 +264,14 @@ describe('the public address (23-25)', () => {
       await call({ id: 'nada', secret: w.secret }),
     ];
     await withSystem(owner.db, (tx) =>
-      tx.update(schema.companies).set({ status: 'archived' }).where(eq(schema.companies.id, id.x)),
+      tx
+        .update(schema.workspaces)
+        .set({ status: 'archived' })
+        .where(eq(schema.workspaces.id, id.x)),
     );
     wrong.push(await call(w));
     await withSystem(owner.db, (tx) =>
-      tx.update(schema.companies).set({ status: 'active' }).where(eq(schema.companies.id, id.x)),
+      tx.update(schema.workspaces).set({ status: 'active' }).where(eq(schema.workspaces.id, id.x)),
     );
     expect(new Set(wrong.map((r) => `${r.statusCode} ${r.body}`))).toEqual(
       new Set(['404 {"error":"not_found"}']),

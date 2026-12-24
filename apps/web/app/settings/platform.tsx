@@ -153,11 +153,11 @@ function Account({ id, onClose }: { id: string; onClose: () => void }) {
         </p>
       )}
       <h3>{tr('admin.access')}</h3>
-      {account.companies.length === 0 ? (
-        <p className="muted">{tr('admin.noCompany')}</p>
+      {account.workspaces.length === 0 ? (
+        <p className="muted">{tr('admin.noWorkspace')}</p>
       ) : (
         <ul>
-          {account.companies.map((c) => (
+          {account.workspaces.map((c) => (
             <li key={c.id}>
               <span>
                 {c.name}

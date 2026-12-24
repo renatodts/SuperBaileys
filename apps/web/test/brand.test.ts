@@ -16,7 +16,7 @@ describe('brand helpers (06-white-label)', () => {
       }),
     ).toEqual({ ...DEFAULT_BRAND, appName: 'Sol' });
     const ok = {
-      companyId: 'c',
+      workspaceId: 'c',
       appName: 'Sol',
       color: '#0b5cad',
       logoUrl: '/api/branding/logo/a?v=1',
@@ -40,8 +40,8 @@ describe('brand helpers (06-white-label)', () => {
   });
 
   it('shows Conversations and Numbers only to someone who can work (criterion 26)', () => {
-    expect(canWork({ companies: [] })).toBe(false);
-    expect(canWork({ companies: [{ id: 'c', name: 'C', role: 'agent' }] })).toBe(true);
+    expect(canWork({ workspaces: [] })).toBe(false);
+    expect(canWork({ workspaces: [{ id: 'c', name: 'C', role: 'agent' }] })).toBe(true);
   });
 
   it('reads the host header without port', () => {
@@ -62,7 +62,7 @@ describe('brand helpers (06-white-label)', () => {
     const row = {
       id: '1',
       at: '',
-      company: null,
+      workspace: null,
       actorName: 'Ana',
       targetType: 'agency',
       targetId: null,
@@ -73,14 +73,16 @@ describe('brand helpers (06-white-label)', () => {
     expect(auditSentence(pt, { ...row, action: 'agency.branding_updated', detail: {} })).toBe(
       'Ana alterou a marca da organização',
     );
-    // 80-company-brand: the company by name
-    const company = (action: string, detail: Record<string, unknown>) =>
-      auditSentence(pt, { ...row, action, detail: { company: 'Loja', ...detail } });
-    expect(company('company.branding_updated', {})).toBe('Ana alterou a marca do workspace Loja');
-    expect(company('company.domain_set', { to: 'x.com' })).toBe(
+    // 80-company-brand: the workspace by name
+    const workspace = (action: string, detail: Record<string, unknown>) =>
+      auditSentence(pt, { ...row, action, detail: { workspace: 'Loja', ...detail } });
+    expect(workspace('workspace.branding_updated', {})).toBe(
+      'Ana alterou a marca do workspace Loja',
+    );
+    expect(workspace('workspace.domain_set', { to: 'x.com' })).toBe(
       'Ana definiu o domínio próprio do workspace Loja: x.com',
     );
-    expect(company('company.domain_set', { to: null })).toBe(
+    expect(workspace('workspace.domain_set', { to: null })).toBe(
       'Ana removeu o domínio próprio do workspace Loja',
     );
   });

@@ -42,7 +42,7 @@ describe('choosePhotos (4)', () => {
     expect(pick([photo('b', 8), text('bot', 7.5), ...far])).toEqual([]);
   });
 
-  it('never one a person of the company already answered, nor one older than 24 h', () => {
+  it('never one a person of the workspace already answered, nor one older than 24 h', () => {
     expect(pick([photo('a', 9), text('bot', 1)], ago(5))).toEqual([]);
     expect(pick([photo('a', 9), photo('b', 3)], ago(5))).toEqual(['b']);
     expect(pick([photo('a', 24 * 60)])).toEqual(['a']);

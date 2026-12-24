@@ -31,7 +31,7 @@ export interface HttpRouteContext extends Pick<CrmRouteContext, 'authed' | 'scop
   send?: typeof sendHttp;
 }
 
-/** Calls of "Test" per company per minute (criterion 20). */
+/** Calls of "Test" per workspace per minute (criterion 20). */
 export const TEST_CALLS_PER_MINUTE = 20;
 
 const uuid = z.string().uuid();
@@ -48,8 +48,8 @@ const credentialBody = z
     secret: secret.optional(),
   })
   .strict();
-const newCredential = credentialBody.extend({ companyId: uuid }).strict();
-const listQuery = z.object({ companyId: uuid });
+const newCredential = credentialBody.extend({ workspaceId: uuid }).strict();
+const listQuery = z.object({ workspaceId: uuid });
 const testBody = simulateBody
   .omit({ text: true })
   .extend({ state: simState, send: z.boolean() })
@@ -66,9 +66,9 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
   app.get(
     '/http-credentials',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(listQuery, req.query);
+      const { workspaceId } = parse(listQuery, req.query);
       return scoped(auth, async (tx) => ({
-        items: await listHttpCredentials(tx, actorOf(auth), companyId),
+        items: await listHttpCredentials(tx, actorOf(auth), workspaceId),
       }));
     }),
   );
@@ -76,9 +76,9 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
   app.post(
     '/http-credentials',
     authed(async (req, reply, auth) => {
-      const { companyId, ...input } = parse(newCredential, req.body);
+      const { workspaceId, ...input } = parse(newCredential, req.body);
       const item = await scoped(auth, (tx) =>
-        createHttpCredential(tx, actorOf(auth), cipher, companyId, input),
+        createHttpCredential(tx, actorOf(auth), cipher, workspaceId, input),
       );
       return reply.code(201).send(item);
     }),
@@ -107,7 +107,7 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
     '/bot-agents/simulate-http',
     authed(async (req, _reply, auth) => {
       const body = parse(testBody, req.body);
-      const role = actorOf(auth).roleIn(body.companyId);
+      const role = actorOf(auth).roleIn(body.workspaceId);
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       const { send, ...sim } = body;
@@ -116,7 +116,7 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
       if (!call.ok) answer = { ok: false, code: call.code, text: '', durationMs: 0 };
       else if (!send) answer = { ok: true, text: '', durationMs: 0 };
       else {
-        if (!(await withinRate(c.redis, `http:test:${body.companyId}`, TEST_CALLS_PER_MINUTE))) {
+        if (!(await withinRate(c.redis, `http:test:${body.workspaceId}`, TEST_CALLS_PER_MINUTE))) {
           throw new InboxError(429, 'test_rate_limited');
         }
         answer = await (c.send ?? sendHttp)(call.request, call.auth, {

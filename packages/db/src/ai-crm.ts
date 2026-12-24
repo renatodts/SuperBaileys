@@ -27,13 +27,13 @@ import type { AiCall, AiTurnRef } from './bot-ai.js';
 import { dealActionText, insertBotDeal } from './bot-deal.js';
 import {
   CLOSE_ON_PICK,
-  companyToday,
   dataOfArgs,
   datumName,
   filledText,
   picksOf,
   type ReadDealData,
   readDealData,
+  workspaceToday,
 } from './bot-deal-data.js';
 import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
@@ -43,11 +43,10 @@ import { hideSaleLinks } from './deal-sales.js';
 import { dealFieldRows, moveDetail, topPosition } from './deals.js';
 import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
 import { NIL_UUID } from './groups.js';
-import { listCompanyAssignees } from './inbox.js';
-import { companyFunnels, type Funnel, lockStage } from './pipelines.js';
+import { listWorkspaceAssignees } from './inbox.js';
+import { type Funnel, lockStage, workspaceFunnels } from './pipelines.js';
 import {
   botRuns,
-  companies,
   contacts,
   contactTags,
   customFields,
@@ -57,6 +56,7 @@ import {
   stages,
   tags,
   users,
+  workspaces,
 } from './schema.js';
 import {
   joinedTag,
@@ -101,7 +101,7 @@ type DealValues = Record<string, string>;
 /** What the AI read of each deal in this turn: only that may be replaced (criterion 11). */
 export type DealsRead = Record<string, DealValues>;
 
-/** Answer of an auto-fill tool on a contact or company that switched it off (criterion 10). */
+/** Answer of an auto-fill tool on a contact or workspace that switched it off (criterion 10). */
 export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
 
 const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
@@ -141,26 +141,26 @@ const cutAudit = (raw: unknown) => {
   return typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v;
 };
 
-const ctxOf = (r: AiTurnRef) => ({ companyIds: [r.companyId] });
+const ctxOf = (r: AiTurnRef) => ({ workspaceIds: [r.workspaceId] });
 
 type Contact = typeof contacts.$inferSelect;
 
-async function pickedFields(tx: Tx, companyId: string, keys: readonly string[]) {
+async function pickedFields(tx: Tx, workspaceId: string, keys: readonly string[]) {
   const wanted = keys.filter((k) => k !== NAME_FIELD);
   if (wanted.length === 0) return [];
   return tx
     .select()
     .from(customFields)
-    .where(and(eq(customFields.companyId, companyId), inArray(customFields.key, wanted)))
+    .where(and(eq(customFields.workspaceId, workspaceId), inArray(customFields.key, wanted)))
     .orderBy(asc(customFields.position));
 }
 
-async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
+async function pickedTags(tx: Tx, workspaceId: string, ids: readonly string[]) {
   if (ids.length === 0) return [];
   return tx
     .select()
     .from(tags)
-    .where(and(eq(tags.companyId, companyId), inArray(tags.id, [...ids])))
+    .where(and(eq(tags.workspaceId, workspaceId), inArray(tags.id, [...ids])))
     .orderBy(asc(tags.name));
 }
 
@@ -170,11 +170,11 @@ async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
  */
 export async function pickedNames(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   crm: { fields: readonly string[]; tags: readonly string[] },
   values: Record<string, unknown> = {},
 ) {
-  const defs = await pickedFields(tx, companyId, crm.fields);
+  const defs = await pickedFields(tx, workspaceId, crm.fields);
   const fields = defs.map((f) => f.label);
   const currency = await getCurrency(tx);
   const formats = defs.flatMap((f) => {
@@ -186,7 +186,7 @@ export async function pickedNames(
   if (crm.fields.includes(NAME_FIELD) && !fields.some((l) => l.toLowerCase() === 'nome')) {
     fields.unshift('Nome');
   }
-  const tagNames = (await pickedTags(tx, companyId, crm.tags)).map((t) => t.name);
+  const tagNames = (await pickedTags(tx, workspaceId, crm.tags)).map((t) => t.name);
   return { fields, formats, tags: tagNames };
 }
 
@@ -231,10 +231,10 @@ const storedOf = (d: { closeOn: string | null; values: unknown }, key: string) =
     : storedText((d.values as Record<string, unknown>)[key] ?? '');
 
 /** The picked data of an open deal, one per line (87-bot-deal-fields criterion 12). */
-async function dealLines(tx: Tx, call: AiCall, companyId: string, open: OpenDeal[]) {
+async function dealLines(tx: Tx, call: AiCall, workspaceId: string, open: OpenDeal[]) {
   const want = picksOf(call.crm.dealFields ?? []);
   const keys = new Set(want.fields.map((f) => f.key));
-  const defs = keys.size > 0 ? await dealFieldRows(tx, companyId) : [];
+  const defs = keys.size > 0 ? await dealFieldRows(tx, workspaceId) : [];
   const shown = [
     ...(want.closeOn ? [{ key: CLOSE_ON_PICK, label: 'Previsão' }] : []),
     ...defs.filter((f) => keys.has(f.key)),
@@ -249,7 +249,7 @@ async function dealLines(tx: Tx, call: AiCall, companyId: string, open: OpenDeal
     ];
   });
   // a purchase link pasted in a field never reaches the model
-  return hideSaleLinks(tx, companyId, lines);
+  return hideSaleLinks(tx, workspaceId, lines);
 }
 
 const noteRead = (call: CrmCall, dealId: string, read: DealValues) => {
@@ -263,7 +263,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
   if (!c) return err('erro: contato não encontrado');
   const lines = [`Nome: ${customerName(c) ?? '(sem nome)'}`];
   if (c.phone) lines.push(`Telefone: +${c.phone}`);
-  const tagDefs = await pickedTags(tx, c.companyId, call.crm.tags);
+  const tagDefs = await pickedTags(tx, c.workspaceId, call.crm.tags);
   if (tagDefs.length > 0) {
     const on = await tx
       .select({ tagId: contactTags.tagId })
@@ -273,7 +273,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
     const names = tagDefs.filter((t) => has.has(t.id)).map((t) => t.name);
     lines.push(`Etiquetas: ${names.length > 0 ? names.join(', ') : '(nenhuma)'}`);
   }
-  const fieldDefs = await pickedFields(tx, c.companyId, call.crm.fields);
+  const fieldDefs = await pickedFields(tx, c.workspaceId, call.crm.fields);
   if (fieldDefs.length > 0) {
     const values = c.customFields as Record<string, unknown>;
     lines.push('Campos:');
@@ -286,8 +286,8 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
     const open = await openDeals(tx, c.id);
     lines.push('Negócios abertos:');
     if (open.length === 0) lines.push('- (nenhum)');
-    const several = open.length > 0 && (await companyFunnels(tx, c.companyId)).length > 1;
-    const data = await dealLines(tx, call, c.companyId, open);
+    const several = open.length > 0 && (await workspaceFunnels(tx, c.workspaceId)).length > 1;
+    const data = await dealLines(tx, call, c.workspaceId, open);
     for (const [i, d] of open.entries()) {
       lines.push(`- ${dealLabel(d, several)}`, ...(data[i] ?? []));
     }
@@ -323,7 +323,7 @@ interface WriteCtx {
 async function saveField(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
   const wanted = foldName(args.field ?? '');
-  const defs = await pickedFields(tx, c.companyId, call.crm.fields);
+  const defs = await pickedFields(tx, c.workspaceId, call.crm.fields);
   const nameOk = call.crm.fields.includes(NAME_FIELD);
   const labels = [...(nameOk ? ['Nome'] : []), ...defs.map((d) => d.label)];
   const unavailable = () =>
@@ -346,7 +346,7 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
         .set({ name: value, updatedAt: new Date() })
         .where(eq(contacts.id, c.id));
       await audit(tx, w.actor, {
-        companyId: c.companyId,
+        workspaceId: c.workspaceId,
         action: 'contact.update',
         targetType: 'contact',
         targetId: c.id,
@@ -373,7 +373,7 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
       .set({ customFields: fields, updatedAt: new Date() })
       .where(eq(contacts.id, c.id));
     await audit(tx, w.actor, {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       action: 'contact.update',
       targetType: 'contact',
       targetId: c.id,
@@ -386,11 +386,11 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
 /** `add_tag` / `remove_tag` (criterion 16): picked tags only, none created. */
 async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
-  const defs = await pickedTags(tx, c.companyId, call.crm.tags);
+  const defs = await pickedTags(tx, c.workspaceId, call.crm.tags);
   const t =
     defs.find((d) => foldName(d.name) === foldName(args.tag ?? '')) ??
     (defs.length < call.crm.tags.length
-      ? await joinedTag(tx, c.companyId, call.aiAgentName, args.tag ?? '')
+      ? await joinedTag(tx, c.workspaceId, call.aiAgentName, args.tag ?? '')
       : undefined);
   if (!t) {
     const names = defs.map((d) => d.name);
@@ -401,7 +401,7 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
   const rows = on
     ? await tx
         .insert(contactTags)
-        .values({ contactId: c.id, tagId: t.id, companyId: c.companyId })
+        .values({ contactId: c.id, tagId: t.id, workspaceId: c.workspaceId })
         .onConflictDoNothing()
         .returning({ tagId: contactTags.tagId })
     : await tx
@@ -410,7 +410,7 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
         .returning({ tagId: contactTags.tagId });
   if (rows.length > 0) {
     await audit(tx, w.actor, {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       action: on ? 'contact.tag_add' : 'contact.tag_remove',
       targetType: 'contact',
       targetId: c.id,
@@ -457,7 +457,7 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
 /** An internal note signed with the AI agent and the flow; no `conversations` column changes. */
 async function insertNote(w: WriteCtx, text: string, extra: Record<string, unknown> = {}) {
   await w.tx.insert(messages).values({
-    companyId: w.contact.companyId,
+    workspaceId: w.contact.workspaceId,
     conversationId: w.conversationId,
     waNumberId: w.waNumberId,
     direction: 'internal',
@@ -526,7 +526,7 @@ async function suggest(w: WriteCtx, args: Record<string, string>): Promise<CrmOu
 
 /**
  * The funnel a deal tool names (63-sales-pipelines criteria 18, 18a); `none` = no funnel named, or
- * a company with a single one. The model can correct a wrong name only while its turn runs.
+ * a workspace with a single one. The model can correct a wrong name only while its turn runs.
  */
 function namedFunnel(
   w: WriteCtx,
@@ -563,15 +563,15 @@ function dataAsked(w: WriteCtx, args: Record<string, string>): DealData | CrmOut
 /** What each refused datum accepts, for the model to correct or leave out (criterion 10). */
 async function misfit(w: WriteCtx, missed: readonly string[]): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
-  const defs = await dealFieldRows(tx, c.companyId);
+  const defs = await dealFieldRows(tx, c.workspaceId);
   const currency = await getCurrency(tx);
   const why: string[] = [];
   for (const note of missed) {
     if (note === 'owner') {
-      const people = await listCompanyAssignees(tx, c.companyId);
+      const people = await listWorkspaceAssignees(tx, c.workspaceId);
       why.push(`responsável não encontrado. Pessoas: ${people.map((p) => p.name).join(', ')}`);
     } else if (note === 'closeOn') {
-      const today = await companyToday(tx, c.companyId);
+      const today = await workspaceToday(tx, c.workspaceId);
       why.push(`previsão inválida. Use uma data AAAA-MM-DD, de ${today} em diante`);
     } else {
       const def = defs.find((d) => d.label === datumName(note));
@@ -609,9 +609,9 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
   }
   const asked = dataAsked(w, args);
   if ('content' in asked) return asked;
-  const data = await readDealData(tx, c.companyId, asked);
+  const data = await readDealData(tx, c.workspaceId, asked);
   if (data.missed.length > 0 && w.mode === 'turn') return misfit(w, data.missed);
-  const funnels = await companyFunnels(tx, c.companyId);
+  const funnels = await workspaceFunnels(tx, c.workspaceId);
   const named = namedFunnel(w, funnels, args.pipeline);
   // a deferred write lands in the default funnel when its own is gone: the customer was told
   if (named.kind === 'gone' && w.mode === 'turn') return noFunnel(funnels);
@@ -657,7 +657,7 @@ async function fillDeal(
 ): Promise<{ refused: CrmOutcome } | { read: ReadDealData; was: DealValues }> {
   const { tx, contact: c } = w;
   const values = { ...(now.customFields as Record<string, unknown>) };
-  const read = await readDealData(tx, c.companyId, asked, values);
+  const read = await readDealData(tx, c.workspaceId, asked, values);
   if (read.missed.length > 0 && w.mode === 'turn') {
     return { refused: await misfit(w, read.missed) };
   }
@@ -693,7 +693,7 @@ async function fillDeal(
     const list = unread.map((k) => `${labels.get(k)}: ${was[k]}`).join('; ');
     return {
       refused: err(
-        `erro: já preenchido: ${await hideSaleLinks(tx, c.companyId, list)}. Nada foi salvo; se o cliente mudou de ideia, repita (numa lista, inclua o que continua valendo)`,
+        `erro: já preenchido: ${await hideSaleLinks(tx, c.workspaceId, list)}. Nada foi salvo; se o cliente mudou de ideia, repita (numa lista, inclua o que continua valendo)`,
       ),
     };
   }
@@ -723,7 +723,7 @@ async function fillDeal(
   }
   for (const detail of details) {
     await audit(tx, w.actor, {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       action: 'deal.update',
       targetType: 'deal',
       targetId: deal.id,
@@ -746,12 +746,12 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   const stays = fills && !args.stage?.trim() && !args.pipeline?.trim();
   if (!fills && !args.stage?.trim()) return err(ERR_ARGS);
   // before any stage or deal, as every save of a deal's fields
-  if (asked.fields) await tryDealFieldsLock(tx, c.companyId);
+  if (asked.fields) await tryDealFieldsLock(tx, c.workspaceId);
   const open = await openDeals(tx, c.id);
   const seen = w.deal;
   if (open.length === 0 && !seen) return err('erro: o cliente não tem negócio aberto');
   const wanted = foldName(args.deal ?? '');
-  const funnels = await companyFunnels(tx, c.companyId);
+  const funnels = await workspaceFunnels(tx, c.workspaceId);
   const several = funnels.length > 1;
   // a person moved or closed it after the AI saw it: never undo that (63 criterion 18b)
   const changed = (place: OpenDeal | undefined) =>
@@ -815,7 +815,7 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
       })
       .where(eq(deals.id, deal.id));
     await audit(tx, w.actor, {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       action: 'deal.move',
       targetType: 'deal',
       targetId: deal.id,
@@ -882,7 +882,7 @@ export async function runCrmTool(
  */
 export async function lockForWrites(
   tx: Tx,
-  ref: Pick<AiTurnRef, 'companyId' | 'conversationId'>,
+  ref: Pick<AiTurnRef, 'workspaceId' | 'conversationId'>,
   crm: readonly { tool: CrmTool }[],
 ): Promise<void> {
   if (crm.length < 2 || !crm.some((d) => d.tool === 'suggest_tag')) return;
@@ -894,7 +894,7 @@ export async function lockForWrites(
     .from(contacts)
     .where(eq(contacts.id, c.contactId))
     .for('update');
-  await lockSuggestions(tx, ref.companyId);
+  await lockSuggestions(tx, ref.workspaceId);
 }
 
 /**
@@ -977,9 +977,9 @@ async function writeIn(
     // a switch turned off after the turn was prepared (34-ai-extra-tools criterion 10)
     if (AUTOFILL_TOOLS.includes(tool)) {
       const [co] = await tx
-        .select({ on: companies.aiAutofill })
-        .from(companies)
-        .where(eq(companies.id, contact.companyId));
+        .select({ on: workspaces.aiAutofill })
+        .from(workspaces)
+        .where(eq(workspaces.id, contact.workspaceId));
       if (contact.aiAutofillOff || co?.on === false) return err(AUTOFILL_OFF);
     }
     const w: WriteCtx = {

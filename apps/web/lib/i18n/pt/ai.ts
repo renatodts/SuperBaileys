@@ -50,7 +50,7 @@ export const ai: Record<keyof typeof en, string> = {
   tooManyTestsInARow: 'Muitos testes seguidos. Aguarde um minuto.',
   tooManyModelRequestsWaitA: 'Muitas consultas de modelos. Aguarde um minuto.',
   waitForThePreviousTestTo: 'Aguarde o teste anterior terminar.',
-  thisCompanyHasReachedTheMonthly:
+  thisWorkspaceHasReachedTheMonthly:
     'Este workspace atingiu o limite mensal de tokens desta conexão. Peça a quem administra a plataforma para aumentar.',
   theTestConversationIsOverThe:
     'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).',
@@ -124,7 +124,7 @@ export const ai: Record<keyof typeof en, string> = {
     'Conversa com o agente como está na tela, sem salvar. Cada mensagem usa tokens da conexão.',
   thinking: 'Pensando…',
   couldntLoadTheTools: 'Não foi possível carregar as ferramentas.',
-  theCompanyHasNoTagsYet: 'O workspace ainda não tem etiquetas.',
+  theWorkspaceHasNoTagsYet: 'O workspace ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
     'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',

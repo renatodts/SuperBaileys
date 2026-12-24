@@ -9,7 +9,6 @@ import type { PickedContact } from '../../lib/new-deal';
 import {
   BASES,
   BASIS_KEYS,
-  type CompanyPrivacy,
   KIND_KEYS,
   KINDS,
   keepsLess,
@@ -30,6 +29,7 @@ import {
   requestState,
   retentionLines,
   retentionText,
+  type WorkspacePrivacy,
 } from '../../lib/privacy';
 import { useT } from '../i18n';
 import { ContactPicker } from '../sales/contact-picker';
@@ -43,21 +43,21 @@ const errorOf = (tr: Translate, err: unknown) =>
 type Item = 'requests' | 'retention' | 'recipients' | 'details';
 
 /** Settings › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
-export function PrivacyAdmin({ companyId }: { companyId: string }) {
+export function PrivacyAdmin({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
-  const [data, setData] = useState<CompanyPrivacy | null>(null);
+  const [data, setData] = useState<WorkspacePrivacy | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Item | null>(null);
   const say = useToast('success');
 
   const load = useCallback(async () => {
     try {
-      setData(await api<CompanyPrivacy>(`/companies/${companyId}/privacy`));
+      setData(await api<WorkspacePrivacy>(`/workspaces/${workspaceId}/privacy`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -108,19 +108,19 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
             ),
             row(
               'details',
-              tr('privacy.companyDetails'),
-              tr('privacy.companyDetailsAbout'),
+              tr('privacy.workspaceDetails'),
+              tr('privacy.workspaceDetailsAbout'),
               data.details.law.toUpperCase(),
             ),
           ]
         }
       />
       {open === 'requests' && (
-        <Requests companyId={companyId} onClose={close} onChanged={() => void load()} />
+        <Requests workspaceId={workspaceId} onClose={close} onChanged={() => void load()} />
       )}
       {data && open === 'retention' && (
         <RetentionDialog
-          companyId={companyId}
+          workspaceId={workspaceId}
           now={data.retention}
           onClose={close}
           onSaved={() => {
@@ -133,7 +133,7 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
       {data && open === 'recipients' && <Recipients list={data.recipients} onClose={close} />}
       {data && open === 'details' && (
         <DetailsDialog
-          companyId={companyId}
+          workspaceId={workspaceId}
           details={data.details}
           onClose={close}
           onSaved={() => {
@@ -151,7 +151,7 @@ function Recipients({
   list,
   onClose,
 }: {
-  list: CompanyPrivacy['recipients'];
+  list: WorkspacePrivacy['recipients'];
   onClose: () => void;
 }) {
   const tr = useT();
@@ -182,11 +182,11 @@ const whose = (tr: Translate, r: PrivacyRequest) =>
 
 /** The requests, a new one, or the answer to one, in the same dialog. */
 function Requests({
-  companyId,
+  workspaceId,
   onClose,
   onChanged,
 }: {
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -201,7 +201,7 @@ function Requests({
       setError(null);
       try {
         const next = await api<RequestPage>(
-          `/companies/${companyId}/privacy/requests?page=${page}`,
+          `/workspaces/${workspaceId}/privacy/requests?page=${page}`,
         );
         setList((was) =>
           page > 1 && was ? { ...next, items: [...was.items, ...next.items] } : next,
@@ -212,7 +212,7 @@ function Requests({
         setBusy(false);
       }
     },
-    [companyId, tr],
+    [workspaceId, tr],
   );
   useEffect(() => {
     void load();
@@ -226,7 +226,7 @@ function Requests({
   if (view === 'new')
     return (
       <NewRequest
-        companyId={companyId}
+        workspaceId={workspaceId}
         onClose={onClose}
         onBack={() => setView('list')}
         onSaved={saved}
@@ -322,12 +322,12 @@ const today = () => {
 };
 
 function NewRequest({
-  companyId,
+  workspaceId,
   onClose,
   onBack,
   onSaved,
 }: {
-  companyId: string;
+  workspaceId: string;
   onClose: () => void;
   onBack: () => void;
   onSaved: () => void;
@@ -336,7 +336,7 @@ function NewRequest({
   const [picked, setPicked] = useState<PickedContact | null>(null);
   const { save, busy, error } = useSave(
     (f) =>
-      api(`/companies/${companyId}/privacy/requests`, {
+      api(`/workspaces/${workspaceId}/privacy/requests`, {
         method: 'POST',
         body: { contactId: picked?.id, kind: f.get('kind'), receivedOn: f.get('receivedOn') },
       }),
@@ -360,7 +360,7 @@ function NewRequest({
       }
     >
       <form id="new-request" className="stack" onSubmit={save} aria-label={title}>
-        <ContactPicker companyId={companyId} picked={picked} onPick={setPicked} />
+        <ContactPicker workspaceId={workspaceId} picked={picked} onPick={setPicked} />
         <label>
           {tr('privacy.whatWasAsked')}
           <select name="kind" defaultValue="access">
@@ -437,12 +437,12 @@ function Answer({
 }
 
 function DetailsDialog({
-  companyId,
+  workspaceId,
   details,
   onClose,
   onSaved,
 }: {
-  companyId: string;
+  workspaceId: string;
   details: PrivacyDetails;
   onClose: () => void;
   onSaved: () => void;
@@ -450,7 +450,7 @@ function DetailsDialog({
   const tr = useT();
   const { save, busy, error } = useSave(
     (f) =>
-      api(`/companies/${companyId}/privacy`, {
+      api(`/workspaces/${workspaceId}/privacy`, {
         method: 'PUT',
         body: {
           law: f.get('law'),
@@ -461,7 +461,7 @@ function DetailsDialog({
       }),
     onSaved,
   );
-  const title = tr('privacy.companyDetails');
+  const title = tr('privacy.workspaceDetails');
   return (
     <Modal
       label={title}
@@ -521,12 +521,12 @@ function DetailsDialog({
 
 /** How long to keep (criteria 23, 24): a shorter time shows what it deletes before it is saved. */
 function RetentionDialog({
-  companyId,
+  workspaceId,
   now,
   onClose,
   onSaved,
 }: {
-  companyId: string;
+  workspaceId: string;
   now: Retention;
   onClose: () => void;
   onSaved: () => void;
@@ -547,10 +547,12 @@ function RetentionDialog({
     try {
       if (asks && !preview) {
         setPreview(
-          await api<RetentionPreview>(`/companies/${companyId}/retention/preview?months=${months}`),
+          await api<RetentionPreview>(
+            `/workspaces/${workspaceId}/retention/preview?months=${months}`,
+          ),
         );
       } else {
-        await api(`/companies/${companyId}/retention`, { method: 'PUT', body: { months } });
+        await api(`/workspaces/${workspaceId}/retention`, { method: 'PUT', body: { months } });
         return onSaved();
       }
     } catch (err) {

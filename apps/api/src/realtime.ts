@@ -12,7 +12,7 @@ export interface RealtimeClient {
 
 /** Whether a session with `ctx` may see `event` (criterion 8). */
 export function visibleTo(ctx: TenantContext | null, event: RealtimeEvent): boolean {
-  return ctx?.companyIds.includes(event.companyId) ?? false;
+  return ctx?.workspaceIds.includes(event.workspaceId) ?? false;
 }
 
 /** One Redis subscription per api process, fanned out to its SSE streams (AD-016). */

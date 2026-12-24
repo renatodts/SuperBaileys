@@ -4,7 +4,7 @@ import { createGuardedAgent } from './client.js';
 import { assertHostAllowed, bareHost } from './guard.js';
 
 // The call of a flow's "HTTP request" step (51-http-integrations criteria 12-14): one guarded
-// request to an address a company admin typed. No redirects, no private hosts, a small answer.
+// request to an address a workspace admin typed. No redirects, no private hosts, a small answer.
 
 export const HTTP_TIMEOUT_MS = 15_000;
 export const HTTP_ANSWER_MAX = 256 * 1024;

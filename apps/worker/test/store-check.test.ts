@@ -62,7 +62,7 @@ const admin = {
 };
 const o = { cipher, simHosts: ['127.0.0.1'] };
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const sweep = (over: Partial<StoreCheckOptions> = {}) =>
   processStoreCheck(app.db, { type: 'store.check' }, { ...options, ...over });
@@ -98,7 +98,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 8 });
   await asOwner(async (tx) => {
-    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+    const [x] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     const [ana] = await tx
       .insert(schema.users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x' })
@@ -362,11 +362,11 @@ describe('the check', () => {
     expect(await status()).toMatchObject({ code: 'endless', running: false });
   });
 
-  it('is not made for a suspended company, one that is off, or with a key nobody can open (1)', async () => {
+  it('is not made for a suspended workspace, one that is off, or with a key nobody can open (1)', async () => {
     site(1);
     const suspend = (state: 'active' | 'archived') =>
       asOwner((tx) =>
-        tx.update(schema.companies).set({ status: state }).where(eq(schema.companies.id, id.x)),
+        tx.update(schema.workspaces).set({ status: state }).where(eq(schema.workspaces.id, id.x)),
       );
     await suspend('archived');
     sim.requests.length = 0;
@@ -382,7 +382,7 @@ describe('the check', () => {
     site(1);
     await sweep();
     const [c] = await people();
-    const of = { companyId: id.x };
+    const of = { workspaceId: id.x };
     expect(seen).toContainEqual({ ...of, kind: 'order', contactId: c?.id });
     expect(seen).toContainEqual({ ...of, kind: 'contact', contactId: c?.id });
     seen.length = 0;

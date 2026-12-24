@@ -385,14 +385,14 @@ describe('the guard (criteria 3, 4, PO condition 3)', () => {
     }
   });
 
-  it('refuses http and IP literals for a company server', async () => {
+  it('refuses http and IP literals for a workspace server', async () => {
     await expect(
       discoverTools({ url: `${sdkBase}/json-stateless`, headers: [], privateHosts: [] }),
     ).rejects.toMatchObject({ code: 'blocked_url' });
   });
 
-  it('normalizeMcpUrl: company and global rules', () => {
-    const company = { privateHosts: [], refuseHosts: ['litellm'] };
+  it('normalizeMcpUrl: workspace and global rules', () => {
+    const workspace = { privateHosts: [], refuseHosts: ['litellm'] };
     const global = { privateHosts: ['litellm'] };
     const code = (raw: string, o: Parameters<typeof normalizeMcpUrl>[1]) => {
       try {
@@ -402,14 +402,14 @@ describe('the guard (criteria 3, 4, PO condition 3)', () => {
         return (e as AiError).code;
       }
     };
-    expect(code('http://mcp.loja.com/mcp', company)).toBe('invalid_url');
-    expect(code('https://10.0.0.5/mcp', company)).toBe('blocked_url');
-    expect(code('https://litellm/mcp', company)).toBe('blocked_url');
-    expect(code('https://localhost/mcp', company)).toBe('blocked_url');
-    expect(code('https://u:p@mcp.loja.com/mcp', company)).toBe('invalid_url');
-    expect(code('https://mcp.loja.com/mcp#x', company)).toBe('invalid_url');
-    expect(code(`https://mcp.loja.com/${'a'.repeat(500)}`, company)).toBe('invalid_url');
-    expect(code('https://mcp.loja.com:8443/mcp?x=1', company)).toBe('ok');
+    expect(code('http://mcp.loja.com/mcp', workspace)).toBe('invalid_url');
+    expect(code('https://10.0.0.5/mcp', workspace)).toBe('blocked_url');
+    expect(code('https://litellm/mcp', workspace)).toBe('blocked_url');
+    expect(code('https://localhost/mcp', workspace)).toBe('blocked_url');
+    expect(code('https://u:p@mcp.loja.com/mcp', workspace)).toBe('invalid_url');
+    expect(code('https://mcp.loja.com/mcp#x', workspace)).toBe('invalid_url');
+    expect(code(`https://mcp.loja.com/${'a'.repeat(500)}`, workspace)).toBe('invalid_url');
+    expect(code('https://mcp.loja.com:8443/mcp?x=1', workspace)).toBe('ok');
     expect(code('https://litellm/mcp', global)).toBe('ok');
     expect(code('http://litellm:4000/mcp', global)).toBe('ok');
     expect(code('http://mcp.loja.com/mcp', global)).toBe('invalid_url');

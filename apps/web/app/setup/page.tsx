@@ -13,7 +13,7 @@ import { ErrorLine, Hint, useRunner } from '../ui';
 
 /**
  * First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code, and
- * with it the installation's first company (45-default-org criteria 1, 4), in the
+ * with it the installation's first workspace (45-default-org criteria 1, 4), in the
  * operation mode and the currency they pick (91-operation-mode criterion 7, 103-platform-currency 2).
  */
 export default function SetupPage() {
@@ -42,7 +42,7 @@ export default function SetupPage() {
           name: String(f.get('name') ?? ''),
           email: String(f.get('email') ?? ''),
           password: String(f.get('password') ?? ''),
-          companyName: String(f.get('companyName') ?? ''),
+          workspaceName: String(f.get('workspaceName') ?? ''),
           mode,
           currency: String(f.get('currency') ?? ''),
         },
@@ -85,9 +85,9 @@ export default function SetupPage() {
         <ModeCards legend={tr('mode.howWillYouUse')} value={mode} onChange={setMode} />
         <div className="setup-fields">
           <label>
-            {tr('auth.yourCompanysName')}
+            {tr('auth.yourWorkspacesName')}
             <input
-              name="companyName"
+              name="workspaceName"
               required
               maxLength={80}
               autoComplete="organization"

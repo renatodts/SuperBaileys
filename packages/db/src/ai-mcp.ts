@@ -19,19 +19,19 @@ import {
   aiAgentMcpTools,
   aiGlobalMcpServers,
   aiGlobalSkills,
-  companies,
   type McpToolRow,
   mcpServers,
   workspaceAiHidden,
+  workspaces,
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// MCP servers of AI agents (35-mcp-servers, AD-052): a company's servers, written by its admins
+// MCP servers of AI agents (35-mcp-servers, AD-052): a workspace's servers, written by its admins
 // and masters; the instance's global servers, written by the super-admin through the owner pool;
 // the agents' tool picks; what a workspace hides. Network calls are the caller's (packages/ai).
 
 export const MCP_CIPHER_INFO = 'mcp_servers/v1';
-export const MCP_SERVERS_PER_COMPANY = 20;
+export const MCP_SERVERS_PER_WORKSPACE = 20;
 export const MCP_GLOBAL_SERVERS_MAX = 20;
 export const MCP_HEADERS_MAX = 5;
 export const MCP_NAME_MAX = 60;
@@ -51,7 +51,7 @@ export const MCP_RESERVED_HEADERS = [
   'transfer-encoding',
 ];
 
-export type McpKind = 'company' | 'global';
+export type McpKind = 'workspace' | 'global';
 export interface McpHeader {
   name: string;
   value: string;
@@ -89,7 +89,7 @@ export interface McpServerView {
   status: string | null;
   statusAt: string | null;
   agents?: number;
-  dailyPerCompany?: number;
+  dailyPerWorkspace?: number;
   hidden?: boolean;
 }
 
@@ -97,7 +97,7 @@ const bad = () => new InboxError(400, 'invalid_mcp');
 const fold = (s: string) => s.toLocaleLowerCase('pt-BR');
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 const aadOf = (kind: McpKind, id: string) =>
-  `${kind === 'company' ? 'mcp_servers' : 'ai_global_mcp_servers'}:${id}:headers`;
+  `${kind === 'workspace' ? 'mcp_servers' : 'ai_global_mcp_servers'}:${id}:headers`;
 
 /** Why a tool can't be used; the panel says it by its code (65-i18n-web criterion 10). */
 export const MCP_REASON = {
@@ -213,7 +213,7 @@ type GlobalRow = typeof aiGlobalMcpServers.$inferSelect;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-function companyView(r: ServerRow, agents: number): McpServerView {
+function workspaceView(r: ServerRow, agents: number): McpServerView {
   return {
     id: r.id,
     name: r.name,
@@ -239,11 +239,11 @@ function adminView(r: GlobalRow, agents: number): McpServerView {
     status: r.status,
     statusAt: iso(r.statusAt),
     agents,
-    dailyPerCompany: r.dailyPerCompany,
+    dailyPerWorkspace: r.dailyPerWorkspace,
   };
 }
 
-/** A global server as a company sees it (criterion 26): never its URL or header names. */
+/** A global server as a workspace sees it (criterion 26): never its URL or header names. */
 function globalView(r: GlobalRow, hidden: boolean): McpServerView {
   return {
     id: r.id,
@@ -256,15 +256,15 @@ function globalView(r: GlobalRow, hidden: boolean): McpServerView {
   };
 }
 
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
 
 async function agentCounts(tx: Tx, kind: McpKind, ids: string[]) {
   if (ids.length === 0) return new Map<string, number>();
-  const col = kind === 'company' ? aiAgentMcpTools.serverId : aiAgentMcpTools.globalServerId;
+  const col = kind === 'workspace' ? aiAgentMcpTools.serverId : aiAgentMcpTools.globalServerId;
   const rows = await tx
     .select({ id: col, n: sql<number>`count(distinct ${aiAgentMcpTools.agentId})` })
     .from(aiAgentMcpTools)
@@ -282,11 +282,11 @@ export interface HiddenSets {
 }
 
 /** What a workspace hid (criteria 25, 29); read per turn. */
-export async function readHidden(tx: Tx, companyId: string): Promise<HiddenSets> {
+export async function readHidden(tx: Tx, workspaceId: string): Promise<HiddenSets> {
   const rows = await tx
     .select({ kind: workspaceAiHidden.kind, ref: workspaceAiHidden.ref })
     .from(workspaceAiHidden)
-    .where(eq(workspaceAiHidden.workspaceId, companyId));
+    .where(eq(workspaceAiHidden.workspaceId, workspaceId));
   const out: HiddenSets = { mcp: new Set(), skill: new Set(), tool: new Set() };
   for (const r of rows) {
     if (r.kind === 'mcp' || r.kind === 'skill' || r.kind === 'tool') out[r.kind].add(r.ref);
@@ -306,20 +306,20 @@ const listsOf = (h: HiddenSets): HiddenLists => ({
   tools: DEFAULT_TOOLS.filter((t) => h.tool.has(t)),
 });
 
-/** `GET /companies/:id/ai-hidden` (criterion 28): the workspace's admins. */
-export async function getHidden(tx: Tx, a: AiActor, companyId: string): Promise<HiddenLists> {
-  requireAdminOf(a, companyId);
-  return listsOf(await readHidden(tx, companyId));
+/** `GET /workspaces/:id/ai-hidden` (criterion 28): the workspace's admins. */
+export async function getHidden(tx: Tx, a: AiActor, workspaceId: string): Promise<HiddenLists> {
+  requireAdminOf(a, workspaceId);
+  return listsOf(await readHidden(tx, workspaceId));
 }
 
-/** `PUT /companies/:id/ai-hidden` (criteria 25, 28): replaces the lists, one audit row. */
+/** `PUT /workspaces/:id/ai-hidden` (criteria 25, 28): replaces the lists, one audit row. */
 export async function setHidden(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   input: HiddenLists,
 ): Promise<HiddenLists> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const invalid = () => new InboxError(400, 'invalid_hidden');
   const uniq = (xs: string[]) => new Set(xs).size === xs.length;
   if (!uniq(input.mcp) || !uniq(input.skills) || !uniq(input.tools)) throw invalid();
@@ -339,53 +339,53 @@ export async function setHidden(
       .where(inArray(aiGlobalSkills.id, input.skills));
     if (rows.length !== input.skills.length) throw invalid();
   }
-  const before = listsOf(await readHidden(tx, companyId));
-  await tx.delete(workspaceAiHidden).where(eq(workspaceAiHidden.workspaceId, companyId));
+  const before = listsOf(await readHidden(tx, workspaceId));
+  await tx.delete(workspaceAiHidden).where(eq(workspaceAiHidden.workspaceId, workspaceId));
   const rows = [
     ...input.mcp.map((ref) => ({ kind: 'mcp', ref })),
     ...input.skills.map((ref) => ({ kind: 'skill', ref })),
     ...input.tools.map((ref) => ({ kind: 'tool', ref })),
-  ].map((r) => ({ ...r, workspaceId: companyId }));
+  ].map((r) => ({ ...r, workspaceId: workspaceId }));
   if (rows.length > 0) await tx.insert(workspaceAiHidden).values(rows);
-  const after = listsOf(await readHidden(tx, companyId));
+  const after = listsOf(await readHidden(tx, workspaceId));
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     await audit(tx, a, {
-      companyId,
+      workspaceId,
       action: 'workspace_ai_hidden.update',
-      targetType: 'company',
-      targetId: companyId,
+      targetType: 'workspace',
+      targetId: workspaceId,
       detail: { mcp: after.mcp, skills: after.skills, tools: after.tools },
     });
   }
   return after;
 }
 
-// ------------------------------------------------------------------ company servers (S1)
+// ------------------------------------------------------------------ workspace servers (S1)
 
-/** `GET /mcp-servers` (criteria 1, 26): the company's servers and the global ones. */
+/** `GET /mcp-servers` (criteria 1, 26): the workspace's servers and the global ones. */
 export async function listMcpServers(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<{ items: McpServerView[]; globals: McpServerView[] }> {
-  requireAdminOf(a, companyId);
+  requireAdminOf(a, workspaceId);
   const rows = await tx
     .select()
     .from(mcpServers)
-    .where(eq(mcpServers.companyId, companyId))
+    .where(eq(mcpServers.workspaceId, workspaceId))
     .orderBy(asc(mcpServers.name), asc(mcpServers.id));
   const counts = await agentCounts(
     tx,
-    'company',
+    'workspace',
     rows.map((r) => r.id),
   );
-  const hidden = await readHidden(tx, companyId);
+  const hidden = await readHidden(tx, workspaceId);
   const glob = await tx
     .select()
     .from(aiGlobalMcpServers)
     .orderBy(asc(aiGlobalMcpServers.name), asc(aiGlobalMcpServers.id));
   return {
-    items: rows.map((r) => companyView(r, counts.get(r.id) ?? 0)),
+    items: rows.map((r) => workspaceView(r, counts.get(r.id) ?? 0)),
     // a hidden one stays in the list, to be shown again
     globals: glob.map((r) => globalView(r, hidden.mcp.has(r.id))),
   };
@@ -396,26 +396,26 @@ async function serverRow(tx: Tx, a: AiActor, id: string, lock = false): Promise<
   const q = tx.select().from(mcpServers).where(eq(mcpServers.id, id));
   const [row] = lock ? await q.for('update') : await q;
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
-async function companyNameTaken(tx: Tx, companyId: string, name: string, except?: string) {
+async function workspaceNameTaken(tx: Tx, workspaceId: string, name: string, except?: string) {
   const rows = await tx
     .select({ id: mcpServers.id })
     .from(mcpServers)
     .where(
-      and(eq(mcpServers.companyId, companyId), sql`lower(${mcpServers.name}) = ${fold(name)}`),
+      and(eq(mcpServers.workspaceId, workspaceId), sql`lower(${mcpServers.name}) = ${fold(name)}`),
     );
   return rows.some((r) => r.id !== except);
 }
 
 export interface UrlRules {
-  /** `AI_PRIVATE_HOSTS`: refused for a company server, allowed for a global one (criteria 3, 24). */
+  /** `AI_PRIVATE_HOSTS`: refused for a workspace server, allowed for a global one (criteria 3, 24). */
   privateHosts: readonly string[];
 }
 
-function companyUrl(raw: unknown, rules: UrlRules): string {
+function workspaceUrl(raw: unknown, rules: UrlRules): string {
   if (typeof raw !== 'string') throw new InboxError(400, 'invalid_url');
   try {
     return normalizeMcpUrl(raw, { privateHosts: [], refuseHosts: rules.privateHosts });
@@ -435,56 +435,56 @@ function globalUrl(raw: unknown, rules: UrlRules): string {
   }
 }
 
-/** `POST /mcp-servers` (criteria 2, 3): 20 per company, name unique (case ignored). */
+/** `POST /mcp-servers` (criteria 2, 3): 20 per workspace, name unique (case ignored). */
 export async function createMcpServer(
   tx: Tx,
   a: AiActor,
   cipher: AuthCipher,
   rules: UrlRules,
-  input: McpServerInput & { companyId: string },
+  input: McpServerInput & { workspaceId: string },
 ): Promise<McpServerView> {
-  requireAdminOf(a, input.companyId);
+  requireAdminOf(a, input.workspaceId);
   const name = cleanName(input.name);
-  const url = companyUrl(input.url, rules);
+  const url = workspaceUrl(input.url, rules);
   const { headers } = mergeHeaders(input.headers ?? [], [], false);
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, input.companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, input.workspaceId))
     .for('update');
   if (!co) throw new InboxError(404, 'not_found');
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(mcpServers)
-    .where(eq(mcpServers.companyId, co.id));
-  if (Number(n) >= MCP_SERVERS_PER_COMPANY) throw new InboxError(400, 'mcp_limit');
-  if (await companyNameTaken(tx, co.id, name)) throw new InboxError(409, 'name_taken');
+    .where(eq(mcpServers.workspaceId, co.id));
+  if (Number(n) >= MCP_SERVERS_PER_WORKSPACE) throw new InboxError(400, 'mcp_limit');
+  if (await workspaceNameTaken(tx, co.id, name)) throw new InboxError(409, 'name_taken');
   const id = randomUUID();
   const [row] = await tx
     .insert(mcpServers)
     .values({
       id,
-      companyId: co.id,
+      workspaceId: co.id,
       name,
       url,
-      ...seal(cipher, 'company', id, headers),
+      ...seal(cipher, 'workspace', id, headers),
     })
     .returning();
   if (!row) throw new Error('mcp server not stored');
   await audit(tx, a, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'mcp_server.create',
     targetType: 'mcp_server',
     targetId: id,
     detail: { name, headerNames: row.headerNames },
   });
-  return companyView(row, 0);
+  return workspaceView(row, 0);
 }
 
 export async function getMcpServer(tx: Tx, a: AiActor, id: string): Promise<McpServerView> {
   const row = await serverRow(tx, a, id);
-  const counts = await agentCounts(tx, 'company', [row.id]);
-  return companyView(row, counts.get(row.id) ?? 0);
+  const counts = await agentCounts(tx, 'workspace', [row.id]);
+  return workspaceView(row, counts.get(row.id) ?? 0);
 }
 
 export interface McpServerPatch {
@@ -503,8 +503,8 @@ export async function updateMcpServer(
   patch: McpServerPatch,
 ): Promise<{ item: McpServerView; headersDropped: string[]; rediscover: boolean }> {
   const row = await serverRow(tx, a, id, true);
-  const set = await patchSet(cipher, 'company', row, patch, (u) => companyUrl(u, rules));
-  if (set.values.name && (await companyNameTaken(tx, row.companyId, set.values.name, id))) {
+  const set = await patchSet(cipher, 'workspace', row, patch, (u) => workspaceUrl(u, rules));
+  if (set.values.name && (await workspaceNameTaken(tx, row.workspaceId, set.values.name, id))) {
     throw new InboxError(409, 'name_taken');
   }
   if (set.changed.length > 0) {
@@ -513,7 +513,7 @@ export async function updateMcpServer(
       .set({ ...set.values, updatedAt: new Date() })
       .where(eq(mcpServers.id, id));
     await audit(tx, a, {
-      companyId: row.companyId,
+      workspaceId: row.workspaceId,
       action: 'mcp_server.update',
       targetType: 'mcp_server',
       targetId: id,
@@ -531,7 +531,7 @@ export async function updateMcpServer(
   };
 }
 
-/** The columns a patch writes, for a company or a global row (criteria 10, 10a). */
+/** The columns a patch writes, for a workspace or a global row (criteria 10, 10a). */
 async function patchSet(
   cipher: AuthCipher,
   kind: McpKind,
@@ -581,7 +581,7 @@ export async function deleteMcpServer(tx: Tx, a: AiActor, id: string): Promise<v
   const row = await serverRow(tx, a, id, true);
   await tx.delete(mcpServers).where(eq(mcpServers.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'mcp_server.delete',
     targetType: 'mcp_server',
     targetId: id,
@@ -592,7 +592,7 @@ export async function deleteMcpServer(tx: Tx, a: AiActor, id: string): Promise<v
 export interface McpDiscoveryTarget {
   id: string;
   kind: McpKind;
-  companyId: string | null;
+  workspaceId: string | null;
   url: string;
   headers: McpHeader[];
   /** The row's `updated_at` when read: a discovery result for an older row is dropped. */
@@ -600,7 +600,7 @@ export interface McpDiscoveryTarget {
 }
 
 /** What "Discover tools" calls (criterion 5); null headers when the key is unreadable. */
-export async function companyDiscoveryTarget(
+export async function workspaceDiscoveryTarget(
   tx: Tx,
   a: AiActor,
   cipher: AuthCipher,
@@ -610,10 +610,10 @@ export async function companyDiscoveryTarget(
   try {
     return {
       id: row.id,
-      kind: 'company',
-      companyId: row.companyId,
+      kind: 'workspace',
+      workspaceId: row.workspaceId,
       url: row.url,
-      headers: openHeaders(cipher, 'company', row.id, row.headers),
+      headers: openHeaders(cipher, 'workspace', row.id, row.headers),
       version: row.updatedAt.toISOString(),
     };
   } catch (err) {
@@ -628,7 +628,7 @@ export type DiscoveryOutcome = { tools: McpToolRow[] } | { code: string };
 
 /**
  * Stores a discovery result (criteria 5, 8): tools and `ok`, or the failure code with the tool
- * list kept. A row edited meanwhile keeps its own state. Company rows under the tenant, global
+ * list kept. A row edited meanwhile keeps its own state. Workspace rows under the tenant, global
  * rows through the owner pool.
  */
 export async function saveDiscovery(
@@ -643,7 +643,7 @@ export async function saveDiscovery(
     'tools' in outcome
       ? { tools: outcome.tools, toolsAt: now, status: 'ok', statusAt: now }
       : { status: outcome.code, statusAt: now };
-  if (kind === 'company') {
+  if (kind === 'workspace') {
     await tx
       .update(mcpServers)
       .set(values)
@@ -671,7 +671,7 @@ export async function saveDiscovery(
 }
 
 /**
- * A real turn's call of a company server (criteria 11a, 15): a failure stamps its code; a success
+ * A real turn's call of a workspace server (criteria 11a, 15): a failure stamps its code; a success
  * sets `ok` only when the status was something else (no write per successful call).
  */
 export async function recordMcpStatus(tx: Tx, serverId: string, code: string | 'ok') {
@@ -701,7 +701,7 @@ export async function recordMcpStatus(tx: Tx, serverId: string, code: string | '
 // Called by the super-admin's routes inside `withSystem` (the runtime role may only read them).
 
 export interface GlobalServerInput extends McpServerInput {
-  dailyPerCompany?: number;
+  dailyPerWorkspace?: number;
 }
 
 function cleanDaily(raw: unknown): number {
@@ -758,7 +758,7 @@ export async function createGlobalMcp(
   const name = cleanName(input.name);
   const url = globalUrl(input.url, rules);
   const { headers } = mergeHeaders(input.headers ?? [], [], false);
-  const dailyPerCompany = cleanDaily(input.dailyPerCompany);
+  const dailyPerWorkspace = cleanDaily(input.dailyPerWorkspace);
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_global_mcp_servers'))`);
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiGlobalMcpServers);
   if (Number(n) >= MCP_GLOBAL_SERVERS_MAX) throw new InboxError(400, 'mcp_limit');
@@ -766,7 +766,7 @@ export async function createGlobalMcp(
   const id = randomUUID();
   const [row] = await tx
     .insert(aiGlobalMcpServers)
-    .values({ id, name, url, dailyPerCompany, ...seal(cipher, 'global', id, headers) })
+    .values({ id, name, url, dailyPerWorkspace, ...seal(cipher, 'global', id, headers) })
     .returning();
   if (!row) throw new Error('global mcp server not stored');
   await audit(tx, a, {
@@ -784,16 +784,16 @@ export async function updateGlobalMcp(
   cipher: AuthCipher,
   rules: UrlRules,
   id: string,
-  patch: McpServerPatch & { dailyPerCompany?: number },
+  patch: McpServerPatch & { dailyPerWorkspace?: number },
 ): Promise<{ item: McpServerView; headersDropped: string[]; rediscover: boolean }> {
   const row = await globalRow(tx, id, true);
   const set = await patchSet(cipher, 'global', row, patch, (u) => globalUrl(u, rules));
   const values: Partial<typeof aiGlobalMcpServers.$inferInsert> = { ...set.values };
-  if (patch.dailyPerCompany !== undefined) {
-    const d = cleanDaily(patch.dailyPerCompany);
-    if (d !== row.dailyPerCompany) {
-      values.dailyPerCompany = d;
-      set.changed.push('dailyPerCompany');
+  if (patch.dailyPerWorkspace !== undefined) {
+    const d = cleanDaily(patch.dailyPerWorkspace);
+    if (d !== row.dailyPerWorkspace) {
+      values.dailyPerWorkspace = d;
+      set.changed.push('dailyPerWorkspace');
     }
   }
   if (values.name && (await globalNameTaken(tx, values.name, id))) {
@@ -822,7 +822,7 @@ export async function updateGlobalMcp(
   };
 }
 
-/** Leaves every agent of every company (FK cascade); the delete dialog counts them first. */
+/** Leaves every agent of every workspace (FK cascade); the delete dialog counts them first. */
 export async function deleteGlobalMcp(tx: Tx, a: AuditActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalMcpServers).where(eq(aiGlobalMcpServers.id, id));
@@ -844,7 +844,7 @@ export async function globalDiscoveryTarget(
     return {
       id: row.id,
       kind: 'global',
-      companyId: null,
+      workspaceId: null,
       url: row.url,
       headers: openHeaders(cipher, 'global', row.id, row.headers),
       version: row.updatedAt.toISOString(),
@@ -881,11 +881,11 @@ export interface McpPickView extends McpPick {
 
 /**
  * Checks an agent's MCP picks (criterion 12): at most 30, no repeats, each a usable tool in the
- * cached list of a server of the agent's company or of a global server the workspace did not hide.
+ * cached list of a server of the agent's workspace or of a global server the workspace did not hide.
  */
 export async function checkAgentMcp(
   tx: Tx,
-  agent: { companyId: string },
+  agent: { workspaceId: string },
   picks: McpPick[],
   /** Picks already stored stay even when hidden or gone (criterion 25: unhiding restores). */
   keep: McpPick[] = [],
@@ -926,12 +926,12 @@ interface ServerInfo {
   name: string;
   tools: McpToolRow[];
   hidden: boolean;
-  dailyPerCompany: number | null;
+  dailyPerWorkspace: number | null;
 }
 
 async function usableServers(
   tx: Tx,
-  agent: { companyId: string },
+  agent: { workspaceId: string },
   picks: { serverId: string; global: boolean }[],
 ): Promise<Map<string, ServerInfo>> {
   const own = [...new Set(picks.filter((p) => !p.global).map((p) => p.serverId))];
@@ -941,24 +941,24 @@ async function usableServers(
     const rows = await tx
       .select({ id: mcpServers.id, name: mcpServers.name, tools: mcpServers.tools })
       .from(mcpServers)
-      .where(and(eq(mcpServers.companyId, agent.companyId), inArray(mcpServers.id, own)));
+      .where(and(eq(mcpServers.workspaceId, agent.workspaceId), inArray(mcpServers.id, own)));
     for (const r of rows) {
       out.set(`false:${r.id}`, {
         name: r.name,
         tools: r.tools,
         hidden: false,
-        dailyPerCompany: null,
+        dailyPerWorkspace: null,
       });
     }
   }
   if (glob.length > 0) {
-    const hidden = await readHidden(tx, agent.companyId);
+    const hidden = await readHidden(tx, agent.workspaceId);
     const rows = await tx
       .select({
         id: aiGlobalMcpServers.id,
         name: aiGlobalMcpServers.name,
         tools: aiGlobalMcpServers.tools,
-        daily: aiGlobalMcpServers.dailyPerCompany,
+        daily: aiGlobalMcpServers.dailyPerWorkspace,
       })
       .from(aiGlobalMcpServers)
       .where(inArray(aiGlobalMcpServers.id, glob));
@@ -967,7 +967,7 @@ async function usableServers(
         name: r.name,
         tools: r.tools,
         hidden: hidden.mcp.has(r.id),
-        dailyPerCompany: r.daily,
+        dailyPerWorkspace: r.daily,
       });
     }
   }
@@ -977,7 +977,7 @@ async function usableServers(
 /** Replaces the agent's MCP picks (criterion 12). */
 export async function setAgentMcp(
   tx: Tx,
-  agent: { id: string; companyId: string },
+  agent: { id: string; workspaceId: string },
   picks: McpPick[],
 ): Promise<void> {
   await tx.delete(aiAgentMcpTools).where(eq(aiAgentMcpTools.agentId, agent.id));
@@ -987,7 +987,7 @@ export async function setAgentMcp(
   await tx.insert(aiAgentMcpTools).values(
     picks.map((p, i) => ({
       createdAt: new Date(base + i),
-      companyId: agent.companyId,
+      workspaceId: agent.workspaceId,
       agentId: agent.id,
       serverId: p.global ? null : p.serverId,
       globalServerId: p.global ? p.serverId : null,
@@ -1020,7 +1020,7 @@ export async function agentMcpPicks(tx: Tx, agentId: string): Promise<McpPick[]>
 /** The picks as the agent page shows them (criteria 12, 27): available or why not. */
 export async function agentMcpView(
   tx: Tx,
-  agent: { companyId: string },
+  agent: { workspaceId: string },
   picks: McpPick[],
 ): Promise<McpPickView[]> {
   const servers = await usableServers(tx, agent, picks);
@@ -1049,8 +1049,8 @@ export interface McpEntry {
   tool: string;
   readOnly: boolean;
   label: string;
-  /** Global servers: calls per company per UTC day (criterion 24a). */
-  dailyPerCompany: number | null;
+  /** Global servers: calls per workspace per UTC day (criterion 24a). */
+  dailyPerWorkspace: number | null;
   /** A write in a planned turn: at once, or after its messages leave (56 criterion 12). */
   runMode: McpRunMode;
 }
@@ -1058,7 +1058,7 @@ export interface McpEntry {
 /** The MCP tools a turn offers (criterion 13): picks still listed, usable and not hidden. */
 export async function mcpSetup(
   tx: Tx,
-  agent: { companyId: string },
+  agent: { workspaceId: string },
   picks: McpPick[],
 ): Promise<{ specs: AiToolSpec[]; entries: McpEntry[] }> {
   if (picks.length === 0) return { specs: [], entries: [] };
@@ -1080,7 +1080,7 @@ export async function mcpSetup(
       tool: t.name,
       readOnly: t.readOnly,
       label: mcpLabel(s.name, t),
-      dailyPerCompany: s.dailyPerCompany,
+      dailyPerWorkspace: s.dailyPerWorkspace,
       runMode: t.readOnly ? 'now' : (p.runMode ?? 'now'),
     });
   }
@@ -1101,5 +1101,5 @@ export async function mcpCallTarget(
     return r ? { url: r.url, headers: openHeaders(cipher, 'global', r.id, r.headers) } : null;
   }
   const [r] = await tx.select().from(mcpServers).where(eq(mcpServers.id, entry.serverId));
-  return r ? { url: r.url, headers: openHeaders(cipher, 'company', r.id, r.headers) } : null;
+  return r ? { url: r.url, headers: openHeaders(cipher, 'workspace', r.id, r.headers) } : null;
 }

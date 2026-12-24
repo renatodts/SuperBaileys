@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fieldsToSend, invalidFieldText } from '../lib/field-input';
 import { en, pt } from './tr';
 
-// 65-i18n-web criterion 13: the company's own number and amount fields, typed in each language.
+// 65-i18n-web criterion 13: the workspace's own number and amount fields, typed in each language.
 
 const number = { key: 'n', label: 'Seats', type: 'number' } as const;
 const money = { key: 'm', label: 'Fee', type: 'money' } as const;

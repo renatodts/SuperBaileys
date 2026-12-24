@@ -35,12 +35,12 @@ async function call<T>(page: Page, method: string, path: string, data?: object) 
 const login = (page: Page) =>
   call(page, 'POST', '/auth/login', { email: E2E_EMAIL, password: E2E_PASSWORD });
 
-/** The company's store on, taking sales and sending orders; `to` is where it sends them. */
-async function storeOn(page: Page, companyId: string, baseURL: string | undefined) {
+/** The workspace's store on, taking sales and sending orders; `to` is where it sends them. */
+async function storeOn(page: Page, workspaceId: string, baseURL: string | undefined) {
   const { store } = await call<{ store: { id: string } | null }>(
     page,
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -52,7 +52,7 @@ async function storeOn(page: Page, companyId: string, baseURL: string | undefine
   };
   const { id } = store
     ? await call<{ id: string }>(page, 'PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>(page, 'POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>(page, 'POST', '/stores', { workspaceId, ...data });
   await call(page, 'POST', `/stores/${id}/active`, { active: true });
   await call(page, 'POST', `/stores/${id}/sending`, { sending: true });
   return {
@@ -108,7 +108,7 @@ test('sells without leaving the conversation: new deal, close, send, paid (9, 10
   await login(page);
   const s = seeded();
   const title = `Caneca ${test.info().project.name}`;
-  const { to, off } = await storeOn(page, s.companyId, baseURL);
+  const { to, off } = await storeOn(page, s.workspaceId, baseURL);
   const opened: string[] = [];
   page.context().on('page', (p) => opened.push(p.url()));
   try {

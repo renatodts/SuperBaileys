@@ -6,10 +6,9 @@ import type { Tx } from './client.js';
 import { inGroupsOf, loadPerson, ordersOf, type Person, whoIs, wroteInGroup } from './erasure.js';
 import { type Actor, InboxError, type InboxTenant } from './inbox.js';
 import { cardIds, withoutMentions } from './person-keys.js';
-import { companyPrivacy, fulfil, type PrivacyLaw, recipientsOf } from './privacy-requests.js';
+import { fulfil, type PrivacyLaw, recipientsOf, workspacePrivacy } from './privacy-requests.js';
 import {
   botRuns,
-  companies,
   contactTags,
   conversations,
   customFields,
@@ -25,6 +24,7 @@ import {
   waGroupParticipants,
   waGroups,
   waNumbers,
+  workspaces,
 } from './schema.js';
 import { unsigned } from './signature.js';
 import type { StoredVotes } from './special.js';
@@ -59,7 +59,7 @@ export interface PersonFile {
 
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 
-/** The fields with the names the company gave them; one that was deleted keeps no value to show. */
+/** The fields with the names the workspace gave them; one that was deleted keeps no value to show. */
 const labelled = (defs: { key: string; label: string }[], values: unknown) =>
   defs.flatMap((d) => {
     const value = (values as Record<string, unknown>)[d.key];
@@ -70,7 +70,7 @@ const labelled = (defs: { key: string; label: string }[], values: unknown) =>
 export async function claimPersonData(tx: Tx, actor: Actor, contactId: string): Promise<void> {
   const c = await loadPerson(tx, actor, contactId);
   await audit(tx, actor, {
-    companyId: c.companyId,
+    workspaceId: c.workspaceId,
     action: 'contact.data_export',
     targetType: 'contact',
     targetId: c.id,
@@ -86,16 +86,16 @@ export async function personDataDone(tx: Tx, actor: Actor, contactId: string): P
 export async function planPersonData(tx: Tx, actor: Actor, contactId: string): Promise<PersonPlan> {
   const c = await loadPerson(tx, actor, contactId);
   const p = await whoIs(tx, c);
-  const { companyId } = c;
-  const [company] = await tx
-    .select({ name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, companyId));
-  const { details } = await companyPrivacy(tx, actor, companyId);
+  const { workspaceId } = c;
+  const [workspace] = await tx
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  const { details } = await workspacePrivacy(tx, actor, workspaceId);
   const defs = await tx
     .select()
     .from(customFields)
-    .where(eq(customFields.companyId, companyId))
+    .where(eq(customFields.workspaceId, workspaceId))
     .orderBy(asc(customFields.position));
   const tagged = await tx
     .select({ name: tags.name })
@@ -130,12 +130,12 @@ export async function planPersonData(tx: Tx, actor: Actor, contactId: string): P
     ? await tx
         .select({ id: messages.id })
         .from(messages)
-        .where(and(inGroupsOf(companyId), wroteInGroup(p.waIds)))
+        .where(and(inGroupsOf(workspaceId), wroteInGroup(p.waIds)))
         .orderBy(asc(messages.createdAt), asc(messages.id))
     : [];
   const chatIds = chats.map(({ v }) => v.id);
   return {
-    companyId,
+    workspaceId,
     contactId: c.id,
     chats: new Map(chatIds.map((id, i) => [id, i + 1])),
     waIds: p.waIds,
@@ -144,8 +144,8 @@ export async function planPersonData(tx: Tx, actor: Actor, contactId: string): P
     head: {
       format: PERSON_FORMAT,
       exportedAt: new Date().toISOString(),
-      company: {
-        name: details.controller || (company?.name ?? ''),
+      workspace: {
+        name: details.controller || (workspace?.name ?? ''),
         contact: details.contactEmail || null,
         law: details.law satisfies PrivacyLaw,
       },
@@ -165,11 +165,11 @@ export async function planPersonData(tx: Tx, actor: Actor, contactId: string): P
         since: iso(v.createdAt),
         lastMessageAt: iso(v.lastMessageAt),
       })),
-      deals: await dealsOf(tx, companyId, c.id),
+      deals: await dealsOf(tx, workspaceId, c.id),
       orders: orders.map((o) => orderOf(o, p)),
-      groups: await groupsOf(tx, companyId, p.waIds),
-      groupReactions: await reactionsInGroups(tx, companyId, p.waIds),
-      botAnswers: await botAnswers(tx, companyId, chatIds, p.waIds),
+      groups: await groupsOf(tx, workspaceId, p.waIds),
+      groupReactions: await reactionsInGroups(tx, workspaceId, p.waIds),
+      botAnswers: await botAnswers(tx, workspaceId, chatIds, p.waIds),
       requests: asked.map((r) => ({
         kind: r.kind,
         receivedOn: r.receivedOn,
@@ -177,7 +177,7 @@ export async function planPersonData(tx: Tx, actor: Actor, contactId: string): P
         outcome: r.outcome,
         closedAt: iso(r.closedAt),
       })),
-      receivedBy: await recipientsOf(tx, companyId),
+      receivedBy: await recipientsOf(tx, workspaceId),
     },
   };
 }
@@ -208,7 +208,7 @@ function orderOf(o: typeof storeOrders.$inferSelect, p: Person) {
 }
 
 /** The groups they are in, also where they never wrote. */
-async function groupsOf(tx: Tx, companyId: string, waIds: string[]) {
+async function groupsOf(tx: Tx, workspaceId: string, waIds: string[]) {
   if (waIds.length === 0) return [];
   const rows = await tx
     .select({ group: waGroups.subject, name: waGroupParticipants.name })
@@ -216,7 +216,7 @@ async function groupsOf(tx: Tx, companyId: string, waIds: string[]) {
     .innerJoin(waGroups, eq(waGroups.id, waGroupParticipants.groupId))
     .where(
       and(
-        eq(waGroupParticipants.companyId, companyId),
+        eq(waGroupParticipants.workspaceId, workspaceId),
         or(inArray(waGroupParticipants.jid, waIds), inArray(waGroupParticipants.altJid, waIds)),
       ),
     )
@@ -225,7 +225,7 @@ async function groupsOf(tx: Tx, companyId: string, waIds: string[]) {
 }
 
 /** What they reacted or voted on messages of others, which are not in the copy. */
-async function reactionsInGroups(tx: Tx, companyId: string, waIds: string[]) {
+async function reactionsInGroups(tx: Tx, workspaceId: string, waIds: string[]) {
   if (waIds.length === 0) return [];
   const keys = sql`${sql.param(waIds)}::text[]`;
   const rows = await tx
@@ -235,7 +235,7 @@ async function reactionsInGroups(tx: Tx, companyId: string, waIds: string[]) {
     .innerJoin(waGroups, eq(waGroups.id, conversations.groupId))
     .where(
       and(
-        eq(messages.companyId, companyId),
+        eq(messages.workspaceId, workspaceId),
         or(
           sql`${messages.payload} -> 'reactions' ?| ${keys}`,
           sql`${messages.payload} -> 'votes' ?| ${keys}`,
@@ -257,13 +257,13 @@ async function reactionsInGroups(tx: Tx, companyId: string, waIds: string[]) {
 }
 
 /** What they answered to the questions of bots. */
-async function botAnswers(tx: Tx, companyId: string, chatIds: string[], waIds: string[]) {
+async function botAnswers(tx: Tx, workspaceId: string, chatIds: string[], waIds: string[]) {
   const rows = await tx
     .select({ state: botRuns.state, at: botRuns.startedAt })
     .from(botRuns)
     .where(
       and(
-        eq(botRuns.companyId, companyId),
+        eq(botRuns.workspaceId, workspaceId),
         or(
           and(inArray(botRuns.conversationId, chatIds), isNull(botRuns.participant)),
           inArray(botRuns.participant, waIds),
@@ -280,11 +280,11 @@ async function botAnswers(tx: Tx, companyId: string, chatIds: string[], waIds: s
   );
 }
 
-async function dealsOf(tx: Tx, companyId: string, contactId: string) {
+async function dealsOf(tx: Tx, workspaceId: string, contactId: string) {
   const defs = await tx
     .select()
     .from(dealFields)
-    .where(eq(dealFields.companyId, companyId))
+    .where(eq(dealFields.workspaceId, workspaceId))
     .orderBy(asc(dealFields.position));
   const rows = await tx
     .select({ d: deals, stage: stages.name, pipeline: pipelines.name })

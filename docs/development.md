@@ -2,11 +2,11 @@
 
 Run SuperBaileys locally, test changes and find the services behind the inbox.
 
-| Section                               | What                            |
-| ------------------------------------- | ------------------------------- |
-| [Develop](#develop)                   | Local setup and test commands   |
-| [Layout](#layout)                     | Services and shared packages    |
-| [Tenant isolation](#tenant-isolation) | How company data stays separate |
+| Section                               | What                              |
+| ------------------------------------- | --------------------------------- |
+| [Develop](#develop)                   | Local setup and test commands     |
+| [Layout](#layout)                     | Services and shared packages      |
+| [Tenant isolation](#tenant-isolation) | How workspace data stays separate |
 
 ## Develop
 
@@ -86,6 +86,6 @@ See [project state](../.specs/STATE.md) and [feature plans](../.specs/features) 
 
 ## Tenant isolation
 
-Every table of a company carries `company_id` and has forced row level security. Runtime code reaches them only through
-`withTenant(db, { companyIds }, fn)`. A test fails if a new table misses the policies
+Every table of a workspace carries `workspace_id` and has forced row level security. Runtime code reaches them only through
+`withTenant(db, { workspaceIds }, fn)`. A test fails if a new table misses the policies
 (see AD-003 in `.specs/STATE.md`).

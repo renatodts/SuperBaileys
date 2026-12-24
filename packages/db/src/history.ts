@@ -130,7 +130,7 @@ export async function requestHistory(
   const [c] = await tx
     .select({
       id: conversations.id,
-      companyId: conversations.companyId,
+      workspaceId: conversations.workspaceId,
       numberId: conversations.waNumberId,
       contactId: conversations.contactId,
       groupId: conversations.groupId,
@@ -157,7 +157,7 @@ export async function requestHistory(
     .where(eq(conversations.id, c.id));
   return {
     fetch: {
-      companyId: c.companyId,
+      workspaceId: c.workspaceId,
       numberId: c.numberId,
       conversationId: c.id,
       ...chat,
@@ -232,12 +232,12 @@ export async function ingestHistoryBatch(
   sorted.forEach((m, i) => {
     if (m.fromMe) lastMine = i;
   });
-  return withTenant(appDb, { companyIds: [batch.companyId] }, async (tx) => {
+  return withTenant(appDb, { workspaceIds: [batch.workspaceId] }, async (tx) => {
     const changed = new Map<string, Changed>();
     // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
     const inserted = new Map<string, number>();
-    // older than the company keeps (93-privacy criterion 25): it would be deleted tomorrow
-    const since = await keptSince(tx, batch.companyId, now);
+    // older than the workspace keeps (93-privacy criterion 25): it would be deleted tomorrow
+    const since = await keptSince(tx, batch.workspaceId, now);
     const tooOld = (m: { timestamp: number }) => !!since && m.timestamp * 1000 < since.getTime();
     for (const [i, m] of sorted.entries()) {
       if (tooOld(m)) continue;
@@ -276,7 +276,7 @@ export async function ingestHistoryBatch(
                 : null;
         const prev = anchorOf(c.historyAnchor);
         const anchor =
-          // what was left out is asked again if the company keeps more later
+          // what was left out is asked again if the workspace keeps more later
           batch.oldest &&
           !sorted.some(tooOld) &&
           (!prev || batch.oldest.timestampMs < prev.timestampMs)
@@ -292,7 +292,7 @@ export async function ingestHistoryBatch(
             })
             .where(eq(conversations.id, c.id));
           changed.set(c.id, {
-            companyId: batch.companyId,
+            workspaceId: batch.workspaceId,
             conversationId: c.id,
           });
         }

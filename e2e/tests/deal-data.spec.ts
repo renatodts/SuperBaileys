@@ -36,13 +36,13 @@ let made: string[] = [];
 test.beforeEach(async ({ page }) => {
   made = [];
   await login(page, E2E_EMAIL);
-  const companyId = seeded().companyId;
+  const workspaceId = seeded().workspaceId;
   const tag = test.info().project.name;
   for (const f of [
     { key: `cep_${tag}`, label: 'CEP da entrega', type: 'text' },
     { key: `origem_${tag}`, label: 'Origem', type: 'select', options: ['Site', 'Loja'] },
   ]) {
-    made.push(`/deal-fields/${(await post(page, '/deal-fields', { companyId, ...f })).id}`);
+    made.push(`/deal-fields/${(await post(page, '/deal-fields', { workspaceId, ...f })).id}`);
   }
 });
 test.afterEach(async ({ page }) => {
@@ -50,9 +50,9 @@ test.afterEach(async ({ page }) => {
 });
 
 test('the block fills owner, date and fields, and "Test" says them (1, 7)', async ({ page }) => {
-  const { companyId } = seeded();
+  const { workspaceId } = seeded();
   const bot = await post(page, '/bot-agents', {
-    companyId,
+    workspaceId,
     name: `Dados ${test.info().project.name}`,
   });
   made.push(`/bot-agents/${bot.id}`);

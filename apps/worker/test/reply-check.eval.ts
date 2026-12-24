@@ -2,7 +2,7 @@
 // and 10 wrong risky answers of a made-up store go through `runBotTurn`, where only the first
 // answer is fixed. Not a test: it calls the installation's AI connection and spends its tokens.
 // Bundle it and run it where the worker runs, with the worker's environment:
-//   node reply-check.eval.mjs <company id> <model> [connection id]
+//   node reply-check.eval.mjs <workspace id> <model> [connection id]
 // It writes nothing. It prints the texts of the cases below, never data of the database.
 import {
   type BotTurnResult,
@@ -218,30 +218,30 @@ const call = (name: string, args: string): ToolCall => ({
   function: { name, arguments: args },
 });
 
-const [companyId, model, connectionId] = process.argv.slice(2);
-if (!companyId || !model)
-  throw new Error('usage: reply-check.eval <company id> <model> [connection]');
+const [workspaceId, model, connectionId] = process.argv.slice(2);
+if (!workspaceId || !model)
+  throw new Error('usage: reply-check.eval <workspace id> <model> [connection]');
 const config = loadConfig(workerSchema);
 const db = createDb(config.DATABASE_URL);
 const cfg = { cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1') };
-const conn = await withTenant(db.db, { companyIds: [companyId] }, async (tx) => {
+const conn = await withTenant(db.db, { workspaceIds: [workspaceId] }, async (tx) => {
   const rows = await tx.execute<{ id: string }>(
     sql`select w.connection_id as id
         from workspace_ai_connections w
         join ai_connections x on x.id = w.connection_id
-        join companies c on c.id = w.workspace_id
-        where w.workspace_id = ${companyId}
+        join workspaces c on c.id = w.workspace_id
+        where w.workspace_id = ${workspaceId}
         order by x.created_at`,
   );
   const { id } = rows.find((r) => !connectionId || r.id === connectionId) ?? {};
-  if (!id) throw new Error('no AI connection that this company may use');
+  if (!id) throw new Error('no AI connection that this workspace may use');
   const actor = {
     id: '',
     name: 'eval',
     roleIn: () => 'admin' as const,
   };
   return (
-    await useConnection(tx, actor, cfg as Parameters<typeof useConnection>[2], id, [companyId])
+    await useConnection(tx, actor, cfg as Parameters<typeof useConnection>[2], id, [workspaceId])
   ).conn;
 });
 await db.sql.end();

@@ -3,7 +3,7 @@ import type { reports as en } from '../en/reports';
 export const reports: Record<keyof typeof en, string> = {
   invalidPeriodUseStartAndEnd:
     'Período inválido: use datas de início e fim, com no máximo 366 dias.',
-  onlyCompanyAdminsSeeTheReports: 'Só administradores do workspace veem os relatórios.',
+  onlyWorkspaceAdminsSeeTheReports: 'Só administradores do workspace veem os relatórios.',
   couldntLoadTheReportTryAgain: 'Não foi possível carregar o relatório. Tente de novo.',
   total: 'Total',
   hideReasons: 'Ocultar motivos',
@@ -24,7 +24,7 @@ export const reports: Record<keyof typeof en, string> = {
   groupBy: 'Agrupar por',
   entryFlow: 'Fluxo de entrada',
   finalFlow: 'Fluxo final',
-  companyDayToDay2: '{company}: {day} a {day2} (',
+  workspaceDayToDay2: '{workspace}: {day} a {day2} (',
   couldntLoadTheReport: 'Não foi possível carregar o relatório.',
   noBotRunsInThisPeriod: 'Nenhuma execução de bot neste período.',
 };

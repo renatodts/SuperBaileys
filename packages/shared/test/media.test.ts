@@ -2,7 +2,7 @@ import type { S3Client } from '@aws-sdk/client-s3';
 import { expect, it } from 'vitest';
 import { deleteFilesUnder } from '../src/media.js';
 
-// 93-privacy criterion 31: the files of a company that is erased, all pages of them, and nobody else's.
+// 93-privacy criterion 31: the files of a workspace that is erased, all pages of them, and nobody else's.
 
 const ID = '0b6f1f5e-7c1d-4b36-9a55-0d6a1c2f3e4a';
 

@@ -30,7 +30,7 @@ import {
   readAiSettings,
   setAgentSkills,
 } from './ai-tools.js';
-import type { CompanyRole } from './auth.js';
+import type { WorkspaceRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
@@ -42,8 +42,8 @@ import {
   aiConnections,
   aiTranscription,
   aiUsage,
-  companies,
   workspaceAiConnections,
+  workspaces,
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -70,8 +70,8 @@ export const IMAGE_MODELS_MAX = 50;
 export interface AiActor {
   id: string;
   name: string;
-  /** Role in a company. */
-  roleIn: (companyId: string) => CompanyRole | null;
+  /** Role in a workspace. */
+  roleIn: (workspaceId: string) => WorkspaceRole | null;
 }
 
 export type KeyState = 'ok' | 'none' | 'unreadable';
@@ -84,9 +84,9 @@ export interface ConnectionItem {
   keyState: KeyState;
   keyHint: string | null;
   defaultModel: string | null;
-  monthlyTokensPerCompany: number;
-  /** 27-audio-transcription door 3: audio minutes per company per UTC month; 0 blocks. */
-  monthlyAudioMinutesPerCompany: number;
+  monthlyTokensPerWorkspace: number;
+  /** 27-audio-transcription door 3: audio minutes per workspace per UTC month; 0 blocks. */
+  monthlyAudioMinutesPerWorkspace: number;
   /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
   imageModels: string[];
   knownImageModels: string[];
@@ -115,8 +115,8 @@ export interface ConnectionInput {
   baseUrl?: string | undefined;
   apiKey?: string | null | undefined;
   defaultModel?: string | null | undefined;
-  monthlyTokensPerCompany?: number | undefined;
-  monthlyAudioMinutesPerCompany?: number | undefined;
+  monthlyTokensPerWorkspace?: number | undefined;
+  monthlyAudioMinutesPerWorkspace?: number | undefined;
   imageModels?: string[] | undefined;
 }
 
@@ -127,15 +127,15 @@ export interface AiConfig {
 
 export const keyAad = (id: string) => `ai_connections:${id}:api_key`;
 
-/** Those of `companyIds` that the caller administers; 403 without any (criterion 9). */
-function administered(a: AiActor, companyIds: string[]): string[] {
-  const ids = companyIds.filter((c) => a.roleIn(c) === 'admin');
+/** Those of `workspaceIds` that the caller administers; 403 without any (criterion 9). */
+function administered(a: AiActor, workspaceIds: string[]): string[] {
+  const ids = workspaceIds.filter((c) => a.roleIn(c) === 'admin');
   if (ids.length === 0) throw new InboxError(403, 'forbidden');
   return ids;
 }
 
 /** The connections these workspaces may use, by name: the one way a workspace gets to one. */
-export function allowedConnections(tx: Tx, companyIds: string[], id?: string) {
+export function allowedConnections(tx: Tx, workspaceIds: string[], id?: string) {
   return tx
     .select()
     .from(aiConnections)
@@ -147,7 +147,7 @@ export function allowedConnections(tx: Tx, companyIds: string[], id?: string) {
           tx
             .select({ id: workspaceAiConnections.connectionId })
             .from(workspaceAiConnections)
-            .where(inArray(workspaceAiConnections.workspaceId, companyIds)),
+            .where(inArray(workspaceAiConnections.workspaceId, workspaceIds)),
         ),
       ),
     )
@@ -155,23 +155,23 @@ export function allowedConnections(tx: Tx, companyIds: string[], id?: string) {
 }
 
 /** One of them, held until the end of the transaction, so nobody takes it away meanwhile. */
-export async function holdConnection(tx: Tx, companyId: string, id: string) {
+export async function holdConnection(tx: Tx, workspaceId: string, id: string) {
   const [held] = await tx
     .select({ id: workspaceAiConnections.connectionId })
     .from(workspaceAiConnections)
     .where(
       and(
-        eq(workspaceAiConnections.workspaceId, companyId),
+        eq(workspaceAiConnections.workspaceId, workspaceId),
         eq(workspaceAiConnections.connectionId, id),
       ),
     )
     .for('share');
-  return held ? (await allowedConnections(tx, [companyId], id))[0] : undefined;
+  return held ? (await allowedConnections(tx, [workspaceId], id))[0] : undefined;
 }
 
-/** Admin of the company (masters: any); 404 when not visible, 403 when visible but not admin. */
-function requireAdminOf(a: AiActor, companyId: string): void {
-  const role = a.roleIn(companyId);
+/** Admin of the workspace (masters: any); 404 when not visible, 403 when visible but not admin. */
+function requireAdminOf(a: AiActor, workspaceId: string): void {
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
 }
@@ -224,7 +224,7 @@ export const readsImages = (
   (connection.imageModels.includes(agent.model) ||
     connection.knownImageModels.includes(agent.model));
 
-/** Audio minutes per company per month (27-audio-transcription criterion 25). */
+/** Audio minutes per workspace per month (27-audio-transcription criterion 25). */
 function cleanAudioMinutes(raw: number): number {
   if (!Number.isInteger(raw) || raw < 0 || raw > 100_000) {
     throw new InboxError(400, 'invalid_audio_minutes');
@@ -290,8 +290,8 @@ function itemOf(
     keyState: keyStateOf(cfg, row),
     keyHint: row.apiKey ? row.keyHint : null,
     defaultModel: row.defaultModel,
-    monthlyTokensPerCompany: row.monthlyTokensPerCompany,
-    monthlyAudioMinutesPerCompany: row.monthlyAudioMinutesPerCompany,
+    monthlyTokensPerWorkspace: row.monthlyTokensPerWorkspace,
+    monthlyAudioMinutesPerWorkspace: row.monthlyAudioMinutesPerWorkspace,
     imageModels: row.imageModels,
     knownImageModels: row.knownImageModels,
     agents,
@@ -309,9 +309,9 @@ function itemOf(
 export async function listConnections(
   tx: Tx,
   a: AiActor,
-  companyIds: string[],
+  workspaceIds: string[],
 ): Promise<ConnectionChoice[]> {
-  const rows = await allowedConnections(tx, administered(a, companyIds));
+  const rows = await allowedConnections(tx, administered(a, workspaceIds));
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -352,12 +352,12 @@ export async function platformConnections(
     .select()
     .from(aiConnections)
     .orderBy(asc(aiConnections.name), asc(aiConnections.id));
-  const workspaces = await tx
-    .select({ id: companies.id, name: companies.name })
-    .from(companies)
-    .where(and(eq(companies.status, 'active'), not(shutByOrganization)))
-    .orderBy(asc(companies.name), asc(companies.id));
-  return { connections: await itemsOf(tx, cfg, rows), workspaces };
+  const active = await tx
+    .select({ id: workspaces.id, name: workspaces.name })
+    .from(workspaces)
+    .where(and(eq(workspaces.status, 'active'), not(shutByOrganization)))
+    .orderBy(asc(workspaces.name), asc(workspaces.id));
+  return { connections: await itemsOf(tx, cfg, rows), workspaces: active };
 }
 
 async function lockedRow(tx: Tx, id: string) {
@@ -398,8 +398,8 @@ export async function createConnection(
   if (!presetBaseUrlOk(preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
   const key = input.apiKey ? cleanKey(input.apiKey) : null;
   const defaultModel = cleanModel(input.defaultModel, false);
-  const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
-  const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerCompany ?? 300);
+  const budget = cleanBudget(input.monthlyTokensPerWorkspace ?? DEFAULT_BUDGET);
+  const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerWorkspace ?? 300);
   const imageModels = cleanImageModels(input.imageModels ?? []);
   await lockConnections(tx);
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiConnections);
@@ -412,8 +412,8 @@ export async function createConnection(
       preset,
       baseUrl,
       defaultModel,
-      monthlyTokensPerCompany: budget,
-      monthlyAudioMinutesPerCompany: audioMinutes,
+      monthlyTokensPerWorkspace: budget,
+      monthlyAudioMinutesPerWorkspace: audioMinutes,
       imageModels,
     })
     .returning();
@@ -434,12 +434,12 @@ export async function createConnection(
     await tx.insert(workspaceAiConnections).select(
       tx
         .select({
-          workspaceId: companies.id,
+          workspaceId: workspaces.id,
           connectionId: sql`${row.id}::uuid`.as('connection_id'),
           createdAt: sql`now()`.as('created_at'),
         })
-        .from(companies)
-        .where(eq(companies.status, 'active')),
+        .from(workspaces)
+        .where(eq(workspaces.status, 'active')),
     );
   }
   await audit(tx, a, {
@@ -456,8 +456,8 @@ export interface ConnectionPatch {
   baseUrl?: string;
   apiKey?: string | null;
   defaultModel?: string | null;
-  monthlyTokensPerCompany?: number;
-  monthlyAudioMinutesPerCompany?: number;
+  monthlyTokensPerWorkspace?: number;
+  monthlyAudioMinutesPerWorkspace?: number;
   imageModels?: string[];
 }
 
@@ -518,18 +518,18 @@ export async function updateConnection(
       fields.push('defaultModel');
     }
   }
-  if (patch.monthlyTokensPerCompany !== undefined) {
-    const budget = cleanBudget(patch.monthlyTokensPerCompany);
-    if (budget !== row.monthlyTokensPerCompany) {
-      set.monthlyTokensPerCompany = budget;
-      fields.push('monthlyTokensPerCompany');
+  if (patch.monthlyTokensPerWorkspace !== undefined) {
+    const budget = cleanBudget(patch.monthlyTokensPerWorkspace);
+    if (budget !== row.monthlyTokensPerWorkspace) {
+      set.monthlyTokensPerWorkspace = budget;
+      fields.push('monthlyTokensPerWorkspace');
     }
   }
-  if (patch.monthlyAudioMinutesPerCompany !== undefined) {
-    const minutes = cleanAudioMinutes(patch.monthlyAudioMinutesPerCompany);
-    if (minutes !== row.monthlyAudioMinutesPerCompany) {
-      set.monthlyAudioMinutesPerCompany = minutes;
-      fields.push('monthlyAudioMinutesPerCompany');
+  if (patch.monthlyAudioMinutesPerWorkspace !== undefined) {
+    const minutes = cleanAudioMinutes(patch.monthlyAudioMinutesPerWorkspace);
+    if (minutes !== row.monthlyAudioMinutesPerWorkspace) {
+      set.monthlyAudioMinutesPerWorkspace = minutes;
+      fields.push('monthlyAudioMinutesPerWorkspace');
     }
   }
   if (patch.imageModels !== undefined) {
@@ -589,25 +589,25 @@ export const IN_USE_NAMES = 10;
 
 /**
  * Takes the connection from one workspace, or from all (46-aiconn-delete). Live holders refuse with
- * their names: AI agents and companies whose transcription is on. Switched-off transcription
- * settings do not hold it: they are cleared, one audit row per company. The caller locked the
+ * their names: AI agents and workspaces whose transcription is on. Switched-off transcription
+ * settings do not hold it: they are cleared, one audit row per workspace. The caller locked the
  * list's lines first, then come the setting rows, as in `putTranscriptionSetting` (criterion 11).
  */
-async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): Promise<void> {
+async function release(tx: Tx, a: AuditActor, id: string, workspaceId?: string): Promise<void> {
   const only = <T extends typeof aiAgents | typeof aiTranscription>(t: T) =>
-    and(eq(t.connectionId, id), companyId ? eq(t.companyId, companyId) : undefined);
+    and(eq(t.connectionId, id), workspaceId ? eq(t.workspaceId, workspaceId) : undefined);
   const settings = await tx
     .select({
       id: aiTranscription.id,
-      companyId: aiTranscription.companyId,
+      workspaceId: aiTranscription.workspaceId,
       enabled: aiTranscription.enabled,
-      company: companies.name,
-      status: companies.status,
+      workspace: workspaces.name,
+      status: workspaces.status,
     })
     .from(aiTranscription)
-    .innerJoin(companies, eq(companies.id, aiTranscription.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, aiTranscription.workspaceId))
     .where(only(aiTranscription))
-    .orderBy(asc(companies.name), asc(companies.id))
+    .orderBy(asc(workspaces.name), asc(workspaces.id))
     .for('update', { of: aiTranscription });
   const live = settings.filter((s) => s.enabled);
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiAgents).where(only(aiAgents));
@@ -616,22 +616,22 @@ async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): P
     const agentNames =
       agents > 0
         ? await tx
-            .select({ name: aiAgents.name, company: companies.name, status: companies.status })
+            .select({ name: aiAgents.name, workspace: workspaces.name, status: workspaces.status })
             .from(aiAgents)
-            .innerJoin(companies, eq(companies.id, aiAgents.companyId))
+            .innerJoin(workspaces, eq(workspaces.id, aiAgents.workspaceId))
             .where(only(aiAgents))
-            .orderBy(asc(companies.name), asc(aiAgents.name), asc(aiAgents.id))
+            .orderBy(asc(workspaces.name), asc(aiAgents.name), asc(aiAgents.id))
             .limit(IN_USE_NAMES)
         : [];
     throw new InboxError(409, 'connection_in_use', {
       agents,
       transcriptions: live.length,
-      agentNames: agentNames.map(({ name, company }) => ({ name, company })),
-      companies: live.slice(0, IN_USE_NAMES).map((s) => s.company),
+      agentNames: agentNames.map(({ name, workspace }) => ({ name, workspace })),
+      workspaces: live.slice(0, IN_USE_NAMES).map((s) => s.workspace),
       // the screens do not show an archived one, so the refusal says what to do with it
       archived: [
         ...new Set(
-          [...agentNames, ...live].filter((h) => h.status === 'archived').map((h) => h.company),
+          [...agentNames, ...live].filter((h) => h.status === 'archived').map((h) => h.workspace),
         ),
       ],
     });
@@ -639,10 +639,10 @@ async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): P
   for (const s of settings) {
     await tx.delete(aiTranscription).where(eq(aiTranscription.id, s.id));
     await audit(tx, a, {
-      companyId: s.companyId,
+      workspaceId: s.workspaceId,
       action: 'transcription.update',
-      targetType: 'company',
-      targetId: s.companyId,
+      targetType: 'workspace',
+      targetId: s.workspaceId,
       detail: { enabled: false, connection: null, cleared: true },
     });
   }
@@ -684,9 +684,9 @@ export async function allowConnection(
     .for('key share');
   if (!row) throw new InboxError(404, 'not_found');
   const [workspace] = await tx
-    .select({ name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, workspaceId));
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!workspace) throw new InboxError(404, 'not_found');
   const pair = and(
     eq(workspaceAiConnections.workspaceId, workspaceId),
@@ -707,7 +707,7 @@ export async function allowConnection(
   }
   if (changed.length === 0) return;
   await audit(tx, a, {
-    companyId: workspaceId,
+    workspaceId: workspaceId,
     action: allowed ? 'ai_connection.allow' : 'ai_connection.disallow',
     targetType: 'ai_connection',
     targetId: id,
@@ -735,7 +735,7 @@ function opened(cfg: AiConfig, row: typeof aiConnections.$inferSelect): UsableCo
   return {
     conn: { preset: row.preset, baseUrl: row.baseUrl, apiKey },
     defaultModel: row.defaultModel,
-    budget: row.monthlyTokensPerCompany,
+    budget: row.monthlyTokensPerWorkspace,
     name: row.name,
   };
 }
@@ -749,9 +749,9 @@ export async function useConnection(
   a: AiActor,
   cfg: AiConfig,
   id: string,
-  companyIds: string[],
+  workspaceIds: string[],
 ): Promise<UsableConnection> {
-  const [row] = await allowedConnections(tx, administered(a, companyIds), id);
+  const [row] = await allowedConnections(tx, administered(a, workspaceIds), id);
   if (!row) throw new InboxError(404, 'not_found');
   return opened(cfg, row);
 }
@@ -770,7 +770,7 @@ export async function platformConnection(
 // ------------------------------------------------------------------ usage (criteria 25, 28, 33)
 
 export interface UsageRow {
-  companyId: string;
+  workspaceId: string;
   agentId: string | null;
   connectionId: string | null;
   /** `check`: the check of a bot's answer (AD-137), outside the caps of calls: `countedCalls`. */
@@ -791,7 +791,7 @@ export const countedCalls = () => ne(aiUsage.source, 'check');
 
 /** Past this share of the month's tokens no answer is checked (114 criterion 6). */
 export const CHECK_BUDGET_SHARE = 0.9;
-/** How many more tokens a company may spend this month before the checks stop. */
+/** How many more tokens a workspace may spend this month before the checks stop. */
 export const checkTokensLeft = (budget: number, used: number): number =>
   Math.ceil(budget * CHECK_BUDGET_SHARE) - used;
 
@@ -818,10 +818,10 @@ export function monthRange(
   };
 }
 
-/** Prompt plus completion tokens of a company on a connection in the current UTC month. */
+/** Prompt plus completion tokens of a workspace on a connection in the current UTC month. */
 export async function usedThisMonth(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   connectionId: string,
   now = new Date(),
   source?: UsageRow['source'],
@@ -834,7 +834,7 @@ export async function usedThisMonth(
     .from(aiUsage)
     .where(
       and(
-        eq(aiUsage.companyId, companyId),
+        eq(aiUsage.workspaceId, workspaceId),
         eq(aiUsage.connectionId, connectionId),
         source ? eq(aiUsage.source, source) : undefined,
         gte(aiUsage.createdAt, from),
@@ -844,22 +844,22 @@ export async function usedThisMonth(
   return Number(r?.n ?? 0);
 }
 
-/** Refuses a call once the company's month reached the connection's budget (criterion 23a). */
+/** Refuses a call once the workspace's month reached the connection's budget (criterion 23a). */
 export async function assertWithinBudget(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   connectionId: string,
   budget: number,
 ): Promise<void> {
   if (budget <= 0) throw new InboxError(429, 'budget_exhausted');
-  if ((await usedThisMonth(tx, companyId, connectionId)) >= budget) {
+  if ((await usedThisMonth(tx, workspaceId, connectionId)) >= budget) {
     throw new InboxError(429, 'budget_exhausted');
   }
 }
 
 export interface UsageItem {
-  companyId: string;
-  companyName: string;
+  workspaceId: string;
+  workspaceName: string;
   connectionId: string | null;
   connectionName: string | null;
   calls: number;
@@ -878,32 +878,32 @@ export async function usageReport(
   const range = monthRange(month);
   const rows = await tx
     .select({
-      companyId: aiUsage.companyId,
-      companyName: companies.name,
+      workspaceId: aiUsage.workspaceId,
+      workspaceName: workspaces.name,
       connectionId: aiUsage.connectionId,
       connectionName: aiConnections.name,
-      budget: aiConnections.monthlyTokensPerCompany,
-      audioLimit: aiConnections.monthlyAudioMinutesPerCompany,
+      budget: aiConnections.monthlyTokensPerWorkspace,
+      audioLimit: aiConnections.monthlyAudioMinutesPerWorkspace,
       audioSeconds: sql<string>`coalesce(sum(${aiUsage.audioSeconds}), 0)`,
       calls: sql<string>`count(*)`,
       promptTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}), 0)`,
       completionTokens: sql<string>`coalesce(sum(${aiUsage.completionTokens}), 0)`,
     })
     .from(aiUsage)
-    .innerJoin(companies, eq(companies.id, aiUsage.companyId))
+    .innerJoin(workspaces, eq(workspaces.id, aiUsage.workspaceId))
     .leftJoin(aiConnections, eq(aiConnections.id, aiUsage.connectionId))
     .where(and(gte(aiUsage.createdAt, range.from), lt(aiUsage.createdAt, range.to)))
     .groupBy(
-      aiUsage.companyId,
-      companies.name,
+      aiUsage.workspaceId,
+      workspaces.name,
       aiUsage.connectionId,
       aiConnections.name,
-      aiConnections.monthlyTokensPerCompany,
-      aiConnections.monthlyAudioMinutesPerCompany,
+      aiConnections.monthlyTokensPerWorkspace,
+      aiConnections.monthlyAudioMinutesPerWorkspace,
     );
   const items = rows.map((r) => ({
-    companyId: r.companyId,
-    companyName: r.companyName,
+    workspaceId: r.workspaceId,
+    workspaceName: r.workspaceName,
     connectionId: r.connectionId,
     connectionName: r.connectionName,
     calls: Number(r.calls),
@@ -916,7 +916,7 @@ export async function usageReport(
   items.sort(
     (x, y) =>
       y.promptTokens + y.completionTokens - (x.promptTokens + x.completionTokens) ||
-      x.companyName.localeCompare(y.companyName) ||
+      x.workspaceName.localeCompare(y.workspaceName) ||
       (x.connectionName ?? '').localeCompare(y.connectionName ?? ''),
   );
   return { month: range.month, rows: items };
@@ -926,11 +926,11 @@ export async function usageReport(
 
 export interface AiAgentItem {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   connection: { id: string; name: string };
   model: string;
-  /** The tools that fill contacts and can act, once the company's "AI autofill" is on. */
+  /** The tools that fill contacts and can act, once the workspace's "AI autofill" is on. */
   autofillTools: string[];
   /** What a tool that is on still needs: with no field or tag picked it changes nothing. */
   autofillMissing: ('fields' | 'tags')[];
@@ -939,14 +939,14 @@ export interface AiAgentItem {
 
 export interface AiAgentDetail {
   id: string;
-  companyId: string;
+  workspaceId: string;
   name: string;
   connectionId: string;
   model: string;
   instructions: string;
   temperature: number | null;
   maxTokens: number;
-  /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
+  /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (workspace or global). */
   /** Tools forced on and off; one in neither follows the installation's default (AD-120). */
   tools: string[];
   toolsOff: string[];
@@ -974,7 +974,7 @@ const detailOf = (
   skillIds: string[],
 ): Omit<AiAgentDetail, 'mcpTools'> => ({
   id: r.id,
-  companyId: r.companyId,
+  workspaceId: r.workspaceId,
   name: r.name,
   connectionId: r.connectionId,
   model: r.model,
@@ -1010,18 +1010,22 @@ function autofillOf(
   };
 }
 
-export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promise<AiAgentItem[]> {
-  requireAdminOf(a, companyId);
+export async function listAiAgents(
+  tx: Tx,
+  a: AiActor,
+  workspaceId: string,
+): Promise<AiAgentItem[]> {
+  requireAdminOf(a, workspaceId);
   const rows = await tx
     .select({ agent: aiAgents, connectionName: aiConnections.name })
     .from(aiAgents)
     .innerJoin(aiConnections, eq(aiConnections.id, aiAgents.connectionId))
-    .where(eq(aiAgents.companyId, companyId))
+    .where(eq(aiAgents.workspaceId, workspaceId))
     .orderBy(asc(aiAgents.name), asc(aiAgents.id));
   const byDefault = globalTools(await readAiSettings(tx));
   return rows.map(({ agent, connectionName }) => ({
     id: agent.id,
-    companyId: agent.companyId,
+    workspaceId: agent.workspaceId,
     name: agent.name,
     connection: { id: agent.connectionId, name: connectionName },
     model: agent.model,
@@ -1030,27 +1034,27 @@ export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promi
   }));
 }
 
-async function lockCompanyAgents(tx: Tx, companyId: string) {
+async function lockWorkspaceAgents(tx: Tx, workspaceId: string) {
   const [co] = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(aiAgents)
-    .where(eq(aiAgents.companyId, companyId));
+    .where(eq(aiAgents.workspaceId, workspaceId));
   if (Number(n) >= AI_AGENT_LIMIT) throw new InboxError(409, 'limit_reached');
   return co;
 }
 
-async function agentNameTaken(tx: Tx, companyId: string, name: string, except?: string) {
+async function agentNameTaken(tx: Tx, workspaceId: string, name: string, except?: string) {
   const rows = await tx
     .select({ id: aiAgents.id })
     .from(aiAgents)
-    .where(and(eq(aiAgents.companyId, companyId), eq(aiAgents.name, name)));
+    .where(and(eq(aiAgents.workspaceId, workspaceId), eq(aiAgents.name, name)));
   return rows.some((r) => r.id !== except);
 }
 
@@ -1058,11 +1062,11 @@ export async function createAiAgent(
   tx: Tx,
   a: AiActor,
   /** `id`: drawn beforehand by the bot builder, so a flow can name the agent (50-bot-builder). */
-  input: { companyId: string; name: string; id?: string },
+  input: { workspaceId: string; name: string; id?: string },
 ): Promise<{ id: string }> {
-  requireAdminOf(a, input.companyId);
+  requireAdminOf(a, input.workspaceId);
   const name = cleanName(input.name);
-  const co = await lockCompanyAgents(tx, input.companyId);
+  const co = await lockWorkspaceAgents(tx, input.workspaceId);
   const [first] = await allowedConnections(tx, [co.id]);
   const conn = first && (await holdConnection(tx, co.id, first.id));
   if (!conn) throw new InboxError(409, 'no_connection');
@@ -1071,7 +1075,7 @@ export async function createAiAgent(
     .insert(aiAgents)
     .values({
       ...(input.id ? { id: input.id } : {}),
-      companyId: co.id,
+      workspaceId: co.id,
       name,
       connectionId: conn.id,
       model: conn.defaultModel ?? '',
@@ -1080,7 +1084,7 @@ export async function createAiAgent(
     .returning({ id: aiAgents.id });
   if (!row) throw new Error('agent not stored');
   await audit(tx, a, {
-    companyId: co.id,
+    workspaceId: co.id,
     action: 'ai_agent.create',
     targetType: 'ai_agent',
     targetId: row.id,
@@ -1093,7 +1097,7 @@ async function agentRow(tx: Tx, a: AiActor, id: string, lock = false) {
   const q = tx.select().from(aiAgents).where(eq(aiAgents.id, id));
   const [row] = lock ? await q.for('update') : await q;
   if (!row) throw new InboxError(404, 'not_found');
-  requireAdminOf(a, row.companyId);
+  requireAdminOf(a, row.workspaceId);
   return row;
 }
 
@@ -1113,10 +1117,10 @@ export interface AiAgentDraft {
 /** Validates an agent's settings (criterion 18); shared by save and "Test". */
 export async function checkAgentDraft(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   draft: AiAgentDraft,
 ): Promise<AiAgentDraft> {
-  if (!(await holdConnection(tx, companyId, draft.connectionId)))
+  if (!(await holdConnection(tx, workspaceId, draft.connectionId)))
     throw new InboxError(400, 'invalid_connection');
   const model = cleanModel(draft.model, true) as string;
   if (draft.instructions.length > INSTRUCTIONS_MAX)
@@ -1162,10 +1166,10 @@ export async function updateAiAgent(
 ): Promise<AiAgentDetail> {
   const row = await agentRow(tx, a, id, true);
   const name = patch.name !== undefined ? cleanName(patch.name) : row.name;
-  if (name !== row.name && (await agentNameTaken(tx, row.companyId, name, id))) {
+  if (name !== row.name && (await agentNameTaken(tx, row.workspaceId, name, id))) {
     throw new InboxError(409, 'name_taken');
   }
-  const draft = await checkAgentDraft(tx, row.companyId, {
+  const draft = await checkAgentDraft(tx, row.workspaceId, {
     connectionId: patch.connectionId ?? row.connectionId,
     model: patch.model ?? row.model,
     instructions: patch.instructions ?? row.instructions,
@@ -1187,7 +1191,7 @@ export async function updateAiAgent(
     // picks that still exist; a request may only add ones that do (review 1)
     crm: await livePicks(
       tx,
-      row.companyId,
+      row.workspaceId,
       // a panel from before the deal's data does not send them: they stay (87-bot-deal-fields 9)
       patch.crm
         ? agentCrmOf({ ...patch.crm, dealFields: patch.crm.dealFields ?? row.crm?.dealFields })
@@ -1196,7 +1200,7 @@ export async function updateAiAgent(
     ),
     skillIds: patch.skillIds ?? (await agentSkillIds(tx, id)),
   };
-  const skills = await checkAgentTools(tx, row.companyId, toolsIn);
+  const skills = await checkAgentTools(tx, row.workspaceId, toolsIn);
   if (patch.skillIds !== undefined) await setAgentSkills(tx, row, skills);
   if (patch.mcpTools !== undefined) {
     const mcp = await checkAgentMcp(tx, row, patch.mcpTools, await agentMcpPicks(tx, id));
@@ -1217,7 +1221,7 @@ export async function updateAiAgent(
     .where(eq(aiAgents.id, id))
     .returning();
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'ai_agent.update',
     targetType: 'ai_agent',
     targetId: id,
@@ -1228,10 +1232,10 @@ export async function updateAiAgent(
 
 export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<{ id: string }> {
   const src = await agentRow(tx, a, id);
-  const co = await lockCompanyAgents(tx, src.companyId);
+  const co = await lockWorkspaceAgents(tx, src.workspaceId);
   const taken = new Set(
     (
-      await tx.select({ name: aiAgents.name }).from(aiAgents).where(eq(aiAgents.companyId, co.id))
+      await tx.select({ name: aiAgents.name }).from(aiAgents).where(eq(aiAgents.workspaceId, co.id))
     ).map((r) => r.name),
   );
   let name = '';
@@ -1243,7 +1247,7 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
   const [row] = await tx
     .insert(aiAgents)
     .values({
-      companyId: src.companyId,
+      workspaceId: src.workspaceId,
       name,
       connectionId: src.connectionId,
       model: src.model,
@@ -1266,14 +1270,14 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
     tx,
     { ...src, id: row.id },
     {
-      company: links.flatMap((l) => (l.skillId ? [l.skillId] : [])),
+      workspace: links.flatMap((l) => (l.skillId ? [l.skillId] : [])),
       global: links.flatMap((l) => (l.globalSkillId ? [l.globalSkillId] : [])),
     },
   );
   // 35-mcp-servers criterion 21: the copy keeps the MCP picks
   await setAgentMcp(tx, { ...src, id: row.id }, await agentMcpPicks(tx, src.id));
   await audit(tx, a, {
-    companyId: src.companyId,
+    workspaceId: src.workspaceId,
     action: 'ai_agent.create',
     targetType: 'ai_agent',
     targetId: row.id,
@@ -1285,11 +1289,11 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
 export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<void> {
   const row = await agentRow(tx, a, id, true);
   // a flow step that names it would break silently (16-ai-step criterion 31)
-  const flows = await flowsUsingAiAgent(tx, row.companyId, id);
+  const flows = await flowsUsingAiAgent(tx, row.workspaceId, id);
   if (flows > 0) throw new InboxError(409, 'agent_in_use', { flows });
   await tx.delete(aiAgents).where(eq(aiAgents.id, id));
   await audit(tx, a, {
-    companyId: row.companyId,
+    workspaceId: row.workspaceId,
     action: 'ai_agent.delete',
     targetType: 'ai_agent',
     targetId: id,
@@ -1318,43 +1322,47 @@ export function checkTranscript(messages: TestMessage[]): void {
 // ------------------------------------------------------------------ auto-fill switch (34-ai-extra-tools criterion 9)
 
 export interface AiAutofill {
-  companyId: string;
+  workspaceId: string;
   enabled: boolean;
 }
 
-/** The company's "AI autofill" (admins of the company and masters). */
-export async function getAiAutofill(tx: Tx, a: AiActor, companyId: string): Promise<AiAutofill> {
-  requireAdminOf(a, companyId);
+/** The workspace's "AI autofill" (admins of the workspace and masters). */
+export async function getAiAutofill(tx: Tx, a: AiActor, workspaceId: string): Promise<AiAutofill> {
+  requireAdminOf(a, workspaceId);
   const [co] = await tx
-    .select({ id: companies.id, enabled: companies.aiAutofill })
-    .from(companies)
-    .where(eq(companies.id, companyId));
+    .select({ id: workspaces.id, enabled: workspaces.aiAutofill })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
   if (!co) throw new InboxError(404, 'not_found');
-  return { companyId: co.id, enabled: co.enabled };
+  return { workspaceId: co.id, enabled: co.enabled };
 }
 
-/** Saves the switch; a real change writes one `company.ai_autofill` audit row. */
+/** Saves the switch; a real change writes one `workspace.ai_autofill` audit row. */
 export async function putAiAutofill(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
   enabled: boolean,
 ): Promise<AiAutofill> {
-  requireAdminOf(a, companyId);
-  const [co] = await tx.select().from(companies).where(eq(companies.id, companyId)).for('update');
+  requireAdminOf(a, workspaceId);
+  const [co] = await tx
+    .select()
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .for('update');
   if (!co) throw new InboxError(404, 'not_found');
   if (co.aiAutofill !== enabled) {
     await tx
-      .update(companies)
+      .update(workspaces)
       .set({ aiAutofill: enabled, updatedAt: new Date() })
-      .where(eq(companies.id, companyId));
+      .where(eq(workspaces.id, workspaceId));
     await audit(tx, a, {
-      companyId: co.id,
-      action: 'company.ai_autofill',
-      targetType: 'company',
+      workspaceId: co.id,
+      action: 'workspace.ai_autofill',
+      targetType: 'workspace',
       targetId: co.id,
       detail: { from: co.aiAutofill, to: enabled },
     });
   }
-  return { companyId: co.id, enabled };
+  return { workspaceId: co.id, enabled };
 }

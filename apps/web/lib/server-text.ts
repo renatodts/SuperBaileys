@@ -207,7 +207,7 @@ export function storedHttpFailure(tr: Translate, text: string): string {
   return byStored(tr, [...Object.values(HTTP), 'server.httpFailed'], text);
 }
 
-/** A built-in field in a contact's history; a company's own field keeps its label. */
+/** A built-in field in a contact's history; a workspace's own field keeps its label. */
 export const fieldName = (tr: Translate, field: string) =>
   field === STORED.name ? tr('common.name') : field === STORED.phone ? tr('contacts.phone') : field;
 

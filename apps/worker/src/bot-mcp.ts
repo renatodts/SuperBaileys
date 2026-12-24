@@ -29,7 +29,7 @@ import type { Redis } from 'ioredis';
 
 // MCP tools of a real AI turn (35-mcp-servers criteria 15-17, 16a-16c, 22, 24a): one session per
 // server per turn, the turn checked and a write recorded before each request, a global server's
-// daily calls per company counted, a company server's status kept, failures logged by code only.
+// daily calls per workspace counted, a workspace server's status kept, failures logged by code only.
 
 export type McpOpen = (target: McpTarget) => Promise<McpSession>;
 
@@ -51,9 +51,9 @@ export interface McpTurn {
 
 const STOP: ToolOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
 
-/** `mcp:daily:<server>:<company>:<yyyy-mm-dd>` (UTC), kept two days. */
-export const mcpDailyKey = (serverId: string, companyId: string, now = new Date()) =>
-  `mcp:daily:${serverId}:${companyId}:${now.toISOString().slice(0, 10)}`;
+/** `mcp:daily:<server>:<workspace>:<yyyy-mm-dd>` (UTC), kept two days. */
+export const mcpDailyKey = (serverId: string, workspaceId: string, now = new Date()) =>
+  `mcp:daily:${serverId}:${workspaceId}:${now.toISOString().slice(0, 10)}`;
 
 export function mcpTurnOptions(o: {
   redis: Redis;
@@ -78,8 +78,8 @@ export function createMcpTurn(
 
   const status = async (e: McpEntry, code: string) => {
     if (e.global) return;
-    // the runtime role may write company rows only; its own transaction (break H1)
-    await withTenant(db, { companyIds: [ref.companyId] }, (tx) =>
+    // the runtime role may write workspace rows only; its own transaction (break H1)
+    await withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) =>
       recordMcpStatus(tx, e.serverId, code),
     ).catch(() => undefined);
   };
@@ -89,14 +89,14 @@ export function createMcpTurn(
     await status(e, code);
   };
 
-  /** Counts the call in the server's day for the company; false past the limit (24a). */
+  /** Counts the call in the server's day for the workspace; false past the limit (24a). */
   const withinDaily = async (e: McpEntry) => {
-    if (!e.global || e.dailyPerCompany === null) return true;
-    if (e.dailyPerCompany <= 0) return false;
-    const key = mcpDailyKey(e.serverId, ref.companyId);
+    if (!e.global || e.dailyPerWorkspace === null) return true;
+    if (e.dailyPerWorkspace <= 0) return false;
+    const key = mcpDailyKey(e.serverId, ref.workspaceId);
     const n = await o.redis.incr(key);
     if (n === 1) await o.redis.expire(key, 2 * 86_400);
-    return n <= e.dailyPerCompany;
+    return n <= e.dailyPerWorkspace;
   };
 
   const exec = async (name: string, args: Record<string, unknown>): Promise<ToolOutcome> => {

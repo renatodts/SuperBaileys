@@ -1,5 +1,6 @@
 import { type Checks, createLogger, runChecks } from '@superbaileys/config';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { newAddress } from './legacy-names.js';
 import { type InboxDeps, registerRoutes } from './routes.js';
 
 export interface AppDeps {
@@ -15,6 +16,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     logger: false,
     trustProxy: false,
     bodyLimit: 64 * 1024,
+    rewriteUrl: (req) => newAddress(req.url ?? '/'),
   });
   if (deps.inbox) app.log = createLogger('api') as unknown as FastifyInstance['log'];
 

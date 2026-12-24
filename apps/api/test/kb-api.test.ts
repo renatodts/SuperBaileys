@@ -85,7 +85,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
@@ -101,10 +101,10 @@ beforeAll(async () => {
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await makeAdmins(tx, [u.Mara], x.id, y.id);
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { workspaceId: x.id, userId: u.Ana as string, role: 'agent' },
+      { workspaceId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [conn] = await tx
       .insert(schema.aiConnections)
@@ -114,7 +114,7 @@ beforeAll(async () => {
     const [ag] = await tx
       .insert(schema.aiAgents)
       .values({
-        companyId: x.id,
+        workspaceId: x.id,
         name: 'Vendas',
         connectionId: conn?.id as string,
         model: 'm',
@@ -192,20 +192,20 @@ const err = (r: { statusCode: number; json: () => { error?: string } }) => [
 ];
 
 describe('text documents (criteria 1-4, 6, 7)', () => {
-  it('lets a company admin add, list, open, edit and delete a text', async () => {
+  it('lets a workspace admin add, list, open, edit and delete a text', async () => {
     const bruno = await as('bruno');
     const big = `Política de trocas. ${'Trocamos em até 7 dias com nota fiscal. '.repeat(5000)}`
       .slice(0, 199_999)
       .concat('.');
     expect(big.length).toBe(200_000);
     const created = await bruno.post('/kb/documents', {
-      companyId: id.x,
+      workspaceId: id.x,
       title: 'Política de trocas',
       content: big,
     });
     expect(created.statusCode).toBe(201);
     const docId = created.json().id as string;
-    const list = (await bruno.get(`/kb/documents?companyId=${id.x}`)).json();
+    const list = (await bruno.get(`/kb/documents?workspaceId=${id.x}`)).json();
     expect(list.documents[0]).toMatchObject({
       title: 'Política de trocas',
       source: 'text',
@@ -220,7 +220,7 @@ describe('text documents (criteria 1-4, 6, 7)', () => {
     expect(
       err(
         await bruno.post('/kb/documents', {
-          companyId: id.x,
+          workspaceId: id.x,
           title: 'x',
           content: 'y'.repeat(200_001),
         }),
@@ -229,38 +229,38 @@ describe('text documents (criteria 1-4, 6, 7)', () => {
     expect(
       err(
         await bruno.post('/kb/documents', {
-          companyId: id.x,
+          workspaceId: id.x,
           title: 'POLÍTICA de trocas',
           content: 'y',
         }),
       ),
     ).toEqual([409, 'title_taken']);
     const tooBig = await bruno.post('/kb/documents', {
-      companyId: id.x,
+      workspaceId: id.x,
       title: 'z',
       content: 'y'.repeat(1_100_000),
     });
     expect(tooBig.statusCode).toBe(413);
     const temp = (
-      await bruno.post('/kb/documents', { companyId: id.x, title: 'Temp', content: 'apagar' })
+      await bruno.post('/kb/documents', { workspaceId: id.x, title: 'Temp', content: 'apagar' })
     ).json().id;
     expect((await bruno.del(`/kb/documents/${temp}`)).statusCode).toBe(204);
     expect((await bruno.get(`/kb/documents/${temp}`)).statusCode).toBe(404);
   });
 
-  it('refuses attendants (403) and other companies (404); masters may manage', async () => {
+  it('refuses attendants (403) and other workspaces (404); masters may manage', async () => {
     const ana = await as('ana');
     const yuri = await as('yuri');
     const mara = await as('mara');
-    expect(err(await ana.get(`/kb/documents?companyId=${id.x}`))).toEqual([403, 'forbidden']);
-    expect(err(await yuri.get(`/kb/documents?companyId=${id.x}`))).toEqual([404, 'not_found']);
-    const docs = (await (await as('bruno')).get(`/kb/documents?companyId=${id.x}`)).json()
+    expect(err(await ana.get(`/kb/documents?workspaceId=${id.x}`))).toEqual([403, 'forbidden']);
+    expect(err(await yuri.get(`/kb/documents?workspaceId=${id.x}`))).toEqual([404, 'not_found']);
+    const docs = (await (await as('bruno')).get(`/kb/documents?workspaceId=${id.x}`)).json()
       .documents;
     expect((await yuri.get(`/kb/documents/${docs[0].id}`)).statusCode).toBe(404);
     expect((await yuri.del(`/kb/documents/${docs[0].id}`)).statusCode).toBe(404);
-    expect((await mara.get(`/kb/documents?companyId=${id.x}`)).statusCode).toBe(200);
+    expect((await mara.get(`/kb/documents?workspaceId=${id.x}`)).statusCode).toBe(200);
     expect(
-      (await app.inject({ method: 'GET', url: `/kb/documents?companyId=${id.x}` })).statusCode,
+      (await app.inject({ method: 'GET', url: `/kb/documents?workspaceId=${id.x}` })).statusCode,
     ).toBe(401);
   });
 
@@ -279,7 +279,7 @@ describe('PDF (criteria 16-18)', () => {
   it('stores the text of a 3-page PDF titled by its file name', async () => {
     const bruno = await as('bruno');
     const pdf = await pdfOf(['Catalogo pagina um', 'Vela aromatica 349', 'Difusor de ambiente']);
-    const res = await bruno.pdf(`companyId=${id.x}&fileName=Catalogo%202027.pdf`, pdf);
+    const res = await bruno.pdf(`workspaceId=${id.x}&fileName=Catalogo%202027.pdf`, pdf);
     expect(res.statusCode).toBe(201);
     const doc = (await bruno.get(`/kb/documents/${res.json().id}`)).json();
     expect(doc).toMatchObject({
@@ -292,7 +292,7 @@ describe('PDF (criteria 16-18)', () => {
       400,
       'not_editable',
     ]);
-    const again = await bruno.pdf(`companyId=${id.x}&fileName=Catalogo%202027.pdf`, pdf);
+    const again = await bruno.pdf(`workspaceId=${id.x}&fileName=Catalogo%202027.pdf`, pdf);
     expect((await bruno.get(`/kb/documents/${again.json().id}`)).json().title).toBe(
       'Catalogo 2027 (2)',
     );
@@ -301,19 +301,19 @@ describe('PDF (criteria 16-18)', () => {
   it('refuses a scan, a non-PDF, a wrong type and an attendant', async () => {
     const bruno = await as('bruno');
     expect(
-      err(await bruno.pdf(`companyId=${id.x}&fileName=scan.pdf`, await pdfOf(['', '']))),
+      err(await bruno.pdf(`workspaceId=${id.x}&fileName=scan.pdf`, await pdfOf(['', '']))),
     ).toEqual([422, 'pdf_no_text']);
     expect(
-      err(await bruno.pdf(`companyId=${id.x}&fileName=x.pdf`, Buffer.from('not a pdf'))),
+      err(await bruno.pdf(`workspaceId=${id.x}&fileName=x.pdf`, Buffer.from('not a pdf'))),
     ).toEqual([422, 'pdf_unreadable']);
     expect(
-      err(await bruno.pdf(`companyId=${id.x}&fileName=x.pdf`, Buffer.from('x'), 'text/plain')),
+      err(await bruno.pdf(`workspaceId=${id.x}&fileName=x.pdf`, Buffer.from('x'), 'text/plain')),
     ).toEqual([415, 'not_pdf']);
     const ana = await as('ana');
     expect(
       err(
         await ana.pdf(
-          `companyId=${id.x}&fileName=x.pdf`,
+          `workspaceId=${id.x}&fileName=x.pdf`,
           await pdfOf(['texto do pdf aqui dentro']),
         ),
       ),
@@ -347,7 +347,7 @@ describe('PDF (criteria 16-18)', () => {
     page.node.set(PDFName.of('Contents'), ref);
     const bytes = Buffer.from(await doc.save());
     expect(bytes.length).toBeLessThan(10 * 1024 * 1024);
-    const res = await bruno.pdf(`companyId=${id.x}&fileName=bomba.pdf`, bytes);
+    const res = await bruno.pdf(`workspaceId=${id.x}&fileName=bomba.pdf`, bytes);
     expect([422]).toContain(res.statusCode);
     expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200);
   }, 60_000);
@@ -357,7 +357,7 @@ describe('pages (criteria 19, 20)', () => {
   it('imports a page titled by its <title> and refreshes it', async () => {
     const bruno = await as('bruno');
     const res = await bruno.post('/kb/documents/page', {
-      companyId: id.x,
+      workspaceId: id.x,
       url: `${pageBase}/loja`,
     });
     expect(res.statusCode).toBe(201);
@@ -372,7 +372,7 @@ describe('pages (criteria 19, 20)', () => {
     expect(
       err(
         await bruno.post(
-          `/kb/documents/${(await bruno.get(`/kb/documents?companyId=${id.x}`)).json().documents.find((d: { source: string }) => d.source === 'text').id}/refresh`,
+          `/kb/documents/${(await bruno.get(`/kb/documents?workspaceId=${id.x}`)).json().documents.find((d: { source: string }) => d.source === 'text').id}/refresh`,
         ),
       ),
     ).toEqual([400, 'not_page']);
@@ -380,7 +380,7 @@ describe('pages (criteria 19, 20)', () => {
 
   it('refuses private hosts, non-HTML, empty and failing pages', async () => {
     const bruno = await as('bruno');
-    const page = (url: string) => bruno.post('/kb/documents/page', { companyId: id.x, url });
+    const page = (url: string) => bruno.post('/kb/documents/page', { workspaceId: id.x, url });
     expect(err(await page('http://10.0.0.1/'))).toEqual([400, 'invalid_url']);
     expect(err(await page('http://litellm/x'))).toEqual([400, 'invalid_url']);
     expect(err(await page('ftp://loja.com/'))).toEqual([400, 'invalid_url']);
@@ -431,7 +431,7 @@ describe('"Test" runs search_knowledge for real (criteria 8, 11, 23)', () => {
     p.requests.length = 0;
     const res = (
       await bruno.post('/ai-agents/test', {
-        companyId: id.x,
+        workspaceId: id.x,
         agentId: id.agent,
         agent: {
           connectionId: id.conn,

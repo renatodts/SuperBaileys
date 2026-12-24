@@ -31,15 +31,15 @@ import type { Tx } from './client.js';
 import { getCurrency } from './currency.js';
 import { InboxError } from './inbox.js';
 import { knowledgeTitles } from './knowledge.js';
-import { companyFunnels } from './pipelines.js';
+import { workspaceFunnels } from './pipelines.js';
 import {
   aiAgentSkills,
   aiGlobalSkills,
   aiSettings,
   aiSkills,
-  companies,
   customFields,
   tags,
+  workspaces,
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -55,7 +55,7 @@ export interface AiSettingsRow {
   searchUrl: string | null;
   searchKey: Buffer | null;
   searchKeyHint: string | null;
-  searchDailyPerCompany: number;
+  searchDailyPerWorkspace: number;
   searchMonthlyInstance: number;
 }
 
@@ -66,7 +66,7 @@ const DEFAULT_SETTINGS: AiSettingsRow = {
   searchUrl: null,
   searchKey: null,
   searchKeyHint: null,
-  searchDailyPerCompany: 20,
+  searchDailyPerWorkspace: 20,
   searchMonthlyInstance: 1000,
 };
 
@@ -84,7 +84,7 @@ export async function readAiSettings(tx: Tx): Promise<AiSettingsRow> {
     searchUrl: row.searchUrl,
     searchKey: row.searchKey,
     searchKeyHint: row.searchKeyHint,
-    searchDailyPerCompany: row.searchDailyPerCompany,
+    searchDailyPerWorkspace: row.searchDailyPerWorkspace,
     searchMonthlyInstance: row.searchMonthlyInstance,
   };
 }
@@ -132,18 +132,18 @@ export interface HiddenToolItem {
 }
 
 /**
- * `GET /companies/:id/ai-hidden/tools`: the default tools with the workspace's hide flag, for
+ * `GET /workspaces/:id/ai-hidden/tools`: the default tools with the workspace's hide flag, for
  * "Bots › AI agents › Default tools" (its admins).
  */
 export async function getHiddenTools(
   tx: Tx,
   a: AiActor,
-  companyId: string,
+  workspaceId: string,
 ): Promise<HiddenToolItem[]> {
-  const role = a.roleIn(companyId);
+  const role = a.roleIn(workspaceId);
   if (!role) throw new InboxError(404, 'not_found');
   if (role !== 'admin') throw new InboxError(403, 'forbidden');
-  const h = await readHidden(tx, companyId);
+  const h = await readHidden(tx, workspaceId);
   const settings = await readAiSettings(tx);
   const on = globalTools(settings);
   return DEFAULT_TOOLS.map((id) => {
@@ -231,15 +231,15 @@ export interface AgentToolsInput {
 export const NAME_FIELD = 'nome';
 
 /**
- * Checks an agent's tools, CRM choices and skills against its company (criteria 3, 13a, 23):
- * known tools, no repeats; field keys and tag ids of the company; at most 20 skills, each a
- * skill of the company or a global skill. Returns the skill ids split by source.
+ * Checks an agent's tools, CRM choices and skills against its workspace (criteria 3, 13a, 23):
+ * known tools, no repeats; field keys and tag ids of the workspace; at most 20 skills, each a
+ * skill of the workspace or a global skill. Returns the skill ids split by source.
  */
 export async function checkAgentTools(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   input: AgentToolsInput,
-): Promise<{ company: string[]; global: string[] }> {
+): Promise<{ workspace: string[]; global: string[] }> {
   const said = [...input.tools, ...input.toolsOff];
   // no repeats: a tool is forced on, or off, or follows the default
   if (said.length > TOOL_IDS.length || !validTools(said)) {
@@ -254,7 +254,7 @@ export async function checkAgentTools(
     const rows = await tx
       .select({ key: customFields.key })
       .from(customFields)
-      .where(and(eq(customFields.companyId, companyId), inArray(customFields.key, realKeys)));
+      .where(and(eq(customFields.workspaceId, workspaceId), inArray(customFields.key, realKeys)));
     if (rows.length !== realKeys.length) throw new InboxError(400, 'invalid_crm');
   }
   const tagIds = input.crm.tags;
@@ -266,14 +266,14 @@ export async function checkAgentTools(
     const rows = await tx
       .select({ id: tags.id })
       .from(tags)
-      .where(and(eq(tags.companyId, companyId), inArray(tags.id, tagIds)));
+      .where(and(eq(tags.workspaceId, workspaceId), inArray(tags.id, tagIds)));
     if (rows.length !== tagIds.length) throw new InboxError(400, 'invalid_crm');
   }
   const picks = input.crm.dealFields;
   if (new Set(picks).size !== picks.length || picks.length > 200) {
     throw new InboxError(400, 'invalid_crm');
   }
-  if ((await realPicks(tx, companyId, picks)).length !== picks.length) {
+  if ((await realPicks(tx, workspaceId, picks)).length !== picks.length) {
     throw new InboxError(400, 'invalid_crm');
   }
   const ids = input.skillIds;
@@ -281,11 +281,11 @@ export async function checkAgentTools(
     throw new InboxError(400, 'invalid_skills');
   }
   if (ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) throw new InboxError(400, 'invalid_skills');
-  if (ids.length === 0) return { company: [], global: [] };
+  if (ids.length === 0) return { workspace: [], global: [] };
   const own = await tx
     .select({ id: aiSkills.id })
     .from(aiSkills)
-    .where(and(eq(aiSkills.companyId, companyId), inArray(aiSkills.id, ids)));
+    .where(and(eq(aiSkills.workspaceId, workspaceId), inArray(aiSkills.id, ids)));
   const ownIds = new Set(own.map((r) => r.id));
   const rest = ids.filter((x) => !ownIds.has(x));
   const glob =
@@ -296,7 +296,7 @@ export async function checkAgentTools(
           .where(inArray(aiGlobalSkills.id, rest))
       : [];
   if (glob.length !== rest.length) throw new InboxError(400, 'invalid_skills');
-  return { company: [...ownIds], global: glob.map((g) => g.id) };
+  return { workspace: [...ownIds], global: glob.map((g) => g.id) };
 }
 
 /**
@@ -305,7 +305,7 @@ export async function checkAgentTools(
  */
 export async function livePicks(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   wanted: AgentCrm,
   stored: AgentCrm,
 ): Promise<AgentCrm> {
@@ -316,7 +316,7 @@ export async function livePicks(
           await tx
             .select({ key: customFields.key })
             .from(customFields)
-            .where(and(eq(customFields.companyId, companyId), inArray(customFields.key, keys)))
+            .where(and(eq(customFields.workspaceId, workspaceId), inArray(customFields.key, keys)))
         ).map((r) => r.key)
       : [],
   );
@@ -327,13 +327,13 @@ export async function livePicks(
           await tx
             .select({ id: tags.id })
             .from(tags)
-            .where(and(eq(tags.companyId, companyId), inArray(tags.id, tagIds)))
+            .where(and(eq(tags.workspaceId, workspaceId), inArray(tags.id, tagIds)))
         ).map((r) => r.id)
       : [],
   );
   const staleKeys = new Set(stored.fields.filter((k) => k !== NAME_FIELD && !liveKeys.has(k)));
   const staleTags = new Set(stored.tags.filter((t) => !liveTags.has(t)));
-  const livePicked = await realPicks(tx, companyId, stored.dealFields);
+  const livePicked = await realPicks(tx, workspaceId, stored.dealFields);
   const stalePicks = new Set(stored.dealFields.filter((k) => !livePicked.includes(k)));
   return {
     fields: wanted.fields.filter((k) => !staleKeys.has(k)),
@@ -345,18 +345,18 @@ export async function livePicks(
 /** Replaces the agent's skill links (criterion 23). */
 export async function setAgentSkills(
   tx: Tx,
-  agent: { id: string; companyId: string },
-  skills: { company: string[]; global: string[] },
+  agent: { id: string; workspaceId: string },
+  skills: { workspace: string[]; global: string[] },
 ): Promise<void> {
   await tx.delete(aiAgentSkills).where(eq(aiAgentSkills.agentId, agent.id));
   const rows = [
-    ...skills.company.map((skillId) => ({ skillId, globalSkillId: null })),
+    ...skills.workspace.map((skillId) => ({ skillId, globalSkillId: null })),
     ...skills.global.map((globalSkillId) => ({ skillId: null, globalSkillId })),
-  ].map((r) => ({ ...r, agentId: agent.id, companyId: agent.companyId }));
+  ].map((r) => ({ ...r, agentId: agent.id, workspaceId: agent.workspaceId }));
   if (rows.length > 0) await tx.insert(aiAgentSkills).values(rows);
 }
 
-/** The agent's ticked skill ids, company and global (no meaningful order). */
+/** The agent's ticked skill ids, workspace and global (no meaningful order). */
 export async function agentSkillIds(tx: Tx, agentId: string): Promise<string[]> {
   const rows = await tx
     .select({ skillId: aiAgentSkills.skillId, globalSkillId: aiAgentSkills.globalSkillId })
@@ -370,7 +370,7 @@ export interface LoadedSkill {
   name: string;
   when: string;
   content: string;
-  /** A global skill's id: a company may hide it (35-mcp-servers criterion 25). */
+  /** A global skill's id: a workspace may hide it (35-mcp-servers criterion 25). */
   globalId?: string;
 }
 
@@ -394,18 +394,18 @@ export async function agentSkills(tx: Tx, agentId: string): Promise<LoadedSkill[
   return [...own, ...glob].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-/** The skills of the given ids, company or global (the agent "Test" draft, criterion 24). */
+/** The skills of the given ids, workspace or global (the agent "Test" draft, criterion 24). */
 export async function skillsByIds(
   tx: Tx,
-  companyId: string,
-  ids: { company: string[]; global: string[] },
+  workspaceId: string,
+  ids: { workspace: string[]; global: string[] },
 ): Promise<LoadedSkill[]> {
   const own =
-    ids.company.length > 0
+    ids.workspace.length > 0
       ? await tx
           .select({ name: aiSkills.name, when: aiSkills.when, content: aiSkills.content })
           .from(aiSkills)
-          .where(and(eq(aiSkills.companyId, companyId), inArray(aiSkills.id, ids.company)))
+          .where(and(eq(aiSkills.workspaceId, workspaceId), inArray(aiSkills.id, ids.workspace)))
       : [];
   const glob =
     ids.global.length > 0
@@ -423,13 +423,13 @@ export async function skillsByIds(
 }
 
 /**
- * Offered tools (skill tool included), their specs and the company timezone of one turn. The
- * company's auto-fill switch applies to every caller, the contact's only when a real turn passes
+ * Offered tools (skill tool included), their specs and the workspace timezone of one turn. The
+ * workspace's auto-fill switch applies to every caller, the contact's only when a real turn passes
  * it (34-ai-extra-tools criteria 7, 7a).
  */
 export async function toolSetup(
   tx: Tx,
-  companyId: string,
+  workspaceId: string,
   choice: AgentToolChoice,
   ticks: LoadedSkill[],
   options: {
@@ -442,12 +442,12 @@ export async function toolSetup(
   const settings = await readAiSettings(tx);
   const [co] = await tx
     .select({
-      timezone: companies.timezone,
-      aiAutofill: companies.aiAutofill,
+      timezone: workspaces.timezone,
+      aiAutofill: workspaces.aiAutofill,
     })
-    .from(companies)
-    .where(eq(companies.id, companyId));
-  const hidden = co ? await readHidden(tx, companyId) : null;
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  const hidden = co ? await readHidden(tx, workspaceId) : null;
   const autofill = (co?.aiAutofill ?? true) && !options.contactAutofillOff;
   const on = resolveTools(choice, globalTools(settings)).filter(
     (t) => !options.noCrm || !isCrmTool(t),
@@ -456,7 +456,7 @@ export async function toolSetup(
     (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
   );
   // 36-knowledge-base criterion 8: no document, no search tool in this turn
-  const titles = offered.includes(KNOWLEDGE_TOOL) ? await knowledgeTitles(tx, companyId) : [];
+  const titles = offered.includes(KNOWLEDGE_TOOL) ? await knowledgeTitles(tx, workspaceId) : [];
   if (titles.length === 0) {
     const at = offered.indexOf(KNOWLEDGE_TOOL);
     if (at >= 0) offered.splice(at, 1);
@@ -465,9 +465,9 @@ export async function toolSetup(
   const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
   const deals = offered.some((t) => DEAL_TOOLS.includes(t as ToolId));
-  const funnels = deals ? await companyFunnels(tx, companyId) : [];
+  const funnels = deals ? await workspaceFunnels(tx, workspaceId) : [];
   const dealData = deals
-    ? await dealDataSpec(tx, companyId, picksOf(options.dealFields ?? []))
+    ? await dealDataSpec(tx, workspaceId, picksOf(options.dealFields ?? []))
     : undefined;
   const currency = await getCurrency(tx);
   const specs: AiToolSpec[] = offered.map((t) =>
@@ -522,7 +522,7 @@ export interface AdminAiView {
     provider: 'tavily' | 'searxng' | null;
     url: string | null;
     keyHint: string | null;
-    dailyPerCompany: number;
+    dailyPerWorkspace: number;
     monthlyInstance: number;
   };
 }
@@ -536,7 +536,7 @@ export function adminAiView(s: AiSettingsRow): AdminAiView {
       provider: s.searchProvider,
       url: s.searchUrl,
       keyHint: s.searchKey ? s.searchKeyHint : null,
-      dailyPerCompany: s.searchDailyPerCompany,
+      dailyPerWorkspace: s.searchDailyPerWorkspace,
       monthlyInstance: s.searchMonthlyInstance,
     },
   };
@@ -549,7 +549,7 @@ export interface AiSettingsPatch {
     provider: 'none' | 'tavily' | 'searxng';
     url?: string;
     key?: string;
-    dailyPerCompany?: number;
+    dailyPerWorkspace?: number;
     monthlyInstance?: number;
   };
 }
@@ -587,7 +587,7 @@ export async function updateAiSettings(
   }
   const sp = patch.search;
   if (sp) {
-    const daily = sp.dailyPerCompany ?? row.searchDailyPerCompany;
+    const daily = sp.dailyPerWorkspace ?? row.searchDailyPerWorkspace;
     const monthly = sp.monthlyInstance ?? row.searchMonthlyInstance;
     if (
       !Number.isInteger(daily) ||
@@ -599,7 +599,7 @@ export async function updateAiSettings(
     ) {
       throw invalidSettings();
     }
-    set.searchDailyPerCompany = daily;
+    set.searchDailyPerWorkspace = daily;
     set.searchMonthlyInstance = monthly;
     if (sp.provider === 'none') {
       Object.assign(set, {

@@ -113,7 +113,7 @@ export async function mediaStateOf(
   appDb: Db,
   r: MediaRef,
 ): Promise<{ status: MediaStatusView; deleted: boolean; requestedAt: string | null } | null> {
-  return withTenant(appDb, { companyIds: [r.companyId] }, async (tx) => {
+  return withTenant(appDb, { workspaceIds: [r.workspaceId] }, async (tx) => {
     const [row] = await tx
       .select({ payload: messages.payload, deletedAt: messages.deletedAt })
       .from(messages)
@@ -150,7 +150,7 @@ export async function applyMediaResult(
   appDb: Db,
   r: MediaResult,
 ): Promise<(Changed & { messageId: string; stored: boolean }) | 'missing' | null> {
-  return withTenant(appDb, { companyIds: [r.companyId] }, async (tx) => {
+  return withTenant(appDb, { workspaceIds: [r.workspaceId] }, async (tx) => {
     const status = sql`${messages.payload}->'media'->>'status'`;
     const rows =
       r.status === 'stored'
@@ -183,7 +183,7 @@ export async function applyMediaResult(
     const row = rows[0];
     if (row)
       return {
-        companyId: r.companyId,
+        workspaceId: r.workspaceId,
         conversationId: row.conversationId,
         messageId: row.messageId,
         // the file just became stored: 27-audio-transcription criterion 3 may queue its transcript

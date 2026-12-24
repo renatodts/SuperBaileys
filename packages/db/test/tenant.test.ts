@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
 import { assertRestrictedRole } from '../src/roles.js';
-import { companies, companyMembers, users } from '../src/schema.js';
+import { users, workspaceMembers, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import {
   agencies,
@@ -30,9 +30,9 @@ let owner: DbHandle;
 let app: DbHandle;
 const ids = {
   agencyA: '',
-  companyX: '',
-  companyY: '',
-  companyZ: '',
+  workspaceX: '',
+  workspaceY: '',
+  workspaceZ: '',
   user1: '',
   user2: '',
 };
@@ -51,22 +51,22 @@ beforeAll(async () => {
       .returning();
     if (!u1 || !u2) throw new Error('seed failed');
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed failed');
     const agencyA = await insideOrganization(tx, { name: 'A' }, x.id, y.id);
     await insideOrganization(tx, { name: 'B' }, z.id);
-    await tx.insert(companyMembers).values([
-      { companyId: x.id, userId: u1.id },
-      { companyId: y.id, userId: u2.id },
-      { companyId: z.id, userId: u2.id },
+    await tx.insert(workspaceMembers).values([
+      { workspaceId: x.id, userId: u1.id },
+      { workspaceId: y.id, userId: u2.id },
+      { workspaceId: z.id, userId: u2.id },
     ]);
     Object.assign(ids, {
       agencyA,
-      companyX: x.id,
-      companyY: y.id,
-      companyZ: z.id,
+      workspaceX: x.id,
+      workspaceY: y.id,
+      workspaceZ: z.id,
       user1: u1.id,
       user2: u2.id,
     });
@@ -79,29 +79,29 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
-describe('isolation by company (criterion 9, 118 criterion 3)', () => {
-  it('returns only the rows of the companies in context, of two former organizations too', async () => {
-    const read = (...companyIds: string[]) =>
-      withTenant(app.db, { companyIds }, async (tx) => ({
-        companies: (await tx.select().from(companies)).map((c) => c.name).sort(),
+describe('isolation by workspace (criterion 9, 118 criterion 3)', () => {
+  it('returns only the rows of the workspaces in context, of two former organizations too', async () => {
+    const read = (...workspaceIds: string[]) =>
+      withTenant(app.db, { workspaceIds }, async (tx) => ({
+        workspaces: (await tx.select().from(workspaces)).map((c) => c.name).sort(),
         agencies: (await tx.select().from(agencies)).map((a) => a.name).sort(),
-        members: (await tx.select().from(companyMembers)).map((m) => m.companyId).sort(),
+        members: (await tx.select().from(workspaceMembers)).map((m) => m.workspaceId).sort(),
         masters: (await tx.select().from(agencyMembers)).length,
       }));
-    const { companyX, companyZ } = ids;
-    expect(await read(companyX)).toEqual({
-      companies: ['X'],
+    const { workspaceX, workspaceZ } = ids;
+    expect(await read(workspaceX)).toEqual({
+      workspaces: ['X'],
       agencies: ['A'],
-      members: [companyX],
+      members: [workspaceX],
       masters: 0,
     });
-    expect(await read(companyX, companyZ)).toEqual({
-      companies: ['X', 'Z'],
+    expect(await read(workspaceX, workspaceZ)).toEqual({
+      workspaces: ['X', 'Z'],
       agencies: ['A', 'B'],
-      members: [companyX, companyZ].sort(),
+      members: [workspaceX, workspaceZ].sort(),
       masters: 0,
     });
-    expect(await read()).toEqual({ companies: [], agencies: [], members: [], masters: 0 });
+    expect(await read()).toEqual({ workspaces: [], agencies: [], members: [], masters: 0 });
   });
 
   it("v0.1.0's scope and this one never add up", async () => {
@@ -109,34 +109,34 @@ describe('isolation by company (criterion 9, 118 criterion 3)', () => {
       app.db.transaction(async (tx) => {
         for (const [k, v] of Object.entries(settings))
           await tx.execute(sql`select set_config(${k}, ${v}, true)`);
-        return (await tx.select().from(companies)).map((c) => c.name).sort();
+        return (await tx.select().from(workspaces)).map((c) => c.name).sort();
       });
     expect(await names({ 'app.agency_id': ids.agencyA, 'app.company_ids': '*' })).toEqual([
       'X',
       'Y',
     ]);
-    expect(await names({ 'app.agency_id': ids.agencyA, 'app.company_ids': ids.companyZ })).toEqual(
-      [],
-    );
+    expect(
+      await names({ 'app.agency_id': ids.agencyA, 'app.company_ids': ids.workspaceZ }),
+    ).toEqual([]);
     expect(await names({ 'app.company_ids': '*' })).toEqual([]);
-    expect(await names({ 'app.workspace_ids': ids.companyZ })).toEqual(['Z']);
+    expect(await names({ 'app.workspace_ids': ids.workspaceZ })).toEqual(['Z']);
   });
 
   it('v0.1.0 finds the organization filled in what this version writes (118 criterion 23)', async () => {
     const [later] = await withSystem(owner.db, (tx) =>
-      tx.insert(companies).values({ name: 'Later' }).returning(),
+      tx.insert(workspaces).values({ name: 'Later' }).returning(),
     );
-    const of = async (companyId: string | undefined) =>
-      withTenant(app.db, { companyIds: [companyId ?? ''] }, async (tx) => {
+    const of = async (workspaceId: string | undefined) =>
+      withTenant(app.db, { workspaceIds: [workspaceId ?? ''] }, async (tx) => {
         const [row] = await tx.execute<{ filled: string; expected: string }>(sql`
           with made as (
-            insert into tags (company_id, name, color) values (${companyId}, 'filled', 'gray')
-            returning agency_id, company_id)
+            insert into tags (workspace_id, name, color) values (${workspaceId}, 'filled', 'gray')
+            returning agency_id, workspace_id)
           select made.agency_id as filled, c.agency_id as expected
-          from made join companies c on c.id = made.company_id`);
+          from made join workspaces c on c.id = made.workspace_id`);
         return row;
       });
-    expect(await of(ids.companyX)).toEqual({ filled: ids.agencyA, expected: ids.agencyA });
+    expect(await of(ids.workspaceX)).toEqual({ filled: ids.agencyA, expected: ids.agencyA });
     expect(await of(later?.id)).toEqual({
       filled: LATER_ORGANIZATION,
       expected: LATER_ORGANIZATION,
@@ -153,10 +153,10 @@ describe('isolation by company (criterion 9, 118 criterion 3)', () => {
   it('does not leak the tenant setting to the next query on the pooled connection', async () => {
     const single = createDb(tdb.appUrl, { max: 1 });
     try {
-      await withTenant(single.db, { companyIds: [ids.companyX] }, (tx) =>
-        tx.select().from(companies),
+      await withTenant(single.db, { workspaceIds: [ids.workspaceX] }, (tx) =>
+        tx.select().from(workspaces),
       );
-      expect(await single.db.select().from(companies)).toHaveLength(0);
+      expect(await single.db.select().from(workspaces)).toHaveLength(0);
     } finally {
       await single.close();
     }
@@ -165,48 +165,48 @@ describe('isolation by company (criterion 9, 118 criterion 3)', () => {
 
 describe('no tenant set (criterion 10)', () => {
   it('returns 0 rows from every tenant table', async () => {
-    expect(await app.db.select().from(companies)).toHaveLength(0);
+    expect(await app.db.select().from(workspaces)).toHaveLength(0);
     expect(await app.db.select().from(agencyMembers)).toHaveLength(0);
-    expect(await app.db.select().from(companyMembers)).toHaveLength(0);
+    expect(await app.db.select().from(workspaceMembers)).toHaveLength(0);
     expect(await app.db.select().from(agencies)).toHaveLength(0);
   });
 
   it('rejects inserts', async () => {
-    expect(await pgError(app.db.insert(companies).values({ name: 'sneaky' }))).toMatch(
+    expect(await pgError(app.db.insert(workspaces).values({ name: 'sneaky' }))).toMatch(
       /row-level security/,
     );
   });
 });
 
 describe('writes outside the scope (criterion 11)', () => {
-  it('rejects a new company', async () => {
+  it('rejects a new workspace', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
-          tx.insert(companies).values({ name: 'sneaky' }),
+        withTenant(app.db, { workspaceIds: [ids.workspaceX] }, (tx) =>
+          tx.insert(workspaces).values({ name: 'sneaky' }),
         ),
       ),
     ).toMatch(/row-level security/);
   });
 
-  it('rejects moving a row to another company', async () => {
+  it('rejects moving a row to another workspace', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
+        withTenant(app.db, { workspaceIds: [ids.workspaceX] }, (tx) =>
           tx
-            .update(companyMembers)
-            .set({ companyId: ids.companyY })
-            .where(eq(companyMembers.companyId, ids.companyX)),
+            .update(workspaceMembers)
+            .set({ workspaceId: ids.workspaceY })
+            .where(eq(workspaceMembers.workspaceId, ids.workspaceX)),
         ),
       ),
     ).toMatch(/row-level security/);
   });
 
-  it('rejects a write to a company outside the context', async () => {
+  it('rejects a write to a workspace outside the context', async () => {
     expect(
       await pgError(
-        withTenant(app.db, { companyIds: [ids.companyX] }, (tx) =>
-          tx.insert(companyMembers).values({ companyId: ids.companyY, userId: ids.user1 }),
+        withTenant(app.db, { workspaceIds: [ids.workspaceX] }, (tx) =>
+          tx.insert(workspaceMembers).values({ workspaceId: ids.workspaceY, userId: ids.user1 }),
         ),
       ),
     ).toMatch(/row-level security/);
@@ -214,7 +214,7 @@ describe('writes outside the scope (criterion 11)', () => {
 
   it('refuses ids that are not uuids', async () => {
     expect(
-      await pgError(withTenant(app.db, { companyIds: ["x') or true --"] }, async () => 1)),
+      await pgError(withTenant(app.db, { workspaceIds: ["x') or true --"] }, async () => 1)),
     ).toMatch(/uuids/);
   });
 });
@@ -231,7 +231,7 @@ describe('runtime role (criterion 12, 20)', () => {
   it('the app role cannot turn row level security off', async () => {
     const sql = postgres(tdb.appUrl, { max: 1, onnotice: () => {} });
     try {
-      await expect(sql`alter table companies disable row level security`).rejects.toThrow(
+      await expect(sql`alter table workspaces disable row level security`).rejects.toThrow(
         /must be owner/,
       );
     } finally {

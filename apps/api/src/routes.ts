@@ -13,7 +13,7 @@ import {
   conversationHistory,
   createSession,
   type Db,
-  defaultCompanyIds,
+  defaultWorkspaceIds,
   deleteSession,
   endOnboarding,
   findUserByEmail,
@@ -111,7 +111,7 @@ import { registerHookRoutes } from './hook-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
-import { oldMe } from './legacy-names.js';
+import { oldMe, speakOldNames, withOldNames } from './legacy-names.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
@@ -154,7 +154,7 @@ export interface InboxDeps {
   answerByMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
-  /** Companies' domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
+  /** Workspaces' domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
   domains?: { targetHost: string; net?: DomainNet };
   /** Knows who was erased, and marks who is (93-privacy); absent in tests that do not need it. */
   personKeys?: PersonKeys;
@@ -198,7 +198,7 @@ const loginBody = z.object({
 });
 const listQuery = z.object({
   view: z.enum(['mine', 'waiting', 'all', 'resolved', 'groups']).default('all'),
-  companyId: uuid.optional(),
+  workspaceId: uuid.optional(),
   /** 58-inbox-queues criterion 7 */
   queue: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
   /** 61-crm-tools criterion 12 */
@@ -235,21 +235,21 @@ function meOf(
 ) {
   return {
     user: auth.session.user,
-    // 48-screen-layout criterion 11: the default company is pre-selected by the pickers
-    companies: auth.access.companies.map(({ id, name, role }) => ({
+    // 48-screen-layout criterion 11: the default workspace is pre-selected by the pickers
+    workspaces: auth.access.workspaces.map(({ id, name, role }) => ({
       id,
       name,
       role,
       isDefault: defaults.includes(id),
     })),
     isSuperAdmin: auth.session.isSuperAdmin,
-    canManageTeam: auth.access.companies.some((c) => c.role === 'admin'),
+    canManageTeam: auth.access.workspaces.some((c) => c.role === 'admin'),
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
     mode,
     // 103-platform-currency: what every amount is in
     currency,
-    ...oldMe(auth.access.companies),
+    ...oldMe(auth.access.workspaces),
   };
 }
 
@@ -271,7 +271,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       },
       await getMode(db),
       await getCurrency(db),
-      auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
+      auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultWorkspaceIds(tx)) : [],
     );
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
@@ -281,6 +281,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     if ((req.routeOptions.config as { csrf?: boolean } | undefined)?.csrf === false) return;
     if (req.headers['x-sb-csrf'] !== '1') return reply.code(403).send({ error: 'csrf' });
   });
+
+  speakOldNames(app);
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof InboxError) {
@@ -348,15 +350,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
     const { access, pin, isSuperAdmin } = r;
-    const companyId = pin?.companyId ?? null;
-    const { token } = await createSession(db, user.id, undefined, companyId);
+    const workspaceId = pin?.workspaceId ?? null;
+    const { token } = await createSession(db, user.id, undefined, workspaceId);
     await auditLogin(db, user);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: user.id, name: user.name, email: user.email },
       isSuperAdmin,
-      companyId,
+      workspaceId,
       expiresAt: new Date(),
     };
     return me({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
@@ -424,12 +426,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // 95-ux-review criterion 14: only of the companies this person manages
+  // 95-ux-review criterion 14: only of the workspaces this person manages
   app.get(
     '/me/first-steps',
     authed(async (_req, reply, auth) => {
-      const { ctx, companies } = auth.access;
-      const managed = companies.filter((c) => c.role === 'admin').map((c) => c.id);
+      const { ctx, workspaces } = auth.access;
+      const managed = workspaces.filter((c) => c.role === 'admin').map((c) => c.id);
       if (!ctx || managed.length === 0) return reply.code(403).send({ error: 'forbidden' });
       return withTenant(db, ctx, (tx) => firstSteps(tx, auth.session.user.id, managed));
     }),
@@ -447,7 +449,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         listConversations(tx, {
           view: q.data.view,
           userId: auth.session.user.id,
-          ...(q.data.companyId ? { companyId: q.data.companyId } : {}),
+          ...(q.data.workspaceId ? { workspaceId: q.data.workspaceId } : {}),
           ...(q.data.queue ? { queue: q.data.queue } : {}),
           ...(q.data.tagId ? { tagId: q.data.tagId } : {}),
           ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
@@ -463,7 +465,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       scoped(auth, async (tx) => {
         const g = await groupPanel(tx, idParam(req));
         if (!g) throw new InboxError(404, 'not_found');
-        return { ...g, canManageBot: canManageCrm(auth.actor, g.companyId) };
+        return { ...g, canManageBot: canManageCrm(auth.actor, g.workspaceId) };
       }),
     ),
   );
@@ -516,7 +518,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           tx,
           idParam(req),
           before,
-          (companyId) => auth.actor.roleIn(companyId) === 'admin',
+          (workspaceId) => auth.actor.roleIn(workspaceId) === 'admin',
         ),
       );
     }),
@@ -541,12 +543,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (r.fetch) {
         await queueHistory([r.fetch]);
         await publish({
-          companyId: r.fetch.companyId,
+          workspaceId: r.fetch.workspaceId,
           conversationId: id,
           kind: 'conversation',
         });
         await publish({
-          companyId: r.fetch.companyId,
+          workspaceId: r.fetch.workspaceId,
           kind: 'history',
           numberId: r.fetch.numberId,
         });
@@ -573,7 +575,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           redis,
           {
             numberId: result.send.numberId,
-            companyId: result.send.companyId,
+            workspaceId: result.send.workspaceId,
             to: result.send.to,
             text: result.send.text,
             ...(result.send.poll ? { poll: result.send.poll } : {}),
@@ -597,7 +599,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       id: string,
       auth: Auth,
       req: FastifyRequest,
-    ) => Promise<{ companyId: string; conversationId: string }>,
+    ) => Promise<{ workspaceId: string; conversationId: string }>,
   ) =>
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
@@ -674,7 +676,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           redis,
           {
             numberId: receipts.numberId,
-            companyId: receipts.companyId,
+            workspaceId: receipts.workspaceId,
             keys: receipts.keys,
           },
           deps.queuePrefix ? { prefix: deps.queuePrefix } : {},
@@ -696,7 +698,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   // ------------------------------------------------------------------ numbers (criteria 32-35)
 
-  const canManage = (auth: Auth, companyId: string) => roleIn(auth.access, companyId) === 'admin';
+  const canManage = (auth: Auth, workspaceId: string) =>
+    roleIn(auth.access, workspaceId) === 'admin';
 
   app.get(
     '/numbers',
@@ -707,11 +710,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         async (tx) => [await listNumbers(tx), await agentNamesByNumber(tx)] as const,
       );
       const now = new Date();
-      return rows.map(({ n, companyName }) => ({
+      return rows.map(({ n, workspaceName }) => ({
         /** The flow agent answering on it (11-bot criterion 6). */
         botAgent: agents.get(n.id) ?? null,
         id: n.id,
-        company: { id: n.companyId, name: companyName },
+        workspace: { id: n.workspaceId, name: workspaceName },
         label: n.label,
         phone: n.phone,
         status: n.status,
@@ -719,7 +722,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         desiredState: n.desiredState,
         lastSeenAt: n.lastSeenAt?.toISOString() ?? null,
         problem: isProblemNumber(n, now),
-        canManage: canManage(auth, n.companyId),
+        canManage: canManage(auth, n.workspaceId),
         /** 57-inbox-replies criterion 20 */
         showTyping: n.showTyping,
         /** 58-inbox-queues criterion 3 */
@@ -732,17 +735,17 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     '/numbers',
     authed(async (req, reply, auth) => {
       const body = z
-        .object({ companyId: uuid, label: z.string().trim().min(1).max(80) })
+        .object({ workspaceId: uuid, label: z.string().trim().min(1).max(80) })
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      const role = roleIn(auth.access, body.data.companyId);
+      const role = roleIn(auth.access, body.data.workspaceId);
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       const row = await scoped(auth, async (tx) => {
-        await assertNumberRoom(tx, body.data.companyId);
-        const n = await addNumber(tx, body.data.companyId, body.data.label);
+        await assertNumberRoom(tx, body.data.workspaceId);
+        const n = await addNumber(tx, body.data.workspaceId, body.data.label);
         await audit(tx, auth.session.user, {
-          companyId: n.companyId,
+          workspaceId: n.workspaceId,
           action: 'number.created',
           targetType: 'number',
           targetId: n.id,
@@ -750,7 +753,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         });
         return n;
       });
-      await publish({ companyId: row.companyId, kind: 'number', numberId: row.id });
+      await publish({ workspaceId: row.workspaceId, kind: 'number', numberId: row.id });
       return reply.code(201).send({ id: row.id, label: row.label, status: row.status });
     }),
   );
@@ -775,8 +778,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       ]);
       const hit = done.find((d) => d.changed);
       if (hit) {
-        const { companyId } = hit;
-        await publish({ companyId, kind: 'number', numberId: id });
+        const { workspaceId } = hit;
+        await publish({ workspaceId, kind: 'number', numberId: id });
       }
       return { id, ...body.data };
     }),
@@ -784,7 +787,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   const managed = async (auth: Auth, id: string) => {
     const n = await scoped(auth, (tx) => getNumber(tx, id));
-    if (!canManage(auth, n.companyId)) throw new InboxError(403, 'forbidden');
+    if (!canManage(auth, n.workspaceId)) throw new InboxError(403, 'forbidden');
     return n;
   };
 
@@ -800,7 +803,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         const row = await scoped(auth, (tx) => setNumberDesiredState(tx, id, state));
         await redis.publish(WA_KEYS.control, JSON.stringify({ numberId: id }));
         await publish({
-          companyId: row.companyId,
+          workspaceId: row.workspaceId,
           kind: 'number',
           numberId: id,
         });
@@ -894,7 +897,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       const fetches = await scoped(auth, async (tx) => {
         const picked = await pickHistoryConversations(tx, id, days, limit);
         await audit(tx, auth.session.user, {
-          companyId: n.companyId,
+          workspaceId: n.workspaceId,
           action: 'number.history_sync',
           targetType: 'number',
           targetId: id,
@@ -905,14 +908,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await queueHistory(fetches);
       if (fetches.length > 0) {
         await publish({
-          companyId: n.companyId,
+          workspaceId: n.workspaceId,
           kind: 'history',
           numberId: id,
         });
       }
       for (const f of fetches) {
         await publish({
-          companyId: f.companyId,
+          workspaceId: f.workspaceId,
           conversationId: f.conversationId,
           kind: 'conversation',
         });
@@ -1159,7 +1162,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     const client = {
       ctx: auth.access.ctx,
       send: (e: RealtimeEvent) => {
-        res.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`);
+        // a stream cannot say which version its page is: both names (118-workspaces-only)
+        res.write(`event: change\ndata: ${JSON.stringify(withOldNames(e))}\n\n`);
       },
       close: () => close(),
     };

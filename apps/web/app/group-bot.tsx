@@ -55,13 +55,13 @@ export function GroupBotSection({
   useEffect(() => {
     if (!group.canManageBot) return;
     let live = true;
-    api<AgentList>(`/bot-agents?companyId=${group.companyId}`)
+    api<AgentList>(`/bot-agents?workspaceId=${group.workspaceId}`)
       .then((l) => live && setAgents(l.items))
       .catch(() => live && setAgents([]));
     return () => {
       live = false;
     };
-  }, [group.canManageBot, group.companyId]);
+  }, [group.canManageBot, group.workspaceId]);
 
   if (!group.canManageBot) {
     return (

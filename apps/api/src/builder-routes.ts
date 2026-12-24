@@ -50,18 +50,18 @@ const BODY_LIMIT = 4 * 1024 * 1024;
 
 interface StoredTurn {
   userId: string;
-  companyId: string;
+  workspaceId: string;
   status: 'running' | 'done';
   progress?: BuilderProgress[];
   result?: BuilderTurnResult;
 }
 
 const uuid = z.string().uuid();
-const query = z.object({ companyId: uuid });
+const query = z.object({ workspaceId: uuid });
 const focus = z.object({ kind: z.enum(['flow', 'agent']), id: uuid }).strict();
 const messageBody = z
   .object({
-    companyId: uuid,
+    workspaceId: uuid,
     focus: focus.optional(),
     model: z.object({ connectionId: uuid, model: z.string().max(200) }).strict(),
     messages: z
@@ -72,7 +72,7 @@ const messageBody = z
     draft: builderDraftSchema.optional(),
   })
   .strict();
-const applyBody = z.object({ companyId: uuid, draft: builderDraftSchema }).strict();
+const applyBody = z.object({ workspaceId: uuid, draft: builderDraftSchema }).strict();
 
 const turnKey = (id: string) => `builder:turn:${id}`;
 
@@ -86,20 +86,25 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     return parsed.data;
   };
 
-  const use = (tx: Tx, a: AiActor, companyId: string, connectionId: string) =>
-    useConnection(tx, a, cfg, connectionId, [companyId]);
+  const use = (tx: Tx, a: AiActor, workspaceId: string, connectionId: string) =>
+    useConnection(tx, a, cfg, connectionId, [workspaceId]);
 
-  const assertBudget = async (tx: Tx, companyId: string, connectionId: string, budget: number) => {
-    await assertWithinBudget(tx, companyId, connectionId, budget);
-    await assertBuilderBudget(tx, companyId, connectionId, budget);
+  const assertBudget = async (
+    tx: Tx,
+    workspaceId: string,
+    connectionId: string,
+    budget: number,
+  ) => {
+    await assertWithinBudget(tx, workspaceId, connectionId, budget);
+    await assertBuilderBudget(tx, workspaceId, connectionId, budget);
   };
 
   /** One turn: its catalog, connection and bookkeeping; the work itself is `builder-turn.ts`. */
   async function runTurn(auth: Auth, a: AiActor, t: TurnInput, progress: TurnDeps['progress']) {
-    const { companyId, pair } = t;
+    const { workspaceId, pair } = t;
     const { cat, used } = await scoped(auth, async (tx) => ({
-      cat: await builderCatalog(tx, a, cfg, companyId),
-      used: await use(tx, a, companyId, pair.connectionId),
+      cat: await builderCatalog(tx, a, cfg, workspaceId),
+      used: await use(tx, a, workspaceId, pair.connectionId),
     }));
     return runBuilderTurn(t, {
       client,
@@ -109,16 +114,16 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       // the name only, as below: what was made stands, and says it was not checked
       failed: (err) =>
         app.log.error(
-          { companyId, error: err instanceof Error ? err.name : 'unknown' },
+          { workspaceId, error: err instanceof Error ? err.name : 'unknown' },
           'builder agent failed',
         ),
       trial: async (draft) => {
-        const refusal = await scoped(auth, (tx) => tryDraft(tx, a, companyId, draft));
+        const refusal = await scoped(auth, (tx) => tryDraft(tx, a, workspaceId, draft));
         return refusal ? refusalForModel(refusal) : null;
       },
       budget: async () => {
         try {
-          await scoped(auth, (tx) => assertBudget(tx, companyId, pair.connectionId, used.budget));
+          await scoped(auth, (tx) => assertBudget(tx, workspaceId, pair.connectionId, used.budget));
           return null;
         } catch (err) {
           if (err instanceof InboxError) return err.code;
@@ -128,7 +133,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       record: (u) =>
         scoped(auth, (tx) =>
           recordUsage(tx, {
-            companyId,
+            workspaceId,
             agentId: null,
             connectionId: pair.connectionId,
             source: 'builder',
@@ -142,15 +147,15 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
   app.get(
     '/bot-builder',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(query, req.query);
+      const { workspaceId } = parse(query, req.query);
       const a = actorOf(auth);
       return scoped(auth, async (tx) => {
-        requireBuilder(a, companyId);
-        const models = await builderModels(tx, a, cfg, companyId);
+        requireBuilder(a, workspaceId);
+        const models = await builderModels(tx, a, cfg, workspaceId);
         return {
           models,
           suggested: models[0] ?? null,
-          lastApply: await lastApply(tx, a, companyId),
+          lastApply: await lastApply(tx, a, workspaceId),
         };
       });
     }),
@@ -162,36 +167,36 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     authed(async (req, reply, auth) => {
       const body = parse(messageBody, req.body);
       const a = actorOf(auth);
-      const { companyId, model } = body;
-      requireBuilder(a, companyId);
+      const { workspaceId, model } = body;
+      requireBuilder(a, workspaceId);
       checkTranscript(body.messages);
       try {
         await scoped(auth, async (tx) => {
-          const models = await builderModels(tx, a, cfg, companyId);
+          const models = await builderModels(tx, a, cfg, workspaceId);
           if (
             !models.some((m) => m.connectionId === model.connectionId && m.model === model.model)
           ) {
             throw new InboxError(400, 'invalid_model');
           }
-          const used = await use(tx, a, companyId, model.connectionId);
-          await assertBudget(tx, companyId, model.connectionId, used.budget);
+          const used = await use(tx, a, workspaceId, model.connectionId);
+          await assertBudget(tx, workspaceId, model.connectionId, used.budget);
         });
       } catch (err) {
         if (err instanceof AiError) throw new InboxError(400, 'invalid_model');
         throw err;
       }
-      if (!(await withinRate(redis, `builder:rate:${companyId}`, BUILDER_PER_MINUTE))) {
+      if (!(await withinRate(redis, `builder:rate:${workspaceId}`, BUILDER_PER_MINUTE))) {
         throw new InboxError(429, 'builder_rate_limited');
       }
       const release = await takeSlot(
         redis,
-        `builder:slots:${companyId}`,
+        `builder:slots:${workspaceId}`,
         BUILDER_IN_FLIGHT,
         TURN_MS + 60_000,
       );
       if (!release) throw new InboxError(429, 'builder_busy');
       const turnId = randomUUID();
-      const base = { userId: a.id, companyId };
+      const base = { userId: a.id, workspaceId };
       const save = (turn: StoredTurn, seconds: number) =>
         redis.set(turnKey(turnId), JSON.stringify(turn), 'EX', seconds);
       try {
@@ -221,7 +226,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
             auth,
             a,
             {
-              companyId,
+              workspaceId,
               focus: body.focus ?? null,
               pair: { connectionId: model.connectionId, model: model.model },
               messages: body.messages,
@@ -233,7 +238,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
           app.log.info(
             {
               turnId,
-              companyId,
+              workspaceId,
               outcome: result.error?.code ?? 'ok',
               check: result.check?.status,
               checks: turn.checks,
@@ -245,7 +250,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
             err instanceof AiError || err instanceof InboxError ? err.code : 'internal';
           // the error's name only: a message could quote a bot's text
           app.log.error(
-            { turnId, companyId, code, error: err instanceof Error ? err.name : 'unknown' },
+            { turnId, workspaceId, code, error: err instanceof Error ? err.name : 'unknown' },
             'builder turn failed',
           );
           result = { error: { code }, draft, preview: null };
@@ -256,7 +261,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
         await saved;
         await save({ ...base, status: 'done', result }, TURN_KEPT_S);
       };
-      run().catch(() => app.log.error({ turnId, companyId }, 'builder turn not stored'));
+      run().catch(() => app.log.error({ turnId, workspaceId }, 'builder turn not stored'));
       return reply.code(202).send({ turnId });
     }),
   );
@@ -268,7 +273,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       const turn = raw ? (JSON.parse(raw) as StoredTurn) : null;
       // the person who started it, and only while they may still use the builder there
       if (!turn || turn.userId !== auth.actor.id) throw new InboxError(404, 'not_found');
-      requireBuilder(actorOf(auth), turn.companyId);
+      requireBuilder(actorOf(auth), turn.workspaceId);
       return turn.status === 'done'
         ? { status: 'done', result: turn.result }
         : { status: 'running', progress: turn.progress ?? [] };
@@ -281,7 +286,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     authed(async (req, _reply, auth) => {
       const body = parse(applyBody, req.body);
       return scoped(auth, async (tx) => {
-        const applied = await applyDraft(tx, actorOf(auth), body.companyId, body.draft);
+        const applied = await applyDraft(tx, actorOf(auth), body.workspaceId, body.draft);
         const flows = body.draft.items.flatMap((i) =>
           i.kind === 'flow' && i.patch.flow ? [i.id] : [],
         );

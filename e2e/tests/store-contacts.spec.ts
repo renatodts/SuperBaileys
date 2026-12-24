@@ -38,7 +38,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
 }) => {
   test.slow();
   const s = seeded();
-  const { companyId } = s;
+  const { workspaceId } = s;
   const project = test.info().project.name;
   const contactId = s.buyers[project];
   if (!contactId) throw new Error('no contact seeded');
@@ -60,7 +60,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
   };
   const { store } = await call<{ store: { id: string } | null }>(
     'GET',
-    `/stores?companyId=${companyId}`,
+    `/stores?workspaceId=${workspaceId}`,
   );
   const data = {
     baseUrl: sim.baseUrl,
@@ -68,7 +68,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
   };
   const { id: storeId } = store
     ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
-    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+    : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   await call('POST', `/stores/${storeId}/active`, { active: true });
   await call('POST', `/stores/${storeId}/sending`, { sending: false });
   const changes = `${baseURL}/api/stores/${storeId}/changes`;
@@ -86,21 +86,21 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
   try {
     // bought while the sending is off: the page says that the contact goes when it is turned on (3, 12)
     await call('PATCH', `/deals/${deal.id}`, { status: 'won' });
-    await openStorePart(page, companyId, 'Vendas');
+    await openStorePart(page, workspaceId, 'Vendas');
     const sending = sales.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await expect(sending).not.toBeChecked();
-    await openStorePart(page, companyId, 'Contatos');
+    await openStorePart(page, workspaceId, 'Contatos');
     await expect(card.getByText(/ser(á|ão) enviados? quando o envio à loja começar/)).toBeVisible();
     await expect(card.getByLabel('URL da API desta plataforma')).toHaveValue(changes);
     expect(sim.contacts.size).toBe(0);
 
     // turned on: the contact arrives by itself and the page shows it, the old sale does not (3, 11)
-    await openStorePart(page, companyId, 'Vendas');
+    await openStorePart(page, workspaceId, 'Vendas');
     await sending.click();
     await sales.getByRole('button', { name: 'Salvar' }).click();
     await expect(toastSaying(page, 'Salvo.')).toBeVisible();
     await expect(sending).toBeChecked();
-    await openStorePart(page, companyId, 'Contatos');
+    await openStorePart(page, workspaceId, 'Contatos');
     await expect(card.getByText(/^A loja tem \d+ contatos?\.$/)).toBeVisible(SWEEP);
     await expect.poll(() => sim.contacts.get(contactId)?.name, SWEEP).toBe(name);
     expect(sim.sales.size).toBe(0);
@@ -125,17 +125,17 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
       storageState: await page.context().storageState(),
     });
     const english = await other.newPage();
-    const contacts = await openStorePart(english, companyId, 'Contacts');
+    const contacts = await openStorePart(english, workspaceId, 'Contacts');
     await expect(contacts.getByText(/The store did not accept 1 contact/)).toBeVisible();
     await call('PATCH', `/stores/${storeId}`, { secrets: { feedKey: SIM_FEED_KEY } });
     await expect(sim.readChanges(changes, 'another-key-of-16')).rejects.toThrow('401');
     expect(await sim.readChanges(changes, SIM_FEED_KEY)).toBeGreaterThan(0);
     expect(sim.contacts.get(contactId)?.name).toBe(`${name} Recusada`);
-    await openStorePart(english, companyId, 'Contacts');
+    await openStorePart(english, workspaceId, 'Contacts');
     await expect(contacts.getByText(/^Last read by the store: /)).toBeVisible();
     await fits(english);
     await shot(contacts, 'english');
-    const sold = await openStorePart(english, companyId, 'Sales');
+    const sold = await openStorePart(english, workspaceId, 'Sales');
     await expect(
       sold.getByRole('switch', { name: 'Send sales and contacts to the store' }),
     ).toBeChecked();

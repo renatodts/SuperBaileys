@@ -49,13 +49,13 @@ const parse = <T extends z.ZodTypeAny>(schema: T, v: unknown): z.infer<T> => {
 
 const CONTROL_ALL = new RegExp(CONTROL_CHARS.source, 'g');
 
-const companyQuery = z.object({ companyId: z.string().uuid() });
+const workspaceQuery = z.object({ workspaceId: z.string().uuid() });
 const textBody = z
-  .object({ companyId: z.string().uuid(), title: z.string().max(1000), content: z.string() })
+  .object({ workspaceId: z.string().uuid(), title: z.string().max(1000), content: z.string() })
   .strict();
 const pageBody = z
   .object({
-    companyId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
     url: z.string().max(2000),
     title: z.string().max(1000).optional(),
   })
@@ -64,7 +64,7 @@ const patchBody = z
   .object({ title: z.string().max(1000).optional(), content: z.string().optional() })
   .strict();
 const pdfQuery = z.object({
-  companyId: z.string().uuid(),
+  workspaceId: z.string().uuid(),
   fileName: z.string().min(1).max(255),
   title: z.string().max(1000).optional(),
 });
@@ -100,8 +100,8 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
   app.get(
     '/kb/documents',
     authed(async (req, _reply, auth) => {
-      const { companyId } = parse(companyQuery, req.query);
-      return scoped(auth, (tx) => listDocuments(tx, actorOf(auth), companyId));
+      const { workspaceId } = parse(workspaceQuery, req.query);
+      return scoped(auth, (tx) => listDocuments(tx, actorOf(auth), workspaceId));
     }),
   );
 
@@ -138,11 +138,11 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
       const body = parse(pageBody, req.body);
       const a = actorOf(auth);
       // the access check runs before the page is fetched
-      await scoped(auth, (tx) => listDocuments(tx, a, body.companyId));
+      await scoped(auth, (tx) => listDocuments(tx, a, body.workspaceId));
       const read = await readPageText(body.url, c.web);
       const created = await scoped(auth, (tx) =>
         createDocument(tx, a, {
-          companyId: body.companyId,
+          workspaceId: body.workspaceId,
           source: 'page',
           ...(body.title !== undefined ? { title: body.title } : {}),
           fallbackTitle: derivedTitle(read.title, read.host),
@@ -164,7 +164,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
         const body = parse(textBody, req.body);
         const created = await scoped(auth, (tx) =>
           createDocument(tx, actorOf(auth), {
-            companyId: body.companyId,
+            workspaceId: body.workspaceId,
             source: 'text',
             title: body.title,
             content: body.content,
@@ -206,7 +206,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
         const a = actorOf(auth);
         const file = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
         // the access check runs before the file is read
-        await scoped(auth, (tx) => listDocuments(tx, a, q.companyId));
+        await scoped(auth, (tx) => listDocuments(tx, a, q.workspaceId));
         const started = Date.now();
         let text: { content: string; truncated: boolean };
         try {
@@ -219,7 +219,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
           // ids and codes only (AD-006)
           const code = err instanceof InboxError ? err.code : 'pdf_failed';
           c.log.warn(
-            { companyId: q.companyId, code, bytes: file.length, ms: Date.now() - started },
+            { workspaceId: q.workspaceId, code, bytes: file.length, ms: Date.now() - started },
             'kb pdf refused',
           );
           throw err;
@@ -227,7 +227,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
         const base = q.fileName.replace(/\.pdf$/i, '');
         const created = await scoped(auth, (tx) =>
           createDocument(tx, a, {
-            companyId: q.companyId,
+            workspaceId: q.workspaceId,
             source: 'pdf',
             ...(q.title !== undefined ? { title: q.title } : {}),
             fallbackTitle: derivedTitle(base, 'Documento PDF'),

@@ -234,7 +234,7 @@ describe('new field types (61-crm-tools criterion 17)', () => {
 });
 
 describe('export (61-crm-tools criteria 8, 11)', () => {
-  it('names the file by company and day', () => {
+  it('names the file by workspace and day', () => {
     const day = new Date(2026, 11, 2);
     expect(exportFileName(pt, 'Padaria São João', day)).toBe(
       'contatos-padaria-sao-joao-2026-12-02.csv',

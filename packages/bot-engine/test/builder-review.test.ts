@@ -111,7 +111,7 @@ describe('reading a verdict (criterion 1)', () => {
 describe('what a check leaves (criteria 2, 3)', () => {
   const loose = flow('a', { a: say(), b: say() });
   const cat = {
-    company: 'P',
+    workspace: 'P',
     timezone: 'America/Sao_Paulo',
     flows: [{ id: 'f1', name: 'Loja', active: false, settings: { flow: loose } }],
     ...Object.fromEntries(

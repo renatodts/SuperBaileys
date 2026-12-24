@@ -28,7 +28,7 @@ export type McpBegin =
   | { kind: 'gone' }
   | { kind: 'go'; target: { url: string; headers: McpHeader[] } };
 
-const ctxOf = (r: AiTurnRef) => ({ companyIds: [r.companyId] });
+const ctxOf = (r: AiTurnRef) => ({ workspaceIds: [r.workspaceId] });
 
 /**
  * Checks the turn and, for a tool that may change something (not `readOnlyHint`), records the

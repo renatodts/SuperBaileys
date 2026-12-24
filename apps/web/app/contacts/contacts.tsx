@@ -2,7 +2,7 @@
 
 import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { lacksCompany } from '../../lib/brand';
+import { lacksWorkspace } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
 import {
   type ContactPage,
@@ -14,7 +14,7 @@ import {
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { EmptyState, NoCompany, Pager, Sep, Tabs } from '../ui';
+import { EmptyState, NoWorkspace, Pager, Sep, Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
@@ -26,13 +26,13 @@ type Tab = 'contacts' | 'tags' | 'fields' | 'duplicates';
 /** "Contacts" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
   const tr = useT();
-  const managed = me.companies.filter((c) => c.role === 'admin');
+  const managed = me.workspaces.filter((c) => c.role === 'admin');
   const [tab, setTab] = useState<Tab>('contacts');
   // who a suggested tag is about, in the list's own filter (64-tag-suggestions criterion 8)
   const [suggestion, setSuggestion] = useState<SuggestionFilter | null>(null);
   const clearSuggestion = useCallback(() => setSuggestion(null), []);
   const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: tr('contacts.contacts') }];
-  // Criterion 14: only company admins and masters see the definition tabs.
+  // Criterion 14: only workspace admins and masters see the definition tabs.
   if (managed.length > 0) {
     tabs.push(
       { id: 'tags', label: tr('contacts.tags') },
@@ -45,10 +45,10 @@ export function Contacts({ me }: { me: Me }) {
       <TopBar me={me} current="contacts" />
       <main className="page contacts">
         <h1>{tr('contacts.contacts')}</h1>
-        <p className="muted">{tr('contacts.theCustomersOfYourCompaniesWith')}</p>
+        <p className="muted">{tr('contacts.theCustomersOfYourWorkspacesWith')}</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-        {lacksCompany(me) && <NoCompany />}
-        {tab === 'contacts' && !lacksCompany(me) && (
+        {lacksWorkspace(me) && <NoWorkspace />}
+        {tab === 'contacts' && !lacksWorkspace(me) && (
           <ContactList
             me={me}
             managed={managed}
@@ -58,7 +58,7 @@ export function Contacts({ me }: { me: Me }) {
         )}
         {tab === 'tags' && (
           <TagsAdmin
-            companies={managed}
+            workspaces={managed}
             userId={me.user.id}
             onShowContacts={(s) => {
               setSuggestion(s);
@@ -66,8 +66,8 @@ export function Contacts({ me }: { me: Me }) {
             }}
           />
         )}
-        {tab === 'fields' && <FieldsAdmin companies={managed} userId={me.user.id} />}
-        {tab === 'duplicates' && <Duplicates companies={managed} userId={me.user.id} />}
+        {tab === 'fields' && <FieldsAdmin workspaces={managed} userId={me.user.id} />}
+        {tab === 'duplicates' && <Duplicates workspaces={managed} userId={me.user.id} />}
       </main>
     </div>
   );
@@ -93,20 +93,20 @@ function ContactList({
   onSuggestionGone,
 }: {
   me: Me;
-  managed: Me['companies'];
+  managed: Me['workspaces'];
   suggestion: SuggestionFilter | null;
   onSuggestionGone: () => void;
 }) {
   const tr = useT();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [companyId, setCompanyId] = useState(suggestion?.companyId ?? '');
+  const [workspaceId, setWorkspaceId] = useState(suggestion?.workspaceId ?? '');
   const [tagId, setTagId] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ContactPage | null>(null);
   const [failed, setFailed] = useState(false);
-  const manyCompanies = me.companies.length > 1;
-  const { tags } = useTags(companyId || null);
+  const manyWorkspaces = me.workspaces.length > 1;
+  const { tags } = useTags(workspaceId || null);
 
   // Debounced search: the api filters (criterion 3).
   useEffect(() => {
@@ -121,7 +121,7 @@ function ContactList({
   const load = useCallback(async () => {
     const p = new URLSearchParams({ page: String(page) });
     if (query.trim()) p.set('q', query.trim());
-    if (companyId) p.set('companyId', companyId);
+    if (workspaceId) p.set('workspaceId', workspaceId);
     if (tagId) p.set('tagId', tagId);
     if (suggestionId) p.set('suggestionId', suggestionId);
     try {
@@ -132,7 +132,7 @@ function ContactList({
       if (suggestionId && err instanceof ApiError && err.code === 'not_found') onSuggestionGone();
       else setFailed(true);
     }
-  }, [page, query, companyId, tagId, suggestionId, onSuggestionGone]);
+  }, [page, query, workspaceId, tagId, suggestionId, onSuggestionGone]);
 
   useEffect(() => {
     void load();
@@ -148,19 +148,19 @@ function ContactList({
     () => void load(),
   );
 
-  const searching = query.trim() !== '' || tagId !== '' || companyId !== '' || !!suggestion;
+  const searching = query.trim() !== '' || tagId !== '' || workspaceId !== '' || !!suggestion;
 
   return (
     <section aria-label={tr('contacts.contactList')}>
       <div className="row-actions contact-actions">
-        <NewContactButton companies={me.companies} userId={me.user.id} />
+        <NewContactButton workspaces={me.workspaces} userId={me.user.id} />
         {managed.length > 0 && <Sep />}
         {/* Criterion 32: agents never see the import. */}
-        {managed.length > 0 && <ImportButton companies={managed} userId={me.user.id} />}
+        {managed.length > 0 && <ImportButton workspaces={managed} userId={me.user.id} />}
         {managed.length > 0 && (
           <ExportButton
-            companies={managed}
-            companyId={companyId}
+            workspaces={managed}
+            workspaceId={workspaceId}
             q={query}
             tag={tags?.find((t) => t.id === tagId) ?? null}
             suggestion={suggestion}
@@ -176,19 +176,19 @@ function ContactList({
           maxLength={100}
           onChange={(e) => setQ(e.target.value)}
         />
-        {manyCompanies && (
+        {manyWorkspaces && (
           <select
-            aria-label={tr('common.company')}
-            value={companyId}
+            aria-label={tr('common.workspace')}
+            value={workspaceId}
             onChange={(e) => {
-              setCompanyId(e.target.value);
+              setWorkspaceId(e.target.value);
               setTagId('');
               if (suggestion) onSuggestionGone();
               setPage(1);
             }}
           >
-            <option value="">{tr('contacts.allCompanies')}</option>
-            {me.companies.map((c) => (
+            <option value="">{tr('contacts.allWorkspaces')}</option>
+            {me.workspaces.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -208,8 +208,8 @@ function ContactList({
             <option value="">{tr('contacts.allTags')}</option>
             {tags?.map((t) => (
               <option key={t.id} value={t.id}>
-                {manyCompanies && !companyId
-                  ? `${t.name} (${me.companies.find((c) => c.id === t.companyId)?.name ?? ''})`
+                {manyWorkspaces && !workspaceId
+                  ? `${t.name} (${me.workspaces.find((c) => c.id === t.workspaceId)?.name ?? ''})`
                   : t.name}
               </option>
             ))}
@@ -248,7 +248,7 @@ function ContactList({
           cols={[
             { title: tr('common.name') },
             { title: tr('contacts.phone') },
-            ...(manyCompanies ? [{ title: tr('common.company') }] : []),
+            ...(manyWorkspaces ? [{ title: tr('common.workspace') }] : []),
             // most contacts have no tag
             { title: tr('contacts.tags'), cell: (i) => (i % 3 === 1 ? <Bone w={64} /> : null) },
           ]}
@@ -270,7 +270,7 @@ function ContactList({
                 <tr>
                   <th scope="col">{tr('common.name')}</th>
                   <th scope="col">{tr('contacts.phone')}</th>
-                  {manyCompanies && <th scope="col">{tr('common.company')}</th>}
+                  {manyWorkspaces && <th scope="col">{tr('common.workspace')}</th>}
                   <th scope="col">{tr('contacts.tags')}</th>
                 </tr>
               </thead>
@@ -281,7 +281,7 @@ function ContactList({
                       <a href={`/contacts/${c.id}`}>{contactName(tr, c.name)}</a>
                     </td>
                     <td className="nowrap">{phoneLabel(tr, c.phone)}</td>
-                    {manyCompanies && <td>{c.company.name}</td>}
+                    {manyWorkspaces && <td>{c.workspace.name}</td>}
                     <td>
                       <TagChips tags={c.tags} />
                     </td>

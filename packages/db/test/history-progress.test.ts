@@ -10,7 +10,7 @@ import {
   ingestHistoryBatch,
   numbersHistory,
 } from '../src/history.js';
-import { companies, conversations, waNumbers } from '../src/schema.js';
+import { conversations, waNumbers, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -30,16 +30,16 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
-    const [y] = await tx.insert(companies).values({ name: 'Y' }).returning();
+    const [x] = await tx.insert(workspaces).values({ name: 'X' }).returning();
+    const [y] = await tx.insert(workspaces).values({ name: 'Y' }).returning();
     if (!x || !y) throw new Error('seed');
     const [nx] = await tx
       .insert(waNumbers)
-      .values({ companyId: x.id, label: 'X1', status: 'connected' })
+      .values({ workspaceId: x.id, label: 'X1', status: 'connected' })
       .returning();
     const [ny] = await tx
       .insert(waNumbers)
-      .values({ companyId: y.id, label: 'Y1', status: 'connected' })
+      .values({ workspaceId: y.id, label: 'Y1', status: 'connected' })
       .returning();
     if (!nx || !ny) throw new Error('seed');
     Object.assign(id, { x: x.id, y: y.id, nx: nx.id, ny: ny.id });
@@ -60,7 +60,7 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
   seq += 1;
   return {
     type: 'wa.message.inbound',
-    companyId: id.x,
+    workspaceId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
     waMessageId: `P${seq}-${randomUUID().slice(0, 8)}`,
@@ -76,7 +76,7 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
 
 const batch = (chatJid: string, msgs: WaInbound[]): WaHistoryBatch => ({
   type: 'wa.history.batch',
-  companyId: id.x,
+  workspaceId: id.x,
   numberId: id.nx,
   at: NOW.toISOString(),
   chatJid,
@@ -179,7 +179,9 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     await mk('exhausted', new Date(NOW.getTime() - MIN));
     const old = await mk('requested', new Date(NOW.getTime() - 25 * HOUR));
 
-    const onlyX = await withTenant(app.db, { companyIds: [id.x] }, (tx) => numbersHistory(tx, NOW));
+    const onlyX = await withTenant(app.db, { workspaceIds: [id.x] }, (tx) =>
+      numbersHistory(tx, NOW),
+    );
     expect(onlyX.map((r) => r.numberId)).toEqual([id.nx]);
     const r = onlyX[0];
     expect(r?.pendingFresh).toBe(1);
@@ -189,7 +191,7 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     expect(r?.failed).toBe(1);
     expect(r?.numberStatus).toBe('connected');
 
-    const both = await withTenant(app.db, { companyIds: [id.x, id.y] }, (tx) =>
+    const both = await withTenant(app.db, { workspaceIds: [id.x, id.y] }, (tx) =>
       numbersHistory(tx, NOW),
     );
     expect(both.map((x) => x.numberId).sort()).toEqual([id.nx, id.ny].sort());

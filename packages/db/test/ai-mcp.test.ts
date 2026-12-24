@@ -6,7 +6,6 @@ import {
   agentMcpPicks,
   agentMcpView,
   checkAgentMcp,
-  companyDiscoveryTarget,
   createGlobalMcp,
   createMcpServer,
   deleteGlobalMcp,
@@ -26,6 +25,7 @@ import {
   setHidden,
   updateGlobalMcp,
   updateMcpServer,
+  workspaceDiscoveryTarget,
 } from '../src/ai-mcp.js';
 import { deleteGlobalSkill, listSkills } from '../src/ai-skills.js';
 import { getHiddenTools, readAiSettings, toolCatalog, toolSetup } from '../src/ai-tools.js';
@@ -37,9 +37,9 @@ import {
   aiGlobalMcpServers,
   aiGlobalSkills,
   auditLog,
-  companies,
   type McpToolRow,
   mcpServers,
+  workspaces,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
@@ -67,9 +67,9 @@ const adminX = () => actor({ roles: { [id.x]: 'admin' } });
 const master = () => actor({ roles: { [id.x]: 'admin', [id.y]: 'admin' } });
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x, id.y] }, fn);
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const tool = (name: string, extra: Partial<McpToolRow> = {}): McpToolRow => ({
@@ -87,7 +87,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     id.x = x?.id as string;
@@ -105,8 +105,8 @@ beforeAll(async () => {
     const [ax, ay] = await tx
       .insert(aiAgents)
       .values([
-        { companyId: id.x, name: 'Vendas', connectionId: conn?.id as string },
-        { companyId: id.y, name: 'Outro', connectionId: conn?.id as string },
+        { workspaceId: id.x, name: 'Vendas', connectionId: conn?.id as string },
+        { workspaceId: id.y, name: 'Outro', connectionId: conn?.id as string },
       ])
       .returning();
     id.agentX = ax?.id as string;
@@ -126,14 +126,14 @@ afterAll(async () => {
 });
 
 const input = (over: Record<string, unknown> = {}) => ({
-  companyId: id.x,
+  workspaceId: id.x,
   name: 'Estoque',
   url: 'https://mcp.loja.com/mcp',
   headers: [{ name: 'Authorization', value: 'Bearer abc-secret-wxyz' }],
   ...over,
 });
 
-describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
+describe('workspace servers (criteria 1-3, 6, 7, 10, 10a)', () => {
   it('creates a server with encrypted headers and shows only the hint', async () => {
     const item = await inX((tx) => createMcpServer(tx, adminX(), cipher, rules, input()));
     expect(item.headers).toEqual([{ name: 'Authorization', hint: 'wxyz' }]);
@@ -145,7 +145,7 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
     );
     expect(audits[0]?.action).toBe('mcp_server.create');
     expect(JSON.stringify(audits[0]?.detail)).not.toContain('abc-secret');
-    const target = await inX((tx) => companyDiscoveryTarget(tx, adminX(), cipher, item.id));
+    const target = await inX((tx) => workspaceDiscoveryTarget(tx, adminX(), cipher, item.id));
     expect(target).toMatchObject({
       headers: [{ name: 'Authorization', value: 'Bearer abc-secret-wxyz' }],
     });
@@ -182,7 +182,7 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
     ).toBe('invalid_mcp');
   });
 
-  it('allows 20 servers per company and unique names (case ignored)', async () => {
+  it('allows 20 servers per workspace and unique names (case ignored)', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 20; i++) {
       ids.push(
@@ -200,7 +200,7 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
     for (const x of ids) await inX((tx) => deleteMcpServer(tx, adminX(), x));
   });
 
-  it('only admins of the company and masters manage it; others get 403 or 404', async () => {
+  it('only admins of the workspace and masters manage it; others get 403 or 404', async () => {
     const att = actor({ roles: { [id.x]: 'agent' } });
     await expect(inX((tx) => listMcpServers(tx, att, id.x))).rejects.toMatchObject({ status: 403 });
     const item = await inX((tx) =>
@@ -209,14 +209,16 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
     // an admin of Y sees nothing of X's server (RLS: the row is not visible)
     const adminY = actor({ roles: { [id.y]: 'admin' } });
     await expect(
-      withTenant(app.db, { companyIds: [id.y] }, (tx) =>
+      withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
         updateMcpServer(tx, adminY, cipher, rules, item.id, { name: 'N' }),
       ),
     ).rejects.toMatchObject({ status: 404 });
-    // the admin of another company
+    // the admin of another workspace
     const otherMaster = actor({ roles: { [id.z]: 'admin' } });
     await expect(
-      withTenant(app.db, { companyIds: [id.z] }, (tx) => deleteMcpServer(tx, otherMaster, item.id)),
+      withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
+        deleteMcpServer(tx, otherMaster, item.id),
+      ),
     ).rejects.toMatchObject({ status: 404 });
     const list = await inScope((tx) => listMcpServers(tx, master(), id.x));
     expect(list.items.map((i) => i.name)).toContain('Iso');
@@ -239,7 +241,7 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
         }),
       ),
     );
-    const t = (sid: string) => inX((tx) => companyDiscoveryTarget(tx, adminX(), cipher, sid));
+    const t = (sid: string) => inX((tx) => workspaceDiscoveryTarget(tx, adminX(), cipher, sid));
     // same origin, other path, no values: kept
     let r = await inX((tx) =>
       updateMcpServer(tx, adminX(), cipher, rules, item.id, { url: 'https://mcp.loja.com/b' }),
@@ -291,17 +293,17 @@ describe('discovery state (criteria 5, 8, 11a)', () => {
     const item = await inX((tx) =>
       createMcpServer(tx, adminX(), cipher, rules, input({ name: 'Disc' })),
     );
-    const target = (await inX((tx) => companyDiscoveryTarget(tx, adminX(), cipher, item.id))) as {
+    const target = (await inX((tx) => workspaceDiscoveryTarget(tx, adminX(), cipher, item.id))) as {
       version: string;
     };
     await inX((tx) =>
-      saveDiscovery(tx, 'company', item.id, target.version, { tools: [tool('a')] }),
+      saveDiscovery(tx, 'workspace', item.id, target.version, { tools: [tool('a')] }),
     );
     let [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
     expect(row?.status).toBe('ok');
     expect(row?.tools.map((x) => x.name)).toEqual(['a']);
     await inX((tx) =>
-      saveDiscovery(tx, 'company', item.id, target.version, { code: 'mcp_timeout' }),
+      saveDiscovery(tx, 'workspace', item.id, target.version, { code: 'mcp_timeout' }),
     );
     [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
     expect(row?.status).toBe('mcp_timeout');
@@ -312,7 +314,7 @@ describe('discovery state (criteria 5, 8, 11a)', () => {
       updateMcpServer(tx, adminX(), cipher, rules, item.id, { url: 'https://mcp.loja.com/z' }),
     );
     await inX((tx) =>
-      saveDiscovery(tx, 'company', item.id, target.version, { tools: [tool('b')] }),
+      saveDiscovery(tx, 'workspace', item.id, target.version, { tools: [tool('b')] }),
     );
     [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
     expect(row?.status).toBe('never');
@@ -341,7 +343,7 @@ describe('discovery state (criteria 5, 8, 11a)', () => {
       createMcpServer(tx, adminX(), cipher, rules, input({ name: 'Marks' })),
     );
     await inX((tx) =>
-      saveDiscovery(tx, 'company', item.id, null, {
+      saveDiscovery(tx, 'workspace', item.id, null, {
         tools: [tool('ok'), tool('x'.repeat(60)), tool('bad', { unusable: 'schema' })],
       }),
     );
@@ -364,7 +366,7 @@ describe('global servers and hiding (criteria 23-29)', () => {
         headers: [{ name: 'X-Key', value: 'global-key-9876' }],
       }),
     );
-    expect(g).toMatchObject({ url: 'http://litellm:4000/mcp', dailyPerCompany: 200 });
+    expect(g).toMatchObject({ url: 'http://litellm:4000/mcp', dailyPerWorkspace: 200 });
     await expect(
       sys((tx) =>
         createGlobalMcp(tx, sa, cipher, rules, {
@@ -380,14 +382,14 @@ describe('global servers and hiding (criteria 23-29)', () => {
           name: 'Bad2',
           url: 'https://mcp.x.com/mcp',
           headers: [],
-          dailyPerCompany: -1,
+          dailyPerWorkspace: -1,
         }),
       ),
     ).rejects.toMatchObject({ code: 'invalid_mcp' });
     const r = await sys((tx) =>
-      updateGlobalMcp(tx, sa, cipher, rules, g.id, { dailyPerCompany: 0 }),
+      updateGlobalMcp(tx, sa, cipher, rules, g.id, { dailyPerWorkspace: 0 }),
     );
-    expect(r.item.dailyPerCompany).toBe(0);
+    expect(r.item.dailyPerWorkspace).toBe(0);
     const target = await sys((tx) => globalDiscoveryTarget(tx, cipher, g.id));
     expect(target).toMatchObject({ headers: [{ value: 'global-key-9876' }] });
     expect((await sys((tx) => listGlobalMcp(tx))).map((x) => x.name)).toEqual(['Interno']);
@@ -400,7 +402,7 @@ describe('global servers and hiding (criteria 23-29)', () => {
     await sys((tx) => deleteGlobalMcp(tx, sa, g.id));
   });
 
-  it('companies see a global without its URL or headers; masters hide and show it', async () => {
+  it('workspaces see a global without its URL or headers; masters hide and show it', async () => {
     const g = await sys((tx) =>
       createGlobalMcp(tx, sa, cipher, rules, {
         name: 'Agenda',
@@ -441,9 +443,11 @@ describe('global servers and hiding (criteria 23-29)', () => {
     expect(list.globals.find((x) => x.id === g.id)?.hidden).toBe(true);
     // its own admin changes it; another workspace is not affected and not seen
     expect(await inX((tx) => setHidden(tx, adminX(), id.x, hidden))).toEqual(hidden);
-    const seenByZ = await withTenant(app.db, { companyIds: [id.z] }, (tx) => readHidden(tx, id.x));
+    const seenByZ = await withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
+      readHidden(tx, id.x),
+    );
     expect(seenByZ.mcp.size).toBe(0);
-    const other = await withTenant(app.db, { companyIds: [id.z] }, (tx) => readHidden(tx, id.z));
+    const other = await withTenant(app.db, { workspaceIds: [id.z] }, (tx) => readHidden(tx, id.z));
     expect(other.mcp.size).toBe(0);
     await inScope((tx) => setHidden(tx, master(), id.x, { mcp: [], skills: [], tools: [] }));
     await sys((tx) => deleteGlobalMcp(tx, sa, g.id));
@@ -456,7 +460,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       createMcpServer(tx, adminX(), cipher, rules, input({ name: 'Loja' })),
     );
     await inX((tx) =>
-      saveDiscovery(tx, 'company', s.id, null, {
+      saveDiscovery(tx, 'workspace', s.id, null, {
         tools: [
           tool('consultar', { readOnly: true, title: 'Consultar estoque' }),
           tool('reservar'),
@@ -471,7 +475,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       }),
     );
     await sys((tx) => saveDiscovery(tx, 'global', g.id, null, { tools: [tool('buscar')] }));
-    const agent = { id: id.agentX, companyId: id.x };
+    const agent = { id: id.agentX, workspaceId: id.x };
     const picks: McpPick[] = [
       { serverId: s.id, global: false, tool: 'consultar' },
       { serverId: s.id, global: false, tool: 'reservar' },
@@ -495,8 +499,8 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
         Array.from({ length: 31 }, (_, i) => ({ serverId: s.id, global: false, tool: `t${i}` })),
       ),
     ).toBe('invalid_mcp_tools');
-    // a server of another company of the same agency
-    const agentY = { id: id.agentY, companyId: id.y };
+    // a server of another workspace
+    const agentY = { id: id.agentY, workspaceId: id.y };
     expect(
       await inScope((tx) => checkAgentMcp(tx, agentY, [picks[0] as McpPick])).catch((e) => e.code),
     ).toBe('invalid_mcp_tools');
@@ -513,7 +517,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     expect(first?.label).toBe('MCP Loja: Consultar estoque');
     expect(first?.readOnly).toBe(true);
     expect(setup.entries[2]?.modelName.startsWith('mcp_g')).toBe(true);
-    expect(setup.entries[2]?.dailyPerCompany).toBe(200);
+    expect(setup.entries[2]?.dailyPerWorkspace).toBe(200);
     expect(setup.specs[0]?.description.startsWith('[MCP Loja] ')).toBe(true);
     const target = await inX((tx) => mcpCallTarget(tx, cipher, { serverId: s.id, global: false }));
     expect(target?.headers[0]?.value).toBe('Bearer abc-secret-wxyz');
@@ -528,7 +532,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     expect((await inX((tx) => mcpSetup(tx, agent, picks))).entries).toHaveLength(3);
 
     // a tool the server no longer lists stays picked but is not offered
-    await inX((tx) => saveDiscovery(tx, 'company', s.id, null, { tools: [tool('consultar')] }));
+    await inX((tx) => saveDiscovery(tx, 'workspace', s.id, null, { tools: [tool('consultar')] }));
     setup = await inX((tx) => mcpSetup(tx, agent, picks));
     expect(setup.entries.map((e) => e.tool)).toEqual(['consultar', 'buscar']);
     const v2 = await inX((tx) => agentMcpView(tx, agent, picks));
@@ -586,13 +590,13 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
   it('a stored pick that is hidden or gone can stay on a save; a new one cannot (25)', async () => {
     const s = await inX((tx) =>
       createMcpServer(tx, adminX(), cipher, rules, {
-        companyId: id.x,
+        workspaceId: id.x,
         name: 'Fica',
         url: 'https://fica.example.com/mcp',
         headers: [],
       }),
     );
-    const agent = { id: id.agentX, companyId: id.x };
+    const agent = { id: id.agentX, workspaceId: id.x };
     const gone = { serverId: s.id, global: false, tool: 'sumiu' };
     await expect(inX((tx) => checkAgentMcp(tx, agent, [gone]))).rejects.toMatchObject({
       code: 'invalid_mcp_tools',

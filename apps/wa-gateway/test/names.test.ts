@@ -40,9 +40,9 @@ async function session(prepare: (s: FakeSocket) => void = () => {}, overrides = 
   sock.open();
   return { n, sock, names: () => h.publisher.names.filter((e) => e.numberId === n.id) };
 }
-const lidContact = (n: { id: string; companyId: string }, lid: string) =>
+const lidContact = (n: { id: string; workspaceId: string }, lid: string) =>
   withSystem(h.owner.db, async (tx) => {
-    const t = { companyId: n.companyId };
+    const t = { workspaceId: n.workspaceId };
     const [c] = await tx
       .insert(schema.contacts)
       .values({ ...t, lid })
@@ -181,7 +181,7 @@ describe('contacts already stored (criteria 6, 7, 10)', () => {
     await withSystem(h.owner.db, (tx) =>
       tx.insert(schema.waContactNames).values({
         numberId: n.id,
-        companyId: n.companyId,
+        workspaceId: n.workspaceId,
         waId: A,
         savedName: 'Maria',
       }),

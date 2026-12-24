@@ -23,7 +23,7 @@ import {
   singular,
   updateDocument,
 } from '../src/knowledge.js';
-import { auditLog, companies, kbChunks, kbDocuments } from '../src/schema.js';
+import { auditLog, kbChunks, kbDocuments, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -42,15 +42,15 @@ const actor = (roles: Record<string, 'admin' | 'agent'>): AiActor => ({
 });
 const adminX = () => actor({ [id.x]: 'admin' });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.x] }, fn);
+  withTenant(app.db, { workspaceIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { companyIds: [id.y] }, fn);
+  withTenant(app.db, { workspaceIds: [id.y] }, fn);
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
-const addText = (title: string, content: string, companyId = id.x) =>
-  (companyId === id.x ? inX : inY)((tx) =>
-    createDocument(tx, actor({ [companyId]: 'admin' }), {
-      companyId,
+const addText = (title: string, content: string, workspaceId = id.x) =>
+  (workspaceId === id.x ? inX : inY)((tx) =>
+    createDocument(tx, actor({ [workspaceId]: 'admin' }), {
+      workspaceId,
       source: 'text',
       title,
       content,
@@ -73,7 +73,7 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
     const [x, y, z] = await tx
-      .insert(companies)
+      .insert(workspaces)
       .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     id.x = x?.id as string;
@@ -198,13 +198,13 @@ describe('documents (criteria 1-7, 15)', () => {
     await inX((tx) => deleteDocument(tx, adminX(), docId));
   });
 
-  it('keeps another company out (RLS and the role check)', async () => {
+  it('keeps another workspace out (RLS and the role check)', async () => {
     const { id: docId } = await addText('Só do Y', 'conteúdo do Y', id.y);
     expect(await refused(inX((tx) => getDocument(tx, adminX(), docId)))).toBe('404 not_found');
     const both = actor({ [id.x]: 'admin', [id.y]: 'admin' });
     expect(await refused(inX((tx) => getDocument(tx, both, docId)))).toBe('404 not_found');
     const seen = await inX((tx) => tx.select().from(kbChunks));
-    expect(seen.every((c) => c.companyId === id.x)).toBe(true);
+    expect(seen.every((c) => c.workspaceId === id.x)).toBe(true);
   });
 
   it('edits a text: new chunks in the same transaction; a PDF is rename-only', async () => {
@@ -217,7 +217,7 @@ describe('documents (criteria 1-7, 15)', () => {
     expect(await inX((tx) => searchKnowledge(tx, id.x, 'rio'))).toContain('Rio de Janeiro');
     const pdf = await inX((tx) =>
       createDocument(tx, adminX(), {
-        companyId: id.x,
+        workspaceId: id.x,
         source: 'pdf',
         fallbackTitle: 'catalogo',
         content: 'texto do pdf',
@@ -248,7 +248,7 @@ describe('documents (criteria 1-7, 15)', () => {
     const make = () =>
       inX((tx) =>
         createDocument(tx, adminX(), {
-          companyId: id.x,
+          workspaceId: id.x,
           source: 'page',
           fallbackTitle: 'Loja',
           content: 'página da loja',
@@ -269,7 +269,7 @@ describe('documents (criteria 1-7, 15)', () => {
     const makeLong = () =>
       inX((tx) =>
         createDocument(tx, adminX(), {
-          companyId: id.x,
+          workspaceId: id.x,
           source: 'page',
           fallbackTitle: long,
           content: 'página longa',
@@ -317,7 +317,7 @@ describe('limits (criterion 4)', () => {
   it('refuses the 201st document', async () => {
     await sys(async (tx) => {
       const rows = Array.from({ length: 200 }, (_, i) => ({
-        companyId: id.z,
+        workspaceId: id.z,
         title: `Doc ${i}`,
         source: 'text',
         content: 'x',
@@ -327,9 +327,9 @@ describe('limits (criterion 4)', () => {
       await tx.insert(kbDocuments).values(rows);
     });
     const r = await refused(
-      withTenant(app.db, { companyIds: [id.z] }, (tx) =>
+      withTenant(app.db, { workspaceIds: [id.z] }, (tx) =>
         createDocument(tx, actor({ [id.z]: 'admin' }), {
-          companyId: id.z,
+          workspaceId: id.z,
           source: 'text',
           title: 'Outro',
           content: 'x',
@@ -368,12 +368,12 @@ describe('search_knowledge (criteria 8-13)', () => {
     expect(r).toMatch(/^Trecho 1 - Garantia 6:/);
   });
 
-  it('searches only the given company', async () => {
+  it('searches only the given workspace', async () => {
     expect(await inY((tx) => searchKnowledge(tx, id.y, 'promoção'))).toBe(NO_PASSAGE);
     expect(await inX((tx) => searchKnowledge(tx, id.y, 'conteúdo'))).toBe(NO_PASSAGE);
   });
 
-  it('is offered only when on and the company has documents, naming titles', async () => {
+  it('is offered only when on and the workspace has documents, naming titles', async () => {
     const choice = {
       tools: ['search_knowledge'],
       toolsOff: ['date_time', 'calculator', 'read_page'],
@@ -384,10 +384,10 @@ describe('search_knowledge (criteria 8-13)', () => {
     const titles = await inX((tx) => knowledgeTitles(tx, id.x));
     expect(titles.length).toBeLessThanOrEqual(20);
     const emptyCo = await sys(async (tx) => {
-      const [co] = await tx.insert(companies).values({ name: 'Vazia' }).returning();
+      const [co] = await tx.insert(workspaces).values({ name: 'Vazia' }).returning();
       return co?.id as string;
     });
-    const empty = await withTenant(app.db, { companyIds: [emptyCo] }, (tx) =>
+    const empty = await withTenant(app.db, { workspaceIds: [emptyCo] }, (tx) =>
       toolSetup(tx, emptyCo, { ...choice, toolsOff: ['calculator', 'read_page'] }, []),
     );
     expect(empty.offered).toEqual(['date_time']);

@@ -23,7 +23,7 @@ describe('Publisher (criterion 25)', () => {
   });
 
   it('names the organization in a history batch and in each message, as v0.1.0 asks (118 criterion 23)', async () => {
-    const ids = { numberId: randomUUID(), companyId: randomUUID() };
+    const ids = { numberId: randomUUID(), workspaceId: randomUUID() };
     const message = {
       type: 'wa.message.inbound' as const,
       ...ids,
@@ -52,7 +52,7 @@ describe('Publisher (criterion 25)', () => {
   });
 
   it('updates and inbound are retried and kept a week; status events are not retried (AD-014)', async () => {
-    const ids = { numberId: randomUUID(), companyId: randomUUID() };
+    const ids = { numberId: randomUUID(), workspaceId: randomUUID() };
     await publisher.update({
       type: 'wa.message.update',
       ...ids,

@@ -55,9 +55,9 @@ const stub = (jid: string, id: string, ts: number): WAMessage =>
     messageStubType: 1,
   }) as never;
 
-const ctxOf = (n: { id: string; companyId: string }) => ({
+const ctxOf = (n: { id: string; workspaceId: string }) => ({
   numberId: n.id,
-  companyId: n.companyId,
+  workspaceId: n.workspaceId,
 });
 
 async function connected(overrides = {}) {
@@ -134,7 +134,7 @@ describe('history sets (criteria 1-4)', () => {
   });
 
   it("passes the chat's other form as chatJidAlt, also on the business's own messages (criterion 4)", () => {
-    const n = { id: randomUUID(), companyId: randomUUID() };
+    const n = { id: randomUUID(), workspaceId: randomUUID() };
     const [chat] = chatsOf(
       ctxOf(n),
       [msg(LID, 'L1', NOW_S - 9), msg(LID, 'L2', NOW_S - 8, { fromMe: true })],
@@ -147,7 +147,7 @@ describe('history sets (criteria 1-4)', () => {
 
 describe('answers (criterion 18)', () => {
   const anchor = { waMessageId: 'OLD', fromMe: false, timestampMs: (NOW_S - 100) * 1000 };
-  const n = { id: randomUUID(), companyId: randomUUID() };
+  const n = { id: randomUUID(), workspaceId: randomUUID() };
 
   it('counts raw items older than the anchor, storable or not', () => {
     const [chat] = chatsOf(
@@ -218,7 +218,7 @@ describe('pacing (criteria 12, 13)', () => {
 describe('on-demand requests (criteria 11, 14-18)', () => {
   const fetchOf = (n: {
     id: string;
-    companyId: string;
+    workspaceId: string;
   }): Omit<WaHistoryFetch, 'type' | 'at' | 'count'> => ({
     ...ctxOf(n),
     conversationId: randomUUID(),

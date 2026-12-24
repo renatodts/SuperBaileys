@@ -44,7 +44,7 @@ import type { Redis } from 'ioredis';
 import type { RealtimeSink } from './wa.js';
 
 // Won deals, the contacts who bought and what became of the messages a store asked for, on their way to the
-// companies' stores (70-store-sale-link S3, 72-store-contacts S3, 78-store-messages S2). The database says what is due; each message is taken, sent and settled in its own transactions, with the request to the store
+// workspaces' stores (70-store-sale-link S3, 72-store-contacts S3, 78-store-messages S2). The database says what is due; each message is taken, sent and settled in its own transactions, with the request to the store
 // outside all of them. Logs store ids, codes and counts: never a sale, a contact or a link.
 
 /** Stores served at the same time (criterion 14a). */
@@ -83,12 +83,12 @@ async function serveStore(
   total: StoreSendResult,
 ): Promise<void> {
   const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-    withTenant(db, { companyIds: [ref.companyId] }, fn);
+    withTenant(db, { workspaceIds: [ref.workspaceId] }, fn);
   const tell = (ch: DealChanged) =>
     // stored already: a lost event only delays what the screen shows
     o
       .realtime({
-        companyId: ch.companyId,
+        workspaceId: ch.workspaceId,
         kind: 'deal',
         ...(ch.dealId ? { dealId: ch.dealId } : {}),
         ...(ch.contactId ? { contactId: ch.contactId } : {}),
@@ -96,7 +96,7 @@ async function serveStore(
       .catch(() => undefined);
   const changed = (dealId?: string) =>
     tell({
-      companyId: ref.companyId,
+      workspaceId: ref.workspaceId,
       ...(dealId ? { dealId } : {}),
     });
 
@@ -109,7 +109,7 @@ async function serveStore(
   };
   if (store.panelMoved) {
     // busy contacts only delay it to the next sweep: the sales go on
-    await inTenant((tx) => applyPanel(tx, store.id, store.companyId)).catch((err) =>
+    await inTenant((tx) => applyPanel(tx, store.id, store.workspaceId)).catch((err) =>
       o.onError?.(store.id, err),
     );
   }

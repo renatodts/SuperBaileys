@@ -257,7 +257,7 @@ export function errorText(
     case 'forbidden':
       return tr('common.youDontHavePermissionToDo');
     case 'invalid_assignee':
-      return tr('chat.thisPersonDoesntServeThisCompany');
+      return tr('chat.thisPersonDoesntServeThisWorkspace');
     case 'invalid_queue':
       return tr('chat.thisQueueNoLongerExistsRefresh');
     case 'not_open':

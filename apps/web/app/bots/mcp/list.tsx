@@ -9,13 +9,13 @@ import { useT } from '../../i18n';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
 import { ItemsSkeleton } from '../../skeletons';
 import { Icon } from '../../visual';
-import { BotArea, useBotCompany } from '../area';
+import { BotArea, useBotWorkspace } from '../area';
 
-/** "Bots › MCPs" (35-mcp-servers criteria 1, 25, 26): the company's servers and the global ones. */
+/** "Bots › MCPs" (35-mcp-servers criteria 1, 25, 26): the workspace's servers and the global ones. */
 export function McpPage({ me }: { me: Me }) {
   const tr = useT();
-  const company = useBotCompany(me);
-  const companyId = company.id;
+  const workspace = useBotWorkspace(me);
+  const workspaceId = workspace.id;
   const [lists, setLists] = useState<McpLists | null>(null);
   const [failed, setFailed] = useState(false);
   const setError = useToast('error');
@@ -23,14 +23,14 @@ export function McpPage({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
-    if (!companyId) return;
+    if (!workspaceId) return;
     try {
-      setLists(await api<McpLists>(`/mcp-servers?companyId=${companyId}`));
+      setLists(await api<McpLists>(`/mcp-servers?workspaceId=${workspaceId}`));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [companyId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -44,7 +44,7 @@ export function McpPage({ me }: { me: Me }) {
     setError(null);
     setHiding(id);
     try {
-      await setHiddenItem(api, companyId, 'mcp', id, hide);
+      await setHiddenItem(api, workspaceId, 'mcp', id, hide);
       await load();
     } catch (err) {
       setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
@@ -57,7 +57,7 @@ export function McpPage({ me }: { me: Me }) {
     <BotArea
       me={me}
       page="mcp"
-      company={company}
+      workspace={workspace}
       className="mcp-page"
       action={
         <button
@@ -77,10 +77,10 @@ export function McpPage({ me }: { me: Me }) {
       ) : (
         <>
           <McpServerPanel
-            key={companyId}
+            key={workspaceId}
             items={lists.items}
             base="/mcp-servers"
-            companyId={companyId}
+            workspaceId={workspaceId}
             global={false}
             onChanged={load}
             adding={adding}

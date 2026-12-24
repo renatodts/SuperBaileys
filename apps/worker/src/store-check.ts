@@ -23,7 +23,7 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { RealtimeSink } from './wa.js';
 
-// The daily check of the orders of the companies' stores (73-store-check S1, AD-093). The database says
+// The daily check of the orders of the workspaces' stores (73-store-check S1, AD-093). The database says
 // which store is due and from where; the store is read outside every transaction. Logs store ids, codes
 // and counts: never an order.
 
@@ -33,7 +33,7 @@ const STORES_AT_ONCE = 5;
 const TURN_MS = 30_000;
 /** Above this many in one page, a screen is told once instead of once for each (criterion 8). */
 const TOLD_ONE_BY_ONE = 10;
-/** Every way the contacts of the company could not be waited for. */
+/** Every way the contacts of the workspace could not be waited for. */
 const BUSY = ['55P03', '40P01', '40001'];
 
 export interface StoreCheckOptions {
@@ -70,9 +70,9 @@ async function checkStore(
   o: StoreCheckOptions,
   total: StoreCheckResult,
 ): Promise<void> {
-  const of = { companyId: ref.companyId };
+  const of = { workspaceId: ref.workspaceId };
   const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-    withTenant(db, { companyIds: [ref.companyId] }, fn);
+    withTenant(db, { workspaceIds: [ref.workspaceId] }, fn);
   // stored already: a lost event only delays what the screen shows
   const publish = (e: Parameters<RealtimeSink>[0]) => o.realtime(e).catch(() => undefined);
   const tell = async (changed: OrderChanged[]) => {

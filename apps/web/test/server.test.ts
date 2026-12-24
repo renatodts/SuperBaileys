@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // 06-white-label review finding 1: server-rendered pages resolve the session for the browser's
-// host, so a session that lost the domain's agency goes to /login instead of another agency.
+// host, so a session that lost the domain's workspace goes to /login instead of another one.
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: 'tok' }) }),
   headers: async () => new Headers({ host: 'Painel.Sol.test:3000', 'x-forwarded-proto': 'https' }),
@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('requireMe on an agency domain (criterion 18a)', () => {
+describe('requireMe on the domain of a workspace (criterion 18a)', () => {
   it('sends the host to the api and goes to /login when the api answers 401', async () => {
     const seen: Headers[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {

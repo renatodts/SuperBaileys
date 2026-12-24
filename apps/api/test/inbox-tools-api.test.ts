@@ -58,7 +58,7 @@ beforeAll(async () => {
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
     const [x, y, w] = await tx
-      .insert(schema.companies)
+      .insert(schema.workspaces)
       .values([{ name: 'Padaria' }, { name: 'Oficina' }, { name: 'Loja' }])
       .returning();
     if (!x || !y || !w) throw new Error('seed');
@@ -73,19 +73,19 @@ beforeAll(async () => {
       )
       .returning();
     if (!ana || !bruno || !carla) throw new Error('seed');
-    await tx.insert(schema.companyMembers).values([
-      { companyId: x.id, userId: ana.id, role: 'agent' },
-      { companyId: x.id, userId: bruno.id, role: 'agent' },
-      { companyId: y.id, userId: bruno.id, role: 'agent' },
-      { companyId: x.id, userId: carla.id, role: 'admin' },
-      { companyId: w.id, userId: ana.id, role: 'agent' },
+    await tx.insert(schema.workspaceMembers).values([
+      { workspaceId: x.id, userId: ana.id, role: 'agent' },
+      { workspaceId: x.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: y.id, userId: bruno.id, role: 'agent' },
+      { workspaceId: x.id, userId: carla.id, role: 'admin' },
+      { workspaceId: w.id, userId: ana.id, role: 'agent' },
     ]);
     const nums = await tx
       .insert(schema.waNumbers)
       .values([
-        { companyId: x.id, label: 'Balcão' },
-        { companyId: x.id, label: 'Entregas' },
-        { companyId: y.id, label: 'Oficina' },
+        { workspaceId: x.id, label: 'Balcão' },
+        { workspaceId: x.id, label: 'Entregas' },
+        { workspaceId: y.id, label: 'Oficina' },
       ])
       .returning();
     Object.assign(id, {
@@ -161,10 +161,10 @@ function api(cookie: string) {
 }
 
 let seq = 0;
-async function newConversation(numberId = id.nx, companyId = id.x) {
+async function newConversation(numberId = id.nx, workspaceId = id.x) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    companyId,
+    workspaceId,
     numberId,
     waMessageId: `API-${run}-${seq}`,
     chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
@@ -182,7 +182,7 @@ async function events<T>(fn: () => Promise<T>): Promise<{ result: T; seen: Realt
   const sub = redis.duplicate(SUBSCRIBER_REDIS);
   await sub.subscribe(REALTIME_CHANNEL);
   sub.on('message', (_c, m: string) => {
-    const e = JSON.parse(m) as RealtimeEvent;
+    const e = JSON.parse(m) as RealtimeEvent & { companyId: string };
     if (e.companyId === id.x) seen.push(e);
   });
   const result = await fn();
@@ -208,17 +208,17 @@ describe('quick replies (criteria 1-4)', () => {
     const carla = api(await login('carla'));
     const ana = api(await login('ana'));
     const made = await carla.post('/quick-replies', {
-      companyId: id.x,
+      workspaceId: id.x,
       shortcut: '/Oi',
       text: ' Olá, {{nome}}! ',
     });
     expect(made.statusCode).toBe(201);
     expect(made.json()).toMatchObject({ shortcut: 'oi', text: 'Olá, {{nome}}!' });
     const rid = made.json().id as string;
-    expect((await ana.get(`/quick-replies?companyId=${id.x}`)).json()).toHaveLength(1);
+    expect((await ana.get(`/quick-replies?workspaceId=${id.x}`)).json()).toHaveLength(1);
 
     const again = await carla.post('/quick-replies', {
-      companyId: id.x,
+      workspaceId: id.x,
       shortcut: 'OI',
       text: 'x',
     });
@@ -230,7 +230,7 @@ describe('quick replies (criteria 1-4)', () => {
       ['ok', '  '],
       ['ok', 'x'.repeat(4097)],
     ]) {
-      const r = await carla.post('/quick-replies', { companyId: id.x, shortcut, text });
+      const r = await carla.post('/quick-replies', { workspaceId: id.x, shortcut, text });
       expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_quick_reply']);
     }
 
@@ -250,35 +250,41 @@ describe('quick replies (criteria 1-4)', () => {
     ]);
   });
 
-  it('refuses a member, and hides a company the caller cannot see', async () => {
+  it('refuses a member, and hides a workspace the caller cannot see', async () => {
     const carla = api(await login('carla'));
     const ana = api(await login('ana'));
     const made = await carla.post('/quick-replies', {
-      companyId: id.x,
+      workspaceId: id.x,
       shortcut: 'fim',
       text: 'x',
     });
     const rid = made.json().id as string;
-    const body = { companyId: id.x, shortcut: 'b', text: 'b' };
+    const body = { workspaceId: id.x, shortcut: 'b', text: 'b' };
     expect((await ana.post('/quick-replies', body)).statusCode).toBe(403);
     expect((await ana.patch(`/quick-replies/${rid}`, { text: 'b' })).statusCode).toBe(403);
     expect((await ana.del(`/quick-replies/${rid}`)).statusCode).toBe(403);
-    expect((await carla.get(`/quick-replies?companyId=${id.y}`)).statusCode).toBe(404);
-    expect((await carla.post('/quick-replies', { ...body, companyId: id.y })).statusCode).toBe(404);
+    expect((await carla.get(`/quick-replies?workspaceId=${id.y}`)).statusCode).toBe(404);
+    expect((await carla.post('/quick-replies', { ...body, workspaceId: id.y })).statusCode).toBe(
+      404,
+    );
   });
 
-  it('stops at 200 per company', async () => {
+  it('stops at 200 per workspace', async () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.quickReplies).values(
         Array.from({ length: 199 }, (_, i) => ({
-          companyId: id.x,
+          workspaceId: id.x,
           shortcut: `cheio-${i}`,
           text: 'x',
         })),
       ),
     );
     const carla = api(await login('carla'));
-    const r = await carla.post('/quick-replies', { companyId: id.x, shortcut: 'mais', text: 'x' });
+    const r = await carla.post('/quick-replies', {
+      workspaceId: id.x,
+      shortcut: 'mais',
+      text: 'x',
+    });
     expect([r.statusCode, r.json().error]).toEqual([409, 'limit_reached']);
   });
 });
@@ -393,7 +399,7 @@ describe('who is viewing (criteria 15-18)', () => {
     expect((await bruno.post(url, { tab: t3 })).json().viewers).toEqual([]);
   });
 
-  it('answers 404 and stores nothing for a conversation of another company', async () => {
+  it('answers 404 and stores nothing for a conversation of another workspace', async () => {
     const ana = api(await login('ana'));
     const c = await newConversation(id.ny, id.y);
     const tab = randomUUID();
@@ -503,15 +509,15 @@ describe('queues (58-inbox-queues)', () => {
     const carla = api(await login('carla'));
     const ana = api(await login('ana'));
     const body = {
-      companyId: id.x,
+      workspaceId: id.x,
       name: 'Vendas',
       autoAssign: false,
       maxOpen: 20,
       memberIds: [id.ana],
     };
     expect((await ana.post('/queues', body)).statusCode).toBe(403);
-    expect((await ana.get(`/queues/assignees?companyId=${id.x}`)).statusCode).toBe(403);
-    const people = (await carla.get(`/queues/assignees?companyId=${id.x}`)).json();
+    expect((await ana.get(`/queues/assignees?workspaceId=${id.x}`)).statusCode).toBe(403);
+    const people = (await carla.get(`/queues/assignees?workspaceId=${id.x}`)).json();
     expect(people.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Bruno', 'Carla']);
     const made = await carla.post('/queues', body);
     expect(made.statusCode).toBe(201);
@@ -524,12 +530,12 @@ describe('queues (58-inbox-queues)', () => {
     expect((await carla.post('/queues', body)).json().error).toBe('name_taken');
     const bad = await carla.patch(`/queues/${q.id}`, { maxOpen: 0 });
     expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_queue']);
-    expect((await carla.post('/queues', { ...body, companyId: id.y })).statusCode).toBe(404);
-    // the inbox asks with no company
+    expect((await carla.post('/queues', { ...body, workspaceId: id.y })).statusCode).toBe(404);
+    // the inbox asks with no workspace
     expect((await ana.get('/queues')).json()).toMatchObject([
       { id: q.id, mine: true, full: false },
     ]);
-    expect((await ana.get(`/queues?companyId=${id.y}`)).statusCode).toBe(404);
+    expect((await ana.get(`/queues?workspaceId=${id.y}`)).statusCode).toBe(404);
 
     const c = await newConversation();
     const { result: moved, seen } = await events(() =>

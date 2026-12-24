@@ -79,13 +79,13 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 3 });
-  const companyId = await withSystem(owner.db, async (tx) => {
-    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
+  const workspaceId = await withSystem(owner.db, async (tx) => {
+    const [c] = await tx.insert(schema.workspaces).values({ name: 'X' }).returning();
     return c?.id as string;
   });
-  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  number = (await createWaNumber(owner.db, { workspaceId, label: 'n' })) as WaNumber;
   const actor: Actor = { id: randomUUID(), name: 'Admin', roleIn: () => 'admin' };
-  const scope = { companyIds: [companyId] };
+  const scope = { workspaceIds: [workspaceId] };
   // audit rows need a real user id or null: use a null-id actor through a fresh user
   const [u] = await withSystem(owner.db, (tx) =>
     tx
@@ -95,7 +95,7 @@ beforeAll(async () => {
   );
   actor.id = u?.id as string;
   const { id } = await withTenant(app.db, scope, (tx) =>
-    createAgent(tx, actor, { companyId, name: 'Atende' }),
+    createAgent(tx, actor, { workspaceId, name: 'Atende' }),
   );
   await withTenant(app.db, scope, (tx) => updateAgent(tx, actor, id, { flow: MENU, active: true }));
   setSimulate = (on) =>
@@ -140,7 +140,7 @@ describe('the bot in the worker', () => {
       {
         type: 'wa.message.inbound',
         numberId: number.id,
-        companyId: number.companyId,
+        workspaceId: number.workspaceId,
         at: new Date().toISOString(),
         waMessageId: `WA-${randomUUID()}`,
         chatJid: '5511988887777@s.whatsapp.net',
@@ -176,7 +176,7 @@ describe('the bot in the worker', () => {
 
   it("an attendant's send waiting with a bot send goes first under the limiter (criterion 42)", async () => {
     const numberId = randomUUID();
-    const tenant = { numberId, companyId: number.companyId };
+    const tenant = { numberId, workspaceId: number.workspaceId };
     const name = waSendQueueName(numberId);
     queue(name);
     await enqueueSend(
@@ -216,7 +216,7 @@ describe('the bot in the worker', () => {
         {
           type: 'wa.message.inbound',
           numberId: number.id,
-          companyId: number.companyId,
+          workspaceId: number.workspaceId,
           at: new Date().toISOString(),
           waMessageId: `WA-${randomUUID()}`,
           chatJid: '5511977776666@s.whatsapp.net',

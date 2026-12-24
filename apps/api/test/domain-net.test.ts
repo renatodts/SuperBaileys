@@ -144,16 +144,16 @@ describe('https probe (criterion 10)', () => {
   const probe = (domain = D, addresses = ['127.0.0.1'], trust = ca) =>
     createDomainNet({ probe: { port, ca: trust, allowPrivate: true } }).probe(
       domain,
-      (b) => b.companyId === 'A',
+      (b) => b.workspaceId === 'A',
       addresses,
     );
 
   it('tells this panel from another site, and a bad certificate from no answer', async () => {
-    reply = { status: 200, body: JSON.stringify({ companyId: 'A', pinned: true }) };
+    reply = { status: 200, body: JSON.stringify({ workspaceId: 'A', pinned: true }) };
     expect(await probe()).toBe('ok');
     expect(await probe('outro.sol.com.br')).toBe('certificate');
     expect(await probe(D, ['127.0.0.1'], '')).toBe('certificate');
-    reply = { status: 200, body: JSON.stringify({ companyId: 'B', pinned: true }) };
+    reply = { status: 200, body: JSON.stringify({ workspaceId: 'B', pinned: true }) };
     expect(await probe()).toBe('other_site');
     reply = { status: 200, body: '<html>' };
     expect(await probe()).toBe('other_site');

@@ -102,7 +102,7 @@ test('a domain left by an organization is given to a workspace, or let go (118 c
   await page.getByRole('dialog').getByRole('button', { name: 'Deixar de usar' }).click();
   await expect(old).toHaveCount(0);
   expect(sent).toEqual([
-    { domain: 'painel.sol.com.br', companyId: 'w1' },
-    { domain: 'velho.com.br', companyId: null },
+    { domain: 'painel.sol.com.br', workspaceId: 'w1' },
+    { domain: 'velho.com.br', workspaceId: null },
   ]);
 });

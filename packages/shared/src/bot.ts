@@ -1,6 +1,6 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
-import { forOldReaders, ofCompany } from './legacy-names.js';
+import { forOldReaders, ofWorkspace } from './legacy-names.js';
 
 // Bot jobs (11-bot door 2, AD-032): delayed work of the worker on its own queue.
 
@@ -18,11 +18,11 @@ const uuid = z.string().uuid();
 const iso = z.string().datetime();
 
 /** `after_minutes`: enter if nobody answered the trigger message (criterion 32). */
-export const botTimeoutSchema = ofCompany(
+export const botTimeoutSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.timeout'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       messageId: uuid,
       at: iso,
@@ -32,11 +32,11 @@ export const botTimeoutSchema = ofCompany(
 export type BotTimeout = z.infer<typeof botTimeoutSchema>;
 
 /** A run with no customer answer since `turn` hands off (criterion 41). */
-export const botIdleSchema = ofCompany(
+export const botIdleSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.idle'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       runId: uuid,
       turn: z.number().int().min(0),
@@ -50,11 +50,11 @@ export type BotIdle = z.infer<typeof botIdleSchema>;
  * "Simulate an attendant" (43-bot-typing door 2, AD-059): one step of a planned bot message, `typing`
  * (a presence update; `n` numbers the refreshes) or `send`.
  */
-export const botSaySchema = ofCompany(
+export const botSaySchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.say'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       messageId: uuid,
       step: z.enum(['typing', 'send']),
@@ -66,11 +66,11 @@ export const botSaySchema = ofCompany(
 export type BotSay = z.infer<typeof botSaySchema>;
 
 /** The bot of a queue starts on a conversation that got into it at `enteredAt` (75-queue-bot). */
-export const botEnterSchema = ofCompany(
+export const botEnterSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.enter'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       enteredAt: iso,
       at: iso,
@@ -128,11 +128,11 @@ export const BOT_AI_QUEUE = 'bot-ai';
 /** Wait after a customer message before the AI answers (criterion 12). */
 export const BOT_AI_DEBOUNCE_MS = 4_000;
 
-export const botAiSchema = ofCompany(
+export const botAiSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.ai'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       runId: uuid,
       turn: z.number().int().min(0),
@@ -151,11 +151,11 @@ export const botAiJobId = (job: Pick<BotAi, 'runId' | 'turn'>) => `bot-ai-${job.
  */
 export const BOT_HTTP_QUEUE = 'bot-http';
 
-export const botHttpSchema = ofCompany(
+export const botHttpSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.http'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       runId: uuid,
       turn: z.number().int().min(0),
@@ -193,11 +193,11 @@ export async function enqueueBotHttp(
  */
 export const BOT_HOOKS_QUEUE = 'bot-hooks';
 
-export const botHookSchema = ofCompany(
+export const botHookSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.hook'),
-      companyId: uuid,
+      workspaceId: uuid,
       callId: uuid,
       found: z
         .union([
@@ -263,11 +263,11 @@ export async function enqueueBotAi(
  * `bot-ai` queue whose consumer holds the MCP options. The run's write ledger keeps a retry from
  * repeating a call. `entry` is the offered tool as the turn saw it (ids and names, no secrets).
  */
-export const botMcpSchema = ofCompany(
+export const botMcpSchema = ofWorkspace(
   z
     .object({
       type: z.literal('bot.mcp'),
-      companyId: uuid,
+      workspaceId: uuid,
       conversationId: uuid,
       runId: uuid,
       turn: z.number().int().min(0),
@@ -285,7 +285,7 @@ export const botMcpSchema = ofCompany(
               tool: z.string(),
               readOnly: z.boolean(),
               label: z.string(),
-              dailyPerCompany: z.number().int().nullable(),
+              dailyPerWorkspace: z.number().int().nullable(),
               runMode: z.enum(['now', 'after_send']),
             }),
             args: z.record(z.string(), z.unknown()),

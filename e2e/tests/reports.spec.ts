@@ -3,7 +3,7 @@ import { E2E_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 33-bot-fixes-reports in the browser (criteria 18-21): an admin opens Bots › Reports, reads
 // the runs per flow, opens the end reasons, groups by final flow, tries a refused period and an
-// empty company. The seed holds eight ended runs of two flows from yesterday.
+// empty workspace. The seed holds eight ended runs of two flows from yesterday.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -73,7 +73,7 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
   await expect(page.locator('p.error[role="alert"]')).toHaveText(/Período inválido/);
   await expect(table.getByRole('row', { name: /Vendas/ })).toBeVisible();
 
-  // 30 days again, then a company with no runs (criterion 21)
+  // 30 days again, then a workspace with no runs (criterion 21)
   await page.getByLabel('Período').selectOption('30');
   await expect(page.locator('p.error[role="alert"]')).toHaveCount(0);
   await page.getByLabel('Workspace').selectOption({ label: 'Outra Empresa' });

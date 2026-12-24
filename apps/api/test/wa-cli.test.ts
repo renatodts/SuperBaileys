@@ -21,7 +21,7 @@ const prefix = `test-${randomBytes(4).toString('hex')}`;
 let tdb: TestDatabase;
 let owner: DbHandle;
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-let companyId = '';
+let workspaceId = '';
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -72,19 +72,19 @@ function simulateLink(numberId: string, opts: { pairCode?: string } = {}) {
 }
 
 async function addNumber(): Promise<string> {
-  const { code, out } = await run(['add', '--company', companyId, '--label', 'Vendas']);
+  const { code, out } = await run(['add', '--workspace', workspaceId, '--label', 'Vendas']);
   expect(code).toBe(0);
   return out.trim();
 }
 
 describe('wa CLI', () => {
-  it('seed creates a dev agency and company once', async () => {
+  it('seed creates a dev workspace once', async () => {
     const first = await run(['seed']);
     const second = await run(['seed']);
     expect(first.code).toBe(0);
     expect(second.out).toBe(first.out);
-    companyId = /company (\S+)/.exec(first.out)?.[1] ?? '';
-    expect(companyId).toMatch(/^[0-9a-f-]{36}$/);
+    workspaceId = /workspace (\S+)/.exec(first.out)?.[1] ?? '';
+    expect(workspaceId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('add registers a stopped, idle number and prints its id (criterion 1)', async () => {
@@ -93,14 +93,14 @@ describe('wa CLI', () => {
       label: 'Vendas',
       desiredState: 'stopped',
       status: 'idle',
-      companyId,
+      workspaceId,
     });
   });
 
-  it('add with an unknown company exits 1 with "company not found" (criterion 1)', async () => {
-    expect(await run(['add', '--company', randomUUID(), '--label', 'x'])).toEqual({
+  it('add with an unknown workspace exits 1 with "workspace not found" (criterion 1)', async () => {
+    expect(await run(['add', '--workspace', randomUUID(), '--label', 'x'])).toEqual({
       code: 1,
-      out: 'company not found',
+      out: 'workspace not found',
     });
   });
 
@@ -144,12 +144,11 @@ describe('wa CLI', () => {
 
     // stored creds with `account`: already linked
     const linked = await addNumber();
-    const row = await numberRow(linked);
     const cipher = createAuthCipher(APP_SECRET);
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.waAuthKeys).values({
         numberId: linked,
-        companyId,
+        workspaceId,
         type: 'creds',
         keyId: 'creds',
         value: cipher.encrypt(

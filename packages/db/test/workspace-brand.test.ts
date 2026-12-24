@@ -1,17 +1,10 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { listCompanies, type Manager, manageCtx, managerOf } from '../src/accounts.js';
-import {
-  claimDomain,
-  recordClaimDns,
-  recordClaimHttps,
-  removeDomain,
-  tlsAllowed,
-} from '../src/agency-domains.js';
+import { listOwnWorkspaces, type Manager, manageCtx, managerOf } from '../src/accounts.js';
 import { createSession, loadAccess, resolveSession } from '../src/auth.js';
 import {
-  brandCompany,
   brandOfPanel,
+  brandWorkspace,
   getBrandingSettings,
   pinnedPanel,
   resolveBrand,
@@ -21,16 +14,23 @@ import {
 } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
-import { auditLog, companies, companyMembers, users } from '../src/schema.js';
+import { auditLog, users, workspaceMembers, workspaces } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
+import {
+  claimDomain,
+  recordClaimDns,
+  recordClaimHttps,
+  removeDomain,
+  tlsAllowed,
+} from '../src/workspace-domains.js';
 import { agencies, createTestDatabase, insideOrganization, type TestDatabase } from './helpers.js';
 
-// 80-company-brand: the brand and domain of a company, with the platform's as the default.
+// 80-company-brand: the brand and domain of a workspace, with the platform's as the default.
 
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-/** Agency a: companies x, y, z (archived); agency b: company w. */
+/** Agency a: workspaces x, y, z (archived); agency b: workspace w. */
 const id = { a: '', b: '', x: '', y: '', z: '', w: '' };
 const who = { mara: '', xavi: '', ana: '', both: '', bob: '' };
 const SUPER = { id: null, name: 'Platform' };
@@ -53,9 +53,9 @@ async function manager(userId: string): Promise<Manager> {
   if (!m) throw new Error('not a manager');
   return m;
 }
-const claim = (m: Manager, companyId: string, domain: string, token = 't', now?: Date) =>
+const claim = (m: Manager, workspaceId: string, domain: string, token = 't', now?: Date) =>
   as(m, (tx) =>
-    claimDomain(tx, m, companyId, {
+    claimDomain(tx, m, workspaceId, {
       domain,
       token,
       zone: null,
@@ -64,34 +64,34 @@ const claim = (m: Manager, companyId: string, domain: string, token = 't', now?:
       ...(now ? { now } : {}),
     }),
   );
-const prove = (m: Manager, companyId: string, domain: string, token = 't') =>
+const prove = (m: Manager, workspaceId: string, domain: string, token = 't') =>
   as(m, (tx) =>
     recordClaimDns(
       tx,
       m,
-      companyId,
+      workspaceId,
       { domain, token },
       { txt: [`superbaileys-verify=${token}`], addresses: TARGET, target: TARGET },
     ),
   );
-const golive = async (m: Manager, companyId: string, domain: string, token = 't') => {
-  await claim(m, companyId, domain, token);
-  await prove(m, companyId, domain, token);
-  await as(m, (tx) => recordClaimHttps(tx, m, companyId, { domain, token }, 'ok'));
+const golive = async (m: Manager, workspaceId: string, domain: string, token = 't') => {
+  await claim(m, workspaceId, domain, token);
+  await prove(m, workspaceId, domain, token);
+  await as(m, (tx) => recordClaimHttps(tx, m, workspaceId, { domain, token }, 'ok'));
 };
 const status = (c: string, s: 'active' | 'archived') =>
-  owner.db.update(companies).set({ status: s }).where(eq(companies.id, c));
+  owner.db.update(workspaces).set({ status: s }).where(eq(workspaces.id, c));
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 3 });
   app = createDb(tdb.appUrl, { max: 6 });
-  const company = async (name: string) =>
-    (await owner.db.insert(companies).values({ name }).returning())[0]?.id ?? '';
-  id.x = await company('Xis');
-  id.y = await company('Ypsilon');
-  id.z = await company('Zeta');
-  id.w = await company('Wok');
+  const workspace = async (name: string) =>
+    (await owner.db.insert(workspaces).values({ name }).returning())[0]?.id ?? '';
+  id.x = await workspace('Xis');
+  id.y = await workspace('Ypsilon');
+  id.z = await workspace('Zeta');
+  id.w = await workspace('Wok');
   id.a = await insideOrganization(owner.db, { name: 'sol' }, id.x, id.y, id.z);
   for (const k of Object.keys(who) as (keyof typeof who)[]) {
     const [u] = await owner.db
@@ -100,13 +100,13 @@ beforeAll(async () => {
       .returning();
     who[k] = u?.id ?? '';
   }
-  const member = (companyId: string, userId: string, role: 'admin' | 'agent') => ({
-    companyId,
+  const member = (workspaceId: string, userId: string, role: 'admin' | 'agent') => ({
+    workspaceId,
     userId,
     role,
   });
   await owner.db
-    .insert(companyMembers)
+    .insert(workspaceMembers)
     .values([
       member(id.x, who.mara, 'admin'),
       member(id.y, who.mara, 'admin'),
@@ -124,27 +124,27 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
-/** The admin of every company of a. */
+/** The admin of every workspace of a. */
 const mara = () => manager(who.mara);
 
 describe('who may edit (criteria 1, 2)', () => {
-  it('the admins of that company, audited with the company', async () => {
+  it('the admins of that workspace, audited with the workspace', async () => {
     const xavi = await manager(who.xavi);
     const s = await as(xavi, (tx) =>
-      updateBranding(tx, { m: xavi, companyId: id.x }, { appName: ' Loja X ' }),
+      updateBranding(tx, { m: xavi, workspaceId: id.x }, { appName: ' Loja X ' }),
     );
     expect(s).toMatchObject({ appName: 'Loja X', color: null, domain: null });
     const m = await mara();
-    await as(m, (tx) => updateBranding(tx, { m: m, companyId: id.x }, { color: '#0B5FFF' }));
+    await as(m, (tx) => updateBranding(tx, { m: m, workspaceId: id.x }, { color: '#0B5FFF' }));
     const rows = await owner.db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.action, 'company.branding_updated'));
-    expect(rows.map((r) => [r.companyId, r.targetId])).toEqual([
+      .where(eq(auditLog.action, 'workspace.branding_updated'));
+    expect(rows.map((r) => [r.workspaceId, r.targetId])).toEqual([
       [id.x, id.x],
       [id.x, id.x],
     ]);
-    expect(rows[0]?.detail).toMatchObject({ company: 'Xis', to: { appName: 'Loja X' } });
+    expect(rows[0]?.detail).toMatchObject({ workspace: 'Xis', to: { appName: 'Loja X' } });
     const [a] = await owner.db.select().from(agencies).where(eq(agencies.id, id.a));
     expect(a?.branding).toEqual({});
   });
@@ -152,21 +152,23 @@ describe('who may edit (criteria 1, 2)', () => {
     const xavi = await manager(who.xavi);
     const m = await mara();
     const edit = (by: Manager, c: string) =>
-      err(as(by, (tx) => updateBranding(tx, { m: by, companyId: c }, { appName: 'No' })));
+      err(as(by, (tx) => updateBranding(tx, { m: by, workspaceId: c }, { appName: 'No' })));
     expect(await edit(xavi, id.y)).toBe('403 forbidden');
     expect(await edit(xavi, id.w)).toBe('403 forbidden');
     expect(await edit(m, id.w)).toBe('403 forbidden');
     expect(await err(claim(xavi, id.y, 'no.sol.com.br'))).toBe('403 forbidden');
     expect(await err(claim(m, id.w, 'no.sol.com.br'))).toBe('403 forbidden');
     expect(
-      await err(as(m, (tx) => updateBranding(tx, { m: m, companyId: id.x }, { color: '#ffcc00' }))),
+      await err(
+        as(m, (tx) => updateBranding(tx, { m: m, workspaceId: id.x }, { color: '#ffcc00' })),
+      ),
     ).toBe('422 low_contrast');
   });
 });
 
 describe('which brand shows (criteria 3, 4, 5)', () => {
-  const show = async (companyId: string) =>
-    resolveBrand(app.db, { host: 'app.example.com', companyId });
+  const show = async (workspaceId: string) =>
+    resolveBrand(app.db, { host: 'app.example.com', workspaceId });
   it('colour by itself; name and logo together', async () => {
     const m = await mara();
     const defaultKey = `branding/default/11111111-1111-4111-8111-111111111111`;
@@ -177,7 +179,7 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     const defaultLogo = `/api/branding/logo/default?v=11111111-1111-4111-8111-111111111111`;
     // nothing set: the default
     expect(await show(id.y)).toEqual({
-      companyId: id.y,
+      workspaceId: id.y,
       appName: 'Sol',
       color: '#7a1fa2',
       logoUrl: defaultLogo,
@@ -185,16 +187,16 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     });
     // a name and a colour of its own: never beside the default logo
     expect(await show(id.x)).toMatchObject({ appName: 'Loja X', color: '#0b5fff', logoUrl: null });
-    await as(m, (tx) => updateBranding(tx, { m: m, companyId: id.y }, { color: '#0b5fff' }));
+    await as(m, (tx) => updateBranding(tx, { m: m, workspaceId: id.y }, { color: '#0b5fff' }));
     expect(await show(id.y)).toMatchObject({
       appName: 'Sol',
       color: '#0b5fff',
       logoUrl: defaultLogo,
     });
-    // a logo of its own and no name: the company's name
+    // a logo of its own and no name: the workspace's name
     const key = `branding/${id.a}/${id.y}/22222222-2222-4222-8222-222222222222`;
     const r = await as(m, (tx) =>
-      setLogo(tx, { m: m, companyId: id.y }, { key, type: 'image/webp' }),
+      setLogo(tx, { m: m, workspaceId: id.y }, { key, type: 'image/webp' }),
     );
     expect(r.settings.inherited).toEqual({
       appName: 'Ypsilon',
@@ -203,30 +205,30 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     });
     expect(await show(id.y)).toMatchObject({
       appName: 'Ypsilon',
-      logoUrl: `/api/branding/logo/company/${id.y}?v=22222222-2222-4222-8222-222222222222`,
+      logoUrl: `/api/branding/logo/workspace/${id.y}?v=22222222-2222-4222-8222-222222222222`,
     });
-    expect((await storedLogo(app.db, { companyId: id.y }))?.key).toBe(key);
-    expect(await storedLogo(app.db, { companyId: id.x })).toBeNull();
+    expect((await storedLogo(app.db, { workspaceId: id.y }))?.key).toBe(key);
+    expect(await storedLogo(app.db, { workspaceId: id.x })).toBeNull();
     expect((await storedLogo(app.db, 'default'))?.key).toBe(defaultKey);
   });
-  it('a person of one company sees its brand; one of several, the default', async () => {
-    const of = async (u: string) => brandCompany(await loadAccess(app.db, u));
+  it('a person of one workspace sees its brand; one of several, the default', async () => {
+    const of = async (u: string) => brandWorkspace(await loadAccess(app.db, u));
     expect(await of(who.ana)).toBe(id.x);
     expect(await of(who.xavi)).toBe(id.x);
     expect(await of(who.both)).toBeNull();
     expect(await of(who.mara)).toBeNull();
     expect(await of(who.bob)).toBe(id.w);
   });
-  it('the invitation page: the company, or the default with none', async () => {
+  it('the invitation page: the workspace, or the default with none', async () => {
     expect((await brandOfPanel(app.db, id.x)).appName).toBe('Loja X');
     expect((await brandOfPanel(app.db, null)).appName).toBe('Sol');
     expect((await brandOfPanel(app.db, id.w)).color).toBe('#7a1fa2');
   });
 });
 
-describe("a company's domain (criteria 6, 7, 11, 12)", () => {
+describe("a workspace's domain (criteria 6, 7, 11, 12)", () => {
   const D = 'painel.x.com.br';
-  it('claim, proof, HTTPS and the certificate, by the company admin', async () => {
+  it('claim, proof, HTTPS and the certificate, by the workspace admin', async () => {
     const xavi = await manager(who.xavi);
     await claim(xavi, id.x, D);
     expect(await pinnedPanel(app.db, D)).toBeNull();
@@ -235,25 +237,25 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(await tlsAllowed(app.db, D)).toBe(true);
     await as(xavi, (tx) => recordClaimHttps(tx, xavi, id.x, { domain: D, token: 't' }, 'ok'));
     expect(await pinnedPanel(app.db, 'PAINEL.x.com.br')).toEqual({
-      companyId: id.x,
+      workspaceId: id.x,
     });
     const verbs = await owner.db
       .select({ action: auditLog.action, detail: auditLog.detail })
       .from(auditLog)
-      .where(and(eq(auditLog.companyId, id.x), eq(auditLog.targetType, 'company')))
+      .where(and(eq(auditLog.workspaceId, id.x), eq(auditLog.targetType, 'workspace')))
       .orderBy(auditLog.createdAt);
     expect(verbs.slice(-3).map((v) => v.action)).toEqual([
-      'company.domain_requested',
-      'company.domain_verified',
-      'company.domain_set',
+      'workspace.domain_requested',
+      'workspace.domain_verified',
+      'workspace.domain_set',
     ]);
-    expect(verbs.at(-1)?.detail).toEqual({ from: null, to: D, company: 'Xis' });
-    // the login page there is already the company's
+    expect(verbs.at(-1)?.detail).toEqual({ from: null, to: D, workspace: 'Xis' });
+    // the login page there is already the workspace's
     const brand = await resolveBrand(app.db, { host: D });
-    expect(brand).toMatchObject({ companyId: id.x, appName: 'Loja X', pinned: true });
-    // the settings and the links know it; a company without one gives its organization's
+    expect(brand).toMatchObject({ workspaceId: id.x, appName: 'Loja X', pinned: true });
+    // the settings and the links know it; a workspace without one gives its organization's
     expect(
-      (await as(xavi, (tx) => getBrandingSettings(tx, { m: xavi, companyId: id.x }))).domain,
+      (await as(xavi, (tx) => getBrandingSettings(tx, { m: xavi, workspaceId: id.x }))).domain,
     ).toBe(D);
     // left by the version before
     await owner.db
@@ -261,21 +263,21 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
       .set({ domain: 'painel.sol.com.br' })
       .where(eq(agencies.id, id.a));
     const m = await mara();
-    const links = (await as(m, (tx) => listCompanies(tx))).map((c) => [c.name, c.linkDomain]);
+    const links = (await as(m, (tx) => listOwnWorkspaces(tx))).map((c) => [c.name, c.linkDomain]);
     expect(Object.fromEntries(links)).toMatchObject({ Xis: D, Ypsilon: 'painel.sol.com.br' });
   });
-  it('only that company, for its people', async () => {
-    const only = { companyId: id.x };
-    const at = (u: string) => loadAccess(app.db, u, { companyId: id.x });
+  it('only that workspace, for its people', async () => {
+    const only = { workspaceId: id.x };
+    const at = (u: string) => loadAccess(app.db, u, { workspaceId: id.x });
     expect(await at(who.mara)).toEqual({
-      companies: [{ id: id.x, name: 'Xis', role: 'admin' }],
-      ctx: { companyIds: [id.x] },
+      workspaces: [{ id: id.x, name: 'Xis', role: 'admin' }],
+      ctx: { workspaceIds: [id.x] },
     });
-    expect((await at(who.both)).ctx).toEqual({ companyIds: [id.x] });
-    expect((await at(who.ana)).companies[0]?.role).toBe('agent');
-    // people of other companies
+    expect((await at(who.both)).ctx).toEqual({ workspaceIds: [id.x] });
+    expect((await at(who.ana)).workspaces[0]?.role).toBe('agent');
+    // people of other workspaces
     expect((await at(who.bob)).ctx).toBeNull();
-    expect((await loadAccess(app.db, who.ana, { companyId: id.y })).ctx).toBeNull();
+    expect((await loadAccess(app.db, who.ana, { workspaceId: id.y })).ctx).toBeNull();
     // archived: the host stays pinned and nobody gets in
     await status(id.x, 'archived');
     expect((await at(who.mara)).ctx).toBeNull();
@@ -285,9 +287,9 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     await status(id.x, 'active');
     expect(await tlsAllowed(app.db, D)).toBe(true);
   });
-  it('a domain still waiting for its company opens those its organization held', async () => {
+  it('a domain still waiting for its workspace opens those its organization held', async () => {
     const names = async (u: string) =>
-      (await loadAccess(app.db, u, { companyId: null, organizationId: id.a })).companies.map(
+      (await loadAccess(app.db, u, { workspaceId: null, organizationId: id.a })).workspaces.map(
         (c) => c.name,
       );
     expect(await names(who.mara)).toEqual(['Xis', 'Ypsilon', 'Zeta']);
@@ -319,12 +321,12 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     const live = (who2: Manager, c: string) =>
       as(who2, (tx) => recordClaimHttps(tx, who2, c, { domain: R, token: 't' }, 'ok'));
     await Promise.all([live(bob, id.w), live(xavi, id.x), live(m, id.y)]);
-    const holders = [...(await owner.db.select({ d: companies.domain }).from(companies))].filter(
+    const holders = [...(await owner.db.select({ d: workspaces.domain }).from(workspaces))].filter(
       (h) => h.d === R,
     );
     expect(holders).toHaveLength(1);
   });
-  it('five verified in seven days for each company', async () => {
+  it('five verified in seven days for each workspace', async () => {
     const m = await mara();
     for (let i = 0; i < 5; i++) {
       await claim(m, id.z, `z${i}.example.com`);
@@ -345,10 +347,10 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
 });
 
 describe('sessions (break C1)', () => {
-  it('a session remembers the company whose domain it began on', async () => {
-    const s = async (companyId?: string) => {
-      const { token } = await createSession(app.db, who.mara, undefined, companyId);
-      return (await resolveSession(app.db, token))?.companyId;
+  it('a session remembers the workspace whose domain it began on', async () => {
+    const s = async (workspaceId?: string) => {
+      const { token } = await createSession(app.db, who.mara, undefined, workspaceId);
+      return (await resolveSession(app.db, token))?.workspaceId;
     };
     expect(await s(id.x)).toBe(id.x);
     expect(await s()).toBeNull();
