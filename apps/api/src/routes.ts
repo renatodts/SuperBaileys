@@ -119,6 +119,7 @@ import type { PdfOptions } from './pdf-text.js';
 import { registerPrivacyRoutes } from './privacy-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
+import { registerSearchRoutes } from './search-routes.js';
 import {
   type Auth,
   authenticate,
@@ -205,6 +206,13 @@ const listQuery = z.object({
   tagId: uuid.optional(),
   cursor: z.string().max(200).optional(),
 });
+/** The newest page, or what is before, after or around a message (125-inbox-search criterion 15). */
+const timelinePart = z
+  .object({ before: uuid.optional(), after: uuid.optional(), around: uuid.optional() })
+  .refine((q) => Object.values(q).filter(Boolean).length <= 1)
+  .transform(({ before, after, around }) =>
+    around ? { around } : after ? { after } : before ? { before } : undefined,
+  );
 const postBody = z.object({
   /** Absent only with a poll; an empty text is refused by `postMessage`. */
   text: z.string().default(''),
@@ -519,15 +527,13 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   app.get(
     '/conversations/:id/messages',
     authed(async (req, _reply, auth) => {
-      const before = (req.query as { before?: string }).before;
-      if (before !== undefined && !uuid.safeParse(before).success) {
-        throw new InboxError(400, 'invalid_request');
-      }
+      const part = timelinePart.safeParse(req.query);
+      if (!part.success) throw new InboxError(400, 'invalid_request');
       return scoped(auth, (tx) =>
         listMessages(
           tx,
           idParam(req),
-          before,
+          part.data,
           (workspaceId) => auth.actor.roleIn(workspaceId) === 'admin',
         ),
       );
@@ -999,6 +1005,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     log: app.log,
   });
   registerDepartmentRoutes(app, { authed, scoped, idParam, publish, redis });
+  registerSearchRoutes(app, { authed, db });
   // the sweep of the worker is the guarantee: a hint that fails only makes the store wait for it
   const hint = () => {
     hintStoreSend(redis, { prefix: deps.queuePrefix }).catch(() => undefined);

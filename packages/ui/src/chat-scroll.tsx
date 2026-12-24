@@ -21,6 +21,8 @@ export interface ChatScrollHandle {
   hold: (change: () => void) => void;
   /** While following: something long arrived that is read from its start, so it lands there. */
   show: (el: HTMLElement) => void;
+  /** Puts a message in the middle and stays there, unless that is already the end. */
+  land: (el: HTMLElement) => void;
 }
 
 export interface ChatScrollProps extends ComponentPropsWithoutRef<'div'> {
@@ -31,6 +33,11 @@ export interface ChatScrollProps extends ComponentPropsWithoutRef<'div'> {
   newest?: string | number | undefined;
   /** After the button went to the end: the cursor goes to the box. Never called for a finger. */
   onJump?: () => void;
+  /**
+   * There are newer messages than the ones here (125-inbox-search): the end of the list is not the end
+   * of the chat, so it never follows, and the button asks for the latest ones instead of scrolling.
+   */
+  onLatest?: (() => void) | undefined;
 }
 
 /** A press this long before a message grows is what made it grow. */
@@ -53,6 +60,7 @@ export function ChatScroll({
   chat,
   newest,
   onJump,
+  onLatest,
   className,
   children,
   onScroll,
@@ -61,11 +69,13 @@ export function ChatScroll({
 }: ChatScrollProps) {
   const words = useUiText();
   const el = useRef<HTMLDivElement | null>(null);
-  const following = useRef(true);
+  const partial = useRef(!!onLatest);
+  partial.current = !!onLatest;
+  const following = useRef(!onLatest);
   const lastTop = useRef(0);
   const older = useRef(false);
   const pressed = useRef<{ message: Element; at: number } | null>(null);
-  const [away, setAway] = useState(false);
+  const [away, setAway] = useState(!!onLatest);
   const [fresh, setFresh] = useState(false);
 
   const attach = useCallback(
@@ -76,7 +86,8 @@ export function ChatScroll({
     [scrollerRef],
   );
 
-  const follow = useCallback((on: boolean) => {
+  const follow = useCallback((atEnd: boolean) => {
+    const on = atEnd && !partial.current;
     following.current = on;
     setAway(!on);
     if (on) setFresh(false);
@@ -133,6 +144,16 @@ export function ChatScroll({
           scrollTo(node.scrollTop + box.top - node.getBoundingClientRect().top);
           follow(followsAfter(false, 0, placeOf(node)));
         }
+      },
+      land: (target) => {
+        const node = el.current;
+        if (!node) return;
+        const box = target.getBoundingClientRect();
+        // one taller than the view is read from its start
+        const over = Math.max(0, (node.clientHeight - box.height) / 2);
+        pressed.current = null;
+        scrollTo(node.scrollTop + box.top - node.getBoundingClientRect().top - over);
+        follow(followsAfter(false, 0, placeOf(node)));
       },
     }),
     [toEnd, follow, scrollTo],
@@ -225,7 +246,8 @@ export function ChatScroll({
           aria-label={fresh ? undefined : words.toLatest}
           title={fresh ? undefined : words.toLatest}
           onClick={() => {
-            toEnd();
+            if (onLatest) onLatest();
+            else toEnd();
             // the button goes away: the cursor goes on where the work does, with no phone keyboard
             if (onJump && !window.matchMedia('(pointer: coarse)').matches) onJump();
             else el.current?.focus({ preventScroll: true });

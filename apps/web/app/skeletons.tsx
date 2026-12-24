@@ -8,11 +8,11 @@ import { useT } from './i18n';
 import { Icon } from './visual';
 
 /** The list of conversations. */
-export function ConversationsSkeleton() {
+export function ConversationsSkeleton({ n = 8 }: { n?: number }) {
   return (
     <Skeleton>
       <ul>
-        <Bones n={8}>
+        <Bones n={n}>
           {(i) => (
             <li>
               <button type="button" className="thread-row">

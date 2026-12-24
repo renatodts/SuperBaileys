@@ -246,8 +246,12 @@ All of them come from `@superbaileys/ui`.
     still and shows a round arrow, which becomes "New messages" when one arrives. What the person sends goes to the
     end (`toEnd`), older messages come in with `hold`. In a `SidePanel` it goes with `fill`. What sits between the
     title and the box is short, or scrolls by itself.
+33. **A list with a search shows its results in its own place** (125-inbox-search, AD-146): the field is always in sight
+    under the title, also on a phone; from two characters the results take the place of the list and its filters, and
+    its X or Esc bring the list back as it was. Different kinds of result come under headings, a kind with nothing
+    is not shown, and what comes late never moves what is on screen. What opens from a result leaves the results there.
 
-33. **Never write that a change is saved** ("Each change is saved at once"): show it, with the toast of 24, also for a switch that saves by
+34. **Never write that a change is saved** ("Each change is saved at once"): show it, with the toast of 24, also for a switch that saves by
     itself (Renato, 2026-12-24). And a help text never speaks of the screen it is on as if the work happened there.
 
 ## Focus

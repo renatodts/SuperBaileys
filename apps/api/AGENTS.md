@@ -9,6 +9,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - `src/main.ts` - boot: config, migrations, runtime role, connections, `buildApp`
 - `src/app.ts` - `GET /health` and route registration
 - `src/routes.ts` - auth, CSRF hook, error handler, inbox routes, `InboxDeps`
+- `src/search-routes.ts` - the search of the inbox: by POST, because an address ends in a log; `src/search-index.ts` - its index, built in the background after the start (AD-146)
 - `src/session.ts` - cookie, `authenticate`, login throttle, host pin (white-label); `requestAccess` is the only way to a request's access: a workspace's domain gives that workspace alone (AD-100)
 - `src/main-address.ts` - where the platform opens, told to the super-admin on a workspace's domain (AD-144)
 - `src/flow-guard.ts` - `assertWorkerReads`: every route that stores a flow calls it after the write (AD-107)

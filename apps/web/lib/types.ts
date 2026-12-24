@@ -84,6 +84,30 @@ export interface ConversationItem {
   department?: { id: string; name: string } | null;
 }
 
+/** What the search of the inbox finds (125-inbox-search), besides conversations. */
+export interface FoundContact {
+  id: string;
+  workspace: { id: string; name: string };
+  name: string | null;
+  phone: string | null;
+  photo: string | null;
+}
+
+export interface FoundMessage {
+  conversation: ConversationItem;
+  message: {
+    id: string;
+    createdAt: string;
+    /** `person` with no name is the customer of a one-to-one conversation. */
+    author: {
+      type: 'note' | 'user' | 'bot' | 'phone' | 'person';
+      id: string | null;
+      name: string | null;
+    };
+    excerpt: { text: string; hit: boolean }[];
+  };
+}
+
 export interface CanAct {
   take: boolean;
   reply: boolean;
