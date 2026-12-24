@@ -10,7 +10,7 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { REALTIME_CHANNEL, SUBSCRIBER_REDIS } from '@superbaileys/shared';
+import { REALTIME_CHANNEL, STORE_CHECK_QUEUE, SUBSCRIBER_REDIS } from '@superbaileys/shared';
 import {
   SIM_READ_KEY,
   SIM_RECEIVE_SECRET,
@@ -19,6 +19,7 @@ import {
   sendOrder,
   startSimStore,
 } from '@superbaileys/store/sim';
+import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -337,6 +338,8 @@ describe('the address the store calls', () => {
       tx.update(schema.stores).set({ teamDueAt: new Date(Date.now() + 3600_000) }),
     );
     const o = { type: 'team.changed' };
+    const queue = new Queue(STORE_CHECK_QUEUE, { connection: redis, prefix: queuePrefix });
+    await queue.drain();
     expect((await send({}, { ...o, at: new Date(0) })).status).toBe(401);
     expect(await due()).toBe(false);
     // what comes with it is not read, nor kept
@@ -348,6 +351,10 @@ describe('the address the store calls', () => {
     const list = (await (await as('Bruno'))('GET', `/store-events?workspaceId=${id.x}`)).body.items;
     expect(list[0]).toMatchObject({ type: 'team.changed', result: 'done', code: null });
     expect(JSON.stringify(list)).not.toContain('bia@');
+    // the sweep is asked for once, however many times the store says it before the reading
+    await send({}, o);
+    await expect.poll(() => queue.getWaitingCount()).toBe(1);
+    await queue.close();
   });
 
   it('checks the orders when an admin asks, and only a store that is on (73-store-check 8)', async () => {

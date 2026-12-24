@@ -32,6 +32,8 @@ import type { RealtimeSink } from './wa.js';
 
 /** Stores checked at the same time (criterion 7). */
 const STORES_AT_ONCE = 5;
+/** Teams read in one sweep, so stores that do not answer never hold the orders for long. */
+const TEAMS_A_SWEEP = 25;
 /** What one store may take of a sweep; the request under way ends. */
 const TURN_MS = 30_000;
 /** Above this many in one page, a screen is told once instead of once for each (criterion 8). */
@@ -193,7 +195,8 @@ export async function processStoreCheck(
   }
   const total: StoreCheckResult = { ended: 0, failed: 0, corrected: 0 };
   // one after the other: both hold the store and the contacts, and a check leaves a store that is held
-  await eachStore(await storesToReadTeam(db), (ref) => readPeople(db, ref, o));
+  const teams = (await storesToReadTeam(db)).slice(0, TEAMS_A_SWEEP);
+  await eachStore(teams, (ref) => readPeople(db, ref, o));
   await eachStore(await storesToCheck(db), async (ref) => {
     try {
       await checkStore(db, ref, o, total);

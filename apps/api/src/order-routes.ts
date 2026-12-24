@@ -87,7 +87,7 @@ type Refusal = {
   number?: number;
   version?: number;
   /** What the store's panel asked for, when it was that and not an order. */
-  asked?: StoreRequest['type'];
+  asked?: StoreRequest['type'] | 'team.changed' | undefined;
 };
 
 export function registerOrderRoutes(
@@ -244,8 +244,9 @@ export function registerOrderRoutes(
         if (!signed) return refuse({ status: 401, code: 'bad_signature' });
         message = header('webhook-id');
         await learnPanel(c, req, { ...of, panelHeard: store.panelHeard }, 'message');
-        if (!store.active) return refuse({ status: 503, code: 'store_off' });
         const json = parseJson(body);
+        const team = isTeamChanged(json) ? ('team.changed' as const) : undefined;
+        if (!store.active) return refuse({ status: 503, code: 'store_off', asked: team });
         const asked = readRequest(json);
         if (!asked.ok) {
           const { type, field } = asked;
@@ -359,14 +360,22 @@ export function registerOrderRoutes(
             conversationUrl: made.conversationUrl,
           };
         }
-        if (isTeamChanged(json)) {
+        if (team) {
           const seen = message;
-          await inTenant(async (tx) => {
-            await askTeam(tx, of.storeId);
-            await noteReceived(tx, of, seen, { type: 'team.changed', result: 'done' });
-          });
+          let first: boolean;
+          try {
+            first = await inTenant(async (tx) => {
+              await tx.execute(sql`select set_config('lock_timeout', '2s', true)`);
+              const asked = await askTeam(tx, of.storeId);
+              await noteReceived(tx, of, seen, { type: team, result: 'done' });
+              return asked;
+            });
+          } catch (err) {
+            if (!BUSY.includes(databaseCode(err))) throw err;
+            return refuse({ status: 503, code: 'busy', note: false, asked: team });
+          }
           // without it the next sweep, within a minute, reads the team
-          c.hintCheck();
+          if (first) c.hintCheck();
           await soon(eventsChanged(tenant));
           return { applied: true };
         }

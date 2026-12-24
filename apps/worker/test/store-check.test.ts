@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import {
+  askTeam,
   checkStatus,
+  claimTeam,
   createDb,
   createSecretCipher,
   createStore,
@@ -163,13 +165,22 @@ describe('the check', () => {
     await sweep();
     expect([asked(), seen]).toEqual([2, []]);
 
+    // said while the store was being read: that answer may be from before, so it is read again (16)
+    await teamDue();
+    expect(await inX((tx) => claimTeam(tx, cipher, id.store))).not.toBeNull();
+    expect(await inX((tx) => claimTeam(tx, cipher, id.store))).toBeNull();
+    expect(await inX((tx) => askTeam(tx, id.store))).toBe(true);
+    expect(await inX((tx) => askTeam(tx, id.store))).toBe(false);
+    await sweep();
+    expect(asked()).toBe(3);
+
     await inX(async (tx) => turnStoreOff(tx, admin, id.store));
     await teamDue();
     await sweep();
-    expect(asked()).toBe(2);
+    expect(asked()).toBe(3);
     await turnOn();
     await sweep();
-    expect(asked()).toBe(3);
+    expect(asked()).toBe(4);
   });
 
   it('brings what is missing, with its buyers, and corrects what is old (1, 2)', async () => {

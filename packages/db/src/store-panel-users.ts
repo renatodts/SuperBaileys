@@ -1,5 +1,5 @@
 import type { TeamPerson } from '@superbaileys/store/contract';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
@@ -322,8 +322,8 @@ export async function claimTeam(
   storeId: string,
 ): Promise<StoreToRead | null> {
   const [s] = await tx
-    .update(stores)
-    .set({ teamDueAt: later(TEAM_EVERY_MS) })
+    .select()
+    .from(stores)
     .where(
       and(
         eq(stores.id, storeId),
@@ -331,13 +331,23 @@ export async function claimTeam(
         lte(stores.teamDueAt, sql`clock_timestamp()`),
       ),
     )
-    .returning();
-  return s ? toRead(cipher, s) : null;
+    .for('no key update', { skipLocked: true });
+  if (!s) return null;
+  await tx
+    .update(stores)
+    .set({ teamDueAt: later(TEAM_EVERY_MS) })
+    .where(eq(stores.id, s.id));
+  return toRead(cipher, s);
 }
 
-/** The store says that its team changed (criterion 16). */
-export async function askTeam(tx: Tx, storeId: string): Promise<void> {
-  await tx.update(stores).set({ teamDueAt: sql`clock_timestamp()` }).where(eq(stores.id, storeId));
+/** The store says that its team changed (criterion 16). False when a reading waits already: it will see it. */
+export async function askTeam(tx: Tx, storeId: string): Promise<boolean> {
+  const asked = await tx
+    .update(stores)
+    .set({ teamDueAt: sql`clock_timestamp()` })
+    .where(and(eq(stores.id, storeId), gt(stores.teamDueAt, sql`clock_timestamp()`)))
+    .returning({ id: stores.id });
+  return asked.length > 0;
 }
 
 /**
