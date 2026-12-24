@@ -220,7 +220,7 @@ export function Settings({
               marked={marked}
             />
           )}
-          <div className="settings-body">
+          <div className={`settings-body settings-of-${section.id}`}>
             {!alone && (
               <SettingsDrawer
                 sections={sections}
@@ -233,7 +233,7 @@ export function Settings({
               <h1>{section.label}</h1>
               {section.workspace && options.length > 1 && (
                 <label>
-                  {tr(section.workspace === 'default' ? 'settings.brandOf' : 'common.workspace')}
+                  {tr(section.workspace === 'default' ? 'settings.configure' : 'common.workspace')}
                   <select value={place} onChange={(e) => choose(e.target.value)}>
                     {section.workspace === 'default' ? (
                       <>

@@ -118,6 +118,17 @@
 .settings-head:has(> .settings-action) > label {
   margin-left: auto;
 }
+/* its tabs fill the line: the main action goes up to the title's */
+@media (min-width: 821px) {
+  .settings-of-platform {
+    position: relative;
+  }
+  .settings-of-platform > .settings-tabs > .settings-action {
+    position: absolute;
+    top: 24px;
+    right: 32px;
+  }
+}
 /* with nothing in it, it takes no gap: the selector stays where it is */
 .settings-head > .settings-action:empty {
   display: none;

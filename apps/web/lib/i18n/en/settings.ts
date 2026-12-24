@@ -11,11 +11,11 @@ export const settings = {
   quickReplies: 'Quick replies',
   defaultBrand: 'Default brand',
   defaultBrandShows:
-    'Shows on the main address, at sign-in and for people in several workspaces. It also shows where a workspace has not set its own brand, even on its domain.',
+    'On the main address, it shows at sign-in and, after it, for people in several workspaces. It also shows where a workspace has not set its own brand, even on its domain.',
   workspaceBrandShows:
     'On its own domain, it shows from sign-in on. On the main address, only after sign-in, for people who are only in this workspace.',
   brandShowsEverywhere: 'Shows across the whole panel, sign-in included.',
-  brandOf: 'Brand of',
+  configure: 'Set up',
   platformElsewhere: 'Platform opens only on the authorized address',
   platformElsewhereWhy:
     "You are on a workspace's domain. For security, the settings of the whole platform do not open here.",
@@ -23,7 +23,7 @@ export const settings = {
   openInANewTab: 'Open in a new tab',
   mayAskToSignIn: 'You may need to sign in there.',
   platformAddressUnknown:
-    'Open the panel once on its main address, with this account, and the way there will show here.',
+    'Sign in once on the main address of the panel, which is the authorized one, with this account. After that, the button to open it shows here.',
   whoChangedTheDefaultBrand: '{who} changed the default brand of the platform',
   brandAndDomain: 'Brand and domain',
   brand: 'Brand',

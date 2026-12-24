@@ -173,7 +173,7 @@ or PNG, as a photo) on the next press.
 | People           | the team and the invitations                                                 | workspace admins              |
 | Service          | queues and quick replies                                                     | workspace admins              |
 | Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
-| Brand and domain | the look of the panel and its own address                                    | workspace admins              |
+| Brand and domain | the look of the panel and its own address                                    | workspace admins, super-admin |
 | Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
 | Platform         | accounts, workspaces, AI, the audit log, the operation mode and the currency | the super-admin               |
 

@@ -273,7 +273,8 @@ In the Personal mode there is one brand, the workspace's, and it shows on the lo
 | The main address            | the default one; after login, the workspace's for people who work in one workspace only | everyone, with all their workspaces                        |
 
 A login made on a workspace's domain works only there, and gives nobody power over the platform: the super-admin's **Platform** says so
-and links to the main address, the last https one where a super-admin opened the panel. Invite links get a second copy on the workspace's
+and links to the main address, the last https one where a super-admin opened the panel. An address
+that a workspace registered is never taken as the main one: remove that registration if the notice does not find yours. Invite links get a second copy on the workspace's
 domain, when it has one.
 
 **After an update from v0.1.0**, where an organization could have a brand and a domain: with one organization, its brand

@@ -13,11 +13,11 @@ export const settings: Record<keyof typeof en, string> = {
   quickReplies: 'Respostas rápidas',
   defaultBrand: 'Marca padrão',
   defaultBrandShows:
-    'Aparece no endereço principal, no login e para quem participa de vários workspaces. Também aparece onde um workspace não definiu a própria marca, inclusive no domínio dele.',
+    'No endereço principal, aparece no login e, depois dele, para quem participa de vários workspaces. Também aparece onde um workspace não definiu a própria marca, inclusive no domínio dele.',
   workspaceBrandShows:
     'No domínio próprio, aparece desde o login. No endereço principal, só depois do login, para quem participa apenas deste workspace.',
   brandShowsEverywhere: 'Aparece em todo o painel, inclusive no login.',
-  brandOf: 'Marca de',
+  configure: 'Configurar',
   platformElsewhere: 'A Plataforma só abre no endereço autorizado',
   platformElsewhereWhy:
     'Você está no domínio de um workspace. Por segurança, as configurações de toda a plataforma não abrem aqui.',
@@ -25,7 +25,7 @@ export const settings: Record<keyof typeof en, string> = {
   openInANewTab: 'Abrir em uma nova aba',
   mayAskToSignIn: 'Talvez você precise entrar de novo lá.',
   platformAddressUnknown:
-    'Abra o painel uma vez pelo endereço principal, com esta conta, e o caminho até lá aparece aqui.',
+    'Entre uma vez pelo endereço principal do painel, que é o autorizado, com esta conta. Depois disso, o botão para abri-lo aparece aqui.',
   whoChangedTheDefaultBrand: '{who} mudou a marca padrão da plataforma',
   brandAndDomain: 'Marca e domínio',
   brand: 'Marca',

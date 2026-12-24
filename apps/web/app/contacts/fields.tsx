@@ -268,6 +268,7 @@ export function NewFieldDialog({
 }) {
   const tr = useT();
   const words = fieldWords(tr)[owner];
+  const say = useToast('success');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [label, setLabel] = useState('');
@@ -300,6 +301,7 @@ export function NewFieldDialog({
       setBusy(false);
       return;
     }
+    say(tr('common.saved'));
     onClose();
   }
 

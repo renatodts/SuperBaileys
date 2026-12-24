@@ -1,7 +1,7 @@
 # Settings in a clearer order
 
-**Review:** pending
-**Fix pass:** pending
+**Review:** see `review.md` (1 high, 1 medium, low ones; screens: 5)
+**Fix pass:** done; what was accepted is in `review.md`
 **Approved**: 2026-12-24 - Approved by proxy under Renato's standing authorization of 2026-12-20: "APPROVED WITH CHANGES", all applied. The way to Platform on a workspace's domain was chosen by Renato himself: "option A with a notice, and in a new tab. Security message, on the authorized domain"
 **Break the plan:** round 1 - critical: 0, high: 4 - `panel_host_held` is not for the app role (the owner connection asks); the real flag of the super-admin is lost on a pinned host (a field of its own, never a permission); Platform would vanish after a save of the profile (built inside `me()`, tested); the port is dropped by the proxy (https and a dotted name only). Medium, all applied: registrations of any age, a check again on read, a former organization's domain, the return after signing in, zero workspaces, the Domain tab
 

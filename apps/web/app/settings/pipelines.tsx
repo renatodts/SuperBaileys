@@ -19,6 +19,7 @@ export function Pipelines({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
   const { funnels, failed, reload } = useFunnels(workspaceId);
   const setError = useToast('error');
+  const say = useToast('success');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const funnel = funnels?.find((p) => p.id === editing);
@@ -28,6 +29,7 @@ export function Pipelines({ workspaceId }: { workspaceId: string }) {
     try {
       await api(`/pipelines/${id}`, { method: 'PATCH', body: { after } });
       void reload();
+      say(tr('common.saved'));
       return true;
     } catch (err) {
       setError(errorOf(tr, err));
@@ -71,6 +73,7 @@ export function Pipelines({ workspaceId }: { workspaceId: string }) {
           onClose={() => setCreating(false)}
           onCreated={async (id) => {
             await reload();
+            say(tr('common.saved'));
             setCreating(false);
             // its stages come next
             setEditing(id);

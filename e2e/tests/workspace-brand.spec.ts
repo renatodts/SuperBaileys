@@ -16,7 +16,7 @@ async function openBrand(page: Page) {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const place = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: /^(Workspace|Marca de)$/ });
+  page.getByRole('main').getByRole('combobox', { name: /^(Workspace|Configurar)$/ });
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
 test('an admin sets the brand of a workspace, and its invitation carries it (criteria 1, 3, 9, 13)', async ({

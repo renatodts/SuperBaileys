@@ -61,6 +61,9 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   await page.keyboard.press('ArrowDown');
   await expect(option('Escuro')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(option('Escuro')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
   await expect.poll(() => ink(page)).toBe(light);
   await page.keyboard.press('ArrowDown');

@@ -8,6 +8,16 @@ import { isHttps, requestHost } from './session.js';
 
 const KEY = 'panel:main-address';
 
+/** Redis queues commands while it is down, with no error: `/me` never waits for it longer than this. */
+const WAIT_MS = 500;
+const soon = <T>(work: Promise<T>): Promise<T> => {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('redis is late')), WAIT_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+
 /**
  * Keeps the address on which the super-admin is using the platform now: only over https, and never a
  * domain that a workspace has or registered, whatever became of the registration. The request goes on
@@ -21,9 +31,9 @@ export async function rememberMainAddress(
   const origin = `https://${host}`;
   if (!isHttps(req) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || /^[\d.]+$/.test(host)) return;
   try {
-    if ((await c.redis.get(KEY)) === origin) return;
+    if ((await soon(c.redis.get(KEY))) === origin) return;
     if (await registeredHost(c.ownerDb, host)) return;
-    await c.redis.set(KEY, origin);
+    await soon(c.redis.set(KEY, origin));
   } catch {
     // the next request tries again
   }
@@ -32,7 +42,7 @@ export async function rememberMainAddress(
 /** The address kept, unless it became a workspace's since; null when none is known. */
 export async function mainAddress(c: { db: Db; redis: Redis }): Promise<string | null> {
   try {
-    const origin = await c.redis.get(KEY);
+    const origin = await soon(c.redis.get(KEY));
     if (!origin || (await pinnedPanel(c.db, new URL(origin).hostname))) return null;
     return origin;
   } catch {

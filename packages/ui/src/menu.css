@@ -98,7 +98,7 @@ button.ui-menu-button.ui-menu-dots {
   align-items: center;
   gap: 16px;
   min-height: 44px;
-  padding: 0 4px 0 12px;
+  padding: 0 12px;
 }
 .ui-menu-row .ui-menu-heading {
   padding: 0;

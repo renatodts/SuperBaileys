@@ -356,8 +356,8 @@ export const brandWorkspace = (access: {
 }): PanelWorkspace => (access.workspaces.length === 1 ? (access.workspaces[0]?.id ?? null) : null);
 
 /**
- * Whether a workspace, or a former organization, has this host or registered it, proved or not and
- * however long ago (123-settings-order criterion 10). For the owner connection alone.
+ * Whether a workspace has this host or registered it, proved or not and however long ago
+ * (123-settings-order criterion 10); a former organization's registration counts while it holds the host. For the owner connection alone.
  */
 export async function registeredHost(ownerDb: Db, host: string): Promise<boolean> {
   const r = await ownerDb.execute<{ held: boolean }>(sql`
