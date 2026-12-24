@@ -308,6 +308,54 @@ describe('S2: drops, stops and logouts', () => {
     expect((await numberRow(n.id))?.desiredState).toBe('stopped');
   });
 
+  it('connects a linked number only to log out, and nothing else runs (125 criteria 11, 12)', async () => {
+    const { n, s, sock } = await startSession();
+    sock.open();
+    await waitFor(async () => (await keyRows(n.id)).length > 0);
+    const clientMessageId = randomUUID();
+    sock.close(428);
+    await enqueueSend(
+      h.redis,
+      {
+        numberId: n.id,
+        workspaceId: n.workspaceId,
+        clientMessageId,
+        to: '5511911112222@s.whatsapp.net',
+        text: 'late',
+      },
+      { prefix: h.prefix },
+    );
+    const inbound = h.publisher.inbound.length;
+    const done = s.logout();
+    expect(s.logout()).toBe(done);
+    await waitFor(() => FakeSocket.instances.at(-1) !== sock);
+    const quiet = FakeSocket.instances.at(-1) as FakeSocket;
+    expect(sock.destroyed).toBe(true);
+    expect(s.isDead()).toBe(false);
+    expect(await keyRows(n.id)).not.toHaveLength(0);
+    // a drop on the way is tried again
+    expect(quiet.close(428)).toBeGreaterThan(0);
+    quiet.open();
+    quiet.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: { id: 'LATE', remoteJid: '5511911112222@s.whatsapp.net' },
+          message: { conversation: 'x' },
+        },
+      ],
+    });
+    await done;
+    expect([quiet.loggedOut, quiet.destroyed]).toEqual([true, true]);
+    expect([quiet.sent, quiet.online, quiet.groupFetches]).toEqual([[], [], 0]);
+    expect(h.publisher.inbound).toHaveLength(inbound);
+    expect(h.publisher.updates.filter((u) => u.clientMessageId === clientMessageId)).toMatchObject([
+      { change: 'failed', reason: 'logged_out' },
+    ]);
+    expect(await keyRows(n.id)).toHaveLength(0);
+    expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+  });
+
   it('sends a heartbeat every interval while connected (criterion 24)', async () => {
     const { n, sock } = await startSession('running', { heartbeatMs: 50 });
     sock.open();
@@ -350,8 +398,8 @@ describe('S2: lock (criteria 12, 13)', () => {
 });
 
 describe('S3: sending (criteria 19-21)', () => {
-  async function connected() {
-    const ctx = await startSession();
+  async function connected(overrides = {}) {
+    const ctx = await startSession('running', overrides);
     ctx.sock.open();
     await waitFor(() => h.publisher.statusesOf(ctx.n.id).includes('connected'));
     return ctx;
@@ -472,7 +520,7 @@ describe('S3: sending (criteria 19-21)', () => {
   });
 
   it('fails every waiting job with logged_out when the number logs out (criterion 21)', async () => {
-    const { n, s, sock } = await connected();
+    const { n, s, sock } = await connected({ unlinkWaitMs: 50 });
     sock.close(408); // pause sending
     const a = await send(n);
     const b = await send(n);

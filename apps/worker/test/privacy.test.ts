@@ -1,12 +1,26 @@
-// 93-privacy criterion 13: the sweep deletes the files of who was erased, twice, and tries again.
-
+// 93-privacy criterion 13: the sweep deletes the files of who was erased, twice, and tries again. And it empties and
+// deletes the numbers somebody removed (125-remove-number criteria 6 to 9).
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { UnrecoverableError } from 'bullmq';
+import {
+  enqueueSend,
+  REALTIME_CHANNEL,
+  realtimeEventSchema,
+  SUBSCRIBER_REDIS,
+  WA_KEYS,
+  WA_QUEUES,
+  waSendQueueName,
+} from '@superbaileys/shared';
+import { Queue, UnrecoverableError } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
+import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processPrivacy } from '../src/privacy.js';
 
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
@@ -33,6 +47,9 @@ afterAll(async () => {
   await app.close();
   await owner.close();
   await tdb.drop();
+  const keys = await redis.keys(`${prefix}:*`);
+  if (keys.length) await redis.del(...keys);
+  redis.disconnect();
 });
 
 const left = () => withSystem(owner.db, (tx) => tx.$count(schema.fileDeletions));
@@ -51,6 +68,8 @@ describe('the sweep', () => {
         app.db,
         { type: 'privacy.sweep' },
         {
+          redis,
+          prefix,
           store: {
             delete: async (key) => {
               if (key === 'y' && broken) throw new Error('storage is down');
@@ -94,15 +113,111 @@ describe('the sweep', () => {
     });
     const seen: unknown[] = [];
     const job = { type: 'privacy.sweep' };
-    await processPrivacy(app.db, job, { store: null, onRetention: (_c, d) => seen.push(d) });
+    await processPrivacy(app.db, job, {
+      redis,
+      prefix,
+      store: null,
+      onRetention: (_c, d) => seen.push(d),
+    });
     expect(seen).toMatchObject([{ contacts: 1, finished: true }]);
     const left = await withSystem(owner.db, (tx) => tx.select().from(schema.contacts));
     expect(left.map((c) => c.name)).toEqual(['Y']);
   });
 
+  it('empties a removed number and forgets it, unless WhatsApp may still be told (125)', async () => {
+    const [x] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.workspaces).where(eq(schema.workspaces.name, 'X')),
+    );
+    const workspaceId = x?.id as string;
+    const sent = randomUUID();
+    const rows = await withSystem(owner.db, async (tx) => {
+      const numbers = await tx
+        .insert(schema.waNumbers)
+        .values(
+          ['Gone', 'Waits', 'Kept'].map((label) => ({
+            workspaceId,
+            label,
+            desiredState: label === 'Waits' ? ('logout' as const) : ('stopped' as const),
+            status: 'logged_out' as const,
+            removingAt: label === 'Kept' ? null : new Date(),
+          })),
+        )
+        .returning();
+      for (const n of numbers) {
+        const [c] = await tx
+          .insert(schema.contacts)
+          .values({ workspaceId, name: n.label })
+          .returning();
+        const [chat] = await tx
+          .insert(schema.conversations)
+          .values({ workspaceId, waNumberId: n.id, contactId: c?.id })
+          .returning();
+        await tx.insert(schema.messages).values({
+          workspaceId,
+          waNumberId: n.id,
+          conversationId: chat?.id as string,
+          direction: 'out',
+          kind: 'text',
+          text: 'bye',
+          authorType: 'system',
+          status: 'pending',
+          clientMessageId: n.label === 'Gone' ? sent : randomUUID(),
+        });
+      }
+      return numbers;
+    });
+    const number = (label: string) => rows.find((n) => n.label === label)?.id as string;
+    await enqueueSend(
+      redis,
+      {
+        numberId: number('Gone'),
+        workspaceId,
+        clientMessageId: sent,
+        to: '5511911112222@s.whatsapp.net',
+        text: 'bye',
+      },
+      { prefix },
+    );
+    await redis.set(WA_KEYS.qr(number('Gone')), 'x', 'EX', 60);
+    const sub = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
+    await sub.subscribe(REALTIME_CHANNEL);
+    const told: string[] = [];
+    sub.on('message', (_c, m) => {
+      const e = realtimeEventSchema.parse(JSON.parse(m));
+      if (e.workspaceId === workspaceId) told.push(e.kind);
+    });
+
+    const done: unknown[] = [];
+    await processPrivacy(
+      app.db,
+      { type: 'privacy.sweep' },
+      { redis, prefix, store: null, onRemoval: (of, d) => done.push([of.numberId, d]) },
+    );
+    expect(done).toHaveLength(2);
+    expect(done).toEqual(
+      expect.arrayContaining([
+        [number('Gone'), { messages: 1, conversations: 1, gone: true, told: true }],
+        [number('Waits'), { messages: 1, conversations: 1, gone: false, told: false }],
+      ]),
+    );
+    const left = await withSystem(owner.db, async (tx) => ({
+      numbers: (await tx.select().from(schema.waNumbers)).map((n) => n.label).sort(),
+      messages: await tx.$count(schema.messages),
+    }));
+    expect(left).toEqual({ numbers: ['Kept', 'Waits'], messages: 1 });
+    for (const name of [waSendQueueName(number('Gone')), WA_QUEUES.sendExpiry]) {
+      const q = new Queue(name, { connection: redis, prefix });
+      expect(await q.getJobCountByTypes('waiting', 'delayed', 'prioritized')).toBe(0);
+      await q.close();
+    }
+    expect(await redis.exists(WA_KEYS.qr(number('Gone')))).toBe(0);
+    await expect.poll(() => told.sort()).toEqual(['conversation', 'conversation', 'number']);
+    sub.disconnect();
+  });
+
   it('refuses a job that is not its own', async () => {
     await expect(
-      processPrivacy(app.db, { type: 'x' }, { store: { delete: async () => undefined } }),
+      processPrivacy(app.db, { type: 'x' }, { redis, prefix, store: null }),
     ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 });

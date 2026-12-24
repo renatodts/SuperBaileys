@@ -51,8 +51,10 @@ import {
   type PersonKeys,
   pickHistoryConversations,
   postMessage,
+  previewNumberRemoval,
   releaseConversation,
   requestHistory,
+  requestNumberRemoval,
   resolveConversation,
   roleIn,
   saveGroupBot,
@@ -76,6 +78,7 @@ import {
   enqueueHistoryFetch,
   enqueueRead,
   enqueueSend,
+  hintPrivacy,
   hintStoreCheck,
   hintStoreSend,
   historyJobsQueued,
@@ -808,6 +811,37 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }),
     );
   }
+
+  // Removing a number with everything said on it (125-remove-number, AD-146): the worker empties it.
+  app.get(
+    '/numbers/:id/removal',
+    authed((req, _reply, auth) =>
+      scoped(auth, (tx) => previewNumberRemoval(tx, auth.actor, idParam(req))),
+    ),
+  );
+
+  app.post(
+    '/numbers/:id/removal',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const body = z
+        .object({ label: z.string().max(200), phone: z.string().max(40).nullable() })
+        .strict()
+        .safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      const { workspaceId } = await scoped(auth, (tx) =>
+        requestNumberRemoval(tx, auth.actor, id, body.data),
+      );
+      // it is accepted: whoever misses these finds it by itself, within a minute
+      await Promise.allSettled([
+        redis.publish(WA_KEYS.control, JSON.stringify({ numberId: id })),
+        hintPrivacy(redis, { prefix: deps.queuePrefix }),
+        publish({ workspaceId, kind: 'number', numberId: id }),
+        publish({ workspaceId, kind: 'conversation' }),
+      ]);
+      return reply.code(202).send({ id });
+    }),
+  );
 
   // History sync progress of every visible number (28-history-progress criteria 4-6, 11). Read
   // only: it never queues a request (Must never).

@@ -81,6 +81,7 @@ import {
   workspaces,
 } from './schema.js';
 import { lockConversations } from './start-conversation.js';
+import { isKept } from './wa.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
@@ -159,7 +160,7 @@ async function numbersByAgent(tx: Tx, workspaceId: string) {
   return tx
     .select({ id: waNumbers.id, label: waNumbers.label, agentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.workspaceId, workspaceId))
+    .where(and(eq(waNumbers.workspaceId, workspaceId), isKept))
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
 }
 
@@ -662,7 +663,10 @@ export async function setNumberBot(
   numberId: string,
   agentId: string | null,
 ): Promise<AgentChanged> {
-  const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, numberId));
+  const [n] = await tx
+    .select()
+    .from(waNumbers)
+    .where(and(eq(waNumbers.id, numberId), isKept));
   if (!n) throw new InboxError(404, 'not_found');
   assertCanManage(actor, n.workspaceId);
   let agent: Row | undefined;

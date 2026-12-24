@@ -13,6 +13,7 @@ import { customFields, dealSales, stores, waNumbers, workspaces } from './schema
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
 import { retellContacts } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
+import { isKept } from './wa.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The online store of a workspace (69-store-products S2, AD-088): its address and four secrets.
@@ -610,7 +611,7 @@ export async function updateStoreMessageRules(
     const [n] = await tx
       .select({ workspaceId: waNumbers.workspaceId })
       .from(waNumbers)
-      .where(eq(waNumbers.id, input.defaultNumberId));
+      .where(and(eq(waNumbers.id, input.defaultNumberId), isKept));
     if (n?.workspaceId !== row.workspaceId) throw bad('defaultNumberId');
   }
   let testNumbers = now.testNumbers;

@@ -57,7 +57,8 @@ export async function firstSteps(
   const me = sql`${userId}::uuid`;
   const rows = await tx.execute<Record<keyof FirstSteps, boolean>>(sql`
     select
-      exists (select 1 from wa_numbers where workspace_id in ${ids} and phone is not null) as "number",
+      exists (select 1 from wa_numbers
+        where workspace_id in ${ids} and phone is not null and removing_at is null) as "number",
       exists (select 1 from workspace_members where workspace_id in ${ids} and user_id <> ${me})
         or exists (
           select 1 from invitations

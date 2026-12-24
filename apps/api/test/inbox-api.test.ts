@@ -503,6 +503,25 @@ describe('numbers (criteria 32-34)', () => {
     expect((await carla.post(`/numbers/${added.json().id}/stop`)).json().desiredState).toBe(
       'stopped',
     );
+
+    // removing it (125-remove-number criteria 2 to 4)
+    const removal = `/numbers/${added.json().id}/removal`;
+    expect((await ana.get(removal)).statusCode).toBe(403);
+    expect((await carla.get(removal)).json()).toMatchObject({
+      label: 'Novo',
+      phone: null,
+      counts: { conversations: 0, open: 0, messages: 0, files: 0 },
+      uses: { bot: null, department: null, webhooks: [], store: false },
+    });
+    nudges.length = 0;
+    expect((await carla.post(removal, { label: 'Novo' })).statusCode).toBe(400);
+    const changed = await carla.post(removal, { label: 'Old', phone: null });
+    expect([changed.statusCode, changed.json().error]).toEqual([409, 'number_changed']);
+    expect((await ana.post(removal, { label: 'Novo', phone: null })).statusCode).toBe(403);
+    expect((await carla.post(removal, { label: 'Novo', phone: null })).statusCode).toBe(202);
+    await expect.poll(() => nudges).toEqual([JSON.stringify({ numberId: added.json().id })]);
+    expect((await carla.get('/numbers')).json()).toHaveLength(2);
+    expect((await carla.post(`/numbers/${added.json().id}/start`)).statusCode).toBe(404);
     sub.disconnect();
   });
 });

@@ -682,7 +682,9 @@ export async function recordErasure(
 }
 
 /** Every object in storage that a message may have, a download under way included. */
-export function filesOf(m: Message): string[] {
+export function filesOf(
+  m: Pick<Message, 'payload' | 'workspaceId' | 'waNumberId' | 'kind' | 'direction' | 'waMessageId'>,
+): string[] {
   const { media } = m.payload as { media?: { key?: unknown; status?: unknown } };
   if (!media) return [];
   const { workspaceId, waNumberId: numberId } = m;

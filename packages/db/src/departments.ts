@@ -43,6 +43,7 @@ import {
   workspaces,
 } from './schema.js';
 import { withTenant } from './tenant.js';
+import { isKept } from './wa.js';
 
 // Departments of a workspace and their round-robin (58-inbox-queues, AD-076). A department is
 // a filter, never a permission: it changes nothing in who sees or takes a conversation.
@@ -472,7 +473,11 @@ export async function setNumberDepartment(
   id: string,
   departmentId: string | null,
 ) {
-  const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id)).for('update');
+  const [n] = await tx
+    .select()
+    .from(waNumbers)
+    .where(and(eq(waNumbers.id, id), isKept))
+    .for('update');
   if (!n) throw new InboxError(404, 'not_found');
   assertCanManage(actor, n.workspaceId);
   const q = departmentId ? await targetDepartment(tx, n.workspaceId, departmentId) : null;

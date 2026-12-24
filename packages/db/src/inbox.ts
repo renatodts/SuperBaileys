@@ -97,6 +97,7 @@ import {
   transcriptionEnabled,
   transcriptView,
 } from './transcription.js';
+import { isKept } from './wa.js';
 
 // Rules of the shared inbox (03-inbox). Worker functions take the runtime pool and scope
 // themselves to the event's workspace; api functions take a transaction already opened by
@@ -572,7 +573,9 @@ export async function ingestInboundTx(
   const [number] = await tx
     .select({ id: waNumbers.id, departmentId: waNumbers.departmentId })
     .from(waNumbers)
-    .where(eq(waNumbers.id, e.numberId));
+    .where(and(eq(waNumbers.id, e.numberId), isKept))
+    // its removal waits for what is being stored, and then deletes it (AD-146)
+    .for('key share');
   if (!number) return null;
   const isGroup = isGroupJid(e.chatJid);
   // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
@@ -1816,10 +1819,20 @@ export async function postMessage(
 }
 
 /** Where a conversation's replies go: the contact's JID, or the group's (24-wa-groups criterion 9). */
+/** A chat left open while its number is removed says nothing more (125-remove-number criterion 15). */
+async function assertKept(tx: Tx, numberId: string): Promise<void> {
+  const [n] = await tx
+    .select({ id: waNumbers.id })
+    .from(waNumbers)
+    .where(and(eq(waNumbers.id, numberId), isKept));
+  if (!n) throw new InboxError(404, 'not_found');
+}
+
 async function recipientOf(
   tx: Tx,
-  c: { contactId: string | null; groupId: string | null },
+  c: { waNumberId: string; contactId: string | null; groupId: string | null },
 ): Promise<{ to: string | null; group: Group | null }> {
+  await assertKept(tx, c.waNumberId);
   if (c.groupId) {
     const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
     return { to: g?.jid ?? null, group: g ?? null };
@@ -2077,7 +2090,7 @@ export async function listConversations(
     );
   }
   const rows = await conversationSelect(tx)
-    .where(and(...conds))
+    .where(and(isKept, ...conds))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id))
     .limit(PAGE + 1);
   const page = rows.slice(0, PAGE);
@@ -2093,7 +2106,7 @@ export async function getConversation(
   id: string,
   actor: Actor,
 ): Promise<ConversationItem & { canAct: CanAct; bot: ConversationBot }> {
-  const [row] = await conversationSelect(tx).where(eq(conversations.id, id));
+  const [row] = await conversationSelect(tx).where(and(eq(conversations.id, id), isKept));
   if (!row) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', id));
   return {
     ...toItem(row),
@@ -2345,6 +2358,7 @@ export async function listNumbers(tx: Tx) {
     .select({ n: waNumbers, workspaceName: workspaces.name })
     .from(waNumbers)
     .innerJoin(workspaces, eq(workspaces.id, waNumbers.workspaceId))
+    .where(isKept)
     .orderBy(asc(workspaces.name), asc(waNumbers.label), asc(waNumbers.id));
 }
 
@@ -2362,14 +2376,17 @@ export async function setNumberDesiredState(tx: Tx, id: string, state: 'running'
       desiredVersion: sql`${waNumbers.desiredVersion} + 1`,
       updatedAt: new Date(),
     })
-    .where(eq(waNumbers.id, id))
+    .where(and(eq(waNumbers.id, id), isKept))
     .returning();
   if (!row) throw new InboxError(404, 'not_found');
   return row;
 }
 
 export async function getNumber(tx: Tx, id: string) {
-  const [row] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id));
+  const [row] = await tx
+    .select()
+    .from(waNumbers)
+    .where(and(eq(waNumbers.id, id), isKept));
   if (!row) throw new InboxError(404, 'not_found');
   return row;
 }
