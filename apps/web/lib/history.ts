@@ -51,7 +51,7 @@ export const historyBroughtText = (
   p: Pick<HistoryProgress, 'conversations' | 'messages'>,
 ) => tr('numbers.broughtSoFar', { conversations: p.conversations, messages: p.messages });
 
-/** "Requests in the last hour: <used> of <per hour>", in the "Details" dialog (48-screen-layout). */
+/** "Requests to the phone in the last hour: <used> of <per hour>", in the "Details" dialog (48-screen-layout). */
 export const historyRequestsText = (
   tr: Translate,
   p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour'>,

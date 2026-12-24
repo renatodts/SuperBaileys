@@ -60,7 +60,7 @@ describe('history sync texts', () => {
   });
 
   it('shows the hour budget, the card line, and the retry hint only to managers', () => {
-    expect(historyRequestsText(pt, base)).toBe('Pedidos na última hora: 12 de 40');
+    expect(historyRequestsText(pt, base)).toBe('Pedidos ao celular na última hora: 12 de 40');
     expect(historyLineText(pt, { ...base, state: 'done', conversations: 1 })).toBe(
       'Histórico: Concluído · 1 conversa',
     );

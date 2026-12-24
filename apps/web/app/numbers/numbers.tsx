@@ -495,17 +495,20 @@ function HistoryBlock({
       data-state={progress.state}
     >
       {failed && <span className="error">{historyProgressError(tr)}</span>}
-      <span
-        className={
-          progress.state === 'error' || progress.state === 'paused'
-            ? 'badge warn'
-            : progress.state === 'none'
-              ? 'badge neutral'
-              : 'badge'
-        }
-      >
-        {historyStateText(tr, progress)}
-      </span>
+      <h3>
+        {tr('numbers.historySync')}{' '}
+        <span
+          className={
+            progress.state === 'error' || progress.state === 'paused'
+              ? 'badge warn'
+              : progress.state === 'none'
+                ? 'badge neutral'
+                : 'badge'
+          }
+        >
+          {historyStateText(tr, progress)}
+        </span>
+      </h3>
       {progress.state === 'waiting' && progress.nextWindowAt && (
         <span>{historyResumeText(tr, progress.nextWindowAt)}</span>
       )}

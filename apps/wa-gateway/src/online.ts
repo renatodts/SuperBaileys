@@ -1,6 +1,6 @@
 /**
  * The number's own online state: for bot typing (AD-068, fixes 43-bot-typing), and while an
- * attendant watches for the customer typing on a number whose admin allowed it (57-inbox-replies).
+ * attendant looks at one of its chats, to see the customer typing (AD-142).
  *
  * WhatsApp shows a chat's "typing…" only while the sender is `available`. The gateway stays
  * offline otherwise (markOnlineOnConnect false, AD-027) so the business phone keeps its push

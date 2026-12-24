@@ -24,7 +24,7 @@ export const numbers = {
   waitingHourlyLimitReachedRequestsusedOf:
     'Waiting: hourly limit reached ({requestsUsed} of {waitCap} requests)',
   requestsInTheLastHourRequestsused:
-    'Requests in the last hour: {requestsUsed} of {requestsPerHour}',
+    'Requests to the phone in the last hour: {requestsUsed} of {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'History: {historyState} · {conversations} {conversations, plural, one {conversation} other {conversations}}',
   nConversationInTheQueue: '{n} {n, plural, one {conversation} other {conversations}} in the queue',

@@ -87,7 +87,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
 - AD-113 - Erasing a person (LGPD, GDPR): one transaction in `packages/db/src/erasure.ts`, the audit log keeps action, date and author, keyed hashes keep old data from coming back, files go by an outbox; retention, who is out of the AI and the operator's erasing of a workspace reuse it
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simulate an attendant"
-- AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched while somebody looks at the chat (amended by AD-142)
+- AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched while somebody looks at the chat (amended: on every number, below)
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
 - AD-142 - The customer's typing always shows, on every number, with no option: the number is online while one of its chats is open, and its phone may stop announcing messages meanwhile

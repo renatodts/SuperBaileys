@@ -25,7 +25,8 @@ export const numbers: Record<keyof typeof en, string> = {
   syncRecentHistory: 'Sincronizar histórico recente',
   waitingHourlyLimitReachedRequestsusedOf:
     'Em espera: limite por hora atingido ({requestsUsed} de {waitCap} pedidos)',
-  requestsInTheLastHourRequestsused: 'Pedidos na última hora: {requestsUsed} de {requestsPerHour}',
+  requestsInTheLastHourRequestsused:
+    'Pedidos ao celular na última hora: {requestsUsed} de {requestsPerHour}',
   historyHistorystateConversationsConversation:
     'Histórico: {historyState} · {conversations} {conversations, plural, one {conversa} other {conversas}}',
   nConversationInTheQueue: '{n} {n, plural, one {conversa} other {conversas}} na fila',
