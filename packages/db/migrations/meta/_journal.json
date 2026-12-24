@@ -638,13 +638,6 @@
       "when": 1798092161284,
       "tag": "0090_read_receipts_on",
       "breakpoints": true
-    },
-    {
-      "idx": 91,
-      "version": "7",
-      "when": 1798095578016,
-      "tag": "0091_store_currency",
-      "breakpoints": true
     }
   ]
 }
