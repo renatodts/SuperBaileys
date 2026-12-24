@@ -28,14 +28,14 @@ everything that was said on it is deleted.
 
 ## Must never
 
-| Must never                                                             | Mechanism                                                                                                 | Criterion |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------- |
-| Something of another number, a contact or a deal goes with it          | rows are found by `wa_number_id` only; contacts and deals are never deleted here                          | 6         |
-| An agent, or somebody of another workspace, removes a number           | the rule asks `assertCanManage`; RLS hides the rest                                                       | 2         |
-| A number that cannot be reached stays for ever                         | the row goes when WhatsApp was told, or two minutes after the request, whatever the gateway did           | 8         |
-| A message arrives or leaves after the removal                          | ingest refuses a number being removed; its waiting sends are dropped; the row goes only when nothing is left | 7         |
-| A file stays in storage with nobody who knows it                       | keys go to `file_deletions` in the transaction that deletes the messages (AD-113)                          | 6         |
-| A click by mistake deletes a history                                   | the dialog says what goes and asks for the typed word, as erasing a contact does                          | 3         |
+| Must never                                                    | Mechanism                                                                                                    | Criterion |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------- |
+| Something of another number, a contact or a deal goes with it | rows are found by `wa_number_id` only; contacts and deals are never deleted here                             | 6         |
+| An agent, or somebody of another workspace, removes a number  | the rule asks `assertCanManage`; RLS hides the rest                                                          | 2         |
+| A number that cannot be reached stays for ever                | the row goes when WhatsApp was told, or two minutes after the request, whatever the gateway did              | 8         |
+| A message arrives or leaves after the removal                 | ingest refuses a number being removed; its waiting sends are dropped; the row goes only when nothing is left | 7         |
+| A file stays in storage with nobody who knows it              | keys go to `file_deletions` in the transaction that deletes the messages (AD-113)                            | 6         |
+| A click by mistake deletes a history                          | the dialog says what goes and asks for the typed word, as erasing a contact does                             | 3         |
 
 ## Shape
 
@@ -55,10 +55,10 @@ api may still list the number, but cannot start it.
 
 ## Surface
 
-| Route                       | Answer                                                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /numbers/:id/removal`  | `{label, phone, counts: {conversations, open, messages, files}, uses: {bot, department, webhooks: [{name, flow}], store}}`. 403 to an agent, 404 when invisible or already being removed          |
-| `POST /numbers/:id/removal` | 202. Body `{label, phone}`, what the dialog named: 409 `number_changed` when another. Realtime: `number`, and `conversation` once emptied                                                     |
+| Route                       | Answer                                                                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /numbers/:id/removal`  | `{label, phone, counts: {conversations, open, messages, files}, uses: {bot, department, webhooks: [{name, flow}], store}}`. 403 to an agent, 404 when invisible or already being removed |
+| `POST /numbers/:id/removal` | 202. Body `{label, phone}`, what the dialog named: 409 `number_changed` when another. Realtime: `number`, and `conversation` once emptied                                                |
 
 ## Criteria
 
@@ -109,20 +109,20 @@ S1 (1 to 10), S2 (11, 12), S3 (13 to 15). One pull request.
 
 ## Side effects
 
-| Item               | Applies? | Where                                                     |
-| ------------------ | -------- | --------------------------------------------------------- |
-| Audit sentence     | yes      | 5, both catalogs                                          |
-| Tenant isolation   | yes      | 2; no new table                                           |
-| Access             | yes      | 2, 4                                                      |
-| Error texts        | yes      | `number_changed`                                          |
-| Queue or job       | yes      | the `privacy` sweep, no new queue; 9                      |
-| Realtime           | yes      | `number`, `conversation`                                  |
-| Migration          | yes      | additive; `pnpm compat:check`                             |
-| Screen, copy       | yes      | 13 to 15; visual review                                   |
-| WhatsApp behaviour | yes      | 11: real-phone check, told to Renato                      |
-| Contact data       | yes      | nothing new stored; files by `file_deletions`             |
-| Logs               | yes      | ids and counts                                            |
-| Docs, decisions    | yes      | user guide, architecture, privacy, `AGENTS.md`; a new AD  |
+| Item               | Applies? | Where                                                    |
+| ------------------ | -------- | -------------------------------------------------------- |
+| Audit sentence     | yes      | 5, both catalogs                                         |
+| Tenant isolation   | yes      | 2; no new table                                          |
+| Access             | yes      | 2, 4                                                     |
+| Error texts        | yes      | `number_changed`                                         |
+| Queue or job       | yes      | the `privacy` sweep, no new queue; 9                     |
+| Realtime           | yes      | `number`, `conversation`                                 |
+| Migration          | yes      | additive; `pnpm compat:check`                            |
+| Screen, copy       | yes      | 13 to 15; visual review                                  |
+| WhatsApp behaviour | yes      | 11: real-phone check, told to Renato                     |
+| Contact data       | yes      | nothing new stored; files by `file_deletions`            |
+| Logs               | yes      | ids and counts                                           |
+| Docs, decisions    | yes      | user guide, architecture, privacy, `AGENTS.md`; a new AD |
 
 ## Out of scope
 

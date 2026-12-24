@@ -10,6 +10,7 @@ import {
   getConversation,
   getNumber,
   ingestInbound,
+  listMessages,
   listNumbers,
   postMessage,
   setNumberDesiredState,
@@ -38,6 +39,7 @@ import {
   waGroups,
   waNumbers,
 } from '../src/schema.js';
+import { searchConversations } from '../src/search.js';
 import { requestMessage } from '../src/store-messages.js';
 import { storeToReceive } from '../src/store-orders.js';
 import { listWaNumbers, setDesiredState } from '../src/wa.js';
@@ -208,6 +210,10 @@ describe('asking', () => {
       expect((await numbersHistory(tx)).map((n) => n.numberId)).toEqual([kept]);
       await expect(getNumber(tx, number)).rejects.toMatchObject(gone);
       await expect(setNumberDesiredState(tx, number, 'running')).rejects.toMatchObject(gone);
+      expect(
+        (await searchConversations(tx, { q: PHONE, limit: 20 })).items.map((c) => c.number.id),
+      ).toEqual([kept]);
+      await expect(listMessages(tx, chat)).rejects.toMatchObject(gone);
       await expect(getConversation(tx, chat, f.admin)).rejects.toMatchObject(gone);
       await expect(
         postMessage(tx, chat, f.admin, { text: 'late', clientMessageId: crypto.randomUUID() }),

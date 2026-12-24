@@ -12,6 +12,7 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   switch; `over` makes it the modal sheet at every size; with `fill` its content fills the height and says what scrolls
 - `ChatScroll` (`src/chat-scroll.tsx`): the messages of a chat (AD-133). It follows new ones until the person scrolls up,
   then stays still under a button to the end; when it follows is a pure rule in `src/chat-end.ts`
+  With `onLatest` there are newer messages still to load: it never follows, and the button asks for them. `land` puts one message in the middle
 - `SectionNav` (`src/section-nav.tsx`): a side list of a page's sections above 820 px, one
   sideways-scrolling row at 820 px or less
 - `Card`, `CardSection` (`src/card.tsx`): a titled region with a description and actions

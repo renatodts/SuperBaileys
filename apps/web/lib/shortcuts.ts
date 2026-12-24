@@ -15,6 +15,7 @@ export type ShortcutId =
   | 'focus-box'
   | 'next-conversation'
   | 'prev-conversation'
+  | 'search'
   | 'help'
   | FlowShortcutId;
 
@@ -170,6 +171,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
     handled: 'dispatch',
   },
   {
+    id: 'search',
+    group: 'conversations',
+    when: 'idle',
+    keys: { alt: true, code: 'KeyK' },
+    handled: 'dispatch',
+  },
+  {
     id: 'help',
     group: 'conversations',
     when: 'always',
@@ -232,6 +240,7 @@ export const shortcutLabels = (tr: Translate): Record<ShortcutId, string> => ({
   'cancel-recording': tr('inbox.cancelRecording'),
   'next-conversation': tr('inbox.nextConversation'),
   'prev-conversation': tr('inbox.previousConversation'),
+  search: tr('inbox.search'),
   help: tr('inbox.keyboardShortcuts'),
   'flow-select': tr('flow.toolSelect'),
   'flow-hand': tr('flow.toolHand'),
@@ -362,12 +371,15 @@ export function editorShortcut(e: KeyEventLike, place: EditorPlace): FlowShortcu
   return id;
 }
 
-/** Where focus is, as far as shortcuts care (criterion 18). */
-export type Place = 'box' | 'composer' | 'list' | 'timeline' | 'body' | 'other';
+/** Where focus is, as far as shortcuts care (criterion 18). `search` is the field over the list. */
+export type Place = 'search' | 'box' | 'composer' | 'list' | 'timeline' | 'body' | 'other';
 
 /** Whether a dispatched shortcut may act from here (criteria 18, 19). */
 export function shortcutAllowed(id: ShortcutId, place: Place, dialogOpen: boolean): boolean {
   if (dialogOpen || place === 'other') return false;
+  // in the search only what goes through its results: everything else is typed (125-inbox-search)
+  if (place === 'search')
+    return id === 'search' || id === 'next-conversation' || id === 'prev-conversation';
   // "?" types a question mark in the message box
   if (id === 'help') return place !== 'box';
   return true;

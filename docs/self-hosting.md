@@ -394,16 +394,16 @@ terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
 
-| Command                                                                      | What it does                                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev workspace (development only)                                       |
-| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                |
-| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
-| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
-| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
-| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
+| Command                                                                      | What it does                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev workspace (development only)                                                  |
+| `add --workspace <id> --label <text>`                                        | registers a number for a workspace, prints its id                                           |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>`            |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                                    |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                               |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)                   |
 | `logout <numberId>`                                                          | unlinks the device, connecting first if offline (30 s at most), and deletes its credentials |
-| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                           |
 
 Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
 

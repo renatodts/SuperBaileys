@@ -12,6 +12,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/accounts.ts` - workspaces, members, invitations, `audit()` rows; limits of numbers and users are of each workspace (`workspaces.limits`), checked with the workspace locked
 - `src/account-list.ts` - every account of the installation and one's access and numbers, for the super-admin (owner connection)
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
+- `src/search.ts` - the search of the inbox: people, contacts and messages, the last through `search_messages()`, never a plain `@@`, which row level security keeps from the index; `src/search-index.ts` - builds that index after the api starts; `src/excerpt.ts` - the piece of a text around the words (AD-146)
 - `src/mode.ts` - the installation's operation mode and what it refuses to add (AD-111); take its lock before any row lock; `src/currency.ts` - its currency, held in reais while a store is on (AD-121): pass `getCurrency(tx)` to whatever reads or words an amount
 - `src/branding.ts` - brand of a workspace and the default one, of the platform (`instance_settings.branding`), the host pin, and the domains of organizations from v0.1.0 that wait for a workspace (AD-026, AD-100); `src/workspace-domains.ts` - domains of workspaces: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/onboarding.ts` - what a person already saw of the welcome, and the first steps of the workspaces they manage (AD-117)

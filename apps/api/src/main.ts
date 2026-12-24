@@ -10,6 +10,7 @@ import {
   createSecretCipher,
   defaultMigrationsDir,
   ensureAppRole,
+  ensureSearchIndex,
   HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
   organizationReader,
@@ -33,6 +34,7 @@ import { buildApp } from './app.js';
 import { separateLogos } from './branding-routes.js';
 import { createFfmpeg } from './ffmpeg.js';
 import { RealtimeHub } from './realtime.js';
+import { keepSearchIndex } from './search-index.js';
 import { prepareSetup } from './setup.js';
 
 const logger = createLogger('api');
@@ -138,6 +140,9 @@ runMain(logger, async () => {
   });
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
   logger.info({ port: config.PORT }, 'api listening');
+  // not awaited: the panel works while it is built (125-inbox-search criterion 23)
+  const stop = new AbortController();
+  void keepSearchIndex(() => ensureSearchIndex(config.DATABASE_OWNER_URL), logger, stop.signal);
 
   // On SIGTERM (a deploy replacing this container, or a stop): end the live SSE streams first, so
   // browsers reconnect to the new instance and app.close() is not held open by them, then let
@@ -146,6 +151,7 @@ runMain(logger, async () => {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    stop.abort();
     const force = setTimeout(() => process.exit(1), 20_000);
     force.unref();
     hub.closeAll();

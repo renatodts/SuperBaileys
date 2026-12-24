@@ -35,11 +35,14 @@ export const filtersLabel = (tr: Translate, n: number) =>
  */
 export function InboxFilters({
   title,
+  below,
   filters,
   open,
   onOpen,
 }: {
   title: ReactNode;
+  /** Right under the title, above the fields and the chips: the search. */
+  below?: ReactNode;
   filters: readonly ListFilter[];
   open: boolean;
   onOpen: (open: boolean) => void;
@@ -102,6 +105,7 @@ export function InboxFilters({
           </button>
         )}
       </div>
+      {below}
       {filters.length > 0 &&
         (phone ? (
           <SidePanel open={open} onClose={() => onOpen(false)} title={tr('sales.filters')}>
