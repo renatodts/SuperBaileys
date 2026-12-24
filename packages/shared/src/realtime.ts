@@ -13,8 +13,15 @@ export const REALTIME_CHANNEL = 'rt:events';
  * socket is connected, and its ready check (`INFO`) is then refused; it reconnects without the
  * subscription, "ready" and deaf for good. Redis takes a `subscribe` even while it loads, so these
  * connections need no ready check.
+ *
+ * It also waits to tell Redis its own name and version before it is "ready". A connection that drops
+ * after the `subscribe` and before that comes back without the subscription too, so it tells nothing.
  */
-export const SUBSCRIBER_REDIS = { maxRetriesPerRequest: null, enableReadyCheck: false } as const;
+export const SUBSCRIBER_REDIS = {
+  maxRetriesPerRequest: null,
+  enableReadyCheck: false,
+  disableClientInfo: true,
+} as const;
 
 export const realtimeEventSchema = ofWorkspace(
   z

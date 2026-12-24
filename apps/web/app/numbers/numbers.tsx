@@ -8,7 +8,6 @@ import {
   Fact,
   Facts,
   Skeleton,
-  Switch,
   toast,
   useToast,
 } from '@superbaileys/ui';
@@ -89,15 +88,6 @@ export function Numbers({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<NumberItem | null>(null);
-  // 57-inbox-replies criterion 20
-  const [savingTyping, setSavingTyping] = useState<string | null>(null);
-  function setTyping(id: string, on: boolean) {
-    if (savingTyping) return;
-    setSavingTyping(id);
-    void run(() => api(`/numbers/${id}`, { method: 'PATCH', body: { showTyping: on } })).finally(
-      () => setSavingTyping(null),
-    );
-  }
   // 58-inbox-queues criterion 3
   const [queues, setQueues] = useState<Queue[] | null>(null);
   useEffect(() => {
@@ -365,15 +355,6 @@ export function Numbers({ me }: { me: Me }) {
               failed={progress.failed}
               canManage={shown.canManage}
             />
-            {shown.canManage && (
-              <Switch
-                label={tr('numbers.showWhenTheCustomerIsTyping')}
-                description={tr('numbers.withAConversationOpenInThe')}
-                checked={!!shown.showTyping}
-                busy={savingTyping === shown.id}
-                onChange={(on) => setTyping(shown.id, on)}
-              />
-            )}
           </Modal>
         )}
         {choosing && (
@@ -514,17 +495,20 @@ function HistoryBlock({
       data-state={progress.state}
     >
       {failed && <span className="error">{historyProgressError(tr)}</span>}
-      <span
-        className={
-          progress.state === 'error' || progress.state === 'paused'
-            ? 'badge warn'
-            : progress.state === 'none'
-              ? 'badge neutral'
-              : 'badge'
-        }
-      >
-        {historyStateText(tr, progress)}
-      </span>
+      <h3>
+        {tr('numbers.historySync')}{' '}
+        <span
+          className={
+            progress.state === 'error' || progress.state === 'paused'
+              ? 'badge warn'
+              : progress.state === 'none'
+                ? 'badge neutral'
+                : 'badge'
+          }
+        >
+          {historyStateText(tr, progress)}
+        </span>
+      </h3>
       {progress.state === 'waiting' && progress.nextWindowAt && (
         <span>{historyResumeText(tr, progress.nextWindowAt)}</span>
       )}

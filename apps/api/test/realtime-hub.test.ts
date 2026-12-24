@@ -18,6 +18,8 @@ it('hears events when it subscribes before the connection is ready, and after a 
   // the worst moment: connected, not ready yet
   await new Promise<void>((done) => subscriber.once('connect', () => done()));
   await hub.start();
+  // subscribed and not ready yet, a drop here would leave it deaf for good
+  expect(subscriber.status).toBe('ready');
   const workspaceId = randomUUID();
   let heard = 0;
   hub.add({
