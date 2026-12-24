@@ -39,7 +39,6 @@ import {
   takeConversation,
 } from '../src/inbox.js';
 import {
-  agencies,
   auditLog,
   botAgents,
   botRuns,
@@ -68,7 +67,7 @@ vi.mock('../src/bot-say.js', async (original) => ({
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', number: '', number2: '', user: '', tag: '' };
+const id = { x: '', y: '', number: '', number2: '', user: '', tag: '' };
 let actor: Actor;
 let agentActor: Actor;
 
@@ -80,14 +79,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -97,16 +91,15 @@ beforeAll(async () => {
     const [n, n2] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Loja' },
-        { agencyId: a.id, companyId: x.id, label: 'Loja 2' },
+        { companyId: x.id, label: 'Loja' },
+        { companyId: x.id, label: 'Loja 2' },
       ])
       .returning();
     const [t] = await tx
       .insert(tags)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Lead', color: 'blue' })
+      .values({ companyId: x.id, name: 'Lead', color: 'blue' })
       .returning();
     await tx.insert(customFields).values({
-      agencyId: a.id,
       companyId: x.id,
       key: 'idade',
       label: 'Idade',
@@ -114,7 +107,6 @@ beforeAll(async () => {
       position: 0,
     });
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       number: n?.id,
@@ -190,7 +182,6 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -271,7 +262,6 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     await expect(
       withSystem(owner.db, (tx) =>
         tx.insert(botRuns).values({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c.id,
           agentName: 'x',
@@ -671,7 +661,6 @@ describe('S3: entry modes and the re-entry window', () => {
     expect(out.schedule.timeout?.delayMs).toBe(5 * 60_000);
     const c = await conv();
     const ref = {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
@@ -696,7 +685,6 @@ describe('S3: entry modes and the re-entry window', () => {
     const { out } = await customer('oi');
     const c = await conv();
     const ref = {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
@@ -789,10 +777,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
           .orderBy(auditLog.createdAt),
       );
     const [n3] = await withSystem(owner.db, (tx) =>
-      tx
-        .insert(waNumbers)
-        .values({ agencyId: id.agency, companyId: id.x, label: 'X3' })
-        .returning(),
+      tx.insert(waNumbers).values({ companyId: id.x, label: 'X3' }).returning(),
     );
     const third = n3?.id ?? '';
     await inX((tx) => setNumberBot(tx, actor, third, agentId));
@@ -877,16 +862,13 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
 
   it('refuses a number of another company and the 21st agent (2, 6)', async () => {
     const [ny] = await withSystem(owner.db, (tx) =>
-      tx.insert(waNumbers).values({ agencyId: id.agency, companyId: id.y, label: 'Y' }).returning(),
+      tx.insert(waNumbers).values({ companyId: id.y, label: 'Y' }).returning(),
     );
     await expect(inX((tx) => setNumberBot(tx, actor, ny?.id ?? '', agentId))).rejects.toMatchObject(
       { status: 404, code: 'not_found' },
     );
     const [fy] = await withSystem(owner.db, (tx) =>
-      tx
-        .insert(botAgents)
-        .values({ agencyId: id.agency, companyId: id.y, name: 'De Y', flow: {} })
-        .returning(),
+      tx.insert(botAgents).values({ companyId: id.y, name: 'De Y', flow: {} }).returning(),
     );
     // on the owner connection the flow is visible, so only the company rule refuses it
     await expect(
@@ -1109,7 +1091,6 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     await customer('quero um atendente');
     const c = await conv();
     const ref = {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: c.id,
       messageId: first.out.schedule.timeout?.messageId ?? '',
@@ -1130,7 +1111,6 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     await customer('oi');
     const c = await conv();
     const fired = await botOnTimeout(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       conversationId: c.id,
       messageId: first.out.schedule.timeout?.messageId ?? '',

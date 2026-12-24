@@ -125,7 +125,6 @@ export async function saveRetention(
       );
   }
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId,
     action: 'privacy.retention',
     targetType: 'company',
@@ -174,7 +173,7 @@ const idle = (companyId: string, before: Date): SQL => sql`
 const acted = (companyId: string, before: Date): SQL => sql`
   acted as materialized (
     select distinct a.target_id as id from audit_log a
-    where a.agency_id = (select c.agency_id from companies c where c.id = ${companyId}::uuid)
+    where a.company_id = ${companyId}::uuid
       and a.target_type = 'contact' and a.target_id is not null
       and a.created_at >= ${before.toISOString()}::timestamptz)`;
 
@@ -213,10 +212,10 @@ export async function previewRetention(
 export async function companiesWithRetentionDue(db: {
   execute: Tx['execute'];
 }): Promise<InboxTenant[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from companies_with_retention_due()`,
+  const rows = await db.execute<{ company_id: string }>(
+    sql`select company_id from companies_with_retention_due()`,
   );
-  return rows.map((r) => ({ agencyId: r.agency_id, companyId: r.company_id }));
+  return rows.map((r) => ({ companyId: r.company_id }));
 }
 
 /** Who the audit log names; the panel says it in the reader's language. */

@@ -33,7 +33,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
-const id = { agency: '', x: '', y: '', nx: '', ny: '' };
+const id = { x: '', y: '', nx: '', ny: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 beforeAll(async () => {
@@ -42,17 +42,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const [ana, bia, caio] = await tx
@@ -67,18 +59,18 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bia || !caio) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bia.id, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: caio.id, role: 'admin' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bia.id, role: 'admin' },
+      { companyId: y.id, userId: caio.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão', status: 'connected' },
-        { agencyId: a.id, companyId: y.id, label: 'Oficina', status: 'disconnected' },
+        { companyId: x.id, label: 'Balcão', status: 'connected' },
+        { companyId: y.id, label: 'Oficina', status: 'disconnected' },
       ])
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, nx: nx?.id, ny: ny?.id });
+    Object.assign(id, { x: x.id, y: y.id, nx: nx?.id, ny: ny?.id });
   });
   app = buildApp({ checks: {}, inbox: { db: appDb.db, redis, queuePrefix: prefix } });
   await app.ready();
@@ -118,7 +110,6 @@ let seq = 0;
 async function conversation(companyId = id.x, numberId = id.nx) {
   seq += 1;
   const r = await ingestInbound(appDb.db, {
-    agencyId: id.agency,
     companyId,
     numberId,
     waMessageId: `HA-${run}-${seq}`,
@@ -337,8 +328,8 @@ describe('GET /numbers/history-progress', () => {
     expect(res.statusCode).toBe(202);
     await new Promise((r) => setTimeout(r, 200));
     expect(events).toContainEqual({
-      agencyId: id.agency,
       companyId: id.x,
+      agencyId: expect.any(String), // what v0.1.0 reads
       kind: 'history',
       numberId: id.nx,
     });

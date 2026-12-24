@@ -23,8 +23,6 @@ import {
 } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
-  agencyMembers,
   companies,
   companyMembers,
   contacts,
@@ -36,14 +34,19 @@ import {
 } from '../src/schema.js';
 import { specialView } from '../src/special.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  blockOrganization,
+  createTestDatabase,
+  insideOrganization,
+  makeAdmins,
+  type TestDatabase,
+} from './helpers.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const id = {
-  agencyA: '',
-  agencyB: '',
+  organization: '',
   x: '',
   y: '',
   z: '',
@@ -65,24 +68,12 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z, arch] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-        { agencyId: a.id, name: 'Old', status: 'archived' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }, { name: 'Old', status: 'archived' }])
       .returning();
     if (!x || !y || !z || !arch) throw new Error('seed');
+    const organization = await insideOrganization(tx, {}, z.id);
     const u = await tx
       .insert(users)
       .values(
@@ -96,26 +87,25 @@ beforeAll(async () => {
     const [ana, bruno, carla, mario, zed, yara] = u;
     if (!ana || !bruno || !carla || !mario || !zed || !yara) throw new Error('seed');
     await tx.insert(companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: arch.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' },
-      { agencyId: b.id, companyId: z.id, userId: zed.id, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: yara.id, role: 'agent' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: arch.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bruno.id, role: 'agent' },
+      { companyId: x.id, userId: carla.id, role: 'admin' },
+      { companyId: z.id, userId: zed.id, role: 'agent' },
+      { companyId: y.id, userId: yara.id, role: 'agent' },
     ]);
-    await tx.insert(agencyMembers).values({ agencyId: a.id, userId: mario.id });
+    await makeAdmins(tx, [mario.id], x.id, y.id, arch.id);
     const nums = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'X1' },
-        { agencyId: a.id, companyId: x.id, label: 'X2' },
-        { agencyId: a.id, companyId: y.id, label: 'Y1' },
-        { agencyId: b.id, companyId: z.id, label: 'Z1' },
+        { companyId: x.id, label: 'X1' },
+        { companyId: x.id, label: 'X2' },
+        { companyId: y.id, label: 'Y1' },
+        { companyId: z.id, label: 'Z1' },
       ])
       .returning();
     Object.assign(id, {
-      agencyA: a.id,
-      agencyB: b.id,
+      organization,
       x: x.id,
       y: y.id,
       z: z.id,
@@ -144,7 +134,6 @@ let seq = 0;
 function inbound(over: Partial<InboundMessage> = {}): InboundMessage {
   seq += 1;
   return {
-    agencyId: id.agencyA,
     companyId: id.x,
     numberId: id.nx1,
     waMessageId: `WA${seq}-${randomUUID().slice(0, 8)}`,
@@ -210,15 +199,11 @@ describe('access (criteria 4, 6)', () => {
   });
 
   it('drops the companies of an organization v0.1.0 blocked', async () => {
-    await withSystem(owner.db, (tx) =>
-      tx.update(agencies).set({ status: 'blocked' }).where(eq(agencies.id, id.agencyB)),
-    );
+    await withSystem(owner.db, (tx) => blockOrganization(tx, id.organization));
     const zed = await accessOf(id.zed);
     expect(zed.companies).toEqual([]);
     expect(zed.ctx).toBeNull();
-    await withSystem(owner.db, (tx) =>
-      tx.update(agencies).set({ status: 'active' }).where(eq(agencies.id, id.agencyB)),
-    );
+    await withSystem(owner.db, (tx) => blockOrganization(tx, id.organization, false));
   });
 
   it('stores only the hash of a session token and refuses an expired one (criterion 1, 3)', async () => {
@@ -495,7 +480,6 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     expect(again.messageId).toBe(first.messageId);
     expect(again.send?.clientMessageId).toBe(clientMessageId); // still pending: re-queue
     await applyMessageUpdate(app.db, {
-      agencyId: id.agencyA,
       companyId: id.x,
       numberId: id.nx2,
       change: 'sent',
@@ -621,7 +605,7 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
       numberId: await withSystem(owner.db, async (tx) => {
         const [n] = await tx
           .insert(waNumbers)
-          .values({ agencyId: id.agencyA, companyId: id.archived, label: 'Old' })
+          .values({ companyId: id.archived, label: 'Old' })
           .returning();
         return n?.id as string;
       }),
@@ -661,7 +645,6 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
       waSendSchema.safeParse({
         type: 'wa.message.send',
         numberId: id.nx1,
-        agencyId: id.agencyA,
         companyId: id.x,
         at: new Date().toISOString(),
         clientMessageId: randomUUID(),
@@ -704,8 +687,8 @@ describe('updates (criteria 20, 21)', () => {
     await asUser(id.ana, (tx) => postMessage(tx, cid, ana.actor, { text: 'x', clientMessageId }));
     return { cid, clientMessageId };
   }
-  const base = { agencyId: '', companyId: '', numberId: '' };
-  beforeAll(() => Object.assign(base, { agencyId: id.agencyA, companyId: id.x, numberId: id.nx1 }));
+  const base = { companyId: '', numberId: '' };
+  beforeAll(() => Object.assign(base, { companyId: id.x, numberId: id.nx1 }));
 
   async function statusOf(cid: string) {
     return (await msgs(cid)).find((m) => m.direction === 'out')?.status;
@@ -892,7 +875,7 @@ describe('phone-only contacts from the CRM (08-crm criteria 45, 45a, 46)', () =>
     const [c] = await withSystem(owner.db, (tx) =>
       tx
         .insert(contacts)
-        .values({ agencyId: id.agencyA, companyId: id.x, phone, ...over })
+        .values({ companyId: id.x, phone, ...over })
         .returning(),
     );
     if (!c) throw new Error('seed');
@@ -963,12 +946,11 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
     const [m] = await withSystem(owner.db, async (tx) => {
       const [c] = await tx
         .insert(contacts)
-        .values({ agencyId: id.agencyA, companyId: id.x, phone: '5511900005757' })
+        .values({ companyId: id.x, phone: '5511900005757' })
         .returning();
       const [conv] = await tx
         .insert(conversations)
         .values({
-          agencyId: id.agencyA,
           companyId: id.x,
           waNumberId: id.nx1,
           contactId: c?.id as string,
@@ -977,7 +959,6 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
       return tx
         .insert(messages)
         .values({
-          agencyId: id.agencyA,
           companyId: id.x,
           waNumberId: id.nx1,
           conversationId: conv?.id as string,
@@ -992,7 +973,6 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
         .returning();
     });
     await applyMessageUpdate(app.db, {
-      agencyId: id.agencyA,
       companyId: id.x,
       numberId: id.nx1,
       change: 'edited',
@@ -1022,7 +1002,7 @@ describe('special messages (62-special-messages)', () => {
   const newChat = () => `55118${String(++chat).padStart(8, '0')}@s.whatsapp.net`;
   const nowS = () => Math.floor(Date.now() / 1000);
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-  const base = () => ({ agencyId: id.agencyA, companyId: id.x, numberId: id.nx1 });
+  const base = () => ({ companyId: id.x, numberId: id.nx1 });
 
   async function store(over: Partial<InboundMessage>) {
     const e = inbound({ chatJid: newChat(), timestamp: nowS() - 3600, ...over });

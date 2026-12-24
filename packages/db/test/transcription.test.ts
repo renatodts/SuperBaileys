@@ -7,7 +7,6 @@ import { createDb, type DbHandle } from '../src/client.js';
 import { applyMessageUpdate, ingestInbound, listMessages } from '../src/inbox.js';
 import { applyMediaResult } from '../src/media.js';
 import {
-  agencies,
   aiConnections,
   aiUsage,
   auditLog,
@@ -43,7 +42,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', other: '', x: '', y: '', number: '', conn: '', otherConn: '' };
+const id = { other: '', x: '', y: '', number: '', conn: '', otherConn: '' };
 let admin: AiActor;
 let agent: AiActor;
 
@@ -56,32 +55,20 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     await tx.insert(users).values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' });
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x?.id as string, label: 'Loja' })
+      .values({ companyId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     const otherConn = randomUUID();
     await tx.insert(aiConnections).values([
       {
         id: connId,
-        agencyId: a.id,
         name: 'Groq',
         preset: 'groq',
         baseUrl: 'https://api.groq.com/openai/v1',
@@ -92,18 +79,16 @@ beforeAll(async () => {
         keyHint: '1234',
         monthlyAudioMinutesPerCompany: 10,
       },
-      {
-        id: otherConn,
-        agencyId: b.id,
-        name: 'Other',
-        preset: 'openai',
-        baseUrl: 'https://x.test/v1',
-      },
     ]);
     await allowConnections(tx);
+    // of the platform, and not allowed for them
+    await tx.insert(aiConnections).values({
+      id: otherConn,
+      name: 'Other',
+      preset: 'openai',
+      baseUrl: 'https://x.test/v1',
+    });
     Object.assign(id, {
-      agency: a.id,
-      other: b.id,
       x: x?.id,
       y: y?.id,
       number: n?.id,
@@ -143,7 +128,6 @@ async function receivedAudio(
   seq += 1;
   const waMessageId = `WA-${randomUUID()}`;
   await ingestInbound(app.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId,
@@ -174,7 +158,6 @@ async function receivedAudio(
     over.store === false
       ? null
       : await applyMediaResult(app.db, {
-          agencyId: id.agency,
           companyId: id.x,
           numberId: id.number,
           waMessageId,
@@ -224,7 +207,7 @@ describe('the company setting (criteria 1, 2)', () => {
     expect(again).toHaveLength(audits.length);
   });
 
-  it('refuses an empty model, no connection, another agency connection, attendants and other companies', async () => {
+  it('refuses an empty model, no connection, one not allowed, attendants and other companies', async () => {
     await expect(
       inX((tx) =>
         putTranscriptionSetting(tx, admin, id.x, {
@@ -269,7 +252,7 @@ describe('a contact out of the AI (93-privacy criterion 30)', () => {
   it('has no audio transcribed: not by itself, not asked, not what was queued', async () => {
     await enable();
     const { m } = await receivedAudio();
-    const ref = { agencyId: id.agency, companyId: id.x, messageId: m.id };
+    const ref = { companyId: id.x, messageId: m.id };
     const queued = await autoTranscription(app.db, ref);
     const [chat] = await withSystem(owner.db, (tx) =>
       tx.select().from(conversations).where(eq(conversations.id, m.conversationId)),
@@ -297,14 +280,12 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     await enable();
     const { m } = await receivedAudio();
     const job = await autoTranscription(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       messageId: m.id,
     });
     expect(job).toMatchObject({ messageId: m.id, companyId: id.x });
     expect(await transcriptOf(m.id)).toMatchObject({ status: 'pending', attempt: job?.attempt });
     const again = await autoTranscription(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       messageId: m.id,
     });
@@ -319,7 +300,6 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const off = await receivedAudio();
     expect(
       await autoTranscription(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         messageId: off.m.id,
       }),
@@ -332,7 +312,6 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     );
     expect(
       await autoTranscription(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         messageId: deleted.m.id,
       }),
@@ -344,7 +323,6 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const long = await receivedAudio({ seconds: 601 });
     expect(
       await autoTranscription(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         messageId: long.m.id,
       }),
@@ -356,7 +334,6 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const edge = await receivedAudio({ seconds: 600 });
     expect(
       await autoTranscription(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         messageId: edge.m.id,
       }),
@@ -364,7 +341,6 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
     const big = await receivedAudio({ seconds: 0, size: 26 * 1024 * 1024 });
     expect(
       await autoTranscription(app.db, {
-        agencyId: id.agency,
         companyId: id.x,
         messageId: big.m.id,
       }),
@@ -433,9 +409,7 @@ describe('queueing (criteria 3, 6, 8, 23)', () => {
         })
         .where(eq(messages.id, m.id)),
     );
-    expect(
-      await autoTranscription(app.db, { agencyId: id.agency, companyId: id.x, messageId: m.id }),
-    ).toBeNull();
+    expect(await autoTranscription(app.db, { companyId: id.x, messageId: m.id })).toBeNull();
     expect(await inX((tx) => queueTranscription(tx, m.id, { manual: true }))).not.toBeNull();
   });
 });
@@ -445,7 +419,6 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     await enable();
     const { m } = await receivedAudio(over);
     const job = await autoTranscription(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       messageId: m.id,
     });
@@ -555,7 +528,6 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     const used = await inX((tx) => getTranscriptionSetting(tx, admin, id.x));
     await withSystem(owner.db, (tx) =>
       tx.insert(aiUsage).values({
-        agencyId: id.agency,
         companyId: id.x,
         connectionId: id.conn,
         source: 'transcribe',
@@ -610,7 +582,6 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       await tx.delete(aiUsage).where(eq(aiUsage.source, 'transcribe'));
       await tx.update(messages).set({ payload: {} }).where(eq(messages.companyId, id.x));
       await tx.insert(aiUsage).values({
-        agencyId: id.agency,
         companyId: id.x,
         connectionId: id.conn,
         source: 'transcribe',
@@ -658,7 +629,6 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     await applyTranscription(app.db, job, { text: 'segredo' }, { ...meta, connectionId: id.conn });
     expect(await transcriptOf(m.id)).toMatchObject({ status: 'done' });
     await applyMessageUpdate(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.number,
       change: 'deleted',
@@ -701,7 +671,6 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     const page = await inX((tx) => listMessages(tx, m.conversationId));
     expect(page.items.at(-1)).toMatchObject({ transcript: null, canTranscribe: true });
     const job = await autoTranscription(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       messageId: m.id,
     });
@@ -729,7 +698,6 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
       tx
         .insert(messages)
         .values({
-          agencyId: pending.m.agencyId,
           companyId: pending.m.companyId,
           conversationId: pending.m.conversationId,
           waNumberId: pending.m.waNumberId,
@@ -761,7 +729,6 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     const w2 = () => inX((tx) => audioNotReady(tx, id.x, stored.m.conversationId));
     expect(await w2()).toBe(true); // stored without a transcript yet
     const job = await autoTranscription(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       messageId: stored.m.id,
     });

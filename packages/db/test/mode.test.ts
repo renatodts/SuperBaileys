@@ -101,7 +101,6 @@ describe('choosing the mode', () => {
       .from(auditLog)
       .where(eq(auditLog.action, 'instance.mode_changed'));
     expect(rows.map((r) => r.detail)).toEqual([{ from: 'workspaces', to: 'personal' }]);
-    expect(rows[0]?.agencyId).toBeNull();
   });
 
   it('personal needs just one active company (criteria 4, 5)', async () => {

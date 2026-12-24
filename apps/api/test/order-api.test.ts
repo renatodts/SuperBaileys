@@ -46,7 +46,7 @@ let base = '';
 let storeId = '';
 const logs: string[] = [];
 const events: { kind: string; companyId: string; dealId?: string; contactId?: string }[] = [];
-const id = { agency: '', x: '', y: '', contact: '', number: '' };
+const id = { x: '', y: '', contact: '', number: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 beforeAll(async () => {
@@ -56,17 +56,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agency', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Bakery' },
-        { agencyId: a.id, name: 'Garage' },
-      ])
+      .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -81,14 +73,13 @@ beforeAll(async () => {
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         name: 'Customer',
         phone: '5548999990000',
@@ -97,9 +88,9 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'N' })
+      .values({ companyId: x.id, label: 'N' })
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, contact: c?.id, number: n?.id });
+    Object.assign(id, { x: x.id, y: y.id, contact: c?.id, number: n?.id });
   });
   app = buildApp({
     checks: {},
@@ -220,8 +211,8 @@ describe('the address the store calls', () => {
     // a new contact, and the two versions: ids only
     await seen(3);
     expect(events.filter((e) => e.kind === 'order')[0]).toEqual({
-      agencyId: id.agency,
       companyId: id.x,
+      agencyId: expect.any(String), // what v0.1.0 reads
       kind: 'order',
       contactId: expect.any(String),
     });
@@ -235,10 +226,10 @@ describe('the address the store calls', () => {
     });
     const other = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
     await withSystem(owner.db, (tx) =>
-      tx.insert(schema.agencies).values({ name: 'Z', slug: 'z', domain: 'z.example' }),
+      tx.insert(schema.companies).values({ name: 'Z', domain: 'z.example' }),
     );
     await withSystem(owner.db, (tx) =>
-      tx.insert(schema.companies).values({ agencyId: id.agency, name: 'S', domain: 's.example' }),
+      tx.insert(schema.companies).values({ name: 'S', domain: 's.example' }),
     );
     expect((await send({}, { ...at('evil.example'), secret: other })).status).toBe(401);
     await send(sim.order(), at('panel.example', 'http'));

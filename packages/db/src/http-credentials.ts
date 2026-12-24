@@ -181,14 +181,13 @@ async function rowOf(tx: Tx, a: AiActor, id: string): Promise<Row> {
 }
 
 /** Serialises the limit and the names among the saves of a company. */
-async function lockCompany(tx: Tx, companyId: string): Promise<{ agencyId: string }> {
+async function lockCompany(tx: Tx, companyId: string): Promise<void> {
   const [co] = await tx
-    .select({ agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
-  return co;
 }
 
 async function refuseTaken(tx: Tx, companyId: string, name: string, except?: string) {
@@ -218,7 +217,7 @@ export async function createHttpCredential(
   const headerName = cleanHeaderName(input.kind, input.headerName);
   if (!input.secret) throw new InboxError(400, 'secret_required');
   const secret = cleanSecret(input.kind, input.secret);
-  const co = await lockCompany(tx, companyId);
+  await lockCompany(tx, companyId);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(httpCredentials)
@@ -230,7 +229,6 @@ export async function createHttpCredential(
     .insert(httpCredentials)
     .values({
       id,
-      agencyId: co.agencyId,
       companyId,
       name,
       kind: input.kind,
@@ -240,7 +238,6 @@ export async function createHttpCredential(
     })
     .returning();
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId,
     action: 'http_credential.create',
     targetType: 'http_credential',
@@ -295,7 +292,6 @@ export async function updateHttpCredential(
     .where(eq(httpCredentials.id, id))
     .returning();
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'http_credential.update',
     targetType: 'http_credential',
@@ -312,7 +308,6 @@ export async function deleteHttpCredential(tx: Tx, a: AiActor, id: string): Prom
   if (flows.length > 0) throw new InboxError(409, 'credential_in_use', { flows });
   await tx.delete(httpCredentials).where(eq(httpCredentials.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'http_credential.delete',
     targetType: 'http_credential',

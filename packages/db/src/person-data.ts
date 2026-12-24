@@ -70,7 +70,6 @@ const labelled = (defs: { key: string; label: string }[], values: unknown) =>
 export async function claimPersonData(tx: Tx, actor: Actor, contactId: string): Promise<void> {
   const c = await loadPerson(tx, actor, contactId);
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'contact.data_export',
     targetType: 'contact',
@@ -136,7 +135,6 @@ export async function planPersonData(tx: Tx, actor: Actor, contactId: string): P
     : [];
   const chatIds = chats.map(({ v }) => v.id);
   return {
-    agencyId: c.agencyId,
     companyId,
     contactId: c.id,
     chats: new Map(chatIds.map((id, i) => [id, i + 1])),

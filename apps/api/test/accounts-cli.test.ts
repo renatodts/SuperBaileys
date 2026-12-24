@@ -1,11 +1,4 @@
-import {
-  createDb,
-  type DbHandle,
-  LATER_AGENCY,
-  schema,
-  verifyPassword,
-  withSystem,
-} from '@superbaileys/db';
+import { createDb, type DbHandle, schema, verifyPassword, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -184,14 +177,15 @@ describe('erasing a company and an account (93-privacy criterion 31)', () => {
     );
     expect((await erase('Gone')).code).toBe(1);
     expect(prefixes).toEqual([]);
-    expect((await erase('Gone Ltd')).lines).toEqual([`erased: ${id}, 6 files`]);
-    expect(prefixes.slice(0, 3)).toEqual(
-      ['media', 'contacts', 'branding'].map((k) => `${k}/${LATER_AGENCY}/${id}/`),
-    );
+    expect((await erase('Gone Ltd')).lines).toEqual([`erased: ${id}, 12 files`]);
+    // its files, and those kept under the organization of v0.1.0
+    for (const k of ['media', 'contacts', 'branding']) {
+      expect(prefixes).toContain(`${k}/${id}/`);
+      expect(prefixes).toContain(`${k}/00000000-0000-4000-8000-0000000000ff/${id}/`);
+    }
     const log = await rows((tx) => tx.select().from(schema.auditLog));
     expect(log.filter((r) => r.companyId === id)).toEqual([]);
     expect(log.find((r) => r.action === 'company.erased')).toMatchObject({
-      agencyId: null,
       detail: { name: 'Gone Ltd' },
     });
   });

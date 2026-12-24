@@ -116,8 +116,8 @@ export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext):
   app.post(
     '/me/presence',
     authed(async (_req, reply, auth) => {
-      const agencies = new Set(auth.access.companies.map((x) => x.agencyId));
-      for (const id of agencies) await markPanelOnline(c.redis, id, auth.actor.id);
+      const companies = auth.access.companies.map((x) => x.id);
+      await markPanelOnline(c.redis, companies, auth.actor.id);
       return reply.code(204).send();
     }),
   );

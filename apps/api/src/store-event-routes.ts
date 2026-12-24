@@ -42,7 +42,7 @@ export function registerStoreEventRoutes(app: FastifyInstance, c: StoreRouteCont
         throw new InboxError(429, 'store_rate_limited');
       }
       const r = await scoped(auth, (tx) => retryStoreEvent(tx, a, id));
-      await c.publish({ agencyId: r.agencyId, companyId: r.companyId, kind: 'deal' });
+      await c.publish({ companyId: r.companyId, kind: 'deal' });
       if (r.check) c.hintCheck();
       else c.hint();
       return { id };

@@ -32,6 +32,7 @@ import {
   modeCounts,
   normEmail,
   type PanelPin,
+  pinHolds,
   removeMember,
   renameCompany,
   revokeInvitation,
@@ -479,13 +480,8 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // 06-white-label criterion 18b, 80-company-brand 8: on a domain, an invitation of another
   // company is not found.
-  const pinnedOk = (pin: PanelPin | null, view: InvitationView) => {
-    if (
-      pin &&
-      (view.agencyId !== pin.agencyId || (pin.companyId && view.companyId !== pin.companyId))
-    ) {
-      throw new InboxError(404, 'not_found');
-    }
+  const pinnedOk = async (pin: PanelPin | null, view: InvitationView) => {
+    if (!(await pinHolds(db, pin, view.companyId))) throw new InboxError(404, 'not_found');
   };
 
   /** The account behind an e-mail and its password, under the login's own limits. */
@@ -503,7 +499,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
   app.get('/invitations/:token', async (req) => {
     const view = await sys((tx) => viewInvitation(tx, tokenParam(req)));
     const pin = await hostPin(db, req);
-    pinnedOk(pin, view);
+    await pinnedOk(pin, view);
     // criterion 23: the invite page shows the brand of who invites
     // `passwordHere`: signing in on this domain comes only after accepting, so the page asks for the
     // password of an account that exists (break H3 of 80)
@@ -521,7 +517,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     if (pin) {
       // check before accepting, so nothing is created for another panel's token (18b)
       const view = await sys((tx) => viewInvitation(tx, tokenParam(req)));
-      pinnedOk(pin, view);
+      await pinnedOk(pin, view);
       if (!sessionUser && view.accountExists && b.password) {
         sessionUser = await passwordUser(req, view.email, b.password);
       }
@@ -591,7 +587,6 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 /** `user.login` (criterion 32): of the installation, so the super-admin alone sees it. */
 export async function auditLogin(db: Db, user: { id: string; name: string }): Promise<void> {
   await audit(db, user, {
-    agencyId: null,
     action: 'user.login',
     targetType: 'user',
     targetId: user.id,

@@ -16,7 +16,6 @@ describe('brand helpers (06-white-label)', () => {
       }),
     ).toEqual({ ...DEFAULT_BRAND, appName: 'Sol' });
     const ok = {
-      agencyId: 'a',
       companyId: 'c',
       appName: 'Sol',
       color: '#0b5cad',

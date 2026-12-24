@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { forOldReaders, ofCompany } from './legacy-names.js';
 
 /**
  * Media of the inbox (04-inbox-media, AD-019, AD-020). The worker queues a fetch when it stores a
@@ -66,22 +67,21 @@ export const mediaExpiryJobId = (numberId: string, waMessageId: string) =>
   `mexp-${sha256(`${numberId}:${waMessageId}`)}`;
 
 interface KeyTenant {
-  agencyId: string;
   companyId: string;
   numberId: string;
 }
 
 /** S3 key of a received file (AD-020, door 1). */
 export const receivedMediaKey = (t: KeyTenant, waMessageId: string) =>
-  `media/${t.agencyId}/${t.companyId}/${t.numberId}/in/${sha256(waMessageId)}`;
+  `media/${t.companyId}/${t.numberId}/in/${sha256(waMessageId)}`;
 
 /** S3 key of a file an agent sent (AD-020, door 1). */
 export const sentMediaKey = (t: KeyTenant, clientMessageId: string) =>
-  `media/${t.agencyId}/${t.companyId}/${t.numberId}/out/${clientMessageId}`;
+  `media/${t.companyId}/${t.numberId}/out/${clientMessageId}`;
 
 /** S3 key of a contact's WhatsApp photo; the next one overwrites it (61-crm-tools door 1). */
-export const contactPhotoKey = (t: { agencyId: string; companyId: string }, contactId: string) =>
-  `contacts/${t.agencyId}/${t.companyId}/${contactId}`;
+export const contactPhotoKey = (t: { companyId: string }, contactId: string) =>
+  `contacts/${t.companyId}/${contactId}`;
 
 /** S3 key of the small JPEG a sent video travels with (AD-077, 59-inbox-media-v2 door 2). */
 export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
@@ -89,35 +89,38 @@ export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
 const uuid = z.string().uuid();
 const tenant = {
   numberId: uuid,
-  agencyId: uuid,
   companyId: uuid,
   at: z.string().datetime(),
 };
 
-export const waMediaFetchSchema = z.object({
-  type: z.literal('wa.media.fetch'),
-  ...tenant,
-  waMessageId: z.string().min(1),
-  chatJid: z.string().min(1),
-  fromMe: z.boolean(),
-  /** In a group: the author, needed to ask WhatsApp to re-upload (24-wa-groups criterion 29). */
-  participant: z.string().min(1).optional(),
-  kind: z.enum(FETCHED_KINDS),
-  mimetype: z.string().optional(),
-  fileName: z.string().optional(),
-  fileLength: z.number().nonnegative().optional(),
-  directPath: z.string().min(1),
-  mediaKey: z.string().min(1),
-});
+export const waMediaFetchSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.media.fetch'),
+    ...tenant,
+    waMessageId: z.string().min(1),
+    chatJid: z.string().min(1),
+    fromMe: z.boolean(),
+    /** In a group: the author, needed to ask WhatsApp to re-upload (24-wa-groups criterion 29). */
+    participant: z.string().min(1).optional(),
+    kind: z.enum(FETCHED_KINDS),
+    mimetype: z.string().optional(),
+    fileName: z.string().optional(),
+    fileLength: z.number().nonnegative().optional(),
+    directPath: z.string().min(1),
+    mediaKey: z.string().min(1),
+  }),
+);
 export type WaMediaFetch = z.infer<typeof waMediaFetchSchema>;
 
-export const waMediaExpirySchema = z.object({
-  type: z.literal('wa.media.expire'),
-  ...tenant,
-  waMessageId: z.string().min(1),
-  /** The person's request it belongs to (`enqueueMediaFetch` `attempt`): names its fetch job. */
-  attempt: z.string().min(1).optional(),
-});
+export const waMediaExpirySchema = ofCompany(
+  z.object({
+    type: z.literal('wa.media.expire'),
+    ...tenant,
+    waMessageId: z.string().min(1),
+    /** The person's request it belongs to (`enqueueMediaFetch` `attempt`): names its fetch job. */
+    attempt: z.string().min(1).optional(),
+  }),
+);
 export type WaMediaExpiry = z.infer<typeof waMediaExpirySchema>;
 
 /**
@@ -142,20 +145,19 @@ export async function enqueueMediaFetch(
   });
   const expiry = new Queue(MEDIA_QUEUES.expiry, { connection, prefix: options.prefix });
   try {
-    await queue.add(fetch.type, fetch, {
+    await queue.add(fetch.type, await forOldReaders(fetch), {
       ...(options.attempt ? ASKED_MEDIA_JOB_OPTIONS : WA_MEDIA_JOB_OPTIONS),
       jobId: mediaJobId(fetch.numberId, fetch.waMessageId, options.attempt),
     });
     const expire: WaMediaExpiry = {
       type: 'wa.media.expire',
       numberId: fetch.numberId,
-      agencyId: fetch.agencyId,
       companyId: fetch.companyId,
       at: (options.now ?? new Date()).toISOString(),
       waMessageId: fetch.waMessageId,
       ...(options.attempt ? { attempt: options.attempt } : {}),
     };
-    await expiry.add(expire.type, expire, {
+    await expiry.add(expire.type, await forOldReaders(expire), {
       removeOnComplete: true,
       removeOnFail: { age: 86_400 },
       attempts: 3,

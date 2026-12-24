@@ -8,7 +8,6 @@ export type WaNumberStatus = WaNumber['status'];
 export type WaDesiredState = WaNumber['desiredState'];
 
 export interface WaTenant {
-  agencyId: string;
   companyId: string;
 }
 
@@ -27,13 +26,13 @@ export async function createWaNumber(
 ): Promise<WaNumber | null> {
   return withSystem(ownerDb, async (tx) => {
     const [company] = await tx
-      .select({ agencyId: companies.agencyId })
+      .select({ id: companies.id })
       .from(companies)
       .where(eq(companies.id, input.companyId));
     if (!company) return null;
     const [row] = await tx
       .insert(waNumbers)
-      .values({ agencyId: company.agencyId, companyId: input.companyId, label: input.label })
+      .values({ companyId: input.companyId, label: input.label })
       .returning();
     return row ?? null;
   });
@@ -73,14 +72,12 @@ export async function setDesiredState(
 export async function numbersToRun(appDb: Db): Promise<WaNumberToRun[]> {
   const rows = await appDb.execute<{
     id: string;
-    agency_id: string;
     company_id: string;
     desired_state: 'running' | 'logout';
     desired_version: number;
   }>(sql`select * from wa_numbers_to_run()`);
   return [...rows].map((r) => ({
     id: r.id,
-    agencyId: r.agency_id,
     companyId: r.company_id,
     desiredState: r.desired_state,
     desiredVersion: Number(r.desired_version),

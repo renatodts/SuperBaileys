@@ -12,7 +12,7 @@ import {
   withSystem,
   withTenant,
 } from '../src/index.js';
-import { agencies, botAgents, botWebhooks, companies, users, waNumbers } from '../src/schema.js';
+import { botAgents, botWebhooks, companies, users, waNumbers } from '../src/schema.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 96-flow-variables criteria 5 to 7: a save refuses a new variable that nothing fills, and never
@@ -22,7 +22,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 let actor: Actor & AiActor;
-const id = { agency: '', x: '', y: '', number: '', user: '' };
+const id = { x: '', y: '', number: '', user: '' };
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(app.db, { companyIds: [id.x] }, fn);
@@ -45,14 +45,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await system(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    const agencyId = a?.id as string;
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId, name: 'X' },
-        { agencyId, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -60,9 +55,9 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId, companyId: x?.id as string, label: 'Loja', phone: '5511900000001' })
+      .values({ companyId: x?.id as string, label: 'Loja', phone: '5511900000001' })
       .returning();
-    Object.assign(id, { agency: agencyId, x: x?.id, y: y?.id, user: u?.id, number: n?.id });
+    Object.assign(id, { x: x?.id, y: y?.id, user: u?.id, number: n?.id });
   });
   actor = {
     id: id.user,
@@ -90,7 +85,6 @@ describe('saving a flow with a variable nothing fills', () => {
     const f = await make('Pago');
     await system((tx) =>
       tx.insert(botWebhooks).values({
-        agencyId: id.agency,
         companyId: id.x,
         agentId: f.id,
         waNumberId: id.number,
@@ -122,7 +116,6 @@ describe('saving a flow with a variable nothing fills', () => {
     // another company's flow that names this one counts for nothing
     await system((tx) =>
       tx.insert(botAgents).values({
-        agencyId: id.agency,
         companyId: id.y,
         name: 'De Y',
         flow: gives,

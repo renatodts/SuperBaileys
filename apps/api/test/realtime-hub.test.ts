@@ -30,7 +30,7 @@ it('hears events when it subscribes before the connection is ready, and after a 
   });
   // published again on each try: what is sent while the connection is down is lost
   const hears = async (from: number) => {
-    await publishRealtime(redis, { agencyId, companyId, kind: 'conversation' });
+    await publishRealtime(redis, { companyId, kind: 'conversation' });
     return heard > from;
   };
   await expect.poll(() => hears(0), { timeout: 5000 }).toBe(true);

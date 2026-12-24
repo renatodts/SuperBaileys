@@ -27,7 +27,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const PASSWORD = 'correct horse battery';
-const id = { agency: '', x: '', y: '', nx: '', ny: '', conn: '' };
+const id = { x: '', y: '', nx: '', ny: '', conn: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 beforeAll(async () => {
@@ -36,17 +36,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agência', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Padaria' },
-        { agencyId: a.id, name: 'Oficina' },
-      ])
+      .values([{ name: 'Padaria' }, { name: 'Oficina' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const [ana, bia, caio] = await tx
@@ -61,27 +53,26 @@ beforeAll(async () => {
       .returning();
     if (!ana || !bia || !caio) throw new Error('seed');
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bia.id, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: caio.id, role: 'admin' },
+      { companyId: x.id, userId: ana.id, role: 'agent' },
+      { companyId: x.id, userId: bia.id, role: 'admin' },
+      { companyId: y.id, userId: caio.id, role: 'admin' },
     ]);
     const [nx, ny] = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão', status: 'connected' },
-        { agencyId: a.id, companyId: y.id, label: 'Oficina', status: 'connected' },
+        { companyId: x.id, label: 'Balcão', status: 'connected' },
+        { companyId: y.id, label: 'Oficina', status: 'connected' },
       ])
       .returning();
     const conn = randomUUID();
     await tx.insert(schema.aiConnections).values({
       id: conn,
-      agencyId: a.id,
       name: 'Groq',
       preset: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
     });
     await allowConnections(tx);
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, nx: nx?.id, ny: ny?.id, conn });
+    Object.assign(id, { x: x.id, y: y.id, nx: nx?.id, ny: ny?.id, conn });
   });
   app = buildApp({ checks: {}, inbox: { db: appDb.db, redis, queuePrefix: prefix } });
   await app.ready();
@@ -123,7 +114,6 @@ async function storedAudio(companyId = id.x, numberId = id.nx) {
   seq += 1;
   const waMessageId = `TA-${run}-${seq}`;
   await ingestInbound(appDb.db, {
-    agencyId: id.agency,
     companyId,
     numberId,
     waMessageId,

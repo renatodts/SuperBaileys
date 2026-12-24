@@ -45,17 +45,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agency', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Bakery' },
-        { agencyId: a.id, name: 'Garage' },
-      ])
+      .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -70,13 +62,13 @@ beforeAll(async () => {
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Customer' })
+      .values({ companyId: x.id, name: 'Customer' })
       .returning();
     Object.assign(id, { x: x.id, y: y.id, contact: c?.id });
   });

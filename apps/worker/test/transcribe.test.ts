@@ -73,15 +73,10 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const connId = randomUUID();
     await tx.insert(schema.aiConnections).values({
       id: connId,
-      agencyId: a?.id as string,
       name: 'Fake',
       preset: 'custom',
       baseUrl: provider.url,
@@ -93,7 +88,6 @@ beforeAll(async () => {
     });
     await allowConnections(tx);
     await tx.insert(schema.aiTranscription).values({
-      agencyId: a?.id as string,
       companyId: c?.id as string,
       enabled: true,
       connectionId: connId,
@@ -122,7 +116,6 @@ beforeEach(() => {
 
 const tenant = () => ({
   numberId: number.id,
-  agencyId: number.agencyId,
   companyId: number.companyId,
 });
 let seq = 0;
@@ -213,7 +206,6 @@ describe('a received voice note (criteria 3, 4, 11, 22)', () => {
     expect(sent?.body).toContain('filename="audio.ogg"');
     expect(sent?.body).toContain(`OggS-${m.waMessageId}`);
     expect(events.at(-1)).toEqual({
-      agencyId: number.agencyId,
       companyId: number.companyId,
       conversationId: m.conversationId,
       kind: 'message',

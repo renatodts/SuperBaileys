@@ -13,7 +13,6 @@ import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   aiTranscription,
@@ -38,7 +37,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), 'ai_connections/v1');
-const id = { agency: '', x: '', y: '', number: '', user: '', conn: '', ai: '', aiY: '' };
+const id = { x: '', y: '', number: '', user: '', conn: '', ai: '', aiY: '' };
 let actor: Actor;
 let mainId = '';
 let supportId = '';
@@ -51,14 +50,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
@@ -66,12 +60,11 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x?.id as string, label: 'Loja' })
+      .values({ companyId: x?.id as string, label: 'Loja' })
       .returning();
     const connId = randomUUID();
     await tx.insert(aiConnections).values({
       id: connId,
-      agencyId: a.id,
       name: 'OpenRouter',
       preset: 'openrouter',
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -83,7 +76,6 @@ beforeAll(async () => {
       .insert(aiAgents)
       .values([
         {
-          agencyId: a.id,
           companyId: x?.id as string,
           name: 'Vendas',
           connectionId: connId,
@@ -91,7 +83,6 @@ beforeAll(async () => {
           instructions: 'Seja breve.',
         },
         {
-          agencyId: a.id,
           companyId: y?.id as string,
           name: 'Outra',
           connectionId: connId,
@@ -100,7 +91,6 @@ beforeAll(async () => {
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x?.id,
       y: y?.id,
       user: u?.id,
@@ -193,7 +183,6 @@ beforeEach(async () => {
 
 function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
     waMessageId: `WA-${randomUUID()}`,
@@ -244,7 +233,6 @@ const runOf = async (conversationId: string) =>
   ).at(-1);
 
 const refOf = (ai: { conversationId: string; runId: string; turn: number }): AiTurnRef => ({
-  agencyId: id.agency,
   companyId: id.x,
   conversationId: ai.conversationId,
   runId: ai.runId,
@@ -274,7 +262,6 @@ const botOut = async (cid: string) =>
   (await timeline(cid)).filter((m) => m.authorType === 'bot' && m.direction === 'out');
 
 const say = (cid: string, messageId: string, step: 'typing' | 'send') => ({
-  agencyId: id.agency,
   companyId: id.x,
   conversationId: cid,
   messageId,
@@ -664,7 +651,7 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
   });
 
   it('an MCP pick takes a run mode; a wrong one is refused (13)', async () => {
-    const agent = { agencyId: id.agency, companyId: id.x };
+    const agent = { companyId: id.x };
     const sid = randomUUID();
     const code = await inX((tx) =>
       checkAgentMcp(tx, agent, [

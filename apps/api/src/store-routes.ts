@@ -30,7 +30,6 @@ import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { CrmRouteContext } from './crm-routes.js';
 import { registerSaleRoutes } from './sale-routes.js';
-import { type Auth, agencyOf } from './session.js';
 import { registerStoreEventRoutes } from './store-event-routes.js';
 import {
   STORE_TESTS_PER_MINUTE,
@@ -121,12 +120,10 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   const read = storeReader(c);
 
   /** Deal pages show or hide the products section (criterion 12). */
-  const storeChanged = (auth: Auth, companyId: string) =>
-    c.publish({ agencyId: agencyOf(auth.access, companyId), companyId, kind: 'deal' });
+  const storeChanged = (companyId: string) => c.publish({ companyId, kind: 'deal' });
   const dealChanged = (ch: DealChanged | null) =>
     ch
       ? c.publish({
-          agencyId: ch.agencyId,
           companyId: ch.companyId,
           kind: 'deal',
           ...(ch.dealId ? { dealId: ch.dealId } : {}),
@@ -173,7 +170,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         view: await updateStore(tx, a, o, id, input),
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
-      await storeChanged(auth, companyId);
+      await storeChanged(companyId);
       c.hint();
       c.hintCheck();
       return view;
@@ -209,13 +206,13 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         const view = await scoped(auth, (tx) =>
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
-        await storeChanged(auth, store.companyId);
+        await storeChanged(store.companyId);
         c.hint();
         c.hintCheck();
         return view;
       }
       const view = await scoped(auth, (tx) => turnStoreOff(tx, a, store.id));
-      await storeChanged(auth, store.companyId);
+      await storeChanged(store.companyId);
       return view;
     }),
   );
@@ -232,7 +229,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         view: await updateStoreRules(tx, a, id, input),
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
-      await storeChanged(auth, companyId);
+      await storeChanged(companyId);
       return view;
     }),
   );
@@ -248,7 +245,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         view: await updateStoreMessageRules(tx, a, cipher, id, input),
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
-      await storeChanged(auth, companyId);
+      await storeChanged(companyId);
       return view;
     }),
   );
@@ -264,7 +261,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           view: await endSending(tx, a, id),
           companyId: (await storeToTest(tx, a, cipher, id)).companyId,
         }));
-        await storeChanged(auth, companyId);
+        await storeChanged(companyId);
         return view;
       }
       const kept = await scoped(auth, async (tx) => ({
@@ -272,7 +269,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
       if (kept.view) {
-        await storeChanged(auth, kept.companyId);
+        await storeChanged(kept.companyId);
         return kept.view;
       }
       const store = await scoped(auth, (tx) => storeToStart(tx, a, cipher, id));
@@ -282,7 +279,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         throw new InboxError(409, 'store_check_failed', { code: r.code });
       }
       const view = await scoped(auth, (tx) => startSending(tx, a, store, r.info));
-      await storeChanged(auth, store.companyId);
+      await storeChanged(store.companyId);
       c.hint();
       return view;
     }),
@@ -293,7 +290,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     authed(async (req, _reply, auth) => {
       const a = actorOf(auth);
       const s = await scoped(auth, (tx) => retryStoreSales(tx, a, idParam(req)));
-      await storeChanged(auth, s.companyId);
+      await storeChanged(s.companyId);
       c.hint();
       return { id: s.storeId };
     }),
@@ -310,7 +307,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         throw new InboxError(429, 'store_rate_limited');
       }
       await scoped(auth, (tx) => requestOrdersCheck(tx, a, id));
-      await storeChanged(auth, companyId);
+      await storeChanged(companyId);
       c.hintCheck();
       return { id };
     }),

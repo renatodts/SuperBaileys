@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { WA_QUEUES } from '@superbaileys/shared';
+import { WA_HISTORY_INBOUND_QUEUE, WA_QUEUES } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -22,8 +22,37 @@ describe('Publisher (criterion 25)', () => {
     ).rejects.toThrow();
   });
 
+  it('names the organization in a history batch and in each message, as v0.1.0 asks (118 criterion 23)', async () => {
+    const ids = { numberId: randomUUID(), companyId: randomUUID() };
+    const message = {
+      type: 'wa.message.inbound' as const,
+      ...ids,
+      waMessageId: 'H1',
+      chatJid: '5511988887777@s.whatsapp.net',
+      fromMe: false,
+      timestamp: 1,
+      kind: 'text' as const,
+      text: 'oi',
+      offline: true,
+      at: new Date().toISOString(),
+    };
+    await publisher.history({
+      type: 'wa.history.batch',
+      ...ids,
+      at: message.at,
+      chatJid: message.chatJid,
+      messages: [message],
+    } as never);
+    const q = new Queue(WA_HISTORY_INBOUND_QUEUE, { connection: redis, prefix });
+    const [job] = await q.getJobs(['waiting']);
+    const agencyId = '00000000-0000-4000-8000-0000000000ff';
+    expect(job?.data).toMatchObject({ agencyId, messages: [{ agencyId, waMessageId: 'H1' }] });
+    await q.obliterate({ force: true });
+    await q.close();
+  });
+
   it('updates and inbound are retried and kept a week; status events are not retried (AD-014)', async () => {
-    const ids = { numberId: randomUUID(), agencyId: randomUUID(), companyId: randomUUID() };
+    const ids = { numberId: randomUUID(), companyId: randomUUID() };
     await publisher.update({
       type: 'wa.message.update',
       ...ids,

@@ -37,7 +37,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
-const id = { agency: '', x: '', number: '', contact: '', conversation: '' };
+const id = { x: '', number: '', contact: '', conversation: '' };
 const events: { kind: string; contactId?: string; conversationId?: string }[] = [];
 const PHONE = '5548999990000';
 /** Filled by the test that needs files. */
@@ -62,14 +62,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 4 });
   const passwordHash = await hashPassword('correct horse battery');
   await system(async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'A', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     if (!x || !y) throw new Error('seed');
     const people = await tx
@@ -84,11 +79,11 @@ beforeAll(async () => {
       .returning();
     const [ana, bruno, carla] = people.map((p) => p.id) as [string, string, string];
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: carla, role: 'admin' },
+      { companyId: x.id, userId: ana, role: 'agent' },
+      { companyId: x.id, userId: bruno, role: 'admin' },
+      { companyId: y.id, userId: carla, role: 'admin' },
     ]);
-    const of = { agencyId: a.id, companyId: x.id };
+    const of = { companyId: x.id };
     const [n] = await tx
       .insert(schema.waNumbers)
       .values({ ...of, label: 'N', desiredState: 'running', status: 'connected' })
@@ -97,7 +92,7 @@ beforeAll(async () => {
       .insert(schema.contacts)
       .values({ ...of, name: SEEN.name, phone: PHONE, jid: `${PHONE}@s.whatsapp.net` })
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, number: n?.id, contact: c?.id });
+    Object.assign(id, { x: x.id, number: n?.id, contact: c?.id });
     const [v] = await tx
       .insert(schema.conversations)
       .values({ ...of, waNumberId: id.number, contactId: id.contact })
@@ -186,7 +181,6 @@ describe('the copy and the requests', () => {
     await system((tx) =>
       tx.insert(schema.messages).values(
         ['k/there', 'k/lost'].map((key, i) => ({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: id.conversation,
           waNumberId: id.number,
@@ -234,7 +228,6 @@ describe('the copy and the requests', () => {
       drop: () => undefined,
     });
     const plan = {
-      agencyId: '',
       companyId: '',
       contactId: '',
       waIds: [],

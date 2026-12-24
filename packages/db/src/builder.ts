@@ -75,7 +75,6 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
-import { agencyOfCompany } from './tenant.js';
 
 // The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
 // of a proposal (always rolled back), "Apply" and its undo. Everything goes through the editors'
@@ -257,18 +256,10 @@ export async function builderCatalog(
       .filter((t) => t.usable)
       .map((t) => ({ serverId: s.id, global, tool: t.name, description: t.description })),
   );
-  const views = await agentMcpView(
-    tx,
-    { agencyId: await agencyOfCompany(tx, companyId), companyId },
-    picks,
-  );
+  const views = await agentMcpView(tx, { companyId }, picks);
   // labels of stored picks that are hidden or gone, for the preview only
   const stored = agents.flatMap((x) => x.settings.mcpTools);
-  for (const v of await agentMcpView(
-    tx,
-    { agencyId: await agencyOfCompany(tx, companyId), companyId },
-    stored,
-  )) {
+  for (const v of await agentMcpView(tx, { companyId }, stored)) {
     pickNames[mcpKey(v)] = v.label;
   }
   const fields = await tx
@@ -705,7 +696,6 @@ export async function applyDraft(
   const [row] = await tx
     .insert(botBuilderApplies)
     .values({
-      agencyId: await agencyOfCompany(tx, companyId),
       companyId,
       userId: a.id,
       summary: draft.summary,
@@ -729,7 +719,6 @@ export async function applyDraft(
     ),
   );
   await audit(tx, a, {
-    agencyId: await agencyOfCompany(tx, companyId),
     companyId,
     action: 'bot_builder.apply',
     targetType: 'bot_builder_apply',
@@ -821,11 +810,7 @@ async function restorable(
   }
   if (patch.mcpTools?.length) {
     const current = new Set((await agentMcpPicks(tx, row.id)).map(mcpKey));
-    const views = await agentMcpView(
-      tx,
-      { agencyId: await agencyOfCompany(tx, companyId), companyId },
-      patch.mcpTools,
-    );
+    const views = await agentMcpView(tx, { companyId }, patch.mcpTools);
     const kept: BuilderMcpPick[] = views
       .filter((v) => v.available || current.has(mcpKey(v)))
       .map((v) => ({ serverId: v.serverId, global: v.global, tool: v.tool }));
@@ -1038,7 +1023,6 @@ export async function undoApply(
     .set({ undoneAt: new Date() })
     .where(eq(botBuilderApplies.id, id));
   await audit(tx, a, {
-    agencyId: await agencyOfCompany(tx, companyId),
     companyId,
     action: 'bot_builder.undo',
     targetType: 'bot_builder_apply',

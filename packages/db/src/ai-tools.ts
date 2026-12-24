@@ -345,14 +345,14 @@ export async function livePicks(
 /** Replaces the agent's skill links (criterion 23). */
 export async function setAgentSkills(
   tx: Tx,
-  agent: { id: string; agencyId: string; companyId: string },
+  agent: { id: string; companyId: string },
   skills: { company: string[]; global: string[] },
 ): Promise<void> {
   await tx.delete(aiAgentSkills).where(eq(aiAgentSkills.agentId, agent.id));
   const rows = [
     ...skills.company.map((skillId) => ({ skillId, globalSkillId: null })),
     ...skills.global.map((globalSkillId) => ({ skillId: null, globalSkillId })),
-  ].map((r) => ({ ...r, agentId: agent.id, agencyId: agent.agencyId, companyId: agent.companyId }));
+  ].map((r) => ({ ...r, agentId: agent.id, companyId: agent.companyId }));
   if (rows.length > 0) await tx.insert(aiAgentSkills).values(rows);
 }
 
@@ -370,7 +370,7 @@ export interface LoadedSkill {
   name: string;
   when: string;
   content: string;
-  /** A global skill's id: an agency may hide it (35-mcp-servers criterion 25). */
+  /** A global skill's id: a company may hide it (35-mcp-servers criterion 25). */
   globalId?: string;
 }
 
@@ -444,7 +444,6 @@ export async function toolSetup(
     .select({
       timezone: companies.timezone,
       aiAutofill: companies.aiAutofill,
-      agencyId: companies.agencyId,
     })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -645,7 +644,6 @@ export async function updateAiSettings(
       .set({ ...set, updatedAt: new Date() })
       .where(eq(aiSettings.id, 1));
     await audit(tx, actor, {
-      agencyId: null,
       action: 'ai_settings.update',
       targetType: 'ai_settings',
       targetId: null,

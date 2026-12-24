@@ -31,7 +31,7 @@ export async function processBotHook(
   if (!parsed.success) throw new UnrecoverableError('invalid bot.hook payload');
   const { type: _type, at: _at, ...ref } = parsed.data;
   const r = await startWebhookCall(db, ref, { retried: options.retried === true });
-  const tenant = { agencyId: ref.agencyId, companyId: ref.companyId, callId: ref.callId };
+  const tenant = { companyId: ref.companyId, callId: ref.callId };
   if (r.kind === 'lookup') {
     const queue = { prefix: options.prefix };
     // closes the call, and erases what it holds, when the gateway never answers

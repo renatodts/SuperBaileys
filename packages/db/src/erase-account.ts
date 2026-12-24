@@ -2,14 +2,19 @@ import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { type AuditActor, audit, type Manager, removeMember } from './accounts.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { withOldKeys } from './legacy-organizations.js';
 import { auditLog, companies, companyMembers, deals, invitations, users } from './schema.js';
 
 // What only who operates the installation does (93-privacy criterion 31), from the command line and with the owner's
 // connection: the end of a company's contract, and the account of somebody of a team.
 
 /** Under these, in object storage, is every file of a company. */
-export const companyFilePrefixes = (c: { id: string; agencyId: string }): string[] =>
-  ['media', 'contacts', 'branding'].map((kind) => `${kind}/${c.agencyId}/${c.id}/`);
+export const companyFilePrefixes = (tx: Tx, id: string): Promise<string[]> =>
+  withOldKeys(
+    tx,
+    id,
+    ['media', 'contacts', 'branding'].map((kind) => `${kind}/${id}/`),
+  );
 
 /** The company to erase: archived, so that nobody works in it and no number runs. `typed` is its name. */
 export async function companyToErase(tx: Tx, id: string, typed: string) {
@@ -47,7 +52,6 @@ export async function eraseCompany(
     if (next) await tx.update(companies).set({ isDefault: true }).where(eq(companies.id, next.id));
   }
   await audit(tx, actor, {
-    agencyId: null,
     action: 'company.erased',
     targetType: 'company',
     targetId: id,
@@ -88,7 +92,6 @@ export async function eraseUser(tx: Tx, actor: AuditActor, email: string): Promi
     );
   await tx.delete(users).where(eq(users.id, u.id));
   await audit(tx, actor, {
-    agencyId: null,
     action: 'user.erased',
     targetType: 'user',
     targetId: u.id,

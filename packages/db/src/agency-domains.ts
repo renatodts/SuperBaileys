@@ -18,7 +18,7 @@ import { auditLog } from './schema.js';
 // A company's own domain from the panel (52-agency-domains, AD-067; 80-company-brand, AD-100).
 // `companies.domain` is the host that pins the company (AD-026); a claim lives beside it in
 // `companies.domain_setup` and becomes that domain only with the TXT proof, the right address and a
-// working HTTPS. The domains agencies had are `waitingDomains` in `branding.ts`.
+// working HTTPS. The domains organizations had are `waitingDomains` in `legacy-organizations.ts`.
 
 export const TXT_LABEL = '_superbaileys';
 /** How long a verified claim may be without HTTPS before it counts as an error (criterion 10). */
@@ -184,7 +184,7 @@ export function addressResult(found: readonly string[], target: readonly string[
   return 'elsewhere';
 }
 
-/** `panel.agency.com.br` in `agency.com.br` -> `panel`; the zone itself -> `@` (criterion 14). */
+/** `panel.company.com.br` in `company.com.br` -> `panel`; the zone itself -> `@` (criterion 14). */
 export function nameInZone(name: string, zone: string | null): string | null {
   if (!zone) return null;
   if (name === zone) return '@';

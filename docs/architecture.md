@@ -68,7 +68,7 @@ sequenceDiagram
 2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
 3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
 4. Ids only, never content (AD-016).
-5. The api filters by the session's agency and companies.
+5. The api filters by the session's companies.
 6. The browser reads the data through normal routes.
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it failed after 24 h. A person can ask for a file again (`POST /messages/:id/media/fetch`, AD-077): 3 attempts and a 15 min expiry.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`. So do edits, deletions and poll votes (`poll_vote`): the gateway decrypts each vote and `applyPollVote` keeps one per voter in `payload.votes` (AD-081).
@@ -86,8 +86,8 @@ once, other group files only when an agent asks for them (AD-043).
 
 A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the
 `inbox-distribute` job (`apps/worker/src/inbox-distribute.ts`) asks `queues_to_distribute()` which
-companies have work, reads who is using the panel from Redis (`inbox:online:<agencyId>`, renewed by
-`POST /me/presence`), and `distributeAgency` (`packages/db/src/queues.ts`) gives each waiting
+companies have work, reads who is using the panel from Redis (`inbox:online`, renewed by
+`POST /me/presence`), and `distributeQueues` (`packages/db/src/queues.ts`) gives each waiting
 one-to-one conversation to a person, one transaction each. A bot entry rule comes first: a customer
 message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
 of the sweep. What its new owner does not open in 5 minutes goes back to the queue.
@@ -220,19 +220,15 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 
 ## Data model
 
-The panel calls an agency Organization and a company Workspace; code and tables keep `agency` and `company`.
+The panel calls a company Workspace; code and tables keep `company`. One is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
 
-An agency groups one or more companies: one is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
-
-Three tenancy levels (AD-003): instance rows have no tenant; agency rows carry `agency_id`;
-company rows carry `agency_id` and `company_id`, with composite foreign keys so a row names only
-rows of its own company. Source of truth: `packages/db/src/schema.ts`.
+Two tenancy levels (AD-003, AD-138): instance rows have no tenant; company rows carry `company_id`, with
+composite foreign keys so a row names only rows of its own company. Source of truth:
+`packages/db/src/schema.ts`. The database also keeps, for one version, the organizations v0.1.0 had above the
+companies (`agencies`, `agency_id`): triggers fill them and nothing else in the code reads them.
 
 ```mermaid
 erDiagram
-  agencies ||--o{ companies : has
-  agencies ||--o{ agency_members : "masters"
-  users ||--o{ agency_members : is
   users ||--o{ company_members : is
   companies ||--o{ company_members : has
   companies ||--o{ wa_numbers : owns

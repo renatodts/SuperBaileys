@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
+import type { PanelPin } from './branding.js';
 import type { Db } from './client.js';
 import { userSessions, users } from './schema.js';
 import type { TenantContext } from './tenant.js';
@@ -30,7 +31,6 @@ export interface AccessCompany {
   name: string;
   role: CompanyRole;
   /** The organization it came from; its rows still carry it, for v0.1.0. */
-  agencyId: string;
 }
 
 export interface Access {
@@ -124,9 +124,6 @@ interface AccessRow {
   role: 'master' | CompanyRole;
 }
 
-/** What a panel's host narrows the access to: one company, or those of a former organization. */
-export type AccessPin = { companyId: string } | { agencyId: string };
-
 /**
  * What a user may see right now (criterion 4, AD-018), from `user_access()`: the active companies
  * they are in, whatever organization each came from (118-workspaces-only criterion 2). The rows
@@ -135,7 +132,7 @@ export type AccessPin = { companyId: string } | { agencyId: string };
 export async function loadAccess(
   appDb: Db,
   userId: string,
-  only: AccessPin | null = null,
+  only: PanelPin | null = null,
 ): Promise<Access> {
   const rows = (await appDb.execute<Record<string, unknown>>(
     sql`select * from user_access(${userId}::uuid)`,
@@ -143,14 +140,9 @@ export async function loadAccess(
   const companies: AccessCompany[] = [];
   for (const r of rows) {
     if (!r.company_id || r.role === 'master') continue;
-    if (only && 'companyId' in only && r.company_id !== only.companyId) continue;
-    if (only && 'agencyId' in only && r.agency_id !== only.agencyId) continue;
-    companies.push({
-      id: r.company_id,
-      name: r.company_name ?? '',
-      role: r.role,
-      agencyId: r.agency_id,
-    });
+    if (only?.companyId && r.company_id !== only.companyId) continue;
+    if (only && 'organizationId' in only && r.agency_id !== only.organizationId) continue;
+    companies.push({ id: r.company_id, name: r.company_name ?? '', role: r.role });
   }
   companies.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return { companies, ctx: companies.length ? { companyIds: companies.map((c) => c.id) } : null };

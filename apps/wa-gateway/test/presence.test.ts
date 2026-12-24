@@ -37,11 +37,11 @@ async function connected(deps: Partial<SessionDeps> = {}) {
   return { n, sock };
 }
 
-type N = { id: string; agencyId: string; companyId: string };
+type N = { id: string; companyId: string };
 const presence = (n: N, to: string, now?: Date) =>
   enqueuePresence(
     h.redis,
-    { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId, to, state: 'composing' },
+    { numberId: n.id, companyId: n.companyId, to, state: 'composing' },
     { prefix: h.prefix, ...(now ? { now } : {}) },
   );
 
@@ -121,7 +121,6 @@ describe('presence in the gateway', () => {
     await expect(
       enqueuePresence(h.redis, {
         numberId: '00000000-0000-4000-8000-000000000001',
-        agencyId: '00000000-0000-4000-8000-000000000001',
         companyId: '00000000-0000-4000-8000-000000000001',
         to: '5511888887777',
         state: 'available' as 'composing',
@@ -140,7 +139,6 @@ describe('typing watch', () => {
       h.redis,
       {
         numberId: n.id,
-        agencyId: n.agencyId,
         companyId: n.companyId,
         conversationId: CONVERSATION,
         jids,

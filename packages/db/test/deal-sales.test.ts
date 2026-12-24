@@ -31,7 +31,6 @@ import { dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
   companies,
   contacts,
   conversations,
@@ -70,7 +69,7 @@ let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
 const o = { cipher, simHosts: ['127.0.0.1'] };
-const id = { agency: '', x: '', y: '', user: '', bia: '', cx: '', number: '' };
+const id = { x: '', y: '', user: '', bia: '', cx: '', number: '' };
 let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 let bia: AiActor & Actor;
@@ -98,13 +97,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a?.id as string, name: 'X' },
-        { agencyId: a?.id as string, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const us = await tx
       .insert(users)
@@ -113,7 +108,7 @@ beforeAll(async () => {
         { name: 'Bia', email: 'bia@x.test', passwordHash: 'x' },
       ])
       .returning();
-    const of = { agencyId: a?.id as string, companyId: x?.id as string };
+    const of = { companyId: x?.id as string };
     const [n] = await tx
       .insert(waNumbers)
       .values({ ...of, label: 'N' })
@@ -123,7 +118,6 @@ beforeAll(async () => {
       { ...of, key: 'note', label: 'Note', type: 'text' },
     ]);
     Object.assign(id, {
-      agency: a?.id,
       x: x?.id,
       y: y?.id,
       user: us[0]?.id,
@@ -134,7 +128,6 @@ beforeAll(async () => {
   const who = (uid: string, name: string, role: 'admin' | 'agent' | null) => ({
     id: uid,
     name,
-    agencyId: id.agency,
     roleIn: (c: string) => (c === id.x ? role : null),
   });
   admin = who(id.user, 'Ana', 'admin');
@@ -152,7 +145,7 @@ const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
   const [c] = await asOwner((tx) =>
     tx
       .insert(contacts)
-      .values({ agencyId: id.agency, companyId: id.x, name: 'Cx', ...over })
+      .values({ companyId: id.x, name: 'Cx', ...over })
       .returning(),
   );
   return c?.id as string;
@@ -697,7 +690,7 @@ describe('the queue (S3)', () => {
   it('names the stores with work, of active companies only (11)', async () => {
     expect(await storesToSend(app.db)).toEqual([]);
     await win();
-    const ref = { agencyId: id.agency, companyId: id.x, storeId };
+    const ref = { companyId: id.x, storeId };
     expect(await storesToSend(app.db)).toEqual([ref]);
     await asOwner((tx) => tx.update(companies).set({ status: 'archived' }));
     expect(await storesToSend(app.db)).toEqual([]);
@@ -1042,7 +1035,6 @@ describe('the link to the customer (S4)', () => {
       tx
         .insert(conversations)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           waNumberId: id.number,
           contactId: id.cx,
@@ -1113,10 +1105,7 @@ describe('the link to the customer (S4)', () => {
     await asOwner((tx) => tx.update(contacts).set({ jid: '554899990000@s.whatsapp.net' }));
     const older = await conversation({ lastMessageAt: new Date(Date.now() - 60_000) });
     const [n] = await asOwner((tx) =>
-      tx
-        .insert(waNumbers)
-        .values({ agencyId: id.agency, companyId: id.x, label: 'Other' })
-        .returning(),
+      tx.insert(waNumbers).values({ companyId: id.x, label: 'Other' }).returning(),
     );
     const newer = await conversation({ waNumberId: n?.id as string, lastMessageAt: new Date() });
     const besides = (c?: string) => inX((tx) => dealSale(tx, agent, cipher, dealId, c));
@@ -1151,7 +1140,7 @@ describe('the link to the customer (S4)', () => {
   it('is hidden from what a model reads, however it was written (27)', async () => {
     await sold();
     const c = await conversation();
-    const of = { agencyId: id.agency, companyId: id.x, conversationId: c, waNumberId: id.number };
+    const of = { companyId: id.x, conversationId: c, waNumberId: id.number };
     await asOwner((tx) =>
       tx.insert(messages).values([
         { ...of, direction: 'out', authorType: 'user', kind: 'text', text: saleLinkText(LINK) },

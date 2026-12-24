@@ -355,13 +355,11 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
 async function moved(
   tx: Tx,
   kind: 'contact' | 'conversation',
-  old: { id: string; agencyId: string; companyId: string },
+  old: { id: string; companyId: string },
   newId: string,
 ) {
   await tx.update(mergedRecords).set({ newId }).where(eq(mergedRecords.newId, old.id));
-  await tx
-    .insert(mergedRecords)
-    .values({ oldId: old.id, agencyId: old.agencyId, companyId: old.companyId, kind, newId });
+  await tx.insert(mergedRecords).values({ oldId: old.id, companyId: old.companyId, kind, newId });
 }
 
 /** Locks the pair in the order the inbox uses: conversations by id, then contacts by id. */
@@ -403,7 +401,7 @@ export async function mergeContacts(
   version: string,
 ): Promise<Merged> {
   const seen = await loadPair(tx, actor, keepId, otherId);
-  const { agencyId, companyId } = seen.keep;
+  const { companyId } = seen.keep;
   // the lock of the import and of "New contact"
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
   // it writes deals in its own order, and so does the deletion of a deal field
@@ -441,20 +439,20 @@ export async function mergeContacts(
     .set({ contactId: keepId })
     .where(eq(privacyRequests.contactId, otherId));
   await tx.execute(sql`
-    insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
-    select ${keepId}::uuid, tag_id, agency_id, company_id, created_by, created_at
+    insert into contact_tags (contact_id, tag_id, company_id, created_by, created_at)
+    select ${keepId}::uuid, tag_id, company_id, created_by, created_at
     from contact_tags where contact_id = ${otherId}::uuid
     on conflict do nothing
   `);
   await tx.execute(sql`
-    insert into tag_suggestion_contacts (suggestion_id, contact_id, agency_id, company_id, created_at)
-    select suggestion_id, ${keepId}::uuid, agency_id, company_id, created_at
+    insert into tag_suggestion_contacts (suggestion_id, contact_id, company_id, created_at)
+    select suggestion_id, ${keepId}::uuid, company_id, created_at
     from tag_suggestion_contacts where contact_id = ${otherId}::uuid
     on conflict do nothing
   `);
   await tx.execute(sql`
-    insert into contact_distinct (contact_a, contact_b, agency_id, company_id, created_by, created_at)
-    select least(x.id, ${keepId}::uuid), greatest(x.id, ${keepId}::uuid), agency_id, company_id, created_by, created_at
+    insert into contact_distinct (contact_a, contact_b, company_id, created_by, created_at)
+    select least(x.id, ${keepId}::uuid), greatest(x.id, ${keepId}::uuid), company_id, created_by, created_at
     from contact_distinct d,
       lateral (select case when d.contact_a = ${otherId}::uuid then d.contact_b else d.contact_a end as id) x
     where ${otherId}::uuid in (d.contact_a, d.contact_b) and x.id <> ${keepId}::uuid
@@ -487,7 +485,7 @@ export async function mergeContacts(
     })
     .where(eq(contacts.id, keepId));
   for (const w of plan.waIds) {
-    const row = { agencyId, companyId, contactId: keepId, ...w };
+    const row = { companyId, contactId: keepId, ...w };
     const insert = tx.insert(contactWaIds).values(row);
     // an id WhatsApp showed for this person wins over one made from a typed phone
     await (w.seen
@@ -501,7 +499,6 @@ export async function mergeContacts(
   if (keep.botDisabled !== other.botDisabled) await endRunsWhere(tx, { contactId: keepId });
 
   await audit(tx, actor, {
-    agencyId,
     companyId,
     action: 'contact.merge',
     targetType: 'contact',
@@ -515,13 +512,12 @@ export async function mergeContacts(
     },
   });
   return {
-    agencyId,
     companyId,
     contactId: keepId,
     removedId: otherId,
     dealsMoved: movedDeals.length > 0,
     removedPhoto: other.photoKey,
-    conversations: [...touched].map((conversationId) => ({ agencyId, companyId, conversationId })),
+    conversations: [...touched].map((conversationId) => ({ companyId, conversationId })),
   };
 }
 
@@ -608,15 +604,14 @@ export async function dismissDuplicate(
 ): Promise<ContactChanged> {
   const { keep, other } = await loadPair(tx, actor, idA, idB);
   const [a, b] = keep.id < other.id ? [keep, other] : [other, keep];
-  const { agencyId, companyId } = keep;
+  const { companyId } = keep;
   const added = await tx
     .insert(contactDistinct)
-    .values({ contactA: a.id, contactB: b.id, agencyId, companyId, createdBy: actor.id })
+    .values({ contactA: a.id, contactB: b.id, companyId, createdBy: actor.id })
     .onConflictDoNothing()
     .returning({ a: contactDistinct.contactA });
   if (added.length > 0) {
     await audit(tx, actor, {
-      agencyId,
       companyId,
       action: 'contact.not_duplicate',
       targetType: 'contact',
@@ -624,5 +619,5 @@ export async function dismissDuplicate(
       detail: { name: a.name, phone: a.phone, other: { id: b.id, name: b.name, phone: b.phone } },
     });
   }
-  return { agencyId, companyId, contactId: a.id };
+  return { companyId, contactId: a.id };
 }

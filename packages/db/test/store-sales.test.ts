@@ -354,7 +354,7 @@ describe('a new sale', () => {
 
   it('is of its own company (1)', async () => {
     const theirs = await f.asOwner(async (tx) => {
-      const of = { agencyId: f.id.agency, companyId: f.id.y };
+      const of = { companyId: f.id.y };
       const [c] = await tx
         .insert(contacts)
         .values({ ...of, name: 'Y' })

@@ -45,11 +45,10 @@ export const CHECK_NOW = {
 
 /** Stores to check now, over every tenant; ids only. */
 export async function storesToCheck(db: Db): Promise<StoreRef[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string; store_id: string }>(
-    sql`select agency_id, company_id, store_id from stores_to_check()`,
+  const rows = await db.execute<{ company_id: string; store_id: string }>(
+    sql`select company_id, store_id from stores_to_check()`,
   );
   return [...rows].map((r) => ({
-    agencyId: r.agency_id,
     companyId: r.company_id,
     storeId: r.store_id,
   }));
@@ -99,7 +98,6 @@ export async function claimCheck(
     })
     .where(eq(stores.id, s.id));
   return {
-    agencyId: s.agencyId,
     companyId: s.companyId,
     storeId: s.id,
     store: toRead(cipher, s),
@@ -272,7 +270,7 @@ export async function requestOrdersCheck(tx: Tx, a: AiActor, storeId: string): P
       .set({ ordersDueAt: sql`clock_timestamp()`, ordersAttempts: 0 })
       .where(eq(stores.id, s.id));
   }
-  return { agencyId: s.agencyId, companyId: s.companyId, storeId: s.id };
+  return { companyId: s.companyId, storeId: s.id };
 }
 
 /** What the card "Orders" says of the check. */

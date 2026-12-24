@@ -11,6 +11,7 @@ import type { Tx } from './client.js';
 import { idsOfOthers } from './contact-names.js';
 import { assertCanManage, lockDealFields } from './contacts.js';
 import { type Actor, type Changed, groupPreview, InboxError, type InboxTenant } from './inbox.js';
+import { withOldKeys } from './legacy-organizations.js';
 import { movedTo } from './merged.js';
 import { lockErasures, type PersonKeys, withoutCards, withoutMentions } from './person-keys.js';
 import { phoneVariants } from './phone.js';
@@ -419,7 +420,7 @@ export async function erase(
   },
 ): Promise<Erased | null> {
   const first = await loadPerson(tx, actor, id);
-  const { agencyId, companyId } = first;
+  const { companyId } = first;
   const runsOf = (who: Person) =>
     who.waIds.length
       ? tx
@@ -472,7 +473,7 @@ export async function erase(
   const p = await whoIs(tx, contact);
   if (!(await o.check(p, shown.ids))) return null;
   const counts = await countOf(tx, p, shown);
-  const of = { agencyId, companyId };
+  const of = { companyId };
 
   await o.before?.(contact);
 
@@ -665,7 +666,6 @@ export async function recordErasure(
   const contactId = o.contactIds[0];
   if (!contactId) throw new Error('an erasure names its contact');
   await tx.insert(erasures).values({
-    agencyId: o.agencyId,
     companyId: o.companyId,
     contactId,
     kind: o.kind,
@@ -685,28 +685,24 @@ export async function recordErasure(
 export function filesOf(m: Message): string[] {
   const { media } = m.payload as { media?: { key?: unknown; status?: unknown } };
   if (!media) return [];
-  const { agencyId, companyId, waNumberId: numberId } = m;
+  const { companyId, waNumberId: numberId } = m;
   if (typeof media.key === 'string') {
     return m.kind === 'video' && m.direction === 'out'
       ? [media.key, videoThumbKey(media.key)]
       : [media.key];
   }
   return media.status === 'pending' && m.waMessageId
-    ? [receivedMediaKey({ agencyId, companyId, numberId }, m.waMessageId)]
+    ? [receivedMediaKey({ companyId, numberId }, m.waMessageId)]
     : [];
 }
 
 /** In the transaction that deletes the rows, so no file is left without anybody who knows it (door 4). */
 export async function keepFilesToDelete(tx: Tx, of: InboxTenant, keys: string[]): Promise<void> {
-  const list = [...new Set(keys)];
+  const list = [...new Set(await withOldKeys(tx, of.companyId, keys))];
   for (let i = 0; i < list.length; i += 1000) {
     await tx
       .insert(fileDeletions)
-      .values(
-        list
-          .slice(i, i + 1000)
-          .map((key) => ({ key, agencyId: of.agencyId, companyId: of.companyId })),
-      )
+      .values(list.slice(i, i + 1000).map((key) => ({ key, companyId: of.companyId })))
       .onConflictDoUpdate({
         target: fileDeletions.key,
         set: { dueAt: sql`clock_timestamp()`, passes: 0 },
@@ -784,10 +780,10 @@ export const FILES_AT_ONCE = 200;
 export async function companiesWithFilesDue(db: {
   execute: Tx['execute'];
 }): Promise<InboxTenant[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from companies_with_files_due()`,
+  const rows = await db.execute<{ company_id: string }>(
+    sql`select company_id from companies_with_files_due()`,
   );
-  return rows.map((r) => ({ agencyId: r.agency_id, companyId: r.company_id }));
+  return rows.map((r) => ({ companyId: r.company_id }));
 }
 
 /** Files to delete now. Each is out of reach for five minutes: a sweep that died is repeated then. */

@@ -52,7 +52,7 @@ let app: FastifyInstance;
 let sim: SimStore;
 const logs: string[] = [];
 const events: { kind: string; companyId: string; dealId?: string }[] = [];
-const id = { agency: '', x: '', y: '', contact: '', number: '' };
+const id = { x: '', y: '', contact: '', number: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 beforeAll(async () => {
@@ -62,17 +62,9 @@ beforeAll(async () => {
   appDb = createDb(tdb.appUrl, { max: 6 });
   const hash = await hashPassword(PASSWORD);
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'Agency', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values([
-        { agencyId: a.id, name: 'Bakery' },
-        { agencyId: a.id, name: 'Garage' },
-      ])
+      .values([{ name: 'Bakery' }, { name: 'Garage' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     const users = await tx
@@ -87,14 +79,13 @@ beforeAll(async () => {
       .returning();
     const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
-      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
-      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+      { companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
     const [c] = await tx
       .insert(schema.contacts)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         name: 'Customer',
         phone: '5548999990000',
@@ -103,9 +94,9 @@ beforeAll(async () => {
       .returning();
     const [n] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'N' })
+      .values({ companyId: x.id, label: 'N' })
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, contact: c?.id, number: n?.id });
+    Object.assign(id, { x: x.id, y: y.id, contact: c?.id, number: n?.id });
   });
   app = buildApp({
     checks: {},
@@ -185,15 +176,15 @@ async function as(name: string) {
   };
 }
 const [shirt] = simProducts() as [ReturnType<typeof simProducts>[number]];
-const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+const inScope = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
   withTenant(appDb.db, { companyIds: [id.x] }, fn);
 let storeId = '';
 
 /** What the worker does with one sale. */
 async function deliver(): Promise<void> {
-  const store = await inAgency((tx) => storeForSweep(tx, cipher, storeId));
+  const store = await inScope((tx) => storeForSweep(tx, cipher, storeId));
   if (!store) throw new Error('the store waits');
-  const t = await inAgency((tx) => claimSale(tx, store));
+  const t = await inScope((tx) => claimSale(tx, store));
   if (!t) throw new Error('nothing to send');
   const askedAt = new Date();
   const r = await sendSaleEvent(
@@ -203,7 +194,7 @@ async function deliver(): Promise<void> {
     { mode: 'test', simHosts: ['127.0.0.1'] },
   );
   if (!r.ok) throw new Error(JSON.stringify(r));
-  await inAgency((tx) =>
+  await inScope((tx) =>
     applySaleAnswer(tx, cipher, { dealId: t.dealId, sent: t, sale: r.sale, askedAt }),
   );
 }
@@ -405,7 +396,6 @@ describe('won deals in the store', () => {
         tx
           .insert(schema.conversations)
           .values({
-            agencyId: id.agency,
             companyId: id.x,
             waNumberId: id.number,
             contactId: id.contact,

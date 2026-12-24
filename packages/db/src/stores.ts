@@ -274,7 +274,7 @@ export async function createStore(
   refuseEqual(secrets, secrets);
   // serialises two first saves of the company (criterion 6)
   const [co] = await tx
-    .select({ agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     .for('no key update');
@@ -293,7 +293,6 @@ export async function createStore(
     .insert(stores)
     .values({
       id,
-      agencyId: co.agencyId,
       companyId,
       baseUrl,
       sendSecret: sealed('sendSecret'),
@@ -303,7 +302,6 @@ export async function createStore(
     })
     .returning();
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId,
     action: 'store.create',
     targetType: 'store',
@@ -392,7 +390,6 @@ export async function updateStore(
     .where(eq(stores.id, id))
     .returning();
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'store.update',
     targetType: 'store',
@@ -515,7 +512,6 @@ async function setActive(
     .returning();
   if (changes) {
     await audit(tx, a, {
-      agencyId: row.agencyId,
       companyId: row.companyId,
       action: active ? 'store.on' : 'store.off',
       targetType: 'store',
@@ -572,7 +568,6 @@ export async function updateStoreRules(
     .returning();
   if (next.emailField !== now.emailField) await retellContacts(tx, id, row.companyId);
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'store.rules',
     targetType: 'store',
@@ -639,7 +634,6 @@ export async function updateStoreMessageRules(
     .returning();
   // which settings, never the numbers of people
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'store.messages',
     targetType: 'store',
@@ -721,7 +715,6 @@ export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreV
 
 const auditSending = (tx: Tx, a: AiActor, row: Row, action: string) =>
   audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action,
     targetType: 'store',

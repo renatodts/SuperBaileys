@@ -54,7 +54,6 @@ export interface StoreMessage extends MessageState {
 /** What the gateway of the number is asked to send. */
 export interface StoreMessageSend {
   numberId: string;
-  agencyId: string;
   companyId: string;
   to: string;
   text: string;
@@ -149,7 +148,7 @@ export async function requestMessage(
   const to = contact.jid ?? contact.lid;
   if (!to) throw refused('no_whatsapp', 'data.contact.whatsapp');
 
-  const of = { agencyId: s.agencyId, companyId: s.companyId };
+  const of = { companyId: s.companyId };
   const conversationId = way.conversationId ?? (await closedConversation(tx, contact, number));
   await patience(tx, o.until);
   await lockInboxConversation(tx, conversationId);
@@ -231,7 +230,6 @@ async function knownMessage(tx: Tx, s: StoreRow, requestId: string, now: Date, t
     send: waits
       ? {
           numberId: m.waNumberId,
-          agencyId: m.agencyId,
           companyId: m.companyId,
           to: to as string,
           text: m.text as string,
@@ -253,7 +251,7 @@ const toMessage = (
   status: t.status as MessageState['status'],
   error: t.error as MessageState['error'],
   contactId,
-  changed: conversationId ? { agencyId: t.agencyId, companyId: t.companyId, conversationId } : null,
+  changed: conversationId ? { companyId: t.companyId, conversationId } : null,
   conversationUrl: panel && contactId ? `${panel}/c/${contactId}` : null,
 });
 
@@ -284,12 +282,10 @@ export async function answeredMessage(tx: Tx, id: string, version: number): Prom
 /** Messages of every tenant whose send was lost; the trigger writes their end (criterion 4). */
 export async function expireStoreMessages(db: Db): Promise<Changed[]> {
   const rows = await db.execute<{
-    agency_id: string;
     company_id: string;
     conversation_id: string;
-  }>(sql`select agency_id, company_id, conversation_id from expire_store_messages()`);
+  }>(sql`select company_id, conversation_id from expire_store_messages()`);
   return [...rows].map((r) => ({
-    agencyId: r.agency_id,
     companyId: r.company_id,
     conversationId: r.conversation_id,
   }));
@@ -363,7 +359,6 @@ async function closedConversation(
   await tx
     .insert(conversations)
     .values({
-      agencyId: c.agencyId,
       companyId: c.companyId,
       waNumberId: n.id,
       contactId: c.id,

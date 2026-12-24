@@ -204,9 +204,8 @@ export async function applySale(
     createdContact = who.created;
     s = who.store;
     await wait();
-    const { agencyId, companyId } = s;
+    const { companyId } = s;
     const made = await createWonDeal(tx, by, {
-      agencyId,
       companyId,
       contactId: who.id,
       title: titleOfItems(items),
@@ -312,7 +311,6 @@ export async function applyLoss(
   if (!d || d.status === 'lost') return { known: false, dealId: r.dealId, changed: null };
   const by = askedBy(s, data);
   const of = {
-    agencyId: d.agencyId,
     companyId: d.companyId,
     targetType: 'deal',
     targetId: d.id,
@@ -351,7 +349,6 @@ export async function applyLoss(
 // ------------------------------------------------------------------ the sale that is named
 
 const changedOf = (d: DealRow): DealChanged => ({
-  agencyId: d.agencyId,
   companyId: d.companyId,
   dealId: d.id,
   contactId: d.contactId,
@@ -409,7 +406,6 @@ async function keepRequest(
 ) {
   const { requestId, requestedBy, requestedById } = data;
   await tx.insert(storeRequests).values({
-    agencyId: s.agencyId,
     companyId: s.companyId,
     storeId: s.id,
     requestId,
@@ -480,13 +476,12 @@ async function changeDeal(
   items: SoldItem[],
   terms: DealTerms,
 ): Promise<void> {
-  const { agencyId, companyId } = d;
+  const { companyId } = d;
   const valueCents = saleValue(sumOfItems(items as ItemRow[]), terms);
   await tx.delete(dealItems).where(eq(dealItems.dealId, d.id));
   await tx.insert(dealItems).values(
     items.map((i) => ({
       ...i,
-      agencyId,
       companyId,
       dealId: d.id,
       pricedAt: i.pricedAt ?? sql`clock_timestamp()`,
@@ -496,7 +491,7 @@ async function changeDeal(
     .update(deals)
     .set({ ...terms, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, d.id));
-  const of = { agencyId, companyId, targetType: 'deal', targetId: d.id };
+  const of = { companyId, targetType: 'deal', targetId: d.id };
   const products = changesOf(rows, items as Parameters<typeof changesOf>[1]);
   const changes = termChanges(termsOf(d), terms);
   const value = { from: d.valueCents, to: valueCents };

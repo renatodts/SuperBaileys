@@ -77,7 +77,7 @@ import { lockConversations } from './start-conversation.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
-// `withTenant`; only company admins and agency masters write (criterion 37).
+// `withTenant`; only company admins write (criterion 37).
 
 export const AGENT_LIMIT = 20;
 export const AGENT_NAME_MAX = 60;
@@ -127,7 +127,6 @@ export interface AgentDetail extends AgentItem {
 
 /** What changed, for realtime events after the commit. */
 export interface AgentChanged {
-  agencyId: string;
   companyId: string;
   /** Conversations whose run ended (realtime `message`). */
   conversations: Changed[];
@@ -226,7 +225,7 @@ export async function createAgent(
   assertCanManage(actor, input.companyId);
   const name = cleanAgentName(input.name);
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, input.companyId))
     // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
@@ -241,7 +240,6 @@ export async function createAgent(
     .insert(botAgents)
     .values({
       ...(input.id ? { id: input.id } : {}),
-      agencyId: co.agencyId,
       companyId: co.id,
       name,
       flow: starterFlow(await onlyAiAgent(tx, co.id)),
@@ -249,7 +247,6 @@ export async function createAgent(
     .returning({ id: botAgents.id });
   if (!row) throw new Error('agent not stored');
   await audit(tx, actor, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'bot_agent.create',
     targetType: 'bot_agent',
@@ -585,7 +582,6 @@ export async function updateAgent(
     changed.push('active');
   }
   const out: AgentChanged = {
-    agencyId: a.agencyId,
     companyId: a.companyId,
     conversations: [],
     numbers: false,
@@ -601,7 +597,6 @@ export async function updateAgent(
   // the Numbers page shows the flow's name and whether it is on (54-number-bot)
   out.numbers = set.active !== undefined || set.name !== undefined;
   await audit(tx, actor, {
-    agencyId: a.agencyId,
     companyId: a.companyId,
     action: 'bot_agent.update',
     targetType: 'bot_agent',
@@ -627,14 +622,13 @@ export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<Age
     .where(eq(botWebhooks.agentId, id));
   await tx.delete(botAgents).where(eq(botAgents.id, id));
   await audit(tx, actor, {
-    agencyId: a.agencyId,
     companyId: a.companyId,
     action: 'bot_agent.delete',
     targetType: 'bot_agent',
     targetId: id,
     detail: { name: a.name, ...(hooks.length ? { webhooks: hooks.map((h) => h.name) } : {}) },
   });
-  return { agencyId: a.agencyId, companyId: a.companyId, conversations, numbers: true };
+  return { companyId: a.companyId, conversations, numbers: true };
 }
 
 /**
@@ -667,7 +661,6 @@ export async function setNumberBot(
     .from(waNumbers)
     .where(eq(waNumbers.id, n.id));
   const out: AgentChanged = {
-    agencyId: n.agencyId,
     companyId: n.companyId,
     conversations: [],
     numbers: false,
@@ -695,7 +688,6 @@ export async function setNumberBot(
     .set({ botAgentId: agentId, botLinkedAt: agentId ? at : null, updatedAt: at })
     .where(eq(waNumbers.id, n.id));
   await audit(tx, actor, {
-    agencyId: n.agencyId,
     companyId: n.companyId,
     action: 'number.bot',
     targetType: 'number',
@@ -712,7 +704,6 @@ export async function setContactBotDisabled(
   contactId: string,
   disabled: boolean,
 ): Promise<{
-  agencyId: string;
   companyId: string;
   contactId: string;
   conversations: Changed[];
@@ -728,7 +719,6 @@ export async function setContactBotDisabled(
     .set({ botDisabled: disabled, updatedAt: new Date() })
     .where(eq(contacts.id, contactId));
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'contact.bot',
     targetType: 'contact',
@@ -736,7 +726,7 @@ export async function setContactBotDisabled(
     detail: { from: c.botDisabled, to: disabled },
   });
   const conversations = disabled ? await endRunsWhere(tx, { contactId }) : [];
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId, conversations };
+  return { companyId: c.companyId, contactId, conversations };
 }
 
 /**
@@ -749,7 +739,7 @@ export async function setContactAi(
   contactId: string,
   column: 'aiAutofillOff' | 'aiOff',
   off: boolean,
-): Promise<{ agencyId: string; companyId: string; contactId: string } | null> {
+): Promise<{ companyId: string; contactId: string } | null> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertMember(actor, c.companyId);
@@ -759,14 +749,13 @@ export async function setContactAi(
     .set({ [column]: off, updatedAt: new Date() })
     .where(eq(contacts.id, contactId));
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: column === 'aiOff' ? 'contact.ai_off' : 'contact.ai_autofill',
     targetType: 'contact',
     targetId: contactId,
     detail: { from: c[column], to: off },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId };
+  return { companyId: c.companyId, contactId };
 }
 
 // ------------------------------------------------------------------ "Test" (S4, criteria 33, 34)

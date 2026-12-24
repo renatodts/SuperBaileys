@@ -16,19 +16,16 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const cos = await tx
       .insert(schema.companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a.id, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     await tx.insert(schema.fileDeletions).values([
       ...Array.from({ length: 250 }, (_, i) => ({
         key: `x${i}`,
-        agencyId: a.id,
         companyId: cos[0]?.id as string,
       })),
-      { key: 'y', agencyId: a.id, companyId: cos[1]?.id as string },
+      { key: 'y', companyId: cos[1]?.id as string },
     ]);
   });
 });
@@ -89,7 +86,6 @@ describe('the sweep', () => {
       const [y] = await tx.select().from(schema.companies).where(eq(schema.companies.name, 'Y'));
       for (const c of [x, y])
         await tx.insert(schema.contacts).values({
-          agencyId: c?.agencyId as string,
           companyId: c?.id as string,
           name: c?.name as string,
           createdAt: old,

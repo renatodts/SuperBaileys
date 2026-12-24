@@ -54,7 +54,6 @@ export interface PendingTurn {
 
 /** `bot.mcp`: deferred MCP writes of a committed turn (criterion 12). */
 export interface McpSchedule {
-  agencyId: string;
   companyId: string;
   conversationId: string;
   runId: string;
@@ -156,7 +155,7 @@ export async function commitPending(
   const p = run ? pendingOf(run.state) : null;
   if (!run || run.endedAt || !p || p.turnId !== turnId || run.turn !== p.turn) return out;
   out.changed = changedOf(c);
-  const tenant = { agencyId: c.agencyId, companyId: c.companyId };
+  const tenant = { companyId: c.companyId };
   const ref = { ...tenant, conversationId: c.id, runId: run.id, turn: run.turn };
   const failed = p.call ? await commitCrm(tx, c, ref, p.call, p.crm, out) : [];
   for (const e of p.events) await event(tx, c, e);

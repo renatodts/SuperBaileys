@@ -3,7 +3,6 @@ import type { Translate } from './i18n';
 import type { Me } from './types';
 
 export interface Brand {
-  agencyId: string | null;
   /** The company whose brand it is, or null when it is the default one (118-workspaces-only). */
   companyId: string | null;
   appName: string;
@@ -13,7 +12,6 @@ export interface Brand {
 }
 
 export const DEFAULT_BRAND: Brand = {
-  agencyId: null,
   companyId: null,
   appName: 'SuperBaileys',
   color: '#12805c',
@@ -28,7 +26,6 @@ export function brandOrDefault(raw: unknown): Brand {
   if (!raw || typeof raw !== 'object') return DEFAULT_BRAND;
   const r = raw as Partial<Brand>;
   return {
-    agencyId: typeof r.agencyId === 'string' ? r.agencyId : null,
     companyId: typeof r.companyId === 'string' ? r.companyId : null,
     appName: typeof r.appName === 'string' && r.appName.trim() ? r.appName : DEFAULT_BRAND.appName,
     color: typeof r.color === 'string' && HEX.test(r.color) ? r.color : DEFAULT_BRAND.color,

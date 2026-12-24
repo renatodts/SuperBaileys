@@ -9,7 +9,6 @@ import { getBoard } from '../src/deals.js';
 import { type Actor, findOrCreateContact } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {
-  agencies,
   companies,
   contacts,
   contactWaIds,
@@ -45,7 +44,7 @@ let owner: DbHandle;
 let app: DbHandle;
 const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
 const o = { cipher, simHosts: [] };
-const id = { agency: '', x: '', y: '', user: '', store: '', storeY: '', stage: '', pipeline: '' };
+const id = { x: '', y: '', user: '', store: '', storeY: '', stage: '', pipeline: '' };
 let admin: AiActor & Actor;
 let agent: AiActor & Actor;
 let master: AiActor & Actor;
@@ -62,16 +61,15 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 6 });
   await asOwner(async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
     const [x, y] = await tx
       .insert(companies)
-      .values(['X', 'Y'].map((name) => ({ agencyId: a?.id as string, name })))
+      .values(['X', 'Y'].map((name) => ({ name })))
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
-    const of = { agencyId: a?.id as string, companyId: x?.id as string };
+    const of = { companyId: x?.id as string };
     await tx.insert(customFields).values({ ...of, key: 'mail', label: 'Mail', type: 'email' });
     const [p] = await tx
       .insert(pipelines)
@@ -81,13 +79,12 @@ beforeAll(async () => {
       .insert(stages)
       .values({ ...of, pipelineId: p?.id as string, name: 'S', position: 0 })
       .returning();
-    Object.assign(id, { agency: a?.id, x: x?.id, y: y?.id, user: u?.id, stage: s?.id });
+    Object.assign(id, { x: x?.id, y: y?.id, user: u?.id, stage: s?.id });
     id.pipeline = p?.id as string;
   });
   const who = (roleIn: Actor['roleIn'], isMaster = false) => ({
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
     isMaster,
     roleIn,
   });
@@ -106,7 +103,6 @@ beforeEach(async () => {
     await tx.execute(sql`truncate deals, deal_sales, store_orders, stores, merged_records cascade`);
     await tx.delete(contacts);
     const values = [id.x, id.y].map((companyId) => ({
-      agencyId: id.agency,
       companyId,
       baseUrl: 'https://store.example/api',
       active: true,
@@ -157,7 +153,7 @@ const receive = (over: Partial<StoreOrder> = {}, storeId = id.store) => {
 const rowOf = async (number = 1042) =>
   (await asOwner((tx) => tx.select().from(storeOrders).where(eq(storeOrders.number, number))))[0];
 const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {
-  const values = { agencyId: id.agency, companyId: id.x, ...over };
+  const values = { companyId: id.x, ...over };
   const [c] = await asOwner((tx) => tx.insert(contacts).values(values).returning());
   if (!c) throw new Error('no contact');
   return c;
@@ -169,7 +165,7 @@ const deal = async (
   sale: Partial<typeof dealSales.$inferInsert> | null = {},
 ) =>
   asOwner(async (tx) => {
-    const of = { agencyId: id.agency, companyId: id.x };
+    const of = { companyId: id.x };
     const [d] = await tx
       .insert(deals)
       .values({
@@ -206,7 +202,7 @@ const merge = async (keep: string, other: string) =>
 
 describe('receiving', () => {
   it('finds the tenant of a store only while it is active (3)', async () => {
-    expect(await storeForCall(app.db, id.store)).toEqual({ agencyId: id.agency, companyId: id.x });
+    expect(await storeForCall(app.db, id.store)).toEqual({ companyId: id.x });
     expect(await storeForCall(app.db, GONE)).toBeNull();
     expect(await storeForCall(app.db, "x' or 1=1")).toBeNull();
     await asOwner((tx) =>
@@ -299,7 +295,7 @@ describe('receiving', () => {
     // an order that a check brought does not say that the messages work (73-store-check 8)
     await receive();
     expect(await status()).toMatchObject({ receivedAt: null, refused: { code: 'bad_signature' } });
-    const of = { agencyId: id.agency, companyId: id.x, storeId: id.store };
+    const of = { companyId: id.x, storeId: id.store };
     await inX((tx) => noteReceived(tx, of, 'evt', { result: 'done' }));
     expect(await status()).toMatchObject({ receivedAt: expect.any(String), refused: null });
     await expect(status(agent)).rejects.toMatchObject({ status: 403 });
@@ -361,7 +357,6 @@ describe('whose order it is', () => {
     const ana = await contact({ phone: '5548911112222', jid: '5548911112222@s.whatsapp.net' });
     await asOwner((tx) =>
       tx.insert(contactWaIds).values({
-        agencyId: id.agency,
         companyId: id.x,
         contactId: ana.id,
         waId: '554899990000@s.whatsapp.net',
@@ -414,7 +409,6 @@ describe('whose order it is', () => {
     expect(activity.items[0]).toMatchObject({ action: 'contact.create', actorName: 'Example' });
     const wrote = await inX((tx) =>
       findOrCreateContact(tx, {
-        agencyId: id.agency,
         companyId: id.x,
         chatJid: '554899990000@s.whatsapp.net',
         fromMe: false,

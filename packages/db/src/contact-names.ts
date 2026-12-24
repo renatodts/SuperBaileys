@@ -161,7 +161,7 @@ export async function waitForNames(tx: Tx, companyId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${lockKey(companyId)})`);
 }
 
-const ctxOf = (t: { agencyId: string; companyId: string }): TenantContext => ({
+const ctxOf = (t: { companyId: string }): TenantContext => ({
   companyIds: [t.companyId],
 });
 
@@ -243,7 +243,7 @@ export async function applyContactNames(
   batch: WaContactNames,
   options: { personKeys?: PersonKeys | undefined } = {},
 ): Promise<number> {
-  const { agencyId, companyId, numberId } = batch;
+  const { companyId, numberId } = batch;
   let entries = byId(batch.entries);
   const stored = await withTenant(appDb, ctxOf(batch), async (tx) => {
     entries = await withoutErased(tx, companyId, entries, options.personKeys);
@@ -263,7 +263,6 @@ export async function applyContactNames(
       .values(
         entries.map((e) => ({
           numberId,
-          agencyId,
           companyId,
           waId: e.waId,
           altId: e.altId ?? null,
@@ -350,7 +349,7 @@ async function completeContact(tx: Tx, id: string): Promise<boolean> {
   return full !== contact || Object.keys(set).length > 0;
 }
 
-type NumberRef = { id: string; agencyId: string; companyId: string };
+type NumberRef = { id: string; companyId: string };
 
 /** Whether the phone's address book was never read for this number (criterion 6). */
 export async function lacksContactNames(appDb: Db, n: NumberRef): Promise<boolean> {

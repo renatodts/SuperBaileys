@@ -17,7 +17,6 @@ export const photoVersion = (c: { photoKey: string | null; photoCheckedAt: Date 
   c.photoKey ? String(c.photoCheckedAt?.getTime() ?? 0) : null;
 
 export interface PhotoAsk {
-  agencyId: string;
   companyId: string;
   contactId: string;
   numberId: string;
@@ -51,12 +50,13 @@ export async function claimPhoto(tx: Tx, actor: Actor, id: string): Promise<Phot
     .limit(1);
   if (!number) return null;
   await tx.update(contacts).set({ photoCheckedAt: new Date() }).where(eq(contacts.id, id));
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, numberId: number.id, jid };
+  return { companyId: c.companyId, contactId: id, numberId: number.id, jid };
 }
 
 /**
  * What came of the question. `remove` is a stored object nothing shows any more: the contact went
- * away or changed person meanwhile, or WhatsApp says there is no photo now (criterion 15).
+ * away or changed person meanwhile, WhatsApp says there is no photo now
+ * (criterion 15), or the key of a contact is another one since.
  */
 export async function savePhoto(
   tx: Tx,
@@ -83,9 +83,9 @@ export async function savePhoto(
   return {
     changed:
       photo === 'stored' || (photo === 'none' && c.photoKey)
-        ? { agencyId: c.agencyId, companyId: c.companyId, contactId: c.id }
+        ? { companyId: c.companyId, contactId: c.id }
         : null,
-    remove: photo === 'none' ? c.photoKey : null,
+    remove: photo === 'none' || (photo === 'stored' && c.photoKey !== key) ? c.photoKey : null,
   };
 }
 

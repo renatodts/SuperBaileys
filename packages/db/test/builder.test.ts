@@ -18,7 +18,6 @@ import { createDb, type DbHandle } from '../src/client.js';
 import type { Actor, InboxError } from '../src/inbox.js';
 import { createPipeline } from '../src/pipelines.js';
 import {
-  agencies,
   aiAgents,
   aiConnections,
   aiGlobalSkills,
@@ -49,7 +48,6 @@ let owner: DbHandle;
 let app: DbHandle;
 const cfg = { cipher: createSecretCipher('x'.repeat(40), 'ai_connections/v1'), privateHosts: [] };
 const id = {
-  agency: '',
   x: '',
   y: '',
   user: '',
@@ -70,29 +68,20 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
     if (!x || !y || !u) throw new Error('seed');
-    const [n] = await tx
-      .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'Loja' })
-      .returning();
+    const [n] = await tx.insert(waNumbers).values({ companyId: x.id, label: 'Loja' }).returning();
     const conn = randomUUID();
     await tx.insert(aiConnections).values([
       {
         id: conn,
-        agencyId: a.id,
         name: 'OpenRouter',
         preset: 'openrouter',
         baseUrl: 'https://openrouter.ai/api/v1',
@@ -101,7 +90,6 @@ beforeAll(async () => {
       },
       {
         // a key this installation cannot read: never a candidate (criterion 3)
-        agencyId: a.id,
         name: 'Ilegível',
         preset: 'openrouter',
         baseUrl: 'https://openrouter.ai/api/v1',
@@ -113,15 +101,14 @@ beforeAll(async () => {
     const [t, ty] = await tx
       .insert(tags)
       .values([
-        { agencyId: a.id, companyId: x.id, name: 'VIP', color: 'green' },
-        { agencyId: a.id, companyId: y.id, name: 'Alheia', color: 'green' },
+        { companyId: x.id, name: 'VIP', color: 'green' },
+        { companyId: y.id, name: 'Alheia', color: 'green' },
       ])
       .returning();
     await tx
       .insert(customFields)
-      .values({ agencyId: a.id, companyId: x.id, key: 'cidade', label: 'Cidade', type: 'text' });
+      .values({ companyId: x.id, key: 'cidade', label: 'Cidade', type: 'text' });
     await tx.insert(mcpServers).values({
-      agencyId: a.id,
       companyId: x.id,
       name: 'Loja MCP',
       url: 'https://mcp.secret-host.test/x',
@@ -146,7 +133,6 @@ beforeAll(async () => {
       .insert(workspaceAiHidden)
       .values({ workspaceId: x.id, kind: 'skill', ref: hidden?.id as string });
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       user: u.id,
@@ -408,10 +394,7 @@ it('does not check a step nobody touched, whatever its key order (criterion 18)'
   await apply(d);
   const { flow } = idsOf(d);
   const [gone] = await inX((tx) =>
-    tx
-      .insert(tags)
-      .values({ agencyId: id.agency, companyId: id.x, name: 'Vai', color: 'green' })
-      .returning(),
+    tx.insert(tags).values({ companyId: id.x, name: 'Vai', color: 'green' }).returning(),
   );
   const now = (await flowRow(flow))?.flow as Flow;
   const extra = { type: 'tag' as const, tagId: gone?.id as string, next: 'ia' };
@@ -450,7 +433,7 @@ describe('undo', () => {
     const { flow } = idsOf(d);
     const blocked = { status: 409, code: 'undo_blocked', detail: { items: ['Bot'] } };
     const run = await inX(async (tx) => {
-      const base = { agencyId: id.agency, companyId: id.x };
+      const base = { companyId: id.x };
       const [ct] = await tx
         .insert(contacts)
         .values({ ...base, name: 'Caio' })
@@ -480,7 +463,6 @@ describe('undo', () => {
       tx
         .insert(waGroups)
         .values({
-          agencyId: id.agency,
           companyId: id.x,
           waNumberId: id.number,
           jid: '120363000000000001@g.us',
@@ -492,10 +474,7 @@ describe('undo', () => {
     await inX((tx) => tx.delete(waGroups).where(eq(waGroups.id, g?.id as string)));
     // a queue it answers (75-queue-bot criterion 14)
     const [q] = await inX((tx) =>
-      tx
-        .insert(queues)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'Pedidos', botAgentId: flow })
-        .returning(),
+      tx.insert(queues).values({ companyId: id.x, name: 'Pedidos', botAgentId: flow }).returning(),
     );
     const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
     expect(cat.flows.find((f) => f.id === flow)?.queues).toEqual(['Pedidos']);
@@ -532,10 +511,7 @@ describe('undo', () => {
     const layout = { v: 1, nodes: { ia: { x: 10, y: 20 } } };
     await inX((tx) => updateAgent(tx, actor, flow, { layout }));
     const [gone] = await inX((tx) =>
-      tx
-        .insert(tags)
-        .values({ agencyId: id.agency, companyId: id.x, name: 'Some', color: 'green' })
-        .returning(),
+      tx.insert(tags).values({ companyId: id.x, name: 'Some', color: 'green' }).returning(),
     );
     const crm = { fields: ['cidade'], tags: [id.tag, gone?.id as string] };
     await inX((tx) => updateAiAgent(tx, actor, agent, { crm }));
@@ -814,7 +790,6 @@ describe('tools that follow the global default (96-global-tool-defaults criterio
 describe('the budget share (criterion 4)', () => {
   it('counts only the builder and stops at 30%', async () => {
     const row = {
-      agencyId: id.agency,
       companyId: id.x,
       agentId: null,
       connectionId: id.conn,

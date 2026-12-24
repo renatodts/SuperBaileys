@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNull, or } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Manager, manageCtx, setCompanyStatus } from '../src/accounts.js';
 import {
@@ -15,12 +15,13 @@ import {
   tlsAllowed,
   txtResult,
 } from '../src/agency-domains.js';
-import { pinnedPanel, settleWaitingDomain, waitingDomains } from '../src/branding.js';
+import { pinnedPanel } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
-import { agencies, auditLog, companies, users } from '../src/schema.js';
+import { settleWaitingDomain, waitingDomains } from '../src/legacy-organizations.js';
+import { auditLog, companies, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { agencies, createTestDatabase, insideOrganization, type TestDatabase } from './helpers.js';
 
 // 52-agency-domains: claim, DNS proof, HTTPS, going live and the edge's permission.
 
@@ -28,7 +29,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 /** The admin of a company, and the organization the database still keeps for it. */
-type Owner = Manager & { co: string; agencyId: string };
+type Owner = Manager & { co: string; organizationId: string };
 let mA: Owner;
 let mB: Owner;
 const SUPER = { id: null, name: 'Plataforma' };
@@ -77,7 +78,7 @@ const actions = async (m: Owner) =>
     await owner.db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.agencyId, m.agencyId))
+      .where(or(eq(auditLog.companyId, m.co), isNull(auditLog.companyId)))
       .orderBy(auditLog.createdAt)
   ).map((r) => r.action);
 async function golive(m: Owner, domain: string, token: string) {
@@ -97,17 +98,14 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 3 });
   app = createDb(tdb.appUrl, { max: 4 });
   const make = async (n: string): Promise<Owner> => {
-    const [a] = await owner.db.insert(agencies).values({ name: n, slug: n }).returning();
     const [u] = await owner.db
       .insert(users)
       .values({ name: n, email: `${n}@x.com`, passwordHash: 'x' })
       .returning();
-    const [c] = await owner.db
-      .insert(companies)
-      .values({ agencyId: a?.id ?? '', name: n })
-      .returning();
-    if (!a || !u || !c) throw new Error('seed');
-    return { id: u.id, name: n, agencyId: a.id, adminCompanyIds: [c.id], co: c.id };
+    const [c] = await owner.db.insert(companies).values({ name: n }).returning();
+    if (!u || !c) throw new Error('seed');
+    const organizationId = await insideOrganization(owner.db, { name: n }, c.id);
+    return { id: u.id, name: n, adminCompanyIds: [c.id], co: c.id, organizationId };
   };
   mA = await make('sol');
   mB = await make('lua');
@@ -191,7 +189,7 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
 
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'ok'));
     expect(await view(mA)).toMatchObject({ claim: null, live: { domain: d, status: 'active' } });
-    expect(await pinnedPanel(app.db, d)).toEqual({ agencyId: mA.agencyId, companyId: mA.co });
+    expect(await pinnedPanel(app.db, d)).toEqual({ companyId: mA.co });
     expect(await actions(mA)).toEqual([
       'company.domain_requested',
       'company.domain_verified',
@@ -223,7 +221,6 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
     await as(mA, (tx) => recordClaimDns(tx, mA, mA.co, of, good('n')));
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'unreachable'));
     expect(await pinnedPanel(app.db, 'old.sol.com.br')).toEqual({
-      agencyId: mA.agencyId,
       companyId: mA.co,
     });
     expect(await tlsAllowed(app.db, 'old.sol.com.br')).toBe(true);
@@ -260,7 +257,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       live: null,
       claim: { status: 'error', problems: ['taken'] },
     });
-    // the real probe sees the other agency's brand there (review finding 2)
+    // the real probe sees the other company's brand there (review finding 2)
     const later = new Date(Date.now() + 11 * 60_000);
     await as(mA, (tx) => recordClaimHttps(tx, mA, mA.co, of, 'other_site', later));
     const row = await as(mA, (tx) => getPanelDomain(tx, mA, mA.co));
@@ -269,7 +266,6 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       problems: ['taken'],
     });
     expect(await pinnedPanel(app.db, of.domain)).toEqual({
-      agencyId: mB.agencyId,
       companyId: mB.co,
     });
   });
@@ -384,15 +380,16 @@ describe('domains with no company yet (118-workspaces-only criterion 10)', () =>
     await owner.db
       .update(agencies)
       .set({ domain: H, domainSetup: { live } })
-      .where(eq(agencies.id, mA.agencyId));
+      .where(eq(agencies.id, mA.organizationId));
   };
   it('lists what its people open there, and gives it live to the one picked', async () => {
     await wait();
     const [other] = await owner.db
       .insert(companies)
-      .values({ agencyId: mA.agencyId, name: 'outra', domain: 'outra.sol.com.br' })
+      .values({ name: 'outra', domain: 'outra.sol.com.br' })
       .returning();
     const id = String(other?.id);
+    await owner.sql`update companies set agency_id = ${mA.organizationId} where id = ${id}`;
     expect(await sys(waitingDomains)).toEqual([
       {
         domain: H,
@@ -417,9 +414,12 @@ describe('domains with no company yet (118-workspaces-only criterion 10)', () =>
       .where(eq(companies.id, mB.co));
     await owner.sql`alter table companies enable trigger companies_panel_domain`;
     // refused, it goes on opening for everybody
-    expect(await pinnedPanel(app.db, H)).toEqual({ agencyId: mA.agencyId, companyId: null });
+    expect(await pinnedPanel(app.db, H)).toEqual({
+      companyId: null,
+      organizationId: mA.organizationId,
+    });
     await settle(mA.co);
-    expect(await pinnedPanel(app.db, H)).toEqual({ agencyId: mA.agencyId, companyId: mA.co });
+    expect(await pinnedPanel(app.db, H)).toEqual({ companyId: mA.co });
     expect((await view(mA)).live).toMatchObject({ domain: H, status: 'active' });
     expect(await sys(waitingDomains)).toEqual([]);
     expect(await err(settle(mA.co))).toBe('404 not_found');

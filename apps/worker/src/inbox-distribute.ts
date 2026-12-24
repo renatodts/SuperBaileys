@@ -1,4 +1,4 @@
-import { type Db, distributeAgency, queueEntriesDue, queuesToDistribute } from '@superbaileys/db';
+import { type Db, distributeQueues, queueEntriesDue, queuesToDistribute } from '@superbaileys/db';
 import {
   enqueueBotJob,
   INBOX_DISTRIBUTE_QUEUE,
@@ -48,21 +48,16 @@ export async function processInboxDistribute(
     total.failed += 1;
     options.onError?.('', err);
   }
-  for (const t of await queuesToDistribute(db)) {
-    try {
-      const online = await panelOnline(options.redis, t.agencyId);
-      const r = await distributeAgency(db, t, online, { onError: options.onError });
-      total.assigned += r.assigned;
-      total.returned += r.returned;
-      total.failed += r.failed;
-      for (const c of r.changed) {
-        // stored already: a lost event only delays what the screen shows
-        await options.realtime(conversationEvent(c, 'conversation')).catch(() => undefined);
-      }
-    } catch (err) {
-      total.failed += 1;
-      options.onError?.(t.companyIds.join(','), err);
-    }
+  const companyIds = await queuesToDistribute(db);
+  if (companyIds.length === 0) return total;
+  const online = await panelOnline(options.redis, companyIds);
+  const r = await distributeQueues(db, { companyIds }, online, { onError: options.onError });
+  total.assigned += r.assigned;
+  total.returned += r.returned;
+  total.failed += r.failed;
+  for (const c of r.changed) {
+    // stored already: a lost event only delays what the screen shows
+    await options.realtime(conversationEvent(c, 'conversation')).catch(() => undefined);
   }
   return total;
 }

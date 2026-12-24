@@ -23,7 +23,7 @@ import {
   singular,
   updateDocument,
 } from '../src/knowledge.js';
-import { agencies, auditLog, companies, kbChunks, kbDocuments } from '../src/schema.js';
+import { auditLog, companies, kbChunks, kbDocuments } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -33,7 +33,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', other: '', x: '', y: '', z: '' };
+const id = { other: '', x: '', y: '', z: '' };
 
 const actor = (roles: Record<string, 'admin' | 'agent'>): AiActor => ({
   id: null as unknown as string,
@@ -72,22 +72,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    id.agency = a?.id as string;
-    id.other = b?.id as string;
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: id.agency, name: 'X' },
-        { agencyId: id.agency, name: 'Y' },
-        { agencyId: id.other, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     id.x = x?.id as string;
     id.y = y?.id as string;
@@ -330,7 +317,6 @@ describe('limits (criterion 4)', () => {
   it('refuses the 201st document', async () => {
     await sys(async (tx) => {
       const rows = Array.from({ length: 200 }, (_, i) => ({
-        agencyId: id.other,
         companyId: id.z,
         title: `Doc ${i}`,
         source: 'text',
@@ -398,10 +384,7 @@ describe('search_knowledge (criteria 8-13)', () => {
     const titles = await inX((tx) => knowledgeTitles(tx, id.x));
     expect(titles.length).toBeLessThanOrEqual(20);
     const emptyCo = await sys(async (tx) => {
-      const [co] = await tx
-        .insert(companies)
-        .values({ agencyId: id.agency, name: 'Vazia' })
-        .returning();
+      const [co] = await tx.insert(companies).values({ name: 'Vazia' }).returning();
       return co?.id as string;
     });
     const empty = await withTenant(app.db, { companyIds: [emptyCo] }, (tx) =>

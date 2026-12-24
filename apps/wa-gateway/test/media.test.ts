@@ -87,7 +87,6 @@ async function setup(
 async function storeInbound(n: WaNumber, extra: Partial<WaMediaFetch> = {}) {
   const waMessageId = `IMG${randomUUID().slice(0, 8)}`;
   await ingestInbound(h.app.db, {
-    agencyId: n.agencyId,
     companyId: n.companyId,
     numberId: n.id,
     waMessageId,
@@ -100,7 +99,6 @@ async function storeInbound(n: WaNumber, extra: Partial<WaMediaFetch> = {}) {
   const job: WaMediaFetch = {
     type: 'wa.media.fetch',
     numberId: n.id,
-    agencyId: n.agencyId,
     companyId: n.companyId,
     at: new Date().toISOString(),
     waMessageId,
@@ -138,11 +136,8 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     const job = await storeInbound(n);
     await addJob(job);
     await waitFor(() => mediaUpdates(job.waMessageId).length === 1);
-    const key = receivedMediaKey(
-      { agencyId: n.agencyId, companyId: n.companyId, numberId: n.id },
-      job.waMessageId,
-    );
-    expect(key).toMatch(new RegExp(`^media/${n.agencyId}/${n.companyId}/${n.id}/in/[0-9a-f]{64}$`));
+    const key = receivedMediaKey({ companyId: n.companyId, numberId: n.id }, job.waMessageId);
+    expect(key).toMatch(new RegExp(`^media/${n.companyId}/${n.id}/in/[0-9a-f]{64}$`));
     expect(store.objects.get(key)).toEqual({ body: IMAGE, type: 'image/jpeg' });
     expect(calls).toEqual([{ kind: 'image', mediaKey: 'a2V5', directPath: '/v/t62/old' }]);
     expect(mediaUpdates(job.waMessageId)[0]).toMatchObject({
@@ -289,7 +284,6 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     expect(mediaUpdates(deleted.waMessageId)).toHaveLength(0);
     expect(calls).toBe(1);
     const state = await mediaStateOf(h.app.db, {
-      agencyId: n.agencyId,
       companyId: n.companyId,
       numberId: n.id,
       waMessageId: deleted.waMessageId,
@@ -348,7 +342,6 @@ describe('S3: sending a file (criterion 20)', () => {
     const base = {
       type: 'wa.message.send' as const,
       numberId: randomUUID(),
-      agencyId: randomUUID(),
       companyId: randomUUID(),
       at: new Date().toISOString(),
       clientMessageId: randomUUID(),
@@ -411,7 +404,7 @@ describe('S3: sending a file (criterion 20)', () => {
     await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
     await store.put('media/v1', Buffer.from('mp4'), 'video/mp4');
     await store.put(videoThumbKey('media/v1'), Buffer.from('jpg'), 'image/jpeg');
-    const ref = { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId };
+    const ref = { numberId: n.id, companyId: n.companyId };
     const sent = await enqueueSend(
       h.redis,
       {
@@ -449,7 +442,6 @@ describe('S3: sending a file (criterion 20)', () => {
       h.redis,
       {
         numberId: n.id,
-        agencyId: n.agencyId,
         companyId: n.companyId,
         to: '5511888887777',
         text: 'foto',
@@ -461,7 +453,6 @@ describe('S3: sending a file (criterion 20)', () => {
       h.redis,
       {
         numberId: n.id,
-        agencyId: n.agencyId,
         companyId: n.companyId,
         to: '5511888887777',
         media: { key: 'media/nope', kind: 'document', mimetype: 'application/pdf' },

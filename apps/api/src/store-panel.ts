@@ -1,4 +1,4 @@
-import { type Db, hearPanel, pinnedPanel, withTenant } from '@superbaileys/db';
+import { type Db, hearPanel, pinHolds, pinnedPanel, withTenant } from '@superbaileys/db';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import { isHttps, requestHost } from './session.js';
 
@@ -10,7 +10,7 @@ import { isHttps, requestHost } from './session.js';
 export async function learnPanel(
   c: { db: Db; log: Pick<FastifyBaseLogger, 'warn'> },
   req: FastifyRequest,
-  s: { storeId: string; agencyId: string; companyId: string; panelHeard: string | null },
+  s: { storeId: string; companyId: string; panelHeard: string | null },
   by: 'message' | 'reading',
 ): Promise<void> {
   const host = requestHost(req);
@@ -19,8 +19,7 @@ export async function learnPanel(
   if (by === 'reading' && s.panelHeard !== null) return;
   try {
     const pin = await pinnedPanel(c.db, host);
-    if (pin && (pin.agencyId !== s.agencyId || (pin.companyId && pin.companyId !== s.companyId)))
-      return;
+    if (!(await pinHolds(c.db, pin, s.companyId))) return;
     const ctx = { companyIds: [s.companyId] };
     await withTenant(c.db, ctx, (tx) => hearPanel(tx, s.storeId, origin, by));
   } catch {

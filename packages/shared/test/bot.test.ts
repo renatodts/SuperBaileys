@@ -4,7 +4,6 @@ import { botEnterSchema, botJobId } from '../src/bot.js';
 // 75-queue-bot: one job per entry in a queue, however many sweeps see it.
 const job = {
   type: 'bot.enter' as const,
-  agencyId: '00000000-0000-4000-8000-000000000001',
   companyId: '00000000-0000-4000-8000-000000000002',
   conversationId: '00000000-0000-4000-8000-000000000003',
   enteredAt: '2026-12-22T10:00:00.123Z',

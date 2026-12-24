@@ -64,11 +64,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   const ids = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(schema.users)
       .values({ name: 'Admin', email: 'a@x.test', passwordHash: 'x' })
@@ -85,7 +81,6 @@ beforeAll(async () => {
   const actor = {
     id: ids.user,
     name: 'Admin',
-    agencyId: number.agencyId,
     roleIn: () => 'admin' as const,
   };
   const flow: Flow = {
@@ -125,7 +120,6 @@ async function call(known = false) {
   if (known) {
     await withSystem(owner.db, (tx) =>
       tx.insert(schema.contacts).values({
-        agencyId: number.agencyId,
         companyId: number.companyId,
         name: 'Bia',
         phone,
@@ -133,7 +127,7 @@ async function call(known = false) {
       }),
     );
   }
-  const tenant = { agencyId: number.agencyId, companyId: number.companyId };
+  const tenant = { companyId: number.companyId };
   const r = await receiveWebhook(app.db, cipher, tenant, webhookId, {
     secret: '',
     body: Buffer.from(JSON.stringify({ telefone: phone, pedido: 'segredo-77' })),

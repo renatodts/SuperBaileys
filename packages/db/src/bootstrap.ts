@@ -89,7 +89,6 @@ export async function completeSetup(
       .returning();
     if (!u) throw new Error('setup insert failed');
     await tx.insert(auditLog).values({
-      agencyId: null,
       actorUserId: u.id,
       actorName: u.name,
       action: 'setup.completed',

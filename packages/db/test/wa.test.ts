@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
-import { agencies, companies, waAuthKeys, waNumbers } from '../src/schema.js';
+import { companies, waAuthKeys, waNumbers } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import {
   applyWaStatus,
@@ -27,26 +27,12 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
-    const [a, b] = await tx
-      .insert(agencies)
-      .values([
-        { name: 'A', slug: 'a' },
-        { name: 'B', slug: 'b' },
-      ])
-      .returning();
-    if (!a || !b) throw new Error('seed');
     const [x, y, z] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-        { agencyId: b.id, name: 'Z' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }, { name: 'Z' }])
       .returning();
     if (!x || !y || !z) throw new Error('seed');
     Object.assign(ids, {
-      agencyA: a.id,
-      agencyB: b.id,
       companyX: x.id,
       companyY: y.id,
       companyZ: z.id,
@@ -70,7 +56,6 @@ describe('wa_numbers registration (criterion 1)', () => {
   it('creates an idle, stopped number under the company and its agency', async () => {
     const n = await addNumber(ids.companyX, 'Vendas');
     expect(n).toMatchObject({
-      agencyId: ids.agencyA,
       companyId: ids.companyX,
       label: 'Vendas',
       desiredState: 'stopped',
@@ -93,7 +78,6 @@ describe('tenant isolation of numbers and keys (criterion 7)', () => {
       tx.insert(waAuthKeys).values(
         [x, y, z].map((n) => ({
           numberId: n.id,
-          agencyId: n.agencyId,
           companyId: n.companyId,
           type: 'creds',
           keyId: 'creds',
@@ -117,7 +101,6 @@ describe('tenant isolation of numbers and keys (criterion 7)', () => {
       withSystem(owner.db, (tx) =>
         tx.insert(waAuthKeys).values({
           numberId: x.id,
-          agencyId: ids.agencyA,
           companyId: ids.companyY,
           type: 'creds',
           keyId: 'creds',
@@ -140,7 +123,6 @@ describe('tenant isolation of numbers and keys (criterion 7)', () => {
     expect(list.map((r) => r.id)).not.toContain(stopped.id);
     expect(list.find((r) => r.id === running.id)).toEqual({
       id: running.id,
-      agencyId: ids.agencyB,
       companyId: ids.companyZ,
       desiredState: 'running',
       desiredVersion: 1,
@@ -178,7 +160,6 @@ describe('credential encryption (criterion 6)', () => {
 describe('session status bookkeeping (criterion 4)', () => {
   const base = (n: WaNumber, token: string, at: Date) => ({
     numberId: n.id,
-    agencyId: n.agencyId,
     companyId: n.companyId,
     sessionToken: token,
     gatewayId: 'gw-a',
@@ -248,7 +229,6 @@ describe('session status bookkeeping (criterion 4)', () => {
     const n = await addNumber(ids.companyX);
     const changed = await applyWaStatus(app.db, {
       ...base(n, 'tokenCCCC', new Date()),
-      agencyId: ids.agencyB,
       companyId: ids.companyZ,
       sessionStart: true,
       status: 'connected',

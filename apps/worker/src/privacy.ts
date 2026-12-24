@@ -48,8 +48,8 @@ export async function processPrivacy(
   const total: PrivacyResult = { deleted: 0, failed: 0 };
   // files of who was erased first: nobody else's long day delays them
   const { store } = o;
-  for (const { agencyId, companyId } of store ? await companiesWithFilesDue(db) : []) {
-    const ctx = { agencyId, companyIds: [companyId] };
+  for (const { companyId } of store ? await companiesWithFilesDue(db) : []) {
+    const ctx = { companyIds: [companyId] };
     try {
       for (;;) {
         const keys = await withTenant(db, ctx, (tx) => claimFiles(tx, companyId));

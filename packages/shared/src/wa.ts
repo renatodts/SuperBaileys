@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { forOldReaders, ofCompany } from './legacy-names.js';
 import { waPollSchema, waSpecialSchema } from './special.js';
 
 /**
@@ -68,7 +69,6 @@ const iso = z.string().datetime();
 
 const tenant = {
   numberId: uuid,
-  agencyId: uuid,
   companyId: uuid,
   at: iso,
 };
@@ -86,19 +86,21 @@ export const WA_SESSION_STATUSES = [
   'heartbeat',
 ] as const;
 
-export const waSessionStatusSchema = z.object({
-  type: z.literal('wa.session.status'),
-  ...tenant,
-  sessionToken: z.string().min(8),
-  sessionStart: z.boolean(),
-  gatewayId: z.string().min(1),
-  status: z.enum(WA_SESSION_STATUSES),
-  reason: z.string().optional(),
-  qr: z.string().optional(),
-  pairingCode: z.string().optional(),
-  phone: z.string().regex(/^\d+$/).optional(),
-  attempt: z.number().int().optional(),
-});
+export const waSessionStatusSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.session.status'),
+    ...tenant,
+    sessionToken: z.string().min(8),
+    sessionStart: z.boolean(),
+    gatewayId: z.string().min(1),
+    status: z.enum(WA_SESSION_STATUSES),
+    reason: z.string().optional(),
+    qr: z.string().optional(),
+    pairingCode: z.string().optional(),
+    phone: z.string().regex(/^\d+$/).optional(),
+    attempt: z.number().int().optional(),
+  }),
+);
 export type WaSessionStatus = z.infer<typeof waSessionStatusSchema>;
 
 export const WA_MESSAGE_KINDS = [
@@ -113,59 +115,61 @@ export const WA_MESSAGE_KINDS = [
   'other',
 ] as const;
 
-export const waInboundSchema = z.object({
-  type: z.literal('wa.message.inbound'),
-  ...tenant,
-  waMessageId: z.string().min(1),
-  chatJid: z.string().min(1),
-  chatJidAlt: z.string().optional(),
-  fromMe: z.boolean(),
-  pushName: z.string().optional(),
-  /** WhatsApp's message time, seconds since epoch. */
-  timestamp: z.number().int().nonnegative(),
-  kind: z.enum(WA_MESSAGE_KINDS),
-  text: z.string().optional(),
-  caption: z.string().optional(),
-  media: z
-    .object({
-      mimetype: z.string().optional(),
-      fileName: z.string().optional(),
-      fileLength: z.number().nonnegative().optional(),
-      seconds: z.number().nonnegative().optional(),
-      ptt: z.boolean().optional(),
-      directPath: z.string().optional(),
-      mediaKey: z.string().optional(),
-    })
-    .optional(),
-  location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
-  /** Menus, polls, contact cards (AD-081); a bad one parses as absent, never drops the message. */
-  special: waSpecialSchema.optional().catch(undefined),
-  quotedId: z.string().optional(),
-  /** WhatsApp's forwarding score (14-forwarded); a bad value parses as absent, never drops the message. */
-  forwardingScore: z.number().int().positive().optional().catch(undefined),
-  /** True when WhatsApp delivered it in the offline batch (upsert type `append`). */
-  offline: z.boolean(),
-  /** Group messages only (24-wa-groups): who wrote it, as WhatsApp addresses them. */
-  sender: z
-    .object({
-      jid: z.string().min(1),
-      altJid: z.string().optional(),
-      pushName: z.string().optional(),
-    })
-    .optional(),
-  /** JIDs the message mentions (`contextInfo.mentionedJid`). */
-  mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
-  /** The message mentions the business number. */
-  mentionsMe: z.boolean().optional(),
-  /** The message mentions everyone. */
-  mentionAll: z.boolean().optional(),
-  /** The message quotes a message of the business number. */
-  repliesToMe: z.boolean().optional(),
-  /** Author of the quoted message (`contextInfo.participant`). */
-  quotedParticipant: z.string().optional(),
-  /** `fromMe` only: the Business app sent it by itself, a greeting or away message (AD-086). */
-  automatic: z.boolean().optional().catch(undefined),
-});
+export const waInboundSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.message.inbound'),
+    ...tenant,
+    waMessageId: z.string().min(1),
+    chatJid: z.string().min(1),
+    chatJidAlt: z.string().optional(),
+    fromMe: z.boolean(),
+    pushName: z.string().optional(),
+    /** WhatsApp's message time, seconds since epoch. */
+    timestamp: z.number().int().nonnegative(),
+    kind: z.enum(WA_MESSAGE_KINDS),
+    text: z.string().optional(),
+    caption: z.string().optional(),
+    media: z
+      .object({
+        mimetype: z.string().optional(),
+        fileName: z.string().optional(),
+        fileLength: z.number().nonnegative().optional(),
+        seconds: z.number().nonnegative().optional(),
+        ptt: z.boolean().optional(),
+        directPath: z.string().optional(),
+        mediaKey: z.string().optional(),
+      })
+      .optional(),
+    location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+    /** Menus, polls, contact cards (AD-081); a bad one parses as absent, never drops the message. */
+    special: waSpecialSchema.optional().catch(undefined),
+    quotedId: z.string().optional(),
+    /** WhatsApp's forwarding score (14-forwarded); a bad value parses as absent, never drops the message. */
+    forwardingScore: z.number().int().positive().optional().catch(undefined),
+    /** True when WhatsApp delivered it in the offline batch (upsert type `append`). */
+    offline: z.boolean(),
+    /** Group messages only (24-wa-groups): who wrote it, as WhatsApp addresses them. */
+    sender: z
+      .object({
+        jid: z.string().min(1),
+        altJid: z.string().optional(),
+        pushName: z.string().optional(),
+      })
+      .optional(),
+    /** JIDs the message mentions (`contextInfo.mentionedJid`). */
+    mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
+    /** The message mentions the business number. */
+    mentionsMe: z.boolean().optional(),
+    /** The message mentions everyone. */
+    mentionAll: z.boolean().optional(),
+    /** The message quotes a message of the business number. */
+    repliesToMe: z.boolean().optional(),
+    /** Author of the quoted message (`contextInfo.participant`). */
+    quotedParticipant: z.string().optional(),
+    /** `fromMe` only: the Business app sent it by itself, a greeting or away message (AD-086). */
+    automatic: z.boolean().optional().catch(undefined),
+  }),
+);
 export type WaInbound = z.infer<typeof waInboundSchema>;
 
 export const WA_MESSAGE_CHANGES = [
@@ -183,43 +187,45 @@ export const WA_MESSAGE_CHANGES = [
   'poll_vote',
 ] as const;
 
-export const waMessageUpdateSchema = z.object({
-  type: z.literal('wa.message.update'),
-  ...tenant,
-  /** Absent only for a send that failed before WhatsApp gave it an id. */
-  waMessageId: z.string().optional(),
-  chatJid: z.string().optional(),
-  fromMe: z.boolean().optional(),
-  change: z.enum(WA_MESSAGE_CHANGES),
-  text: z.string().optional(),
-  emoji: z.string().optional(),
-  reactorJid: z.string().optional(),
-  reason: z.string().optional(),
-  clientMessageId: uuid.optional(),
-  /** `edited`: the new structure of a special message. */
-  special: waSpecialSchema.optional().catch(undefined),
-  vote: z
-    .object({
-      /** `me` (the business), `contact` (the customer of a one-to-one chat) or a group member's id. */
-      voter: z.string().min(1),
-      /** A group member's other id (phone or LID). */
-      voterAlt: z.string().min(1).optional(),
-      /** SHA-256 (hex) of each chosen option's name; empty when the vote was removed. */
-      hashes: z.array(z.string().length(64)).max(100),
-      at: iso,
-    })
-    .optional(),
-  media: z
-    .object({
-      status: z.enum(['stored', 'failed']),
-      key: z.string().min(1).optional(),
-      size: z.number().int().nonnegative().optional(),
-      reason: z.string().optional(),
-      /** `at` of the fetch job: a failure never touches a later request (AD-077). */
-      askedAt: z.string().datetime().optional(),
-    })
-    .optional(),
-});
+export const waMessageUpdateSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.message.update'),
+    ...tenant,
+    /** Absent only for a send that failed before WhatsApp gave it an id. */
+    waMessageId: z.string().optional(),
+    chatJid: z.string().optional(),
+    fromMe: z.boolean().optional(),
+    change: z.enum(WA_MESSAGE_CHANGES),
+    text: z.string().optional(),
+    emoji: z.string().optional(),
+    reactorJid: z.string().optional(),
+    reason: z.string().optional(),
+    clientMessageId: uuid.optional(),
+    /** `edited`: the new structure of a special message. */
+    special: waSpecialSchema.optional().catch(undefined),
+    vote: z
+      .object({
+        /** `me` (the business), `contact` (the customer of a one-to-one chat) or a group member's id. */
+        voter: z.string().min(1),
+        /** A group member's other id (phone or LID). */
+        voterAlt: z.string().min(1).optional(),
+        /** SHA-256 (hex) of each chosen option's name; empty when the vote was removed. */
+        hashes: z.array(z.string().length(64)).max(100),
+        at: iso,
+      })
+      .optional(),
+    media: z
+      .object({
+        status: z.enum(['stored', 'failed']),
+        key: z.string().min(1).optional(),
+        size: z.number().int().nonnegative().optional(),
+        reason: z.string().optional(),
+        /** `at` of the fetch job: a failure never touches a later request (AD-077). */
+        askedAt: z.string().datetime().optional(),
+      })
+      .optional(),
+  }),
+);
 export type WaMessageUpdate = z.infer<typeof waMessageUpdateSchema>;
 
 /** Digits of a phone number, a user JID (phone or LID) or a group JID. Broadcasts are refused. */
@@ -227,67 +233,72 @@ export const waRecipientSchema = z
   .string()
   .regex(/^(\d{8,15}|\d{8,15}@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/, 'invalid_recipient');
 
-export const waSendSchema = z
-  .object({
-    type: z.literal('wa.message.send'),
-    ...tenant,
-    clientMessageId: uuid,
-    to: z.string().min(1),
-    /**
-     * The message, or the caption when `media` is set (then it may be absent): 4096 typed
-     * characters and the attendant's signature line (57-inbox-replies).
-     */
-    text: z.string().min(1).max(4200).optional(),
-    quotedId: z.string().optional(),
-    /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
-    quoted: z
-      .object({
-        id: z.string().min(1),
-        fromMe: z.boolean(),
-        text: z.string().max(4096),
-        /** In a group: the quoted message's author (24-wa-groups criterion 18). */
-        participant: z.string().min(1).optional(),
-      })
-      .optional(),
-    /** In a group: the JIDs the text mentions (24-wa-groups door 4). */
-    mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
-    /** A poll to send, without `text`, so a gateway that does not know it reports a failure. */
-    poll: waPollSchema.optional(),
-    /** A file in S3 to send (04-inbox-media door 3). */
-    media: z
-      .object({
-        key: z.string().min(1),
-        kind: z.enum(['image', 'audio', 'document', 'video', 'sticker']),
-        mimetype: z.string().min(1),
-        fileName: z.string().max(200).optional(),
-        ptt: z.boolean().optional(),
-        seconds: z.number().int().nonnegative().optional(),
-      })
-      .optional(),
-    expiresAt: iso,
-  })
-  .refine((m) => m.media !== undefined || m.poll !== undefined || m.text !== undefined, {
-    message: 'text_required',
-    path: ['text'],
-  });
+export const waSendSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('wa.message.send'),
+      ...tenant,
+      clientMessageId: uuid,
+      to: z.string().min(1),
+      /**
+       * The message, or the caption when `media` is set (then it may be absent): 4096 typed
+       * characters and the attendant's signature line (57-inbox-replies).
+       */
+      text: z.string().min(1).max(4200).optional(),
+      quotedId: z.string().optional(),
+      /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
+      quoted: z
+        .object({
+          id: z.string().min(1),
+          fromMe: z.boolean(),
+          text: z.string().max(4096),
+          /** In a group: the quoted message's author (24-wa-groups criterion 18). */
+          participant: z.string().min(1).optional(),
+        })
+        .optional(),
+      /** In a group: the JIDs the text mentions (24-wa-groups door 4). */
+      mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
+      /** A poll to send, without `text`, so a gateway that does not know it reports a failure. */
+      poll: waPollSchema.optional(),
+      /** A file in S3 to send (04-inbox-media door 3). */
+      media: z
+        .object({
+          key: z.string().min(1),
+          kind: z.enum(['image', 'audio', 'document', 'video', 'sticker']),
+          mimetype: z.string().min(1),
+          fileName: z.string().max(200).optional(),
+          ptt: z.boolean().optional(),
+          seconds: z.number().int().nonnegative().optional(),
+        })
+        .optional(),
+      expiresAt: iso,
+    })
+    .refine((m) => m.media !== undefined || m.poll !== undefined || m.text !== undefined, {
+      message: 'text_required',
+      path: ['text'],
+    }),
+);
 export type WaSend = z.infer<typeof waSendSchema>;
 
 /**
  * What every send job carries, whatever its version (59-inbox-media-v2 criterion 20): enough for a
  * gateway older than the api to report a job it cannot read as `failed`.
  */
-export const waSendRefSchema = z.object({
-  numberId: uuid,
-  agencyId: uuid,
-  companyId: uuid,
-  clientMessageId: uuid,
-});
+export const waSendRefSchema = ofCompany(
+  z.object({
+    numberId: uuid,
+    companyId: uuid,
+    clientMessageId: uuid,
+  }),
+);
 
-export const waSendExpirySchema = z.object({
-  type: z.literal('wa.message.expire'),
-  ...tenant,
-  clientMessageId: uuid,
-});
+export const waSendExpirySchema = ofCompany(
+  z.object({
+    type: z.literal('wa.message.expire'),
+    ...tenant,
+    clientMessageId: uuid,
+  }),
+);
 export type WaSendExpiry = z.infer<typeof waSendExpirySchema>;
 
 /** Phone digits or user JID -> the JID Baileys sends to; null when it is not a valid recipient. */
@@ -298,7 +309,6 @@ export function toRecipientJid(to: string): string | null {
 
 export interface EnqueueSendInput {
   numberId: string;
-  agencyId: string;
   companyId: string;
   to: string;
   /** Required unless `media` or `poll` is set; with `media` it is the caption. */
@@ -334,7 +344,6 @@ export async function enqueueSend(
   const job = waSendSchema.parse({
     type: 'wa.message.send',
     numberId: input.numberId,
-    agencyId: input.agencyId,
     companyId: input.companyId,
     at: now.toISOString(),
     clientMessageId: input.clientMessageId ?? randomUUID(),
@@ -350,7 +359,7 @@ export async function enqueueSend(
   const send = new Queue(waSendQueueName(job.numberId), { connection, prefix });
   const expiry = new Queue(WA_QUEUES.sendExpiry, { connection, prefix });
   try {
-    await send.add(job.type, job, {
+    await send.add(job.type, await forOldReaders(job), {
       ...WA_JOB_OPTIONS,
       jobId: job.clientMessageId,
       ...(input.priority ? { priority: input.priority } : {}),
@@ -358,12 +367,11 @@ export async function enqueueSend(
     const expire: WaSendExpiry = {
       type: 'wa.message.expire',
       numberId: job.numberId,
-      agencyId: job.agencyId,
       companyId: job.companyId,
       at: job.at,
       clientMessageId: job.clientMessageId,
     };
-    await expiry.add(expire.type, expire, {
+    await expiry.add(expire.type, await forOldReaders(expire), {
       ...WA_JOB_OPTIONS,
       jobId: `exp-${job.clientMessageId}`,
       delay: Math.max(0, expiresAt.getTime() - now.getTime()),
@@ -390,30 +398,31 @@ export const WA_READ_JOB_OPTIONS = {
   backoff: { type: 'exponential', delay: 5_000 },
 } as const;
 
-export const waReadSchema = z.object({
-  type: z.literal('wa.message.read'),
-  ...tenant,
-  keys: z
-    .array(
-      z
-        .object({
-          chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/),
-          waMessageId: z.string().min(1),
-          /** The author, required in a group (24-wa-groups criterion 21). */
-          participant: z.string().min(1).optional(),
-        })
-        .refine((k) => !isGroupJid(k.chatJid) || !!k.participant, {
-          message: 'participant_required',
-        }),
-    )
-    .min(1)
-    .max(100),
-});
+export const waReadSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.message.read'),
+    ...tenant,
+    keys: z
+      .array(
+        z
+          .object({
+            chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/),
+            waMessageId: z.string().min(1),
+            /** The author, required in a group (24-wa-groups criterion 21). */
+            participant: z.string().min(1).optional(),
+          })
+          .refine((k) => !isGroupJid(k.chatJid) || !!k.participant, {
+            message: 'participant_required',
+          }),
+      )
+      .min(1)
+      .max(100),
+  }),
+);
 export type WaRead = z.infer<typeof waReadSchema>;
 
 export interface EnqueueReadInput {
   numberId: string;
-  agencyId: string;
   companyId: string;
   keys: WaRead['keys'];
 }
@@ -427,14 +436,16 @@ export async function enqueueRead(
   const job = waReadSchema.parse({
     type: 'wa.message.read',
     numberId: input.numberId,
-    agencyId: input.agencyId,
     companyId: input.companyId,
     at: (options.now ?? new Date()).toISOString(),
     keys: input.keys,
   });
   const queue = new Queue(waReadQueueName(job.numberId), { connection, prefix: options.prefix });
   try {
-    await queue.add(job.type, job, { ...WA_READ_JOB_OPTIONS, jobId: randomUUID() });
+    await queue.add(job.type, await forOldReaders(job), {
+      ...WA_READ_JOB_OPTIONS,
+      jobId: randomUUID(),
+    });
   } finally {
     await queue.close();
   }
@@ -452,28 +463,30 @@ export const waGroupParticipantSchema = z.object({
 
 export const WA_GROUP_UPDATE_KINDS = ['snapshot', 'patch', 'participants', 'all'] as const;
 
-export const waGroupUpdateSchema = z.object({
-  type: z.literal('wa.group.update'),
-  ...tenant,
-  kind: z.enum(WA_GROUP_UPDATE_KINDS),
-  /** Every kind but `all`. */
-  groupJid: z.string().regex(GROUP_JID_RE).optional(),
-  /** `all`: every group the number is in, from the session-open fetch (criterion 32). */
-  groupJids: z.array(z.string().regex(GROUP_JID_RE)).max(10_000).optional(),
-  subject: z.string().max(200).optional(),
-  description: z.string().max(4096).optional(),
-  announce: z.boolean().optional(),
-  restrict: z.boolean().optional(),
-  size: z.number().int().nonnegative().optional(),
-  selfAdmin: z.boolean().optional(),
-  participants: z
-    .array(waGroupParticipantSchema)
-    .max(MAX_MENTIONS * 2)
-    .optional(),
-  action: z.enum(['add', 'remove', 'promote', 'demote', 'modify']).optional(),
-  /** The business number itself was added, removed, promoted or demoted (criterion 31). */
-  self: z.enum(['added', 'removed', 'promoted', 'demoted']).optional(),
-});
+export const waGroupUpdateSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.group.update'),
+    ...tenant,
+    kind: z.enum(WA_GROUP_UPDATE_KINDS),
+    /** Every kind but `all`. */
+    groupJid: z.string().regex(GROUP_JID_RE).optional(),
+    /** `all`: every group the number is in, from the session-open fetch (criterion 32). */
+    groupJids: z.array(z.string().regex(GROUP_JID_RE)).max(10_000).optional(),
+    subject: z.string().max(200).optional(),
+    description: z.string().max(4096).optional(),
+    announce: z.boolean().optional(),
+    restrict: z.boolean().optional(),
+    size: z.number().int().nonnegative().optional(),
+    selfAdmin: z.boolean().optional(),
+    participants: z
+      .array(waGroupParticipantSchema)
+      .max(MAX_MENTIONS * 2)
+      .optional(),
+    action: z.enum(['add', 'remove', 'promote', 'demote', 'modify']).optional(),
+    /** The business number itself was added, removed, promoted or demoted (criterion 31). */
+    self: z.enum(['added', 'removed', 'promoted', 'demoted']).optional(),
+  }),
+);
 export type WaGroupUpdate = z.infer<typeof waGroupUpdateSchema>;
 
 // ---------------------------------------------------------------------------------------------
@@ -547,32 +560,36 @@ export const waHistoryAnchorSchema = z.object({
 });
 export type WaHistoryAnchor = z.infer<typeof waHistoryAnchorSchema>;
 
-export const waHistoryFetchSchema = z.object({
-  type: z.literal('wa.history.fetch'),
-  ...tenant,
-  conversationId: uuid,
-  chatJid: z.string().min(1),
-  /** The other form of the chat (phone jid or lid): an answer may come in either (criterion 18). */
-  chatJidAlt: z.string().min(1).optional(),
-  anchor: waHistoryAnchorSchema,
-  count: z.number().int().positive().max(WA_HISTORY_PAGE),
-  source: z.enum(['attendant', 'admin']),
-});
+export const waHistoryFetchSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.history.fetch'),
+    ...tenant,
+    conversationId: uuid,
+    chatJid: z.string().min(1),
+    /** The other form of the chat (phone jid or lid): an answer may come in either (criterion 18). */
+    chatJidAlt: z.string().min(1).optional(),
+    anchor: waHistoryAnchorSchema,
+    count: z.number().int().positive().max(WA_HISTORY_PAGE),
+    source: z.enum(['attendant', 'admin']),
+  }),
+);
 export type WaHistoryFetch = z.infer<typeof waHistoryFetchSchema>;
 
 export const WA_HISTORY_OUTCOMES = ['received', 'empty', 'timeout', 'failed'] as const;
 
-export const waHistoryBatchSchema = z.object({
-  type: z.literal('wa.history.batch'),
-  ...tenant,
-  chatJid: z.string().min(1),
-  /** Set when the batch answers an on-demand request (criteria 15, 16, 18). */
-  conversationId: uuid.optional(),
-  outcome: z.enum(WA_HISTORY_OUTCOMES).optional(),
-  /** The oldest raw item WhatsApp returned for the chat, storable or not (criterion 18). */
-  oldest: waHistoryAnchorSchema.optional(),
-  messages: z.array(waInboundSchema).max(WA_HISTORY_PAGE),
-});
+export const waHistoryBatchSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.history.batch'),
+    ...tenant,
+    chatJid: z.string().min(1),
+    /** Set when the batch answers an on-demand request (criteria 15, 16, 18). */
+    conversationId: uuid.optional(),
+    outcome: z.enum(WA_HISTORY_OUTCOMES).optional(),
+    /** The oldest raw item WhatsApp returned for the chat, storable or not (criterion 18). */
+    oldest: waHistoryAnchorSchema.optional(),
+    messages: z.array(waInboundSchema).max(WA_HISTORY_PAGE),
+  }),
+);
 export type WaHistoryBatch = z.infer<typeof waHistoryBatchSchema>;
 
 // ---------------------------------------------------------------------------------------------
@@ -598,11 +615,13 @@ export const waContactNameSchema = z.object({
 });
 export type WaContactName = z.infer<typeof waContactNameSchema>;
 
-export const waContactNamesSchema = z.object({
-  type: z.literal('wa.contact.names'),
-  ...tenant,
-  entries: z.array(waContactNameSchema).min(1).max(WA_CONTACT_NAMES_PAGE),
-});
+export const waContactNamesSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.contact.names'),
+    ...tenant,
+    entries: z.array(waContactNameSchema).min(1).max(WA_CONTACT_NAMES_PAGE),
+  }),
+);
 export type WaContactNames = z.infer<typeof waContactNamesSchema>;
 
 /** Queues one conversation's on-demand request; a waiting or running one is not doubled (criterion 14). */
@@ -622,7 +641,7 @@ export async function enqueueHistoryFetch(
     prefix: options.prefix,
   });
   try {
-    await queue.add(job.type, job, {
+    await queue.add(job.type, await forOldReaders(job), {
       ...WA_HISTORY_JOB_OPTIONS,
       jobId: waHistoryJobId(job.conversationId),
       priority: WA_HISTORY_PRIORITY[job.source],
@@ -651,12 +670,14 @@ export const WA_PRESENCE_JOB_OPTIONS = {
 /** Only chat states: never `available`, which would stop the business phone's notifications. */
 export const WA_PRESENCE_STATES = ['composing', 'paused'] as const;
 
-export const waPresenceSchema = z.object({
-  type: z.literal('wa.presence'),
-  ...tenant,
-  to: waRecipientSchema,
-  state: z.enum(WA_PRESENCE_STATES),
-});
+export const waPresenceSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.presence'),
+    ...tenant,
+    to: waRecipientSchema,
+    state: z.enum(WA_PRESENCE_STATES),
+  }),
+);
 export type WaPresence = z.infer<typeof waPresenceSchema>;
 
 /**
@@ -664,16 +685,18 @@ export type WaPresence = z.infer<typeof waPresenceSchema>;
  * while an attendant looks at the conversation, and only for a number whose admin switched it on,
  * because the number stays online meanwhile (AD-068).
  */
-export const waPresenceWatchSchema = z.object({
-  type: z.literal('wa.presence.watch'),
-  ...tenant,
-  conversationId: uuid,
-  /** The customer's phone and LID addresses: WhatsApp may name the chat by either. */
-  jids: z
-    .array(z.string().regex(/^(\d{8,15}@s\.whatsapp\.net|\d+@lid)$/))
-    .min(1)
-    .max(2),
-});
+export const waPresenceWatchSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.presence.watch'),
+    ...tenant,
+    conversationId: uuid,
+    /** The customer's phone and LID addresses: WhatsApp may name the chat by either. */
+    jids: z
+      .array(z.string().regex(/^(\d{8,15}@s\.whatsapp\.net|\d+@lid)$/))
+      .min(1)
+      .max(2),
+  }),
+);
 export type WaPresenceWatch = z.infer<typeof waPresenceWatchSchema>;
 
 /** How long one watch holds; the open conversation renews it every 20 s. */
@@ -687,12 +710,14 @@ export const waLookupQueueName = (numberId: string) => `wa-lookup-${numberId}`;
 /** A webhook call older than this starts nothing (criterion 27), so its lookup is dropped too. */
 export const WA_LOOKUP_MAX_AGE_MS = 10 * 60_000;
 
-export const waLookupSchema = z.object({
-  type: z.literal('wa.lookup'),
-  ...tenant,
-  callId: uuid,
-  phone: z.string().regex(/^\d{8,15}$/),
-});
+export const waLookupSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.lookup'),
+    ...tenant,
+    callId: uuid,
+    phone: z.string().regex(/^\d{8,15}$/),
+  }),
+);
 export type WaLookup = z.infer<typeof waLookupSchema>;
 
 export async function enqueueLookup(
@@ -707,7 +732,7 @@ export async function enqueueLookup(
   });
   const queue = new Queue(waLookupQueueName(job.numberId), { connection, prefix: options.prefix });
   try {
-    await queue.add(job.type, job, {
+    await queue.add(job.type, await forOldReaders(job), {
       removeOnComplete: true,
       removeOnFail: true,
       jobId: `wa-lookup-${job.callId}`,
@@ -755,7 +780,10 @@ async function addPresence<T extends WaPresence | WaPresenceWatch>(
     prefix: options.prefix,
   });
   try {
-    await queue.add(job.type, job, { ...WA_PRESENCE_JOB_OPTIONS, jobId: randomUUID() });
+    await queue.add(job.type, await forOldReaders(job), {
+      ...WA_PRESENCE_JOB_OPTIONS,
+      jobId: randomUUID(),
+    });
   } finally {
     await queue.close();
   }

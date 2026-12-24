@@ -8,8 +8,8 @@ import {
   presetOf,
 } from '@superbaileys/ai/rules';
 import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
-import { type AuditActor, audit, LATER_AGENCY } from './accounts.js';
+import { and, asc, count, eq, gte, inArray, lt, ne, not, sql } from 'drizzle-orm';
+import { type AuditActor, audit } from './accounts.js';
 import {
   agentMcpPicks,
   agentMcpView,
@@ -34,9 +34,9 @@ import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { shutByOrganization } from './legacy-organizations.js';
 import { getMode } from './mode.js';
 import {
-  agencies,
   aiAgentSkills,
   aiAgents,
   aiConnections,
@@ -355,8 +355,7 @@ export async function platformConnections(
   const workspaces = await tx
     .select({ id: companies.id, name: companies.name })
     .from(companies)
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
-    .where(and(eq(companies.status, 'active'), eq(agencies.status, 'active')))
+    .where(and(eq(companies.status, 'active'), not(shutByOrganization)))
     .orderBy(asc(companies.name), asc(companies.id));
   return { connections: await itemsOf(tx, cfg, rows), workspaces };
 }
@@ -406,16 +405,9 @@ export async function createConnection(
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiConnections);
   if (Number(n) >= CONNECTION_LIMIT) throw new InboxError(409, 'limit_reached');
   if (await nameTaken(tx, name)) throw new InboxError(409, 'name_taken');
-  // the version before finds it only through its organization, if there is just one
-  const owners = await tx
-    .select({ id: agencies.id })
-    .from(agencies)
-    .where(ne(agencies.id, LATER_AGENCY))
-    .limit(2);
   const [row] = await tx
     .insert(aiConnections)
     .values({
-      agencyId: owners.length === 1 ? owners[0]?.id : null,
       name,
       preset,
       baseUrl,
@@ -451,7 +443,6 @@ export async function createConnection(
     );
   }
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_connection.create',
     targetType: 'ai_connection',
     targetId: row.id,
@@ -557,7 +548,6 @@ export async function updateConnection(
       .returning();
     if (updated) stored = updated;
     await audit(tx, a, {
-      agencyId: null,
       action: 'ai_connection.update',
       targetType: 'ai_connection',
       targetId: id,
@@ -609,7 +599,6 @@ async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): P
   const settings = await tx
     .select({
       id: aiTranscription.id,
-      agencyId: aiTranscription.agencyId,
       companyId: aiTranscription.companyId,
       enabled: aiTranscription.enabled,
       company: companies.name,
@@ -650,7 +639,6 @@ async function release(tx: Tx, a: AuditActor, id: string, companyId?: string): P
   for (const s of settings) {
     await tx.delete(aiTranscription).where(eq(aiTranscription.id, s.id));
     await audit(tx, a, {
-      agencyId: s.agencyId,
       companyId: s.companyId,
       action: 'transcription.update',
       targetType: 'company',
@@ -673,7 +661,6 @@ export async function deleteConnection(tx: Tx, a: AuditActor, id: string): Promi
   await release(tx, a, id);
   await tx.delete(aiConnections).where(eq(aiConnections.id, id));
   await audit(tx, a, {
-    agencyId: null,
     action: 'ai_connection.delete',
     targetType: 'ai_connection',
     targetId: id,
@@ -697,7 +684,7 @@ export async function allowConnection(
     .for('key share');
   if (!row) throw new InboxError(404, 'not_found');
   const [workspace] = await tx
-    .select({ name: companies.name, agencyId: companies.agencyId })
+    .select({ name: companies.name })
     .from(companies)
     .where(eq(companies.id, workspaceId));
   if (!workspace) throw new InboxError(404, 'not_found');
@@ -720,7 +707,6 @@ export async function allowConnection(
   }
   if (changed.length === 0) return;
   await audit(tx, a, {
-    agencyId: workspace.agencyId,
     companyId: workspaceId,
     action: allowed ? 'ai_connection.allow' : 'ai_connection.disallow',
     targetType: 'ai_connection',
@@ -784,7 +770,6 @@ export async function platformConnection(
 // ------------------------------------------------------------------ usage (criteria 25, 28, 33)
 
 export interface UsageRow {
-  agencyId: string;
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
@@ -1047,7 +1032,7 @@ export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promi
 
 async function lockCompanyAgents(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
@@ -1086,7 +1071,6 @@ export async function createAiAgent(
     .insert(aiAgents)
     .values({
       ...(input.id ? { id: input.id } : {}),
-      agencyId: co.agencyId,
       companyId: co.id,
       name,
       connectionId: conn.id,
@@ -1096,7 +1080,6 @@ export async function createAiAgent(
     .returning({ id: aiAgents.id });
   if (!row) throw new Error('agent not stored');
   await audit(tx, a, {
-    agencyId: co.agencyId,
     companyId: co.id,
     action: 'ai_agent.create',
     targetType: 'ai_agent',
@@ -1234,7 +1217,6 @@ export async function updateAiAgent(
     .where(eq(aiAgents.id, id))
     .returning();
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'ai_agent.update',
     targetType: 'ai_agent',
@@ -1261,7 +1243,6 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
   const [row] = await tx
     .insert(aiAgents)
     .values({
-      agencyId: src.agencyId,
       companyId: src.companyId,
       name,
       connectionId: src.connectionId,
@@ -1292,7 +1273,6 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
   // 35-mcp-servers criterion 21: the copy keeps the MCP picks
   await setAgentMcp(tx, { ...src, id: row.id }, await agentMcpPicks(tx, src.id));
   await audit(tx, a, {
-    agencyId: src.agencyId,
     companyId: src.companyId,
     action: 'ai_agent.create',
     targetType: 'ai_agent',
@@ -1309,7 +1289,6 @@ export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<voi
   if (flows > 0) throw new InboxError(409, 'agent_in_use', { flows });
   await tx.delete(aiAgents).where(eq(aiAgents.id, id));
   await audit(tx, a, {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     action: 'ai_agent.delete',
     targetType: 'ai_agent',
@@ -1370,7 +1349,6 @@ export async function putAiAutofill(
       .set({ aiAutofill: enabled, updatedAt: new Date() })
       .where(eq(companies.id, companyId));
     await audit(tx, a, {
-      agencyId: co.agencyId,
       companyId: co.id,
       action: 'company.ai_autofill',
       targetType: 'company',

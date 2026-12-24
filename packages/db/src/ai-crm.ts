@@ -346,7 +346,6 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
         .set({ name: value, updatedAt: new Date() })
         .where(eq(contacts.id, c.id));
       await audit(tx, w.actor, {
-        agencyId: c.agencyId,
         companyId: c.companyId,
         action: 'contact.update',
         targetType: 'contact',
@@ -374,7 +373,6 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
       .set({ customFields: fields, updatedAt: new Date() })
       .where(eq(contacts.id, c.id));
     await audit(tx, w.actor, {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       action: 'contact.update',
       targetType: 'contact',
@@ -403,7 +401,7 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
   const rows = on
     ? await tx
         .insert(contactTags)
-        .values({ contactId: c.id, tagId: t.id, agencyId: c.agencyId, companyId: c.companyId })
+        .values({ contactId: c.id, tagId: t.id, companyId: c.companyId })
         .onConflictDoNothing()
         .returning({ tagId: contactTags.tagId })
     : await tx
@@ -412,7 +410,6 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
         .returning({ tagId: contactTags.tagId });
   if (rows.length > 0) {
     await audit(tx, w.actor, {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       action: on ? 'contact.tag_add' : 'contact.tag_remove',
       targetType: 'contact',
@@ -460,7 +457,6 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
 /** An internal note signed with the AI agent and the flow; no `conversations` column changes. */
 async function insertNote(w: WriteCtx, text: string, extra: Record<string, unknown> = {}) {
   await w.tx.insert(messages).values({
-    agencyId: w.contact.agencyId,
     companyId: w.contact.companyId,
     conversationId: w.conversationId,
     waNumberId: w.waNumberId,
@@ -727,7 +723,6 @@ async function fillDeal(
   }
   for (const detail of details) {
     await audit(tx, w.actor, {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       action: 'deal.update',
       targetType: 'deal',
@@ -820,7 +815,6 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
       })
       .where(eq(deals.id, deal.id));
     await audit(tx, w.actor, {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       action: 'deal.move',
       targetType: 'deal',

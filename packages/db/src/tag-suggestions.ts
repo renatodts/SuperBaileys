@@ -44,7 +44,7 @@ export const NAME_QUIET_DAYS = 30;
 export const PAIR_QUIET_DAYS = 90;
 export const PAIRS_LISTED = 100;
 
-type Tenant = { agencyId: string; companyId: string };
+type Tenant = { companyId: string };
 type Suggestion = typeof tagSuggestions.$inferSelect;
 
 export const lockSuggestions = (tx: Tx, companyId: string) =>
@@ -91,7 +91,7 @@ export async function suggestTag(
   ) {
     return { kind: 'invalid' };
   }
-  const { agencyId, companyId } = contact;
+  const { companyId } = contact;
   const nameKey = tagKey(name);
   await lockSuggestions(tx, companyId);
   const all = await tx.select().from(tags).where(eq(tags.companyId, companyId));
@@ -127,11 +127,11 @@ export async function suggestTag(
         .set(listed ? { status: 'open' } : { status: 'open', dismissedAt: null, name })
         .where(eq(tagSuggestions.id, known.s.id))
         .returning()
-    : await tx.insert(tagSuggestions).values({ agencyId, companyId, name, nameKey }).returning();
+    : await tx.insert(tagSuggestions).values({ companyId, name, nameKey }).returning();
   if (!s) throw new Error('suggestion not stored');
   await tx
     .insert(tagSuggestionContacts)
-    .values({ suggestionId: s.id, contactId: contact.id, agencyId, companyId });
+    .values({ suggestionId: s.id, contactId: contact.id, companyId });
   return { kind: 'added', name: s.name };
 }
 
@@ -255,7 +255,7 @@ export async function applyTagSuggestion(
   id: string,
   input: { name?: string | undefined; color?: string | undefined } = {},
 ): Promise<TagApplied> {
-  const { agencyId, companyId } = await loadSuggestion(tx, actor, id);
+  const { companyId } = await loadSuggestion(tx, actor, id);
   await lockTags(tx, companyId);
   const linked = () =>
     tx
@@ -284,7 +284,7 @@ export async function applyTagSuggestion(
     all.find((t) => foldName(t.name) === foldName(name)) ??
     (await createTag(tx, actor, { companyId, name, color: input.color ?? 'gray' }));
   const added: string[] = [];
-  const by = { agencyId, companyId };
+  const by = { companyId };
   for (let i = 0; i < now.length; i += 1000) {
     const rows = await tx
       .insert(contactTags)
@@ -328,34 +328,33 @@ async function close(tx: Tx, id: string, set: Partial<typeof tagSuggestions.$inf
 
 /** `POST /tag-suggestions/:id/dismiss` (criterion 10). */
 export async function dismissTagSuggestion(tx: Tx, actor: Actor, id: string): Promise<Tenant> {
-  const { agencyId, companyId } = await loadSuggestion(tx, actor, id);
+  const { companyId } = await loadSuggestion(tx, actor, id);
   await lockSuggestions(tx, companyId);
   const s = await loadSuggestion(tx, actor, id);
   await close(tx, id, { status: 'dismissed', dismissedAt: new Date() });
   await audit(tx, actor, {
-    agencyId,
     companyId,
     action: 'tag.suggestion_dismiss',
     targetType: 'tag_suggestion',
     targetId: id,
     detail: { name: s.name },
   });
-  return { agencyId, companyId };
+  return { companyId };
 }
 
 // ------------------------------------------------------------------ similar tags (S3)
 
 /** Companies with tags to compare, for the daily job: ids only, active ones. */
 export async function companiesWithTags(db: Db): Promise<Tenant[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from companies_with_tags()`,
+  const rows = await db.execute<{ company_id: string }>(
+    sql`select company_id from companies_with_tags()`,
   );
-  return rows.map((r) => ({ agencyId: r.agency_id, companyId: r.company_id }));
+  return rows.map((r) => ({ companyId: r.company_id }));
 }
 
 /** Stores the pairs that look alike now (criteria 11, 12); returns whether the list changed. */
 export async function refreshSimilarTags(appDb: Db, t: Tenant): Promise<boolean> {
-  const { agencyId, companyId } = t;
+  const { companyId } = t;
   return withTenant(appDb, { companyIds: [companyId] }, async (tx) => {
     await lockSuggestions(tx, companyId);
     // held, so none is deleted while its pairs are stored
@@ -396,9 +395,7 @@ export async function refreshSimilarTags(appDb: Db, t: Tenant): Promise<boolean>
         .where(inArray(tagMergeSuggestions.id, again));
     }
     if (fresh.length) {
-      await tx
-        .insert(tagMergeSuggestions)
-        .values(fresh.map((p) => ({ ...p, agencyId, companyId })));
+      await tx.insert(tagMergeSuggestions).values(fresh.map((p) => ({ ...p, companyId })));
     }
     return stale.length + again.length + fresh.length > 0;
   });
@@ -414,7 +411,7 @@ async function loadPair(tx: Tx, actor: Actor, id: string) {
 
 /** `POST /tag-merges/:id/dismiss` (criterion 12). */
 export async function dismissTagPair(tx: Tx, actor: Actor, id: string): Promise<Tenant> {
-  const { agencyId, companyId } = await loadPair(tx, actor, id);
+  const { companyId } = await loadPair(tx, actor, id);
   await lockSuggestions(tx, companyId);
   const p = await loadPair(tx, actor, id);
   await tx
@@ -427,14 +424,13 @@ export async function dismissTagPair(tx: Tx, actor: Actor, id: string): Promise<
     .where(inArray(tags.id, [p.tagA, p.tagB]))
     .orderBy(asc(tags.name));
   await audit(tx, actor, {
-    agencyId,
     companyId,
     action: 'tag.keep_apart',
     targetType: 'tag',
     targetId: p.tagA,
     detail: { names: names.map((n) => n.name) },
   });
-  return { agencyId, companyId };
+  return { companyId };
 }
 
 /** `value` with one id in the place of another; a list that ends with it twice keeps one. */
@@ -506,7 +502,7 @@ export async function mergeTags(
   keepId: string,
 ): Promise<TagApplied> {
   const pair = await loadPair(tx, actor, pairId);
-  const { agencyId, companyId } = pair;
+  const { companyId } = pair;
   if (keepId !== pair.tagA && keepId !== pair.tagB) throw new InboxError(400, 'invalid_request');
   const otherId = keepId === pair.tagA ? pair.tagB : pair.tagA;
   const names = (col: unknown) => sql`strpos(${col}::text, ${otherId}) > 0`;
@@ -601,8 +597,8 @@ export async function mergeTags(
   );
 
   const gained = await tx.execute<{ id: string }>(sql`
-    insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
-    select contact_id, ${keepId}::uuid, agency_id, company_id, created_by, created_at
+    insert into contact_tags (contact_id, tag_id, company_id, created_by, created_at)
+    select contact_id, ${keepId}::uuid, company_id, created_by, created_at
     from contact_tags where tag_id = ${otherId}::uuid
     on conflict do nothing
     returning contact_id as id
@@ -636,7 +632,6 @@ export async function mergeTags(
   await tx
     .insert(tagSuggestions)
     .values({
-      agencyId,
       companyId,
       name: other.name,
       nameKey: tagKey(other.name),
@@ -670,12 +665,11 @@ export async function mergeTags(
     .where(or(eq(tagMergeSuggestions.tagA, otherId), eq(tagMergeSuggestions.tagB, otherId)));
   await tx.delete(tags).where(eq(tags.id, otherId));
   await audit(tx, actor, {
-    agencyId,
     companyId,
     action: 'tag.merge',
     targetType: 'tag',
     targetId: keepId,
     detail: { name: keep.name, other: other.name, contacts: gained.length },
   });
-  return { agencyId, companyId, tagId: keepId, name: keep.name, contacts: gained.length };
+  return { companyId, tagId: keepId, name: keep.name, contacts: gained.length };
 }

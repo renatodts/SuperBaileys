@@ -7,7 +7,6 @@ import { createDb, type DbHandle } from '../src/client.js';
 import { type Actor, resolveConversation, takeConversation } from '../src/inbox.js';
 import { firstSteps } from '../src/onboarding.js';
 import {
-  agencies,
   botAgents,
   companies,
   companyMembers,
@@ -25,7 +24,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 const none = { number: false, team: false, quickReply: false, flow: false, conversation: false };
-const ids = { agency: '', x: '', y: '', dora: '', mario: '' };
+const ids = { x: '', y: '', dora: '', mario: '' };
 
 const person = async (name: string) => {
   const [u] = await owner.db
@@ -43,7 +42,6 @@ const invite = (v: { companyId: string; role: string; acceptedUserId?: string })
     .insert(invitations)
     .values({
       ...v,
-      agencyId: ids.agency,
       email: 'x@x.com',
       tokenHash: randomBytes(32),
       expiresAt: new Date(Date.now() + 86_400_000),
@@ -54,19 +52,17 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
-  const [a] = await owner.db.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-  ids.agency = a?.id as string;
   const made = await owner.db
     .insert(companies)
-    .values(['X', 'Y'].map((name) => ({ agencyId: ids.agency, name })))
+    .values(['X', 'Y'].map((name) => ({ name })))
     .returning();
   ids.x = made[0]?.id as string;
   ids.y = made[1]?.id as string;
   ids.dora = await person('dora');
   ids.mario = await person('mario');
   await owner.db.insert(companyMembers).values([
-    { agencyId: ids.agency, companyId: ids.x, userId: ids.dora, role: 'admin' },
-    { agencyId: ids.agency, companyId: ids.y, userId: ids.mario, role: 'admin' },
+    { companyId: ids.x, userId: ids.dora, role: 'admin' },
+    { companyId: ids.y, userId: ids.mario, role: 'admin' },
   ]);
 });
 afterAll(async () => {
@@ -76,14 +72,12 @@ afterAll(async () => {
 });
 
 it('starts with nothing done, and what another company has does not count', async () => {
-  await owner.db
-    .insert(quickReplies)
-    .values({ agencyId: ids.agency, companyId: ids.y, shortcut: 'oi', text: 'Oi' });
+  await owner.db.insert(quickReplies).values({ companyId: ids.y, shortcut: 'oi', text: 'Oi' });
   expect(await admin()).toEqual(none);
 });
 
 it('counts a number once it connected, a quick reply and a flow', async () => {
-  const own = { agencyId: ids.agency, companyId: ids.x };
+  const own = { companyId: ids.x };
   const [n] = await owner.db
     .insert(waNumbers)
     .values({ ...own, label: 'Loja' })
@@ -117,7 +111,7 @@ it('counts a team only with somebody else', async () => {
 });
 
 it('keeps a conversation as taken after it is resolved', async () => {
-  const own = { agencyId: ids.agency, companyId: ids.x };
+  const own = { companyId: ids.x };
   const [n] = await owner.db.select().from(waNumbers);
   const [k] = await owner.db
     .insert(contacts)

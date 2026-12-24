@@ -183,14 +183,13 @@ export async function setDealTerms(
     .set({ ...next, valueCents, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
   await audit(tx, actor, {
-    agencyId: d.agencyId,
     companyId: d.companyId,
     action: 'deal.terms',
     targetType: 'deal',
     targetId: dealId,
     detail: { changes, valueCents: { from: d.valueCents, to: valueCents } },
   });
-  return { agencyId: d.agencyId, companyId: d.companyId, dealId, contactId: d.contactId };
+  return { companyId: d.companyId, dealId, contactId: d.contactId };
 }
 
 /**

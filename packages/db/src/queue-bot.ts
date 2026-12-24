@@ -118,7 +118,6 @@ export function entryDue(agent: Agent, enteredAt: Date, now: Date): Date | null 
 export const entryLate = (due: Date, now: Date): boolean => now.getTime() - due.getTime() > DAY_MS;
 
 export interface QueueEntry {
-  agencyId: string;
   companyId: string;
   conversationId: string;
   enteredAt: string;
@@ -134,8 +133,8 @@ export async function queueEntriesDue(
   now: Date = new Date(),
   onError?: (companyId: string, err: unknown) => void,
 ): Promise<QueueEntry[]> {
-  const companies = await appDb.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from queue_bot_entries()`,
+  const companies = await appDb.execute<{ company_id: string }>(
+    sql`select company_id from queue_bot_entries()`,
   );
   const out: QueueEntry[] = [];
   for (const co of companies) {
@@ -181,7 +180,6 @@ export async function queueEntriesDue(
           if (!r.recent || !due || due > now || entryLate(due, now)) continue;
         }
         out.push({
-          agencyId: co.agency_id,
           companyId: co.company_id,
           conversationId: r.id,
           enteredAt: r.at.toISOString(),

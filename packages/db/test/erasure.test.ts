@@ -78,9 +78,7 @@ beforeAll(async () => {
   await f.asOwner(async (tx) => {
     const rows = await tx
       .insert(waNumbers)
-      .values(
-        [f.id.x, f.id.y].map((companyId) => ({ agencyId: f.id.agency, companyId, label: 'N' })),
-      )
+      .values([f.id.x, f.id.y].map((companyId) => ({ companyId, label: 'N' })))
       .returning();
     number = rows.find((r) => r.companyId === f.id.x)?.id as string;
     numberY = rows.find((r) => r.companyId === f.id.y)?.id as string;
@@ -109,7 +107,6 @@ async function said(
   return ingestInbound(
     f.app.db,
     {
-      agencyId: f.id.agency,
       companyId: f.id.x,
       numberId: number,
       waMessageId: `M${seq}`,
@@ -202,7 +199,7 @@ const orderRow = async (n = 500) =>
 
 /** The person in every place where the system keeps somebody. */
 async function everywhere() {
-  const of = { agencyId: f.id.agency, companyId: f.id.x };
+  const of = { companyId: f.id.x };
   await applyContactNames(
     f.app.db,
     {
@@ -222,7 +219,7 @@ async function everywhere() {
   const c = await contactOf(JID);
   const other = await contactOf(OTHER);
   if (!c || !other) throw new Error('seed');
-  const photo = `contacts/${f.id.agency}/${f.id.x}/${c.id}`;
+  const photo = `contacts/${f.id.x}/${c.id}`;
   await f.asOwner((tx) =>
     tx
       .update(contacts)
@@ -415,7 +412,6 @@ describe('erasing a person', () => {
   it('leaves nothing of them in any column of the database, and everything of others (4 to 9)', async () => {
     // the same person in another company
     await ingestInbound(f.app.db, {
-      agencyId: f.id.agency,
       companyId: f.id.y,
       numberId: numberY,
       waMessageId: 'Y1',
@@ -506,7 +502,8 @@ describe('erasing a person', () => {
     // files, with a download under way and the small picture of a video
     const files = (await f.asOwner((tx) => tx.select().from(fileDeletions))).map((r) => r.key);
     expect(files).toEqual(expect.arrayContaining(['media/sent', 'media/sent.thumb', s.photo]));
-    expect(files.filter((k) => k.includes('/in/'))).toHaveLength(1);
+    // where this version keeps it, and where v0.1.0 did
+    expect(files.filter((k) => k.includes('/in/'))).toHaveLength(2);
   });
 
   it('keeps action, date and who did it in the log, and the rows of others whole (8)', async () => {
@@ -585,7 +582,6 @@ describe('beside other work', () => {
     applyMessageUpdate(
       f.app.db,
       {
-        agencyId: f.id.agency,
         companyId: f.id.x,
         numberId: number,
         waMessageId: 'B1',
@@ -664,7 +660,6 @@ describe('the audit log function', () => {
   const deleted = (title: string) =>
     f.asOwner((tx) =>
       audit(tx, f.admin, {
-        agencyId: f.id.agency,
         companyId: f.id.x,
         action: 'deal.delete',
         targetType: 'deal',
@@ -707,7 +702,7 @@ describe('the audit log function', () => {
   it('refuses who exists, who was not erased and another company (9)', async () => {
     const id = await f.contact();
     await expect(run(f.id.x, randomUUID())).rejects.toMatchObject(refused);
-    const of = { agencyId: f.id.agency, erasedByName: 'A', kind: 'delete' };
+    const of = { erasedByName: 'A', kind: 'delete' };
     await f.asOwner((tx) =>
       tx.insert(erasures).values([
         { ...of, companyId: f.id.x, contactId: id },
@@ -760,13 +755,11 @@ describe('it stays erased', () => {
     expect(await inGroup(LID)).toBeNull();
     const batch = {
       type: 'wa.history.batch',
-      agencyId: f.id.agency,
       companyId: f.id.x,
       numberId: number,
       at: new Date().toISOString(),
       messages: [JID, OTHER].map((chatJid, i) => ({
         type: 'wa.message.inbound',
-        agencyId: f.id.agency,
         companyId: f.id.x,
         numberId: number,
         at: new Date().toISOString(),
@@ -806,7 +799,6 @@ describe('it stays erased', () => {
     await gone();
     await expect(
       ingestInbound(f.app.db, {
-        agencyId: f.id.agency,
         companyId: f.id.x,
         numberId: number,
         waMessageId: 'NOKEY',
@@ -825,7 +817,6 @@ describe('it stays erased', () => {
         f.app.db,
         {
           type: 'wa.contact.names',
-          agencyId: f.id.agency,
           companyId: f.id.x,
           numberId: number,
           at: new Date().toISOString(),
@@ -837,7 +828,6 @@ describe('it stays erased', () => {
       applyGroupUpdate(
         f.app.db,
         {
-          agencyId: f.id.agency,
           companyId: f.id.x,
           numberId: number,
           at: new Date().toISOString(),
@@ -899,17 +889,13 @@ describe('it stays erased', () => {
 describe('files (13)', () => {
   it('go twice, an hour apart, and one that failed comes back', async () => {
     await f.asOwner((tx) =>
-      tx
-        .insert(fileDeletions)
-        .values(['a', 'b'].map((key) => ({ key, agencyId: f.id.agency, companyId: f.id.x }))),
+      tx.insert(fileDeletions).values(['a', 'b'].map((key) => ({ key, companyId: f.id.x }))),
     );
     const due = (interval: string) =>
       f.asOwner((tx) =>
         tx.execute(sql`update file_deletions set due_at = due_at - ${interval}::interval`),
       );
-    expect(await companiesWithFilesDue(f.app.db)).toEqual([
-      { agencyId: f.id.agency, companyId: f.id.x },
-    ]);
+    expect(await companiesWithFilesDue(f.app.db)).toEqual([{ companyId: f.id.x }]);
     expect((await f.inX((tx) => claimFiles(tx, f.id.x))).sort()).toEqual(['a', 'b']);
     expect(await f.inX((tx) => claimFiles(tx, f.id.x))).toEqual([]);
     await f.inX((tx) => filesDeleted(tx, ['a']));

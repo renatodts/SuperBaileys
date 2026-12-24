@@ -221,7 +221,7 @@ export async function queueAssignees(tx: Tx, actor: Actor, companyId: string) {
 
 async function lockCompany(tx: Tx, companyId: string) {
   const [co] = await tx
-    .select({ id: companies.id, agencyId: companies.agencyId })
+    .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
     // NO KEY: enough for one change at a time, and rows that reference the company do not wait for
@@ -248,7 +248,7 @@ async function assertFree(tx: Tx, companyId: string, name: string, except?: stri
 /** Sets who works in the queue; who stays keeps their turn. Returns the names. */
 async function setMembers(
   tx: Tx,
-  q: { id: string; agencyId: string; companyId: string },
+  q: { id: string; companyId: string },
   memberIds: string[],
 ): Promise<string[]> {
   const wanted = [...new Set(memberIds)];
@@ -270,7 +270,6 @@ async function setMembers(
         wanted.map((userId) => ({
           queueId: q.id,
           userId,
-          agencyId: q.agencyId,
           companyId: q.companyId,
         })),
       )
@@ -287,7 +286,6 @@ async function auditQueue(
   detail: Record<string, unknown> = {},
 ) {
   await audit(tx, actor, {
-    agencyId: q.agencyId,
     companyId: q.companyId,
     action,
     targetType: 'queue',
@@ -332,7 +330,6 @@ export async function createQueue(
   const [q] = await tx
     .insert(queues)
     .values({
-      agencyId: co.agencyId,
       companyId: co.id,
       name,
       autoAssign: input.autoAssign,
@@ -469,7 +466,6 @@ export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: 
   if (n.queueId !== queueId) {
     await tx.update(waNumbers).set({ queueId, updatedAt: new Date() }).where(eq(waNumbers.id, id));
     await audit(tx, actor, {
-      agencyId: n.agencyId,
       companyId: n.companyId,
       action: 'number.queue',
       targetType: 'number',
@@ -477,7 +473,7 @@ export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: 
       detail: { label: n.label, queueName: q?.name ?? null },
     });
   }
-  return { agencyId: n.agencyId, companyId: n.companyId, changed: n.queueId !== queueId };
+  return { companyId: n.companyId, changed: n.queueId !== queueId };
 }
 
 /**
@@ -538,18 +534,12 @@ export async function getReceivingPreference(db: Db | Tx, userId: string): Promi
 // ---------------------------------------------------------------------------------------------
 // Worker: the round-robin sweep (S2).
 
-/** Active companies with something to hand out or to take back, by agency; ids only (door 2). */
-export async function queuesToDistribute(
-  db: Db,
-): Promise<{ agencyId: string; companyIds: string[] }[]> {
-  const rows = await db.execute<{ agency_id: string; company_id: string }>(
-    sql`select agency_id, company_id from queues_to_distribute()`,
+/** Active companies with something to hand out or to take back (door 2). */
+export async function queuesToDistribute(db: Db): Promise<string[]> {
+  const rows = await db.execute<{ company_id: string }>(
+    sql`select company_id from queues_to_distribute()`,
   );
-  const byAgency = new Map<string, string[]>();
-  for (const r of rows) {
-    byAgency.set(r.agency_id, [...(byAgency.get(r.agency_id) ?? []), r.company_id]);
-  }
-  return [...byAgency].map(([agencyId, companyIds]) => ({ agencyId, companyIds }));
+  return rows.map((r) => r.company_id);
 }
 
 export interface Distributed {
@@ -562,13 +552,13 @@ export interface Distributed {
 const waitingFree = sql`c.status = 'waiting' and c.owner_type = 'none' and c.group_id is null`;
 
 /**
- * One sweep of an agency (criteria 9-15, 19-22): takes back what nobody opened, then gives free
- * conversations to available people, one transaction each. `companyIds` is every company of the
- * agency from `queuesToDistribute`, together, because a person who works in several has one turn
- * and one count of unopened conversations. `online` is who is using the panel right now. What
- * fails is told to `onError` and the rest goes on; the next sweep tries again.
+ * One sweep (criteria 9-15, 19-22): takes back what nobody opened, then gives free conversations to
+ * available people, one transaction each. `companyIds` is every company from `queuesToDistribute`,
+ * together, because a person who works in several has one turn and one count of unopened
+ * conversations. `online` is who is using the panel right now. What fails is told to `onError` and the
+ * rest goes on; the next sweep tries again.
  */
-export async function distributeAgency(
+export async function distributeQueues(
   appDb: Db,
   t: { companyIds: string[] },
   online: string[],

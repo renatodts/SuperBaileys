@@ -7,7 +7,7 @@ import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError } from './inbox.js';
 import { aiConnections, aiTranscription, aiUsage, messages } from './schema.js';
-import { agencyOfCompany, withTenant } from './tenant.js';
+import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // Audio transcription (27-audio-transcription, AD-046). The setting is one row per company; the
@@ -291,7 +291,6 @@ export async function putTranscriptionSetting(
       .where(eq(aiTranscription.id, existing.id));
   } else {
     await tx.insert(aiTranscription).values({
-      agencyId: await agencyOfCompany(tx, companyId),
       companyId,
       enabled: input.enabled,
       connectionId: conn.id,
@@ -309,7 +308,6 @@ async function auditSetting(
   detail: { enabled: boolean; connection: string | null; cleared?: true; wasEnabled?: true },
 ): Promise<void> {
   await audit(tx, a, {
-    agencyId: await agencyOfCompany(tx, companyId),
     companyId,
     action: 'transcription.update',
     targetType: 'company',
@@ -328,7 +326,6 @@ export async function transcriptionEnabled(tx: Tx, companyId: string): Promise<b
 
 export interface TranscribeJobRef {
   messageId: string;
-  agencyId: string;
   companyId: string;
   attempt: string;
 }
@@ -357,7 +354,6 @@ export async function queueTranscription(
   const [m] = await tx
     .select({
       id: messages.id,
-      agencyId: messages.agencyId,
       companyId: messages.companyId,
       conversationId: messages.conversationId,
       kind: messages.kind,
@@ -411,13 +407,13 @@ export async function queueTranscription(
     })
     .where(eq(messages.id, m.id));
   if (next.status === 'failed') return null;
-  return { messageId: m.id, agencyId: m.agencyId, companyId: m.companyId, attempt };
+  return { messageId: m.id, companyId: m.companyId, attempt };
 }
 
 /** The worker's entry after a file became stored (criterion 3): its own tenant transaction. */
 export async function autoTranscription(
   appDb: Db,
-  ref: { agencyId: string; companyId: string; messageId: string },
+  ref: { companyId: string; messageId: string },
 ): Promise<TranscribeJobRef | null> {
   return withTenant(appDb, { companyIds: [ref.companyId] }, (tx) =>
     queueTranscription(tx, ref.messageId),
@@ -466,7 +462,6 @@ export async function prepareTranscription(
       const t = storedTranscript(m.payload);
       if (t?.status !== 'pending' || t.attempt !== job.attempt) return { kind: 'skip' };
       const changed: Changed = {
-        agencyId: job.agencyId,
         companyId: job.companyId,
         conversationId: m.conversationId,
       };
@@ -632,10 +627,9 @@ export async function applyTranscription(
     }
     if (!wrote) return null;
     if ('error' in result && result.noCall) {
-      return { agencyId: job.agencyId, companyId: job.companyId, conversationId: m.conversationId };
+      return { companyId: job.companyId, conversationId: m.conversationId };
     }
     await tx.insert(aiUsage).values({
-      agencyId: job.agencyId,
       companyId: job.companyId,
       agentId: null,
       connectionId: meta.connectionId,
@@ -647,7 +641,7 @@ export async function applyTranscription(
       outcome,
       audioSeconds: seconds,
     });
-    return { agencyId: job.agencyId, companyId: job.companyId, conversationId: m.conversationId };
+    return { companyId: job.companyId, conversationId: m.conversationId };
   });
 }
 

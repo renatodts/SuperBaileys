@@ -21,7 +21,7 @@ const seen: RealtimeEvent[] = [];
 const realtime = async (e: RealtimeEvent) => {
   seen.push(e);
 };
-const companies: { agencyId: string; companyId: string }[] = [];
+const companies: { companyId: string }[] = [];
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -29,14 +29,9 @@ beforeAll(async () => {
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
     for (const slug of ['a', 'b']) {
-      const [a] = await tx.insert(schema.agencies).values({ name: slug, slug }).returning();
-      if (!a) throw new Error('seed');
-      const [x] = await tx
-        .insert(schema.companies)
-        .values({ agencyId: a.id, name: 'X' })
-        .returning();
+      const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
       if (!x) throw new Error('seed');
-      const tenant = { agencyId: a.id, companyId: x.id };
+      const tenant = { companyId: x.id };
       companies.push(tenant);
       await tx
         .insert(schema.tags)

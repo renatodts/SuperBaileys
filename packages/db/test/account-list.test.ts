@@ -4,7 +4,6 @@ import { ACCOUNTS_PAGE, getAccount, listAccounts, SENT_DAYS } from '../src/accou
 import type { Tx } from '../src/client.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
-  agencies,
   auditLog,
   companies,
   companyMembers,
@@ -16,7 +15,12 @@ import {
   waNumbers,
 } from '../src/schema.js';
 import { withSystem } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  blockOrganization,
+  createTestDatabase,
+  insideOrganization,
+  type TestDatabase,
+} from './helpers.js';
 
 // 90-account-list: what the super-admin reads of every account.
 
@@ -41,29 +45,17 @@ beforeAll(async () => {
     const add = async (names: string[], make: (n: string) => Promise<{ id: string }[]>) => {
       for (const n of names) id[n] = (await make(n))[0]?.id ?? '';
     };
-    await add(['alfa', 'beta', 'closed'], (n) =>
-      tx
-        .insert(agencies)
-        .values({ name: n, slug: n, status: n === 'closed' ? 'blocked' : 'active' })
-        .returning(),
-    );
-    const at: Record<string, string> = {
-      x: 'alfa',
-      y: 'alfa',
-      old: 'alfa',
-      z: 'beta',
-      c: 'closed',
-    };
-    await add(Object.keys(at), (n) =>
+    await add(['x', 'y', 'old', 'z', 'c'], (n) =>
       tx
         .insert(companies)
         .values({
           name: n,
-          agencyId: id[at[n] ?? ''] ?? '',
           status: n === 'old' ? 'archived' : 'active',
         })
         .returning(),
     );
+    // v0.1.0 blocked its organization
+    await blockOrganization(tx, await insideOrganization(tx, {}, id.c));
     await add(['root', 'mara', 'ana', 'caio', 'gone', 'shut', 'nobody'], (n) =>
       tx
         .insert(users)
@@ -77,7 +69,6 @@ beforeAll(async () => {
     );
     const seat = (c: string, u: string, role: 'admin' | 'agent') =>
       tx.insert(companyMembers).values({
-        agencyId: id[at[c] ?? ''] ?? '',
         companyId: id[c] ?? '',
         userId: id[u] ?? '',
         role,
@@ -201,7 +192,7 @@ describe('one account', () => {
       messagesSent: 0,
     });
     await sys(async (tx) => {
-      const tenant = { agencyId: id.alfa ?? '', companyId: id.x ?? '' };
+      const tenant = { companyId: id.x ?? '' };
       const session = (createdAt: Date, expiresAt: Date) => ({
         userId: ana,
         tokenHash: Buffer.from(randomUUID()),

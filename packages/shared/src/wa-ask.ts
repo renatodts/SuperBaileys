@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { forOldReaders, ofCompany } from './legacy-names.js';
 
 // One-off questions of the api to the gateway that holds a number (61-crm-tools door 4, AD-080):
 // is this phone on WhatsApp, and which photo does this contact show. The api waits for the answer
@@ -16,7 +17,6 @@ export interface AskRedis {
 const uuid = z.string().uuid();
 const question = {
   numberId: uuid,
-  agencyId: uuid,
   companyId: uuid,
   askId: uuid,
   at: z.string().datetime(),
@@ -31,20 +31,24 @@ export const WA_PHOTO_WAIT_MS = 30_000;
 const ANSWER_TTL_S = 60;
 const POLL_MS = 150;
 
-export const waAskSchema = z.object({
-  type: z.literal('wa.ask'),
-  ...question,
-  phone: z.string().regex(/^\d{8,15}$/),
-});
+export const waAskSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.ask'),
+    ...question,
+    phone: z.string().regex(/^\d{8,15}$/),
+  }),
+);
 export type WaAsk = z.infer<typeof waAskSchema>;
 
-export const waPhotoSchema = z.object({
-  type: z.literal('wa.photo'),
-  ...question,
-  jid: z.string().regex(/^(\d{8,15}@s\.whatsapp\.net|\d+@lid)$/),
-  /** Where the picture goes in object storage. */
-  key: z.string().min(1).max(200),
-});
+export const waPhotoSchema = ofCompany(
+  z.object({
+    type: z.literal('wa.photo'),
+    ...question,
+    jid: z.string().regex(/^(\d{8,15}@s\.whatsapp\.net|\d+@lid)$/),
+    /** Where the picture goes in object storage. */
+    key: z.string().min(1).max(200),
+  }),
+);
 export type WaPhoto = z.infer<typeof waPhotoSchema>;
 
 export const waAskAnswerSchema = z.union([
@@ -79,7 +83,7 @@ async function ask<T>(
     prefix: options.prefix,
   });
   try {
-    await queue.add(job.type, job, {
+    await queue.add(job.type, await forOldReaders(job), {
       jobId: `ask-${job.askId}`,
       attempts: 1,
       removeOnComplete: true,

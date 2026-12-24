@@ -145,7 +145,6 @@ export const AI_DEBOUNCE_MS = 4_000;
 
 export interface BotSend {
   numberId: string;
-  agencyId: string;
   companyId: string;
   to: string;
   text: string;
@@ -198,7 +197,6 @@ type Contact = typeof contacts.$inferSelect;
 
 const tenantCtx = (t: InboxTenant) => ({ companyIds: [t.companyId] });
 export const changedOf = (c: Conversation): Changed => ({
-  agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.id,
 });
@@ -327,7 +325,6 @@ export type BotEvent =
 
 export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   await tx.insert(messages).values({
-    agencyId: c.agencyId,
     companyId: c.companyId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
@@ -439,7 +436,6 @@ export async function endRun(
   const hold = inGroup ? GROUP_HOLD_REASONS.has(reason) : true;
   if (!resolve) {
     await tx.insert(messages).values({
-      agencyId: c.agencyId,
       companyId: c.companyId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
@@ -712,13 +708,12 @@ export async function applyEffects(
       if (!t || t.companyId !== c.companyId) continue; // deleted meanwhile: a no-op
       const rows = await tx
         .insert(contactTags)
-        .values({ contactId: c.id, tagId: t.id, agencyId: c.agencyId, companyId: c.companyId })
+        .values({ contactId: c.id, tagId: t.id, companyId: c.companyId })
         .onConflictDoNothing()
         .returning({ tagId: contactTags.tagId });
       if (rows.length > 0) {
         touched = true;
         await audit(tx, actor, {
-          agencyId: c.agencyId,
           companyId: c.companyId,
           action: 'contact.tag_add',
           targetType: 'contact',
@@ -734,7 +729,6 @@ export async function applyEffects(
       .set({ ...set, updatedAt: new Date() })
       .where(eq(contacts.id, c.id));
     await audit(tx, actor, {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       action: 'contact.update',
       targetType: 'contact',
@@ -769,7 +763,6 @@ async function storeTexts(
     const id = crypto.randomUUID();
     await tx.insert(messages).values({
       id,
-      agencyId: c.agencyId,
       companyId: c.companyId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
@@ -799,7 +792,6 @@ async function storeTexts(
     });
     sends.push({
       numberId: c.waNumberId,
-      agencyId: c.agencyId,
       companyId: c.companyId,
       to,
       text,
@@ -1041,7 +1033,6 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       : kept;
   await tx.update(botRuns).set({ state, messagesSent: sent, turn }).where(eq(botRuns.id, run.id));
   out.schedule.idle = {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     conversationId: c.id,
     runId: run.id,
@@ -1051,7 +1042,6 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   if (result.awaitAi) {
     // a customer message just came: wait to join split messages; otherwise the AI speaks now
     out.schedule.ai = {
-      agencyId: c.agencyId,
       companyId: c.companyId,
       conversationId: c.id,
       runId: run.id,
@@ -1241,7 +1231,6 @@ export async function noteNotApplied(
 ): Promise<void> {
   if (failed.length === 0) return;
   await tx.insert(messages).values({
-    agencyId: c.agencyId,
     companyId: c.companyId,
     conversationId: c.id,
     waNumberId: c.waNumberId,
@@ -1276,7 +1265,6 @@ export async function commitDeferred(
 }
 
 const turnRef = (c: Conversation, run: Run) => ({
-  agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.id,
   runId: run.id,
@@ -1302,7 +1290,6 @@ function pendingSend(c: Conversation, p: Message, to: string): BotSend {
         }
       : {}),
     numberId: c.waNumberId,
-    agencyId: c.agencyId,
     companyId: c.companyId,
     to,
     text: p.text ?? '',
@@ -1420,7 +1407,6 @@ export async function startRun(
   const [run] = await tx
     .insert(botRuns)
     .values({
-      agencyId: c.agencyId,
       companyId: c.companyId,
       conversationId: c.id,
       agentId: agent.id,
@@ -1669,7 +1655,6 @@ async function requeueAi(
     schedule: {
       ...owed,
       ai: {
-        agencyId: c.agencyId,
         companyId: c.companyId,
         conversationId: c.id,
         runId: run.id,
@@ -2054,7 +2039,6 @@ export async function botOnInbound(
         ...none(),
         schedule: {
           timeout: {
-            agencyId: c.agencyId,
             companyId: c.companyId,
             conversationId: c.id,
             messageId: msg.id,

@@ -49,11 +49,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     return c?.id as string;
   });
   number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
@@ -74,7 +70,6 @@ afterAll(async () => {
 
 const tenant = () => ({
   numberId: number.id,
-  agencyId: number.agencyId,
   companyId: number.companyId,
 });
 let seq = 0;
@@ -421,7 +416,6 @@ describe('26-history-sync: the history lane (criteria 7, 10)', () => {
     // the number's sync progress moved: one `history` event, ids only (28-history-progress criterion 7)
     expect(events.filter((x) => x.kind === 'history')).toEqual([
       {
-        agencyId: number.agencyId,
         companyId: number.companyId,
         kind: 'history',
         numberId: number.id,

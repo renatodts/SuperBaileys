@@ -60,7 +60,6 @@ const queue = (name: string) => {
 const actor = () => ({
   id: userId,
   name: 'Admin',
-  agencyId: number.agencyId,
   roleIn: () => 'admin' as const,
 });
 let userId = '';
@@ -107,11 +106,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   const companyId = await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    const [c] = await tx
-      .insert(schema.companies)
-      .values({ agencyId: a?.id as string, name: 'X' })
-      .returning();
+    const [c] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const [u] = await tx
       .insert(schema.users)
       .values({ name: 'Admin', email: 'a@x.test', passwordHash: 'x' })
@@ -184,7 +179,6 @@ async function queued() {
       type: 'wa.message.inbound',
       at: new Date().toISOString(),
       offline: false,
-      agencyId: number.agencyId,
       companyId: number.companyId,
       numberId: number.id,
       waMessageId: `WA-${randomUUID()}`,

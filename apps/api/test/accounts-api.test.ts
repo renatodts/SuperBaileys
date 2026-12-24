@@ -210,7 +210,15 @@ describe('S1: first install to the first admin', () => {
     const put = (currency: string) => as(superCookie).send('PUT', '/admin/currency', { currency });
     expect((await put('JPY')).statusCode).toBe(400);
     expect((await put('BRL')).json()).toEqual({ currency: 'BRL', stores: 0 });
-    expect((await as(superCookie).get('/me')).json().currency).toBe('BRL');
+    const me = (await as(superCookie).get('/me')).json();
+    expect(me.currency).toBe('BRL');
+    // what the page of v0.1.0 reads, still open while an update runs (118 criterion 23)
+    const [first] = me.companies;
+    expect(me).toMatchObject({
+      agencies: first ? [{ id: first.id, name: first.name, isMaster: false }] : [],
+      activeAgencyId: first?.id ?? null,
+      isMaster: false,
+    });
   });
 
   it('only the super-admin reads whether there is a new version (107-version-notice 1)', async () => {
@@ -229,7 +237,7 @@ describe('S1: first install to the first admin', () => {
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, 'user.login'));
-    expect(rows.map((r) => [r.agencyId, r.companyId])).toEqual([[null, null]]);
+    expect(rows.map((r) => r.companyId)).toEqual([null]);
   });
 
   it('makes a workspace and invites its admin, who joins (118 criteria 27, 28)', async () => {

@@ -124,7 +124,6 @@ export async function savePrivacy(
     .returning();
   if (!c) throw new InboxError(404, 'not_found');
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId,
     action: 'privacy.details',
     targetType: 'company',
@@ -226,11 +225,11 @@ export async function registerRequest(
 async function insert(
   tx: Tx,
   actor: Actor,
-  c: { id: string; agencyId: string; companyId: string },
+  c: { id: string; companyId: string },
   r: { kind: RequestKind; receivedOn: string; outcome: RequestOutcome | null },
 ): Promise<{ id: string }> {
   const { law } = await detailsOf(tx, c.companyId);
-  const of = { agencyId: c.agencyId, companyId: c.companyId };
+  const of = { companyId: c.companyId };
   const [row] = await tx
     .insert(privacyRequests)
     .values({
@@ -284,7 +283,6 @@ async function close(
     .set({ outcome, closedAt: new Date(), closedBy: actor.id })
     .where(eq(privacyRequests.id, r.id));
   await audit(tx, actor, {
-    agencyId: r.agencyId,
     companyId: r.companyId,
     action: 'privacy.request_close',
     targetType: 'privacy_request',
@@ -297,7 +295,7 @@ async function close(
 export async function fulfil(
   tx: Tx,
   actor: Actor,
-  c: { id: string; agencyId: string; companyId: string },
+  c: { id: string; companyId: string },
   kind: 'copy' | 'erasure',
 ): Promise<void> {
   const open = await tx
@@ -323,7 +321,7 @@ export async function fulfil(
 
 export interface Recipient {
   kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
-  /** The name the company or the agency gave it; empty when it has none. */
+  /** The name the company gave it; empty when it has none. */
   name: string;
   /** Null when the address is only known when it is called. */
   host: string | null;

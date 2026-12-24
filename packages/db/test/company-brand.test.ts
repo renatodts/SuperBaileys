@@ -21,9 +21,9 @@ import {
 } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
-import { agencies, auditLog, companies, companyMembers, users } from '../src/schema.js';
+import { auditLog, companies, companyMembers, users } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import { agencies, createTestDatabase, insideOrganization, type TestDatabase } from './helpers.js';
 
 // 80-company-brand: the brand and domain of a company, with the platform's as the default.
 
@@ -86,16 +86,13 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 3 });
   app = createDb(tdb.appUrl, { max: 6 });
-  const agency = async (name: string) =>
-    (await owner.db.insert(agencies).values({ name, slug: name }).returning())[0]?.id ?? '';
-  const company = async (agencyId: string, name: string) =>
-    (await owner.db.insert(companies).values({ agencyId, name }).returning())[0]?.id ?? '';
-  id.a = await agency('sol');
-  id.b = await agency('lua');
-  id.x = await company(id.a, 'Xis');
-  id.y = await company(id.a, 'Ypsilon');
-  id.z = await company(id.a, 'Zeta');
-  id.w = await company(id.b, 'Wok');
+  const company = async (name: string) =>
+    (await owner.db.insert(companies).values({ name }).returning())[0]?.id ?? '';
+  id.x = await company('Xis');
+  id.y = await company('Ypsilon');
+  id.z = await company('Zeta');
+  id.w = await company('Wok');
+  id.a = await insideOrganization(owner.db, { name: 'sol' }, id.x, id.y, id.z);
   for (const k of Object.keys(who) as (keyof typeof who)[]) {
     const [u] = await owner.db
       .insert(users)
@@ -104,7 +101,6 @@ beforeAll(async () => {
     who[k] = u?.id ?? '';
   }
   const member = (companyId: string, userId: string, role: 'admin' | 'agent') => ({
-    agencyId: companyId === id.w ? id.b : id.a,
     companyId,
     userId,
     role,
@@ -181,7 +177,6 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     const defaultLogo = `/api/branding/logo/default?v=11111111-1111-4111-8111-111111111111`;
     // nothing set: the default
     expect(await show(id.y)).toEqual({
-      agencyId: id.a,
       companyId: id.y,
       appName: 'Sol',
       color: '#7a1fa2',
@@ -240,7 +235,6 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(await tlsAllowed(app.db, D)).toBe(true);
     await as(xavi, (tx) => recordClaimHttps(tx, xavi, id.x, { domain: D, token: 't' }, 'ok'));
     expect(await pinnedPanel(app.db, 'PAINEL.x.com.br')).toEqual({
-      agencyId: id.a,
       companyId: id.x,
     });
     const verbs = await owner.db
@@ -257,7 +251,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     // the login page there is already the company's
     const brand = await resolveBrand(app.db, { host: D });
     expect(brand).toMatchObject({ companyId: id.x, appName: 'Loja X', pinned: true });
-    // the settings and the links know it; a company without one gives the agency's
+    // the settings and the links know it; a company without one gives its organization's
     expect(
       (await as(xavi, (tx) => getBrandingSettings(tx, { m: xavi, companyId: id.x }))).domain,
     ).toBe(D);
@@ -271,10 +265,10 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(Object.fromEntries(links)).toMatchObject({ Xis: D, Ypsilon: 'painel.sol.com.br' });
   });
   it('only that company, for its people', async () => {
-    const only = { agencyId: id.a, companyId: id.x };
+    const only = { companyId: id.x };
     const at = (u: string) => loadAccess(app.db, u, { companyId: id.x });
     expect(await at(who.mara)).toEqual({
-      companies: [{ id: id.x, name: 'Xis', role: 'admin', agencyId: id.a }],
+      companies: [{ id: id.x, name: 'Xis', role: 'admin' }],
       ctx: { companyIds: [id.x] },
     });
     expect((await at(who.both)).ctx).toEqual({ companyIds: [id.x] });
@@ -293,12 +287,14 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
   });
   it('a domain still waiting for its company opens those its organization held', async () => {
     const names = async (u: string) =>
-      (await loadAccess(app.db, u, { agencyId: id.a })).companies.map((c) => c.name);
+      (await loadAccess(app.db, u, { companyId: null, organizationId: id.a })).companies.map(
+        (c) => c.name,
+      );
     expect(await names(who.mara)).toEqual(['Xis', 'Ypsilon', 'Zeta']);
     expect(await names(who.both)).toEqual(['Xis', 'Ypsilon']);
     expect(await names(who.bob)).toEqual([]);
   });
-  it('the previous version pins such a host to the agency', async () => {
+  it('the previous version pins such a host to the organization', async () => {
     const rows = (await app.db.execute(
       `select agency_id from branding_for_host('${D}')`,
     )) as unknown as { agency_id: string }[];

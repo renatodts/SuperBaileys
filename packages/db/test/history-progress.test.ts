@@ -10,7 +10,7 @@ import {
   ingestHistoryBatch,
   numbersHistory,
 } from '../src/history.js';
-import { agencies, companies, conversations, waNumbers } from '../src/schema.js';
+import { companies, conversations, waNumbers } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -19,7 +19,7 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', nx: '', ny: '' };
+const id = { x: '', y: '', nx: '', ny: '' };
 const NOW = new Date('2026-12-21T12:00:00Z');
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -30,21 +30,19 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
-    const [y] = await tx.insert(companies).values({ agencyId: a.id, name: 'Y' }).returning();
+    const [x] = await tx.insert(companies).values({ name: 'X' }).returning();
+    const [y] = await tx.insert(companies).values({ name: 'Y' }).returning();
     if (!x || !y) throw new Error('seed');
     const [nx] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: x.id, label: 'X1', status: 'connected' })
+      .values({ companyId: x.id, label: 'X1', status: 'connected' })
       .returning();
     const [ny] = await tx
       .insert(waNumbers)
-      .values({ agencyId: a.id, companyId: y.id, label: 'Y1', status: 'connected' })
+      .values({ companyId: y.id, label: 'Y1', status: 'connected' })
       .returning();
     if (!nx || !ny) throw new Error('seed');
-    Object.assign(id, { agency: a.id, x: x.id, y: y.id, nx: nx.id, ny: ny.id });
+    Object.assign(id, { x: x.id, y: y.id, nx: nx.id, ny: ny.id });
   });
 });
 
@@ -62,7 +60,6 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
   seq += 1;
   return {
     type: 'wa.message.inbound',
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     at: NOW.toISOString(),
@@ -79,7 +76,6 @@ function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
 
 const batch = (chatJid: string, msgs: WaInbound[]): WaHistoryBatch => ({
   type: 'wa.history.batch',
-  agencyId: id.agency,
   companyId: id.x,
   numberId: id.nx,
   at: NOW.toISOString(),

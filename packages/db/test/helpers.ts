@@ -1,8 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type SQL, sql } from 'drizzle-orm';
+import { jsonb, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { defaultMigrationsDir, runMigrations } from '../src/migrate.js';
 import { APP_ROLE, ensureAppRole } from '../src/roles.js';
@@ -130,9 +131,66 @@ export async function createTestDatabase(
   };
 }
 
-/** Lets every workspace use the AI connections of its organization, as the super-admin would. */
+/** Lets every workspace use every AI connection, as the super-admin would. */
 export const allowConnections = (tx: { execute: (q: SQL) => PromiseLike<unknown> }) =>
   tx.execute(sql`
     insert into workspace_ai_connections (workspace_id, connection_id)
-    select c.id, x.id from companies c join ai_connections x on x.agency_id = c.agency_id
+    select c.id, x.id from companies c cross join ai_connections x
     on conflict do nothing`);
+
+/** The organization of the companies made since the update (migration 0085). */
+export const LATER_ORGANIZATION = '00000000-0000-4000-8000-0000000000ff';
+
+/** What v0.1.0 has above a company; only its state in the database is of interest here. */
+export const agencies = pgTable('agencies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull(),
+  status: text('status'),
+  domain: text('domain'),
+  domainSetup: jsonb('domain_setup'),
+  branding: jsonb('branding'),
+});
+export const agencyMembers = pgTable('agency_members', {
+  agencyId: uuid('agency_id').notNull(),
+  userId: uuid('user_id').notNull(),
+});
+
+type Runs = { execute: (q: SQL) => PromiseLike<unknown> };
+const list = (ids: (string | undefined)[]) =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
+/** Makes each person an admin of each company. */
+export const makeAdmins = (
+  tx: Runs,
+  users: (string | undefined)[],
+  ...of: (string | undefined)[]
+) =>
+  tx.execute(sql`
+    insert into company_members (company_id, user_id, role)
+    select c.id, u.id, 'admin' from companies c cross join users u
+    where c.id in (${list(of)}) and u.id in (${list(users)})
+    on conflict (company_id, user_id) do update set role = 'admin'`);
+
+/** Companies, still empty, as v0.1.0 left them: inside an organization. Its id. */
+export async function insideOrganization(
+  tx: Runs,
+  o: { name?: string; domain?: string | null; branding?: object },
+  ...of: (string | undefined)[]
+): Promise<string> {
+  const id = randomUUID();
+  await tx.execute(sql`
+    insert into agencies (id, name, slug, domain, branding) values
+      (${id}::uuid, ${o.name ?? 'Old'}, ${id}, ${o.domain ?? null}, ${JSON.stringify(o.branding ?? {})}::jsonb)`);
+  if (of.length > 0)
+    await tx.execute(sql`update companies set agency_id = ${id}::uuid where id in (${list(of)})`);
+  return id;
+}
+
+/** v0.1.0 blocks an organization, or opens it again. */
+export const blockOrganization = async (tx: Runs, id: string, blocked = true) =>
+  tx.execute(sql`
+    update agencies set status = ${blocked ? 'blocked' : 'active'}::agency_status where id = ${id}::uuid`);

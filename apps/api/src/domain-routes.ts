@@ -109,7 +109,7 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
       if (!verified || !lookup) return;
       const https = await net.probe(
         claim.domain,
-        (b) => b.agencyId === null || mine(b),
+        (b) => b.companyId === null || mine(b),
         lookup.addresses,
       );
       await as(m, (tx) => recordClaimHttps(tx, m, companyId, claim, https));
@@ -175,7 +175,7 @@ export function registerDomainRoutes(app: FastifyInstance, c: DomainRouteContext
     }),
   );
 
-  // The domains that agencies had, until somebody says whose they are (118-workspaces-only 10).
+  // The domains that organizations had, until somebody says whose they are (118-workspaces-only 10).
   const superAdmin = <T>(fn: (req: FastifyRequest, auth: Auth) => Promise<T>) =>
     c.authed(async (req, _reply, auth) => {
       if (!auth.session.isSuperAdmin) throw new InboxError(403, 'forbidden');

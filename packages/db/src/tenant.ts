@@ -1,7 +1,6 @@
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { PgTransactionConfig } from 'drizzle-orm/pg-core';
 import type { Db, Tx } from './client.js';
-import { companies } from './schema.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,14 +36,4 @@ export async function withTenant<T>(
  */
 export function withSystem<T>(ownerDb: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return ownerDb.transaction(fn);
-}
-
-/** The organization a company came from. Its rows still carry it, for v0.1.0 (118-workspaces-only). */
-export async function agencyOfCompany(tx: Tx, companyId: string): Promise<string> {
-  const [c] = await tx
-    .select({ agencyId: companies.agencyId })
-    .from(companies)
-    .where(eq(companies.id, companyId));
-  if (!c) throw new Error('no such company in the scope');
-  return c.agencyId;
 }

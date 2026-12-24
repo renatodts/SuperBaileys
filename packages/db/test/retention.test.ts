@@ -39,10 +39,7 @@ const GROUP = '120363000000000009@g.us';
 beforeAll(async () => {
   f = await startFixture();
   const [n] = await f.asOwner((tx) =>
-    tx
-      .insert(waNumbers)
-      .values({ agencyId: f.id.agency, companyId: f.id.x, label: 'Shop' })
-      .returning(),
+    tx.insert(waNumbers).values({ companyId: f.id.x, label: 'Shop' }).returning(),
   );
   number = n?.id as string;
 });
@@ -62,7 +59,6 @@ beforeEach(async () => {
 const event = (chatJid: string, daysAgo: number, over: object = {}) => {
   seq += 1;
   return {
-    agencyId: f.id.agency,
     companyId: f.id.x,
     numberId: number,
     waMessageId: `R${seq}`,
@@ -91,7 +87,7 @@ const on = (months: number, from = new Date(Date.now() - 1000)) =>
       .set({ retentionMonths: months, retentionFrom: from })
       .where(eq(companies.id, f.id.x)),
   );
-const of = () => ({ agencyId: f.id.agency, companyId: f.id.x });
+const of = () => ({ companyId: f.id.x });
 const people = () => f.asOwner((tx) => tx.select().from(contacts));
 const kept = () => f.asOwner((tx) => tx.select().from(messages));
 
@@ -222,7 +218,6 @@ describe('what goes (25, 26)', () => {
     await f.asOwner(async (tx) => {
       await tx.delete(auditLog);
       await tx.insert(auditLog).values({
-        agencyId: f.id.agency,
         companyId: f.id.x,
         actorName: 'Ana',
         action: 'contact.tag_add',
@@ -279,11 +274,11 @@ describe('what goes (25, 26)', () => {
 
   it('counts a company with many contacts and a long log in seconds', async () => {
     await f.asOwner(async (tx) => {
-      await tx.execute(sql`insert into contacts (agency_id, company_id, name, phone, created_at, updated_at)
-        select ${f.id.agency}, ${f.id.x}, 'n' || i, '55119' || (40000000 + i), now() - interval '400 days', now() - interval '400 days'
+      await tx.execute(sql`insert into contacts (company_id, name, phone, created_at, updated_at)
+        select ${f.id.x}, 'n' || i, '55119' || (40000000 + i), now() - interval '400 days', now() - interval '400 days'
         from generate_series(1, 4000) i`);
-      await tx.execute(sql`insert into audit_log (agency_id, company_id, actor_name, action, target_type, target_id)
-        select ${f.id.agency}, ${f.id.x}, 'A', 'contact.import', 'contact', gen_random_uuid() from generate_series(1, 30000)`);
+      await tx.execute(sql`insert into audit_log (company_id, actor_name, action, target_type, target_id)
+        select ${f.id.x}, 'A', 'contact.import', 'contact', gen_random_uuid() from generate_series(1, 30000)`);
     });
     const start = Date.now();
     expect((await f.inX((tx) => previewRetention(tx, f.admin, f.id.x, 12))).contacts).toBe(4000);

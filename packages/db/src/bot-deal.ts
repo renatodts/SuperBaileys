@@ -20,7 +20,7 @@ type Conversation = typeof conversations.$inferSelect;
 export interface BotDeal {
   /** Set when the deal was tried before and rolled back; absent: a new one. */
   id?: string | undefined;
-  contact: Pick<Contact, 'id' | 'agencyId' | 'companyId'>;
+  contact: Pick<Contact, 'id' | 'companyId'>;
   conversationId: string;
   runId: string;
   actor: { id: null; name: string };
@@ -92,7 +92,6 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .insert(deals)
     .values({
       ...(d.id ? { id: d.id } : {}),
-      agencyId: c.agencyId,
       companyId: c.companyId,
       pipelineId: funnel.id,
       stageId: stage.id,
@@ -113,7 +112,6 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .returning({ id: deals.id });
   if (!row) throw new Error('deal insert returned nothing');
   await audit(tx, d.actor, {
-    agencyId: c.agencyId,
     companyId: c.companyId,
     action: 'deal.create',
     targetType: 'deal',

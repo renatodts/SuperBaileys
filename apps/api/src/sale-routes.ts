@@ -125,16 +125,15 @@ export function registerSaleRoutes(
       );
       // after the commit: a crash here leaves the message pending, and the same request queues it
       if (r.send) {
-        const { numberId, agencyId, companyId, to, text } = r.send;
+        const { numberId, companyId, to, text } = r.send;
         await enqueueSend(
           redis,
-          { numberId, agencyId, companyId, to, text, clientMessageId },
+          { numberId, companyId, to, text, clientMessageId },
           c.queuePrefix ? { prefix: c.queuePrefix } : {},
         );
       }
       await c.publish({ ...r.changed, kind: 'message' });
       await c.dealChanged({
-        agencyId: r.changed.agencyId,
         companyId: r.changed.companyId,
         dealId: id,
       });

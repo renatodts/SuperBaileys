@@ -95,7 +95,7 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
       const done = await scoped(auth, (tx) =>
         eraseContact(tx, auth.actor, id, { personKeys: c.personKeys, seen }),
       );
-      const { agencyId, companyId, counts } = done;
+      const { companyId, counts } = done;
       c.log.info({ contactId: id, companyId, ...counts }, 'contact erased');
       // it is erased whatever happens from here: a job left finds no message, and the sweep comes anyway
       const queues = { prefix: c.queuePrefix };
@@ -106,7 +106,7 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
         ),
       );
       await hintPrivacy(c.redis, queues).catch(() => undefined);
-      const of = { agencyId, companyId };
+      const of = { companyId };
       const events = [
         ...done.conversations.map((v) => ({ ...v, kind: 'conversation' as const })),
         { ...of, kind: 'contact' as const, contactId: id },

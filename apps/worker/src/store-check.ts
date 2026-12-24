@@ -70,7 +70,7 @@ async function checkStore(
   o: StoreCheckOptions,
   total: StoreCheckResult,
 ): Promise<void> {
-  const of = { agencyId: ref.agencyId, companyId: ref.companyId };
+  const of = { companyId: ref.companyId };
   const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
     withTenant(db, { companyIds: [ref.companyId] }, fn);
   // stored already: a lost event only delays what the screen shows

@@ -49,7 +49,7 @@ const send = async (dealId: string, status: 'pending' | 'sent' | 'failed', at = 
   const conversationId = await f.talk(buyer);
   await f.asOwner(async (tx) => {
     const [n] = await tx.select().from(waNumbers).limit(1);
-    const of = { agencyId: f.id.agency, companyId: f.id.x };
+    const of = { companyId: f.id.x };
     const [m] = await tx
       .insert(messages)
       .values({
@@ -266,7 +266,6 @@ describe('companySales', () => {
     await f.asOwner((tx) =>
       tx.insert(storeRequests).values(
         (['create', 'change'] as const).map((kind) => ({
-          agencyId: f.id.agency,
           companyId: f.id.x,
           storeId: f.id.store,
           requestId: crypto.randomUUID(),

@@ -1,8 +1,9 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, not, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { agencies, companies, instanceSettings } from './schema.js';
+import { shutByOrganization } from './legacy-organizations.js';
+import { companies, instanceSettings } from './schema.js';
 
 // The installation's operation mode (91-operation-mode, AD-111): what the panel shows, and whether a
 // second company may be active. It never decides what a person may do.
@@ -37,8 +38,7 @@ export async function modeCounts(tx: Tx): Promise<{ companies: number }> {
   const [c] = await tx
     .select({ n: count() })
     .from(companies)
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
-    .where(and(eq(agencies.status, 'active'), eq(companies.status, 'active')));
+    .where(and(eq(companies.status, 'active'), not(shutByOrganization)));
   return { companies: c?.n ?? 0 };
 }
 
@@ -61,7 +61,6 @@ export async function setMode(tx: Tx, actor: AuditActor, mode: Mode): Promise<vo
       set: { mode: stored, updatedAt: new Date() },
     });
   await audit(tx, actor, {
-    agencyId: null,
     action: 'instance.mode_changed',
     targetType: 'instance',
     detail: { from, to: mode },

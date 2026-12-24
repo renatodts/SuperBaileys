@@ -8,7 +8,6 @@ import { contacts, conversations, users, waGroups, waNumbers } from './schema.js
 // Who is viewing a conversation and whether the customer is typing (57-inbox-replies S3, S4).
 
 export interface ViewingTarget {
-  agencyId: string;
   companyId: string;
   /** The chat to watch for typing; null when the number or the conversation has none (21). */
   watch: { numberId: string; jids: string[] } | null;
@@ -18,7 +17,6 @@ export interface ViewingTarget {
 export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<ViewingTarget> {
   const [row] = await tx
     .select({
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
       groupId: conversations.groupId,
       numberId: waNumbers.id,
@@ -35,7 +33,6 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
   const jids = [row.jid, row.lid].filter((j): j is string => !!j);
   const watchable = row.showTyping && row.status === 'connected' && !row.groupId && jids.length > 0;
   return {
-    agencyId: row.agencyId,
     companyId: row.companyId,
     watch: watchable ? { numberId: row.numberId, jids } : null,
   };
@@ -43,7 +40,6 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
 
 /** Where an attendant's own "typing…" goes (AD-078), or null when it should not go at all. */
 export interface TypingTarget {
-  agencyId: string;
   companyId: string;
   numberId: string;
   to: string;
@@ -64,7 +60,6 @@ export async function typingTarget(
 ): Promise<TypingTarget | null> {
   const [row] = await tx
     .select({
-      agencyId: conversations.agencyId,
       companyId: conversations.companyId,
       status: conversations.status,
       ownerType: conversations.ownerType,
@@ -88,7 +83,7 @@ export async function typingTarget(
   }
   const to = row.groupJid ?? row.lid ?? row.jid;
   if (!to) return null;
-  return { agencyId: row.agencyId, companyId: row.companyId, numberId: row.numberId, to };
+  return { companyId: row.companyId, numberId: row.numberId, to };
 }
 
 /** Names of the people viewing, A-Z. */
@@ -115,7 +110,6 @@ export async function setNumberTyping(tx: Tx, actor: Actor, id: string, on: bool
       .set({ showTyping: on, updatedAt: new Date() })
       .where(eq(waNumbers.id, id));
     await audit(tx, actor, {
-      agencyId: n.agencyId,
       companyId: n.companyId,
       action: 'number.typing',
       targetType: 'number',
@@ -123,5 +117,5 @@ export async function setNumberTyping(tx: Tx, actor: Actor, id: string, on: bool
       detail: { label: n.label, on },
     });
   }
-  return { agencyId: n.agencyId, companyId: n.companyId, changed: n.showTyping !== on };
+  return { companyId: n.companyId, changed: n.showTyping !== on };
 }

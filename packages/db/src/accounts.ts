@@ -3,10 +3,14 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzl
 import type { Access } from './auth.js';
 import type { Db, Tx } from './client.js';
 import { type Actor, history, InboxError } from './inbox.js';
+import {
+  openOrganization,
+  organizationDomain,
+  shutByOrganization,
+} from './legacy-organizations.js';
 import { assertModeTakesCompany, getMode, lockMode, type Mode, openedForMany } from './mode.js';
 import { hashPassword } from './password.js';
 import {
-  agencies,
   aiConnections,
   auditLog,
   companies,
@@ -83,7 +87,6 @@ export function requireAdminOf(m: Manager, companyId: string): void {
 // ------------------------------------------------------------------ audit (criteria 32-34)
 
 export interface AuditInput {
-  agencyId: string | null;
   companyId?: string | null;
   action: string;
   targetType: string;
@@ -99,7 +102,6 @@ export async function audit(tx: Tx | Db, actor: AuditActor, input: AuditInput): 
     Object.entries(input.detail ?? {}).filter(([k]) => !SECRET_KEYS.test(k)),
   );
   await tx.insert(auditLog).values({
-    agencyId: input.agencyId,
     companyId: input.companyId ?? null,
     actorUserId: actor.id,
     actorName: actor.name,
@@ -321,7 +323,6 @@ export async function createInvitation(
   const [row] = await tx
     .insert(invitations)
     .values({
-      agencyId: c.agencyId,
       companyId: c.id,
       email,
       role: input.role,
@@ -333,7 +334,6 @@ export async function createInvitation(
     .returning();
   if (!row) throw new Error('invitation insert failed');
   await audit(tx, m, {
-    agencyId: c.agencyId,
     companyId: c.id,
     action: 'invitation.created',
     targetType: 'invitation',
@@ -405,7 +405,6 @@ export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new
   if (i.acceptedAt || i.revokedAt) throw new InboxError(410, 'used');
   await tx.update(invitations).set({ revokedAt: now }).where(eq(invitations.id, id));
   await audit(tx, m, {
-    agencyId: i.agencyId,
     companyId: i.companyId,
     action: 'invitation.revoked',
     targetType: 'invitation',
@@ -415,7 +414,6 @@ export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new
 }
 
 export interface InvitationView {
-  agencyId: string;
   companyId: string;
   companyName: string;
   role: InviteRole;
@@ -450,12 +448,11 @@ const GONE: Record<Exclude<InvitationState, 'pending'>, string> = {
 async function joinable(tx: Tx, companyId: string | null) {
   if (!companyId) throw new InboxError(404, 'not_found');
   const [row] = await tx
-    .select({ c: companies, organization: agencies.status })
+    .select({ c: companies, shut: shutByOrganization })
     .from(companies)
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .where(eq(companies.id, companyId));
   if (!row) throw new InboxError(404, 'not_found');
-  if (row.c.status === 'archived' || row.organization === 'blocked') {
+  if (row.c.status === 'archived' || row.shut) {
     throw new InboxError(409, 'company_archived');
   }
   return row.c;
@@ -476,7 +473,6 @@ export async function viewInvitation(
     .from(users)
     .where(sql`lower(${users.email}) = ${i.email}`);
   return {
-    agencyId: i.agencyId,
     companyId: c.id,
     companyName: c.name,
     role: i.role as InviteRole,
@@ -537,7 +533,6 @@ export async function acceptInvitation(
   await tx
     .insert(companyMembers)
     .values({
-      agencyId: company.agencyId,
       companyId: company.id,
       userId,
       role: i.role as InviteRole,
@@ -556,7 +551,6 @@ export async function acceptInvitation(
     tx,
     { id: userId, name: userName },
     {
-      agencyId: i.agencyId,
       companyId: i.companyId,
       action: 'invitation.accepted',
       targetType: 'invitation',
@@ -573,12 +567,6 @@ export async function acceptInvitation(
 // bypasses limits on purpose (Settled mid-build, Renato 2026-12-20).
 
 /**
- * Where v0.1.0 finds the companies made since: an organization with no master, so that going back to
- * it opens none of them to anyone (118-workspaces-only). No screen shows it.
- */
-export const LATER_AGENCY = '00000000-0000-4000-8000-0000000000ff';
-
-/**
  * Creates a company and records `company.created`; owner connection. The first one of the installation
  * is its default (AD-106); the mode's lock keeps two creates from both being it.
  */
@@ -587,18 +575,10 @@ export async function insertCompany(tx: Tx, actor: AuditActor, name: string) {
   await lockMode(tx);
   await assertModeTakesCompany(tx);
   await openedForMany(tx);
-  await tx
-    .insert(agencies)
-    .values({ id: LATER_AGENCY, name: 'SuperBaileys', slug: 'workspaces-since-update' })
-    .onConflictDoNothing();
   const [found] = await tx.select({ id: companies.id }).from(companies).limit(1);
-  const [c] = await tx
-    .insert(companies)
-    .values({ agencyId: LATER_AGENCY, name: n, isDefault: !found })
-    .returning();
+  const [c] = await tx.insert(companies).values({ name: n, isDefault: !found }).returning();
   if (!c) throw new Error('company insert failed');
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.id,
     action: 'company.created',
     targetType: 'company',
@@ -659,7 +639,7 @@ export async function upsertCompanyMember(
   if (!u) throw new InboxError(404, 'not_found');
   const [row] = await tx
     .insert(companyMembers)
-    .values({ agencyId: c.agencyId, companyId: c.id, userId: u.id, role: input.role })
+    .values({ companyId: c.id, userId: u.id, role: input.role })
     .onConflictDoUpdate({
       target: [companyMembers.companyId, companyMembers.userId],
       set: { role: input.role, beforeMaster: null },
@@ -667,7 +647,6 @@ export async function upsertCompanyMember(
     .returning();
   if (!row) throw new Error('member upsert failed');
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.id,
     action: 'member.role_changed',
     targetType: 'user',
@@ -700,23 +679,22 @@ export interface CompanyItem {
 export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
   const members = sql<number>`(select count(*)::int from company_members cm where cm.company_id = "companies"."id")`;
   const rows = await tx
-    .select({ c: companies, members, agencyDomain: agencies.domain })
+    .select({ c: companies, members, oldDomain: organizationDomain })
     .from(companies)
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .orderBy(
       desc(companies.isDefault),
       asc(companies.status),
       asc(companies.name),
       asc(companies.id),
     );
-  return rows.map(({ c, members: n, agencyDomain }) => ({
+  return rows.map(({ c, members: n, oldDomain }) => ({
     id: c.id,
     name: c.name,
     status: c.status,
     timezone: c.timezone,
     members: n,
     isDefault: c.isDefault,
-    linkDomain: c.domain ?? agencyDomain ?? null,
+    linkDomain: c.domain ?? oldDomain ?? null,
   }));
 }
 
@@ -768,7 +746,6 @@ export async function renameCompany(tx: Tx, m: Manager, id: string, name: string
     .where(eq(companies.id, id))
     .returning();
   await audit(tx, m, {
-    agencyId: c.agencyId,
     companyId: c.id,
     action: 'company.renamed',
     targetType: 'company',
@@ -787,9 +764,11 @@ export async function setCompanyStatus(
 ): Promise<WorkspaceItem> {
   await lockMode(tx);
   const c = await companyForUpdate(tx, id);
-  const log = (of: typeof c, action: 'company.archived' | 'company.unarchived') =>
+  const log = (
+    of: { id: string; name: string },
+    action: 'company.archived' | 'company.unarchived',
+  ) =>
     audit(tx, actor, {
-      agencyId: of.agencyId,
       companyId: of.id,
       action,
       targetType: 'company',
@@ -800,21 +779,9 @@ export async function setCompanyStatus(
   if (status === 'active') {
     // of an organization that was blocked: it holds its companies shut in every query. Opening it for
     // this one leaves the others archived
-    const [opened] = await tx
-      .update(agencies)
-      .set({ status, updatedAt: new Date() })
-      .where(and(eq(agencies.id, c.agencyId), eq(agencies.status, 'blocked')))
-      .returning({ id: agencies.id });
-    if (opened) {
-      changes = true;
-      // shut as its organization was: it must not count as the active one of the mode
-      const shut = await tx
-        .update(companies)
-        .set({ status: 'archived' })
-        .where(and(eq(companies.agencyId, opened.id), eq(companies.status, 'active')))
-        .returning();
-      for (const other of shut) if (other.id !== id) await log(other, 'company.archived');
-    }
+    const others = await openOrganization(tx, id);
+    if (others) changes = true;
+    for (const other of others ?? []) await log(other, 'company.archived');
   }
   if (changes) {
     if (status === 'active') await assertModeTakesCompany(tx);
@@ -918,7 +885,6 @@ export async function setMemberRole(
 }
 
 export interface Released {
-  agencyId: string;
   companyId: string;
   conversationId: string;
 }
@@ -985,7 +951,6 @@ export async function removeMember(
     await history(tx, c, actor, 'release');
   }
   await audit(tx, m, {
-    agencyId: cm.cm.agencyId,
     companyId,
     action: 'member.removed',
     targetType: 'user',
@@ -998,7 +963,7 @@ export async function removeMember(
       ...(userId === m.id ? { self: true } : {}),
     },
   });
-  return owned.map((c) => ({ agencyId: c.agencyId, companyId: c.companyId, conversationId: c.id }));
+  return owned.map((c) => ({ companyId: c.companyId, conversationId: c.id }));
 }
 
 // ------------------------------------------------------------------ passwords (criteria 30, 31)
@@ -1018,7 +983,6 @@ export async function insertReset(
     .insert(passwordResets)
     .values({ userId, tokenHash: hash, createdBy: actor.id, createdAt: now, expiresAt });
   await audit(tx, actor, {
-    agencyId: null,
     action: 'password_reset.created',
     targetType: 'user',
     targetId: userId,
@@ -1059,7 +1023,6 @@ export async function useReset(tx: Tx, token: string, password: string, now = ne
     tx,
     { id: row.r.userId, name: row.name },
     {
-      agencyId: null,
       action: 'password_reset.used',
       targetType: 'user',
       targetId: row.r.userId,
@@ -1092,18 +1055,17 @@ export interface WorkspaceItem {
 /** Every company of the installation, for the super-admin. Owner connection only. */
 export async function listWorkspaces(tx: Tx, id?: string): Promise<WorkspaceItem[]> {
   const rows = await tx
-    .select({ c: companies, organization: agencies.status })
+    .select({ c: companies, shut: shutByOrganization })
     .from(companies)
-    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .where(id ? eq(companies.id, id) : undefined)
     .orderBy(asc(companies.name), asc(companies.id));
   const out: WorkspaceItem[] = [];
-  for (const { c, organization } of rows) {
+  for (const { c, shut } of rows) {
     out.push({
       id: c.id,
       name: c.name,
       // v0.1.0 may have blocked its organization: nobody gets in, as if it were archived
-      status: organization === 'blocked' ? 'archived' : c.status,
+      status: shut ? 'archived' : c.status,
       limits: parseLimits(c.limits),
       usage: await companyUsage(tx, c.id),
     });
@@ -1125,7 +1087,6 @@ export async function setWorkspaceLimits(
     return (await listWorkspaces(tx, id))[0] as WorkspaceItem;
   await tx.update(companies).set({ limits: to, updatedAt: new Date() }).where(eq(companies.id, id));
   await audit(tx, actor, {
-    agencyId: c.agencyId,
     companyId: c.id,
     action: 'company.limits_changed',
     targetType: 'company',

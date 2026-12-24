@@ -211,7 +211,6 @@ export async function runWaCli(argv: string[], ctx: WaCliContext): Promise<numbe
           ctx.redis,
           {
             numberId: n.id,
-            agencyId: n.agencyId,
             companyId: n.companyId,
             to,
             text,

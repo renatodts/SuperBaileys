@@ -111,6 +111,7 @@ import { registerHookRoutes } from './hook-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
+import { oldMe } from './legacy-names.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
@@ -120,7 +121,6 @@ import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import {
   type Auth,
-  agencyOf,
   authenticate,
   clientIp,
   isHttps,
@@ -249,6 +249,7 @@ function meOf(
     mode,
     // 103-platform-currency: what every amount is in
     currency,
+    ...oldMe(auth.access.companies),
   };
 }
 
@@ -540,13 +541,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (r.fetch) {
         await queueHistory([r.fetch]);
         await publish({
-          agencyId: r.fetch.agencyId,
           companyId: r.fetch.companyId,
           conversationId: id,
           kind: 'conversation',
         });
         await publish({
-          agencyId: r.fetch.agencyId,
           companyId: r.fetch.companyId,
           kind: 'history',
           numberId: r.fetch.numberId,
@@ -574,7 +573,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           redis,
           {
             numberId: result.send.numberId,
-            agencyId: result.send.agencyId,
             companyId: result.send.companyId,
             to: result.send.to,
             text: result.send.text,
@@ -599,7 +597,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       id: string,
       auth: Auth,
       req: FastifyRequest,
-    ) => Promise<{ agencyId: string; companyId: string; conversationId: string }>,
+    ) => Promise<{ companyId: string; conversationId: string }>,
   ) =>
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
@@ -676,7 +674,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           redis,
           {
             numberId: receipts.numberId,
-            agencyId: receipts.agencyId,
             companyId: receipts.companyId,
             keys: receipts.keys,
           },
@@ -741,12 +738,10 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       const role = roleIn(auth.access, body.data.companyId);
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
-      const agencyId = agencyOf(auth.access, body.data.companyId);
       const row = await scoped(auth, async (tx) => {
         await assertNumberRoom(tx, body.data.companyId);
-        const n = await addNumber(tx, agencyId, body.data.companyId, body.data.label);
+        const n = await addNumber(tx, body.data.companyId, body.data.label);
         await audit(tx, auth.session.user, {
-          agencyId,
           companyId: n.companyId,
           action: 'number.created',
           targetType: 'number',
@@ -755,7 +750,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         });
         return n;
       });
-      await publish({ agencyId, companyId: row.companyId, kind: 'number', numberId: row.id });
+      await publish({ companyId: row.companyId, kind: 'number', numberId: row.id });
       return reply.code(201).send({ id: row.id, label: row.label, status: row.status });
     }),
   );
@@ -780,8 +775,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       ]);
       const hit = done.find((d) => d.changed);
       if (hit) {
-        const { agencyId, companyId } = hit;
-        await publish({ agencyId, companyId, kind: 'number', numberId: id });
+        const { companyId } = hit;
+        await publish({ companyId, kind: 'number', numberId: id });
       }
       return { id, ...body.data };
     }),
@@ -805,7 +800,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         const row = await scoped(auth, (tx) => setNumberDesiredState(tx, id, state));
         await redis.publish(WA_KEYS.control, JSON.stringify({ numberId: id }));
         await publish({
-          agencyId: row.agencyId,
           companyId: row.companyId,
           kind: 'number',
           numberId: id,
@@ -900,7 +894,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       const fetches = await scoped(auth, async (tx) => {
         const picked = await pickHistoryConversations(tx, id, days, limit);
         await audit(tx, auth.session.user, {
-          agencyId: n.agencyId,
           companyId: n.companyId,
           action: 'number.history_sync',
           targetType: 'number',
@@ -912,7 +905,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await queueHistory(fetches);
       if (fetches.length > 0) {
         await publish({
-          agencyId: n.agencyId,
           companyId: n.companyId,
           kind: 'history',
           numberId: id,
@@ -920,7 +912,6 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }
       for (const f of fetches) {
         await publish({
-          agencyId: f.agencyId,
           companyId: f.companyId,
           conversationId: f.conversationId,
           kind: 'conversation',

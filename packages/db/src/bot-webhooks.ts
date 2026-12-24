@@ -284,7 +284,6 @@ export async function createWebhook(
   if (input.signing && !input.signing.secret) throw bad('signSecret');
   await tx.insert(botWebhooks).values({
     id,
-    agencyId: agent.agencyId,
     companyId: agent.companyId,
     agentId,
     waNumberId: await numberOf(tx, agent.companyId, input.numberId),
@@ -317,7 +316,6 @@ const auditWebhook = (
   detail: Record<string, unknown>,
 ) =>
   audit(tx, actor, {
-    agencyId: t.agencyId,
     companyId: t.companyId,
     action: `bot_webhook.${what}`,
     targetType: 'bot_webhook',
@@ -428,7 +426,6 @@ export async function findWebhook(
 ): Promise<InboxTenant | null> {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
   const [row] = await appDb.execute<{
-    agency_id: string;
     company_id: string;
     secret_hash: Uint8Array;
   }>(sql`select * from webhook_for_call(${id}::uuid)`);
@@ -436,7 +433,7 @@ export async function findWebhook(
   // the same comparison for an unknown id
   const stored = row ? Buffer.from(row.secret_hash) : randomBytes(32);
   if (stored.length !== given.length || !timingSafeEqual(stored, given) || !row) return null;
-  return { agencyId: row.agency_id, companyId: row.company_id };
+  return { companyId: row.company_id };
 }
 
 /** HMAC-SHA256 over the raw body, in hex or base64, with or without `sha256=` (criterion 24). */
@@ -461,7 +458,6 @@ export type Received =
 /** A row that only tells the admin something happened: the newest 20 of its kind are kept. */
 async function note(tx: Tx, w: Webhook, status: 'refused' | 'repeated', reason: string | null) {
   await tx.insert(botWebhookCalls).values({
-    agencyId: w.agencyId,
     companyId: w.companyId,
     webhookId: w.id,
     waNumberId: w.waNumberId,
@@ -592,7 +588,6 @@ export async function receiveWebhook(
     const id = randomUUID();
     await tx.insert(botWebhookCalls).values({
       id,
-      agencyId: w.agencyId,
       companyId: w.companyId,
       webhookId: w.id,
       waNumberId: w.waNumberId,
@@ -820,7 +815,6 @@ export async function startWebhookCall(
       if ('failed' in ref.found) return skip('lookup_failed');
       if (!ref.found.jid) return skip('not_on_whatsapp');
       contact = await findOrCreateContact(tx, {
-        agencyId: w.agencyId,
         companyId: w.companyId,
         chatJid: ref.found.jid,
         ...(ref.found.lid ? { chatJidAlt: ref.found.lid } : {}),
@@ -837,7 +831,6 @@ export async function startWebhookCall(
     const [created] = await tx
       .insert(conversations)
       .values({
-        agencyId: w.agencyId,
         companyId: w.companyId,
         waNumberId: number.id,
         contactId: contact.id,

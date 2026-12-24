@@ -126,7 +126,6 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
         { attempt: randomUUID(), ...(ctx.queuePrefix ? { prefix: ctx.queuePrefix } : {}) },
       );
       await ctx.publish({
-        agencyId: f.agencyId,
         companyId: f.companyId,
         conversationId,
         kind: 'message',
@@ -283,7 +282,6 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
           }
           const key = sentMediaKey(
             {
-              agencyId: conversation.agencyId,
               companyId: conversation.companyId,
               numberId: conversation.waNumberId,
             },
@@ -357,7 +355,6 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
             ctx.redis,
             {
               numberId: result.send.numberId,
-              agencyId: result.send.agencyId,
               companyId: result.send.companyId,
               to: result.send.to,
               clientMessageId: result.send.clientMessageId,

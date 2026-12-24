@@ -25,7 +25,7 @@ let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
 let worker: Worker | undefined;
-const id = { agency: '', company: '', number: '', ana: '' };
+const id = { company: '', number: '', ana: '' };
 const seen: RealtimeEvent[] = [];
 const realtime = async (e: RealtimeEvent) => {
   seen.push(e);
@@ -36,15 +36,13 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 2 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const [x] = await tx.insert(schema.companies).values({ agencyId: a.id, name: 'X' }).returning();
+    const [x] = await tx.insert(schema.companies).values({ name: 'X' }).returning();
     const [ana] = await tx
       .insert(schema.users)
       .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x' })
       .returning();
     if (!x || !ana) throw new Error('seed');
-    const tenant = { agencyId: a.id, companyId: x.id };
+    const tenant = { companyId: x.id };
     await tx.insert(schema.companyMembers).values({ ...tenant, userId: ana.id });
     const [q] = await tx
       .insert(schema.queues)
@@ -56,7 +54,7 @@ beforeAll(async () => {
       .insert(schema.waNumbers)
       .values({ ...tenant, label: 'Balcão', queueId: q.id })
       .returning();
-    Object.assign(id, { agency: a.id, company: x.id, number: n?.id, ana: ana.id });
+    Object.assign(id, { company: x.id, number: n?.id, ana: ana.id });
   });
 });
 
@@ -74,7 +72,6 @@ afterAll(async () => {
 
 async function waiting(phone: number) {
   const r = await ingestInbound(app.db, {
-    agencyId: id.agency,
     companyId: id.company,
     numberId: id.number,
     waMessageId: randomUUID(),
@@ -101,18 +98,16 @@ describe('inbox-distribute', () => {
     const c = await waiting(1);
     expect(await sweep()).toEqual({ assigned: 0, returned: 0, failed: 0, bots: 0 });
     // seen too long ago
-    await markPanelOnline(redis, id.agency, id.ana, Date.now() - 61_000);
+    await markPanelOnline(redis, [id.company], id.ana, Date.now() - 61_000);
     expect((await sweep()).assigned).toBe(0);
-    await markPanelOnline(redis, id.agency, id.ana);
+    await markPanelOnline(redis, [id.company], id.ana);
     expect(await sweep()).toEqual({ assigned: 1, returned: 0, failed: 0, bots: 0 });
     expect(await ownerOf(c)).toBe(id.ana);
-    expect(seen).toEqual([
-      { agencyId: id.agency, companyId: id.company, conversationId: c, kind: 'conversation' },
-    ]);
+    expect(seen).toEqual([{ companyId: id.company, conversationId: c, kind: 'conversation' }]);
   });
 
   it('runs by itself on its schedule, once however many workers start', async () => {
-    await markPanelOnline(redis, id.agency, id.ana);
+    await markPanelOnline(redis, [id.company], id.ana);
     const c = await waiting(2);
     await scheduleInboxDistribute(redis, { prefix, everyMs: 200 });
     worker = await startInboxDistributeWorker(app.db, { redis, realtime, prefix, everyMs: 200 });
@@ -128,7 +123,6 @@ describe('inbox-distribute', () => {
       const made = await tx
         .insert(schema.botAgents)
         .values({
-          agencyId: id.agency,
           companyId: id.company,
           name: 'Vendedor',
           active: true,

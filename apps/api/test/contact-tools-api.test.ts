@@ -47,7 +47,7 @@ let owner: DbHandle;
 let appDb: DbHandle;
 let app: FastifyInstance;
 const workers: Worker[] = [];
-const id = { agency: '', x: '', number: '' };
+const id = { x: '', number: '' };
 const events: { kind: string; contactId?: string; conversationId?: string }[] = [];
 /** What the gateway answers; `silent` = it never does. */
 let account: WaAskAnswer | 'silent' = { jid: null, lid: null };
@@ -63,14 +63,9 @@ beforeAll(async () => {
   await ensureBucket(s3, bucket);
   const passwordHash = await hashPassword('correct horse battery');
   await system(async (tx) => {
-    const [a] = await tx
-      .insert(schema.agencies)
-      .values({ name: 'A', slug: `a-${run}` })
-      .returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(schema.companies)
-      .values(['Padaria', 'Oficina'].map((name) => ({ agencyId: a.id, name })))
+      .values(['Padaria', 'Oficina'].map((name) => ({ name })))
       .returning();
     if (!x || !y) throw new Error('seed');
     const people = await tx
@@ -85,21 +80,20 @@ beforeAll(async () => {
       .returning();
     const [ana, bruno, carla] = people.map((p) => p.id) as [string, string, string];
     await tx.insert(schema.companyMembers).values([
-      { agencyId: a.id, companyId: x.id, userId: ana, role: 'agent' },
-      { agencyId: a.id, companyId: x.id, userId: bruno, role: 'admin' },
-      { agencyId: a.id, companyId: y.id, userId: carla, role: 'agent' },
+      { companyId: x.id, userId: ana, role: 'agent' },
+      { companyId: x.id, userId: bruno, role: 'admin' },
+      { companyId: y.id, userId: carla, role: 'agent' },
     ]);
     const [n] = await tx
       .insert(schema.waNumbers)
       .values({
-        agencyId: a.id,
         companyId: x.id,
         label: 'Balcão',
         desiredState: 'running',
         status: 'connected',
       })
       .returning();
-    Object.assign(id, { agency: a.id, x: x.id, number: n?.id });
+    Object.assign(id, { x: x.id, number: n?.id });
   });
   const options = { connection: redis.duplicate(), prefix };
   workers.push(
@@ -183,7 +177,7 @@ const contact = (over: Partial<typeof schema.contacts.$inferInsert> = {}) =>
   system(async (tx) => {
     const [c] = await tx
       .insert(schema.contacts)
-      .values({ agencyId: id.agency, companyId: id.x, name: 'Zé', ...over })
+      .values({ companyId: id.x, name: 'Zé', ...over })
       .returning();
     return c?.id as string;
   });
@@ -261,7 +255,7 @@ describe('the photo (13-15)', () => {
     expect((await call('ana', 'POST', `/contacts/${c}/photo`)).json()).toEqual({ checking: true });
   const again = () => system((tx) => tx.update(schema.contacts).set({ photoCheckedAt: null }));
   const photoKey = async (c: string) => (await row(c))?.photoKey;
-  const key = (c: string) => contactPhotoKey({ agencyId: id.agency, companyId: id.x }, c);
+  const key = (c: string) => contactPhotoKey({ companyId: id.x }, c);
 
   it('is asked on opening, once a day, and served to the company only', async () => {
     photo = 'stored';
@@ -340,9 +334,7 @@ describe('export, tag filter and field types', () => {
       (await call('ana', 'GET', `/conversations?tagId=${t}`)).json();
     expect((await list(tagId)).items).toHaveLength(0);
     await system((tx) =>
-      tx
-        .insert(schema.contactTags)
-        .values({ agencyId: id.agency, companyId: id.x, contactId: c, tagId }),
+      tx.insert(schema.contactTags).values({ companyId: id.x, contactId: c, tagId }),
     );
     expect((await list(tagId)).items).toHaveLength(1);
     expect((await call('ana', 'GET', '/conversations?tagId=x')).statusCode).toBe(400);

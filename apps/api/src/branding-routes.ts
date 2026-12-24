@@ -22,11 +22,12 @@ import {
   withSystem,
   withTenant,
 } from '@superbaileys/db';
+import { oldOrganization } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { MediaDeps } from './media-routes.js';
 import { PANEL_BASE, panelManaging } from './panel-routes.js';
-import { type Auth, agencyOf, authenticate, requestHost } from './session.js';
+import { type Auth, authenticate, requestHost } from './session.js';
 
 // White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of each
 // company (80-company-brand, AD-100), the platform's default (118-workspaces-only) and the logo files. Rules live in
@@ -56,12 +57,15 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
   app.get('/branding', async (req, reply) => {
     reply.header('cache-control', 'no-store');
-    return brandOfRequest(db, req);
+    const brand = await brandOfRequest(db, req);
+    // the domain check of v0.1.0 asks a panel for it
+    const agencyId = brand.companyId ? await oldOrganization(brand.companyId) : null;
+    return { ...brand, agencyId };
   });
 
   const sendLogo = async (
     reply: FastifyReply,
-    of: 'default' | { agencyId: string } | { companyId: string },
+    of: 'default' | { organizationId: string } | { companyId: string },
   ) => {
     const logo = await storedLogo(db, of);
     if (!logo || !media) throw new InboxError(404, 'not_found');
@@ -83,9 +87,11 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
       .send(body);
   };
   app.get('/branding/logo/default', async (_req, reply) => sendLogo(reply, 'default'));
-  // the old domain of an agency (118 criterion 10), and pages still open on the version before
-  app.get('/branding/logo/:agencyId', async (req, reply) =>
-    sendLogo(reply, { agencyId: String((req.params as { agencyId?: string }).agencyId ?? '') }),
+  // the old domain of a former organization (118 criterion 10), and pages still open on the version before
+  app.get('/branding/logo/:organizationId', async (req, reply) =>
+    sendLogo(reply, {
+      organizationId: String((req.params as { organizationId?: string }).organizationId ?? ''),
+    }),
   );
   app.get('/branding/logo/company/:companyId', async (req, reply) =>
     sendLogo(reply, { companyId: String((req.params as { companyId?: string }).companyId ?? '') }),
@@ -105,11 +111,11 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
   const managed = panelManaging(db, authed);
   const ofCompany: Managing = (fn) =>
-    managed((req, _reply, m, companyId, auth) =>
+    managed((req, _reply, m, companyId) =>
       fn(req, {
         by: { m, companyId },
         run: (work) => withTenant(db, manageCtx(m), work),
-        key: (id) => logoKey({ agencyId: agencyOf(auth.access, companyId), companyId }, id),
+        key: (id) => logoKey(companyId, id),
       }),
     );
   const ofPlatform: Managing = (fn) =>

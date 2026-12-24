@@ -153,7 +153,6 @@ export interface SessionDeps {
 
 export interface NumberTarget {
   id: string;
-  agencyId: string;
   companyId: string;
   desiredState: 'running' | 'logout';
   desiredVersion: number;
@@ -322,7 +321,6 @@ export class Session {
     this.sock = sock;
     const ctx = {
       numberId: this.target.id,
-      agencyId: this.target.agencyId,
       companyId: this.target.companyId,
     };
 
@@ -548,7 +546,6 @@ export class Session {
   private groupCtx() {
     return {
       numberId: this.target.id,
-      agencyId: this.target.agencyId,
       companyId: this.target.companyId,
     };
   }
@@ -756,7 +753,6 @@ export class Session {
       return this.deps.publisher.update({
         type: 'wa.message.update',
         numberId: ref.data.numberId,
-        agencyId: ref.data.agencyId,
         companyId: ref.data.companyId,
         clientMessageId: ref.data.clientMessageId,
         at: new Date().toISOString(),
@@ -767,7 +763,6 @@ export class Session {
     const m = parsed.data;
     const base = {
       numberId: m.numberId,
-      agencyId: m.agencyId,
       companyId: m.companyId,
       clientMessageId: m.clientMessageId,
     };
@@ -1251,7 +1246,6 @@ export class Session {
 
   private publishTyping(event: TypingEvent): void {
     publishRealtime(this.deps.redis, {
-      agencyId: this.target.agencyId,
       companyId: this.target.companyId,
       kind: 'typing',
       ...event,
@@ -1286,7 +1280,6 @@ export class Session {
       found = { failed: true };
     }
     await this.deps.publisher.hook({
-      agencyId: l.agencyId,
       companyId: l.companyId,
       callId: l.callId,
       found,
@@ -1380,7 +1373,6 @@ export class Session {
     if (!parsed.success) throw new UnrecoverableError('invalid wa.media.fetch payload');
     const f = parsed.data;
     const ref = {
-      agencyId: f.agencyId,
       companyId: f.companyId,
       numberId: f.numberId,
       waMessageId: f.waMessageId,
@@ -1398,7 +1390,6 @@ export class Session {
       this.deps.publisher.update({
         type: 'wa.message.update',
         numberId: f.numberId,
-        agencyId: f.agencyId,
         companyId: f.companyId,
         at: new Date().toISOString(),
         waMessageId: f.waMessageId,
@@ -1493,7 +1484,6 @@ export class Session {
         await this.deps.publisher.update({
           type: 'wa.message.update',
           numberId: this.target.id,
-          agencyId: this.target.agencyId,
           companyId: this.target.companyId,
           clientMessageId: parsed.data.clientMessageId,
           at: new Date().toISOString(),
@@ -1645,7 +1635,6 @@ export class Session {
     await this.deps.publisher.status({
       type: 'wa.session.status',
       numberId: this.target.id,
-      agencyId: this.target.agencyId,
       companyId: this.target.companyId,
       at: new Date().toISOString(),
       sessionToken: this.token,

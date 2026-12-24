@@ -1,5 +1,6 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { forOldReaders, ofCompany } from './legacy-names.js';
 
 // Audio transcription (27-audio-transcription door 2, AD-046): one job per attempt on its own
 // queue, consumed by the worker; the attempt in the id lets "Try again" queue again while a
@@ -17,15 +18,16 @@ export const TRANSCRIBE_JOB_OPTIONS = {
 
 const uuid = z.string().uuid();
 
-export const transcribeSchema = z
-  .object({
-    type: z.literal('transcribe'),
-    agencyId: uuid,
-    companyId: uuid,
-    messageId: uuid,
-    attempt: uuid,
-  })
-  .strict();
+export const transcribeSchema = ofCompany(
+  z
+    .object({
+      type: z.literal('transcribe'),
+      companyId: uuid,
+      messageId: uuid,
+      attempt: uuid,
+    })
+    .strict(),
+);
 export type TranscribeJob = z.infer<typeof transcribeSchema>;
 
 /** No `:` in the id (BullMQ refuses it). */
@@ -40,7 +42,7 @@ export async function enqueueTranscription(
   const parsed = transcribeSchema.parse({ type: 'transcribe', ...job });
   const queue = new Queue(TRANSCRIBE_QUEUE, { connection, prefix: options.prefix });
   try {
-    await queue.add(parsed.type, parsed, {
+    await queue.add(parsed.type, await forOldReaders(parsed), {
       ...TRANSCRIBE_JOB_OPTIONS,
       jobId: transcribeJobId(parsed),
     });

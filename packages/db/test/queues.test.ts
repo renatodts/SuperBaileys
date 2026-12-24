@@ -20,7 +20,7 @@ import {
 import {
   createQueue,
   deleteQueue,
-  distributeAgency,
+  distributeQueues,
   listQueues,
   moveToQueue,
   openedByOwner,
@@ -30,8 +30,6 @@ import {
   updateQueue,
 } from '../src/queues.js';
 import {
-  agencies,
-  agencyMembers,
   auditLog,
   botAgents,
   companies,
@@ -44,12 +42,18 @@ import {
   waNumbers,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
-import { createTestDatabase, type TestDatabase } from './helpers.js';
+import {
+  blockOrganization,
+  createTestDatabase,
+  LATER_ORGANIZATION,
+  makeAdmins,
+  type TestDatabase,
+} from './helpers.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-const id = { agency: '', x: '', y: '', nx: '', nbot: '', ny: '', agent: '' };
+const id = { x: '', y: '', nx: '', nbot: '', ny: '', agent: '' };
 /** Ids in order, so ties fall A, B, C. */
 const uid = {
   ana: '00000000-0000-4000-8000-00000000000a',
@@ -75,14 +79,9 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
     const [x, y] = await tx
       .insert(companies)
-      .values([
-        { agencyId: a.id, name: 'X' },
-        { agencyId: a.id, name: 'Y' },
-      ])
+      .values([{ name: 'X' }, { name: 'Y' }])
       .returning();
     if (!x || !y) throw new Error('seed');
     await tx.insert(users).values(
@@ -93,24 +92,20 @@ beforeAll(async () => {
         passwordHash: 'x',
       })),
     );
-    await tx.insert(agencyMembers).values([
-      { agencyId: a.id, userId: uid.master },
-      { agencyId: a.id, userId: uid.master2 },
-    ]);
+    await makeAdmins(tx, [uid.master, uid.master2], x.id, y.id);
     const [agent] = await tx
       .insert(botAgents)
-      .values({ agencyId: a.id, companyId: x.id, name: 'Robô', flow: {} })
+      .values({ companyId: x.id, name: 'Robô', flow: {} })
       .returning();
     const nums = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
-        { agencyId: a.id, companyId: x.id, label: 'Com bot', botAgentId: agent?.id },
-        { agencyId: a.id, companyId: y.id, label: 'Outra' },
+        { companyId: x.id, label: 'Balcão' },
+        { companyId: x.id, label: 'Com bot', botAgentId: agent?.id },
+        { companyId: y.id, label: 'Outra' },
       ])
       .returning();
     Object.assign(id, {
-      agency: a.id,
       x: x.id,
       y: y.id,
       nx: nums[0]?.id,
@@ -136,14 +131,13 @@ beforeEach(async () => {
     await tx.update(users).set({ receiving: true });
     await tx.insert(companyMembers).values([
       ...all.map((userId) => ({
-        agencyId: id.agency,
         companyId: id.x,
         userId,
         role: 'agent' as const,
       })),
-      { agencyId: id.agency, companyId: id.x, userId: uid.admin, role: 'admin' },
-      { agencyId: id.agency, companyId: id.x, userId: uid.master, role: 'admin' },
-      { agencyId: id.agency, companyId: id.y, userId: uid.master, role: 'admin' },
+      { companyId: id.x, userId: uid.admin, role: 'admin' },
+      { companyId: id.x, userId: uid.master, role: 'admin' },
+      { companyId: id.y, userId: uid.master, role: 'admin' },
     ]);
   });
 });
@@ -176,7 +170,6 @@ let seq = 0;
 async function customer(phone: number, over: Record<string, unknown> = {}) {
   seq += 1;
   const r = await ingestInbound(app.db, {
-    agencyId: id.agency,
     companyId: id.x,
     numberId: id.nx,
     waMessageId: `WA${seq}-${randomUUID().slice(0, 8)}`,
@@ -203,7 +196,7 @@ const patch = (conversationId: string, set: Partial<typeof conversations.$inferI
     tx.update(conversations).set(set).where(eq(conversations.id, conversationId)),
   );
 const sweep = (online: string[] = all, now?: Date) =>
-  distributeAgency(app.db, { companyIds: [id.x, id.y] }, online, {
+  distributeQueues(app.db, { companyIds: [id.x, id.y] }, online, {
     ...(now ? { now } : {}),
   });
 const ownersOf = (ids: string[]) => Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
@@ -576,7 +569,6 @@ describe('the bot and the phone (criteria 13, 21)', () => {
           .delete(messages)
           .where(sql`${messages.conversationId} = ${c} and ${messages.authorType} = 'bot'`);
         await tx.insert(messages).values({
-          agencyId: id.agency,
           companyId: id.x,
           conversationId: c,
           waNumberId: id.nx,
@@ -613,7 +605,6 @@ describe('the bot and the phone (criteria 13, 21)', () => {
       const c = await conv(conversationId);
       await withSystem(owner.db, (tx) =>
         tx.insert(messages).values({
-          agencyId: c.agencyId,
           companyId: c.companyId,
           conversationId,
           waNumberId: c.waNumberId,
@@ -698,7 +689,6 @@ describe('not opened in 5 minutes (criterion 20)', () => {
     const waMessageId = randomUUID();
     await customer(1, { numberId: id.nbot, fromMe: true, waMessageId });
     await botOnInbound(app.db, {
-      agencyId: id.agency,
       companyId: id.x,
       numberId: id.nbot,
       waMessageId,
@@ -727,23 +717,24 @@ describe('which companies have work (criterion 19)', () => {
     const q = await queue();
     await feed(id.nx, q.id);
     const c = await customer(1);
-    const mine = [{ agencyId: id.agency, companyIds: [id.x] }];
+    const mine = [id.x];
     expect(await queuesToDistribute(app.db)).toEqual(mine);
     await sweep([uid.ana]);
     expect(await queuesToDistribute(app.db)).toEqual(mine);
     await open(c, 'ana');
     expect(await queuesToDistribute(app.db)).toEqual([]);
     await patch(c, { status: 'waiting', ownerType: 'none', ownerUserId: null });
-    for (const [table, off, on] of [
-      ['companies', 'archived', 'active'],
-      ['agencies', 'blocked', 'active'],
-    ] as const) {
-      const set = (v: string) =>
-        withSystem(owner.db, (tx) => tx.execute(sql.raw(`update ${table} set status = '${v}'`)));
-      await set(off);
-      expect(await queuesToDistribute(app.db)).toEqual([]);
-      await set(on);
-    }
+    const set = (status: 'active' | 'archived') =>
+      owner.db
+        .update(companies)
+        .set({ status })
+        .where(eq(companies.id, id.x ?? ''));
+    await set('archived');
+    expect(await queuesToDistribute(app.db)).toEqual([]);
+    await set('active');
+    await blockOrganization(owner.db, LATER_ORGANIZATION);
+    expect(await queuesToDistribute(app.db)).toEqual([]);
+    await blockOrganization(owner.db, LATER_ORGANIZATION, false);
     expect(await queuesToDistribute(app.db)).toEqual(mine);
   });
 });

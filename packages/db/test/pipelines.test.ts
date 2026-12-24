@@ -18,7 +18,6 @@ import {
   updateStage,
 } from '../src/pipelines.js';
 import {
-  agencies,
   auditLog,
   botAgents,
   companies,
@@ -37,7 +36,6 @@ import { createTestDatabase, type TestDatabase } from './helpers.js';
 let tdb: TestDatabase;
 let owner: DbHandle;
 let app: DbHandle;
-let agency = '';
 let ana = '';
 let actor: Actor;
 let agent: Actor;
@@ -52,12 +50,10 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 14 });
   await withSystem(owner.db, async (tx) => {
-    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
     const [u] = await tx
       .insert(users)
       .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
       .returning();
-    agency = a?.id ?? '';
     ana = u?.id ?? '';
   });
   actor = { id: ana, name: 'Ana', roleIn: (c) => (c === x ? 'admin' : null) };
@@ -70,16 +66,11 @@ beforeEach(async () => {
   await withSystem(owner.db, async (tx) => {
     const [c] = await tx
       .insert(companies)
-      .values({ agencyId: agency, name: `X${n}` })
+      .values({ name: `X${n}` })
       .returning();
     x = c?.id ?? '';
-    await tx
-      .insert(companyMembers)
-      .values({ agencyId: agency, companyId: x, userId: ana, role: 'admin' });
-    const [p] = await tx
-      .insert(contacts)
-      .values({ agencyId: agency, companyId: x, name: 'Bia' })
-      .returning();
+    await tx.insert(companyMembers).values({ companyId: x, userId: ana, role: 'admin' });
+    const [p] = await tx.insert(contacts).values({ companyId: x, name: 'Bia' }).returning();
     contact = p?.id ?? '';
   });
 });
@@ -269,7 +260,7 @@ describe('funnels (1-4)', () => {
           { name: 'por funil', flow: step({ pipelineId: id }) },
           { name: 'Etapa', flow: step({ stage: { from: 'stage', id: stageId } }) },
           { name: 'Outro', flow: step({}) },
-        ].map((b) => ({ agencyId: agency, companyId: x, ...b })) as never,
+        ].map((b) => ({ companyId: x, ...b })) as never,
       ),
     );
     await deal({ pipelineId: id });
@@ -500,7 +491,6 @@ describe('deal fields (12-14)', () => {
     await withSystem(owner.db, (tx) =>
       tx.insert(dealFields).values(
         Array.from({ length: 50 }, (_, i) => ({
-          agencyId: agency,
           companyId: x,
           key: `k${i}`,
           label: `K${i}`,
@@ -633,13 +623,12 @@ describe('deal fields (12-14)', () => {
     const [other] = await withSystem(owner.db, (tx) =>
       tx
         .insert(companies)
-        .values({ agencyId: agency, name: `Y${n}` })
+        .values({ name: `Y${n}` })
         .returning(),
     );
     await expect(
       inX((tx) =>
         tx.insert(dealFields).values({
-          agencyId: agency,
           companyId: other?.id as string,
           key: 'a',
           label: 'A',
