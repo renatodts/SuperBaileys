@@ -13,7 +13,7 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
 **Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 went in two: brand and
-domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens (190). S4 took them out of the code (191). S5 is the rename. See the notes at
+domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens (190). S4 took them out of the code (191). S5 is the rename (192). S6 closes it. See the notes at
 the end.
 
 ## Request
@@ -386,3 +386,12 @@ ids. It still needs Renato's yes, and S7 works without it.
   slowest took 338 ms. v0.1.0 boots again on the new database, a second boot of this version changes nothing, and a dump restores.
 - Kept: the contract with the store, webhook payloads, environment variables, cookies, storage keys, `empresa` in what customers and the
   model read, "company" in `docs/privacy*`, where it is the business that answers by law.
+
+## S6, what was built
+
+- AD-139 records the two levels and what they replace. The guides, `AGENTS.md` files and comments of the infra say workspace.
+- `pnpm names:check` (`scripts/docs/names.ts`, part of `pnpm docs:check` and so of `pr-checks`) refuses the old names, with the written
+  list of where they stay and why (criterion 18).
+- Every settings screen and the main pages looked at by a fresh agent, 96 shots, desktop and phone, light and dark: clear, easy and
+  organized, and no old name. Left, all minor: "Workspace" said four times on its own page, "Workspace admin" in Accounts without
+  saying of which, the button of a tab that falls to its own line with seven tabs.

@@ -1,6 +1,6 @@
 # TLS edge of a plain Docker install (compose profile `domains`, AD-067): serves the panel's own
-# host and every agency domain the api allows. A certificate is requested on the first visit, only
-# after `ask` answers 200: the domain was verified in the panel and its agency is active.
+# host and every workspace domain the api allows. A certificate is requested on the first visit, only
+# after `ask` answers 200: the domain was verified in the panel and its workspace is active.
 {
 	admin off
 	on_demand_tls {

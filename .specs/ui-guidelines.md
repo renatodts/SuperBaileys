@@ -79,16 +79,16 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 1. Few categories, tabs inside. A new setting goes into a tab that exists; a new tab needs a name that
    says what is in it; a new category needs a subject that none of the others has. A category of one
    screen (Privacy) has no tabs, and its main action is on the line of the title.
-2. A screen has the title, the company when it is of one, the tabs with the main action at their end,
+2. A screen has the title, the workspace when it is of one, the tabs with the main action at their end,
    and one card or one list. No paragraph over a list: details go in a `Hint` next to the field.
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
    dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person.
-4. The tab and the company stay in the address.
+4. The tab and the workspace stay in the address.
 5. **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
    conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
    says what others will see.
-6. What exists only for several companies shows only in the operation mode that has them (AD-111):
-   ask `severalCompanies(me)`.
+6. What exists only for several workspaces shows only in the operation mode that has them (AD-111):
+   ask `severalWorkspaces(me)`.
 
 ## Components
 
@@ -110,7 +110,7 @@ All of them come from `@superbaileys/ui`.
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
    scrolls sideways at 820 px or less; only that row scrolls sideways, never the page.
-   An area has few categories; their pages are tabs in one head: the category, the company, the
+   An area has few categories; their pages are tabs in one head: the category, the workspace, the
    main button, then the tabs (`BotArea`, AD-116).
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
    and actions in the header. Use it instead of a bare `section` with an `h2`. A box has the same room
@@ -147,9 +147,9 @@ All of them come from `@superbaileys/ui`.
    (`--edge`), even alone at the end of a panel; none is loose text (Renato, 2026-12-23). Only a link inside
    a sentence and the way back are text. Buttons in a row have room between them, and actions of different kinds are parted by a line: `Sep`,
    which a switch draws by itself. A row that gets crowded moves its lesser actions into this menu.
-9. Company pickers open on the company the person used last (stored per user in the browser),
-   unless a link names one; then the default company; then the first.
-10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that sits
+9. Workspace pickers open on the workspace the person used last (stored per user in the browser),
+   unless a link names one; then the default workspace; then the first.
+10. Creating an item of a list (a number, a field, a tag, a workspace) is a "New ..." button that sits
     beside the list or picker of that same thing (New workspace, beside the list of workspaces), which
     opens a `FormDialog` (`apps/web/app/form-dialog.tsx`: first field in focus, error over the
     buttons, asks before losing what was typed); no add form above the list. Settings and facts of one item are a `Card`;
@@ -352,6 +352,6 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   it is for (Renato, 2026-12-23).
 - A button says what happens when it is pressed: one that opens details is "See details", not the action
   that is inside.
-- The operation modes are called Personal and Workspaces. A company is "Workspace" on screen and in the guides, in both languages.
+- The operation modes are called Personal and Workspaces. The name is "Workspace" on screen and in the guides, in both languages.
   The panel is described by what it organizes (conversations, contacts, people), never by the kind of customer it is for. No screen
-  says organization or agency; code, commands, addresses and the database keep `company` until the rename of 118-workspaces-only.
+  says organization or agency. Code, commands, addresses and the database say workspace too (AD-139).

@@ -170,7 +170,7 @@ services:
           "fetch('http://127.0.0.1:3000/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
   # Optional TLS edge (52-agency-domains, AD-067): starts only with `--profile domains`. It takes ports
-  # 80 and 443, serves PANEL_DOMAIN and gets certificates by itself for the agencies' domains.
+  # 80 and 443, serves PANEL_DOMAIN and gets certificates by itself for the workspaces' domains.
   edge:
     image: caddy:2.11.9-alpine
     profiles: ["domains"]
