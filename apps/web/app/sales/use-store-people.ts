@@ -9,17 +9,20 @@ import { useRealtime } from '../chrome';
 export function useStorePeople(workspaceId: string, asks: boolean) {
   const [read, setRead] = useState<{ of: string; people: StorePeople } | null>(null);
   const [failed, setFailed] = useState(false);
-  const latest = useRef(0);
+  const asked = useRef(0);
+  /** The newest answer on screen: a slower, older one never takes its place. */
+  const shown = useRef(0);
   const reload = useCallback(async () => {
-    const ticket = ++latest.current;
+    const ticket = ++asked.current;
     if (!asks || !workspaceId) return;
     try {
       const people = await api<StorePeople>(`/store-people?workspaceId=${workspaceId}`);
-      if (ticket !== latest.current) return;
+      if (ticket < shown.current) return;
+      shown.current = ticket;
       setRead({ of: workspaceId, people });
       setFailed(false);
     } catch {
-      if (ticket === latest.current) setFailed(true);
+      if (ticket === asked.current) setFailed(true);
     }
   }, [workspaceId, asks]);
   useEffect(() => {

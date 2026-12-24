@@ -1167,7 +1167,7 @@ fieldset.status-filter {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 14px;
-  margin-bottom: 14px;
+  margin: 14px 0;
   padding: 16px 18px;
 }
 .people-alert > svg {
@@ -1181,7 +1181,7 @@ fieldset.status-filter {
   gap: 4px;
   min-width: 0;
 }
-.people-alert :is(h2, p) {
+.page .people-alert :is(h2, p) {
   margin: 0;
   overflow-wrap: anywhere;
 }

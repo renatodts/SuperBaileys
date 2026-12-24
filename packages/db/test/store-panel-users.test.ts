@@ -142,6 +142,21 @@ describe('a link by an admin', () => {
     expect(await audits('store.person')).toHaveLength(4);
   });
 
+  it('waits for a deal that is being saved, and sees the owner chosen meanwhile (5)', async () => {
+    const deal = await sold('p1');
+    let linking: Promise<{ sales: number }> | undefined;
+    await f.inX(async (tx) => {
+      await updateDeal(tx, f.admin, deal, { ownerUserId: u.carla });
+      await updateDeal(tx, f.admin, deal, { ownerUserId: null });
+      linking = link('p1', u.bruno);
+      await new Promise((r) => setTimeout(r, 300));
+      // as a won deal takes it after its own row
+      await tx.select().from(stores).where(eq(stores.id, f.id.store)).for('share');
+    });
+    expect((await linking)?.sales).toBe(0);
+    expect(await ownerOf(deal)).toBeNull();
+  });
+
   it('leaves the sales of who left, and asks again who they are (3, 5)', async () => {
     const before = await sold('p1');
     await link('p1', u.bruno);
@@ -205,6 +220,11 @@ describe('the list of the store', () => {
     const missed = await sold('p1');
     expect(await team(...same)).toBe(true);
     expect(await ownerOf(missed)).toBe(u.bruno);
+    // also when the store gives no list
+    const again = await sold('p1');
+    const read = { id: f.id.store, revision: 1 };
+    expect(await f.inX((tx) => keepStoreTeam(tx, read, null))).toBe(true);
+    expect(await ownerOf(again)).toBe(u.bruno);
     // who is not in it any more stays
     await team();
     expect(await person('p1')).toMatchObject({ state: 'linked' });

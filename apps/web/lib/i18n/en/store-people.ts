@@ -1,5 +1,5 @@
 export const storePeople = {
-  title: 'People',
+  title: 'People of the store',
   // the list
   waitingOne: '1 person to link',
   waitingMany: '{n} people to link',
@@ -7,7 +7,7 @@ export const storePeople = {
   linkedMany: '{n} people linked',
   noneLinked: 'Nobody linked',
   intro:
-    'Say who each person of the store is here, so the sales they make there are theirs here too.',
+    'Choose who each person of the store is in this panel. The sales made in the store go to that user.',
   whoIs: 'Who {name} is here',
   choose: 'Choose who this is',
   nobody: "Doesn't use this panel",
@@ -17,9 +17,10 @@ export const storePeople = {
   salesMany: '{n} sales in the store',
   left: 'Left the store',
   empty: 'Nobody here yet',
-  emptyHint: 'The people of the store show up here by themselves.',
+  emptyHint:
+    'The people of the store show up here automatically, at the latest with their first sale.',
   couldntLoad: "Couldn't load the people of the store.",
-  couldntSave: "Couldn't save the choice. Try again.",
+  couldntSave: "Couldn't save who {person} is. Try again.",
   notMember: 'This user no longer works in this workspace. Choose another one.',
   // what a choice did
   linkedTo: '{person} is {user} here.',
@@ -27,9 +28,9 @@ export const storePeople = {
   movedOne: '1 sale changed owner.',
   movedMany: '{n} sales changed owner.',
   // the alert
-  alertTitle: 'Who is {names} here?',
-  alertTitleMany: 'Who are {names} here?',
-  alertText: "The sales they make in the store have no owner here and don't show in Only mine.",
+  alertTitle: 'Link {names}, from the store, to a user of this panel',
+  alertTitleMany: 'Link {names}, from the store, to users of this panel',
+  alertText: "Sales made there have no owner here and don't show in “Only mine”.",
   link: 'Link people',
   namesTwo: '{a} and {b}',
   namesAndMore: '{a}, {b} and {n} more',

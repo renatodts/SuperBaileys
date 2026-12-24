@@ -553,7 +553,7 @@ Authorization: Bearer <the store API key>
 - A person is linked by `email` only while they have nobody, and only to a user that no other person of the store has. An admin
   may link by hand, also several people to one user. A link stays when the `email` changes later.
 - The store does not give the e-mail of somebody of its team, of now or of before, to another person.
-- It is read when the store is tested or turned on, once a day, and when an admin opens **People** in **Settings → Sales → Store**.
+- It is read when the store is tested or turned on, once a day, and when an admin opens **People of the store** in **Settings → Sales → Store**.
 - Any other answer (404 of a store without this route, 401, 429, 503, silence, a broken list) changes nothing: it is never an
   empty list. Who is no longer in the list keeps their link.
 

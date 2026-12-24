@@ -22,7 +22,7 @@ export function PeopleAlert({ workspaceId }: { workspaceId: string }) {
         </h2>
         <p className="muted">{tr('storePeople.alertText')}</p>
       </div>
-      <a className="button primary" href={peopleAddress(workspaceId)}>
+      <a className="button" href={peopleAddress(workspaceId)}>
         {tr('storePeople.link')}
       </a>
     </section>

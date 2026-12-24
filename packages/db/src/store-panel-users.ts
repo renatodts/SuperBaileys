@@ -18,8 +18,8 @@ import { lockContacts, storeLabel } from './store-people.js';
 import { getStore, lockOwnStore, type StoreToRead } from './stores.js';
 
 // Who the people of the store's panel are here, so a sale they make there is theirs (121-store-people,
-// AD-142). Every write holds the store and then the contacts of the workspace, as a sale does: none is made
-// in between. What came before `site_since` is of another store. Nothing here logs.
+// AD-142). Every write holds the store (shared: who saves a deal takes it after the deal) and then the contacts
+// of the workspace, as a sale does: none is made in between. What came before `site_since` is of another store. Nothing here logs.
 
 type StoreRow = typeof stores.$inferSelect;
 type PanelUserRow = typeof storePanelUsers.$inferSelect;
@@ -164,7 +164,7 @@ export async function linkStorePerson(
   storeId: string,
   input: { personId: string; userId: string | null },
 ): Promise<{ workspaceId: string; sales: number }> {
-  const s = await lockOwnStore(tx, a, storeId);
+  const s = await lockOwnStore(tx, a, storeId, 'share');
   const { workspaceId } = s;
   const { personId, userId } = input;
   await lockContacts(tx, workspaceId);
@@ -300,16 +300,18 @@ async function giveSales(
 
 /**
  * Keeps a good list of the store's team and links by e-mail who has nobody yet (criteria 10, 11). Whether
- * anything changed; a list of a connection that is over is dropped.
+ * anything changed; a list of a connection that is over is dropped. Null, when the store gave no good list,
+ * only gives linked people the sales they miss.
  */
 export async function keepStoreTeam(
   tx: Tx,
   read: Pick<StoreToRead, 'id' | 'revision'>,
-  team: readonly TeamPerson[],
+  team: readonly TeamPerson[] | null,
 ): Promise<boolean> {
-  const [s] = await tx.select().from(stores).where(eq(stores.id, read.id)).for('no key update');
+  const [s] = await tx.select().from(stores).where(eq(stores.id, read.id)).for('share');
   if (!s || s.revision !== read.revision) return false;
   await lockContacts(tx, s.workspaceId);
+  if (team === null) return (await giveMissed(tx, s)) > 0;
   await forgetOtherStore(tx, s.id);
   const old = new Map(
     (await tx.select().from(storePanelUsers).where(eq(storePanelUsers.storeId, s.id))).map((r) => [
@@ -402,7 +404,9 @@ async function giveMissed(tx: Tx, s: StoreRow): Promise<number> {
       and(madeThere(s.id), eq(storeRequests.requestedById, storePanelUsers.personId)),
     )
     .innerJoin(deals, and(eq(deals.id, storeRequests.dealId), isNull(deals.ownerUserId)))
-    .where(eq(storePanelUsers.storeId, s.id));
+    .where(
+      and(eq(storePanelUsers.storeId, s.id), sql`${storePanelUsers.seenAt} >= ${siteSince(s.id)}`),
+    );
   let n = 0;
   for (const r of rows) n += await giveSales(tx, byStore(s), s, r.personId, null, r.userId);
   return n;

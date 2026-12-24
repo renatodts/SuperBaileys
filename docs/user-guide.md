@@ -396,7 +396,7 @@ and its page says **Asked for by the store, by Bia**. Its owner is [who Bia is h
 
 ### People of your online store
 
-**People**, in **Settings → Sales → Store**, says who each person of the store is in this workspace. The sales they make in the
+**People of the store**, in **Settings → Sales → Store**, says who each person of the store is in this workspace. The sales they make in the
 store's panel are then theirs here, and show in **Only mine**.
 
 - Whoever has the same e-mail in both places is linked by itself, when the store gives the list of its team.

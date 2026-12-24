@@ -225,8 +225,10 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
         // turning on is another revision
-        const on = await scoped(auth, (tx) => storeToTest(tx, a, cipher, store.id));
-        await readStoreTeam(c, on, (fn) => scoped(auth, fn));
+        const on = await scoped(auth, (tx) => storeToTest(tx, a, cipher, store.id)).catch(
+          () => null,
+        );
+        if (on) await readStoreTeam(c, on, (fn) => scoped(auth, fn));
         await storeChanged(store.workspaceId);
         c.hint();
         c.hintCheck();

@@ -113,7 +113,8 @@ async function checkStore(
   // who its people are here (121-store-people criterion 10); whatever goes wrong, the check goes on
   try {
     const team = await readTeam(access, o.store);
-    if (team.ok && (await inTenant((tx) => keepStoreTeam(tx, c.store, team.people)))) {
+    const people = team.ok ? team.people : null;
+    if (await inTenant((tx) => keepStoreTeam(tx, c.store, people))) {
       await publish({ ...of, kind: 'deal' });
     }
   } catch {

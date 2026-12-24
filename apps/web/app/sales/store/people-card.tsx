@@ -29,6 +29,9 @@ export function PeopleCard({
   reload: () => Promise<void>;
 }) {
   const tr = useT();
+  // of the whole list: the answer of a choice takes the place of the one before, and covers no row
+  const say = useToast('success');
+  const sayError = useToast('error');
   const order = useRef<string[]>([]);
   const [asked, setAsked] = useState(false);
 
@@ -68,7 +71,13 @@ export function PeopleCard({
       <p className="sale-muted">{tr('storePeople.intro')}</p>
       <ul className="store-people">
         {rows.map((p) => (
-          <Person key={p.id} person={p} users={people.users} storeId={store.id} reload={reload} />
+          <Person
+            key={p.id}
+            person={p}
+            users={people.users}
+            storeId={store.id}
+            {...{ reload, say, sayError }}
+          />
         ))}
       </ul>
     </>
@@ -80,22 +89,30 @@ function Person({
   users,
   storeId,
   reload,
+  say,
+  sayError,
 }: {
   person: StorePerson;
   users: StorePeople['users'];
   storeId: string;
   reload: () => Promise<void>;
+  say: (text: string | null) => void;
+  sayError: (text: string | null) => void;
 }) {
   const tr = useT();
-  const say = useToast('success');
-  const sayError = useToast('error');
   /** On its way; a refusal goes back to what was there. */
   const [saving, setSaving] = useState<string | null>(null);
-  const now = p.state === 'nobody' ? NOBODY : (p.user?.id ?? '');
+  /** What the api kept, until the list read again says it too. */
+  const [kept, setKept] = useState<string | null>(null);
+  const read = p.state === 'nobody' ? NOBODY : (p.user?.id ?? '');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: any new reading is newer than the choice
+  useEffect(() => setKept(null), [read]);
+  const now = kept ?? read;
 
   async function choose(value: string) {
     if (saving !== null) return;
     setSaving(value);
+    say(null);
     sayError(null);
     const user = users.find((u) => u.id === value) ?? null;
     try {
@@ -103,10 +120,13 @@ function Person({
         method: 'PUT',
         body: { personId: p.id, userId: user?.id ?? null },
       });
+      setKept(value);
       say(choiceText(tr, p.name, user?.name ?? null, sales));
     } catch (err) {
       const gone = err instanceof ApiError && err.code === 'invalid_owner';
-      sayError(tr(gone ? 'storePeople.notMember' : 'storePeople.couldntSave'));
+      sayError(
+        gone ? tr('storePeople.notMember') : tr('storePeople.couldntSave', { person: p.name }),
+      );
     }
     await reload();
     setSaving(null);

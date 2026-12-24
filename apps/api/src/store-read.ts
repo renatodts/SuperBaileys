@@ -69,9 +69,9 @@ export async function readStoreTeam(
       ...(c.timeoutMs !== undefined ? { timeoutMs: c.timeoutMs } : {}),
     },
   );
-  if (!r.ok) return { read: false, changed: false };
+  const people = r.ok ? r.people : null;
   try {
-    return { read: true, changed: await scoped((tx) => keepStoreTeam(tx, store, r.people)) };
+    return { read: r.ok, changed: await scoped((tx) => keepStoreTeam(tx, store, people)) };
   } catch {
     // the daily check reads it again
     return { read: false, changed: false };

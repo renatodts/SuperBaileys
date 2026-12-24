@@ -72,7 +72,7 @@ test('whoever sells in the store is somebody here, and the alert asks who (121-s
     : await call<{ id: string }>('POST', '/stores', { workspaceId, ...data });
   const connection = await openStorePart(page, workspaceId, 'Conexão');
   await connection.getByRole('switch', { name: 'Loja ligada' }).click();
-  await expect(connection.getByText('2 pessoas para ligar')).toBeVisible();
+  await expect(connection.getByText('2 pessoas para vincular')).toBeVisible();
   await shot('connection');
   await call('POST', `/stores/${storeId}/sending`, { sending: true });
   try {
@@ -85,12 +85,12 @@ test('whoever sells in the store is somebody here, and the alert asks who (121-s
     expect(asked.status).toBe(200);
 
     await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
-    const alert = page.getByRole('region', { name: 'Quem são Bia Reis e Caio Prado aqui?' });
+    const alert = page.getByRole('region', { name: 'Vincule Bia Reis e Caio Prado, da loja' });
     await expect(alert).toBeVisible();
     await page.getByRole('main').getByText('Camiseta básica').first().waitFor();
     await shot('alert');
-    await alert.getByRole('link', { name: 'Ligar pessoas' }).click();
-    const people = page.getByRole('dialog', { name: 'Pessoas', exact: true });
+    await alert.getByRole('link', { name: 'Vincular pessoas' }).click();
+    const people = page.getByRole('dialog', { name: 'Pessoas da loja', exact: true });
     await expect(people.getByLabel('Quem é Ana aqui')).not.toHaveValue('');
     const who = people.getByLabel('Quem é Bia Reis aqui');
     await expect(who).toHaveValue('');
@@ -105,7 +105,7 @@ test('whoever sells in the store is somebody here, and the alert asks who (121-s
     await page.goto(`/sales?workspaceId=${workspaceId}&tab=closed`);
     await page.getByRole('main').getByText('Camiseta básica').first().waitFor();
     await expect(alert).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Ligar pessoas' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Vincular pessoas' })).toHaveCount(0);
   } finally {
     await page.request.post(`/api/stores/${storeId}/active`, {
       headers: CSRF,
