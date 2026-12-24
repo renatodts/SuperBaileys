@@ -69,7 +69,7 @@ export function variableTexts(step: VariableStep): string[] {
     case 'menu':
       return [step.text, step.invalid ?? ''];
     case 'handoff':
-    case 'queue':
+    case 'department':
     case 'end':
       return [step.text ?? ''];
     case 'ai':
@@ -129,7 +129,7 @@ function exits(id: string, step: VariableStep): { to: string; saves: SavedVariab
       return [...go(step.next, saves), ...go(step.error, saves)];
     }
     case 'handoff':
-    case 'queue':
+    case 'department':
     case 'end':
     case 'bridge':
       return [];

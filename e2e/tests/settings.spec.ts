@@ -60,7 +60,7 @@ test("an admin changes a person's roles in the panel, and links show at the top 
   // nor does another category
   const nav = await menu(page);
   await nav.getByRole('link', { name: 'Atendimento' }).click();
-  await expect(page.getByRole('button', { name: 'Nova fila' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo setor' })).toBeVisible();
   await expect(link).toBeVisible();
   await expect(picker(page).locator('option:checked')).toHaveText('Outra Empresa');
   // signed out: a new person accepts it

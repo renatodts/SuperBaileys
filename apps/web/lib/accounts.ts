@@ -221,7 +221,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       ? tr('accounts.peopleList', { list: list.join(', ') })
       : tr('accounts.noPeople');
   };
-  // 75-queue-bot: the bot of a queue, only when this change is about it
+  // 75-queue-bot: the bot of a department, only when this change is about it
   const withBot = (text: string) =>
     d.bot === undefined
       ? text
@@ -363,37 +363,37 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'quick_reply.deleted':
       return tr('accounts.whoDeletedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     // 58-inbox-queues criterion 2
-    case 'queue.created':
+    case 'department.created':
       return withBot(
-        tr('accounts.whoCreatedTheQueueNameValue', {
+        tr('accounts.whoCreatedTheDepartmentNameValue', {
           who,
           name: s('name'),
           value: names('members'),
         }),
       );
-    case 'queue.updated':
+    case 'department.updated':
       return withBot(
         d.from
-          ? tr('accounts.whoRenamedTheQueueFromTo', {
+          ? tr('accounts.whoRenamedTheDepartmentFromTo', {
               who,
               from: s('from'),
               name: s('name'),
               value: names('members'),
             })
-          : tr('accounts.whoChangedTheQueueNameValue', {
+          : tr('accounts.whoChangedTheDepartmentNameValue', {
               who,
               name: s('name'),
               value: names('members'),
             }),
       );
-    case 'queue.deleted':
-      return tr('accounts.whoDeletedTheQueueName', { who, name: s('name') });
-    case 'number.queue':
-      return d.queueName
+    case 'department.deleted':
+      return tr('accounts.whoDeletedTheDepartmentName', { who, name: s('name') });
+    case 'number.department':
+      return d.departmentName
         ? tr('accounts.whoPutTheNumberLabelIn', {
             who,
             label: s('label'),
-            queueName: s('queueName'),
+            departmentName: s('departmentName'),
           })
         : tr('accounts.whoTookTheNumberLabelOut', { who, label: s('label') });
     // written until AD-142

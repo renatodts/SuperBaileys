@@ -38,7 +38,7 @@ const converter: MediaConverter = {
 };
 const email = (n: string) => `${n}-${run}@x.com`;
 const PASSWORD = 'correct horse battery';
-const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '2' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 const MAIN = 'app.example.com';
 const SOL = `painel-${run}.sol.com.br`;
 let tdb: TestDatabase;

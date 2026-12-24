@@ -72,7 +72,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         icon: 'chat',
         workspace: true,
         tabs: [
-          { id: 'queues', label: tr('settings.queues') },
+          { id: 'departments', label: tr('settings.departments') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
         ],
       },
@@ -187,15 +187,19 @@ const SECTION_IDS: readonly string[] = [
 ];
 export const isSection = (id: string): id is SectionId => SECTION_IDS.includes(id);
 
+/** The names tabs had in links people kept (124-departments criterion 8). */
+const OLD_TABS: Record<string, string> = { queues: 'departments' };
+const tabNow = (id: string) => (Object.hasOwn(OLD_TABS, id) ? (OLD_TABS[id] as string) : id);
+
 /** The tab to open: the one asked for, or the first. */
 export const tabOf = (section: SettingsSection, wanted: string | null | undefined): string =>
-  (section.tabs.find((t) => t.id === wanted) ?? section.tabs[0])?.id ?? '';
+  (section.tabs.find((t) => t.id === tabNow(wanted ?? '')) ?? section.tabs[0])?.id ?? '';
 
 /** The section and tab of each tab of the old Team page. */
 const TEAM_TABS: Record<string, [SectionId, string]> = {
   people: ['people', 'team'],
   invitations: ['people', 'invitations'],
-  queues: ['service', 'queues'],
+  departments: ['service', 'departments'],
   'quick-replies': ['service', 'quick-replies'],
   brand: ['brand', 'brand'],
   companies: ['workspace', 'details'],
@@ -213,7 +217,7 @@ export function agencyAddress(me: SettingsMe, tab: string | undefined): string {
 
 /** The new address of `/team`, with its tab and workspace (criterion 4). */
 export function teamAddress(query: Query): string {
-  const wanted = one(query.tab) ?? '';
+  const wanted = tabNow(one(query.tab) ?? '');
   const [section, tab] = (Object.hasOwn(TEAM_TABS, wanted) && TEAM_TABS[wanted]) || [
     'people' as const,
     'team',

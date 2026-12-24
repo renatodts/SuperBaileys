@@ -8,7 +8,7 @@ export const onboarding = {
   viewsTitle: 'Every conversation arrives here',
   viewsText: 'Switch between yours, the ones that wait for someone and the resolved ones.',
   filtersTitle: 'Find it fast',
-  filtersText: 'Show only one workspace, queue or tag.',
+  filtersText: 'Show only one workspace, department or tag.',
   chatTitle: 'Answer from here',
   chatText:
     'Open a conversation to answer with text, audio, photos or files. Press ? to see the shortcuts.',
@@ -22,7 +22,7 @@ export const onboarding = {
   botsTitle: 'Let a bot start',
   botsText: 'Flows and AI agents answer first and call a person when needed.',
   settingsTitle: 'Make it yours',
-  settingsText: 'People, queues, quick replies, brand and more.',
+  settingsText: 'People, departments, quick replies, brand and more.',
   menuTitle: 'Everything else is in the menu',
   menuText: 'Contacts, sales, numbers and more. You can also swipe from the left edge.',
   profileTitle: 'And this is you',

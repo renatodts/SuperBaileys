@@ -43,7 +43,7 @@ test('read receipts and the bot after resolving are chosen in the profile @phone
     const chat = inbox.getByRole('region', { name: 'Conversa' });
     await expect(chat.getByRole('button', { name: 'Resolver' })).toBeVisible();
     await chat.getByRole('button', { name: 'Mais opções' }).click();
-    await expect(inbox.getByRole('menuitem', { name: 'Devolver à fila' })).toBeVisible();
+    await expect(inbox.getByRole('menuitem', { name: 'Devolver para Aguardando' })).toBeVisible();
     await expect(inbox.getByRole('menuitemcheckbox')).toHaveCount(0);
     await shot(inbox, 'menu');
     await inbox.keyboard.press('Escape');

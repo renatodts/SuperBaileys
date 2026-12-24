@@ -18,7 +18,7 @@ import { useT } from '../../i18n';
 import { Hint } from '../../ui';
 import { NoVariables, VariableField } from '../../variable-field';
 import { Icon } from '../../visual';
-import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
+import { AiStepFields, BridgeFields, type Choice, DepartmentSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
 
@@ -79,7 +79,7 @@ export function StepFields({
   funnels,
   people,
   dealFields,
-  queues,
+  departments,
   maxMessages,
   problems,
   variables,
@@ -102,7 +102,7 @@ export function StepFields({
   funnels: Funnel[];
   people: Choice[] | null;
   dealFields: FieldDef[] | null;
-  queues: Choice[];
+  departments: Choice[];
   maxMessages: number;
   problems: Problem[];
   /** What this step's texts can use (96-flow-variables). */
@@ -491,7 +491,7 @@ export function StepFields({
             step={step}
             ids={ids}
             aiAgents={aiAgents}
-            queues={queues}
+            departments={departments}
             maxMessages={maxMessages}
             variables={variables}
             onChange={onChange}
@@ -550,16 +550,16 @@ export function StepFields({
           text(tr('flow.messageBeforeTransferring'), step.text, false, (v) =>
             onChange({ ...step, text: v }),
           )}
-        {step.type === 'queue' && (
+        {step.type === 'department' && (
           <>
-            <QueueSelect
+            <DepartmentSelect
               id={id}
-              label={tr('common.queue')}
-              value={step.queueId}
-              queues={queues}
+              label={tr('common.department')}
+              value={step.departmentId}
+              departments={departments}
               empty={tr('flow.choose')}
               hint={tr('flow.ifNobodyIsAvailableTheCustomer')}
-              onChange={(v) => onChange({ ...step, queueId: v })}
+              onChange={(v) => onChange({ ...step, departmentId: v })}
             />
             {text(tr('flow.messageBeforeTransferring'), step.text, false, (v) =>
               onChange({ ...step, text: v }),

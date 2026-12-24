@@ -48,12 +48,12 @@ function StepSelect({
   );
 }
 
-/** A queue of the workspace (74-flow-queue-step criteria 1, 2). */
-export function QueueSelect({
+/** A department of the workspace (74-flow-queue-step criteria 1, 2). */
+export function DepartmentSelect({
   id,
   label,
   value,
-  queues,
+  departments,
   empty,
   hint,
   onChange,
@@ -61,18 +61,18 @@ export function QueueSelect({
   id: string;
   label: string;
   value: string | undefined;
-  queues: Choice[];
+  departments: Choice[];
   empty: string;
   hint: string;
   onChange: (v: string) => void;
 }) {
   const tr = useT();
-  const gone = !!value && !queues.some((q) => q.id === value);
-  if (queues.length === 0 && !gone) {
+  const gone = !!value && !departments.some((q) => q.id === value);
+  if (departments.length === 0 && !gone) {
     return (
       <p className="muted wide">
-        {label}: {tr('flow.noQueueInThisWorkspace')}{' '}
-        <Link href="/settings/service">{tr('queues.workspaceQueues')}</Link>.
+        {label}: {tr('flow.noDepartmentInThisWorkspace')}{' '}
+        <Link href="/settings/service">{tr('departments.workspaceDepartments')}</Link>.
       </p>
     );
   }
@@ -81,18 +81,18 @@ export function QueueSelect({
       {label}
       <select
         value={value ?? ''}
-        aria-describedby={`${id}-queue-help`}
+        aria-describedby={`${id}-department-help`}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">{empty}</option>
-        {gone && <option value={value}>{tr('flow.queueNotFound')}</option>}
-        {queues.map((q) => (
+        {gone && <option value={value}>{tr('flow.departmentNotFound')}</option>}
+        {departments.map((q) => (
           <option key={q.id} value={q.id}>
             {q.name}
           </option>
         ))}
       </select>
-      <Hint id={`${id}-queue-help`}>{hint}</Hint>
+      <Hint id={`${id}-department-help`}>{hint}</Hint>
     </label>
   );
 }
@@ -103,7 +103,7 @@ export function AiStepFields({
   step,
   ids,
   aiAgents,
-  queues,
+  departments,
   maxMessages,
   variables,
   onChange,
@@ -113,7 +113,7 @@ export function AiStepFields({
   ids: string[];
   /** Null while they are not known. */
   aiAgents: Choice[] | null;
-  queues: Choice[];
+  departments: Choice[];
   maxMessages: number;
   variables: StepVariables;
   onChange: (s: Step) => void;
@@ -262,14 +262,14 @@ export function AiStepFields({
         empty={tr('flow.transferToAttendant')}
         onChange={(v) => onChange({ ...step, noDecision: v || undefined } as AiStep)}
       />
-      <QueueSelect
+      <DepartmentSelect
         id={id}
-        label={tr('flow.queueForTheAttendant')}
-        value={step.queueId}
-        queues={queues}
-        empty={tr('flow.queueOfTheNumber')}
+        label={tr('flow.departmentForTheAttendant')}
+        value={step.departmentId}
+        departments={departments}
+        empty={tr('flow.departmentOfTheNumber')}
         hint={tr('flow.whereTheCustomerWaitsWhen')}
-        onChange={(v) => onChange({ ...step, queueId: v || undefined } as AiStep)}
+        onChange={(v) => onChange({ ...step, departmentId: v || undefined } as AiStep)}
       />
       {turns > maxMessages && (
         <p className="step-warn wide" role="status">

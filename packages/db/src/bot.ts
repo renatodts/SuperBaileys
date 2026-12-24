@@ -20,7 +20,7 @@ import {
   toolLabel,
   type WeeklyHours,
   wantsHuman,
-  withStepQueue,
+  withStepDepartment,
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
@@ -36,7 +36,7 @@ import { isAutomatic, notAutomatic } from './automatic.js';
 import type { AiTurnRef } from './bot-ai.js';
 import { applyDeals } from './bot-deal.js';
 import {
-  chosenQueueOf,
+  chosenDepartmentOf,
   type DeferredMcp,
   type McpSchedule,
   type PendingTurn,
@@ -58,6 +58,14 @@ import type { Db, Tx } from './client.js';
 import { customerName } from './contact-names.js';
 import { cut } from './contacts.js';
 import { getCurrency } from './currency.js';
+import {
+  type BotSource,
+  departmentBot,
+  entryAfterRun,
+  entryDue,
+  entryLate,
+  entryServed,
+} from './department-bot.js';
 import { fieldContext, sameValue } from './field-values.js';
 import {
   entryLimit,
@@ -87,22 +95,14 @@ import {
   takeBotReadReceipts,
 } from './inbox.js';
 import {
-  type BotSource,
-  entryAfterRun,
-  entryDue,
-  entryLate,
-  entryServed,
-  queueBot,
-} from './queue-bot.js';
-import {
   botAgents,
   botRuns,
   contacts,
   contactTags,
   conversations,
   customFields,
+  departments,
   messages,
-  queues,
   tags,
   waGroups,
   waNumbers,
@@ -288,11 +288,11 @@ export type BotEvent =
       event: 'bot_start' | 'bot_end';
       agentName: string;
       reason?: BotEndReason;
-      /** The queue the run left the conversation in (74-flow-queue-step criteria 5, 10). */
-      queueName?: string;
-      queueGone?: true;
-      /** The queue has a bot, which stays out: too many bots already (75-queue-bot 11). */
-      queueBotLimit?: true;
+      /** The department the run left the conversation in (74-flow-queue-step criteria 5, 10). */
+      departmentName?: string;
+      departmentGone?: true;
+      /** The department has a bot, which stays out: too many bots already (75-queue-bot 11). */
+      departmentBotLimit?: true;
       /** This end resolved the conversation, and whose goodbye may be stored after it (AD-134). */
       resolvedAt?: string;
       botRunId?: string;
@@ -335,8 +335,8 @@ export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   });
 }
 
-/** Ends that are not the flow handing over: the queue it had in view does not apply (74, 8). */
-const NO_QUEUE_REASONS: ReadonlySet<string> = new Set([
+/** Ends that are not the flow handing over: the department it had in view does not apply (74, 8). */
+const NO_DEPARTMENT_REASONS: ReadonlySet<string> = new Set([
   'human',
   'agent_off',
   'conversation_off',
@@ -344,33 +344,33 @@ const NO_QUEUE_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The queue a run that ends hands the conversation to (74-flow-queue-step): null when it names
+ * The department a run that ends hands the conversation to (74-flow-queue-step): null when it names
  * none, `gone` when it was deleted since. Locked, so it is not deleted under the caller's write.
  * "Test" reads the same answer.
  */
-export async function queueAtEnd(
+export async function departmentAtEnd(
   tx: Tx,
   workspaceId: string,
   reason: string,
   state: RunState,
 ): Promise<{ id: string; name: string } | 'gone' | null> {
-  if (!state.queueId || NO_QUEUE_REASONS.has(reason)) return null;
+  if (!state.departmentId || NO_DEPARTMENT_REASONS.has(reason)) return null;
   const [q] = await tx
-    .select({ id: queues.id, name: queues.name })
-    .from(queues)
-    .where(and(eq(queues.id, state.queueId), eq(queues.workspaceId, workspaceId)))
+    .select({ id: departments.id, name: departments.name })
+    .from(departments)
+    .where(and(eq(departments.id, state.departmentId), eq(departments.workspaceId, workspaceId)))
     .for('key share');
   return q ?? 'gone';
 }
 
-/** The stored state of a run, with the queue its step has in the flow as it is now (74 criterion 8). */
+/** The stored state of a run, with the department its step has in the flow as it is now (74 criterion 8). */
 export async function stateNow(tx: Tx, run: Run): Promise<RunState> {
   const state = run.state as RunState;
   const [agent] = run.agentId
     ? await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId))
     : [];
   const current = agent ? await flowOfRun(tx, run, agent) : null;
-  return current ? withStepQueue(current.flow, state) : state;
+  return current ? withStepDepartment(current.flow, state) : state;
 }
 
 /** Whether the customer said something in this webhook run that got no answer (51 criterion 32). */
@@ -410,7 +410,7 @@ export async function endRun(
   // an ended run owes no pending actions (56-bot-reevaluate criterion 3)
   const state = withoutPending(
     options.state ??
-      (NO_QUEUE_REASONS.has(reason) ? (run.state as RunState) : await stateNow(tx, run)),
+      (NO_DEPARTMENT_REASONS.has(reason) ? (run.state as RunState) : await stateNow(tx, run)),
     true,
   );
   const now = new Date();
@@ -446,18 +446,22 @@ export async function endRun(
       payload: { botRunId: run.id },
     });
   }
-  const queue = resolve ? null : await queueAtEnd(tx, c.workspaceId, reason, state);
-  // only the block starts the queue's own bot; everybody else waits for a person (75-queue-bot 6)
+  const department = resolve ? null : await departmentAtEnd(tx, c.workspaceId, reason, state);
+  // only the block starts the department's own bot; everybody else waits for a person (75-queue-bot 6)
   const entry =
-    queue && queue !== 'gone' && reason === 'handoff' && state.queueBot
-      ? await entryAfterRun(tx, c, run, state, queue.id, now)
+    department && department !== 'gone' && reason === 'handoff' && state.departmentBot
+      ? await entryAfterRun(tx, c, run, state, department.id, now)
       : 'none';
   await event(tx, c, {
     event: 'bot_end',
     agentName: run.agentName,
     reason,
-    ...(queue === 'gone' ? { queueGone: true } : queue ? { queueName: queue.name } : {}),
-    ...(entry === 'limit' ? { queueBotLimit: true } : {}),
+    ...(department === 'gone'
+      ? { departmentGone: true }
+      : department
+        ? { departmentName: department.name }
+        : {}),
+    ...(entry === 'limit' ? { departmentBotLimit: true } : {}),
     ...(resolve ? { resolvedAt: now.toISOString(), botRunId: run.id } : {}),
   });
   if (reason === 'human') return true;
@@ -471,20 +475,20 @@ export async function endRun(
             ownerUserId: null,
             resolvedAt: now,
             botHold: false,
-            queueHold: false,
-            queueBotAt: null,
+            departmentHold: false,
+            departmentBotAt: null,
             updatedAt: now,
           }
         : {
             status: 'waiting',
             ownerType: 'none',
             ownerUserId: null,
-            // held, except for the bot of the queue it just entered
+            // held, except for the bot of the department it just entered
             botHold: entry === 'enter' ? false : hold,
-            queueBotAt: entry === 'enter' ? now : null,
+            departmentBotAt: entry === 'enter' ? now : null,
             // as a person's transfer: giving it back does not free the bot (58 criterion 5)
-            ...(queue && queue !== 'gone'
-              ? { queueId: queue.id, queueHold: hold, queueSkipUserId: null }
+            ...(department && department !== 'gone'
+              ? { departmentId: department.id, departmentHold: hold, departmentSkipUserId: null }
               : {}),
             updatedAt: now,
           },
@@ -528,12 +532,13 @@ export async function endRunForConversationOff(tx: Tx, conversationId: string): 
  */
 export async function endRunsWhere(
   tx: Tx,
-  filter: { agentId?: string; numberIds?: string[]; contactId?: string; queueId?: string },
+  filter: { agentId?: string; numberIds?: string[]; contactId?: string; departmentId?: string },
 ): Promise<Changed[]> {
   const conds = [isNull(botRuns.endedAt)];
   if (filter.agentId) conds.push(eq(botRuns.agentId, filter.agentId));
-  // a queue that changed its bot: only the runs it started (75-queue-bot criterion 4)
-  if (filter.queueId) conds.push(eq(botRuns.trigger, 'queue'), eq(botRuns.queueId, filter.queueId));
+  // a department that changed its bot: only the runs it started (75-queue-bot criterion 4)
+  if (filter.departmentId)
+    conds.push(eq(botRuns.trigger, 'department'), eq(botRuns.departmentId, filter.departmentId));
   const rows = await tx
     .select({ run: botRuns, c: conversations })
     .from(botRuns)
@@ -636,7 +641,7 @@ export async function followBridges(
 async function numberBot(tx: Tx, number: typeof waNumbers.$inferSelect): Promise<BotSource | null> {
   if (!number.botAgentId) return null;
   const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, number.botAgentId));
-  return agent ? { agent, linkedAt: number.botLinkedAt, queue: null } : null;
+  return agent ? { agent, linkedAt: number.botLinkedAt, department: null } : null;
 }
 
 export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> {
@@ -865,12 +870,12 @@ async function startOf(tx: Tx, c: Conversation, inputId: string | null): Promise
  * Until when the run's first message waits, so the Business app's greeting comes before it
  * (109-opening-wait); null when it need not. A group gets no greeting, a webhook's run answers no
  * message, an AI turn comes after its own `AI_DEBOUNCE_MS`, and a conversation another bot passed to
- * this queue (`queue_bot_at`, read before the run started) is already under way.
+ * this department (`queue_bot_at`, read before the run started) is already under way.
  */
 function openingUntil(input: TurnInput, start: Date | null, now: Date): Date | null {
   const { c, run, group, origin } = input;
   if (!start || group || origin === 'ai' || run.trigger === 'webhook') return null;
-  if (run.messagesSent > 0 || c.queueBotAt) return null;
+  if (run.messagesSent > 0 || c.departmentBotAt) return null;
   // a message dated ahead of this server's clock waits no longer than one from now
   const until = new Date(Math.min(start.getTime(), now.getTime()) + OPENING_WAIT_MS);
   return until > now ? until : null;
@@ -945,11 +950,11 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   // a customer who asked for a person gets the handoff text before anything still planned
   // (43-bot-typing criterion 6c)
   if (input.forced === 'customer_asked') {
-    // the queue the flow had already chosen, while its goodbye waited (74 criterion 7)
-    const chosen = pendingOf(run.state) ? chosenQueueOf(run.state) : undefined;
+    // the department the flow had already chosen, while its goodbye waited (74 criterion 7)
+    const chosen = pendingOf(run.state) ? chosenDepartmentOf(run.state) : undefined;
     if (chosen !== undefined) {
-      const { queueId: _q, ...state } = result.state;
-      result = { ...result, state: chosen ? { ...state, queueId: chosen } : state };
+      const { departmentId: _q, ...state } = result.state;
+      result = { ...result, state: chosen ? { ...state, departmentId: chosen } : state };
     }
     await cancelSays(tx, c.id);
   }
@@ -1398,8 +1403,8 @@ export async function startRun(
   group?: GroupWho,
   /** Started by a webhook: its name and the request's variables (51-http-integrations S3). */
   webhook?: { name: string; vars: Record<string, string> },
-  /** Started as the bot of this queue (75-queue-bot). */
-  queue?: { id: string; name: string } | null,
+  /** Started as the bot of this department (75-queue-bot). */
+  department?: { id: string; name: string } | null,
 ): Promise<BotOutcome> {
   const checked = checkFlow(agent.flow);
   if (!checked.ok) return none();
@@ -1413,8 +1418,8 @@ export async function startRun(
       agentName: agent.name,
       participant: group?.participant ?? null,
       flowVersion: agent.flowVersion,
-      trigger: webhook ? 'webhook' : queue ? 'queue' : 'message',
-      queueId: queue?.id ?? null,
+      trigger: webhook ? 'webhook' : department ? 'department' : 'message',
+      departmentId: department?.id ?? null,
       state: {
         ...emptyState(),
         ...(webhook
@@ -1437,7 +1442,7 @@ export async function startRun(
       ownerType: 'bot',
       ownerUserId: null,
       resolvedAt: null,
-      queueBotAt: null,
+      departmentBotAt: null,
       updatedAt: now,
     })
     .where(eq(conversations.id, c.id));
@@ -1449,7 +1454,7 @@ export async function startRun(
       : {
           event: 'bot_start',
           agentName: agent.name,
-          ...(queue ? { queueName: queue.name } : {}),
+          ...(department ? { departmentName: department.name } : {}),
         },
   );
   if (wantsHuman(input, agent.handoffKeywords)) {
@@ -1571,7 +1576,7 @@ async function humanWindowOpen(tx: Tx, c: Conversation, g: Group, at: Date): Pro
 
 /**
  * The flow that answers a 1:1 conversation. A run keeps what started it: the webhook (51 criterion
- * 30), the queue or the number. With no run, the bot of the queue it is in, when that one is on,
+ * 30), the department or the number. With no run, the bot of the department it is in, when that one is on,
  * goes before the number's (75-queue-bot criterion 2).
  */
 export async function servingBot(
@@ -1583,16 +1588,17 @@ export async function servingBot(
   if (run?.trigger === 'webhook') {
     if (!run.agentId) return null;
     const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
-    return agent ? { agent, linkedAt: null, queue: null } : null;
+    return agent ? { agent, linkedAt: null, department: null } : null;
   }
-  if (run?.trigger === 'queue') return run.queueId ? queueBot(tx, run.queueId) : null;
-  const own = !run && c.queueId ? await queueBot(tx, c.queueId) : null;
+  if (run?.trigger === 'department')
+    return run.departmentId ? departmentBot(tx, run.departmentId) : null;
+  const own = !run && c.departmentId ? await departmentBot(tx, c.departmentId) : null;
   return own ?? (await numberBot(tx, number));
 }
 
-/** Moved to a queue: held from every bot but that queue's (75-queue-bot criterion 2). */
+/** Moved to a department: held from every bot but that department's (75-queue-bot criterion 2). */
 const heldFrom = (c: Conversation, s: BotSource) =>
-  (c.queueHold && !s.queue) || (!!c.queueBotAt && !entryServed(c, s));
+  (c.departmentHold && !s.department) || (!!c.departmentBotAt && !entryServed(c, s));
 
 export function agentServes(agent: Agent | null, contact: Contact) {
   return (
@@ -1809,7 +1815,7 @@ async function groupOnInbound(
         result: {
           texts: [CUSTOMER_ASKED_TEXT],
           effects: [],
-          state: withStepQueue(current.flow, state),
+          state: withStepDepartment(current.flow, state),
         },
       });
     }
@@ -1909,13 +1915,13 @@ export async function botOnInbound(
       if (!c.botHold) {
         await tx
           .update(conversations)
-          .set({ botHold: true, queueBotAt: null })
+          .set({ botHold: true, departmentBotAt: null })
           .where(eq(conversations.id, c.id));
       } else if (c.autoAssignedAt && !c.autoAssignedHold) {
         // held also if round-robin takes it back (58-inbox-queues criterion 20)
         await tx
           .update(conversations)
-          .set({ autoAssignedHold: true, queueBotAt: null })
+          .set({ autoAssignedHold: true, departmentBotAt: null })
           .where(eq(conversations.id, c.id));
       }
       return none();
@@ -1985,7 +1991,7 @@ export async function botOnInbound(
           result: {
             texts: [CUSTOMER_ASKED_TEXT],
             effects: [],
-            state: withStepQueue(current.flow, state),
+            state: withStepDepartment(current.flow, state),
           },
         });
       }
@@ -2027,7 +2033,7 @@ export async function botOnInbound(
     if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
     if (!source || !agent || !agentServes(agent, contact) || !fresh) return none();
     if (heldFrom(c, source)) return none();
-    // got into the queue and its bot has not started: no window keeps it out (75-queue-bot 5)
+    // got into the department and its bot has not started: no window keeps it out (75-queue-bot 5)
     const entry = entryServed(c, source);
     if (!entry && !(await windowOpen(tx, c, agent, now))) return none();
     if (agent.entryMode === 'off_hours') {
@@ -2047,7 +2053,7 @@ export async function botOnInbound(
         },
       };
     }
-    return startRun(tx, c, agent, contact, msg.id, input, undefined, undefined, source.queue);
+    return startRun(tx, c, agent, contact, msg.id, input, undefined, undefined, source.department);
   });
 }
 
@@ -2158,7 +2164,7 @@ export async function botOnTimeout(
     if (!source || !agent || !agentServes(agent, contact) || agent.entryMode !== 'after_minutes') {
       return none();
     }
-    if (c.queueBotAt || heldFrom(c, source)) return none();
+    if (c.departmentBotAt || heldFrom(c, source)) return none();
     // linked after the message that set the timer: it waits for the next one (75-queue-bot 4)
     const linkedAt = source.linkedAt ? Math.floor(source.linkedAt.getTime() / 1000) * 1000 : null;
     if (linkedAt === null || trigger.createdAt.getTime() < linkedAt) return none();
@@ -2173,7 +2179,7 @@ export async function botOnTimeout(
       gte(messages.createdAt, trigger.createdAt),
     );
     const inputId = id ?? trigger.id;
-    return startRun(tx, c, agent, contact, inputId, input, undefined, undefined, source.queue);
+    return startRun(tx, c, agent, contact, inputId, input, undefined, undefined, source.department);
   });
 }
 
@@ -2206,8 +2212,8 @@ export interface EnterRef extends InboxTenant {
 }
 
 /**
- * `bot.enter` (75-queue-bot criteria 5, 7, 8): the queue's bot starts on a conversation that got
- * into its queue, without waiting for a message, once the previous bot's last words left. An entry
+ * `bot.enter` (75-queue-bot criteria 5, 7, 8): the department's bot starts on a conversation that got
+ * into its department, without waiting for a message, once the previous bot's last words left. An entry
  * nobody serves any more becomes a hold, so the customer waits for a person.
  */
 export async function botOnEnter(
@@ -2226,7 +2232,7 @@ export async function botOnEnter(
         .where(
           and(
             eq(botRuns.conversationId, c.id),
-            eq(botRuns.trigger, 'queue'),
+            eq(botRuns.trigger, 'department'),
             gte(botRuns.startedAt, new Date(ref.enteredAt)),
           ),
         )
@@ -2235,7 +2241,7 @@ export async function botOnEnter(
       const owed = run && (await resumeRun(tx, { ...ref, runId: run.id, turn: 0 }));
       if (owed) return owed;
     }
-    if (c.queueBotAt?.toISOString() !== ref.enteredAt) return none();
+    if (c.departmentBotAt?.toISOString() !== ref.enteredAt) return none();
     if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
     if (await activeRun(tx, c.id)) return none();
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
@@ -2245,14 +2251,14 @@ export async function botOnEnter(
       .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     const source = await servingBot(tx, c, number, null);
-    if (!source?.queue || !entryServed(c, source) || !agentServes(source.agent, contact)) {
+    if (!source?.department || !entryServed(c, source) || !agentServes(source.agent, contact)) {
       await tx
         .update(conversations)
-        .set({ botHold: true, queueBotAt: null })
+        .set({ botHold: true, departmentBotAt: null })
         .where(eq(conversations.id, c.id));
       return none();
     }
-    const due = entryDue(source.agent, c.queueBotAt, now);
+    const due = entryDue(source.agent, c.departmentBotAt, now);
     if (!due || due > now || entryLate(due, now)) return none();
     // the next sweep tries again once the goodbye left
     if (await latestPlannedDue(tx, c.id, now)) return none();
@@ -2262,9 +2268,19 @@ export async function botOnEnter(
       tx,
       c.id,
       source.agent,
-      or(gte(messages.createdAt, c.queueBotAt), gt(messages.botTurnAt, c.queueBotAt)),
+      or(gte(messages.createdAt, c.departmentBotAt), gt(messages.botTurnAt, c.departmentBotAt)),
     );
-    return startRun(tx, c, source.agent, contact, id, input, undefined, undefined, source.queue);
+    return startRun(
+      tx,
+      c,
+      source.agent,
+      contact,
+      id,
+      input,
+      undefined,
+      undefined,
+      source.department,
+    );
   });
 }
 
@@ -2283,15 +2299,15 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
     if (!run || run.id !== ref.runId || run.turn !== ref.turn || c.ownerType !== 'bot') {
       return none();
     }
-    // a goodbye that never left had already chosen the queue (74-flow-queue-step criterion 7)
-    const chosen = chosenQueueOf(run.state);
-    const { queueId: _q, ...state } = run.state as RunState;
+    // a goodbye that never left had already chosen the department (74-flow-queue-step criterion 7)
+    const chosen = chosenDepartmentOf(run.state);
+    const { departmentId: _q, ...state } = run.state as RunState;
     await endRun(
       tx,
       c,
       run,
       'idle',
-      chosen === undefined ? {} : { state: chosen ? { ...state, queueId: chosen } : state },
+      chosen === undefined ? {} : { state: chosen ? { ...state, departmentId: chosen } : state },
     );
     return { ...none(), changed: changedOf(c) };
   });

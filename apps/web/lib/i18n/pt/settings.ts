@@ -9,7 +9,7 @@ export const settings: Record<keyof typeof en, string> = {
   team: 'Equipe',
   invitations: 'Convites',
   service: 'Atendimento',
-  queues: 'Filas',
+  departments: 'Setores',
   quickReplies: 'Respostas rápidas',
   defaultBrand: 'Marca padrão',
   defaultBrandShows:
@@ -55,7 +55,7 @@ export const settings: Record<keyof typeof en, string> = {
   validUntilDate: 'Pendente, expira em {date}',
   newLink: 'Novo link',
   botNamed: 'Bot {bot}',
-  numbersOfTheQueue: 'Números do WhatsApp:',
+  numbersOfTheDepartment: 'Números do WhatsApp:',
   openTheBot: 'Abrir o bot',
   reply: 'Resposta',
   pickAColor: 'Escolher cor',

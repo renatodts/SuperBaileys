@@ -26,9 +26,9 @@ export const team: Record<keyof typeof en, string> = {
   changeToAttendantInCYou:
     'Passar para atendente em {c}? Você deixa de gerenciar a equipe desse workspace.',
   leaveCYouLoseAccessTo:
-    'Sair de {c}? Você perde o acesso a esse workspace, e as conversas que você atende lá voltam para a fila.',
+    'Sair de {c}? Você perde o acesso a esse workspace, e as conversas que você atende lá voltam para Aguardando.',
   removeMFromCTheConversations:
-    'Remover {m} de {c}? As conversas que essa pessoa atende lá voltam para a fila.',
+    'Remover {m} de {c}? As conversas que essa pessoa atende lá voltam para Aguardando.',
   cancelTheInvitationForEmailThe: 'Cancelar o convite de {email}? O link deixa de funcionar.',
   unarchive: 'Desarquivar',
   archived: 'Arquivado',

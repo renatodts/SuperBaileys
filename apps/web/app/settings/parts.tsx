@@ -49,7 +49,7 @@ export function useSettings(): SettingsView {
   return view;
 }
 
-/** The main action of a tab ("New queue"), beside the tabs. */
+/** The main action of a tab ("New department"), beside the tabs. */
 export function TabAction({ children }: { children: ReactNode }) {
   const { slot } = useSettings();
   return slot ? createPortal(children, slot) : null;

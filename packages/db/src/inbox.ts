@@ -71,9 +71,9 @@ import {
   contacts,
   contactTags,
   conversations,
+  departmentMembers,
+  departments,
   messages,
-  queueMembers,
-  queues,
   users,
   waGroupParticipants,
   waGroups,
@@ -266,7 +266,7 @@ async function applyPollVote(
   const [c] = await tx
     .select({
       preview: conversations.lastMessagePreview,
-      queueId: waNumbers.queueId,
+      departmentId: waNumbers.departmentId,
     })
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
@@ -294,7 +294,7 @@ async function applyPollVote(
       lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at.toISOString()}::timestamptz)`,
       lastMessagePreview: sql`case when ${conversations.lastMessageAt} <= ${at.toISOString()}::timestamptz then ${preview} else ${conversations.lastMessagePreview} end`,
       updatedAt: now,
-      ...customerWakes(c.queueId),
+      ...customerWakes(c.departmentId),
     })
     .where(eq(conversations.id, m.conversationId));
   return result;
@@ -481,7 +481,7 @@ export const HISTORY_WAKE_MS = 24 * 3600 * 1000;
  * What news from the customer changes in the conversation: one unread, and a resolved one waits
  * again. A message and the first vote in a poll (62-special-messages criterion 16) share it.
  */
-const customerWakes = (queueId: string | null) => ({
+const customerWakes = (departmentId: string | null) => ({
   unreadCount: sql`${conversations.unreadCount} + 1`,
   // A new customer message reopens a resolved conversation (criterion 11).
   status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
@@ -490,11 +490,11 @@ const customerWakes = (queueId: string | null) => ({
   resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
   // A reopened conversation lets the bot answer again (11-bot criterion 14).
   botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
-  // The number's queue on a reopening, or when nobody has it and it has none
+  // The number's department on a reopening, or when nobody has it and it has none
   // (58-inbox-queues criterion 3).
-  queueId: sql`case when ${conversations.status} = 'resolved' then ${queueId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.queueId}, ${queueId}::uuid) else ${conversations.queueId} end`,
-  queueHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.queueHold} end`,
-  queueSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.queueSkipUserId} end`,
+  departmentId: sql`case when ${conversations.status} = 'resolved' then ${departmentId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.departmentId}, ${departmentId}::uuid) else ${conversations.departmentId} end`,
+  departmentHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.departmentHold} end`,
+  departmentSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.departmentSkipUserId} end`,
 });
 
 /**
@@ -570,7 +570,7 @@ export async function ingestInboundTx(
   const e = await withoutErased(tx, received, options);
   if (!e) return null;
   const [number] = await tx
-    .select({ id: waNumbers.id, queueId: waNumbers.queueId })
+    .select({ id: waNumbers.id, departmentId: waNumbers.departmentId })
     .from(waNumbers)
     .where(eq(waNumbers.id, e.numberId));
   if (!number) return null;
@@ -627,7 +627,7 @@ export async function ingestInboundTx(
       // A chat the business opened from the phone waits for the customer to answer; group
       // chatter starts resolved unless it calls for the business (criterion 7).
       status: wakes ? 'waiting' : 'resolved',
-      queueId: number.queueId,
+      departmentId: number.departmentId,
       lastMessageAt: at,
       lastMessagePreview: preview,
     })
@@ -712,7 +712,7 @@ export async function ingestInboundTx(
         : !wakes
           ? // Group chatter: counted, but a resolved group stays resolved (criteria 8, 37).
             { unreadCount: sql`${conversations.unreadCount} + 1` }
-          : customerWakes(number.queueId)),
+          : customerWakes(number.departmentId)),
     })
     .where(eq(conversations.id, conversation.id));
   return { workspaceId: e.workspaceId, conversationId: conversation.id };
@@ -929,8 +929,8 @@ export interface CanAct {
   transfer: boolean;
   release: boolean;
   resolve: boolean;
-  /** Move to a queue (58-inbox-queues criterion 5). */
-  queue: boolean;
+  /** Move to a department (58-inbox-queues criterion 5). */
+  department: boolean;
 }
 
 export function canAct(c: OwnerState, me: string, role: WorkspaceRole): CanAct {
@@ -943,7 +943,7 @@ export function canAct(c: OwnerState, me: string, role: WorkspaceRole): CanAct {
     transfer: c.status === 'open' && manage,
     release: c.status === 'open' && manage,
     resolve: c.status !== 'resolved' && (manage || c.status === 'waiting'),
-    queue: c.status !== 'resolved' && (manage || !someoneElse),
+    department: c.status !== 'resolved' && (manage || !someoneElse),
   };
 }
 
@@ -991,8 +991,8 @@ type HistoryEvent =
   | 'resolve'
   | 'bot_on'
   | 'bot_off'
-  // 58-inbox-queues: moved to a queue; given by round-robin; taken back, nobody opened it
-  | 'queue'
+  // 58-inbox-queues: moved to a department; given by round-robin; taken back, nobody opened it
+  | 'department'
   | 'assign'
   | 'unattended'
   // 60-contact-merge criterion 11: another conversation of the same person joined this one
@@ -1007,7 +1007,7 @@ export async function history(
   actor: Actor | null,
   event: HistoryEvent,
   target?: { id: string; name: string },
-  queueName?: string | null,
+  departmentName?: string | null,
 ) {
   await tx.insert(messages).values({
     workspaceId: c.workspaceId,
@@ -1023,7 +1023,7 @@ export async function history(
       event,
       ...(actor ? { actorId: actor.id, actorName: actor.name } : {}),
       ...(target ? { targetId: target.id, targetName: target.name } : {}),
-      ...(queueName ? { queueName } : {}),
+      ...(departmentName ? { departmentName } : {}),
     },
   });
 }
@@ -1050,25 +1050,25 @@ export async function setOwner(
   let hold: SQL | boolean | undefined;
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
-    // a release lets the bot back in, unless a person moved it to a queue (58 criterion 5)
+    // a release lets the bot back in, unless a person moved it to a department (58 criterion 5)
     const release = set.ownerType === 'none' && set.status === 'waiting';
-    hold = release ? sql`${conversations.queueHold}` : set.ownerType === 'user';
-    if (set.status === 'resolved') set.queueHold = false;
+    hold = release ? sql`${conversations.departmentHold}` : set.ownerType === 'user';
+    if (set.status === 'resolved') set.departmentHold = false;
     set.autoAssignedAt = null;
     set.autoAssignedHold = null;
-    // the queue's bot has not started: a person decides from here (75-queue-bot criterion 7)
-    set.queueBotAt = null;
+    // the department's bot has not started: a person decides from here (75-queue-bot criterion 7)
+    set.departmentBotAt = null;
   }
   const skip =
     set.ownerType === 'none' && set.status === 'waiting'
-      ? sql`case when ${conversations.ownerType} = 'user' then ${conversations.ownerUserId} else ${conversations.queueSkipUserId} end`
+      ? sql`case when ${conversations.ownerType} = 'user' then ${conversations.ownerUserId} else ${conversations.departmentSkipUserId} end`
       : null;
   await tx
     .update(conversations)
     .set({
       ...set,
       ...(hold === undefined ? {} : { botHold: hold }),
-      queueSkipUserId: skip,
+      departmentSkipUserId: skip,
       updatedAt: new Date(),
     })
     .where(eq(conversations.id, id));
@@ -1211,7 +1211,7 @@ async function writeConversationBot(
         botHold: false,
         botSince: new Date(),
         // what a person decides now wins over an earlier hold (58-inbox-queues)
-        queueHold: false,
+        departmentHold: false,
         autoAssignedHold: sql`case when ${conversations.autoAssignedAt} is null then null else false end`,
       })
       .where(eq(conversations.id, c.id));
@@ -1219,14 +1219,14 @@ async function writeConversationBot(
     await endRunForConversationOff(tx, c.id);
     await tx
       .update(conversations)
-      .set({ botOff: true, queueBotAt: null })
+      .set({ botOff: true, departmentBotAt: null })
       .where(eq(conversations.id, c.id));
   }
   await history(tx, c, actor, on ? 'bot_on' : 'bot_off');
 }
 
 export interface ConversationBot {
-  /** An active agent is linked to the conversation's queue or number. */
+  /** An active agent is linked to the conversation's department or number. */
   available: boolean;
   off: boolean;
   agentName: string | null;
@@ -1235,28 +1235,31 @@ export interface ConversationBot {
 
 /** What the chat needs to know about the bot (12-bot-resolve criteria 1, 12a). */
 export async function conversationBot(tx: Tx, id: string): Promise<ConversationBot> {
-  const queueBots = alias(botAgents, 'queue_bots');
-  const backQueues = alias(queues, 'back_queues');
+  const departmentBots = alias(botAgents, 'queue_bots');
+  const backDepartments = alias(departments, 'back_queues');
   const backBots = alias(botAgents, 'back_bots');
   const [r] = await tx
     .select({
       off: conversations.botOff,
       groupId: conversations.groupId,
       contactDisabled: contacts.botDisabled,
-      // the bot of its queue, the number's, then the one of the queue it comes back to once
+      // the bot of its department, the number's, then the one of the department it comes back to once
       // resolved (75-queue-bot criterion 13)
       agentName: sql<
         string | null
-      >`coalesce(${queueBots.name}, ${botAgents.name}, ${backBots.name})`,
+      >`coalesce(${departmentBots.name}, ${botAgents.name}, ${backBots.name})`,
     })
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(botAgents, and(eq(botAgents.id, waNumbers.botAgentId), eq(botAgents.active, true)))
-    .leftJoin(queues, eq(queues.id, conversations.queueId))
-    .leftJoin(queueBots, and(eq(queueBots.id, queues.botAgentId), eq(queueBots.active, true)))
-    .leftJoin(backQueues, eq(backQueues.id, waNumbers.queueId))
-    .leftJoin(backBots, and(eq(backBots.id, backQueues.botAgentId), eq(backBots.active, true)))
+    .leftJoin(departments, eq(departments.id, conversations.departmentId))
+    .leftJoin(
+      departmentBots,
+      and(eq(departmentBots.id, departments.botAgentId), eq(departmentBots.active, true)),
+    )
+    .leftJoin(backDepartments, eq(backDepartments.id, waNumbers.departmentId))
+    .leftJoin(backBots, and(eq(backBots.id, backDepartments.botAgentId), eq(backBots.active, true)))
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
   // In a group the bot is chosen in the group panel (AD-044): this switch is unavailable there.
@@ -1705,7 +1708,7 @@ export async function postMessage(
     // answering is opening (58-inbox-queues criterion 20)
     await tx
       .update(conversations)
-      .set({ autoAssignedAt: null, autoAssignedHold: null, queueBotAt: null })
+      .set({ autoAssignedAt: null, autoAssignedHold: null, departmentBotAt: null })
       .where(eq(conversations.id, id));
   }
 
@@ -1913,7 +1916,7 @@ export interface ConversationItem {
   preview: string | null;
   unreadCount: number;
   /** 58-inbox-queues criterion 7 */
-  queue: { id: string; name: string } | null;
+  department: { id: string; name: string } | null;
 }
 
 const owners = alias(users, 'owners');
@@ -1947,15 +1950,15 @@ function conversationSelect(tx: Tx) {
       lastMessageAt: conversations.lastMessageAt,
       preview: conversations.lastMessagePreview,
       unreadCount: conversations.unreadCount,
-      queueId: queues.id,
-      queueName: queues.name,
+      departmentId: departments.id,
+      departmentName: departments.name,
     })
     .from(conversations)
     .innerJoin(workspaces, eq(workspaces.id, conversations.workspaceId))
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
-    .leftJoin(queues, eq(queues.id, conversations.queueId))
+    .leftJoin(departments, eq(departments.id, conversations.departmentId))
     .leftJoin(owners, eq(owners.id, conversations.ownerUserId));
 }
 
@@ -1997,7 +2000,8 @@ const toItem = (r: Row): ConversationItem => ({
   lastMessageAt: r.lastMessageAt.toISOString(),
   preview: r.preview,
   unreadCount: r.unreadCount,
-  queue: r.queueId && r.queueName ? { id: r.queueId, name: r.queueName } : null,
+  department:
+    r.departmentId && r.departmentName ? { id: r.departmentId, name: r.departmentName } : null,
 });
 
 export const PAGE = 50;
@@ -2019,8 +2023,8 @@ export async function listConversations(
     view: InboxView;
     userId: string;
     workspaceId?: string;
-    /** A queue's id, `mine` (queues the person is in) or `none` (58-inbox-queues criterion 7). */
-    queue?: string;
+    /** A department's id, `mine` (departments the person is in) or `none` (58-inbox-queues criterion 7). */
+    department?: string;
     /** Only contacts with this tag; a group has none (61-crm-tools criterion 12). */
     tagId?: string;
     cursor?: string;
@@ -2039,18 +2043,18 @@ export async function listConversations(
   else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
   else conds.push(inArray(conversations.status, ['waiting', 'open']));
   if (input.workspaceId) conds.push(eq(conversations.workspaceId, input.workspaceId));
-  if (input.queue === 'none') conds.push(isNull(conversations.queueId));
-  else if (input.queue === 'mine') {
+  if (input.department === 'none') conds.push(isNull(conversations.departmentId));
+  else if (input.department === 'mine') {
     conds.push(
       inArray(
-        conversations.queueId,
+        conversations.departmentId,
         tx
-          .select({ id: queueMembers.queueId })
-          .from(queueMembers)
-          .where(eq(queueMembers.userId, input.userId)),
+          .select({ id: departmentMembers.departmentId })
+          .from(departmentMembers)
+          .where(eq(departmentMembers.userId, input.userId)),
       ),
     );
-  } else if (input.queue) conds.push(eq(conversations.queueId, input.queue));
+  } else if (input.department) conds.push(eq(conversations.departmentId, input.department));
   if (input.tagId) {
     conds.push(
       inArray(

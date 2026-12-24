@@ -12,11 +12,10 @@ import {
 } from '../src/contact-merge.js';
 import { contactActivity, createField, getContact, updateContact } from '../src/contacts.js';
 import { createDeal } from '../src/deal-create.js';
-
+import { distributeDepartments } from '../src/departments.js';
 import { ensureGroup, nameBook } from '../src/groups.js';
 import { type Actor, getConversation, ingestInbound, listMessages } from '../src/inbox.js';
 import { phoneKey } from '../src/phone.js';
-import { distributeQueues } from '../src/queues.js';
 import {
   auditLog,
   botRuns,
@@ -394,11 +393,11 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
   });
 
   it('an entry in a queue stays only where nothing keeps bots out (75-queue-bot 10)', async () => {
-    const queueBotAt = new Date();
+    const departmentBotAt = new Date();
     const free = await two();
-    await setConv(free.v2, { queueBotAt });
+    await setConv(free.v2, { departmentBotAt });
     await merge(free.a, free.b);
-    expect(await conv(free.v2)).toMatchObject({ queueBotAt, botHold: false });
+    expect(await conv(free.v2)).toMatchObject({ departmentBotAt, botHold: false });
   });
 
   it('ends the bot of the one that goes; the other bot stays unless a switch is off', async () => {
@@ -420,10 +419,10 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     const t = await two();
     await start(t.v1);
     await start(t.v2);
-    await setConv(t.v1, { queueHold: true });
+    await setConv(t.v1, { departmentHold: true });
     await merge(t.a, t.b);
     expect(await active()).toBe(1);
-    expect(await conv(t.v2)).toMatchObject({ ownerType: 'bot', queueHold: true });
+    expect(await conv(t.v2)).toMatchObject({ ownerType: 'bot', departmentHold: true });
     const runs = await system((tx) => tx.select().from(botRuns));
     expect(runs.map((r) => r.conversationId)).toEqual([t.v2, t.v2]);
 
@@ -446,7 +445,7 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     await setConv(v2, { botHold: true });
     await merge(a, b);
     expect(await conv(v1)).toMatchObject({ botHold: true, autoAssignedHold: true });
-    await distributeQueues(app.db, { workspaceIds: [id.x] }, []);
+    await distributeDepartments(app.db, { workspaceIds: [id.x] }, []);
     expect(await conv(v1)).toMatchObject({ status: 'waiting', botHold: true });
   });
 

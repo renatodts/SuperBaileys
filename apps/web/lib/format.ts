@@ -54,14 +54,17 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
         targetName: e.targetName ?? tr('chat.anotherAttendant'),
       });
     case 'release':
-      return tr('chat.actorReturnedItToTheQueue', { actor });
+      return tr('chat.actorReturnedItToWaiting', { actor });
     // 58-inbox-queues criteria 5, 16, 20
-    case 'queue':
-      return tr('chat.actorTransferredItToTheQueue', { actor, queueName: e.queueName ?? '' });
+    case 'department':
+      return tr('chat.actorTransferredItToTheDepartment', {
+        actor,
+        departmentName: e.departmentName ?? '',
+      });
     case 'assign':
       return tr('chat.targetnameReceivedTheConversationFromThe', {
         targetName: e.targetName ?? tr('chat.someone'),
-        queueName: e.queueName ?? '',
+        departmentName: e.departmentName ?? '',
       });
     case 'unattended':
       return tr('chat.targetnameDidntOpenTheConversationSo', {
@@ -84,8 +87,11 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
       return tr('chat.actorTurnedTheBotOffIn', { actor });
     // 11-bot criterion 31
     case 'bot_start':
-      return e.queueName
-        ? tr('chat.botStartedInQueue', { botName: botName(tr, e.agentName), queue: e.queueName })
+      return e.departmentName
+        ? tr('chat.botStartedInDepartment', {
+            botName: botName(tr, e.agentName),
+            department: e.departmentName,
+          })
         : tr('chat.botnameStartedAnswering', { botName: botName(tr, e.agentName) });
     // 51-http-integrations criterion 26
     case 'bot_webhook':
@@ -258,8 +264,8 @@ export function errorText(
       return tr('common.youDontHavePermissionToDo');
     case 'invalid_assignee':
       return tr('chat.thisPersonDoesntServeThisWorkspace');
-    case 'invalid_queue':
-      return tr('chat.thisQueueNoLongerExistsRefresh');
+    case 'invalid_department':
+      return tr('chat.thisDepartmentNoLongerExistsRefresh');
     case 'not_open':
       return tr('chat.theConversationIsntInService');
     case 'already_resolved':

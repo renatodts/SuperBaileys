@@ -81,7 +81,7 @@ export interface ConversationItem {
   preview: string | null;
   unreadCount: number;
   /** 58-inbox-queues criterion 7 */
-  queue?: { id: string; name: string } | null;
+  department?: { id: string; name: string } | null;
 }
 
 export interface CanAct {
@@ -90,8 +90,8 @@ export interface CanAct {
   transfer: boolean;
   release: boolean;
   resolve: boolean;
-  /** Move to a queue (58-inbox-queues criterion 5) */
-  queue?: boolean;
+  /** Move to a department (58-inbox-queues criterion 5) */
+  department?: boolean;
 }
 
 export interface TimelineItem {
@@ -134,11 +134,11 @@ export interface TimelineItem {
     event?: string;
     actorName?: string;
     targetName?: string;
-    /** 58-inbox-queues `queue`, `assign` and `unattended`; 74-flow-queue-step `bot_end`; 75-queue-bot `bot_start` */
-    queueName?: string;
-    queueGone?: boolean;
-    /** 75-queue-bot: queue bots answered this customer too often to come again now. */
-    queueBotLimit?: boolean;
+    /** 58-inbox-queues `department`, `assign` and `unattended`; 74-flow-queue-step `bot_end`; 75-queue-bot `bot_start` */
+    departmentName?: string;
+    departmentGone?: boolean;
+    /** 75-queue-bot: department bots answered this customer too often to come again now. */
+    departmentBotLimit?: boolean;
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;
@@ -220,7 +220,7 @@ export interface NumberItem {
   problem: boolean;
   canManage: boolean;
   /** Where its new conversations wait (58-inbox-queues criterion 3) */
-  queueId?: string | null;
+  departmentId?: string | null;
   /** The flow agent answering on it (11-bot criterion 6). */
   botAgent?: { id: string; name: string; active: boolean } | null;
 }

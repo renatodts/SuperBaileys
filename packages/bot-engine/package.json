@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./legacy-departments": "./src/legacy-departments.ts",
     "./trace": "./src/trace.ts",
     "./variables": "./src/variables.ts"
   },

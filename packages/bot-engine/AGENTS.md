@@ -7,7 +7,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 ## Entry files
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
-- `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.queueId` is the queue the conversation waits in if the run ends now, `withStepQueue` reads it again from the flow (AD-094); `state.queueBot` marks that the `queue` step chose it, so that queue's bot may start (AD-095); `state.loop` finds a flow going round: a message is said once and the AI then waits for the customer (AD-136)
+- `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063); `state.departmentId` is the department the conversation waits in if the run ends now, `withStepDepartment` reads it again from the flow (AD-094); `state.departmentBot` marks that the `department` step chose it, so that department's bot may start (AD-095); `state.loop` finds a flow going round: a message is said once and the AI then waits for the customer (AD-136)
 - `src/trace.ts` - what "Test" records of each step, and hiding secrets in it by name and by value (AD-135). The web imports it: keep it free of runtime imports
 - `src/currency.ts` - the currencies, as customers and models write and read them (AD-121); the panel's list is `apps/web/lib/i18n/currency.ts`
 - `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)
@@ -24,6 +24,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/reply-check.ts` - which answers are read again before they leave, what the reader is told, the notice of the correction and the texts when it fails (AD-137)
 - `src/tools.ts` - tool catalog, `resolveTools` (what an agent has on: forced or by the global default, AD-120), pure tools (date and time, calculator), executor
 - `src/products.ts` - the store's products for an agent: search, the text of `search_products`, the list for the check (AD-140); the only place that writes a product as text
+- `src/legacy-departments.ts` - the only place with the names departments had as inbox queues: at rest, and between the api and older pages (AD-145)
 - `src/tool-names.ts` - the only place with the tools' old names: maps ids at rest, older panels' lists, planned writes and calls (AD-115)
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
 - `src/mcp-tools.ts` - MCP model names, specs, labels, call keys and the texts the model reads (AD-052)

@@ -41,11 +41,18 @@ import {
   traceStep,
   type Visit,
   wantsHuman,
-  withStepQueue,
+  withStepDepartment,
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, queueAtEnd, withOwedDeal } from './bot.js';
+import {
+  BRIDGES_MAX,
+  capTurn,
+  departmentAtEnd,
+  endRunsWhere,
+  joinTexts,
+  withOwedDeal,
+} from './bot.js';
 import { readDealData } from './bot-deal-data.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
@@ -66,8 +73,8 @@ import {
   contacts,
   conversations,
   customFields,
+  departments,
   pipelines,
-  queues,
   stages,
   waGroups,
   waNumbers,
@@ -102,8 +109,8 @@ export interface AgentItem {
   active: boolean;
   entry: AgentEntry;
   numbers: { id: string; label: string }[];
-  /** Inbox queues it answers (75-queue-bot criterion 13). */
-  queues: { id: string; name: string }[];
+  /** Departments it answers (75-queue-bot criterion 13). */
+  departments: { id: string; name: string }[];
   updatedAt: string;
 }
 
@@ -156,12 +163,12 @@ async function numbersByAgent(tx: Tx, workspaceId: string) {
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
 }
 
-async function queuesByAgent(tx: Tx, workspaceId: string) {
+async function departmentsByAgent(tx: Tx, workspaceId: string) {
   return tx
-    .select({ id: queues.id, name: queues.name, agentId: queues.botAgentId })
-    .from(queues)
-    .where(eq(queues.workspaceId, workspaceId))
-    .orderBy(asc(sql`lower(${queues.name})`), asc(queues.id));
+    .select({ id: departments.id, name: departments.name, agentId: departments.botAgentId })
+    .from(departments)
+    .where(eq(departments.workspaceId, workspaceId))
+    .orderBy(asc(sql`lower(${departments.name})`), asc(departments.id));
 }
 
 async function loadAgent(tx: Tx, id: string, lock = false): Promise<Row> {
@@ -189,7 +196,7 @@ export async function listAgents(
     .where(eq(botAgents.workspaceId, workspaceId))
     .orderBy(asc(botAgents.name), asc(botAgents.id));
   const nums = await numbersByAgent(tx, workspaceId);
-  const inQueues = await queuesByAgent(tx, workspaceId);
+  const inDepartments = await departmentsByAgent(tx, workspaceId);
   return {
     workspace: co,
     canManage: canManageCrm(actor, workspaceId),
@@ -199,7 +206,9 @@ export async function listAgents(
       active: a.active,
       entry: entryOf(a),
       numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
-      queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
+      departments: inDepartments
+        .filter((q) => q.agentId === a.id)
+        .map(({ id, name }) => ({ id, name })),
       updatedAt: a.updatedAt.toISOString(),
     })),
   };
@@ -260,7 +269,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
   const a = await loadAgent(tx, id);
   assertMember(actor, a.workspaceId);
   const nums = await numbersByAgent(tx, a.workspaceId);
-  const inQueues = await queuesByAgent(tx, a.workspaceId);
+  const inDepartments = await departmentsByAgent(tx, a.workspaceId);
   const groups = await tx
     .select({ conversationId: conversations.id, name: waGroups.subject })
     .from(waGroups)
@@ -280,7 +289,9 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     handoffKeywords: a.handoffKeywords,
     layout: (a.layout as FlowLayout | null) ?? null,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
-    queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
+    departments: inDepartments
+      .filter((q) => q.agentId === a.id)
+      .map(({ id, name }) => ({ id, name })),
     groups,
     outside: await flowOutside(tx, a.workspaceId, a.id),
     updatedAt: a.updatedAt.toISOString(),
@@ -371,16 +382,18 @@ export async function flowRefProblems(
         ).map((p) => p.id)
       : [],
   );
-  const queueIds = steps.flatMap(([, s]) =>
-    (s.type === 'queue' || s.type === 'ai') && s.queueId ? [s.queueId] : [],
+  const departmentIds = steps.flatMap(([, s]) =>
+    (s.type === 'department' || s.type === 'ai') && s.departmentId ? [s.departmentId] : [],
   );
-  const okQueues = new Set(
-    queueIds.length
+  const okDepartments = new Set(
+    departmentIds.length
       ? (
           await tx
-            .select({ id: queues.id })
-            .from(queues)
-            .where(and(eq(queues.workspaceId, workspaceId), inArray(queues.id, queueIds)))
+            .select({ id: departments.id })
+            .from(departments)
+            .where(
+              and(eq(departments.workspaceId, workspaceId), inArray(departments.id, departmentIds)),
+            )
         ).map((q) => q.id)
       : [],
   );
@@ -404,8 +417,12 @@ export async function flowRefProblems(
     if (s.type === 'bridge' && !okFlows.has(s.flowId))
       problems.push({ stepId, code: 'missing_flow' });
     // 74-flow-queue-step criterion 3
-    if ((s.type === 'queue' || s.type === 'ai') && s.queueId && !okQueues.has(s.queueId))
-      problems.push({ stepId, code: 'missing_queue' });
+    if (
+      (s.type === 'department' || s.type === 'ai') &&
+      s.departmentId &&
+      !okDepartments.has(s.departmentId)
+    )
+      problems.push({ stepId, code: 'missing_department' });
     // 57-flow-deal-step criterion 4
     if (s.type === 'deal') {
       if (s.agentId && !okAgents.has(s.agentId)) problems.push({ stepId, code: 'missing_agent' });
@@ -787,8 +804,8 @@ export interface SimDeal {
 export interface SimResult {
   replies: string[];
   state: SimState;
-  /** `queue`: where the conversation would wait (74-flow-queue-step criterion 11). */
-  ended?: { reason: string; queue?: string; queueGone?: true };
+  /** `department`: where the conversation would wait (74-flow-queue-step criterion 11). */
+  ended?: { reason: string; department?: string; departmentGone?: true };
   /** The run waits on an `ai` step: the tester calls `simulate-ai` (16-ai-step criterion 32). */
   awaitingAi?: boolean;
   /** The run waits on an `http` step: the tester calls `simulate-http` (51 criterion 20). */
@@ -994,8 +1011,10 @@ async function finishSim(
     result = withOwedDeal(result);
   }
   const secrets = [...simSecrets(prev), ...secretsOf(result.state, ctx.fields), ...hidden];
-  const queue =
-    end && !result.end?.resolve ? await queueAtEnd(tx, input.workspaceId, end, result.state) : null;
+  const department =
+    end && !result.end?.resolve
+      ? await departmentAtEnd(tx, input.workspaceId, end, result.state)
+      : null;
   return {
     replies,
     state: {
@@ -1010,7 +1029,11 @@ async function finishSim(
       ? {
           ended: {
             reason: end,
-            ...(queue === 'gone' ? { queueGone: true } : queue ? { queue: queue.name } : {}),
+            ...(department === 'gone'
+              ? { departmentGone: true }
+              : department
+                ? { department: department.name }
+                : {}),
           },
         }
       : {}),
@@ -1052,7 +1075,7 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
       ? {
           texts: [CUSTOMER_ASKED_TEXT],
           effects: [],
-          state: withStepQueue(flow, prev.run),
+          state: withStepDepartment(flow, prev.run),
           end: { reason: 'customer_asked' as EndReason, resolve: false },
         }
       : first

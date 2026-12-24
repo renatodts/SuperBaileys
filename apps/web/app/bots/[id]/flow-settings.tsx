@@ -212,7 +212,7 @@ export function FlowSettings({
 
       <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
         <h2>{tr('flow.whereItIsInUse')}</h2>
-        {agent.numbers.length + agent.queues.length + agent.groups.length === 0 ? (
+        {agent.numbers.length + agent.departments.length + agent.groups.length === 0 ? (
           <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
         ) : (
           <ul className="bot-uses">
@@ -221,10 +221,10 @@ export function FlowSettings({
                 <Icon name="phone" size={16} /> {n.label}
               </li>
             ))}
-            {agent.queues.map((q) => (
+            {agent.departments.map((q) => (
               <li key={q.id}>
                 <Icon name="team" size={16} />{' '}
-                <a href="/settings/service">{tr('flow.queueNamed', { queue: q.name })}</a>
+                <a href="/settings/service">{tr('flow.departmentNamed', { department: q.name })}</a>
               </li>
             ))}
             {agent.groups.map((g) => (

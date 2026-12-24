@@ -39,7 +39,7 @@ export const common = {
   delete: 'Delete',
   contact: 'Contact',
   copy: 'Copy',
-  queue: 'Queue',
+  department: 'Department',
   save: 'Save',
   saving: 'Saving…',
   defaultTools: 'Default tools',
