@@ -23,6 +23,13 @@
   .meta .number-name {
     display: none;
   }
+  .list .filters h1 {
+    font-size: 21px;
+  }
+  .list .filters .tabs button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
 }
 .filters {
   display: grid;

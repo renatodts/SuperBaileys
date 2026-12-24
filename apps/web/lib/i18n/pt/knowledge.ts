@@ -1,6 +1,7 @@
 import type { knowledge as en } from '../en/knowledge';
 
 export const knowledge: Record<keyof typeof en, string> = {
+  nCharacters: '{text} {n, plural, one {caractere} other {caracteres}}',
   page: 'Página',
   agentsCanQuoteAnyPartOf:
     'Os agentes podem citar qualquer trecho destes documentos aos clientes. Não adicione informações internas.',

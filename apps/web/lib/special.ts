@@ -55,7 +55,7 @@ export function safeLink(value: string | undefined): { href: string; host: strin
   }
 }
 
-export const votesText = (n: number) => `${n} ${n === 1 ? 'voto' : 'votos'}`;
+export const votesText = (tr: Translate, n: number) => tr('chat.nVotes', { n });
 
 /** "12/22/2026, 2:00 PM" or "12/22/2026, 2:00 PM to 12/22/2026, 3:00 PM", in the reader's time zone. */
 export function eventWhen(

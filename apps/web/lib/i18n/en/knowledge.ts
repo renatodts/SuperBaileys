@@ -1,4 +1,5 @@
 export const knowledge = {
+  nCharacters: '{text} {n, plural, one {character} other {characters}}',
   page: 'Page',
   agentsCanQuoteAnyPartOf:
     "Agents can quote any part of these documents to customers. Don't add internal information.",

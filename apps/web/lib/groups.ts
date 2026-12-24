@@ -158,7 +158,7 @@ export function mentionSegments(text: string, mentions: TimelineItem['mentions']
 
 /** The group header line: "12 participants" (criterion 19). */
 export const participantsLabel = (tr: Translate, n: number | null) =>
-  n === null ? tr('common.group') : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
+  n === null ? tr('common.group') : tr('groups.nParticipants', { n });
 
 /** Keywords as typed in the group bot form: comma separated, trimmed, no empties (criterion 31). */
 export function parseKeywords(text: string): string[] {
