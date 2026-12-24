@@ -40,6 +40,8 @@ export interface DealProduct {
   priceCents: number;
   quantity: number;
   pricedAt: string;
+  /** Of the store of now: after its address moved, the same `variantId` may be another product. */
+  current: boolean;
 }
 
 /** What the deal page needs without reading the store (criteria 12, 20). */
@@ -104,7 +106,12 @@ export async function dealProducts(
 ): Promise<DealProducts> {
   const { id: dealId, workspaceId } = deal;
   const [store] = await tx
-    .select({ name: stores.storeName, sending: stores.sending })
+    .select({
+      id: stores.id,
+      name: stores.storeName,
+      sending: stores.sending,
+      siteSince: stores.siteSince,
+    })
     .from(stores)
     .where(and(eq(stores.workspaceId, workspaceId), eq(stores.active, true)));
   const sale = await currentSale(tx, dealId);
@@ -125,6 +132,7 @@ export async function dealProducts(
       priceCents: r.priceCents,
       quantity: r.quantity,
       pricedAt: r.pricedAt.toISOString(),
+      current: !!store && r.storeId === store.id && r.pricedAt >= store.siteSince,
     })),
   };
 }

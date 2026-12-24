@@ -736,7 +736,7 @@ fieldset.status-filter {
 .order-items {
   display: grid;
   gap: 6px;
-  margin: 0;
+  margin: 2px 0 6px;
   padding: 0;
   list-style: none;
 }

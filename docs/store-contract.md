@@ -99,7 +99,7 @@ missing or wrong field makes the whole answer invalid.
   - An address that is not `https` is ignored.
 
 The panel reads both routes when somebody picks products and again when they save, so a price is
-never older than the save. For the photos of deals and orders it reads them again at most every 10 minutes while somebody looks. An AI agent reads both once in an answer that needs a product, at most 60 times a minute
+never older than the save. For the photos of deals and orders it reads them again, while somebody looks, 10 minutes after a good answer or 1 minute after a failure. An AI agent reads both once in an answer that needs a product, at most 60 times a minute
 for each workspace ([AI agents](user-guide.md#bots-and-ai-agents)).
 
 ## POST /events

@@ -41,6 +41,8 @@ export interface DealProduct {
   priceCents: number;
   quantity: number;
   pricedAt: string;
+  /** Of the store of now, not of the one before its address moved. */
+  current: boolean;
 }
 
 /** The part of `GET /deals/:id` that this feature adds. */

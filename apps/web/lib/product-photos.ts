@@ -12,6 +12,8 @@ export interface StorePhoto {
 /** A product of a deal, or a line of a store's order, which has no id. */
 export interface PhotoItem {
   variantId?: string;
+  /** False when it came from another store, whose ids say nothing of this one's products. */
+  current?: boolean;
   name: string | null;
   variant: string | null;
 }
@@ -21,6 +23,7 @@ const same = (a: string | null, b: string | null) =>
 
 /** Null rather than the photo of another product of the same name (criterion 3). */
 export function photoOf(photos: StorePhoto[], item: PhotoItem): string | null {
+  if (item.current === false) return null;
   if (item.variantId !== undefined) {
     return photos.find((p) => p.variantId === item.variantId)?.url ?? null;
   }

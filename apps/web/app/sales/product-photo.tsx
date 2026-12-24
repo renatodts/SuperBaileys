@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { noPhotos, type PhotoItem, photoOf, type StorePhoto } from '../../lib/product-photos';
+import type { StoreProduct } from '../../lib/store';
 import { Icon } from '../visual';
 
 const KEPT_MS = 5 * 60_000;
@@ -12,28 +13,43 @@ const EMPTY_KEPT_MS = 60_000;
 interface Read {
   until: number;
   photos: StorePhoto[] | null;
-  answer: Promise<StorePhoto[]>;
 }
 /** One request for all the products of a page, by workspace. */
 const reads = new Map<string, Read>();
+/** The rows on screen: a picker's read reaches them too. */
+const watchers = new Map<string, Set<(photos: StorePhoto[]) => void>>();
 
-function readPhotos(workspaceId: string): Read {
+const tell = (workspaceId: string, photos: StorePhoto[]) => {
+  for (const show of watchers.get(workspaceId) ?? []) show(photos);
+};
+
+function readPhotos(workspaceId: string): void {
   const kept = reads.get(workspaceId);
-  if (kept && kept.until > Date.now()) return kept;
-  const read: Read = {
-    until: Date.now() + KEPT_MS,
-    photos: null,
-    answer: api<{ photos: StorePhoto[] }>(`/workspaces/${workspaceId}/product-photos`)
-      .then((r) => r.photos)
-      .catch(() => [])
-      .then((photos) => {
-        read.photos = photos;
-        if (photos.length === 0) read.until = Date.now() + EMPTY_KEPT_MS;
-        return photos;
-      }),
-  };
+  if (kept && kept.until > Date.now()) return;
+  const read: Read = { until: Date.now() + KEPT_MS, photos: null };
   reads.set(workspaceId, read);
-  return read;
+  void api<{ photos: StorePhoto[] }>(`/workspaces/${workspaceId}/product-photos`)
+    .then((r) => r.photos)
+    .catch(() => [])
+    .then((photos) => {
+      // a picker read the store meanwhile, and that is newer
+      if (reads.get(workspaceId) !== read) return;
+      read.photos = photos;
+      if (photos.length === 0) read.until = Date.now() + EMPTY_KEPT_MS;
+      tell(workspaceId, photos);
+    });
+}
+
+/** What a picker just read from the store: a product added there has its photo at once. */
+export function sawProducts(workspaceId: string, products: StoreProduct[]): void {
+  const photos = products.map(({ variantId, name, variant, imageUrl }) => ({
+    variantId,
+    name,
+    variant,
+    url: imageUrl,
+  }));
+  reads.set(workspaceId, { until: Date.now() + KEPT_MS, photos });
+  tell(workspaceId, photos);
 }
 
 export interface ProductPhotos {
@@ -43,23 +59,24 @@ export interface ProductPhotos {
   square: boolean;
 }
 
-/** The photos of the workspace's store; nothing is read without a workspace. */
+/** The photos of the workspace's store; null while there is no product to show, and nothing is read. */
 export function useProductPhotos(workspaceId: string | null): ProductPhotos {
-  const [state, setState] = useState<ProductPhotos>(() => {
-    const photos = (workspaceId && reads.get(workspaceId)?.photos) || null;
-    return { photos, square: !noPhotos(photos) };
-  });
+  const [read, setRead] = useState<StorePhoto[] | null>(null);
+  const photos = read ?? (workspaceId ? (reads.get(workspaceId)?.photos ?? null) : null);
+  const [square, setSquare] = useState<boolean | null>(null);
+  if (workspaceId && square === null) setSquare(!noPhotos(photos));
   useEffect(() => {
     if (!workspaceId) return;
-    let gone = false;
-    void readPhotos(workspaceId).answer.then((photos) => {
-      if (!gone) setState((s) => ({ ...s, photos }));
-    });
+    const all = watchers.get(workspaceId) ?? new Set();
+    watchers.set(workspaceId, all.add(setRead));
+    readPhotos(workspaceId);
+    // it may have come before this row listened
+    setRead(reads.get(workspaceId)?.photos ?? null);
     return () => {
-      gone = true;
+      all.delete(setRead);
     };
   }, [workspaceId]);
-  return state;
+  return { photos, square: square ?? true };
 }
 
 /** The photo of a product that is on a deal or in an order. */

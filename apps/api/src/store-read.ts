@@ -78,8 +78,11 @@ const photosOf = (products: StoreProduct[]): ProductPhoto[] =>
 const photosKey = (s: StoreToRead) => `store:photos:${s.id}:${s.revision}`;
 
 /** A photo is never a reason to fail what asked for it. */
-const keepPhotos = (c: StoreReadContext, s: StoreToRead, photos: ProductPhoto[], seconds: number) =>
-  c.redis.set(photosKey(s), JSON.stringify(photos), 'EX', seconds).catch(() => undefined);
+const keepPhotos = (c: StoreReadContext, s: StoreToRead, photos: ProductPhoto[]) =>
+  c.redis.set(photosKey(s), JSON.stringify(photos), 'EX', PHOTOS_KEPT_S).catch(() => undefined);
+/** Never over what another read brought meanwhile. */
+const keepFailure = (c: StoreReadContext, s: StoreToRead) =>
+  c.redis.set(photosKey(s), '[]', 'EX', PHOTOS_FAILED_S, 'NX').catch(() => undefined);
 
 /** The photos as the store had them up to 10 minutes ago; empty when it does not answer. */
 export async function storePhotos(
@@ -90,8 +93,12 @@ export async function storePhotos(
   if (kept) return JSON.parse(kept) as ProductPhoto[];
   try {
     const r = await storeReader(c)(store, 'photos', PHOTO_READS_PER_MINUTE);
-    const photos = r.ok ? photosOf(r.products) : [];
-    await keepPhotos(c, store, photos, r.ok ? PHOTOS_KEPT_S : PHOTOS_FAILED_S);
+    if (!r.ok) {
+      await keepFailure(c, store);
+      return [];
+    }
+    const photos = photosOf(r.products);
+    await keepPhotos(c, store, photos);
     return photos;
   } catch (err) {
     if (err instanceof InboxError) return []; // over the count: the next one may find the copy
@@ -106,7 +113,7 @@ export async function storeCatalog(
   scoped: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
 ) {
   const r = need(await storeReader(c)(store, 'read', STORE_READS_PER_MINUTE));
-  await keepPhotos(c, store, photosOf(r.products), PHOTOS_KEPT_S);
+  await keepPhotos(c, store, photosOf(r.products));
   // the discount an admin may give follows the store's limit (70-store-sale-link criterion 5)
   await scoped((tx) => saveStoreLimits(tx, store, r.info));
   return {

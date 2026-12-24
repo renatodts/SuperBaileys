@@ -321,7 +321,16 @@ describe('the store of a workspace', () => {
       await forget();
       sim.state.fault = 503;
       expect(await photos()).toEqual([]);
+      // a slow failure never replaces what a picker read meanwhile
+      await forget();
+      sim.requests.length = 0;
+      sim.state.fault = 'silent';
+      const slow = photos();
+      await expect.poll(() => sim.requests.length).toBeGreaterThan(0);
       sim.state.fault = 'none';
+      await ana('GET', `/workspaces/${id.x}/store-products`);
+      expect(await slow).toEqual([]);
+      expect(await photos()).toEqual(got);
       await forget();
 
       const yuri = await as('Yuri');

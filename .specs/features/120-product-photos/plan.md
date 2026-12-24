@@ -1,5 +1,7 @@
 # The product's photo beside its name
 
+**Review:** sent at 31041b3
+**Fix pass:** done - no photo for a product of the store before its address moved; a picker's read reaches the rows on screen; a slow failure never replaces a newer copy; the square is decided when the first row is drawn; room under an order's lines (visual review: passed)
 **Approved**: 2026-12-24 - Approved by proxy under Renato's standing authorization of 2026-12-20: "APPROVED WITH CHANGES" (the changes are in 1, 2, 3, 5, Out of scope and External behavior)
 **Break the plan:** round 1 - critical: 0, high: 2 - a product without a photo was left out of the answer, so an order's line could get the photo of its namesake: every product now comes, `url` null included (3, 4); squares could vanish after being drawn: on deals and orders they stay (2, 5)
 
@@ -22,10 +24,10 @@ When this ships, every row that names a product of the online store starts with 
 
 ## External behavior
 
-| Behavior relied on                                      | Verified by    | Evidence                                                                                                                                                                                                                |
-| ------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `imageUrl` opens without signing in and does not expire | vendor support | the store's answer of 2026-12-24, passed on by Renato; if it does not open, the row shows the box icon (2). To be opened in a browser before the merge: the sandbox reaches the store only with the person's permission |
-| A replaced photo gets a new address                     | vendor support | the same answer: why no address is stored with a deal (4)                                                                                                                                                               |
+| Behavior relied on                                      | Verified by    | Evidence                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `imageUrl` opens without signing in and does not expire | vendor support | the store's answer of 2026-12-24, passed on by Renato; if it does not open, the row shows the box icon (2). Not opened yet: the sandbox cannot reach the store without the person's permission. To be seen in dev after the merge; if it does not open, only the box shows |
+| A replaced photo gets a new address                     | vendor support | the same answer: why no address is stored with a deal (4)                                                                                                                                                                                                                  |
 
 ## Shape
 
@@ -59,7 +61,7 @@ Data: no migration; nothing stored but the Redis copy, which has only public dat
 
 ### S2: where a product is shown (P1)
 
-3. The products of a deal (deal page, chat panel, closed sales) SHALL have the photo by `variantId`, in 40 px; the lines of a store's order, wherever the order shows, in 24 px, by the same name and variant, ignoring case and outer spaces. Two products of the same name and variant with different photos, or one of them without → none for that line.
+3. The products of a deal (deal page, chat panel, closed sales) SHALL have the photo by `variantId` (none when it came from a store before the address moved), in 40 px; the lines of a store's order, wherever the order shows, in 24 px, by the same name and variant, ignoring case and outer spaces. Two products of the same name and variant with different photos, or one of them without → none for that line.
 4. The photos of a workspace SHALL come from `GET /workspaces/:id/product-photos`, from a copy of 10 minutes at most in Redis, which each read of a picker renews. Without the copy the store is read, at most 6 times a minute. IF the store is off, does not answer or the count is over THEN it SHALL answer an empty list; a failure is kept for 1 minute.
 5. The page SHALL not wait for the photos: names and amounts show at once, with the square already in its place, and nothing moves when the photo arrives. It is blank while waiting, and has the box icon when there is no photo or the request fails, without an error; a square once drawn is never removed. Rows drawn when the store is already known to have no photo at all have none.
 

@@ -40,7 +40,7 @@ import { PickBones } from '../../skeletons';
 import { ErrorLine, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { PickList } from '../pick-list';
-import { ProductPhoto, useProductPhotos } from '../product-photo';
+import { ProductPhoto, sawProducts, useProductPhotos } from '../product-photo';
 import { TermsFields } from '../terms-fields';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -73,7 +73,14 @@ export function ProductsCard({
   const sum = productsSum(deal.products);
   const photos = useProductPhotos(items.length > 0 ? deal.workspace.id : null);
   const [read, setRead] = useState<StoreCatalog | null>(null);
-  const setCatalog = useCallback((c: StoreCatalog) => setRead((a) => latestCatalog(a, c)), []);
+  const workspaceId = deal.workspace.id;
+  const setCatalog = useCallback(
+    (c: StoreCatalog) => {
+      setRead((a) => latestCatalog(a, c));
+      sawProducts(workspaceId, c.products);
+    },
+    [workspaceId],
+  );
   // nothing to compare with once the store is off
   const catalog = store ? read : null;
   const [unread, setUnread] = useState<string | null>(null);

@@ -21,6 +21,10 @@ describe('product photos', () => {
     expect(photoOf(photos, { variantId: 'b', name: 'Old name', variant: '' })).toBe(
       'https://s/b.jpg',
     );
+    // the store moved to another address, where the id is of something else
+    expect(
+      photoOf(photos, { variantId: 'b', name: 'Candle', variant: '', current: false }),
+    ).toBeNull();
     expect(photoOf(photos, { variantId: 'gone', name: 'Candle', variant: '100 g' })).toBeNull();
   });
 
