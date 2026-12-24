@@ -59,7 +59,7 @@ const ICONS: Record<StepType, IconName> = {
   tag: 'tag',
   deal: 'sales',
   handoff: 'user',
-  queue: 'team',
+  department: 'team',
   end: 'flag',
   bridge: 'forward',
 };

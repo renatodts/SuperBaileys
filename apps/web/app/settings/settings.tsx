@@ -17,6 +17,7 @@ import { useWorkspaceChoice } from '../workspace-choice';
 import { Brand, Domain } from './brand';
 import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
+import { DepartmentsAdmin } from './departments';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { OperationMode } from './mode';
@@ -35,7 +36,6 @@ import { PlatformConnections } from './platform-connections';
 import { PlatformElsewhere } from './platform-elsewhere';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
-import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 import { UpdateNotice, useVersion, VersionLine } from './version';
 import { useWaitingDomains, WaitingDomains } from './waiting-domains';
@@ -52,7 +52,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
   people: { team: () => <Team />, invitations: () => <Invitations /> },
   service: {
-    queues: () => <InWorkspace>{(id) => <QueuesAdmin workspaceId={id} />}</InWorkspace>,
+    departments: () => <InWorkspace>{(id) => <DepartmentsAdmin workspaceId={id} />}</InWorkspace>,
     'quick-replies': () => (
       <InWorkspace>{(id) => <QuickRepliesAdmin workspaceId={id} />}</InWorkspace>
     ),

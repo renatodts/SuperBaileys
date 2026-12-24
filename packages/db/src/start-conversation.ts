@@ -188,7 +188,7 @@ export async function startConversation(
       ownerUserId: actor.id,
       // as when a person takes a conversation: the bot stays out until it is released
       botHold: true,
-      queueId: number.queueId,
+      departmentId: number.departmentId,
     })
     .onConflictDoNothing()
     .returning();

@@ -9,8 +9,8 @@ import {
   botRuns,
   contacts,
   conversations,
+  departments,
   messages,
-  queues,
   waGroups,
   waNumbers,
 } from './schema.js';
@@ -333,13 +333,13 @@ async function guard(
   }
   // a webhook's run belongs to the webhook's flow, whatever flow the number has (51 criterion 30)
   if (run.trigger !== 'webhook') {
-    // a queue's to that queue (75-queue-bot), any other to the number
+    // a department's to that department (75-queue-bot), any other to the number
     const [link] =
-      run.trigger === 'queue'
+      run.trigger === 'department'
         ? await tx
-            .select({ agentId: queues.botAgentId })
-            .from(queues)
-            .where(eq(queues.id, run.queueId ?? c.id))
+            .select({ agentId: departments.botAgentId })
+            .from(departments)
+            .where(eq(departments.id, run.departmentId ?? c.id))
         : await tx
             .select({ agentId: waNumbers.botAgentId })
             .from(waNumbers)

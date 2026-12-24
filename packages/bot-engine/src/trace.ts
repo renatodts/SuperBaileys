@@ -54,7 +54,7 @@ export type TraceWhy =
       holds: boolean;
     }
   | { code: 'tag'; tagId: string; had: boolean }
-  /** `handoff`, `queue` or `end`: the step is the end. */
+  /** `handoff`, `department` or `end`: the step is the end. */
   | { code: 'end'; resolve?: boolean }
   | { code: 'ai_reply' }
   | { code: 'ai_route'; route: string; summary: string | null }

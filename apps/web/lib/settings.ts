@@ -72,7 +72,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         icon: 'chat',
         workspace: true,
         tabs: [
-          { id: 'queues', label: tr('settings.queues') },
+          { id: 'departments', label: tr('settings.departments') },
           { id: 'quick-replies', label: tr('settings.quickReplies') },
         ],
       },
@@ -195,7 +195,7 @@ export const tabOf = (section: SettingsSection, wanted: string | null | undefine
 const TEAM_TABS: Record<string, [SectionId, string]> = {
   people: ['people', 'team'],
   invitations: ['people', 'invitations'],
-  queues: ['service', 'queues'],
+  departments: ['service', 'departments'],
   'quick-replies': ['service', 'quick-replies'],
   brand: ['brand', 'brand'],
   companies: ['workspace', 'details'],

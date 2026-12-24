@@ -15,20 +15,25 @@ import { botReport } from '../src/bot-reports.js';
 import { botSayStep, SAY_OVERDUE_MS } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
+  createDepartment,
+  deleteDepartment,
+  distributeDepartments,
+  listDepartments,
+} from '../src/departments.js';
+import {
   type Actor,
   type InboundMessage,
   ingestInbound,
   releaseConversation,
   takeConversation,
 } from '../src/inbox.js';
-import { createQueue, deleteQueue, distributeQueues, listQueues } from '../src/queues.js';
 import {
   aiAgents,
   aiConnections,
   botRuns,
   conversations,
+  departments,
   messages,
-  queues,
   users,
   waGroups,
   waNumbers,
@@ -45,7 +50,7 @@ vi.mock('../src/bot-say.js', async (original) => ({
   OPENING_WAIT_MS: 0,
 }));
 
-// 74-flow-queue-step (AD-094): a flow, or its AI chat, hands the conversation to an inbox queue.
+// 74-flow-queue-step (AD-094): a flow, or its AI chat, hands the conversation to a department.
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -108,7 +113,7 @@ beforeAll(async () => {
   actor = { id: id.user, name: 'Ana', roleIn: () => 'admin' };
   id.flow = (await inX((tx) => createAgent(tx, actor, { workspaceId: id.x, name: 'Triagem' }))).id;
   foreign = await withTenant(app.db, { workspaceIds: [id.y] }, (tx) =>
-    makeQueue(tx, id.y, 'De outra'),
+    makeDepartment(tx, id.y, 'De outra'),
   );
 });
 
@@ -118,13 +123,13 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const makeQueue = async (
-  tx: Parameters<typeof createQueue>[0],
+const makeDepartment = async (
+  tx: Parameters<typeof createDepartment>[0],
   workspaceId: string,
   name: string,
 ) =>
   (
-    await createQueue(tx, actor, {
+    await createDepartment(tx, actor, {
       workspaceId,
       name,
       autoAssign: true,
@@ -142,25 +147,25 @@ beforeEach(async () => {
     await tx.delete(botRuns);
     await tx.delete(messages);
     await tx.delete(conversations);
-    // a workspace has a limit of queues
-    await tx.delete(queues).where(eq(queues.workspaceId, id.x));
+    // a workspace has a limit of departments
+    await tx.delete(departments).where(eq(departments.workspaceId, id.x));
   });
-  sales = await inX((tx) => makeQueue(tx, id.x, `Vendas ${seq}`));
-  support = await inX((tx) => makeQueue(tx, id.x, `Suporte ${seq}`));
+  sales = await inX((tx) => makeDepartment(tx, id.x, `Vendas ${seq}`));
+  support = await inX((tx) => makeDepartment(tx, id.x, `Suporte ${seq}`));
 });
 
 const flowOf = (steps: Record<string, unknown>, start: string) =>
   ({ version: 2, start, steps }) as Flow;
-const toQueue = (queueId = support, text: string | undefined = 'Já chamo o suporte') => ({
-  type: 'queue',
-  queueId,
+const toDepartment = (departmentId = support, text: string | undefined = 'Já chamo o suporte') => ({
+  type: 'department',
+  departmentId,
   ...(text ? { text } : {}),
 });
-const menuFlow = (queueId = support) =>
+const menuFlow = (departmentId = support) =>
   flowOf(
     {
       m: { type: 'menu', text: 'Assunto?', options: [{ label: 'Suporte', next: 'f' }] },
-      f: toQueue(queueId),
+      f: toDepartment(departmentId),
     },
     'm',
   );
@@ -171,14 +176,14 @@ const chatFlow = (over: Record<string, unknown> = {}) =>
         type: 'ai',
         agentId: id.ai,
         goal: 'Vender',
-        queueId: sales,
+        departmentId: sales,
         routes: [
           { name: 'suporte', when: 'problema', next: 'f' },
           { name: 'dados', when: 'dados', next: 'q' },
         ],
         ...over,
       },
-      f: toQueue(),
+      f: toDepartment(),
       q: { type: 'question', text: 'Qual seu nome?', save: { to: 'var', name: 'x' } },
     },
     'ia',
@@ -230,7 +235,7 @@ const endLine = async () =>
   (await timeline())
     .map((m) => m.payload as Record<string, unknown> | null)
     .find((p) => p?.event === 'bot_end');
-const queueName = (n: 'Vendas' | 'Suporte') => `${n} ${seq}`;
+const departmentName = (n: 'Vendas' | 'Suporte') => `${n} ${seq}`;
 const sendAll = async (now?: Date) => {
   const rows = (await timeline()).filter((m) => m.status === 'pending' && m.authorType === 'bot');
   for (const m of rows) {
@@ -267,69 +272,72 @@ const idle = async () => {
 };
 
 describe('the step (3-6)', () => {
-  it('hands over to the queue, held, and round-robin gives it out', async () => {
+  it('hands over to the department, held, and round-robin gives it out', async () => {
     await setFlow(menuFlow());
     await customer('oi');
-    await asOwner((tx) => tx.update(conversations).set({ queueSkipUserId: id.user }));
+    await asOwner((tx) => tx.update(conversations).set({ departmentSkipUserId: id.user }));
     const out = await customer('1');
     expect(out.sends.map((s) => s.text)).toEqual(['Já chamo o suporte']);
     expect(await conv()).toMatchObject({
       status: 'waiting',
       ownerType: 'none',
-      queueId: support,
+      departmentId: support,
       botHold: true,
-      queueHold: true,
-      queueSkipUserId: null,
+      departmentHold: true,
+      departmentSkipUserId: null,
     });
     expect(await runOf()).toMatchObject({ endReason: 'handoff' });
-    expect(await endLine()).toMatchObject({ reason: 'handoff', queueName: queueName('Suporte') });
+    expect(await endLine()).toMatchObject({
+      reason: 'handoff',
+      departmentName: departmentName('Suporte'),
+    });
     expect((await timeline()).some((m) => m.kind === 'note')).toBe(true);
     const report = await inX((tx) => botReport(tx, actor, { workspaceId: id.x, days: 2 }));
     expect(report.totals).toMatchObject({ runs: 1, handedOff: 1 });
 
-    const given = await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.user], {
+    const given = await distributeDepartments(app.db, { workspaceIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(1);
     const c = await conv();
-    expect(c).toMatchObject({ ownerUserId: id.user, queueId: support });
+    expect(c).toMatchObject({ ownerUserId: id.user, departmentId: support });
     // given back, it stays there and the bot stays out
     await inX((tx) => releaseConversation(tx, c.id, actor));
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, botHold: true });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: support, botHold: true });
     expect((await customer('oi?')).sends).toEqual([]);
   });
 
-  it('a queue deleted since still hands over, where it was, and says so', async () => {
+  it('a department deleted since still hands over, where it was, and says so', async () => {
     await setFlow(menuFlow());
     await customer('oi');
-    await inX((tx) => deleteQueue(tx, actor, support));
-    await asOwner((tx) => tx.update(conversations).set({ queueId: sales }));
+    await inX((tx) => deleteDepartment(tx, actor, support));
+    await asOwner((tx) => tx.update(conversations).set({ departmentId: sales }));
     await customer('1');
     expect(await conv()).toMatchObject({
       status: 'waiting',
       ownerType: 'none',
-      queueId: sales,
+      departmentId: sales,
       botHold: true,
-      queueHold: false,
+      departmentHold: false,
     });
-    expect(await endLine()).toMatchObject({ reason: 'handoff', queueGone: true });
+    expect(await endLine()).toMatchObject({ reason: 'handoff', departmentGone: true });
   });
 
-  it('a save refuses a queue of another workspace, a missing one and an empty one', async () => {
+  it('a save refuses a department of another workspace, a missing one and an empty one', async () => {
     const save = (flow: Flow) =>
       inX((tx) => updateAgent(tx, actor, id.flow, { flow })).then(
         () => null,
         (e: { detail?: { problems?: unknown } }) => e.detail?.problems,
       );
-    const missing = (stepId: string) => [{ stepId, code: 'missing_queue' }];
+    const missing = (stepId: string) => [{ stepId, code: 'missing_department' }];
     expect(await save(menuFlow(foreign))).toEqual(missing('f'));
     expect(await save(menuFlow(''))).toEqual(missing('f'));
-    expect(await save(chatFlow({ queueId: foreign }))).toEqual(missing('ia'));
-    expect(await save(chatFlow({ queueId: randomUUID() }))).toEqual(missing('ia'));
+    expect(await save(chatFlow({ departmentId: foreign }))).toEqual(missing('ia'));
+    expect(await save(chatFlow({ departmentId: randomUUID() }))).toEqual(missing('ia'));
     expect(await save(chatFlow())).toBeNull();
   });
 
-  it('a queue of another workspace in a stored flow is never used', async () => {
+  it('a department of another workspace in a stored flow is never used', async () => {
     await setFlow(menuFlow());
     await customer('oi');
     await asOwner(async (tx) => {
@@ -340,16 +348,16 @@ describe('the step (3-6)', () => {
         .where(eq(botAgents.id, id.flow));
     });
     await customer('1');
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 
-  it('the message limit does not lose the queue (7)', async () => {
+  it('the message limit does not lose the department (7)', async () => {
     await setFlow(menuFlow(), { maxMessages: 2 });
     await customer('oi');
     await asOwner((tx) => tx.update(botRuns).set({ messagesSent: 2 }));
     await customer('1');
     expect(await runOf()).toMatchObject({ endReason: 'limit' });
-    expect(await conv()).toMatchObject({ queueId: support, queueHold: true });
+    expect(await conv()).toMatchObject({ departmentId: support, departmentHold: true });
   });
 });
 
@@ -359,9 +367,13 @@ describe('with "Simulate an attendant" (7)', () => {
     await customer('oi');
     await sendAll();
     await customer('1');
-    expect(await conv()).toMatchObject({ ownerType: 'bot', queueId: null });
+    expect(await conv()).toMatchObject({ ownerType: 'bot', departmentId: null });
     await sendAll();
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, queueHold: true });
+    expect(await conv()).toMatchObject({
+      status: 'waiting',
+      departmentId: support,
+      departmentHold: true,
+    });
   });
 
   it('a person who takes it keeps it where it was', async () => {
@@ -372,41 +384,49 @@ describe('with "Simulate an attendant" (7)', () => {
     const c = await conv();
     await inX((tx) => takeConversation(tx, c.id, actor));
     await sendAll();
-    expect(await conv()).toMatchObject({ ownerUserId: id.user, queueId: null });
-    expect((await endLine())?.queueName).toBeUndefined();
+    expect(await conv()).toMatchObject({ ownerUserId: id.user, departmentId: null });
+    expect((await endLine())?.departmentName).toBeUndefined();
   });
 
-  it('a handoff word during the goodbye keeps the queue the flow chose', async () => {
+  it('a handoff word during the goodbye keeps the department the flow chose', async () => {
     await setFlow(chatFlow(), { simulate: true });
     const first = await customer('deu problema');
     await aiTurn(first, route('suporte'));
     await customer('quero um atendente');
     expect(await runOf()).toMatchObject({ endReason: 'customer_asked' });
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: support });
   });
 
-  it('a goodbye that expired keeps the queue for the idle end, not for a later answer', async () => {
+  it('a goodbye that expired keeps the department for the idle end, not for a later answer', async () => {
     await setFlow(menuFlow(), { simulate: true });
     await customer('oi');
     await sendAll();
     await customer('1');
     await sendAll(new Date(Date.now() + SAY_OVERDUE_MS + 60_000));
-    expect(await conv()).toMatchObject({ ownerType: 'bot', queueId: null });
+    expect(await conv()).toMatchObject({ ownerType: 'bot', departmentId: null });
     await idle();
     expect(await runOf()).toMatchObject({ endReason: 'idle' });
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, queueHold: true });
+    expect(await conv()).toMatchObject({
+      status: 'waiting',
+      departmentId: support,
+      departmentHold: true,
+    });
   });
 
-  it('silence while the goodbye is still planned keeps the queue too', async () => {
+  it('silence while the goodbye is still planned keeps the department too', async () => {
     await setFlow(menuFlow(), { simulate: true });
     await customer('oi');
     await sendAll();
     await customer('1');
     await idle();
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, queueHold: true });
+    expect(await conv()).toMatchObject({
+      status: 'waiting',
+      departmentId: support,
+      departmentHold: true,
+    });
   });
 
-  it("a plain handoff whose goodbye expired does not fall back to the AI chat's queue", async () => {
+  it("a plain handoff whose goodbye expired does not fall back to the AI chat's department", async () => {
     const flow = chatFlow();
     flow.steps.f = { type: 'handoff', text: 'Já chamo' };
     await setFlow(flow, { simulate: true });
@@ -414,10 +434,10 @@ describe('with "Simulate an attendant" (7)', () => {
     await sendAll(new Date(Date.now() + SAY_OVERDUE_MS + 60_000));
     await idle();
     expect(await runOf()).toMatchObject({ endReason: 'idle' });
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 
-  it('an answer after an expired goodbye forgets that queue', async () => {
+  it('an answer after an expired goodbye forgets that department', async () => {
     await setFlow(menuFlow(), { simulate: true });
     await customer('oi');
     await sendAll();
@@ -425,18 +445,22 @@ describe('with "Simulate an attendant" (7)', () => {
     await sendAll(new Date(Date.now() + SAY_OVERDUE_MS + 60_000));
     await customer('nada disso');
     await sendAll();
-    expect((await runOf()).state).not.toHaveProperty('droppedQueueId');
+    expect((await runOf()).state).not.toHaveProperty('droppedDepartmentId');
     await idle();
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 });
 
-describe('the queue of an AI chat (2, 8)', () => {
+describe('the department of an AI chat (2, 8)', () => {
   it("takes the AI's transfer, a handoff word and the customer's silence", async () => {
     await setFlow(chatFlow());
     await aiTurn(await customer('oi'), attendant);
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: sales, queueHold: true });
-    expect(await endLine()).toMatchObject({ queueName: queueName('Vendas') });
+    expect(await conv()).toMatchObject({
+      status: 'waiting',
+      departmentId: sales,
+      departmentHold: true,
+    });
+    expect(await endLine()).toMatchObject({ departmentName: departmentName('Vendas') });
     for (const end of ['word', 'silence'] as const) {
       await asOwner(async (tx) => {
         await tx.delete(botRuns);
@@ -449,7 +473,7 @@ describe('the queue of an AI chat (2, 8)', () => {
       expect(await runOf()).toMatchObject({
         endReason: end === 'word' ? 'customer_asked' : 'idle',
       });
-      expect(await conv()).toMatchObject({ status: 'waiting', queueId: sales });
+      expect(await conv()).toMatchObject({ status: 'waiting', departmentId: sales });
     }
   });
 
@@ -466,9 +490,9 @@ describe('the queue of an AI chat (2, 8)', () => {
           await tx.delete(messages);
           await tx.delete(conversations);
         });
-        await setFlow(chatFlow({ queueId: was }));
+        await setFlow(chatFlow({ departmentId: was }));
         const out = await customer('oi');
-        await setFlow(chatFlow({ queueId: now }));
+        await setFlow(chatFlow({ departmentId: now }));
         if (end === 'idle') await idle();
         else if (end === 'word') await customer('atendente');
         else {
@@ -478,12 +502,12 @@ describe('the queue of an AI chat (2, 8)', () => {
           } as Parameters<typeof applyAiTurn>[3]);
         }
         expect((await runOf()).endReason).toBe(end === 'word' ? 'customer_asked' : end);
-        expect(await conv()).toMatchObject({ status: 'waiting', queueId: now ?? null });
+        expect(await conv()).toMatchObject({ status: 'waiting', departmentId: now ?? null });
       }
     },
   );
 
-  it('a chat turned into another step leaves its queue behind', async () => {
+  it('a chat turned into another step leaves its department behind', async () => {
     await setFlow(chatFlow());
     await customer('oi');
     await setFlow(
@@ -497,23 +521,23 @@ describe('the queue of an AI chat (2, 8)', () => {
     );
     await customer('Bia');
     expect(await runOf()).toMatchObject({ endReason: 'handoff' });
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 
   it('follows an edit of the flow made meanwhile', async () => {
-    await setFlow(chatFlow({ queueId: undefined }));
+    await setFlow(chatFlow({ departmentId: undefined }));
     const out = await customer('oi');
-    await setFlow(chatFlow({ queueId: support }));
+    await setFlow(chatFlow({ departmentId: support }));
     await aiTurn(out, attendant);
-    expect(await conv()).toMatchObject({ queueId: support });
+    expect(await conv()).toMatchObject({ departmentId: support });
   });
 
   it('ends with the chat: a route to another step leaves it behind', async () => {
     await setFlow(chatFlow());
     await aiTurn(await customer('oi'), route('dados'));
-    expect((await runOf()).state as RunState).not.toHaveProperty('queueId');
+    expect((await runOf()).state as RunState).not.toHaveProperty('departmentId');
     await customer('atendente');
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 
   it('a bridge to another flow leaves it behind too', async () => {
@@ -534,7 +558,7 @@ describe('the queue of an AI chat (2, 8)', () => {
     await aiTurn(await customer('oi'), route('suporte'));
     expect((await runOf()).state).toMatchObject({ flowId: other.id });
     await idle();
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+    expect(await conv()).toMatchObject({ status: 'waiting', departmentId: null });
   });
 
   it('is not used when a person switches the bot off here', async () => {
@@ -543,7 +567,11 @@ describe('the queue of an AI chat (2, 8)', () => {
     const c = await conv();
     await inX((tx) => endRunForConversationOff(tx, c.id));
     expect(await runOf()).toMatchObject({ endReason: 'conversation_off' });
-    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null, queueHold: false });
+    expect(await conv()).toMatchObject({
+      status: 'waiting',
+      departmentId: null,
+      departmentHold: false,
+    });
   });
 });
 
@@ -567,48 +595,56 @@ describe('groups (9)', () => {
     await say('oi bot');
   };
 
-  it('the step puts a group in the queue, held, and nobody gets it by turns', async () => {
+  it('the step puts a group in the department, held, and nobody gets it by turns', async () => {
     await start(menuFlow());
     await say('1');
     expect(await conv()).toMatchObject({
       status: 'waiting',
-      queueId: support,
+      departmentId: support,
       botHold: true,
-      queueHold: true,
+      departmentHold: true,
     });
-    const given = await distributeQueues(app.db, { workspaceIds: [id.x] }, [id.user], {
+    const given = await distributeDepartments(app.db, { workspaceIds: [id.x] }, [id.user], {
       now: new Date(Date.now() + 20_000),
     });
     expect(given.assigned).toBe(0);
   });
 
-  it('is held only by the group rule, and a resolved run never enters the queue', async () => {
+  it('is held only by the group rule, and a resolved run never enters the department', async () => {
     await start(menuFlow());
     await asOwner((tx) => tx.update(botRuns).set({ messagesSent: 20 }));
     await say('1');
     expect(await runOf()).toMatchObject({ endReason: 'limit' });
-    expect(await conv()).toMatchObject({ queueId: support, botHold: false, queueHold: false });
+    expect(await conv()).toMatchObject({
+      departmentId: support,
+      botHold: false,
+      departmentHold: false,
+    });
   });
 
-  it('silence that resolves the group leaves the queue out', async () => {
+  it('silence that resolves the group leaves the department out', async () => {
     await start(chatFlow());
     await idle();
-    expect(await conv()).toMatchObject({ status: 'resolved', queueId: null, queueHold: false });
+    expect(await conv()).toMatchObject({
+      status: 'resolved',
+      departmentId: null,
+      departmentHold: false,
+    });
   });
 });
 
 describe('around it (11, 14)', () => {
-  it('"Test" names the queue and changes nothing', async () => {
+  it('"Test" names the department and changes nothing', async () => {
     const run = (flow: Flow) => inX((tx) => simulate(tx, actor, { workspaceId: id.x, flow }));
-    const r = await run(flowOf({ f: toQueue() }, 'f'));
+    const r = await run(flowOf({ f: toDepartment() }, 'f'));
     expect(r).toMatchObject({
       replies: ['Já chamo o suporte'],
-      ended: { reason: 'handoff', queue: queueName('Suporte') },
+      ended: { reason: 'handoff', department: departmentName('Suporte') },
       path: [{ id: 'f' }],
     });
-    expect((await run(flowOf({ f: toQueue(foreign) }, 'f'))).ended).toEqual({
+    expect((await run(flowOf({ f: toDepartment(foreign) }, 'f'))).ended).toEqual({
       reason: 'handoff',
-      queueGone: true,
+      departmentGone: true,
     });
     const first = await run(chatFlow());
     expect(first).toMatchObject({ awaitingAi: true });
@@ -620,17 +656,17 @@ describe('around it (11, 14)', () => {
         text: 'atendente',
       }),
     );
-    expect(asked.ended).toEqual({ reason: 'customer_asked', queue: queueName('Vendas') });
+    expect(asked.ended).toEqual({ reason: 'customer_asked', department: departmentName('Vendas') });
   });
 
-  it('a queue tells which flows send to it, only for one workspace', async () => {
+  it('a department tells which flows send to it, only for one workspace', async () => {
     await setFlow(chatFlow());
-    const one = await inX((tx) => listQueues(tx, actor, id.x));
+    const one = await inX((tx) => listDepartments(tx, actor, id.x));
     expect(one.find((q) => q.id === sales)?.flows).toEqual(['Triagem']);
     expect(one.find((q) => q.id === support)?.flows).toEqual(['Triagem']);
     await setFlow(menuFlow());
-    const two = await inX((tx) => listQueues(tx, actor, id.x));
+    const two = await inX((tx) => listDepartments(tx, actor, id.x));
     expect(two.find((q) => q.id === sales)?.flows).toEqual([]);
-    expect((await inX((tx) => listQueues(tx, actor)))[0]).not.toHaveProperty('flows');
+    expect((await inX((tx) => listDepartments(tx, actor)))[0]).not.toHaveProperty('flows');
   });
 });

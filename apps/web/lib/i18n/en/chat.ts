@@ -57,7 +57,7 @@ export const chat = {
     'The WhatsApp number is disconnected. Connect it and try again.',
   theMessageNeedsBetween1And: 'The message needs between 1 and 4096 characters.',
   thisPersonDoesntServeThisWorkspace: "This person doesn't serve this workspace.",
-  thisQueueNoLongerExistsRefresh: 'This queue no longer exists. Refresh the page.',
+  thisDepartmentNoLongerExistsRefresh: 'This department no longer exists. Refresh the page.',
   theConversationIsntInService: "The conversation isn't assigned to anyone.",
   theConversationIsAlreadyResolved: 'The conversation is already resolved.',
   yourSessionHasEndedSignIn: 'Your session has ended. Sign in again.',
@@ -104,12 +104,12 @@ export const chat = {
   botN: 'Bot {n}',
   actorTookTheConversation: '{actor} took the conversation',
   actorTransferredItToTargetname: '{actor} transferred it to {targetName}',
-  actorReturnedItToTheQueue: '{actor} returned it to the queue',
-  actorTransferredItToTheQueue: '{actor} transferred it to the queue {queueName}',
+  actorReturnedItToTheDepartment: '{actor} returned it to the department',
+  actorTransferredItToTheDepartment: '{actor} transferred it to the department {departmentName}',
   targetnameReceivedTheConversationFromThe:
-    '{targetName} received the conversation from the queue {queueName}',
+    '{targetName} received the conversation from the department {departmentName}',
   targetnameDidntOpenTheConversationSo:
-    "{targetName} didn't open the conversation, so it went back to the queue",
+    "{targetName} didn't open the conversation, so it went back to the department",
   actorJoinedAnotherConversationOfThis:
     '{actor} joined another conversation of this customer, which was with {targetName}',
   actorJoinedAnotherConversationOfThis2: '{actor} joined another conversation of this customer',
@@ -153,5 +153,5 @@ export const chat = {
   addAnswer: 'Add answer',
   thisMessageCanOnlyBeSeen: 'This message can only be seen on the phone.',
   pollValue: 'Poll · {value}',
-  botStartedInQueue: '{botName} started answering in the queue {queue}',
+  botStartedInDepartment: '{botName} started answering in the department {department}',
 } as const;

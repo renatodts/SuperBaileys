@@ -115,7 +115,7 @@ describe('what a check leaves (criteria 2, 3)', () => {
     timezone: 'America/Sao_Paulo',
     flows: [{ id: 'f1', name: 'Loja', active: false, settings: { flow: loose } }],
     ...Object.fromEntries(
-      'agents models tools defaultTools skills mcp fields tags pipelines stages dealFields people queues documents numbers credentials'
+      'agents models tools defaultTools skills mcp fields tags pipelines stages dealFields people departments documents numbers credentials'
         .split(' ')
         .map((k) => [k, []]),
     ),

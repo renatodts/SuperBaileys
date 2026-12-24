@@ -101,7 +101,7 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
     tags: [{ id: u(21), name: 'VIP' }],
     pipelines: [{ id: u(80), name: 'Funil de vendas', isDefault: true }],
     stages: [{ id: u(81), name: 'Novo', pipelineId: u(80) }],
-    queues: [{ id: u(61), name: 'Suporte' }],
+    departments: [{ id: u(61), name: 'Suporte' }],
     documents: [],
     numbers: [],
     hiddenNames: { [u(39)]: 'Skill escondida' },
@@ -699,16 +699,16 @@ describe('the "Deal" step (57-flow-deal-step criterion 14)', () => {
   });
 });
 
-describe('queues (74-flow-queue-step criterion 12)', () => {
-  const bot = (over: Record<string, unknown> = {}, queueId: unknown = 'q1') => ({
+describe('departments (74-flow-queue-step criterion 12)', () => {
+  const bot = (over: Record<string, unknown> = {}, departmentId: unknown = 'q1') => ({
     flows: [
       {
         target: 'new:bot',
         name: 'Triagem',
         start: 'ia',
         steps: [
-          { id: 'ia', type: 'ai', agentId: 'A1', goal: 'Ajudar', queueId: 'Q1', ...over },
-          { id: 'fila', type: 'queue', queueId, text: '' },
+          { id: 'ia', type: 'ai', agentId: 'A1', goal: 'Ajudar', departmentId: 'Q1', ...over },
+          { id: 'fila', type: 'department', departmentId, text: '' },
         ],
       },
     ],
@@ -718,22 +718,25 @@ describe('queues (74-flow-queue-step criterion 12)', () => {
     const draft = ok(merge(bot()));
     const item = draft.items[0];
     const steps = item?.kind === 'flow' ? item.patch.flow?.steps : undefined;
-    expect(steps?.fila).toEqual({ type: 'queue', queueId: u(61) });
-    expect(steps?.ia).toMatchObject({ queueId: u(61) });
+    expect(steps?.fila).toEqual({ type: 'department', departmentId: u(61) });
+    expect(steps?.ia).toMatchObject({ departmentId: u(61) });
     const view = builderView(cat, null, draft);
     expect(builderPrompt(view, null, draft)).toContain('Q1 "Suporte"');
     const seen = itemForModel(view, draft, 'new:bot') ?? '';
-    expect(seen.match(/"queueId":"Q1"/g)).toHaveLength(2);
+    expect(seen.match(/"departmentId":"Q1"/g)).toHaveLength(2);
     expect(seen).not.toContain(u(61));
     const preview = builderPreview(cat, draft);
     const after = (id: string) => preview.items[0]?.steps.find((s) => s.id === id)?.after;
-    expect(after('fila')).toEqual([{ code: 'toQueue', values: { queue: 'Suporte' } }]);
-    expect(after('ia')).toContainEqual({ code: 'attendantQueue', values: { queue: 'Suporte' } });
+    expect(after('fila')).toEqual([{ code: 'toDepartment', values: { department: 'Suporte' } }]);
+    expect(after('ia')).toContainEqual({
+      code: 'attendantDepartment',
+      values: { department: 'Suporte' },
+    });
     expect(preview.names).toMatchObject({ [u(61)]: 'Suporte' });
   });
   it('refuses one that does not exist or was left empty', () => {
     expect(bad(merge(bot({}, 'Q9')))).toContain('fila "Q9" não existe. Existentes: Q1');
     expect(bad(merge(bot({}, '')))).toContain('Existentes: Q1');
-    expect(bad(merge(bot({ queueId: 'Q9' })))).toContain('fila "Q9" não existe');
+    expect(bad(merge(bot({ departmentId: 'Q9' })))).toContain('fila "Q9" não existe');
   });
 });

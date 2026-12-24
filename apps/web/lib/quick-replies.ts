@@ -48,7 +48,7 @@ const KNOWN: ReadonlySet<string> = new Set(REPLY_VARIABLES);
 
 /** The same variables with their labels, for `VariableField`. */
 export function replyVariables(tr: Translate): Pick<StepVariables, 'choices' | 'known'> {
-  const label = { nome: 'flow.contactsName', atendente: 'queues.attendantsName' } as const;
+  const label = { nome: 'flow.contactsName', atendente: 'departments.attendantsName' } as const;
   return {
     choices: REPLY_VARIABLES.map((name) => ({ name, label: tr(label[name]) })),
     known: KNOWN,

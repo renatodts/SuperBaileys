@@ -15,9 +15,9 @@ import {
   aiConnections,
   auditLog,
   conversations,
+  departmentMembers,
   invitations,
   passwordResets,
-  queueMembers,
   userSessions,
   users,
   workspaceAiConnections,
@@ -932,8 +932,10 @@ export async function removeMember(
   await tx.delete(workspaceMembers).where(eq(workspaceMembers.id, cm.cm.id));
   // Out of its queues too (58-inbox-queues criterion 10).
   await tx
-    .delete(queueMembers)
-    .where(and(eq(queueMembers.userId, userId), eq(queueMembers.workspaceId, workspaceId)));
+    .delete(departmentMembers)
+    .where(
+      and(eq(departmentMembers.userId, userId), eq(departmentMembers.workspaceId, workspaceId)),
+    );
   const owned = await tx
     .select()
     .from(conversations)

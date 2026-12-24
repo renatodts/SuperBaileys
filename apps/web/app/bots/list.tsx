@@ -131,7 +131,7 @@ export function BotList({ me }: { me: Me }) {
                   </td>
                   <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
                   <td className="free-text" data-label={tr('flow.whereItIsInUse')}>
-                    {[...a.numbers.map((n) => n.label), ...a.queues.map((q) => q.name)].join(
+                    {[...a.numbers.map((n) => n.label), ...a.departments.map((q) => q.name)].join(
                       ', ',
                     ) || '-'}
                   </td>

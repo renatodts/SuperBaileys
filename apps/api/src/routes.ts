@@ -60,8 +60,8 @@ import {
   setConversationBot,
   setLocalePreference,
   setMarkReadPreference,
+  setNumberDepartment,
   setNumberDesiredState,
-  setNumberQueue,
   setReceivingPreference,
   setSignaturePreference,
   stampReadReceipts,
@@ -103,6 +103,7 @@ import { registerBrandingRoutes } from './branding-routes.js';
 import { registerBuilderRoutes } from './builder-routes.js';
 import { registerContactToolsRoutes } from './contact-tools-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
+import { registerDepartmentRoutes } from './department-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
 import { registerFeedRoutes } from './feed-routes.js';
@@ -116,7 +117,6 @@ import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
 import { registerPrivacyRoutes } from './privacy-routes.js';
-import { registerQueueRoutes } from './queue-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import {
@@ -200,7 +200,7 @@ const listQuery = z.object({
   view: z.enum(['mine', 'waiting', 'all', 'resolved', 'groups']).default('all'),
   workspaceId: uuid.optional(),
   /** 58-inbox-queues criterion 7 */
-  queue: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
+  department: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
   /** 61-crm-tools criterion 12 */
   tagId: uuid.optional(),
   cursor: z.string().max(200).optional(),
@@ -460,7 +460,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           view: q.data.view,
           userId: auth.session.user.id,
           ...(q.data.workspaceId ? { workspaceId: q.data.workspaceId } : {}),
-          ...(q.data.queue ? { queue: q.data.queue } : {}),
+          ...(q.data.department ? { department: q.data.department } : {}),
           ...(q.data.tagId ? { tagId: q.data.tagId } : {}),
           ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
         }),
@@ -734,7 +734,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         problem: isProblemNumber(n, now),
         canManage: canManage(auth, n.workspaceId),
         /** 58-inbox-queues criterion 3 */
-        queueId: n.queueId,
+        departmentId: n.departmentId,
       }));
     }),
   );
@@ -771,14 +771,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     '/numbers/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const body = z.object({ queueId: uuid.nullable() }).strict().safeParse(req.body);
+      const body = z.object({ departmentId: uuid.nullable() }).strict().safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      const { queueId } = body.data;
+      const { departmentId } = body.data;
       const { workspaceId, changed } = await scoped(auth, (tx) =>
-        setNumberQueue(tx, auth.actor, id, queueId),
+        setNumberDepartment(tx, auth.actor, id, departmentId),
       );
       if (changed) await publish({ workspaceId, kind: 'number', numberId: id });
-      return { id, queueId };
+      return { id, departmentId };
     }),
   );
 
@@ -998,7 +998,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     queuePrefix: deps.queuePrefix,
     log: app.log,
   });
-  registerQueueRoutes(app, { authed, scoped, idParam, publish, redis });
+  registerDepartmentRoutes(app, { authed, scoped, idParam, publish, redis });
   // the sweep of the worker is the guarantee: a hint that fails only makes the store wait for it
   const hint = () => {
     hintStoreSend(redis, { prefix: deps.queuePrefix }).catch(() => undefined);

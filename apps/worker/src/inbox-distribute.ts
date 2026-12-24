@@ -1,4 +1,9 @@
-import { type Db, distributeQueues, queueEntriesDue, queuesToDistribute } from '@superbaileys/db';
+import {
+  type Db,
+  departmentEntriesDue,
+  departmentsToDistribute,
+  distributeDepartments,
+} from '@superbaileys/db';
 import {
   enqueueBotJob,
   INBOX_DISTRIBUTE_QUEUE,
@@ -34,7 +39,7 @@ export async function processInboxDistribute(
   const total = { assigned: 0, returned: 0, failed: 0, bots: 0 };
   try {
     const at = new Date();
-    const entries = await queueEntriesDue(db, at, (workspaceId, err) => {
+    const entries = await departmentEntriesDue(db, at, (workspaceId, err) => {
       total.failed += 1;
       options.onError?.(workspaceId, err);
     });
@@ -48,10 +53,10 @@ export async function processInboxDistribute(
     total.failed += 1;
     options.onError?.('', err);
   }
-  const workspaceIds = await queuesToDistribute(db);
+  const workspaceIds = await departmentsToDistribute(db);
   if (workspaceIds.length === 0) return total;
   const online = await panelOnline(options.redis, workspaceIds);
-  const r = await distributeQueues(db, { workspaceIds }, online, { onError: options.onError });
+  const r = await distributeDepartments(db, { workspaceIds }, online, { onError: options.onError });
   total.assigned += r.assigned;
   total.returned += r.returned;
   total.failed += r.failed;

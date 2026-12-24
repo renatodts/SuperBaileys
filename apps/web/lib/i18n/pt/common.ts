@@ -41,7 +41,7 @@ export const common: Record<keyof typeof en, string> = {
   delete: 'Excluir',
   contact: 'Contato',
   copy: 'Copiar',
-  queue: 'Fila',
+  department: 'Fila',
   save: 'Salvar',
   saving: 'Salvando…',
   defaultTools: 'Ferramentas padrão',

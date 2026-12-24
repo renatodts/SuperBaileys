@@ -33,7 +33,7 @@ const catalog = (skills = 0) =>
     stages: [],
     dealFields: [],
     people: [],
-    queues: [],
+    departments: [],
     documents: [],
     numbers: [],
     credentials: [],

@@ -86,13 +86,13 @@ describe('the old addresses (criterion 4)', () => {
     [{}, '/settings/people?tab=team'],
     [{ tab: 'people' }, '/settings/people?tab=team'],
     [{ tab: 'invitations' }, '/settings/people?tab=invitations'],
-    [{ tab: 'queues' }, '/settings/service?tab=queues'],
+    [{ tab: 'departments' }, '/settings/service?tab=departments'],
     [{ tab: 'quick-replies', workspace: 'c1' }, '/settings/service?tab=quick-replies&workspace=c1'],
     [{ tab: 'brand', workspace: 'c1' }, '/settings/brand?tab=brand&workspace=c1'],
     [{ tab: 'companies' }, '/settings/workspace?tab=details'],
     [{ tab: 'audit' }, '/settings/workspace?tab=audit'],
     [{ tab: 'constructor' }, '/settings/people?tab=team'],
-    [{ tab: ['queues', 'x'] }, '/settings/service?tab=queues'],
+    [{ tab: ['departments', 'x'] }, '/settings/service?tab=departments'],
   ])('%j goes to %s', (query, address) => {
     expect(teamAddress(query)).toBe(address);
   });

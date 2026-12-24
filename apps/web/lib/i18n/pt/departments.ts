@@ -1,20 +1,20 @@
-import type { queues as en } from '../en/queues';
+import type { departments as en } from '../en/departments';
 
-export const queues: Record<keyof typeof en, string> = {
+export const departments: Record<keyof typeof en, string> = {
   notReceiving: 'Você não recebe conversas novas.',
   youAreAtTheLimitOf:
     'Você está no limite de conversas abertas. Resolva algumas para receber novas.',
   oneOfThePeopleNoLonger: 'Uma das pessoas não atende mais este workspace. Atualize a página.',
-  aQueueWithThisNameAlready: 'Já existe uma fila com esse nome.',
-  thisWorkspaceAlreadyHas50Queues:
+  aDepartmentWithThisNameAlready: 'Já existe uma fila com esse nome.',
+  thisWorkspaceAlreadyHas50Departments:
     'Este workspace já tem 50 filas. Exclua alguma para criar outra.',
-  thisQueueNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
-  workspaceQueues: 'Filas do workspace',
+  thisDepartmentNoLongerExistsRefresh: 'Essa fila não existe mais. Atualize a página.',
+  workspaceDepartments: 'Filas do workspace',
   automatic: 'Automática',
   manual: 'Manual',
   noPeople: 'Sem pessoas',
   noNumbers: 'Sem números do WhatsApp',
-  newQueue: 'Nova fila',
+  newDepartment: 'Nova fila',
   addPerson: 'Adicionar pessoa',
   distributeAutomatically: 'Distribuir automaticamente',
   eachNewConversationGoesToOne:
@@ -24,16 +24,16 @@ export const queues: Record<keyof typeof en, string> = {
   eGHours: 'Ex.: horario',
   eGHelloNomeWeAre: 'Ex.: Olá, {{nome}}! Atendemos de segunda a sexta, das 8h às 18h.',
   useANameOfUpTo:
-    'Use um nome de até {queuenamemax} caracteres e um limite de 1 a {maxopenlimit} conversas.',
+    'Use um nome de até {departmentnamemax} caracteres e um limite de 1 a {maxopenlimit} conversas.',
   editQ: 'Editar {q}',
-  deleteTheQueueQItsConversations: 'Excluir a fila {q}? As conversas dela ficam sem fila.',
-  deleteTheQueueUsedByFlows:
+  deleteTheDepartmentQItsConversations: 'Excluir a fila {q}? As conversas dela ficam sem fila.',
+  deleteTheDepartmentUsedByFlows:
     'Excluir a fila {q}? As conversas dela ficam sem fila. Fluxos que enviam clientes para cá: {flows}. Esses clientes continuam esperando uma pessoa, fora desta fila.',
-  editQueue: 'Editar {queue}',
+  editDepartment: 'Editar {department}',
   editShortcut: 'Editar /{shortcut}',
   deleteTheReplyShortcut: 'Excluir a resposta /{shortcut}?',
-  couldntLoadTheQueues: 'Não foi possível carregar as filas.',
-  noQueuesYet: 'Nenhuma fila ainda.',
+  couldntLoadTheDepartments: 'Não foi possível carregar as filas.',
+  noDepartmentsYet: 'Nenhuma fila ainda.',
   distribution: 'Distribuição',
   limitOfOpenConversationsPerPerson: 'Limite de conversas abertas por pessoa',
   newReply: 'Nova resposta',

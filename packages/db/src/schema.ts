@@ -183,7 +183,7 @@ export const waNumbers = pgTable(
     /** Read only by v0.1.0: the customer's typing always shows (AD-142). Goes with the version after. */
     showTyping: boolean('show_typing').notNull().default(false),
     /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
-    queueId: uuid('queue_id'),
+    departmentId: uuid('queue_id'),
     /** When the phone's address book was read for contacts already stored (68-contact-names door 2). */
     contactsReadAt: timestamp('contacts_read_at', { withTimezone: true }),
     /** When the number was last unlinked: names WhatsApp sent before it are not stored any more. */
@@ -407,20 +407,20 @@ export const conversations = pgTable(
     historyAt: timestamp('history_at', { withTimezone: true }),
     /** The oldest raw item WhatsApp returned for this chat, the next request's anchor. */
     historyAnchor: jsonb('history_anchor'),
-    /** The queue it waits in, or came from (58-inbox-queues door 1); composite FK in the migration. */
-    queueId: uuid('queue_id'),
+    /** The department it waits in, or came from (58-inbox-queues door 1); composite FK in the migration. */
+    departmentId: uuid('queue_id'),
     /** Who had it last and gave it back: round-robin skips them (criterion 15). */
-    queueSkipUserId: uuid('queue_skip_user_id').references(() => users.id, {
+    departmentSkipUserId: uuid('queue_skip_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
     /** Given by round-robin and not opened by its owner yet (criterion 20). */
     autoAssignedAt: timestamp('auto_assigned_at', { withTimezone: true }),
     /** `bot_hold` before that assignment, restored if nobody opens it. */
     autoAssignedHold: boolean('auto_assigned_hold'),
-    /** Moved to a queue by a person: the bot stays held until it is resolved (criterion 5). */
-    queueHold: boolean('queue_hold').notNull().default(false),
-    /** When it entered a queue whose bot has not started yet (75-queue-bot Shape 4). */
-    queueBotAt: timestamp('queue_bot_at', { withTimezone: true }),
+    /** Moved to a department by a person: the bot stays held until it is resolved (criterion 5). */
+    departmentHold: boolean('queue_hold').notNull().default(false),
+    /** When it entered a department whose bot has not started yet (75-queue-bot Shape 4). */
+    departmentBotAt: timestamp('queue_bot_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -430,13 +430,13 @@ export const conversations = pgTable(
     index('conversations_contact_idx').on(t.contactId),
     index('conversations_workspace_list_idx').on(t.workspaceId, t.status, t.lastMessageAt),
     index('conversations_owner_idx').on(t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
-    index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
+    index('conversations_queue_idx').on(t.departmentId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
       .on(t.workspaceId, t.autoAssignedAt)
       .where(sql`${t.autoAssignedAt} is not null`),
     index('conversations_queue_bot_idx')
-      .on(t.workspaceId, t.queueBotAt)
-      .where(sql`${t.queueBotAt} is not null`),
+      .on(t.workspaceId, t.departmentBotAt)
+      .where(sql`${t.departmentBotAt} is not null`),
   ],
 );
 
@@ -1473,11 +1473,11 @@ export const botRuns = pgTable(
     /** In a group: the participant JID the run serves (25-group-bots door 2); null for 1:1. */
     participant: text('participant'),
     /**
-     * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `queue`: the flow of
+     * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `department`: the flow of
      * `queue_id` (75-queue-bot).
      */
     trigger: text('trigger').notNull().default('message'),
-    queueId: uuid('queue_id'),
+    departmentId: uuid('queue_id'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
     state: jsonb('state').notNull(),
@@ -1666,8 +1666,8 @@ export const quickReplies = pgTable(
   (t) => [uniqueIndex('quick_replies_shortcut_key').on(t.workspaceId, sql`lower(${t.shortcut})`)],
 );
 
-/** Queues or departments of a workspace (58-inbox-queues door 1). */
-export const queues = pgTable(
+/** Departments of a workspace (58-inbox-queues door 1). */
+export const departments = pgTable(
   'queues',
   {
     id: id(),
@@ -1686,11 +1686,11 @@ export const queues = pgTable(
   (t) => [uniqueIndex('queues_name_key').on(t.workspaceId, sql`lower(${t.name})`)],
 );
 
-/** Who works in a queue; `last_assigned_at` is the round-robin's memory (criterion 11). */
-export const queueMembers = pgTable(
+/** Who works in a department; `last_assigned_at` is the round-robin's memory (criterion 11). */
+export const departmentMembers = pgTable(
   'queue_members',
   {
-    queueId: uuid('queue_id').notNull(),
+    departmentId: uuid('queue_id').notNull(),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -1698,7 +1698,7 @@ export const queueMembers = pgTable(
     lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
   },
   (t) => [
-    primaryKey({ columns: [t.queueId, t.userId] }),
+    primaryKey({ columns: [t.departmentId, t.userId] }),
     index('queue_members_user_idx').on(t.userId),
   ],
 );

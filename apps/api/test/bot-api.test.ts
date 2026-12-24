@@ -318,9 +318,9 @@ describe('bot agents through the api', () => {
     }
   });
 
-  it('"Test" keeps the queue between turns and the queues tell their flows (74-flow-queue-step 11, 13)', async () => {
+  it('"Test" keeps the department between turns and the departments tell their flows (74-flow-queue-step 11, 13)', async () => {
     const bruno = await as('bruno');
-    const made = await bruno.post('/queues', {
+    const made = await bruno.post('/departments', {
       workspaceId: id.x,
       name: 'Suporte',
       autoAssign: false,
@@ -328,48 +328,51 @@ describe('bot agents through the api', () => {
       memberIds: [],
     });
     expect(made.statusCode).toBe(201);
-    const queueId = made.json().id;
+    const departmentId = made.json().id;
     const flow = {
       version: 2,
       start: 'p',
       steps: {
         p: { type: 'question', text: 'Nome?', save: { to: 'var', name: 'n' }, next: 'f' },
-        f: { type: 'queue', queueId },
+        f: { type: 'department', departmentId },
       },
     };
     const first = await bruno.post('/bot-agents/simulate', { workspaceId: id.x, flow });
     const state = first.json().state;
-    // a state that already carries a queue, as an AI chat's does
+    // a state that already carries a department, as an AI chat's does
     const r = await bruno.post('/bot-agents/simulate', {
       workspaceId: id.x,
       flow,
-      state: { ...state, run: { ...state.run, queueId } },
+      state: { ...state, run: { ...state.run, departmentId } },
       text: 'Bia',
     });
     expect(r.statusCode).toBe(200);
-    expect(r.json().ended).toEqual({ reason: 'handoff', queue: 'Suporte' });
+    expect(r.json().ended).toEqual({ reason: 'handoff', department: 'Suporte' });
     const bot = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Fila' })).json().id;
     expect((await bruno.patch(`/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
-    const list = (await bruno.get(`/queues?workspaceId=${id.x}`)).json();
-    expect(list).toMatchObject([{ id: queueId, flows: ['Fila'] }]);
-    // the bot of a queue (75-queue-bot criterion 1)
-    const patch = (botAgentId: unknown) => bruno.patch(`/queues/${queueId}`, { botAgentId });
+    const list = (await bruno.get(`/departments?workspaceId=${id.x}`)).json();
+    expect(list).toMatchObject([{ id: departmentId, flows: ['Fila'] }]);
+    // the bot of a department (75-queue-bot criterion 1)
+    const patch = (botAgentId: unknown) =>
+      bruno.patch(`/departments/${departmentId}`, { botAgentId });
     expect((await patch(bot)).json()).toMatchObject({
-      id: queueId,
+      id: departmentId,
       bot: { id: bot, name: 'Fila', active: false, entryMode: 'always' },
     });
     const bots = (await bruno.get(`/bot-agents?workspaceId=${id.x}`)).json().items;
-    expect(bots.find((b: { id: string }) => b.id === bot).queues).toEqual([
-      { id: queueId, name: 'Suporte' },
+    expect(bots.find((b: { id: string }) => b.id === bot).departments).toEqual([
+      { id: departmentId, name: 'Suporte' },
     ]);
     const lost = await patch('00000000-0000-4000-8000-00000000dead');
     expect([lost.statusCode, lost.json().error]).toEqual([422, 'invalid_agent']);
     expect((await patch('x')).statusCode).toBe(400);
     // a change that says nothing of the bot keeps it
-    expect((await bruno.patch(`/queues/${queueId}`, { maxOpen: 5 })).json().bot.id).toBe(bot);
+    expect((await bruno.patch(`/departments/${departmentId}`, { maxOpen: 5 })).json().bot.id).toBe(
+      bot,
+    );
     expect((await patch(null)).json().bot).toBeNull();
     await bruno.del(`/bot-agents/${bot}`);
-    expect((await bruno.del(`/queues/${queueId}`)).statusCode).toBeLessThan(300);
+    expect((await bruno.del(`/departments/${departmentId}`)).statusCode).toBeLessThan(300);
   });
 
   it('"Test" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {

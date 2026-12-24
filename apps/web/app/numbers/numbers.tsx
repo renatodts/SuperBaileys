@@ -18,6 +18,7 @@ import { lacksWorkspace } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
 import { phoneLabel } from '../../lib/crm';
 import { dayTimeText } from '../../lib/dates';
+import type { Department } from '../../lib/departments';
 import { errorText, numberStatusLabel } from '../../lib/format';
 import {
   type HistoryProgress,
@@ -33,7 +34,6 @@ import {
   historyStateText,
 } from '../../lib/history';
 import { severalWorkspaces } from '../../lib/mode';
-import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { TopBar, useNumbers, useRealtime } from '../chrome';
 import { rich, useT } from '../i18n';
@@ -89,16 +89,16 @@ export function Numbers({ me }: { me: Me }) {
   const [details, setDetails] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<NumberItem | null>(null);
   // 58-inbox-queues criterion 3
-  const [queues, setQueues] = useState<Queue[] | null>(null);
+  const [departments, setDepartments] = useState<Department[] | null>(null);
   useEffect(() => {
-    api<Queue[]>('/queues').then(setQueues, () => undefined);
+    api<Department[]>('/departments').then(setDepartments, () => undefined);
   }, []);
-  const [savingQueue, setSavingQueue] = useState<string | null>(null);
-  function setQueue(id: string, queueId: string | null) {
-    if (savingQueue) return;
-    setSavingQueue(id);
-    void run(() => api(`/numbers/${id}`, { method: 'PATCH', body: { queueId } })).finally(() =>
-      setSavingQueue(null),
+  const [savingDepartment, setSavingDepartment] = useState<string | null>(null);
+  function setDepartment(id: string, departmentId: string | null) {
+    if (savingDepartment) return;
+    setSavingDepartment(id);
+    void run(() => api(`/numbers/${id}`, { method: 'PATCH', body: { departmentId } })).finally(() =>
+      setSavingDepartment(null),
     );
   }
   const shown = numbers?.find((n) => n.id === details) ?? null;
@@ -171,8 +171,8 @@ export function Numbers({ me }: { me: Me }) {
           <div className="number-cards">
             {ordered.map((n) => {
               const p = progress.byNumber.get(n.id);
-              const own = (queues ?? []).filter((q) => q.workspaceId === n.workspace.id);
-              const queueBot = own.find((q) => q.id === n.queueId);
+              const own = (departments ?? []).filter((q) => q.workspaceId === n.workspace.id);
+              const departmentBot = own.find((q) => q.id === n.departmentId);
               return (
                 <Card
                   key={n.id}
@@ -242,36 +242,36 @@ export function Numbers({ me }: { me: Me }) {
                       ) : (
                         <span className="muted">{tr('numbers.noBot')}</span>
                       )}
-                      {queueBot?.bot?.active && (
-                        <small className="muted number-queue-bot">
-                          {tr('numbers.inTheQueueAnswers', {
-                            queue: queueBot.name,
-                            bot: queueBot.bot.name,
+                      {departmentBot?.bot?.active && (
+                        <small className="muted number-department-bot">
+                          {tr('numbers.inTheDepartmentAnswers', {
+                            department: departmentBot.name,
+                            bot: departmentBot.bot.name,
                           })}
                         </small>
                       )}
                     </Fact>
-                    {(own.length > 0 || (queues && n.canManage)) && (
+                    {(own.length > 0 || (departments && n.canManage)) && (
                       <Fact
                         icon={<Icon name="list" size={18} />}
-                        label={tr('common.queue')}
+                        label={tr('common.department')}
                         action={
                           n.canManage &&
                           own.length === 0 && (
                             <a className="button" href="/settings/service">
-                              {tr('numbers.createQueue')}
+                              {tr('numbers.createDepartment')}
                             </a>
                           )
                         }
                       >
                         {n.canManage && own.length > 0 ? (
                           <select
-                            aria-label={tr('numbers.queueN', { n: n.label })}
-                            value={n.queueId ?? ''}
-                            disabled={savingQueue === n.id}
-                            onChange={(e) => setQueue(n.id, e.target.value || null)}
+                            aria-label={tr('numbers.departmentN', { n: n.label })}
+                            value={n.departmentId ?? ''}
+                            disabled={savingDepartment === n.id}
+                            onChange={(e) => setDepartment(n.id, e.target.value || null)}
                           >
-                            <option value="">{tr('numbers.noQueue')}</option>
+                            <option value="">{tr('numbers.noDepartment')}</option>
                             {own.map((q) => (
                               <option key={q.id} value={q.id}>
                                 {q.name}
@@ -279,7 +279,9 @@ export function Numbers({ me }: { me: Me }) {
                             ))}
                           </select>
                         ) : (
-                          (queueBot?.name ?? <span className="muted">{tr('numbers.noQueue')}</span>)
+                          (departmentBot?.name ?? (
+                            <span className="muted">{tr('numbers.noDepartment')}</span>
+                          ))
                         )}
                       </Fact>
                     )}

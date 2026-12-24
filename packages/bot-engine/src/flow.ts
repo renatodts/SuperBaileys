@@ -65,11 +65,11 @@ const conditionStep = z
 const tagStep = z.object({ type: z.literal('tag'), tagId: z.string().uuid(), next }).strict();
 const handoffStep = z.object({ type: z.literal('handoff'), text: text.optional() }).strict();
 /**
- * 74-flow-queue-step door 1: hands over to a queue of the inbox. The id is checked by `checkFlow`,
- * so a queue not chosen yet is a named problem.
+ * 74-flow-queue-step door 1: hands over to a department of the inbox. The id is checked by `checkFlow`,
+ * so a department not chosen yet is a named problem.
  */
-const queueStep = z
-  .object({ type: z.literal('queue'), queueId: z.string(), text: text.optional() })
+const departmentStep = z
+  .object({ type: z.literal('department'), departmentId: z.string(), text: text.optional() })
   .strict();
 const aiRoute = z
   .object({
@@ -92,7 +92,7 @@ const aiStep = z
     maxTurns: z.number().int().optional(),
     noDecision: stepId.optional(),
     /** Where the conversation waits when this chat hands over (74-flow-queue-step). */
-    queueId: z.string().uuid().optional(),
+    departmentId: z.string().uuid().optional(),
   })
   .strict();
 const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
@@ -164,7 +164,7 @@ export const stepSchema = z.discriminatedUnion('type', [
   bridgeStep,
   httpStep,
   dealStep,
-  queueStep,
+  departmentStep,
 ]);
 export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
@@ -207,7 +207,7 @@ export type ProblemCode =
   | 'missing_stage'
   | 'missing_pipeline'
   | 'missing_owner'
-  | 'missing_queue'
+  | 'missing_department'
   /** Only when a flow is saved, never when it runs (96-flow-variables). */
   | 'unknown_variable';
 
@@ -238,7 +238,7 @@ export function targetsOf(step: Step): string[] {
     case 'http':
       return [step.next, step.error].filter((t) => t !== undefined);
     case 'handoff':
-    case 'queue':
+    case 'department':
     case 'end':
     case 'bridge':
       return [];
@@ -341,8 +341,8 @@ export function checkFlow(raw: unknown): CheckResult {
     if (step.type === 'http') {
       for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
     }
-    if (step.type === 'queue' && !z.string().uuid().safeParse(step.queueId).success) {
-      problems.push({ stepId: id, code: 'missing_queue' });
+    if (step.type === 'department' && !z.string().uuid().safeParse(step.departmentId).success) {
+      problems.push({ stepId: id, code: 'missing_department' });
     }
     if (step.type === 'deal') {
       for (const code of dealStepProblems(step)) problems.push({ stepId: id, code });

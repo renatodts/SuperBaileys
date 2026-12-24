@@ -7,7 +7,7 @@ export const settings = {
   team: 'Team',
   invitations: 'Invitations',
   service: 'Service',
-  queues: 'Queues',
+  departments: 'Departments',
   quickReplies: 'Quick replies',
   defaultBrand: 'Default brand',
   defaultBrandShows:
@@ -52,7 +52,7 @@ export const settings = {
   validUntilDate: 'Pending, expires on {date}',
   newLink: 'New link',
   botNamed: 'Bot {bot}',
-  numbersOfTheQueue: 'WhatsApp numbers:',
+  numbersOfTheDepartment: 'WhatsApp numbers:',
   openTheBot: 'Open the bot',
   reply: 'Reply',
   pickAColor: 'Pick a color',
