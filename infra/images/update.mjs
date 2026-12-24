@@ -348,7 +348,8 @@ async function main() {
   const ring = async () => {
     const r = await ask(`/api/hooks/${hook.id}/${hook.secret}`, {
       method: 'POST',
-      body: JSON.stringify({ phone }),
+      // the same body twice is taken for a repeat of one call
+      body: JSON.stringify({ phone, order: randomBytes(4).toString('hex') }),
     });
     if (r.status !== 202) throw new Error(`the webhook answers HTTP ${r.status}`);
     return (await r.json()).id;
