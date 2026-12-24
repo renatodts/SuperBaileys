@@ -43,7 +43,7 @@ The first pictures showed texts of the panel that stayed in Portuguese for an En
 
 1. `pnpm screenshots` SHALL build, start its own stack, seed, save every picture and remove the stack, and SHALL not read `.env`.
 2. Every name, message, product and address on a picture SHALL come from the demo seed or the simulated store, in English; phones are of the 555-01xx range.
-3. Each picture SHALL be the panel as it runs at twice the pixels, cropped to what it is about, on one frame style. Each is about one subject, some 800 to 1,000 CSS pixels wide, only the first one and the flow wider; text stays readable at the 830 px GitHub gives it. The script SHALL refuse Portuguese text, local addresses and other phones.
+3. Each picture SHALL be the panel as it runs at twice the pixels, cropped to what it is about, on one frame style. Each is about one subject, some 800 to 1,000 CSS pixels wide, only the first one, the flow, the board, the phones and the dark one wider; text stays readable at the 830 px GitHub gives it. The script SHALL refuse Portuguese text, local addresses and other phones.
 
 ### S2: README and Screenshots page (P1)
 
@@ -69,3 +69,5 @@ The first pictures showed texts of the panel that stayed in Portuguese for an En
 | ---- | -------- | --------------------------------------------------------------------------- |
 | Docs | Yes      | README, `docs/screenshots.md`, `e2e/AGENTS.md`, root `AGENTS.md` "Commands" |
 | Copy | Yes      | English and Portuguese catalogs of groups, knowledge and chat               |
+
+**Review:** visual and code, by fresh reviewers, 2026-12-24. Fixed in one pass: pictures were saved at one pixel for each of the page (now two, and the script checks it); times, totals and order numbers of the shop that did not match; crops of the contact, the board and the flow; the list of conversations beside an open panel, whose tabs broke into two lines and whose button was too tight; initials that broke a flag in two. Kept: the first block of the flow is half out of its picture, so that the end of the path shows.

@@ -169,7 +169,7 @@ export async function setUp(baseURL: string, demo: Demo): Promise<Ready> {
   const flow = demo.flows['Welcome and orders'] as string;
   await call('PATCH', `/bot-agents/${flow}`, { flow: flowOf(demo, agent.id), active: true });
   for (const [name, text] of [
-    ['After hours', 'We’re closed now. Leave a message and we’ll answer in the morning.'],
+    ['Gift wrapping', 'We wrap any order for free. Tell us what to write on the card.'],
     ['Returns', 'You have 30 days to return an item. I’ll send you the label.'],
   ] as const) {
     await call('PATCH', `/bot-agents/${demo.flows[name]}`, {
@@ -272,11 +272,11 @@ export async function setUp(baseURL: string, demo: Demo): Promise<Ready> {
   };
 
   const orders = [
-    order(1042, ['Priya Nair', '12025550127', 'priya@example.com'], [[4, 1]], 4, {
+    order(1043, ['Priya Nair', '12025550127', 'priya@example.com'], [[4, 1]], 5, {
       stage: 'delivered',
     }),
     order(
-      1043,
+      1042,
       ['Sofia Marshall', '12025550120', 'sofia@example.com'],
       [
         [2, 2],
@@ -287,7 +287,7 @@ export async function setUp(baseURL: string, demo: Demo): Promise<Ready> {
         stage: 'delivered',
       },
     ),
-    order(1044, ['Chloe Martin', '12025550129', 'chloe@example.com'], [[7, 1]], 2, {
+    order(1044, ['Chloe Martin', '12025550129', 'chloe@example.com'], [[7, 1]], 3, {
       stage: 'sent',
       tracking: { carrier: 'Northline', code: 'NL-48213', url: `${SHOP}/track/NL-48213` },
     }),
@@ -310,7 +310,10 @@ export async function setUp(baseURL: string, demo: Demo): Promise<Ready> {
   for (const o of orders) await tell(o);
 
   // a sale of the team that was paid, and the one Sofia is about to pay
-  const paid = await sell('Daniel Okafor', 'Housewarming set', pick([3, 6], [7, 1]), { won: true });
+  const paid = await sell('Daniel Okafor', 'Housewarming set', pick([3, 6], [7, 1]), {
+    terms: { discountCents: 0, shippingCents: 0, receivedCents: null },
+    won: true,
+  });
   await sold(paid);
   await tell(Object.assign(sim.pay(paid), { number: 1047 }));
   const sofaDeal = await sell('Sofia Marshall', 'Living room set', pick([0, 2], [1, 1]), {

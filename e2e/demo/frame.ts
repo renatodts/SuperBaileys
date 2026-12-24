@@ -34,7 +34,21 @@ export async function frame(
   </style>${layers.map((l) => `<img width="${l.width}" height="${l.height}" src="data:image/png;base64,${l.png.toString('base64')}">`).join('')}`);
   await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
   const cdp = await context.newCDPSession(page);
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 88 });
+  const size = { width: Math.ceil(width), height: Math.ceil(height) };
+  // this call gives one pixel for each of the page, whatever the context says: the clip asks for two
+  const { data } = await cdp.send('Page.captureScreenshot', {
+    format: 'webp',
+    quality: 88,
+    clip: { x: 0, y: 0, ...size, scale: 2 },
+  });
+  const saved = await page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    return i.naturalWidth;
+  }, `data:image/webp;base64,${data}`);
+  if (saved !== 2 * size.width)
+    throw new Error(`saved ${saved} pixels wide, not ${2 * size.width}`);
   await context.close();
   return Buffer.from(data, 'base64');
 }

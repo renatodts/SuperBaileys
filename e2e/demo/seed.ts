@@ -71,10 +71,7 @@ const CHATS: Chat[] = [
         'emma',
         'For the sofa I’d go with the wool throw in oatmeal. It looks lovely next to walnut.',
       ],
-      [
-        'note:emma',
-        'New home, moving in on Friday. Offer free shipping if she takes the throw too.',
-      ],
+      ['note:emma', 'New home, moving in soon. Offer free shipping if she takes the throw too.'],
       [
         'in',
         '',
@@ -92,7 +89,7 @@ const CHATS: Chat[] = [
             },
             transcript: {
               status: 'done',
-              text: 'That sounds perfect, let’s do the two lamps and the throw. Could it all arrive before Friday?',
+              text: 'That sounds perfect, let’s do the two lamps and the throw. Could it all arrive before we move in?',
               attempt: '00000000-0000-4000-8000-000000000001',
               at: new Date().toISOString(),
             },
@@ -226,7 +223,7 @@ const DEALS: [
   ['Daniel Okafor', 'Bedroom lamps, pair', 178_000, 3, 'noah', 1],
 ];
 
-const FLOWS = ['Welcome and orders', 'After hours', 'Returns'] as const;
+const FLOWS = ['Welcome and orders', 'Gift wrapping', 'Returns'] as const;
 
 const owner = createDb(url, { max: 2 });
 try {

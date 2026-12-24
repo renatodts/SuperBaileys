@@ -2,13 +2,13 @@
 
 What SuperBaileys looks like, area by area, for who wants to see it before installing.
 
-| Section                                       | What                                               |
-| --------------------------------------------- | -------------------------------------------------- |
-| [Conversations](#conversations)               | The inbox, search, notes, groups, phone and dark   |
-| [Contacts and deals](#contacts-and-deals)     | A contact, the sales board, won deals              |
-| [Online store](#online-store)                 | Products, purchase link, orders, connection        |
-| [Bots and AI agents](#bots-and-ai-agents)     | Flows, tests, AI agents, reports                   |
-| [About these pictures](#about-these-pictures) | Demo data, and how to take them again              |
+| Section                                       | What                                             |
+| --------------------------------------------- | ------------------------------------------------ |
+| [Conversations](#conversations)               | The inbox, search, notes, groups, phone and dark |
+| [Contacts and deals](#contacts-and-deals)     | A contact, the sales board, won deals            |
+| [Online store](#online-store)                 | Products, purchase link, orders, connection      |
+| [Bots and AI agents](#bots-and-ai-agents)     | Flows, tests, AI agents, reports                 |
+| [About these pictures](#about-these-pictures) | Demo data, and how to take them again            |
 
 ## Conversations
 

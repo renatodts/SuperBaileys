@@ -24,6 +24,8 @@ const zone = (() => {
 const WRONG = [
   /127\.0\.0\.1|localhost|e2e/i,
   /[ãõçáéíóúâêô](?!\w*fé\b)/i,
+  // a phone is always written with its +, which is checked below
+  /\(\d{2,3}\) ?\d|(?<![+\d])\d{10,13}\b/,
   /\b(loja|pedido|etapa|conversa|caracteres|participantes|votos?|cliente|voc[eê]|n[aã]o)\b/i,
 ];
 async function check(page: Page, name: string) {
@@ -170,7 +172,7 @@ const SHOTS: Record<string, Shot> = {
     return frame(b, [desk]);
   },
   async 'store-deal'(b, d) {
-    const page = await open(b, { width: 1360, height: 1000 });
+    const page = await open(b, { width: 1360, height: 1004 });
     await go(page, `/sales/${d.sofaDeal}`);
     return frame(b, [await take(page, 'store-deal', sheet(page, 66))]);
   },
@@ -187,7 +189,7 @@ const SHOTS: Record<string, Shot> = {
     return frame(b, [await take(page, 'ai-agent', sheet(page))]);
   },
   async 'flow-trace'(b, d) {
-    const page = await open(b, { width: 1660, height: 900 });
+    const page = await open(b, { width: 1580, height: 760 });
     await go(page, `/bots/${d.flow}`);
     await button(page, 'Test').click();
     const tester = page.locator('.tester');
@@ -198,15 +200,32 @@ const SHOTS: Record<string, Shot> = {
       'I’ll take it',
     ]);
     await button(tester, 'Trace').click();
+    await tester.locator('.tester-trace').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    // the end of the path would be under the test: the canvas moves until it is not
+    await button(page, 'Minimap').click();
+    const test = (await tester.boundingBox()) as { x: number };
+    const deal = (await page.locator('.react-flow__node[data-id="new_deal"]').boundingBox()) as {
+      x: number;
+      width: number;
+    };
+    const by = deal.x + deal.width + 40 - test.x;
+    await button(page, 'Hand').click();
+    await page.mouse.move(600, 640);
+    await page.mouse.down();
+    await page.mouse.move(600 - by, 640, { steps: 5 });
+    await page.mouse.up();
+    await button(page, 'Select').click();
     return frame(b, [await take(page, 'flow-trace')]);
   },
   async board(b) {
     const page = await open(b, { width: 1600, height: 780 });
     await go(page, '/sales');
-    return frame(b, [await take(page, 'board', sheet(page))]);
+    return frame(b, [
+      await take(page, 'board', { ...sheet(page), x: 250, width: 1600 - 250 - 34 }),
+    ]);
   },
   async contact(b, d) {
-    const page = await open(b, { width: 1360, height: 1000 });
+    const page = await open(b, { width: 1360, height: 1274 });
     await go(page, `/contacts/${d.contacts['Sofia Marshall']}`);
     return frame(b, [await take(page, 'contact', sheet(page, 66))]);
   },
@@ -261,7 +280,14 @@ const SHOTS: Record<string, Shot> = {
       .getByRole('button', { name: /Sofia Marshall/ })
       .click();
     await page.locator('.bubble.found').waitFor();
-    return frame(b, [await take(page, 'search')]);
+    return frame(b, [
+      await take(page, 'search', {
+        x: 218,
+        y: 14,
+        width: 1360 - 218 - 16,
+        height: DESKTOP.height - 28,
+      }),
+    ]);
   },
   async group(b, d) {
     const page = await open(b, { width: 1480, height: 960 });
