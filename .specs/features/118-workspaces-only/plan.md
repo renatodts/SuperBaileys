@@ -353,4 +353,3 @@ ids. It still needs Renato's yes, and S7 works without it.
 - Visual review: two rounds of a fresh agent on 108 screenshots; the second passed the three criteria.
 - `pnpm compat:check`: 2,214 tests of v0.1.0, 15 fail and are written in the exceptions. All of them count people or admins of a company
   whose master is now an admin there too.
-
