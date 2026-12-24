@@ -27,7 +27,7 @@ export const departments = {
   deleteTheDepartmentQItsConversations:
     'Delete the department {q}? Its conversations are left without a department.',
   deleteTheDepartmentUsedByFlows:
-    'Delete the department {q}? Its conversations are left without a department. Flows that send customers here: {flows}. Those customers will still wait for a person, outside this department.',
+    'Delete the department {q}? Its conversations are left without a department. Flows that send customers to it: {flows}. Those customers will still wait for a person, outside this department.',
   editDepartment: 'Edit {department}',
   editShortcut: 'Edit /{shortcut}',
   deleteTheReplyShortcut: 'Delete the reply /{shortcut}?',

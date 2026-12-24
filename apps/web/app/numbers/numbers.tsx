@@ -253,7 +253,7 @@ export function Numbers({ me }: { me: Me }) {
                     </Fact>
                     {(own.length > 0 || (departments && n.canManage)) && (
                       <Fact
-                        icon={<Icon name="list" size={18} />}
+                        icon={<Icon name="team" size={18} />}
                         label={tr('common.department')}
                         action={
                           n.canManage &&

@@ -223,7 +223,7 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
       .click();
     await moreOption(page.getByRole('dialog', { name: `Editar ${department}` }), 'Excluir');
     const ask = page.getByRole('dialog', { name: 'Excluir', exact: true });
-    await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Setor ${tag}.`);
+    await expect(ask).toContainText(`Fluxos que enviam clientes para este setor: Setor ${tag}.`);
     await page.screenshot({ path: info.outputPath('flow-department-delete.png') });
     await ask.locator('button.danger').click();
     await expect(area.getByRole('row', { name: new RegExp(department) })).toHaveCount(0);

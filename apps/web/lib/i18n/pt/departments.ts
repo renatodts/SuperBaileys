@@ -28,7 +28,7 @@ export const departments: Record<keyof typeof en, string> = {
   editQ: 'Editar {q}',
   deleteTheDepartmentQItsConversations: 'Excluir o setor {q}? As conversas dele ficam sem setor.',
   deleteTheDepartmentUsedByFlows:
-    'Excluir o setor {q}? As conversas dele ficam sem setor. Fluxos que enviam clientes para cá: {flows}. Esses clientes continuam esperando uma pessoa, fora deste setor.',
+    'Excluir o setor {q}? As conversas dele ficam sem setor. Fluxos que enviam clientes para este setor: {flows}. Esses clientes continuam esperando uma pessoa, fora dele.',
   editDepartment: 'Editar {department}',
   editShortcut: 'Editar /{shortcut}',
   deleteTheReplyShortcut: 'Excluir a resposta /{shortcut}?',

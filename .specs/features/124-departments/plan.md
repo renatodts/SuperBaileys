@@ -5,6 +5,7 @@ An inbox queue (58-inbox-queues) is called a department: on the screens, in the 
 **Approved:** 2026-12-24 - by proxy (fresh product-owner agent) under Renato's standing authorization of 2026-12-20, with changes, all
 taken: the texts of decision 2, the list of kept names in the AD and in S7, docs inside `names:check`.
 **Break the plan:** 4 high, 4 medium, 4 low (fresh agent), all taken; the claim about the round-robin on a view held.
+**Review:** `review.md` (1 medium, 5 low, screens: pass), fixed.
 
 ## Request
 
