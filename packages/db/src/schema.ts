@@ -1006,6 +1006,8 @@ export const stores = pgTable(
     ordersFound: integer('orders_found').notNull().default(0),
     /** Why the last try failed; null when it did not. */
     ordersCode: text('orders_code'),
+    /** When the people of its panel are read again (122-store-people S4). */
+    teamDueAt: timestamp('team_due_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

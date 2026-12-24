@@ -1,4 +1,5 @@
 import {
+  askTeam,
   contactSales,
   type DealChanged,
   InboxError,
@@ -18,7 +19,13 @@ import {
   withTenant,
   workspaceSales,
 } from '@superbaileys/db';
-import { readOrderEvent, readRequest, type StoreRequest, verifyMessage } from '@superbaileys/store';
+import {
+  isTeamChanged,
+  readOrderEvent,
+  readRequest,
+  type StoreRequest,
+  verifyMessage,
+} from '@superbaileys/store';
 import { sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -351,6 +358,17 @@ export function registerOrderRoutes(
             ...(error ? { error } : {}),
             conversationUrl: made.conversationUrl,
           };
+        }
+        if (isTeamChanged(json)) {
+          const seen = message;
+          await inTenant(async (tx) => {
+            await askTeam(tx, of.storeId);
+            await noteReceived(tx, of, seen, { type: 'team.changed', result: 'done' });
+          });
+          // without it the next sweep, within a minute, reads the team
+          c.hintCheck();
+          await soon(eventsChanged(tenant));
+          return { applied: true };
         }
         const event = readOrderEvent(json, c.simHosts);
         if (!event.ok) return refuse({ status: 400, code: 'invalid_order', field: event.field });

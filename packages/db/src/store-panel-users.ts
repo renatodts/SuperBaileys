@@ -1,8 +1,9 @@
 import type { TeamPerson } from '@superbaileys/store/contract';
-import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { AiActor } from './ai.js';
-import type { Tx } from './client.js';
+import type { Db, Tx } from './client.js';
+import type { StoreRef } from './deal-sales.js';
 import { checkOwner } from './deals.js';
 import { InboxError } from './inbox.js';
 import {
@@ -14,8 +15,10 @@ import {
   users,
   workspaceMembers,
 } from './schema.js';
+import { later } from './store-outbox.js';
 import { lockContacts, storeLabel } from './store-people.js';
-import { getStore, lockOwnStore, type StoreToRead } from './stores.js';
+import { getStore, lockOwnStore, type StoreToRead, toRead } from './stores.js';
+import type { AuthCipher } from './wa-crypto.js';
 
 // Who the people of the store's panel are here, so a sale they make there is theirs (122-store-people,
 // AD-143). Every write holds the store (shared: who saves a deal takes it after the deal) and then the contacts
@@ -297,6 +300,45 @@ async function giveSales(
 }
 
 // ------------------------------------------------------------------ the store's list (S3)
+
+/** Between two readings that nobody asked for (criterion 15). */
+const TEAM_EVERY_MS = 60 * 60_000;
+
+/** Stores whose team is to be read now, over every tenant; ids only. */
+export async function storesToReadTeam(db: Db): Promise<StoreRef[]> {
+  const rows = await db.execute<{ workspace_id: string; store_id: string }>(
+    sql`select workspace_id, store_id from stores_to_read_team()`,
+  );
+  return [...rows].map((r) => ({ workspaceId: r.workspace_id, storeId: r.store_id }));
+}
+
+/**
+ * Takes a store for one reading of its team; null when it is off, not due, or somebody has it. The next one
+ * is set before the store answers, so what it tells meanwhile (`askTeam`) is read again.
+ */
+export async function claimTeam(
+  tx: Tx,
+  cipher: AuthCipher,
+  storeId: string,
+): Promise<StoreToRead | null> {
+  const [s] = await tx
+    .update(stores)
+    .set({ teamDueAt: later(TEAM_EVERY_MS) })
+    .where(
+      and(
+        eq(stores.id, storeId),
+        eq(stores.active, true),
+        lte(stores.teamDueAt, sql`clock_timestamp()`),
+      ),
+    )
+    .returning();
+  return s ? toRead(cipher, s) : null;
+}
+
+/** The store says that its team changed (criterion 16). */
+export async function askTeam(tx: Tx, storeId: string): Promise<void> {
+  await tx.update(stores).set({ teamDueAt: sql`clock_timestamp()` }).where(eq(stores.id, storeId));
+}
 
 /**
  * Keeps a good list of the store's team and links by e-mail who has nobody yet (criteria 10, 11). Whether

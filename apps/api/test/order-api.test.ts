@@ -328,6 +328,28 @@ describe('the address the store calls', () => {
     expect(await stored()).toMatchObject([{ number: o.number, saleId: 'simulada-1' }]);
   });
 
+  it('reads the team again when the store says that it changed (122: 16)', async () => {
+    const due = async () => {
+      const [s] = await withSystem(owner.db, (tx) => tx.select().from(schema.stores));
+      return (s?.teamDueAt.getTime() ?? 0) <= Date.now();
+    };
+    await withSystem(owner.db, (tx) =>
+      tx.update(schema.stores).set({ teamDueAt: new Date(Date.now() + 3600_000) }),
+    );
+    const o = { type: 'team.changed' };
+    expect((await send({}, { ...o, at: new Date(0) })).status).toBe(401);
+    expect(await due()).toBe(false);
+    // what comes with it is not read, nor kept
+    expect(await send({ email: 'bia@store.example' }, o)).toEqual({
+      status: 200,
+      body: { applied: true },
+    });
+    expect(await due()).toBe(true);
+    const list = (await (await as('Bruno'))('GET', `/store-events?workspaceId=${id.x}`)).body.items;
+    expect(list[0]).toMatchObject({ type: 'team.changed', result: 'done', code: null });
+    expect(JSON.stringify(list)).not.toContain('bia@');
+  });
+
   it('checks the orders when an admin asks, and only a store that is on (73-store-check 8)', async () => {
     const bruno = await as('Bruno');
     const ana = await as('Ana');

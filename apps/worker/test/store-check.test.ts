@@ -134,18 +134,42 @@ beforeEach(async () => {
 });
 
 describe('the check', () => {
-  it('keeps the team of the store, and goes on without it (122: 10)', async () => {
+  it('reads the team when it is turned on, every hour, and when it says so (122: 10, 15)', async () => {
     const names = async () => {
       const r = await asOwner((tx) => tx.select().from(schema.storePanelUsers));
       return r.map((p) => p.name).sort();
     };
+    const asked = () => sim.requests.filter((p) => p.endsWith('/team')).length;
+    const teamDue = () => asOwner((tx) => tx.update(schema.stores).set({ teamDueAt: new Date(0) }));
+    // a store that does not answer it well fails nothing, and is asked again in an hour
     sim.state.team = null;
     expect(await sweep()).toMatchObject({ ended: 1, failed: 0 });
-    expect(await names()).toEqual([]);
+    expect([await names(), asked()]).toEqual([[], 1]);
+    const next = (await store()).teamDueAt.getTime() - Date.now();
+    expect(Math.abs(next - 3600_000)).toBeLessThan(60_000);
+
     sim.reset();
-    await due();
-    expect(await sweep()).toMatchObject({ ended: 1, failed: 0 });
-    expect(await names()).toEqual(['Bia', 'Caio Prado', 'Dora Lins']);
+    await sweep();
+    expect(asked()).toBe(0);
+    await teamDue();
+    seen.length = 0;
+    // the orders are not due: the team is read alone
+    expect(await sweep()).toMatchObject({ ended: 0, failed: 0 });
+    expect([await names(), asked()]).toEqual([['Bia', 'Caio Prado', 'Dora Lins'], 1]);
+    expect(seen).toEqual([{ workspaceId: id.x, kind: 'deal' }]);
+    // the same list again moves no screen
+    await teamDue();
+    seen.length = 0;
+    await sweep();
+    expect([asked(), seen]).toEqual([2, []]);
+
+    await inX(async (tx) => turnStoreOff(tx, admin, id.store));
+    await teamDue();
+    await sweep();
+    expect(asked()).toBe(2);
+    await turnOn();
+    await sweep();
+    expect(asked()).toBe(3);
   });
 
   it('brings what is missing, with its buyers, and corrects what is old (1, 2)', async () => {
@@ -355,7 +379,9 @@ describe('the check', () => {
     sim.state.info.test = false;
     sim.requests.length = 0;
     expect(await sweep()).toMatchObject({ failed: 1 });
-    expect(sim.requests.map((p) => p.split('/').at(-1))).toEqual(['info']);
+    // its team is asked for beside who it is, and not kept
+    expect(sim.requests.some((p) => p.includes('/orders'))).toBe(false);
+    expect(await asOwner((tx) => tx.select().from(schema.storePanelUsers))).toEqual([]);
     expect(await status()).toMatchObject({ code: 'other_environment' });
   });
 

@@ -1,6 +1,7 @@
 import {
   type AuthCipher,
   claimCheck,
+  claimTeam,
   type Db,
   endCheck,
   failCheck,
@@ -15,6 +16,7 @@ import {
   savePage,
   startOver,
   storesToCheck,
+  storesToReadTeam,
   type Tx,
   withTenant,
 } from '@superbaileys/db';
@@ -110,18 +112,6 @@ async function checkStore(
   // which store this is comes before any order of it (criterion 1)
   const info = await readStoreInfo(access, o.store);
   if (!info.ok) return fail(info.code);
-  // who its people are here (122-store-people criterion 10); whatever goes wrong, the check goes on
-  try {
-    const team = await readTeam(access, o.store);
-    const people = team.ok ? team.people : null;
-    if (await inTenant((tx) => keepStoreTeam(tx, c.store, people))) {
-      await publish({ ...of, kind: 'deal' });
-    }
-  } catch {
-    // a code alone: what the database says of a failure has the names
-    o.onFailed?.(c.storeId, 'team_not_saved');
-  }
-
   const until = Date.now() + (o.turnMs ?? TURN_MS);
   for (;;) {
     const page = await readOrders(access, c.point, o.store);
@@ -165,6 +155,33 @@ async function checkStore(
   await publish({ ...of, kind: 'deal' });
 }
 
+/** Who the people of a store are here, every hour and when it says so (122-store-people criteria 15, 16). */
+async function readPeople(db: Db, ref: StoreRef, o: StoreCheckOptions): Promise<void> {
+  const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
+    withTenant(db, { workspaceIds: [ref.workspaceId] }, fn);
+  try {
+    const store = await inTenant((tx) => claimTeam(tx, o.cipher, ref.storeId));
+    if (!store || store.readKey === null) return;
+    const { baseUrl, readKey } = store;
+    const team = await readTeam({ baseUrl, readKey }, o.store);
+    const people = team.ok ? team.people : null;
+    if (await inTenant((tx) => keepStoreTeam(tx, store, people))) {
+      await o.realtime({ workspaceId: ref.workspaceId, kind: 'deal' }).catch(() => undefined);
+    }
+  } catch {
+    // a code alone: what the database says of a failure has the names
+    o.onFailed?.(ref.storeId, 'team_not_saved');
+  }
+}
+
+async function eachStore(refs: StoreRef[], serve: (ref: StoreRef) => Promise<void>): Promise<void> {
+  const queue = [...refs];
+  const next = async () => {
+    for (let ref = queue.shift(); ref; ref = queue.shift()) await serve(ref);
+  };
+  await Promise.all(Array.from({ length: STORES_AT_ONCE }, next));
+}
+
 /** One sweep over every store that is due, and the events that are too old. */
 export async function processStoreCheck(
   db: Db,
@@ -175,19 +192,17 @@ export async function processStoreCheck(
     throw new UnrecoverableError('invalid store.check payload');
   }
   const total: StoreCheckResult = { ended: 0, failed: 0, corrected: 0 };
-  const queue = await storesToCheck(db);
-  const serve = async () => {
-    for (let ref = queue.shift(); ref; ref = queue.shift()) {
-      try {
-        await checkStore(db, ref, o, total);
-      } catch (err) {
-        // the lease ends and a later sweep goes on from the same point; the other stores go on
-        total.failed += 1;
-        o.onError?.(ref.storeId, err);
-      }
+  // one after the other: both hold the store and the contacts, and a check leaves a store that is held
+  await eachStore(await storesToReadTeam(db), (ref) => readPeople(db, ref, o));
+  await eachStore(await storesToCheck(db), async (ref) => {
+    try {
+      await checkStore(db, ref, o, total);
+    } catch (err) {
+      // the lease ends and a later sweep goes on from the same point; the other stores go on
+      total.failed += 1;
+      o.onError?.(ref.storeId, err);
     }
-  };
-  await Promise.all(Array.from({ length: STORES_AT_ONCE }, serve));
+  });
   await purgeStoreEvents(db);
   return total;
 }

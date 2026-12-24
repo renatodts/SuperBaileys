@@ -51,6 +51,7 @@ const KINDS: Record<string, MessageKey> = {
   'sale.requested': 'storeSales.asked',
   'sale.loss_requested': 'storeSales.lossAsked',
   'message.changed': 'storeMessages.result',
+  'team.changed': 'storePeople.title',
   'changes.refused': 'storeEvents.reading',
   'orders.check': 'storeEvents.ordersCheck',
 };

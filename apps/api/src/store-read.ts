@@ -73,7 +73,7 @@ export async function readStoreTeam(
   try {
     return { read: r.ok, changed: await scoped((tx) => keepStoreTeam(tx, store, people)) };
   } catch {
-    // the daily check reads it again
+    // the worker reads it again
     return { read: false, changed: false };
   }
 }
