@@ -12,10 +12,11 @@ compared, so what it kept for the one before may go, and `dropped` names the res
 **Settled mid-build:** a `written` line names no version, because the services write the same whichever version was before; the
 session of the numbers is opened by both gateways, which no criterion asked (6)
 **Review:** sent at 00243f8
-**Fix pass:**
+**Fix pass:** all four findings, see the end of `review.md`; new `update-fill.mjs`
 
-**Side effects check:**
-**Docs check:**
+**Side effects check:** Migration, Deploy, Docs, Decisions - migration 0090 of main changes a preference on purpose: its line added
+**Docs check:** self-hosting, architecture, testing, backend, side-effects, self-hosted-runner, decisions - AD number of the search
+restored, the filler and private copies in the guide; CONTRIBUTING needed no change
 
 ## Problem
 
@@ -134,7 +135,7 @@ None - nothing consumed outside. By hand: Actions, `update test`, **Run workflow
 | --------- | -------- | ---------------------------------------------------------------------------------- |
 | Migration | yes      | a migration that changes data on purpose adds its line; `docs/patterns/backend.md` |
 | Deploy    | yes      | order of the jobs of a version; `main` deploys dev as before; 1, 2                 |
-| Docs      | yes      | self-hosting, architecture, testing, CONTRIBUTING; 12                              |
+| Docs      | yes      | self-hosting, architecture, testing; 12                                            |
 | Decisions | yes      | new AD, amends AD-085 and AD-103                                                   |
 | Others    | no       | no route, table, queue, screen, variable, contact data or WhatsApp change          |
 

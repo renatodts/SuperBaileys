@@ -67,3 +67,14 @@ By reading, not probed:
 - A cancelled job can leave containers on a self-hosted runner; the next run removes them by project name.
 - The plan lists CONTRIBUTING among the docs; it was not changed.
 - `git status` had `plan.md` modified and uncommitted (the `Review:` line) when this review began.
+
+## Fix pass
+
+- 1, fixed: `sql()` uses the `SEARCH_PATH` of the version FROM. `v0.1.1-test.1` to the same code retagged `v0.1.1-test.9` passes,
+  update and restore: 230 seen items, 270 rows.
+- 2, fixed: `look()` reads the workspaces and roles of `/me`. A migration that deletes Duda's membership fails: "duda lost 1 of 1
+  workspaces". Nina and Sara have no workspace in the seed, so they can only gain one, which fails too.
+- 3, fixed: `update-fill.mjs` puts a made-up row in each table that the seed leaves empty. All 65 tables of v0.1.0 have rows (187
+  compared); deleting `quick_replies` fails. A table that no row fits is named in the summary of the run.
+- 4, fixed.
+- Notes taken: after the restore only the waiting call is ignored; the guide speaks of copies with no published images.

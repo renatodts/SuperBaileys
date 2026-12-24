@@ -11,8 +11,6 @@ on:
         type: string
         required: true
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-ll5xtd]
 
 permissions:
   contents: read
