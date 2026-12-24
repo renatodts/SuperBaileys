@@ -11,7 +11,7 @@ compared, so what it kept for the one before may go, and `dropped` names the res
 `update`; H4 a run by hand had no usable version: it takes the next patch number with `-test.<run>`
 **Settled mid-build:** a `written` line names no version, because the services write the same whichever version was before; the
 session of the numbers is opened by both gateways, which no criterion asked (6)
-**Review:**
+**Review:** sent at 00243f8
 **Fix pass:**
 
 **Side effects check:**

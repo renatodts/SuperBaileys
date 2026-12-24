@@ -82,7 +82,7 @@ as `wa.group.update` on `wa-group-update` (on session open, on group events and 
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
 once, other group files only when an agent asks for them (AD-043).
 
-### Search of the inbox (AD-147)
+### Search of the inbox (AD-146)
 
 `POST /search/{conversations,contacts,messages}` read inside `withTenant`. Messages go through `search_messages()`,
 a `SECURITY DEFINER` function that returns ids of the caller's workspaces, because row level security keeps PostgreSQL

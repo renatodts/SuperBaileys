@@ -116,7 +116,15 @@ export function compareSeen(before, after) {
         problems.push(`${who} sees ${more.length} ${list} more, as ${show(more[0])}`);
     }
   }
-  for (const list of ['conversations', 'messages', 'contacts', 'numbers', 'flows', 'deals']) {
+  for (const list of [
+    'workspaces',
+    'conversations',
+    'messages',
+    'contacts',
+    'numbers',
+    'flows',
+    'deals',
+  ]) {
     if (!Object.values(before).some((lists) => lists[list]?.length > 0))
       problems.push(`nobody saw any ${list} before the update, so there was nothing to compare`);
   }

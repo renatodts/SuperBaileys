@@ -48,6 +48,8 @@ function run(cmd, args, { env = {}, cwd = dir, input, show = false } = {}) {
 }
 const compose = (...args) => run('docker', ['compose', ...args]);
 const install = (args, PULL) => run('./superbaileys.sh', args, { env: { PULL }, show: true });
+/** How the version FROM finds its tables; null is the default of the database user. */
+let searchPath = null;
 const sql = (query) =>
   run(
     'docker',
@@ -64,7 +66,7 @@ const sql = (query) =>
       'superbaileys',
     ],
     {
-      input: query,
+      input: `${searchPath ? `set search_path = ${searchPath};\n` : ''}${query}`,
     },
   ).trim();
 const setting = (name) =>
@@ -165,6 +167,7 @@ async function look(people, password, dealContact) {
   const seen = {};
   for (const email of people) {
     const get = await signIn(email, password);
+    const me = await get('/me');
     const numbers = await get('/numbers');
     const mine = {
       conversations: new Set(),
@@ -203,6 +206,7 @@ async function look(people, password, dealContact) {
     }
     seen[email] = {
       ...mine,
+      workspaces: (me.workspaces ?? me.companies).map((w) => `${w.id} ${w.role}`),
       numbers: numbers.map((n) => `${n.id} ${n.label}`),
       conversations: [...mine.conversations],
       flows: [...mine.flows],
@@ -285,15 +289,17 @@ async function main() {
     DATABASE_OWNER_URL: `postgres://superbaileys:${setting('POSTGRES_PASSWORD')}@${port('postgres', 5432)}/superbaileys`,
     APP_SECRET: setting('APP_SECRET'),
   };
-  const tsx = (file) =>
+  const tsx = (file, env = {}) =>
     JSON.parse(
-      run('node', ['--import', 'tsx', file], { cwd: join(OLD, 'e2e'), env: seedEnv })
+      run('node', ['--import', 'tsx', file], { cwd: join(OLD, 'e2e'), env: { ...seedEnv, ...env } })
         .trim()
         .split('\n')
         .pop(),
     );
   const seeded = tsx('seed.ts');
-  const { password, tables } = tsx(join(import.meta.dirname, 'update-seed.mjs'));
+  const known = tsx(join(import.meta.dirname, 'update-seed.mjs'));
+  const { password, tables } = known;
+  searchPath = known.searchPath;
   let since = now();
   compose('start', 'wa-gateway');
   await numbersTaken(since);
@@ -372,10 +378,12 @@ async function main() {
   compose('stop', 'worker');
   const waiting = await ring();
   compose('stop', ...APPS);
+  const empty = tsx(join(import.meta.dirname, 'update-fill.mjs'), {
+    KNOWN: JSON.stringify(known),
+  });
+  for (const [table, why] of empty) note(`not compared, ${table} is empty: ${why}`);
   const rows = asUsed(readRows(tables), tables);
-  // the call, and the conversation where its flow talks
-  const ignore = [waiting, talk];
-  const sameRows = (from) => {
+  const sameRows = (from, ignore) => {
     const r = compareRows(rows, readRows(tables), { accepted, from, ignore });
     check('rows', r);
     for (const a of r.used)
@@ -402,14 +410,15 @@ async function main() {
     },
     keeps,
     samePanel,
-    () => sameRows(FROM),
+    // the call that waited, and the conversation where its flow talks
+    () => sameRows(FROM, [waiting, talk]),
   ]);
 
   step(`Go back to ${FROM}`);
   since = now();
   install(['restore', backup], 'no');
   await healthy(FROM);
-  await everyCheck([() => numbersTaken(since), keeps, samePanel, () => sameRows(null)]);
+  await everyCheck([() => numbersTaken(since), keeps, samePanel, () => sameRows(null, [waiting])]);
 }
 
 let code = 1;

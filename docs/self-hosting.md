@@ -680,14 +680,19 @@ and rerun the failed jobs, or fix and release the next patch.
 
 #### When the update test fails
 
-`infra/images/update.mjs` installs the last published version, fills it with the data of the browser tests of that version, updates it as the
+`infra/images/update.mjs` installs the last published version, fills it with the data of the browser tests of that version and a made-up
+row in every table that they leave empty, updates it as the
 [install guide](../infra/install/README.md#update) says and goes back to its backup. The error lists all that differs, by table and column.
+The summary of the run names a table that no made-up row fitted: nothing watches that one.
 
 - **Something was lost or changed by mistake**: fix the migration or the code. Never edit a migration that already ran in production.
 - **It changes on purpose**: add its line, with the reason, to `infra/images/update-accepted.txt`. If people lose for good something
   they had, the repository owner decides first.
 - **The old version's seed or api no longer fits the script** (it fails at "Fill it"): fix the script. The old version is a
   tag and does not change.
+
+- **No published version to update from**: a copy of the project under another name needs images of its own first. For its first
+  version, publish them by hand with `infra/images/publish.sh`.
 
 A run by hand publishes nothing. To run it on your machine (Linux x86-64), build with `infra/images/build.sh` and give `update.mjs` the
 variables in its first lines.

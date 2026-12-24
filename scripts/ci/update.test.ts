@@ -129,6 +129,7 @@ describe('what an update may change (criterion 9)', () => {
 
 describe('what each person sees (criterion 7)', () => {
   const lists = {
+    workspaces: ['w admin'],
     conversations: ['c'],
     messages: ['m'],
     contacts: ['p'],
@@ -142,6 +143,7 @@ describe('what each person sees (criterion 7)', () => {
   it('is the same, and only messages may be new', () => {
     expect(seen({ messages: ['m', 'm2'] })).toEqual([]);
     expect(seen({ conversations: [] })).toEqual(['ana lost 1 of 1 conversations, as "c"']);
+    expect(seen({ workspaces: ['w agent'] })[0]).toBe('ana lost 1 of 1 workspaces, as "w admin"');
     expect(seen({ conversations: ['c', 'x'] })).toEqual(['ana sees 1 conversations more, as "x"']);
   });
   it('fails when nobody saw something before', () => {
