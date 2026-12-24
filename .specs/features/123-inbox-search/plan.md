@@ -199,13 +199,13 @@ stateDiagram-v2
 
 From the product-owner proxy, 2026-12-24:
 
-- The search ignores the view, the queue and the tag - criterion 2
-- The workspace is a chip whose removal widens this search only, with a way out when nothing is found - criterion 20
+- "The search ignores the view, the queue and the tag" - criterion 2
+- "The picked workspace is a chip under the field. Removing it widens this search only" - criterion 20
 - One result per conversation; notes count "but they must be recognisable" - criterion 7
 - Order right, but "Contacts" reads as if people were missing: "Contacts without a conversation"; 4, 2 and 20 rows, so the messages are in sight - criteria 4, 6
-- The results stay when a conversation opens - criterion 5
-- No text for one character; phones from 3 digits; the end is reached when the last message is in view; refresh without reordering; a failed build is tried again - criteria 1, 2, 18, 22, 23
-- Nothing for Renato to decide: no contradiction with the vision, no cost, reversible
+- "The words, the results, the loaded pages and the scroll position stay" - criterion 5
+- "Cut the type one more text", "The phone is searched from 3 digits", "The end counts as reached when the last message is in view", "does not reorder them or insert new ones", "tried again while the api runs" - criteria 1, 2, 18, 22, 23
+- Does Renato need to decide: "No." - no contradiction with the vision, no cost, reversible - Out of scope
 
 ## Differences from the source
 
