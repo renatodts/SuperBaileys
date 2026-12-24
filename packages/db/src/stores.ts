@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AiError, normalizeBaseUrl } from '@superbaileys/ai/rules';
 import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits } from '@superbaileys/store/contract';
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
@@ -20,7 +20,8 @@ import {
   workspaces,
 } from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
-import { retellContacts } from './store-contacts.js';
+import { mayLeave, retellContacts } from './store-contacts.js';
+import { lockContacts } from './store-people.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -520,19 +521,31 @@ export async function turnStoreOn(
  * in the one before, so none of them counts any more. Who bought and who works there are the same people.
  */
 async function startOver(tx: Tx, row: Row, currency: Currency): Promise<void> {
+  // joining and importing contacts change several of these rows at once, in the order of retellContacts
+  await lockContacts(tx, row.workspaceId);
+  await tx
+    .select({ id: storeContacts.contactId })
+    .from(storeContacts)
+    .where(eq(storeContacts.storeId, row.id))
+    .orderBy(asc(storeContacts.contactId))
+    .for('update');
   // as text, and compared in the database: a date here loses the microseconds
   const [t] = await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`);
   const now = sql`${t?.now}::timestamptz`;
   const before = sql`(select s.site_since from stores s where s.id = ${row.id})`;
   await tx
     .update(storeContacts)
-    .set({ startedAt: now })
+    .set({
+      startedAt: now,
+      // who waits to be told bought before this moment: told all the same
+      triedAt: sql`case when ${mayLeave} then coalesce(${storeContacts.triedAt}, ${now}) end`,
+    })
     .where(and(eq(storeContacts.storeId, row.id), sql`${storeContacts.startedAt} >= ${before}`));
   await tx
     .update(storePanelUsers)
     .set({ seenAt: now })
     .where(and(eq(storePanelUsers.storeId, row.id), sql`${storePanelUsers.seenAt} >= ${before}`));
-  await tx.update(stores).set({ siteSince: now, currency }).where(eq(stores.id, row.id));
+  await tx.update(stores).set({ siteSince: now, currencySince: now, currency }).where(eq(stores.id, row.id));
 }
 
 /** Turning off always works (criterion 10). */

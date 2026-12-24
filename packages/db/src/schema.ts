@@ -981,6 +981,8 @@ export const stores = pgTable(
     siteSince: timestamp('site_since', { withTimezone: true }).notNull().defaultNow(),
     /** What its sales since `site_since` are in (AD-147); turned on in another, they start over. */
     currency: text('currency').notNull().default('BRL'),
+    /** When it was turned on in another currency; null = never. Prices from before are in the old one. */
+    currencySince: timestamp('currency_since', { withTimezone: true }),
     /** The limits of the last good read of the store. */
     limits: jsonb('limits'),
     /** The largest discount an agent gives; an admin goes up to the store's own limit. */

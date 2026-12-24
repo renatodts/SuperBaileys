@@ -1,6 +1,6 @@
 import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits, StoreProduct } from '@superbaileys/store/contract';
-import { and, desc, eq } from 'drizzle-orm';
+import { asc, and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import type { Tx } from '../src/client.js';
@@ -129,7 +129,8 @@ const audits = (workspaceId: string) =>
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.targetType, 'store')))
-      .orderBy(desc(auditLog.createdAt)),
+      // what one save writes has one time
+      .orderBy(desc(auditLog.createdAt), asc(auditLog.action)),
   );
 
 describe('the currency of the platform (103-platform-currency)', () => {
@@ -171,9 +172,13 @@ describe('the currency of the platform (103-platform-currency)', () => {
     });
   });
 
-  it('of a change and a store turned on at once, one is refused (5)', async () => {
+  it('of a change and a store read before it turned on at once, one is refused (128-store-currency 4)', async () => {
     const s = await create();
-    const both = await Promise.allSettled([set('USD'), turnOn(s.id)]);
+    const read = await inScope((tx) => storeToTest(tx, admin, cipher, s.id));
+    const both = await Promise.allSettled([
+      set('USD'),
+      inScope((tx) => turnStoreOn(tx, admin, read, 'Example')),
+    ]);
     expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   });
 });
@@ -350,11 +355,11 @@ describe('the connection of a workspace', () => {
     const mine = rows.filter((r) => r.targetId === s.id);
     expect(mine.map((r) => r.action)).toEqual([
       'store.off',
-      'store.sending_on',
       'store.on',
+      'store.sending_on',
       'store.update',
-      'store.sending_on',
       'store.on',
+      'store.sending_on',
       'store.create',
     ]);
     expect(mine[3]?.detail).toEqual({

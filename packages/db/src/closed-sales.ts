@@ -433,6 +433,10 @@ async function monthOf(tx: Tx, workspaceId: string): Promise<{ team: number; sit
       union all
       select false, coalesce(value_cents, 0) from closed
       where status = 'won' and order_id is null and (sale_state = 'ordered' or not in_store)
+        -- sent to the store of before, at another address or in another currency, and never paid there
+        and not exists (select 1 from deal_sales r join stores s on s.id = r.store_id
+          where r.deal_id = closed.id and r.won and r.started_at < s.site_since
+            and r.state is distinct from 'ordered')
         and ${inMonth(sql`closed_at`)}
         and not exists (select 1 from store_orders p where p.workspace_id = ${workspaceId}::uuid
           and p.sale_id = closed.id::text and p.status = 'paid'))

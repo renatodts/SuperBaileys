@@ -1,1 +1,0 @@
-ALTER TABLE "stores" ADD COLUMN "currency" text DEFAULT 'BRL' NOT NULL;

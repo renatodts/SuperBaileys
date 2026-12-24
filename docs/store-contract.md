@@ -83,7 +83,8 @@ It has to be the one chosen for the platform in **Settings → Platform → Curr
 - An [order](#orders) may say its own `currency`, the one it was bought in, which never changes. A store that ever changes its
   currency has to send it.
 - To change the currency of both, turn the store off here, change the two and turn it on. The sales made before are not sent any more, not
-  even that one was lost, so end in the store the links that nobody should pay. A deal with products needs the new prices before it is won.
+  even that one was lost, so end in the store the links that nobody should pay. A deal with products needs the new prices before it is won, and
+  its discount and shipping again.
   Contacts and people stay.
 
 ## GET /products

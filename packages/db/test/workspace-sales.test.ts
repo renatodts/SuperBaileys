@@ -320,6 +320,14 @@ describe('the month', () => {
     expect((await month({ q: 'nothing like it' }))?.team).toBe(20 + 3 + 600);
   });
 
+  it('leaves out a sale that was never paid in the store of before (128-store-currency 7)', async () => {
+    await f.deal(buyer, { valueCents: 2000 });
+    const paid = await f.deal(buyer, { valueCents: 30 });
+    await sale(paid, { ...ANSWERED, state: 'ordered' });
+    await f.setStore({ siteSince: new Date(Date.now() + 1000) });
+    expect(await month()).toEqual({ team: 30, site: 0 });
+  });
+
   it('leaves out an order in another currency (128-store-currency 7)', async () => {
     const paidAt = new Date().toISOString();
     await order({ totalCents: 10, paidAt });

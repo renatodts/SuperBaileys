@@ -13,6 +13,14 @@ says `other_currency`, amounts of a sale and of the month in the platform's curr
 merging. Its `/info` stays `BRL`; it is adding `currency` to its orders. Asked by it and written in the contract: a currency
 without cents, or with three decimals, needs the rule of the hundredths reviewed first.
 
+**Side effects check:** migration, tenant isolation, error texts, copy, personal data (an order's currency is in the copy), docs, decisions - gaps
+found by the review and fixed: lock order with the contacts, terms of open deals.
+**Docs check:** README, screenshots, user guide, store contract, decisions, STATE, ui-guidelines, `AGENTS.md` of db and store; self-hosting
+stays true; the changelog is written with the version.
+**Review:** a fresh reviewer refused it with one high (terms typed in the old currency were sold in the new one) and four medium.
+**Fix pass:** done, all of them: terms start from none (criterion 11), unpaid sales of before leave the month, buyers who were waiting are still
+told, the contacts are locked in the order of the others, two tests no longer rely on ties and luck.
+
 ## Request
 
 Renato, 2026-12-24 (translated): "Coordinate with Romantize the edit of this: 'Amounts are in Brazilian reais because the online store
@@ -40,6 +48,7 @@ turn a store on, and one with a store on cannot leave reais. The panel and the A
   (`order.changed` and `GET /orders`). Amounts stay whole hundredths. An order's currency goes in `store_orders.data`.
 - `stores.currency`, text, default `BRL`: what the sales of the store are in. Turning it on in another one writes it and moves `site_since`,
   which already leaves behind the sales and prices of before. Contacts and people of the store are the same ones, so they are carried over.
+- `stores.currency_since`: prices from before it are in the old currency, and so are the terms of their deals.
 - `StoreAccess` and `StoreToRead` carry `currency` as a required field, read with the connection; `refusalOf` compares. The constant
   `STORE_CURRENCY` goes away in `packages/store`, `packages/db` and `apps/web`.
 - `turnStoreOn` takes the shared lock and refuses with `store_changed` when the platform's currency is not the one the store was read
@@ -59,12 +68,15 @@ turn a store on, and one with a store on cannot leave reais. The panel and the A
    store's at that moment. A later version without it SHALL keep the one it had; one from before this feature, reais
 6. Orders and refunds SHALL show in the currency of the order; one kept before this feature, in reais. A person's copy of their data SHALL
    say it
-7. The month of closed sales SHALL add only orders in the platform's currency
+7. The month of closed sales SHALL add only orders in the platform's currency, and no sale that was never paid in the store of before
 8. An AI agent SHALL be told a product's price, and have it checked, in the store's currency
 9. README and `docs/` SHALL no longer say that amounts are in reais because of the store
 10. WHEN a store is turned on in another currency than its sales THEN no sale of before SHALL be sent again, and a deal SHALL not be won with
     products priced before until its prices are updated; its contacts and the links of its people SHALL stay. Off and on in the same
     currency, also after the platform went to another and back, SHALL change nothing
+
+11. WHEN the last product priced before the change leaves an open deal THEN its discount, shipping and money received SHALL start from none,
+    but for what was typed in that save
 
 ## One-way doors
 
@@ -87,7 +99,7 @@ turn a store on, and one with a store on cannot leave reais. The panel and the A
 | ---------------- | -------- | ---------------------------------------------------------------------------------- |
 | Tenant isolation | yes      | `instance_settings` is read-only to the runtime role; no new table                 |
 | Error texts      | yes      | `other_currency` reworded, `store_needs_brl` removed                               |
-| Migration        | yes      | one column with a default; the version in production ignores it                    |
+| Migration        | yes      | two columns, one with a default and one empty; the version in production ignores them |
 | Screen, copy     | yes      | amounts of orders; one sentence in both catalogs                                   |
 | Personal data    | yes      | the copy of a person's data says the currency                                      |
 | Deploy order     | yes      | an old worker refuses a store that is not in reais until it is replaced; no harm   |

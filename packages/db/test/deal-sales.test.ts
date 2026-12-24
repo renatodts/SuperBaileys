@@ -723,7 +723,7 @@ describe('a store in another currency (128-store-currency criterion 10)', () => 
     await sold();
     await terms({ discountCents: 100 });
     const open = await newDeal();
-    await items([['a', 1]], agent, open);
+    await items([['a', 5]], agent, open, { discountCents: 150, shippingCents: 777 });
     await asOwner((tx) =>
       tx.insert(storePanelUsers).values([
         { workspaceId: id.x, storeId, personId: 'p1' },
@@ -737,10 +737,20 @@ describe('a store in another currency (128-store-currency criterion 10)', () => 
     await terms({ shippingCents: 5 });
     expect(await claim()).toBeNull();
     await expect(status('won', open)).rejects.toMatchObject({ code: 'products_of_other_store' });
-    await items([], agent, open);
-    await items([['a', 1]], agent, open);
+    // the products taken again: only what was typed now is a term of the sale
+    await items([['a', 5], ['b', 1]], agent, open);
+    await expect(status('won', open)).rejects.toMatchObject({ code: 'products_of_other_store' });
+    await items([['b', 2]], agent, open, { shippingCents: 20 });
     await status('won', open);
-    expect(await taken()).toMatchObject({ dealId: open, event: { type: 'sale.won' } });
+    const sent = await taken();
+    expect(sent).toMatchObject({ dealId: open, event: { data: { discountCents: 0, shippingCents: 20 } } });
+  });
+
+  it('still tells a buyer who was waiting to be told', async () => {
+    await win();
+    await offAndOn('USD');
+    const s = await sweepStore();
+    expect(await inX((tx) => claimContact(tx, s))).toMatchObject({ contactId: id.cx });
   });
 
   it('goes on as it was when the currency is the same in the end', async () => {
