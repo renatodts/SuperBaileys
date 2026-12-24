@@ -1,5 +1,5 @@
 # Example LiteLLM proxy config for the compose profile `ai` (13-ai-agents S4). Copy it to
-# infra/litellm/config.yaml, point LITELLM_CONFIG at the copy and list the models your agency uses.
+# infra/litellm/config.yaml, point LITELLM_CONFIG at the copy and list the models you use.
 # Each `model_name` is what an AI agent types in "Modelo"; keys come from the environment
 # (.env), never from this file. Docs: https://docs.litellm.ai/docs/proxy/configs
 model_list:

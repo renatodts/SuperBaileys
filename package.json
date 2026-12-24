@@ -17,6 +17,7 @@
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm ci:check && pnpm docs:check",
     "ci:check": "vitest run --config scripts/ci/vitest.config.ts",
     "compat:check": "scripts/compat/check.sh",
+    "names:check": "vitest run --config scripts/docs/vitest.config.ts names",
     "docs:check": "vitest run --config scripts/docs/vitest.config.ts",
     "e2e": "pnpm --filter @superbaileys/e2e e2e",
     "infra:up": "docker compose -f compose.dev.yml up -d --wait",

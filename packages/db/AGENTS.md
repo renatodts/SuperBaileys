@@ -7,20 +7,20 @@ all call these functions, so a rule is written once and tested here.
 ## Entry files
 
 - `src/schema.ts` - every table; `migrations/` - generated SQL plus hand-written RLS/FK files
-- `src/tenant.ts` - `withTenant(db, { workspaceIds }, fn)` (request path; the policies `<table>_workspace` read only the ids, those of v0.1.0 its agency) and `withSystem(ownerDb, fn)` (instance work)
+- `src/tenant.ts` - `withTenant(db, { workspaceIds }, fn)` (request path; the policies `<table>_workspace` read only the ids) and `withSystem(ownerDb, fn)` (instance work)
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
 - `src/accounts.ts` - workspaces, members, invitations, `audit()` rows; limits of numbers and users are of each workspace (`workspaces.limits`), checked with the workspace locked
 - `src/account-list.ts` - every account of the installation and one's access and numbers, for the super-admin (owner connection)
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
 - `src/mode.ts` - the installation's operation mode and what it refuses to add (AD-111); take its lock before any row lock; `src/currency.ts` - its currency, held in reais while a store is on (AD-121): pass `getCurrency(tx)` to whatever reads or words an amount
-- `src/branding.ts` - brand of a workspace and the default one, of the platform (`instance_settings.branding`), the host pin, and the domains of agencies from v0.1.0 that wait for a workspace (AD-026, AD-100); `src/workspace-domains.ts` - domains of workspaces: claim, DNS and HTTPS results, the edge's permission (AD-067)
+- `src/branding.ts` - brand of a workspace and the default one, of the platform (`instance_settings.branding`), the host pin, and the domains of organizations from v0.1.0 that wait for a workspace (AD-026, AD-100); `src/workspace-domains.ts` - domains of workspaces: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/onboarding.ts` - what a person already saw of the welcome, and the first steps of the workspaces they manage (AD-117)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-workspace transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
 - `src/special.ts` - what a bubble gets of a special message, and one vote per voter (AD-081)
 - `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075) and where an attendant's typing goes (AD-078)
-- `src/queues.ts` - inbox queues, what a queue feeds and the round-robin sweep `distributeAgency` (AD-076); every human owner change must go through `setOwner` (`inbox.ts`), which keeps its memory
+- `src/queues.ts` - inbox queues, what a queue feeds and the round-robin sweep `distributeQueues` (AD-076); every human owner change must go through `setOwner` (`inbox.ts`), which keeps its memory
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/pipelines.ts` - funnels, their default and stages; `src/deals.ts` - the board and deals; deal fields are the field functions of `contacts.ts` with `on: 'deal'` (AD-082); `src/bot-deal-data.ts` - the one reading of the owner, date and fields a bot or the AI gives a deal (AD-107)
 - `src/stores.ts` - a workspace's online store and its sealed secrets; `src/deal-items.ts` - the store's products on a deal, whose sum is the deal's value (AD-088)
 - `src/deal-terms.ts` - discount, shipping and money received; `src/deal-sales.ts` - the row of a won deal that is the outbox to the store, its answer and its link (AD-089). The trigger `track_deal_sale` is the only writer of its version: a new column the store sees goes in the trigger's shape. Lock order: deal, its store, its sale

@@ -35,7 +35,8 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 ## Tenancy and security
 
-- AD-003 - Tenant isolation: `agency_id`/`workspace_id`, forced RLS, runtime role, `rls-coverage` test
+- AD-139 - Two levels, platform and workspace; it replaces what the decisions below say of agencies and masters
+- AD-003 - Tenant isolation: `workspace_id`, forced RLS, runtime role, `rls-coverage` test
 - AD-006 - Never log secrets: config errors name variables, `redactSecrets()`, logger redaction
 - AD-010 - Baileys credentials encrypted per value (HKDF from `APP_SECRET`, AES-256-GCM)
 - AD-017 - Browsers reach the api only via the web `/api` proxy; session cookie; CSRF header
