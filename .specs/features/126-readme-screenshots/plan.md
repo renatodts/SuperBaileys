@@ -61,6 +61,8 @@ The first pictures showed texts of the panel that stayed in Portuguese for an En
 | Portuguese pictures             | Renato asked for English only                        |
 | Comparing pictures in CI        | only essential tests (AD-114)                        |
 
+**Docs check:** README, `docs/screenshots.md`, `docs/development.md`, `docs/docs-maintenance.md`, `e2e/AGENTS.md`, root `AGENTS.md` - the new command, the new page and when to retake a picture
+
 ## Side effects
 
 | Item | Applies? | Where                                                                       |

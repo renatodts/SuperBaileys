@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-// The demo workspace of the screenshots (121-readme-screenshots), run by `pnpm screenshots`. Everything here
+// The demo workspace of the screenshots (126-readme-screenshots), run by `pnpm screenshots`. Everything here
 // is invented: phones are of the 555-01xx range, kept for fiction, and addresses are of example.com.
 import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
 import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_SUPER_EMAIL, type Demo } from './data.js';
@@ -28,7 +28,7 @@ interface Chat {
   ago: number;
   owner?: string;
   status?: 'waiting' | 'open' | 'resolved';
-  queue?: string;
+  department?: string;
   unread?: number;
   number?: 'shop' | 'support';
   lines: Line[];
@@ -54,7 +54,7 @@ const CHATS: Chat[] = [
     contact: 'Sofia Marshall',
     ago: 1,
     owner: 'emma',
-    queue: 'Sales',
+    department: 'Sales',
     lines: [
       ['in', 'Hi! I’m furnishing our new living room and love your walnut table lamp 😍'],
       [
@@ -107,7 +107,7 @@ const CHATS: Chat[] = [
     contact: 'James Whitaker',
     ago: 6,
     status: 'waiting',
-    queue: 'Sales',
+    department: 'Sales',
     unread: 2,
     lines: [
       ['in', 'Good morning! Do you have wholesale prices for the stoneware mugs?'],
@@ -118,7 +118,7 @@ const CHATS: Chat[] = [
     contact: 'Ava Lindqvist',
     ago: 14,
     owner: 'emma',
-    queue: 'Sales',
+    department: 'Sales',
     unread: 1,
     lines: [
       ['in', 'Can you gift wrap the candle set?'],
@@ -130,7 +130,7 @@ const CHATS: Chat[] = [
     contact: 'Daniel Okafor',
     ago: 25,
     owner: 'noah',
-    queue: 'Support',
+    department: 'Support',
     number: 'support',
     lines: [
       ['in', 'Hi, the cushion cover I got is the wrong size'],
@@ -144,7 +144,7 @@ const CHATS: Chat[] = [
     contact: 'Grace Kim',
     ago: 38,
     owner: 'emma',
-    queue: 'Sales',
+    department: 'Sales',
     lines: [
       ['in', 'Is the linen throw machine washable?'],
       ['emma', 'It is! 30 degrees, gentle cycle, and hang it to dry.'],
@@ -155,7 +155,7 @@ const CHATS: Chat[] = [
     contact: 'Lucas Moretti',
     ago: 52,
     owner: 'olivia',
-    queue: 'Sales',
+    department: 'Sales',
     lines: [
       ['in', 'Here’s the mood board for the hotel lobby. We’d need 12 lamps.'],
       ['olivia', 'Beautiful project! I’ll send you a proposal this afternoon.'],
@@ -165,7 +165,7 @@ const CHATS: Chat[] = [
     contact: 'Priya Nair',
     ago: 75,
     owner: 'emma',
-    queue: 'Sales',
+    department: 'Sales',
     lines: [
       ['in', 'The vase arrived and it’s gorgeous ✨'],
       ['emma', 'That makes my day, thank you Priya!'],
@@ -175,7 +175,7 @@ const CHATS: Chat[] = [
     contact: 'Hannah Weiss',
     ago: 96,
     status: 'waiting',
-    queue: 'Support',
+    department: 'Support',
     unread: 1,
     number: 'support',
     lines: [['in', 'Could I change the delivery address of my order?']],
@@ -284,21 +284,23 @@ try {
       return p;
     };
 
-    const queues: Record<string, string> = {};
+    const departments: Record<string, string> = {};
     for (const name of ['Sales', 'Support']) {
       const q = one(
         await tx
-          .insert(schema.queues)
+          .insert(schema.departments)
           .values({ workspaceId, name, autoAssign: name === 'Sales' })
           .returning(),
       );
-      queues[name] = q.id;
+      departments[name] = q.id;
       await tx
-        .insert(schema.queueMembers)
-        .values(Object.values(team).map((u) => ({ queueId: q.id, userId: u.id, workspaceId })));
+        .insert(schema.departmentMembers)
+        .values(
+          Object.values(team).map((u) => ({ departmentId: q.id, userId: u.id, workspaceId })),
+        );
     }
     const numbers: Record<string, string> = {};
-    for (const [key, label, phone, queue] of [
+    for (const [key, label, phone, department] of [
       ['shop', 'Shop', '12025550110', 'Sales'],
       ['support', 'Support', '12025550111', 'Support'],
     ] as const) {
@@ -313,7 +315,7 @@ try {
             status: 'connected',
             // no gateway runs here to renew it
             lastSeenAt: new Date(Date.now() + 86_400_000),
-            queueId: queues[queue] ?? null,
+            departmentId: departments[department] ?? null,
           })
           .returning(),
       );
@@ -460,7 +462,7 @@ try {
             status,
             ownerType: mine ? 'user' : 'none',
             ownerUserId: mine?.id ?? null,
-            queueId: chat.queue ? (queues[chat.queue] ?? null) : null,
+            departmentId: chat.department ? (departments[chat.department] ?? null) : null,
             unreadCount: chat.unread ?? 0,
             lastMessagePreview: last?.[1] ?? '',
             lastMessageAt: minutes(chat.ago),
@@ -665,7 +667,7 @@ try {
 
     return {
       workspaceId,
-      queues,
+      departments,
       tags,
       flows,
       contacts,

@@ -28,7 +28,10 @@ export interface Ready extends Demo {
 type Call = <T>(method: string, path: string, data?: object) => Promise<T>;
 
 export async function signedIn(baseURL: string, email: string): Promise<[APIRequestContext, Call]> {
-  const api = await request.newContext({ baseURL, extraHTTPHeaders: { 'x-sb-csrf': '1' } });
+  const api = await request.newContext({
+    baseURL,
+    extraHTTPHeaders: { 'x-sb-csrf': '1', 'x-sb-names': '3' },
+  });
   const call: Call = async (method, path, data) => {
     const r = await api.fetch(`/api${path}`, { method, ...(data ? { data } : {}) });
     if (!r.ok()) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
@@ -54,7 +57,7 @@ const DOCUMENTS: [title: string, content: string][] = [
 ];
 
 const flowOf = (demo: Demo, agentId: string) => {
-  const queue = (name: string) => demo.queues[name] as string;
+  const department = (name: string) => demo.departments[name] as string;
   return {
     version: 2,
     start: 'welcome',
@@ -94,8 +97,8 @@ const flowOf = (demo: Demo, agentId: string) => {
         next: 'to_sales',
       },
       to_sales: {
-        type: 'queue',
-        queueId: queue('Sales'),
+        type: 'department',
+        departmentId: department('Sales'),
         text: 'Great choice! Someone from our team will send your payment link.',
       },
       order_number: {
@@ -114,8 +117,8 @@ const flowOf = (demo: Demo, agentId: string) => {
       },
       tell_status: { type: 'end', text: 'Your order {{order}} is {{order_status}}.' },
       to_support: {
-        type: 'queue',
-        queueId: queue('Support'),
+        type: 'department',
+        departmentId: department('Support'),
         text: 'Let me get someone to check that for you.',
       },
       team: { type: 'handoff', text: 'Of course! Someone will be right with you.' },
@@ -181,6 +184,11 @@ export async function setUp(baseURL: string, demo: Demo): Promise<Ready> {
   });
   sim.state.info.name = 'Maple & Pine Shop';
   sim.state.products = PRODUCTS;
+  // the same emails as in the panel, so the store's people are linked by themselves
+  sim.state.team = [
+    { id: 'person_1', name: 'Emma Clarke', email: DEMO_EMAIL, active: true },
+    { id: 'person_2', name: 'Noah Bennett', email: 'noah@example.com', active: true },
+  ];
   const store = await call<{ id: string }>('POST', '/stores', {
     workspaceId,
     baseUrl: sim.baseUrl,

@@ -1,4 +1,4 @@
-// Takes the pictures of the README and of docs/screenshots.md (121-readme-screenshots). `run.mjs --demo` starts
+// Takes the pictures of the README and of docs/screenshots.md (126-readme-screenshots). `run.mjs --demo` starts
 // the stack and calls it; names after the command take only those: `pnpm screenshots hero phone`.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -246,7 +246,22 @@ const SHOTS: Record<string, Shot> = {
   async store(b) {
     const page = await open(b, { width: 1360, height: 860 });
     await go(page, '/settings/sales?tab=store');
-    return frame(b, [await take(page, 'store', sheet(page, 24))]);
+    return frame(b, [
+      await take(page, 'store', { ...sheet(page, 24), x: 222, width: 1360 - 222 - 34 }),
+    ]);
+  },
+  async search(b, d) {
+    const page = await open(b, DESKTOP);
+    await go(page, chatOf(d, 'Sofia Marshall'));
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('lamps');
+    await page.locator('.search-results').getByRole('region', { name: 'Messages' }).waitFor();
+    await page
+      .locator('.search-results')
+      .getByRole('region', { name: 'Messages' })
+      .getByRole('button', { name: /Sofia Marshall/ })
+      .click();
+    await page.locator('.bubble.found').waitFor();
+    return frame(b, [await take(page, 'search')]);
   },
   async group(b, d) {
     const page = await open(b, { width: 1480, height: 960 });

@@ -4,7 +4,7 @@ What SuperBaileys looks like, area by area, for who wants to see it before insta
 
 | Section                                       | What                                               |
 | --------------------------------------------- | -------------------------------------------------- |
-| [Conversations](#conversations)               | The inbox, groups, notes, voice notes, phone, dark |
+| [Conversations](#conversations)               | The inbox, search, notes, groups, phone and dark   |
 | [Contacts and deals](#contacts-and-deals)     | A contact, the sales board, won deals              |
 | [Online store](#online-store)                 | Products, purchase link, orders, connection        |
 | [Bots and AI agents](#bots-and-ai-agents)     | Flows, tests, AI agents, reports                   |
@@ -19,6 +19,10 @@ Chat, contact and sales side by side. [Shared inbox](user-guide.md#shared-inbox)
 Private notes only the team sees, and voice notes with their text. [Shared inbox](user-guide.md#shared-inbox)
 
 ![A chat with a private note in yellow and a voice note with its transcript](assets/screenshots/notes.webp)
+
+Find a person or a word in any conversation; the chat opens at the message. [Shared inbox](user-guide.md#shared-inbox)
+
+![The inbox with a search for lamps: three conversations with the word in bold, and the chat open at the message found](assets/screenshots/search.webp)
 
 Groups with mentions, reactions and polls. [Shared inbox](user-guide.md#shared-inbox)
 
@@ -64,7 +68,7 @@ Orders made on the site appear in the customer's conversation. [Orders](user-gui
 
 The connection of the store and what goes through it. [Turn the store on and off](user-guide.md#turn-the-online-store-on-and-off)
 
-![The settings of the store: connection, sales, messages, contacts, orders and events](assets/screenshots/store.webp)
+![The settings of the store: connection, people, sales, messages, contacts, orders and events](assets/screenshots/store.webp)
 
 ## Bots and AI agents
 
