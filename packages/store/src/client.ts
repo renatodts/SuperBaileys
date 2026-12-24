@@ -44,7 +44,7 @@ export interface StoreAccess {
   baseUrl: string;
   /** The store API key. */
   readKey: string;
-  /** The platform's: a store that sells in another one is refused (AD-147). */
+  /** The platform's: a store that sells in another one is refused (AD-149). */
   currency: string;
 }
 

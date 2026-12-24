@@ -10,8 +10,8 @@ import {
   checkTerms,
   currentSale,
   type DealTerms,
-  NO_TERMS,
   itemsSum,
+  NO_TERMS,
   saleValue,
   setDealTerms,
   sumOfItems,
@@ -438,7 +438,14 @@ export async function setDealItems(
   }
   const sum = sumOfItems(next);
   const had = (await leavesOldCurrency(tx, rows, next)) ? { ...d, ...NO_TERMS } : d;
-  const terms = nextTerms(had, sumOfItems(rows), sum, next.length > 0,  power, had === d ? input.terms : typedNow(termsOf(d), input.terms));
+  const terms = nextTerms(
+    had,
+    sumOfItems(rows),
+    sum,
+    next.length > 0,
+    power,
+    had === d ? input.terms : typedNow(termsOf(d), input.terms),
+  );
   const changedTerms = termChanges(termsOf(d), terms);
   const total = saleValue(sum, terms);
   if (!Number.isSafeInteger(sum) || Math.max(sum, total) > DEAL_VALUE_MAX) {

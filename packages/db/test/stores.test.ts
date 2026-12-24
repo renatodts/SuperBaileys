@@ -1,6 +1,6 @@
 import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits, StoreProduct } from '@superbaileys/store/contract';
-import { asc, and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import type { Tx } from '../src/client.js';

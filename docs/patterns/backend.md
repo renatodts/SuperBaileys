@@ -60,7 +60,8 @@ Copy `apps/api/src/sales-routes.ts`. The shape:
    usually only readable by the runtime role (REVOKE in `src/roles.ts`).
 5. Migrations run while the previous release still serves (AD-030): add first, remove in a later
    release; never edit a migration that already ran. One that changes or removes what the version in
-   production uses passes `pnpm compat:check` before it merges (AD-138).
+   production uses passes `pnpm compat:check` before it merges (AD-138). One that changes, drops or removes
+   data on purpose adds its line to `infra/images/update-accepted.txt`, or the version tag fails (AD-147).
 
 ## A new queue or job
 

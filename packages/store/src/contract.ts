@@ -28,7 +28,7 @@ export const storeInfoSchema = z.object({
   name: z.string().trim().min(1).max(120).refine(noNul),
   /** True in a store where nothing is charged nor sent. */
   test: z.boolean(),
-  /** What every amount is in; it has to be the platform's (AD-147). */
+  /** What every amount is in; it has to be the platform's (AD-149). */
   currency: z.string().max(10),
   limits: z.object({
     maxItems: z.number().int().min(1).max(1000),

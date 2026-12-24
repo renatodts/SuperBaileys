@@ -461,7 +461,9 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     );
     // the second makes images of a release candidate and deploys nothing (AD-103)
     expect(ci).toContain('tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]');
-    expect(prod).toContain('needs: [verify, e2e]');
+    // without `always()` or the like, a needed job that failed or was skipped stops it
+    expect(prod).toContain('needs: [verify, e2e, update]');
+    expect(prod).not.toMatch(/always\(\)|cancelled\(\)|failure\(\)/);
     expect(prod).toContain('environment: production');
     expect(prod).toMatch(/EXPECTED_REF: \$\{\{ github\.ref \}\}/);
     expect(prod.indexOf('release-gate.sh')).toBeLessThan(prod.indexOf('deploy.sh'));
@@ -469,6 +471,25 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(prod.indexOf('notes.sh "$TAG"')).toBeGreaterThan(0);
     expect(prod.indexOf('notes.sh "$TAG"')).toBeLessThan(prod.indexOf('deploy.sh'));
     expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(2);
+  });
+
+  it('a version is updated from the one before, and only a version (127-update-test criteria 1 to 3)', () => {
+    expect(job('update')).toContain(
+      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n",
+    );
+    // `!cancelled()` turns off the rule that every needed job passed, so the result is named. Only a
+    // manual run, which publishes nothing, goes on without it.
+    const images = job('images');
+    expect(images).toContain('needs: [verify, e2e, update, deploy-production]');
+    expect(images).toContain(
+      "(needs.update.result == 'success' || github.event_name == 'workflow_dispatch') &&\n",
+    );
+    const flow = readFileSync(join(root, '.github/workflows/update-test.yml'), 'utf8');
+    expect(/^on:\n([\s\S]*?)^\S/m.exec(flow)?.[1]?.match(/^ {2}\w+:/gm)).toEqual([
+      '  workflow_call:',
+      '  workflow_dispatch:',
+    ]);
+    expect(flow).not.toMatch(/secrets\.|environment:|: write|continue-on-error/);
   });
 
   it('a version needs no GitHub machine, and the runner of its token takes only main and versions (AD-091)', () => {

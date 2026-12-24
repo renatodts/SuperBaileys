@@ -24,7 +24,7 @@ export async function storesOn(tx: Tx): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** Owner connection. 409 `currency_store` while a store is on: it sells in this one (AD-147). */
+/** Owner connection. 409 `currency_store` while a store is on: it sells in this one (AD-149). */
 export async function setCurrency(tx: Tx, actor: AuditActor, currency: Currency): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${CURRENCY_LOCK})`);
   const from = await getCurrency(tx);

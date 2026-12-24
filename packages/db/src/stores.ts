@@ -21,8 +21,8 @@ import {
 } from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
 import { mayLeave, retellContacts } from './store-contacts.js';
-import { lockContacts } from './store-people.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
+import { lockContacts } from './store-people.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The online store of a workspace (69-store-products S2, AD-088): its address and four secrets.
@@ -92,7 +92,7 @@ export interface StoreToRead {
   revision: number;
   baseUrl: string;
   readKey: string | null;
-  /** The platform's at that moment, which the store has to sell in (AD-147). */
+  /** The platform's at that moment, which the store has to sell in (AD-149). */
   currency: Currency;
 }
 
@@ -517,7 +517,7 @@ export async function turnStoreOn(
 }
 
 /**
- * The same store in another currency (AD-147): the amounts of its sales and the prices of its products were
+ * The same store in another currency (AD-149): the amounts of its sales and the prices of its products were
  * in the one before, so none of them counts any more. Who bought and who works there are the same people.
  */
 async function startOver(tx: Tx, row: Row, currency: Currency): Promise<void> {
@@ -545,7 +545,10 @@ async function startOver(tx: Tx, row: Row, currency: Currency): Promise<void> {
     .update(storePanelUsers)
     .set({ seenAt: now })
     .where(and(eq(storePanelUsers.storeId, row.id), sql`${storePanelUsers.seenAt} >= ${before}`));
-  await tx.update(stores).set({ siteSince: now, currencySince: now, currency }).where(eq(stores.id, row.id));
+  await tx
+    .update(stores)
+    .set({ siteSince: now, currencySince: now, currency })
+    .where(eq(stores.id, row.id));
 }
 
 /** Turning off always works (criterion 10). */

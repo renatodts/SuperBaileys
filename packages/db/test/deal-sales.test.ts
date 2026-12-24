@@ -738,12 +738,22 @@ describe('a store in another currency (128-store-currency criterion 10)', () => 
     expect(await claim()).toBeNull();
     await expect(status('won', open)).rejects.toMatchObject({ code: 'products_of_other_store' });
     // the products taken again: only what was typed now is a term of the sale
-    await items([['a', 5], ['b', 1]], agent, open);
+    await items(
+      [
+        ['a', 5],
+        ['b', 1],
+      ],
+      agent,
+      open,
+    );
     await expect(status('won', open)).rejects.toMatchObject({ code: 'products_of_other_store' });
     await items([['b', 2]], agent, open, { shippingCents: 20 });
     await status('won', open);
     const sent = await taken();
-    expect(sent).toMatchObject({ dealId: open, event: { data: { discountCents: 0, shippingCents: 20 } } });
+    expect(sent).toMatchObject({
+      dealId: open,
+      event: { data: { discountCents: 0, shippingCents: 20 } },
+    });
   });
 
   it('still tells a buyer who was waiting to be told', async () => {

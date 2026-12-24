@@ -95,13 +95,13 @@ turn a store on, and one with a store on cannot leave reais. The panel and the A
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                              |
-| ---------------- | -------- | ---------------------------------------------------------------------------------- |
-| Tenant isolation | yes      | `instance_settings` is read-only to the runtime role; no new table                 |
-| Error texts      | yes      | `other_currency` reworded, `store_needs_brl` removed                               |
+| Item             | Applies? | Where                                                                                 |
+| ---------------- | -------- | ------------------------------------------------------------------------------------- |
+| Tenant isolation | yes      | `instance_settings` is read-only to the runtime role; no new table                    |
+| Error texts      | yes      | `other_currency` reworded, `store_needs_brl` removed                                  |
 | Migration        | yes      | two columns, one with a default and one empty; the version in production ignores them |
-| Screen, copy     | yes      | amounts of orders; one sentence in both catalogs                                   |
-| Personal data    | yes      | the copy of a person's data says the currency                                      |
-| Deploy order     | yes      | an old worker refuses a store that is not in reais until it is replaced; no harm   |
-| Docs             | yes      | README, screenshots, store contract, user guide, AGENTS of store and db, decisions |
-| Decisions        | yes      | a new AD that amends AD-088 and AD-121                                             |
+| Screen, copy     | yes      | amounts of orders; one sentence in both catalogs                                      |
+| Personal data    | yes      | the copy of a person's data says the currency                                         |
+| Deploy order     | yes      | an old worker refuses a store that is not in reais until it is replaced; no harm      |
+| Docs             | yes      | README, screenshots, store contract, user guide, AGENTS of store and db, decisions    |
+| Decisions        | yes      | a new AD that amends AD-088 and AD-121                                                |

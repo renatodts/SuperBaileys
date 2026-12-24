@@ -170,7 +170,7 @@ export async function receiveOrder(
   };
 }
 
-/** What the amounts of an order are in: one kept before it was written is in reais (AD-147). */
+/** What the amounts of an order are in: one kept before it was written is in reais (AD-149). */
 export const currencyOf = (o: Pick<Row, 'data'>): string =>
   (o.data as Partial<StoreOrder>).currency ?? 'BRL';
 
