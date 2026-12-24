@@ -11,6 +11,7 @@ import {
   storeOrdersSchema,
   storeProductsSchema,
   storeVersionSchema,
+  withSafeLinks,
 } from './contract.js';
 
 /** Largest answer of a store: some thousands of products. */
@@ -131,7 +132,8 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
   const code = refusalOf(info.data, o);
   if (code) return { ok: false, code };
   if (!list.ok) return list;
-  return { ok: true, info: info.data, products: list.data.products };
+  const products = list.data.products.map((p) => withSafeLinks(p, o.simHosts));
+  return { ok: true, info: info.data, products };
 }
 
 /**

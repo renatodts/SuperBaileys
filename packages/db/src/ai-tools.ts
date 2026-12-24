@@ -12,6 +12,7 @@ import {
   isDefaultTool,
   KNOWLEDGE_TOOL,
   knowledgeToolSpec,
+  PRODUCTS_TOOL,
   resolveTools,
   SKILL_TOOL,
   SKILLS_PER_AGENT,
@@ -41,6 +42,7 @@ import {
   tags,
   workspaces,
 } from './schema.js';
+import { storeIsOn } from './stores.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // Tools of AI agents (18-ai-tools, AD-038): the instance settings every runtime reads, the
@@ -101,10 +103,15 @@ export const globalTools = (s: Pick<AiSettingsRow, 'disabledTools' | 'crmTools'>
 export const forcedOff = (row: { tools: string[]; toolsOff: string[] }): string[] =>
   row.toolsOff.filter((t) => !row.tools.includes(t));
 
-export type Unavailable = 'no_search_provider' | 'hidden';
+export type Unavailable = 'no_search_provider' | 'no_store' | 'hidden';
 
-/** Why no agent can use a tool right now, or null (criteria 1, 31). */
-export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | null {
+/** Why no agent of a workspace can use a tool right now, or null (criteria 1, 31). */
+export function unavailableReason(
+  id: ToolId,
+  s: AiSettingsRow,
+  storeOn: boolean,
+): Unavailable | null {
+  if (id === PRODUCTS_TOOL && !storeOn) return 'no_store';
   if (id === 'search_web') {
     if (!s.searchProvider) return 'no_search_provider';
     if (s.searchProvider === 'tavily' && !s.searchKey) return 'no_search_provider';
@@ -115,6 +122,7 @@ export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | n
 
 export const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
   hidden: 'Escondida neste workspace',
+  no_store: 'Ligue a loja virtual para usar esta ferramenta',
   no_search_provider: 'A busca na web precisa de um provedor configurado pelo administrador',
 };
 
@@ -146,8 +154,9 @@ export async function getHiddenTools(
   const h = await readHidden(tx, workspaceId);
   const settings = await readAiSettings(tx);
   const on = globalTools(settings);
+  const store = await storeIsOn(tx, workspaceId);
   return DEFAULT_TOOLS.map((id) => {
-    const r = unavailableReason(id, settings);
+    const r = unavailableReason(id, settings, store);
     return {
       id,
       label: TOOLS[id].label,
@@ -177,10 +186,14 @@ export interface ToolItem {
  * `GET /ai-tools` (criterion 1): every tool, CRM first, with what is available; `hidden` = the
  * default tools the workspace hid (35-mcp-servers criteria 25, 27).
  */
-export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new Set()): ToolItem[] {
+export function toolCatalog(
+  s: AiSettingsRow,
+  hidden: ReadonlySet<string>,
+  storeOn: boolean,
+): ToolItem[] {
   const on = globalTools(s);
   return [...CRM_TOOLS, ...DEFAULT_TOOLS].map((id) => {
-    const r = unavailableReason(id, s) ?? (hidden.has(id) ? 'hidden' : null);
+    const r = unavailableReason(id, s, storeOn) ?? (hidden.has(id) ? 'hidden' : null);
     return {
       id,
       label: TOOLS[id].label,
@@ -198,10 +211,11 @@ export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new 
 export function offeredTools(
   ticked: readonly string[],
   s: AiSettingsRow,
-  hidden: ReadonlySet<string> = new Set(),
+  hidden: ReadonlySet<string>,
+  storeOn: boolean,
 ): ToolId[] {
   return TOOL_IDS.filter(
-    (id) => ticked.includes(id) && unavailableReason(id, s) === null && !hidden.has(id),
+    (id) => ticked.includes(id) && unavailableReason(id, s, storeOn) === null && !hidden.has(id),
   );
 }
 
@@ -452,9 +466,12 @@ export async function toolSetup(
   const on = resolveTools(choice, globalTools(settings)).filter(
     (t) => !options.noCrm || !isCrmTool(t),
   );
-  const offered: string[] = offeredTools(on, settings, hidden?.tool).filter(
-    (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
-  );
+  const offered: string[] = offeredTools(
+    on,
+    settings,
+    hidden?.tool ?? new Set(),
+    on.includes(PRODUCTS_TOOL) && (await storeIsOn(tx, workspaceId)),
+  ).filter((t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool));
   // 36-knowledge-base criterion 8: no document, no search tool in this turn
   const titles = offered.includes(KNOWLEDGE_TOOL) ? await knowledgeTitles(tx, workspaceId) : [];
   if (titles.length === 0) {

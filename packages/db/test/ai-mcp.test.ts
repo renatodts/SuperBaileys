@@ -573,7 +573,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       expect(setup.offered).toEqual(['date_time']);
       expect(setup.skills).toEqual([]);
       const catalog = await inX(async (tx) =>
-        toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.x)).tool),
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.x)).tool, false),
       );
       expect(catalog.find((t) => t.id === 'calculator')).toMatchObject({
         available: false,

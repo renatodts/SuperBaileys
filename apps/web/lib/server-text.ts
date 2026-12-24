@@ -33,6 +33,7 @@ const TOOL: Record<string, MessageKey> = {
   calculator: 'server.calculator',
   read_page: 'server.readPage',
   search_knowledge: 'server.searchKnowledge',
+  search_products: 'server.searchProducts',
   search_web: 'server.searchWeb',
 };
 const ABOUT: Record<string, MessageKey> = {
@@ -48,6 +49,7 @@ const ABOUT: Record<string, MessageKey> = {
   calculator: 'server.calculatorAbout',
   read_page: 'server.readPageAbout',
   search_knowledge: 'server.searchKnowledgeAbout',
+  search_products: 'server.searchProductsAbout',
   search_web: 'server.searchWebAbout',
 };
 export const toolName = (tr: Translate, t: { id: string; label?: string }) =>
@@ -57,6 +59,7 @@ export const toolAbout = (tr: Translate, t: { id: string; about: string }) =>
 
 const REASON: Record<string, MessageKey> = {
   hidden: 'server.hidden',
+  no_store: 'server.noStore',
   no_search_provider: 'server.noSearchProvider',
   schema: 'server.mcpSchema',
   name: 'server.mcpName',

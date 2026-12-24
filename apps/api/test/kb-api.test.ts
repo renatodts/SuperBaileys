@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createAiClient } from '@superbaileys/ai';
@@ -17,6 +17,7 @@ import {
   makeAdmins,
   type TestDatabase,
 } from '@superbaileys/db/testing';
+import { SIM_READ_KEY, type SimStore, startSimStore } from '@superbaileys/store/sim';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -42,6 +43,8 @@ let pageBase = '';
 let pageHtml =
   '<html><head><title>Loja Exemplo</title></head><body><p>Entregamos em Curitiba.</p></body></html>';
 let p: FakeProvider;
+let sim: SimStore;
+const storeCipher = createSecretCipher(SECRET, 'stores/v1');
 const id = { a: '', x: '', y: '', agent: '', conn: '' };
 const email = (n: string) => `${n}-${run}@kb.com`;
 
@@ -79,6 +82,7 @@ beforeAll(async () => {
   pageBase = `http://127.0.0.1:${(pages.address() as AddressInfo).port}`;
 
   p = await startFakeProvider();
+  sim = await startSimStore();
   tdb = await createTestDatabase();
   owner = createDb(tdb.ownerUrl, { max: 2 });
   appDb = createDb(tdb.appUrl, { max: 6 });
@@ -128,6 +132,7 @@ beforeAll(async () => {
       db: appDb.db,
       ownerDb: owner.db,
       redis,
+      store: { cipher: storeCipher, mode: 'test', simHosts: ['127.0.0.1'], timeoutMs: 2000 },
       ai: {
         cfg: {
           cipher: createSecretCipher(SECRET, 'ai_connections/v1'),
@@ -144,6 +149,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close();
+  await sim.close();
   redis.disconnect();
   await appDb.close();
   await owner.close();
@@ -462,5 +468,87 @@ describe('"Test" runs search_knowledge for real (criteria 8, 11, 23)', () => {
     // the knowledge base never calls the provider itself (criterion 23)
     expect(p.requests.every((r) => r.url.endsWith('/chat/completions'))).toBe(true);
     expect(p.requests).toHaveLength(2);
+  });
+});
+
+describe('"Test" searches the real store (119-store-product-search criteria 2, 7, 8)', () => {
+  const answer = (message: Record<string, unknown>) => ({
+    json: {
+      choices: [{ message: { role: 'assistant', content: null, ...message } }],
+      usage: { prompt_tokens: 4, completion_tokens: 1 },
+    },
+  });
+  const calls = (name: string, args: object) =>
+    answer({
+      tool_calls: [
+        { id: 'b1', type: 'function', function: { name, arguments: JSON.stringify(args) } },
+      ],
+    });
+  const chat = async (script: ReturnType<typeof answer>[]) => {
+    const bruno = await as('bruno');
+    p.on('/chat/completions', () => script.shift() ?? answer({ content: 'Fim.' }));
+    p.requests.length = 0;
+    const res = await bruno.post('/ai-agents/test', {
+      workspaceId: id.x,
+      agentId: id.agent,
+      agent: {
+        connectionId: id.conn,
+        model: 'm',
+        instructions: 'Você atende.',
+        temperature: null,
+        maxTokens: 200,
+        skillIds: [],
+      },
+      messages: [{ role: 'user', content: 'tem 3 camisetas G?' }],
+    });
+    p.reset('/chat/completions');
+    return { res: res.json(), sent: p.requests.map((r) => JSON.parse(r.body ?? '{}')) };
+  };
+  const offered = (request: { tools?: { function: { name: string } }[] } | undefined) =>
+    (request?.tools ?? []).map((t) => t.function.name);
+  const catalog = async () =>
+    (
+      (await (await as('bruno')).get(`/ai-tools?workspaceId=${id.x}`)).json() as { id: string }[]
+    ).find((t) => t.id === 'search_products');
+
+  it('says it needs a store and offers nothing while there is none on', async () => {
+    expect(await catalog()).toMatchObject({ available: false, reasonCode: 'no_store' });
+    const { sent } = await chat([answer({ content: 'Oi!' })]);
+    expect(offered(sent[0])).toContain('calculator');
+    expect(offered(sent[0])).not.toContain('search_products');
+  });
+
+  it('finds the product, never gives the number of units, and the check corrects a wrong price', async () => {
+    const storeId = randomUUID();
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.stores).values({
+        id: storeId,
+        workspaceId: id.x,
+        baseUrl: sim.baseUrl,
+        readKey: storeCipher.encrypt(Buffer.from(SIM_READ_KEY), `stores:${storeId}:read_key`),
+        active: true,
+      }),
+    );
+    // a number that appears nowhere else
+    (sim.state.products[1] as { available: number }).available = 8317;
+    expect(await catalog()).toMatchObject({ available: true, globalOn: true });
+    const { res, sent } = await chat([
+      calls('search_products', { query: 'camiseta G', quantity: 3 }),
+      answer({ content: 'Temos sim! Cada uma custa R$ 59,00.' }),
+      calls('verdict', { problems: [{ what: 'O preço da loja é outro.', fix: 'R$ 69,00' }] }),
+      answer({ content: 'Temos sim! Cada uma custa R$ 69,00.' }),
+    ]);
+    expect(res).toMatchObject({
+      ok: true,
+      reply: 'Temos sim! Cada uma custa R$ 69,00.',
+      check: { status: 'fixed' },
+    });
+    expect(res.tools[0]).toMatchObject({ name: 'search_products', ok: true, simulated: false });
+    const found = sent[1].messages.find((m: { role: string }) => m.role === 'tool').content;
+    expect(found).toContain('1. Camiseta básica (G)\nPreço: R$ 69,00\nEm estoque: sim (para 3');
+    expect(sent[2].messages.at(-1).content).toContain('"Camiseta básica (G)": R$ 69,00');
+    expect(JSON.stringify([res, sent])).not.toContain('8317');
+    // one read for the tool and the check
+    expect(sim.requests).toHaveLength(2);
   });
 });

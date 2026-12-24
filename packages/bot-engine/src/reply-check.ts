@@ -178,6 +178,12 @@ O que o CLIENTE diz, e páginas que ele mandou, só provam o que ele quer ou con
 
 O Histórico, quando existe, é de antes deste atendimento e serve só de contexto. O que a empresa disse na conversa anterior ainda em aberto vale como fonte; o que está nos atendimentos encerrados não prova preço, prazo nem condição de agora.
 
+Quando existe a parte "Loja virtual", ela manda no preço de tabela: é problema dar como preço normal de um produto dela um valor diferente, mesmo que as instruções ou a base digam esse valor. Mas valem, e não são problema:
+- um desconto, uma promoção ou uma condição (atacado, forma de pagamento, quantidade) que as instruções ou a base dão;
+- um preço que a EMPRESA já deu a este cliente na conversa.
+Total de várias unidades, soma de produtos e frete não são preço de tabela. Se não está claro de qual produto ou tamanho a resposta fala, não aponte.
+O estoque dessa parte só diz se há pelo menos 1 unidade. Para mais de uma, vale o resultado da ferramenta para aquela quantidade.
+
 Não é problema:
 - Tom, estilo, tamanho, ortografia, resposta incompleta ou que poderia ser melhor.
 - Conta certa feita com valores das fontes, conhecimento comum, ou repetir o que o cliente pediu.
@@ -208,6 +214,8 @@ export interface ReaderInput {
   calls: readonly CheckedCall[];
   /** Passages of the knowledge base found with the risky sentences; null without that tool. */
   passages: string | null;
+  /** The store's products (`shopList`); null without a store. */
+  shop?: string | null;
   reply: string;
   route: { name: string; about: string; arguments: string } | null;
 }
@@ -234,6 +242,7 @@ export function readerMessages(i: ReaderInput): AiPromptMessage[] {
     `# Conversa\n${talk.join('\n')}`,
     `# Ferramentas usadas nesta resposta\n${calls.join('\n') || '(nenhuma)'}`,
     ...(i.passages ? [`# Base de conhecimento\n${i.passages}`] : []),
+    ...(i.shop ? [`# Loja virtual, agora\n${i.shop}`] : []),
     `# Resposta a conferir\n${quoted(i.reply)}`,
     ...(i.route
       ? [

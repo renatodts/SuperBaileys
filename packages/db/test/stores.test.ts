@@ -372,6 +372,9 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
   priceCents: 1000,
   status: 'open',
   available: null,
+  description: null,
+  imageUrl: null,
+  productUrl: null,
   ...over,
 });
 

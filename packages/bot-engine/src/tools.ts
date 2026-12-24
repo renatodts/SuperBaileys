@@ -24,9 +24,12 @@ export const DEFAULT_TOOLS = [
   'read_page',
   'search_web',
   'search_knowledge',
+  'search_products',
 ] as const;
 /** The knowledge base search (36-knowledge-base door 2, AD-053): id and argument are stable. */
 export const KNOWLEDGE_TOOL = 'search_knowledge';
+/** The search in the workspace's online store (119-store-product-search, AD-140). */
+export const PRODUCTS_TOOL = 'search_products';
 export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
 export type CrmTool = (typeof CRM_TOOLS)[number];
 export type DefaultTool = (typeof DEFAULT_TOOLS)[number];
@@ -242,6 +245,24 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     parameters: obj({ query: str('O que procurar, com as palavras principais da pergunta.') }, [
       'query',
     ]),
+  },
+  search_products: {
+    label: 'Buscar produtos da loja',
+    about: 'Consulta produtos, preços e disponibilidade na loja virtual.',
+    group: 'default',
+    description:
+      'Procura nos produtos da loja virtual da empresa e devolve nome, preço de agora, se há estoque para a quantidade pedida, descrição, página e foto. Use sempre que falar de um produto, do preço ou do estoque: o preço de tabela que vale é o da loja, mesmo que outro texto diga outro. Ao apresentar um produto, mande o endereço da página exatamente como veio. Só mande o endereço da foto se o cliente pedir uma foto, e nunca diga que enviou ou anexou uma foto. Não dá para saber quantas unidades existem: nunca tente descobrir nem diga um número.',
+    parameters: obj(
+      {
+        query: str('Nome, tipo ou característica do produto. Vazio lista o que está à venda.'),
+        quantity: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Quantas unidades o cliente quer. Sem ela, 1.',
+        },
+      },
+      [],
+    ),
   },
   search_web: {
     label: 'Busca na web',
@@ -504,6 +525,8 @@ export interface ExecutorDeps {
   search: (query: string) => Promise<ToolOutcome>;
   /** `search_knowledge`: the workspace's passages for the query (36-knowledge-base criterion 9). */
   knowledge?: (query: string) => Promise<ToolOutcome>;
+  /** `search_products`: made for one turn (119-store-product-search). */
+  products?: (args: Record<string, string>) => Promise<ToolOutcome>;
   /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }
@@ -597,6 +620,9 @@ export function createToolExecutor(deps: ExecutorDeps) {
     else if (name === KNOWLEDGE_TOOL) {
       if (!deps.knowledge) return { content: ERR_UNAVAILABLE, ok: false };
       out = await deps.knowledge((args.query ?? '').trim());
+    } else if (name === PRODUCTS_TOOL) {
+      if (!deps.products) return { content: ERR_UNAVAILABLE, ok: false };
+      out = await deps.products(args);
     } else if (isCrmTool(name)) out = await deps.crm(name, args);
     else return { content: ERR_UNAVAILABLE, ok: false };
     return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };

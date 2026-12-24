@@ -391,6 +391,7 @@ export async function recipientsOf(tx: Tx, workspaceId: string): Promise<Recipie
     agents.flatMap((a) => resolveTools(a, globalTools(instance))),
     instance,
     hidden.tool,
+    shops.length > 0,
   );
   const all: Recipient[] = [
     ...agents.map((a) => ({ kind: 'ai' as const, name: a.name, host: hostOf(a.url) })),

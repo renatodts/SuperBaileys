@@ -75,6 +75,7 @@ import {
   waNumbers,
   workspaces,
 } from './schema.js';
+import { storeIsOn } from './stores.js';
 
 // The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
 // of a proposal (always rolled back), "Apply" and its undo. Everything goes through the editors'
@@ -285,7 +286,7 @@ export async function builderCatalog(
     flows,
     agents,
     models: await builderModels(tx, a, cfg, workspaceId),
-    tools: toolCatalog(settings, hidden.tool)
+    tools: toolCatalog(settings, hidden.tool, await storeIsOn(tx, workspaceId))
       // a default tool the workspace hid is not offered at all; one that lacks setup says why
       .filter((t) => !t.hidden)
       .map((t) => ({
@@ -499,7 +500,7 @@ async function assertAddedPicks(
   const added = (patch.skillIds ?? []).filter((s) => !stored?.skillIds.includes(s));
   if (added.some((s) => hidden.skill.has(s))) throw new InboxError(400, 'invalid_skills');
   const offered = new Set<string>(
-    toolCatalog(settings, hidden.tool)
+    toolCatalog(settings, hidden.tool, await storeIsOn(tx, workspaceId))
       .filter((t) => t.available)
       .map((t) => t.id),
   );

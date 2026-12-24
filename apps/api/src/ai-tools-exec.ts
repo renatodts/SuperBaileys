@@ -73,6 +73,8 @@ export function testExecutor(input: {
   io: TestToolIo;
   /** 36-knowledge-base criterion 11: the real search, read only. */
   knowledge?: (query: string) => Promise<ToolOutcome>;
+  /** The real store, read only (119-store-product-search criterion 7). */
+  products?: (args: Record<string, string>) => Promise<ToolOutcome>;
   /** 35-mcp-servers criterion 20: real read-only workspace tools, the rest simulated. */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }) {
@@ -85,12 +87,13 @@ export function testExecutor(input: {
     readPage: input.io.readPage,
     search: input.io.search,
     ...(input.knowledge ? { knowledge: input.knowledge } : {}),
+    ...(input.products ? { products: input.products } : {}),
     ...(input.mcp ? { mcp: input.mcp } : {}),
   });
 }
 
 /** Tools whose result says why the AI answered so, and is nobody's private text (116 criterion 4). */
-const DETAILED = new Set(['search_knowledge', 'read_page', 'search_web']);
+const DETAILED = new Set(['search_knowledge', 'search_products', 'read_page', 'search_web']);
 const DETAIL_MAX = 2000;
 
 /** What those tools returned, longer than their line; by the order of the calls. */

@@ -23,6 +23,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
 - `src/reply-check.ts` - which answers are read again before they leave, what the reader is told, the notice of the correction and the texts when it fails (AD-137)
 - `src/tools.ts` - tool catalog, `resolveTools` (what an agent has on: forced or by the global default, AD-120), pure tools (date and time, calculator), executor
+- `src/products.ts` - the store's products for an agent: search, the text of `search_products`, the list for the check (AD-140); the only place that writes a product as text
 - `src/tool-names.ts` - the only place with the tools' old names: maps ids at rest, older panels' lists, planned writes and calls (AD-115)
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
 - `src/mcp-tools.ts` - MCP model names, specs, labels, call keys and the texts the model reads (AD-052)

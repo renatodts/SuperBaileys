@@ -30,6 +30,7 @@ import {
   WA_QUEUES,
   waSendQueueName,
 } from '@superbaileys/shared';
+import { SIM_READ_KEY, startSimStore } from '@superbaileys/store/sim';
 import { type Job, Queue, type Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
@@ -86,7 +87,7 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   // an agent here has only the tools it forces on: the global default is off (AD-120)
   await owner.db.execute(sql`insert into ai_settings (id, disabled_tools)
-      values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base}')
+      values (1, '{data_hora,calculadora,ler_pagina,buscar_na_web,buscar_na_base,search_products}')
       on conflict (id) do update set disabled_tools = excluded.disabled_tools`);
   app = createDb(tdb.appUrl, { max: 4 });
   const workspaceId = await withSystem(owner.db, async (tx) => {
@@ -292,6 +293,77 @@ describe('the AI step in the worker', () => {
       completionTokens: 5,
       outcome: 'ok',
     });
+  });
+
+  it('looks a product up in the store of the workspace (119 criteria 2, 6)', async () => {
+    const sim = await startSimStore();
+    const storeCipher = createSecretCipher('y'.repeat(40), 'stores/v1');
+    const storeId = randomUUID();
+    const force = (tools: 'search_products'[]) =>
+      withSystem(owner.db, (tx) =>
+        tx.update(schema.aiAgents).set({ tools }).where(eq(schema.aiAgents.id, aiAgentId)),
+      );
+    await force(['search_products']);
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.stores).values({
+        id: storeId,
+        workspaceId: number.workspaceId,
+        baseUrl: sim.baseUrl,
+        readKey: storeCipher.encrypt(Buffer.from(SIM_READ_KEY), `stores:${storeId}:read_key`),
+        active: true,
+      }),
+    );
+    const failed: string[] = [];
+    const store = {
+      cipher: storeCipher,
+      client: { mode: 'test' as const, simHosts: ['127.0.0.1'], timeoutMs: 1000 },
+      onFail: (id: string, code: string) => failed.push(`${id} ${code}`),
+    };
+    const turn = async () => {
+      let n = 0;
+      provider.on('/chat/completions', () => ({
+        json: {
+          choices: [
+            {
+              message:
+                ++n === 1
+                  ? {
+                      role: 'assistant',
+                      content: null,
+                      tool_calls: [
+                        {
+                          id: 'c1',
+                          type: 'function',
+                          function: { name: 'search_products', arguments: '{"query":"caneca"}' },
+                        },
+                      ],
+                    }
+                  : { role: 'assistant', content: 'Temos canecas!' },
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 5 },
+        },
+      }));
+      provider.requests.length = 0;
+      const job = await direct(phone(), 'tem caneca?');
+      expect(await processBotAi(app.db, job, { ...options(), store })).toMatchObject({
+        status: 'reply',
+      });
+      const body = JSON.parse(provider.requests[1]?.body ?? '{}');
+      return body.messages.find((m: { role: string }) => m.role === 'tool').content;
+    };
+    try {
+      expect(await turn()).toContain('Caneca de cerâmica (300 ml)\nPreço: R$ 42,50');
+      sim.state.fault = 503;
+      expect(await turn()).toContain('erro: a loja não respondeu agora');
+      expect(failed).toEqual([`${storeId} busy`]);
+    } finally {
+      await withSystem(owner.db, (tx) =>
+        tx.delete(schema.stores).where(eq(schema.stores.id, storeId)),
+      );
+      await force([]);
+      await sim.close();
+    }
   });
 
   it('two provider failures hand off as ai_error, each call metered (18)', async () => {

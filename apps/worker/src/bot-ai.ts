@@ -21,6 +21,7 @@ import {
   currentCall,
   isRouteCall,
   limitedSearch,
+  productSearch,
   readAiAnswer,
   readLinkedPage,
   type ToolOutcome,
@@ -30,6 +31,7 @@ import {
   type AiCall,
   type AiResult,
   type AuthCipher,
+  activeStore,
   applyAiTurn,
   applyDealFill,
   type BotOutcome,
@@ -58,6 +60,7 @@ import {
   botMcpSchema,
   takeSlot,
 } from '@superbaileys/shared';
+import { type StoreClientOptions, storeLook } from '@superbaileys/store';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
@@ -87,6 +90,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   tools?: TurnToolIo;
   /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "unavailable". */
   mcp?: McpTurnOptions;
+  /** The workspace's store (119-store-product-search); absent = its tool answers an error. */
+  store?: TurnStore;
   /** The customers' photos (76-ai-vision); absent = they stay as markers. */
   readPhoto?: PhotoReader;
   /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
@@ -152,6 +157,15 @@ export function webTools(o: {
       });
     },
   };
+}
+
+/** What a turn reads of the workspace's store: the key's cipher and how its client behaves. */
+export interface TurnStore {
+  /** HKDF info `stores/v1`. */
+  cipher: AuthCipher;
+  client: StoreClientOptions;
+  /** Ids and codes only (criterion 6). */
+  onFail?: (storeId: string, code: string) => void;
 }
 
 export type BotAiStatus = 'busy' | 'wait' | 'skip' | 'done' | 'reply' | 'route' | 'error';
@@ -284,6 +298,19 @@ export async function processBotAi(
       withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) =>
         searchKnowledge(tx, ref.workspaceId, query),
       );
+    const { store } = options;
+    // one read for the turn, the tool's and the check's (119-store-product-search criterion 6)
+    const shop = store
+      ? storeLook({
+          open: () =>
+            withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) =>
+              activeStore(tx, store.cipher, ref.workspaceId),
+            ),
+          redis: options.redis,
+          client: store.client,
+          ...(store.onFail ? { onFail: store.onFail } : {}),
+        })
+      : undefined;
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
@@ -325,6 +352,7 @@ export async function processBotAi(
       },
       // 36-knowledge-base criteria 9, 12: read only, under the conversation's tenant
       knowledge: async (query) => ({ content: await knowledge(query), ok: true }),
+      ...(shop ? { products: productSearch(shop) } : {}),
       ...(turnMcp
         ? {
             mcp: async (name: string, args: Record<string, unknown>) => {
@@ -363,6 +391,7 @@ export async function processBotAi(
               tokensLeft: call.checkTokensLeft,
               readOnlyMcp: new Set(call.mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
               knowledge,
+              ...(shop ? { shop } : {}),
               current: () => turnIsCurrent(db, ref),
               onCall: (u) => recordBotUsage(db, { ...usage, ...u }, new Date(), 'check'),
             },

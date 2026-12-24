@@ -13,6 +13,7 @@ export * from './hours.js';
 export * from './http.js';
 export * from './mcp-tools.js';
 export * from './photos.js';
+export * from './products.js';
 export * from './reply-check.js';
 export * from './run.js';
 export * from './text.js';

@@ -185,3 +185,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-133 - A chat scrolls only its messages (`ChatScroll` of `@superbaileys/ui`): the box stays in place, new messages are followed, who scrolled up stays and gets "New messages"
 - AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on
+- AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked

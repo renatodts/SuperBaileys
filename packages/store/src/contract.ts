@@ -13,6 +13,15 @@ const CENTS_MAX = 99_999_999_999;
 /** A database text cannot hold a NUL. */
 const noNul = (s: string) => !s.includes('\u0000');
 
+/** One line of text that a database can hold, cut to `max`. */
+const line = (s: string, max: number) =>
+  s
+    .slice(0, max)
+    .replace(/[\p{Cc}\p{Cs}]+/gu, ' ')
+    .trim();
+/** Never cut: a part of an address opens something else. */
+const softUrl = z.string().max(2000).nullable().catch(null);
+
 /** Read before the rest: a store of another version may write the rest in another way. */
 export const storeVersionSchema = z.object({ contract: z.string().max(20) });
 
@@ -41,6 +50,16 @@ export const storeProductSchema = z.object({
   status: z.enum(['open', 'sold_out', 'off']),
   /** Units left; null when the store does not count this product. */
   available: z.number().int().min(0).nullable(),
+  /** The three below may be missing: a store without them still sells (119-store-product-search). */
+  description: z
+    .string()
+    .nullable()
+    .catch(null)
+    .transform((v) => (v && line(v, 1000)) || null),
+  /** Of this variant, or of the product. */
+  imageUrl: softUrl,
+  /** The public page, open on this variant; used exactly as it comes. */
+  productUrl: softUrl,
 });
 export type StoreProduct = z.infer<typeof storeProductSchema>;
 
@@ -139,12 +158,6 @@ export type StoreChange = (SaleEvent | ContactEvent) & { timestamp: string };
 export const ORDER_STATUSES = ['awaiting_payment', 'paid', 'expired', 'canceled'] as const;
 export const ORDER_STAGES = ['paid', 'preparing', 'sent', 'undelivered', 'delivered'] as const;
 
-/** One line of text that a database can hold, cut to `max`. */
-const line = (s: string, max: number) =>
-  s
-    .slice(0, max)
-    .replace(/[\p{Cc}\p{Cs}]+/gu, ' ')
-    .trim();
 /**
  * A 400 is never repeated, so only what identifies an order may refuse it: any other odd field is empty
  * or cut (71-store-orders criterion 7).
@@ -162,9 +175,6 @@ const time = z.iso.datetime({ offset: true }).refine((t) => {
   return year >= 1 && year <= 9999;
 });
 const softTime = time.nullable().catch(null);
-/** Never cut: a part of an address opens something else. */
-const softUrl = z.string().max(2000).nullable().catch(null);
-
 const softObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).nullable().catch(null);
 
 export const storeOrderSchema = z.object({
@@ -228,6 +238,16 @@ export function isLink(link: string, simHosts: readonly string[]): boolean {
   return url.protocol === 'https:' || (url.protocol === 'http:' && simHosts.includes(url.hostname));
 }
 
+const safeLink = (url: string | null, simHosts: readonly string[]) =>
+  url && isLink(url, simHosts) ? url : null;
+
+/** A product without the addresses that nobody should open. */
+export const withSafeLinks = (p: StoreProduct, simHosts: readonly string[] = []): StoreProduct => ({
+  ...p,
+  imageUrl: safeLink(p.imageUrl, simHosts),
+  productUrl: safeLink(p.productUrl, simHosts),
+});
+
 /** An order as the store gives it; an address that the panel must not open is dropped. */
 function readOrder(
   data: unknown,
@@ -238,13 +258,12 @@ function readOrder(
     return { ok: false, field: ['data', ...(parsed.error.issues[0]?.path ?? [])].join('.') };
   }
   const { panelUrl, tracking, ...rest } = parsed.data;
-  const safe = (url: string | null) => (url && isLink(url, simHosts) ? url : null);
   return {
     ok: true,
     order: {
       ...rest,
-      panelUrl: safe(panelUrl),
-      tracking: tracking && { ...tracking, url: safe(tracking.url) },
+      panelUrl: safeLink(panelUrl, simHosts),
+      tracking: tracking && { ...tracking, url: safeLink(tracking.url, simHosts) },
     },
   };
 }

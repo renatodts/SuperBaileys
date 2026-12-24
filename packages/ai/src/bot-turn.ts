@@ -9,14 +9,17 @@ import {
   handOffSummary,
   KNOWLEDGE_TOOL,
   needsCheck,
+  PRODUCTS_TOOL,
   type ReplyCheck,
   type ReplyProblem,
   readCorrection,
   readerMessages,
   readReplyVerdict,
   riskySentences,
+  type ShopLook,
   SUMMARY_ARG,
   settleFollowUp,
+  shopList,
   VERDICT_TOOL,
 } from '@superbaileys/bot-engine';
 import { type ChatMessage, type ChatResult, withoutImages } from './client.js';
@@ -55,6 +58,8 @@ export interface BotTurnInput extends Omit<LoopInput, 'followUp' | 'rename' | 'c
     readOnlyMcp: ReadonlySet<string>;
     /** The knowledge base, when the agent has it. */
     knowledge?: (query: string) => Promise<string>;
+    /** The store of the workspace, as this turn read it or reads it now (AD-140). */
+    shop?: ShopLook;
     /** Whether the turn is still the conversation's current one; asked before each step. */
     current?: () => Promise<boolean>;
     /** One usage row for each call of the check. */
@@ -217,6 +222,7 @@ async function readReply(
     check.knowledge && tools.some((t) => t.name === KNOWLEDGE_TOOL)
       ? await check.knowledge(query)
       : null;
+  const shop = await shopPart(input, check.shop, answer.text);
   const route = routeOf(input, answer);
   const about = tools.find((t) => t.name === route?.name)?.description ?? '';
   const t0 = now();
@@ -231,6 +237,7 @@ async function readReply(
         })),
         calls,
         passages,
+        shop,
         reply: answer.text,
         route: route ? { ...route, about } : null,
       }),
@@ -256,6 +263,20 @@ async function readReply(
     outcome: 'ok',
   });
   return readReplyVerdict(r.toolCalls);
+}
+
+/** The store's products for the reader; null when the turn has no store or it does not answer. */
+async function shopPart(
+  input: BotTurnInput,
+  look: ShopLook | undefined,
+  reply: string,
+): Promise<string | null> {
+  if (!look || !(input.request.tools ?? []).some((t) => t.name === PRODUCTS_TOOL)) return null;
+  const r = await look();
+  if (!r.ok) return null;
+  const customer = input.request.messages.filter((m) => m.role === 'user').slice(-3);
+  const said = withoutImages(customer).map(contentText);
+  return shopList(r.products, [reply, ...said].join(' '));
 }
 
 /** The agent answers once more, from what it already knows, with tools that change nothing. */

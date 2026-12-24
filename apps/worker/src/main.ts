@@ -135,6 +135,12 @@ runMain(logger, async () => {
       settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
       web: webOptions(config.AI_PRIVATE_HOSTS),
     }),
+    // 119-store-product-search: store ids and codes only
+    store: {
+      cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
+      client: { mode: config.STORE_MODE, simHosts: parseSimHosts(config.STORE_SIM_HOSTS) },
+      onFail: (storeId, code) => logger.warn({ storeId, code }, 'store not read for an AI turn'),
+    },
     // 35-mcp-servers criterion 22: server id, tool and code only
     mcp: {
       ...mcpTurnOptions({

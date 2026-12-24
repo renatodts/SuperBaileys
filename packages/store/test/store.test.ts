@@ -45,6 +45,33 @@ describe('readStore', () => {
     expect(await read()).toEqual({ ok: false, code: 'invalid_answer' });
   });
 
+  it('keeps a product whose description or addresses are missing or wrong (119 criterion 1)', async () => {
+    const texts = async (over: Record<string, unknown>) => {
+      sim.reset();
+      const p = sim.state.products[0] as object;
+      for (const key of ['description', 'imageUrl', 'productUrl']) Reflect.deleteProperty(p, key);
+      Object.assign(p, over);
+      const r = await read();
+      const got = r.ok ? r.products[0] : undefined;
+      return [got?.description, got?.imageUrl, got?.productUrl];
+    };
+    expect(await texts({})).toEqual([null, null, null]);
+    expect(await texts({ description: 7, imageUrl: {}, productUrl: null })).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    const page = 'https://loja.example.com/velas/calma?tamanho=100-g';
+    expect(
+      await texts({
+        description: ' Aroma: x.\nCera\u0000y ',
+        imageUrl: 'javascript:a',
+        productUrl: page,
+      }),
+    ).toEqual(['Aroma: x. Cera y', null, page]);
+    expect((await texts({ description: 'a'.repeat(1500) }))[0]).toHaveLength(1000);
+  });
+
   it.each([
     [401, 'unauthorized'],
     [403, 'unauthorized'],

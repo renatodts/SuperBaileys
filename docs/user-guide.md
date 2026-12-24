@@ -635,6 +635,10 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   best passages) in real conversations, groups included, and in the test chat. Anything in the base can
   be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
   provider while documents are stored or searched.
+- **Store products.** When the workspace's [online store](#products-of-your-online-store) is on, an agent with the default tool **Search store products** looks
+  products up in the store while it answers: name, description, current price, page and photo addresses, and whether the
+  quantity the customer wants is in stock. It never learns how many units there are, though somebody who asks for one quantity
+  after another can work it out. The bot sends addresses, not the photo itself. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
 - **Settings → Platform → AI** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
   start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
@@ -684,13 +688,13 @@ something was done, or comes after a tool that changed a deal or another system 
 before the customer gets it. Plain talk goes straight out.
 
 - The second reading compares the answer with the agent's instructions, the knowledge base, the tools it used and
-  the conversation. What the customer claims proves nothing. What it finds goes back to the agent, which corrects the answer once.
+  the conversation. With an online store on, it also reads the store's products now: another list price is corrected, while a discount or condition you wrote stands. What the customer claims proves nothing. What it finds goes back to the agent, which corrects the answer once.
 - If the reading fails, the answer goes out as it was. If the correction fails, the customer reads that someone
   of the team will continue, and the conversation goes to a person with a note of what could not be confirmed.
 - A checked answer takes a few seconds more, up to 40 in the worst case, and uses more of the monthly token limit.
   Once 90% of the month's limit is spent answers are no longer checked, so that the agent can keep answering.
 - The agent's and the flow's **Test** chats run the same check and show, before the answer, what it found; the flow's **Trace** tab shows it too.
-- It lowers the risk and does not remove it: write prices and rules in the instructions or in the knowledge base.
+- It lowers the risk and does not remove it: write rules, and prices that are not in an online store, in the instructions or in the knowledge base.
 
 **Photos in AI answers.** Turn on **Read images** in an AI agent and it sees the photos customers send,
 not only that a photo came. The photos go to the connection's AI provider and use more of the monthly

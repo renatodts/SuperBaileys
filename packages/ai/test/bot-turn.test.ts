@@ -125,6 +125,38 @@ describe('runBotTurn', () => {
     expect(r.check).toEqual({ status: 'skipped', problems: [], reason: 'failed' });
   });
 
+  it('gives the reader the store of the turn, only when its tool is offered (119 criteria 8, 9)', async () => {
+    const product = {
+      variantId: 'v',
+      name: 'X2',
+      variant: '',
+      priceCents: 8900,
+      status: 'open' as const,
+      available: 41,
+      description: null,
+      imageUrl: null,
+      productUrl: null,
+    };
+    let looks = 0;
+    const shop = async () => {
+      looks += 1;
+      return { ok: true as const, products: [product] };
+    };
+    const seen = async (over: Partial<NonNullable<BotTurnInput['check']>>, tools?: string[]) =>
+      String(
+        (await play([says(PRICE), verdict()], over, tools)).asked[1]?.messages.at(-1)?.content,
+      );
+    const tools = ['hand_off', 'search_products'];
+    const read = await seen({ shop }, tools);
+    expect(read).toContain('"X2": R$ 89,00, pelo menos 1 unidade em estoque: sim');
+    expect(read).not.toContain('41');
+    expect(looks).toBe(1);
+    expect(await seen({ shop })).not.toContain('R$ 89,00');
+    expect(looks).toBe(1);
+    const down = await seen({ shop: async () => ({ ok: false, code: 'timeout' }) }, tools);
+    expect(down).not.toContain('Loja virtual');
+  });
+
   it('checks nothing once the month is nearly spent (6)', async () => {
     const { r, asked } = await play([says(PRICE)], { tokensLeft: 15 });
     expect(asked).toHaveLength(1);
