@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the version that installs update from (AD-146): the highest vX.Y.Z below VERSION whose images are
+# Prints the version that installs update from (AD-147): the highest vX.Y.Z below VERSION whose images are
 # published, or the highest of all without VERSION. Reads every tag name of the repository from stdin. A version
 # that was tagged and never came out has no images and is passed over; a registry that does not answer is an error.
 # Env: PREFIX (as in build.sh), VERSION (v1.2.3 or v1.2.3-rc.1).

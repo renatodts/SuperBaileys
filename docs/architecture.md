@@ -82,6 +82,14 @@ as `wa.group.update` on `wa-group-update` (on session open, on group events and 
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
 once, other group files only when an agent asks for them (AD-043).
 
+### Search of the inbox (AD-147)
+
+`POST /search/{conversations,contacts,messages}` read inside `withTenant`. Messages go through `search_messages()`,
+a `SECURITY DEFINER` function that returns ids of the caller's workspaces, because row level security keeps PostgreSQL
+from using the index `messages_search_idx`; the rows are then read again under it. The api builds that index after it
+starts (`ensureSearchIndex`, one process at a time, nothing locked) and tries again if it fails; until it is there the
+search of messages answers `search_preparing`, and the other two work.
+
 ### Departments (AD-076)
 
 A department was called an inbox queue: the tables, the columns and the JSON at rest keep that name until
@@ -332,7 +340,7 @@ flowchart LR
    tokens; Postgres, Redis and S3 of each are never deployed by CI.
 2. `verify`: Postgres, four Redis and SeaweedFS in Docker; `e2e`, in parallel: the browser tests, a
    compose project for each screen size. A newer push to `main` cancels both for the older one (AD-114), never a tag's. The deploy jobs need both green (AD-040).
-   `update` (AD-146), only for a version tag: `update-test.yml` builds the images, installs the version before with data,
+   `update` (AD-147), only for a version tag: `update-test.yml` builds the images, installs the version before with data,
    updates it and goes back (`infra/images/update.mjs`). Production and `images` need it green.
 3. `deploy.sh` deploys only the run's commit and pins each app's Git Commit SHA to it before queueing
    (AD-049), so a Redeploy in Coolify rebuilds the last deployed commit. On `main` it stops when `main`

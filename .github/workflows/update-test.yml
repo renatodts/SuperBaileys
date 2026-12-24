@@ -1,4 +1,4 @@
-# Updates an install that has data from the version before to the commit of this run, and goes back (AD-146).
+# Updates an install that has data from the version before to the commit of this run, and goes back (AD-147).
 # ci.yml calls it for a version tag, before production and before the images. Never for a commit or a pull request.
 # By hand (Actions, "update test", Run workflow) it tries any branch: do it on main before creating a tag.
 # It publishes nothing and reads no secret: the images of the version before are public.

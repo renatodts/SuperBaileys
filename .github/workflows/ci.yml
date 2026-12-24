@@ -131,7 +131,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-  # A version is updated from the one before, with data in it, before production and anybody else gets it (AD-146).
+  # A version is updated from the one before, with data in it, before production and anybody else gets it (AD-147).
   # Version tags only, candidates too: a commit on main never runs it. By hand: update-test.yml.
   update:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

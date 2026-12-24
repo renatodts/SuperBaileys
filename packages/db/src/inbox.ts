@@ -2020,8 +2020,13 @@ function decodeCursor(cursor: string): { at: Date; id: string } | null {
 export async function listConversations(
   tx: Tx,
   input: {
-    view: InboxView;
+    /** `any`: every status, for a search (125-inbox-search criterion 2). */
+    view: InboxView | 'any';
     userId: string;
+    /** Only whom this keeps: a condition over `contacts` and `waGroups`. */
+    who?: SQL | undefined;
+    /** `PAGE` when absent. */
+    limit?: number;
     workspaceId?: string;
     /** A department's id, `mine` (departments the person is in) or `none` (58-inbox-queues criterion 7). */
     department?: string;
@@ -2041,7 +2046,9 @@ export async function listConversations(
   else if (input.view === 'resolved') conds.push(eq(conversations.status, 'resolved'));
   // Every group conversation, of any status (24-wa-groups criterion 22).
   else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
-  else conds.push(inArray(conversations.status, ['waiting', 'open']));
+  else if (input.view === 'all') conds.push(inArray(conversations.status, ['waiting', 'open']));
+  if (input.who) conds.push(input.who);
+  const size = input.limit ?? PAGE;
   if (input.workspaceId) conds.push(eq(conversations.workspaceId, input.workspaceId));
   if (input.department === 'none') conds.push(isNull(conversations.departmentId));
   else if (input.department === 'mine') {
@@ -2079,13 +2086,23 @@ export async function listConversations(
   const rows = await conversationSelect(tx)
     .where(and(...conds))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id))
-    .limit(PAGE + 1);
-  const page = rows.slice(0, PAGE);
+    .limit(size + 1);
+  const page = rows.slice(0, size);
   const last = page[page.length - 1];
   return {
     items: page.map(toItem),
-    nextCursor: rows.length > PAGE && last ? encodeCursor(last.lastMessageAt, last.id) : null,
+    nextCursor: rows.length > size && last ? encodeCursor(last.lastMessageAt, last.id) : null,
   };
+}
+
+/** Conversations by id, for who found them otherwise; an id nobody may see is left out. */
+export async function conversationsById(
+  tx: Tx,
+  ids: readonly string[],
+): Promise<Map<string, ConversationItem>> {
+  if (!ids.length) return new Map();
+  const rows = await conversationSelect(tx).where(inArray(conversations.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, toItem(r)]));
 }
 
 export async function getConversation(
@@ -2171,14 +2188,20 @@ function groupView(
   };
 }
 
+/** Messages shown on each side of the one a search found (125-inbox-search criterion 15). */
+export const AROUND = 25;
+
+/** Which part of the timeline: the newest page, or what is before, after or around a message. */
+export type TimelinePart = { before: string } | { after: string } | { around: string };
+
 /** The timeline (criteria 15, 21): 50 per page, oldest first; deleted text is never returned. */
 export async function listMessages(
   tx: Tx,
   conversationId: string,
-  before?: string,
+  part?: TimelinePart,
   /** Who may see the calls a flow made to other systems (51-http-integrations criterion 18). */
   isAdminOf: (workspaceId: string) => boolean = () => false,
-): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
+): Promise<{ items: TimelineItem[]; hasMore: boolean; hasNewer: boolean }> {
   const [c] = await tx
     .select({
       id: conversations.id,
@@ -2194,27 +2217,54 @@ export async function listMessages(
   if (!isAdminOf(c.workspaceId)) {
     conds.push(sql`${messages.payload}->>'event' is distinct from 'bot_http'`);
   }
-  if (before) {
+  // compared in the database: a Date has no microseconds, and would skip or repeat a message
+  const side = (id: string, which: 'before' | 'after' | 'from') => {
+    const at = sql`(select a.created_at, a.id from messages a where a.id = ${id})`;
+    const mine = sql`(${messages.createdAt}, ${messages.id})`;
+    if (which === 'before') return sql`${mine} < ${at}`;
+    return which === 'after' ? sql`${mine} > ${at}` : sql`${mine} >= ${at}`;
+  };
+  const anchor = part && Object.values(part)[0];
+  if (anchor) {
     const [b] = await tx
-      .select({ createdAt: messages.createdAt, id: messages.id })
+      .select({ id: messages.id })
       .from(messages)
-      .where(and(eq(messages.id, before), eq(messages.conversationId, conversationId)));
+      .where(and(eq(messages.id, anchor), eq(messages.conversationId, conversationId)));
     if (!b) throw new InboxError(400, 'invalid_request');
-    const cond = or(
-      lt(messages.createdAt, b.createdAt),
-      and(eq(messages.createdAt, b.createdAt), lt(messages.id, b.id)),
-    );
-    if (cond) conds.push(cond);
   }
   const authors = alias(users, 'authors');
-  const rows = await tx
-    .select({ m: messages, authorName: authors.name })
-    .from(messages)
-    .leftJoin(authors, eq(authors.id, messages.authorUserId))
-    .where(and(...conds))
-    .orderBy(desc(messages.createdAt), desc(messages.id))
-    .limit(PAGE + 1);
-  const page = rows.slice(0, PAGE).reverse();
+  const read = (where: SQL | undefined, order: 'older' | 'newer', limit: number) =>
+    tx
+      .select({ m: messages, authorName: authors.name })
+      .from(messages)
+      .leftJoin(authors, eq(authors.id, messages.authorUserId))
+      .where(and(...conds, where))
+      .orderBy(
+        ...(order === 'older'
+          ? [desc(messages.createdAt), desc(messages.id)]
+          : [asc(messages.createdAt), asc(messages.id)]),
+      )
+      .limit(limit + 1);
+  let page: Awaited<ReturnType<typeof read>>;
+  let hasMore = false;
+  let hasNewer = false;
+  if (part && 'around' in part) {
+    const older = await read(side(part.around, 'before'), 'older', AROUND);
+    const newer = await read(side(part.around, 'from'), 'newer', AROUND + 1);
+    hasMore = older.length > AROUND;
+    hasNewer = newer.length > AROUND + 1;
+    page = [...older.slice(0, AROUND).reverse(), ...newer.slice(0, AROUND + 1)];
+  } else if (part && 'after' in part) {
+    const newer = await read(side(part.after, 'after'), 'newer', PAGE);
+    hasMore = true;
+    hasNewer = newer.length > PAGE;
+    page = newer.slice(0, PAGE);
+  } else {
+    const rows = await read(part ? side(part.before, 'before') : undefined, 'older', PAGE);
+    hasMore = rows.length > PAGE;
+    hasNewer = !!part;
+    page = rows.slice(0, PAGE).reverse();
+  }
   const quotedIds = [
     ...new Set(
       page
@@ -2334,7 +2384,7 @@ export async function listMessages(
       createdAt: m.createdAt.toISOString(),
     };
   });
-  return { items, hasMore: rows.length > PAGE };
+  return { items, hasMore, hasNewer };
 }
 
 // ---------------------------------------------------------------------------------------------

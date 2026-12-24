@@ -94,7 +94,7 @@ None - nothing consumed outside. By hand: Actions, `update test`, **Run workflow
 
 | One-way door                                          | Literal shape                  | Alternative rejected                                                               |
 | ----------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| every version is updated from the one before (AD-146) | `needs: [verify, e2e, update]` | after the deploy, beside `smoke.sh`: production would already have the bad version |
+| every version is updated from the one before (AD-147) | `needs: [verify, e2e, update]` | after the deploy, beside `smoke.sh`: production would already have the bad version |
 
 ## Criteria
 

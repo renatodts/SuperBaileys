@@ -473,7 +473,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(2);
   });
 
-  it('a version is updated from the one before, and only a version (125-update-test criteria 1 to 3)', () => {
+  it('a version is updated from the one before, and only a version (126-update-test criteria 1 to 3)', () => {
     expect(job('update')).toContain(
       "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n",
     );

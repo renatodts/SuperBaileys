@@ -37,6 +37,8 @@ export interface Seeded {
   secondConversationId: string;
   groupConversationId: string;
   historyConversationId: string;
+  /** 125-inbox-search: 80 messages, 12 unread, the 10th asks for blue candles */
+  searchConversationId: string;
   /** 27-audio-transcription */
   audioConversationId: string;
   /** 43-bot-typing: planned bot replies (waiting, typing) and one the bot stopped */

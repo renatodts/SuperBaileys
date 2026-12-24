@@ -191,6 +191,7 @@ export function placeOf(el: Element | null): Place {
   if (el.closest('dialog[open]')) return 'other';
   if (el.matches('.composer textarea')) return 'box';
   if (el.closest('.composer')) return 'composer';
+  if (el.matches('.inbox-search input')) return 'search';
   const field = el.matches('input, select, textarea, [contenteditable="true"]');
   if (el.closest('.inbox > .list')) return field ? 'other' : 'list';
   // the conversation's own section or its messages, when nothing inside them has focus

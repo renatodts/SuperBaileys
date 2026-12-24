@@ -1,4 +1,4 @@
-// Updates an install that has data, as an operator does (AD-146): installs the version FROM out of its published
+// Updates an install that has data, as an operator does (AD-147): installs the version FROM out of its published
 // images, fills it with the browser tests' seed of that version, updates it with its own superbaileys.sh to the images
 // that build.sh made, and goes back to the backup of that update. Fails unless every row, file and key is still there,
 // each person sees the same, and what waited in the queue goes on. Removes all it started.

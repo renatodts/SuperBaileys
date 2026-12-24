@@ -1,4 +1,4 @@
-// Completes the data of the old install, with the code of that version (AD-146): started by update.mjs with tsx, in
+// Completes the data of the old install, with the code of that version (AD-147): started by update.mjs with tsx, in
 // the folder `e2e` of a checkout of it, after its own seed.ts. Links the seeded numbers, so its gateway and the new one
 // have a session to take, and prints as one JSON line the seed's password and the tables that this version's code uses.
 // Env: DATABASE_OWNER_URL, APP_SECRET. `account` below is made up: no number is on WhatsApp.

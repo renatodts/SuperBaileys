@@ -670,7 +670,7 @@ has what the next version will contain.
    deploy; the run creates it.
 5. The `ci` run of the tag tests the commit again, checks the notes and the version (`infra/coolify/release-gate.sh`:
    on `main`, highest version) and deploys the four apps. Beside the tests, the job `update` updates an install that has data from
-   the version before (AD-146); if it fails, nothing is deployed or published. The job `images` then builds the images, installs them in an
+   the version before (AD-147); if it fails, nothing is deployed or published. The job `images` then builds the images, installs them in an
    empty folder and publishes them as `vX.Y.Z`, `stable` and `next`. Last, the job `release` creates the GitHub Release when it does
    not exist: installs read it, so it waits for the images. If only these two fail, production is fine: rerun the
    failed jobs, before the next tag: the next version is tested from the last one that has images. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.

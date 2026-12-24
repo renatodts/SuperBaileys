@@ -1,4 +1,4 @@
-// What decides whether an update kept everything (AD-146): pure, tested by scripts/ci/update.test.ts and used
+// What decides whether an update kept everything (AD-147): pure, tested by scripts/ci/update.test.ts and used
 // by update.mjs. A `problem` is one line of text; none means that the update is good.
 
 const LINE =

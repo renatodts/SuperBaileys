@@ -1,4 +1,4 @@
-# What may differ between an install and the same install after its update (infra/images/update.mjs, AD-146).
+# What may differ between an install and the same install after its update (infra/images/update.mjs, AD-147).
 #
 #   written <table>.<column>  <reason>            the services write it by themselves while they run
 #   <version> changed <table>.<column>  <reason>  a migration after <version> gives it another value on purpose
