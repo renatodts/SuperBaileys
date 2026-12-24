@@ -84,26 +84,26 @@ it('two people with one name can both be picked', () => {
 it('timeline and audit say what happened (criteria 2, 5, 16, 20)', () => {
   const q = { departmentName: 'Vendas', targetName: 'Ana' };
   expect(eventText(pt, { event: 'department', actorName: 'Bia', ...q })).toBe(
-    'Bia transferiu para a fila Vendas',
+    'Bia transferiu para o setor Vendas',
   );
-  expect(eventText(pt, { event: 'assign', ...q })).toBe('Ana recebeu a conversa pela fila Vendas');
-  expect(eventText(pt, { event: 'unattended', ...q })).toContain('voltou para a fila');
+  expect(eventText(pt, { event: 'assign', ...q })).toBe('Ana recebeu a conversa pelo setor Vendas');
+  expect(eventText(pt, { event: 'unattended', ...q })).toContain('voltou para Aguardando');
   const said = (action: string, detail: Record<string, unknown>) =>
     auditSentence(pt, { action, actorName: 'Bia', detail } as unknown as AuditItem);
   expect(said('department.created', { name: 'Vendas', members: ['Ana', 'Rui'] })).toBe(
-    'Bia criou a fila Vendas (pessoas: Ana, Rui)',
+    'Bia criou o setor Vendas (pessoas: Ana, Rui)',
   );
   expect(said('department.updated', { name: 'Vendas', from: 'Loja' })).toBe(
-    'Bia renomeou a fila Loja para Vendas',
+    'Bia renomeou o setor Loja para Vendas',
   );
   // 75-queue-bot: only a change of the bot says it
   expect(said('department.updated', { name: 'Vendas', bot: 'Lia' })).toBe(
-    'Bia alterou a fila Vendas, com o bot Lia',
+    'Bia alterou o setor Vendas, com o bot Lia',
   );
   expect(said('department.updated', { name: 'Vendas', bot: null })).toMatch(/, sem bot$/);
-  expect(said('department.deleted', { name: 'Vendas' })).toBe('Bia excluiu a fila Vendas');
+  expect(said('department.deleted', { name: 'Vendas' })).toBe('Bia excluiu o setor Vendas');
   expect(said('number.department', { label: 'Balcão', departmentName: 'Vendas' })).toContain(
-    'na fila Vendas',
+    'no setor Vendas',
   );
   expect(said('number.department', { label: 'Balcão', departmentName: null })).toContain(
     'tirou o número',
@@ -133,11 +133,11 @@ describe('the bot of a department (75-queue-bot criterion 13)', () => {
   });
   it('is named with the department when it starts, and the limit is said when it does not', () => {
     expect(eventText(pt, { event: 'bot_start', agentName: 'Lia', departmentName: 'Vendas' })).toBe(
-      'Bot Lia começou a atender na fila Vendas',
+      'Bot Lia começou a atender no setor Vendas',
     );
     const end = { event: 'bot_end', agentName: 'Lia', reason: 'handoff', departmentName: 'Vendas' };
     expect(eventText(pt, { ...end, departmentBotLimit: true })).toContain(
-      'transferiu para a fila Vendas. Os bots das filas já atenderam 3 vezes',
+      'transferiu para o setor Vendas. Os bots dos setores já atenderam 3 vezes',
     );
   });
 });

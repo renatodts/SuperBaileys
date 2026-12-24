@@ -700,15 +700,15 @@ describe('the "Deal" step (57-flow-deal-step criterion 14)', () => {
 });
 
 describe('departments (74-flow-queue-step criterion 12)', () => {
-  const bot = (over: Record<string, unknown> = {}, departmentId: unknown = 'q1') => ({
+  const bot = (over: Record<string, unknown> = {}, departmentId: unknown = 'd1') => ({
     flows: [
       {
         target: 'new:bot',
         name: 'Triagem',
         start: 'ia',
         steps: [
-          { id: 'ia', type: 'ai', agentId: 'A1', goal: 'Ajudar', departmentId: 'Q1', ...over },
-          { id: 'fila', type: 'department', departmentId, text: '' },
+          { id: 'ia', type: 'ai', agentId: 'A1', goal: 'Ajudar', departmentId: 'D1', ...over },
+          { id: 'setor', type: 'department', departmentId, text: '' },
         ],
       },
     ],
@@ -718,16 +718,16 @@ describe('departments (74-flow-queue-step criterion 12)', () => {
     const draft = ok(merge(bot()));
     const item = draft.items[0];
     const steps = item?.kind === 'flow' ? item.patch.flow?.steps : undefined;
-    expect(steps?.fila).toEqual({ type: 'department', departmentId: u(61) });
+    expect(steps?.setor).toEqual({ type: 'department', departmentId: u(61) });
     expect(steps?.ia).toMatchObject({ departmentId: u(61) });
     const view = builderView(cat, null, draft);
-    expect(builderPrompt(view, null, draft)).toContain('Q1 "Suporte"');
+    expect(builderPrompt(view, null, draft)).toContain('D1 "Suporte"');
     const seen = itemForModel(view, draft, 'new:bot') ?? '';
-    expect(seen.match(/"departmentId":"Q1"/g)).toHaveLength(2);
+    expect(seen.match(/"departmentId":"D1"/g)).toHaveLength(2);
     expect(seen).not.toContain(u(61));
     const preview = builderPreview(cat, draft);
     const after = (id: string) => preview.items[0]?.steps.find((s) => s.id === id)?.after;
-    expect(after('fila')).toEqual([{ code: 'toDepartment', values: { department: 'Suporte' } }]);
+    expect(after('setor')).toEqual([{ code: 'toDepartment', values: { department: 'Suporte' } }]);
     expect(after('ia')).toContainEqual({
       code: 'attendantDepartment',
       values: { department: 'Suporte' },
@@ -735,8 +735,8 @@ describe('departments (74-flow-queue-step criterion 12)', () => {
     expect(preview.names).toMatchObject({ [u(61)]: 'Suporte' });
   });
   it('refuses one that does not exist or was left empty', () => {
-    expect(bad(merge(bot({}, 'Q9')))).toContain('fila "Q9" não existe. Existentes: Q1');
-    expect(bad(merge(bot({}, '')))).toContain('Existentes: Q1');
-    expect(bad(merge(bot({ departmentId: 'Q9' })))).toContain('fila "Q9" não existe');
+    expect(bad(merge(bot({}, 'D9')))).toContain('setor "D9" não existe. Existentes: D1');
+    expect(bad(merge(bot({}, '')))).toContain('Existentes: D1');
+    expect(bad(merge(bot({ departmentId: 'D9' })))).toContain('setor "D9" não existe');
   });
 });

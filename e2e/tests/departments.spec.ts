@@ -55,8 +55,8 @@ test('an admin creates, edits and deletes a department; a number feeds it (1, 3,
   const area = page.getByRole('main');
   await area.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
   const name = `Vendas ${info.project.name} ${info.retry}`;
-  await area.getByRole('button', { name: 'Nova fila' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Nova fila' });
+  await area.getByRole('button', { name: 'Novo setor' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo setor' });
   await dialog.getByLabel('Nome').fill(name);
   await dialog.getByRole('combobox', { name: 'Pessoas' }).fill('Ana');
   await dialog.getByRole('option', { name: 'Ana' }).first().click();
@@ -82,7 +82,7 @@ test('an admin creates, edits and deletes a department; a number feeds it (1, 3,
   await page.screenshot({ path: info.outputPath('departments-team.png') });
 
   await page.goto('/numbers');
-  const pick = page.getByRole('combobox', { name: /^Fila: / }).first();
+  const pick = page.getByRole('combobox', { name: /^Setor: / }).first();
   await pick.selectOption({ label: name });
   await expect(pick).toBeEnabled();
   await page.reload();
@@ -97,7 +97,7 @@ test('an admin creates, edits and deletes a department; a number feeds it (1, 3,
   await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();
   await expect(row).toHaveCount(0);
   await page.goto('/numbers');
-  await expect(page.getByRole('link', { name: 'Criar fila' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Criar setor' }).first()).toBeVisible();
 });
 
 test('a conversation moves to a department and the list filters by it (5, 7) @phone', async ({
@@ -113,12 +113,12 @@ test('a conversation moves to a department and the list filters by it (5, 7) @ph
     const dialog = page.getByRole('dialog', { name: 'Transferir conversa' });
     await page.screenshot({ path: info.outputPath('department-transfer.png') });
     await dialog.getByRole('button', { name }).click();
-    await expect(chat).toContainText(`Ana transferiu para a fila ${name}`);
-    await expect(chat.locator('header')).toContainText(`Fila ${name}`);
+    await expect(chat).toContainText(`Ana transferiu para o setor ${name}`);
+    await expect(chat.locator('header')).toContainText(`Setor ${name}`);
     await expect(chat.locator('header')).toContainText('Aguardando');
 
     await page.goto('/');
-    const filter = await inboxFilter(page, 'Fila');
+    const filter = await inboxFilter(page, 'Setor');
     const rows = page.locator('.thread-row');
     await filter.selectOption({ label: name });
     await expect(rows).toHaveCount(1);
@@ -142,7 +142,7 @@ test('a conversation moves to a department and the list filters by it (5, 7) @ph
   await expect(page.locator('.thread-row').first()).toBeVisible();
   const filters = page.getByRole('button', { name: /^Filtros/ });
   if (await filters.isVisible()) await filters.click();
-  await expect(page.getByRole('combobox', { name: 'Fila' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Setor' })).toHaveCount(0);
 });
 
 test('a flow sends customers to a department: block, AI chat, "Test" and the deletion (74-flow-queue-step 1, 2, 11, 13)', async ({
@@ -160,8 +160,8 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
   };
   const department = `Suporte fluxo ${tag}`;
   const departmentId = await makeDepartment(page, department);
-  const ai = await create('/ai-agents', { name: `Fila IA ${tag}` });
-  const bot = await create('/bot-agents', { name: `Fila ${tag}` });
+  const ai = await create('/ai-agents', { name: `Setor IA ${tag}` });
+  const bot = await create('/bot-agents', { name: `Setor ${tag}` });
   try {
     await page.request.patch(`/api/bot-agents/${bot}`, {
       headers: CSRF,
@@ -183,8 +183,8 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
     await block.click();
     const handoff = page.getByRole('dialog', { name: 'Transferir para atendente · f' });
     await handoff.getByRole('combobox', { name: 'Tipo do bloco' }).selectOption('department');
-    const panel = page.getByRole('dialog', { name: 'Transferir para fila · f' });
-    const pick = panel.getByRole('combobox', { name: 'Fila', exact: true });
+    const panel = page.getByRole('dialog', { name: 'Transferir para setor · f' });
+    const pick = panel.getByRole('combobox', { name: 'Setor', exact: true });
     await expect(pick.locator('option:checked')).toHaveText('Escolha');
     await pick.selectOption({ label: department });
     await expect(block).toContainText(department);
@@ -195,8 +195,8 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
 
     await page.getByRole('button', { name: /^Chat com IA · ia/ }).click();
     const chat = page.getByRole('dialog', { name: 'Chat com IA · ia' });
-    const own = chat.getByRole('combobox', { name: 'Fila do atendente' });
-    await expect(own.locator('option:checked')).toHaveText('Sem fila específica');
+    const own = chat.getByRole('combobox', { name: 'Setor do atendente' });
+    await expect(own.locator('option:checked')).toHaveText('Sem setor específico');
     await own.selectOption({ label: department });
     await own.scrollIntoViewIfNeeded();
     await noSideScroll(page);
@@ -211,7 +211,7 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
     await expect(tester).toContainText('Seu nome?');
     await tester.getByRole('textbox').fill('Bia');
     await page.keyboard.press('Enter');
-    await expect(tester).toContainText(`transferiu para a fila ${department}`);
+    await expect(tester).toContainText(`transferiu para o setor ${department}`);
     await page.screenshot({ path: info.outputPath('flow-department-tester.png') });
 
     await page.goto('/settings/service?tab=departments');
@@ -223,14 +223,14 @@ test('a flow sends customers to a department: block, AI chat, "Test" and the del
       .click();
     await moreOption(page.getByRole('dialog', { name: `Editar ${department}` }), 'Excluir');
     const ask = page.getByRole('dialog', { name: 'Excluir', exact: true });
-    await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Fila ${tag}.`);
+    await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Setor ${tag}.`);
     await page.screenshot({ path: info.outputPath('flow-department-delete.png') });
     await ask.locator('button.danger').click();
     await expect(area.getByRole('row', { name: new RegExp(department) })).toHaveCount(0);
 
     // the block says that its department is gone
     await page.goto(`/bots/${bot}`);
-    await expect(block).toContainText('Fila não encontrada');
+    await expect(block).toContainText('Setor não encontrado');
   } finally {
     await page.request.delete(`/api/bot-agents/${bot}`, { headers: CSRF });
     await page.request.delete(`/api/ai-agents/${ai}`, { headers: CSRF });
@@ -285,7 +285,7 @@ test('a department has its own bot, and every screen says that it answers (75-qu
     await page.goto(`/bots/${bot}`);
     await page.getByRole('button', { name: 'Configurações', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Onde está em uso' })).toContainText(
-      `Fila ${department}`,
+      `Setor ${department}`,
     );
     await page.goto('/bots');
     await page.getByRole('combobox', { name: 'Workspace' }).selectOption(s.workspaceId);
@@ -294,11 +294,11 @@ test('a department has its own bot, and every screen says that it answers (75-qu
     await page.screenshot({ path: info.outputPath('department-bot-bots.png') });
 
     await page.goto('/numbers');
-    const pick = page.getByRole('combobox', { name: /^Fila: / }).first();
+    const pick = page.getByRole('combobox', { name: /^Setor: / }).first();
     await pick.selectOption({ label: department });
     await expect(pick).toBeEnabled();
     fed = department;
-    await expect(page.getByText(`Na fila ${department}, quem atende é ${name}.`)).toBeVisible();
+    await expect(page.getByText(`No setor ${department}, quem atende é ${name}.`)).toBeVisible();
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath('department-bot-number.png') });
 
@@ -314,7 +314,7 @@ test('a department has its own bot, and every screen says that it answers (75-qu
     if (fed) {
       await page.goto('/numbers');
       await page
-        .getByRole('combobox', { name: /^Fila: / })
+        .getByRole('combobox', { name: /^Setor: / })
         .first()
         .selectOption('');
     }

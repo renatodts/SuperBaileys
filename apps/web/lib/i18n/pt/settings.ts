@@ -9,7 +9,7 @@ export const settings: Record<keyof typeof en, string> = {
   team: 'Equipe',
   invitations: 'Convites',
   service: 'Atendimento',
-  departments: 'Filas',
+  departments: 'Setores',
   quickReplies: 'Respostas rápidas',
   defaultBrand: 'Marca padrão',
   defaultBrandShows:

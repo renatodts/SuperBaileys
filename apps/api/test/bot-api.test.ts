@@ -103,7 +103,7 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 const cookies = new Map<string, string>();
 
 async function login(name: string) {
@@ -348,16 +348,16 @@ describe('bot agents through the api', () => {
     });
     expect(r.statusCode).toBe(200);
     expect(r.json().ended).toEqual({ reason: 'handoff', department: 'Suporte' });
-    const bot = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Fila' })).json().id;
+    const bot = (await bruno.post('/bot-agents', { workspaceId: id.x, name: 'Setor' })).json().id;
     expect((await bruno.patch(`/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
     const list = (await bruno.get(`/departments?workspaceId=${id.x}`)).json();
-    expect(list).toMatchObject([{ id: departmentId, flows: ['Fila'] }]);
+    expect(list).toMatchObject([{ id: departmentId, flows: ['Setor'] }]);
     // the bot of a department (75-queue-bot criterion 1)
     const patch = (botAgentId: unknown) =>
       bruno.patch(`/departments/${departmentId}`, { botAgentId });
     expect((await patch(bot)).json()).toMatchObject({
       id: departmentId,
-      bot: { id: bot, name: 'Fila', active: false, entryMode: 'always' },
+      bot: { id: bot, name: 'Setor', active: false, entryMode: 'always' },
     });
     const bots = (await bruno.get(`/bot-agents?workspaceId=${id.x}`)).json().items;
     expect(bots.find((b: { id: string }) => b.id === bot).departments).toEqual([
@@ -374,6 +374,63 @@ describe('bot agents through the api', () => {
     await bruno.del(`/bot-agents/${bot}`);
     expect((await bruno.del(`/departments/${departmentId}`)).statusCode).toBeLessThan(300);
   });
+
+  it.each([{}, { 'x-sb-names': '2' }])(
+    'a page of before uses queues, their flows and their addresses %j (124-departments criterion 6)',
+    async (names) => {
+      const cookie = await login('bruno');
+      const old = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
+        app.inject({
+          method,
+          url,
+          headers: { cookie, 'x-sb-csrf': '1', ...names },
+          ...(payload ? { payload } : {}),
+        });
+      const input = { name: 'Old page', autoAssign: false, maxOpen: 20, memberIds: [] };
+      const made = await old('POST', '/queues', { workspaceId: id.x, ...input });
+      expect(made.statusCode).toBe(201);
+      const queueId = made.json().id;
+      const bad = await old('PATCH', `/queues/${queueId}`, { maxOpen: 0 });
+      expect(bad.json().error).toBe('invalid_queue');
+      expect((await old('GET', `/queues/assignees?workspaceId=${id.x}`)).statusCode).toBe(200);
+
+      const flow = {
+        version: 2,
+        start: 'p',
+        steps: {
+          p: { type: 'question', text: 'Nome?', save: { to: 'var', name: 'n' }, next: 'f' },
+          f: { type: 'queue', queueId },
+        },
+      };
+      const body = { workspaceId: id.x, flow };
+      const state = (await old('POST', '/bot-agents/simulate', body)).json().state;
+      const end = await old('POST', '/bot-agents/simulate', {
+        ...body,
+        state: { ...state, run: { ...state.run, queueId } },
+        text: 'Bia',
+      });
+      expect(end.json().ended).toMatchObject({ reason: 'handoff', queue: 'Old page' });
+      const bot = (await old('POST', '/bot-agents', { workspaceId: id.x, name: 'Old' })).json().id;
+      expect((await old('PATCH', `/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
+      expect((await old('GET', `/bot-agents/${bot}`)).json().flow).toEqual(flow);
+      const lost = { ...flow, steps: { ...flow.steps, f: { type: 'queue', queueId: '' } } };
+      const refused = await old('PATCH', `/bot-agents/${bot}`, { flow: lost });
+      expect(refused.json().problems).toEqual([{ stepId: 'f', code: 'missing_queue' }]);
+
+      expect((await old('PATCH', `/numbers/${id.nx}`, { queueId })).json()).toMatchObject({
+        queueId,
+      });
+      const moved = await old('POST', `/conversations/${id.conv}/queue`, { queueId });
+      expect(moved.json()).toMatchObject({ queue: { id: queueId } });
+      const list = await old('GET', `/conversations?view=all&queue=${queueId}`);
+      expect(list.json().items).toMatchObject([{ id: id.conv, queue: { name: 'Old page' } }]);
+      const lines = (await old('GET', `/conversations/${id.conv}/messages`)).json().items;
+      expect(JSON.stringify(lines)).toContain('"queueName":"Old page"');
+      expect(JSON.stringify(lines)).toContain('"event":"queue"');
+      await old('DELETE', `/bot-agents/${bot}`);
+      expect((await old('DELETE', `/queues/${queueId}`)).statusCode).toBeLessThan(300);
+    },
+  );
 
   it('"Test" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
     const bruno = await as('bruno');

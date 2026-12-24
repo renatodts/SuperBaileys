@@ -32,6 +32,7 @@ export const departments = {
   editShortcut: 'Edit /{shortcut}',
   deleteTheReplyShortcut: 'Delete the reply /{shortcut}?',
   couldntLoadTheDepartments: "Couldn't load the departments.",
+  deleted: 'Department deleted.',
   noDepartmentsYet: 'No departments yet.',
   distribution: 'Distribution',
   limitOfOpenConversationsPerPerson: 'Limit of open conversations per person',

@@ -323,7 +323,7 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
       botHold: stay.botHold || held,
       ...(stay.autoAssignedAt ? { autoAssignedHold: !!stay.autoAssignedHold || held } : {}),
       departmentHold: stay.departmentHold || (live && gone.departmentHold),
-      // the bot of its queue starts only where nothing keeps bots out (75-queue-bot)
+      // the bot of its department starts only where nothing keeps bots out (75-queue-bot)
       ...(held || stay.botOff || gone.botOff ? { departmentBotAt: null } : {}),
       botSince: since.sort((a, b) => b.getTime() - a.getTime())[0] ?? null,
       createdAt: gone.createdAt < stay.createdAt ? gone.createdAt : stay.createdAt,

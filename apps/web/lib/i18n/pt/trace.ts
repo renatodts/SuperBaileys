@@ -29,7 +29,7 @@ export const trace: Record<keyof typeof en, string> = {
   lineTagged: 'Adicionou a etiqueta {tag}',
   lineHadTag: 'Já tinha a etiqueta {tag}',
   lineHandoff: 'Passou para um atendente',
-  lineDepartment: 'Passou para a fila',
+  lineDepartment: 'Passou para o setor',
   lineEnd: 'Encerrou o bot',
   lineResolved: 'Encerrou e resolveu a conversa',
   lineAiReply: 'IA respondeu',

@@ -1,4 +1,9 @@
-import { currentToolId, storedToolId } from '@superbaileys/bot-engine';
+import {
+  currentDepartments,
+  currentToolId,
+  storedDepartments,
+  storedToolId,
+} from '@superbaileys/bot-engine';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -36,6 +41,25 @@ const toolId = customType<{ data: string; driverData: string }>({
   toDriver: storedToolId,
   fromDriver: currentToolId,
 });
+
+/**
+ * A department is an inbox queue in what v0.1.0 reads (124-departments): the tables and columns below
+ * keep its names, and so do the texts and the JSON of these columns, converted in and out here. Raw
+ * SQL sees the stored names.
+ */
+const departmentText = (change: 'kind' | 'action') =>
+  customType<{ data: string; driverData: string }>({
+    dataType: () => 'text',
+    toDriver: storedDepartments[change],
+    fromDriver: currentDepartments[change],
+  });
+const departmentJson = (change: 'flow' | 'state' | 'event' | 'applied' | 'detail') =>
+  customType<{ data: unknown; driverData: unknown }>({
+    dataType: () => 'jsonb',
+    toDriver: (v) => JSON.stringify(storedDepartments[change](v)),
+    fromDriver: (v) =>
+      currentDepartments[change](typeof v === 'string' ? (JSON.parse(v) as unknown) : v),
+  });
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -472,7 +496,7 @@ export const messages = pgTable(
     kind: text('kind').notNull(),
     text: text('text'),
     /** Caption, media metadata, location, quoted id, history event, reactions. */
-    payload: jsonb('payload').notNull().default(sql`'{}'::jsonb`),
+    payload: departmentJson('event')('payload').notNull().default(sql`'{}'::jsonb`),
     status: messageStatus('status'),
     failureReason: text('failure_reason'),
     waTimestamp: timestamp('wa_timestamp', { withTimezone: true }),
@@ -555,10 +579,10 @@ export const auditLog = pgTable(
     workspaceId: uuid('workspace_id'),
     actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
     actorName: text('actor_name').notNull(),
-    action: text('action').notNull(),
-    targetType: text('target_type').notNull(),
+    action: departmentText('action')('action').notNull(),
+    targetType: departmentText('kind')('target_type').notNull(),
     targetId: uuid('target_id'),
-    detail: jsonb('detail').notNull().default(sql`'{}'::jsonb`),
+    detail: departmentJson('detail')('detail').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1331,7 +1355,7 @@ export const botAgents = pgTable(
     name: text('name').notNull(),
     kind: botAgentKind('kind').notNull().default('flow'),
     /** Flow JSON v1 (door 3), validated by `checkFlow` on every save. */
-    flow: jsonb('flow').notNull(),
+    flow: departmentJson('flow')('flow').notNull(),
     /** Incremented on every flow save. */
     flowVersion: integer('flow_version').notNull().default(1),
     active: boolean('active').notNull().default(false),
@@ -1476,11 +1500,11 @@ export const botRuns = pgTable(
      * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `department`: the flow of
      * `queue_id` (75-queue-bot).
      */
-    trigger: text('trigger').notNull().default('message'),
+    trigger: departmentText('kind')('trigger').notNull().default('message'),
     departmentId: uuid('queue_id'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
-    state: jsonb('state').notNull(),
+    state: departmentJson('state')('state').notNull(),
     messagesSent: integer('messages_sent').notNull().default(0),
     /** Bot turns so far; the idle job of an older turn is a no-op (criterion 41). */
     turn: integer('turn').notNull().default(0),
@@ -1901,7 +1925,7 @@ export const botBuilderApplies = pgTable(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     summary: text('summary').notNull().default(''),
     /** `BuilderApplyItem[]` of `builder.ts`. */
-    items: jsonb('items').notNull(),
+    items: departmentJson('applied')('items').notNull(),
     createdAt: createdAt(),
     undoneAt: timestamp('undone_at', { withTimezone: true }),
   },

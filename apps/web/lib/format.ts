@@ -54,7 +54,7 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
         targetName: e.targetName ?? tr('chat.anotherAttendant'),
       });
     case 'release':
-      return tr('chat.actorReturnedItToTheDepartment', { actor });
+      return tr('chat.actorReturnedItToWaiting', { actor });
     // 58-inbox-queues criteria 5, 16, 20
     case 'department':
       return tr('chat.actorTransferredItToTheDepartment', {

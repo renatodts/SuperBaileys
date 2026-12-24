@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type BotOutcome,
   botOnIdle,
@@ -43,6 +43,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
 import { allowConnections, createTestDatabase, type TestDatabase } from './helpers.js';
+import { expectStoredNames } from './stored-names.js';
 
 // The bot's first message goes at once here; the opening wait is tested in bot-say.test.ts.
 vi.mock('../src/bot-say.js', async (original) => ({
@@ -140,6 +141,9 @@ const makeDepartment = async (
 
 let phone = '';
 let seq = 0;
+// whatever a test wrote, v0.1.0 can read (124-departments criterion 4)
+afterEach(() => expectStoredNames(owner.db));
+
 beforeEach(async () => {
   seq += 1;
   phone = `55119${String(20_000_000 + seq)}`;

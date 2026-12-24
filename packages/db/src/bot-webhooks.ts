@@ -879,7 +879,7 @@ export async function startWebhookCall(
       );
     if (n >= WEBHOOK_STARTS_PER_DAY) return skip('too_many');
 
-    // reopened by the business: it waits in the number's queue when the flow hands it over
+    // reopened by the business: it waits in the number's department when the flow hands it over
     // (58-inbox-queues criterion 3)
     if (c.departmentId !== number.departmentId) {
       await tx

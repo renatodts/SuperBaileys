@@ -104,12 +104,12 @@ export const chat = {
   botN: 'Bot {n}',
   actorTookTheConversation: '{actor} took the conversation',
   actorTransferredItToTargetname: '{actor} transferred it to {targetName}',
-  actorReturnedItToTheDepartment: '{actor} returned it to the department',
+  actorReturnedItToWaiting: '{actor} returned it to Waiting',
   actorTransferredItToTheDepartment: '{actor} transferred it to the department {departmentName}',
   targetnameReceivedTheConversationFromThe:
     '{targetName} received the conversation from the department {departmentName}',
   targetnameDidntOpenTheConversationSo:
-    "{targetName} didn't open the conversation, so it went back to the department",
+    "{targetName} didn't open the conversation, so it went back to Waiting",
   actorJoinedAnotherConversationOfThis:
     '{actor} joined another conversation of this customer, which was with {targetName}',
   actorJoinedAnotherConversationOfThis2: '{actor} joined another conversation of this customer',

@@ -1195,7 +1195,7 @@ describe('115-service-border: a new service does not act on the one before', () 
 
   it('a hand over with no person in between is the same service (5)', async () => {
     const conversationId = await handedOver('Já vou chamar um atendente.');
-    // what the entry of a queue with its own bot leaves (75-queue-bot): no hold, no history line
+    // what the entry of a department with its own bot leaves (75-queue-bot): no hold, no history line
     await openWindow(conversationId);
     const { turns, history } = await requestOf(await later('é sobre o X2', 2));
     expect(turns).toEqual(['1', 'Já vou chamar um atendente.', 'é sobre o X2']);

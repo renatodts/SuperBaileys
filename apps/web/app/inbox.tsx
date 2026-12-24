@@ -1544,7 +1544,7 @@ function Chat({
       list.push({ label: tr('inbox.transfer'), run: () => void openTransfer() });
     if (can.release) {
       list.push({
-        label: tr('inbox.returnToDepartment'),
+        label: tr('inbox.returnToWaiting'),
         run: () => void release(),
         seldom: true,
       });
@@ -1649,7 +1649,7 @@ function Chat({
             {severalWorkspaces(me) ? `${detail.workspace.name} · ` : ''}
             {detail.number.label}
             {detail.department
-              ? tr('inbox.departmentDepartment', { department: detail.department.name })
+              ? tr('inbox.inDepartment', { department: detail.department.name })
               : ''}{' '}
             <span className="owner">{ownerLine}</span>
           </div>

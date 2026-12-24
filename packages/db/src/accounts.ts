@@ -904,7 +904,7 @@ export interface Released {
 
 /**
  * Removes a workspace membership (criterion 24) and gives the person's open conversations of that
- * workspace back to the queue, with a history line of who removed it, in the same transaction.
+ * workspace back to Waiting, with a history line of who removed it, in the same transaction.
  */
 export async function removeMember(
   tx: Tx,
@@ -930,7 +930,7 @@ export async function removeMember(
   if (!cm) throw new InboxError(404, 'not_found');
   if (cm.cm.role === 'admin') await assertAnotherAdmin(tx, workspaceId, userId);
   await tx.delete(workspaceMembers).where(eq(workspaceMembers.id, cm.cm.id));
-  // Out of its queues too (58-inbox-queues criterion 10).
+  // Out of its departments too (58-inbox-queues criterion 10).
   await tx
     .delete(departmentMembers)
     .where(

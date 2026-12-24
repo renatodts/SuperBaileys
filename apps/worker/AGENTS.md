@@ -9,11 +9,11 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/main.ts` - boot, workers, logging of ids only, health server on `PORT` (3002)
 - `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-history-inbound`, `wa-send-expiry`, `bot-events`
-  (incl. `bot.say` of planned bot messages, AD-059, and `bot.enter`, a queue's bot starting, AD-095), `wa-media-expiry`
+  (incl. `bot.say` of planned bot messages, AD-059, and `bot.enter`, a department's bot starting, AD-095), `wa-media-expiry`
 - `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns; also `bot.mcp`, the deferred
   MCP writes of a committed planned turn (AD-072), and the fill of a deal step's AI fields (AD-073)
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
-- `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: asks the bots of queues to start (AD-095), then round-robin of the inbox queues (AD-076)
+- `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: asks the bots of departments to start (AD-095), then round-robin of the departments (AD-076)
 - `src/store-send.ts` - scheduled `store-send` sweep: won deals, what became of the messages the store asked for, then who bought, to the workspaces' stores, with leases and waits (AD-089, AD-092); `src/store-check.ts` - `store-check` sweep: the orders a store did not tell, its team (AD-143), and the 30 days of the events (AD-093); `test/serve-store-send.ts` runs these two alone for the browser tests
 - `src/tag-similar.ts` - scheduled daily `tag-similar` sweep: stores the pairs of similar tags (AD-083)
 - `src/privacy.ts` - scheduled `privacy` sweep: deletes from S3 the files an erasure left, twice, then applies each workspace's time to keep once a day (AD-113)

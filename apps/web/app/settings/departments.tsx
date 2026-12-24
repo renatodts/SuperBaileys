@@ -1,6 +1,6 @@
 'use client';
 
-import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
+import { type Chip, ChipsInput, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
@@ -40,8 +40,10 @@ export function DepartmentsAdmin({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
-  const saved = async () => {
+  const toast = useToast('success');
+  const done = async (said: string) => {
     setEditing(null);
+    toast(said);
     await load();
   };
 
@@ -81,7 +83,7 @@ export function DepartmentsAdmin({ workspaceId }: { workspaceId: string }) {
           department={editing === 'new' ? null : editing}
           workspaceId={workspaceId}
           onClose={() => setEditing(null)}
-          onSaved={saved}
+          onDone={done}
         />
       )}
     </>
@@ -92,12 +94,13 @@ function DepartmentDialog({
   department,
   workspaceId,
   onClose,
-  onSaved,
+  onDone,
 }: {
   department: Department | null;
   workspaceId: string;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  /** Closed with what the toast says. */
+  onDone: (said: string) => Promise<void>;
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +166,7 @@ function DepartmentDialog({
       setBusy(false);
       return;
     }
-    await onSaved();
+    await onDone(tr('common.saved'));
   }
   async function remove(id: string) {
     setError(null);
@@ -173,7 +176,7 @@ function DepartmentDialog({
       setError(errorOf(tr, err));
       return;
     }
-    await onSaved();
+    await onDone(tr('departments.deleted'));
   }
 
   return (

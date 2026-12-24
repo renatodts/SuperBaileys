@@ -133,7 +133,7 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 
 async function login(name: string, ip = '10.0.0.1') {
   const res = await app.inject({

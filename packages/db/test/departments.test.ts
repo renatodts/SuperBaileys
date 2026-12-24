@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Manager, removeMember } from '../src/accounts.js';
 import { botOnInbound } from '../src/bot.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -49,6 +49,7 @@ import {
   makeAdmins,
   type TestDatabase,
 } from './helpers.js';
+import { expectStoredNames } from './stored-names.js';
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -121,6 +122,9 @@ afterAll(async () => {
   await owner.close();
   await tdb.drop();
 });
+
+// whatever a test wrote, v0.1.0 can read (124-departments criterion 4)
+afterEach(() => expectStoredNames(owner.db));
 
 beforeEach(async () => {
   await withSystem(owner.db, async (tx) => {

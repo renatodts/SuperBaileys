@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dealStepProblems } from './deal.js';
 import { HTTP_METHODS, httpStepProblems } from './http.js';
+import { currentDepartments } from './legacy-departments.js';
 import { VAR_NAME } from './variables.js';
 
 // Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
@@ -170,13 +171,15 @@ export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
 export type Step = z.infer<typeof stepSchema>;
 
-export const flowSchema = z
+const flowObject = z
   .object({
     version: z.union([z.literal(1), z.literal(2)]),
     start: z.string(),
     steps: z.record(z.string(), stepSchema),
   })
   .strict();
+/** A page or a draft of before may send a flow with the names it had (124-departments). */
+export const flowSchema = z.preprocess(currentDepartments.flow, flowObject);
 export type Flow = z.infer<typeof flowSchema>;
 
 export type ProblemCode =

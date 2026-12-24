@@ -17,13 +17,13 @@ const names = {
 
 describe('the block (1)', () => {
   it('is offered, has no output and shows its department', () => {
-    expect(stepPalette(pt)).toContainEqual({ type: 'department', label: 'Transferir para fila' });
+    expect(stepPalette(pt)).toContainEqual({ type: 'department', label: 'Transferir para setor' });
     const blank = blankStep('department');
     expect(outputsOf(pt, blank)).toEqual([]);
     expect(previewOf(pt, blank, names)).toBe('');
     expect(previewOf(pt, { type: 'department', departmentId: 'q1' }, names)).toBe('Suporte');
     expect(previewOf(pt, { type: 'department', departmentId: 'x' }, names)).toBe(
-      'Fila não encontrada',
+      'Setor não encontrado',
     );
   });
 });
@@ -44,13 +44,13 @@ describe('what is sent (2, 3)', () => {
 describe('the words (5, 10, 11)', () => {
   it('name the department, or say that it no longer exists', () => {
     expect(endText(pt, 'handoff', { departmentName: 'Suporte' })).toBe(
-      'transferiu para a fila Suporte',
+      'transferiu para o setor Suporte',
     );
-    expect(endText(pt, 'idle', { departmentName: 'Suporte' })).toMatch(/, fila Suporte$/);
+    expect(endText(pt, 'idle', { departmentName: 'Suporte' })).toMatch(/, setor Suporte$/);
     expect(endText(pt, 'handoff', { departmentGone: true })).toMatch(
-      /, a fila escolhida não existe mais$/,
+      /, o setor escolhido não existe mais$/,
     );
-    expect(endText(pt, 'handoff', {})).not.toContain('fila');
+    expect(endText(pt, 'handoff', {})).not.toContain('setor');
     expect(endText(pt, 'unknown', { departmentName: 'Suporte' })).toBeNull();
     expect(
       eventText(pt, {
@@ -59,6 +59,6 @@ describe('the words (5, 10, 11)', () => {
         reason: 'handoff',
         departmentName: 'Suporte',
       }),
-    ).toContain('transferiu para a fila Suporte');
+    ).toContain('transferiu para o setor Suporte');
   });
 });

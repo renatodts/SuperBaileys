@@ -15,9 +15,9 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { conversationEvent, type RealtimeSink } from './wa.js';
 
-// The round-robin of the inbox queues (58-inbox-queues S2): every 10 s, hands free conversations
+// The round-robin of the departments (58-inbox-queues S2): every 10 s, hands free conversations
 // to who is using the panel and takes back what nobody opened. Before that, it asks the bots of
-// queues to start on what got into them (75-queue-bot). Logs counts and ids only.
+// departments to start on what got into them (75-queue-bot). Logs counts and ids only.
 
 export interface DistributeOptions {
   redis: Redis;

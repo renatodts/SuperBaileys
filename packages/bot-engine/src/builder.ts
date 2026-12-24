@@ -347,7 +347,7 @@ export function builderView(
       credentials: number('K', cat.credentials, (c) => c.id),
       stages: number('E', cat.stages, (s) => s.id),
       pipelines: number('V', cat.pipelines, (p) => p.id),
-      departments: number('Q', cat.departments, (q) => q.id),
+      departments: number('D', cat.departments, (q) => q.id),
       people: number('P', people, (p) => p.id),
       cut,
     },
@@ -631,7 +631,7 @@ export function catalogText(v: BuilderView): string {
       'Fluxos (bots)',
       cat.flows.map((f) => {
         const uses = Object.values(f.settings.flow.steps ?? {}).length;
-        return `${aliases.flows.get(f.id)} "${one(f.name, 80)}" (${f.active ? 'ligado' : 'desligado'}, ${uses} passos${f.numbers.length ? `, números: ${f.numbers.map((n) => one(n, 60)).join(', ')}` : ''}${f.departments?.length ? `, atende as filas: ${f.departments.map((q) => one(q, 60)).join(', ')}` : ''})`;
+        return `${aliases.flows.get(f.id)} "${one(f.name, 80)}" (${f.active ? 'ligado' : 'desligado'}, ${uses} passos${f.numbers.length ? `, números: ${f.numbers.map((n) => one(n, 60)).join(', ')}` : ''}${f.departments?.length ? `, atende os setores: ${f.departments.map((q) => one(q, 60)).join(', ')}` : ''})`;
       }),
     ),
     lines(
@@ -693,7 +693,7 @@ export function catalogText(v: BuilderView): string {
       v.people.map((p) => `${aliases.people.get(p.id)} "${one(p.name, 60)}"`),
     ),
     lines(
-      'Filas de atendimento',
+      'Setores de atendimento',
       cat.departments.map((q) => `${aliases.departments.get(q.id)} "${one(q.name, 60)}"`),
     ),
     lines(
@@ -778,12 +778,12 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - question: {text, save:{to:"name"} ou {to:"field", key} ou {to:"var", name}, next}
 - condition: {when:{source:"var"|"field"|"name"|"tag", key, op:"equals"|"contains"|"filled"|"has_tag", value}, yes, no}. Para tag use op "has_tag" e key com a etiqueta (T1).
 - tag: {tagId:"T1", next}
-- ai: {agentId:"A1" ou "new:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision, departmentId}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente). departmentId ("Q1", opcional) é a fila em que o cliente espera quando este chat passa para um atendente; ao mudar o passo, repita a departmentId que ele já tem. Uma rota também pode ir para um passo department.
+- ai: {agentId:"A1" ou "new:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision, departmentId}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente). departmentId ("D1", opcional) é o setor em que o cliente espera quando este chat passa para um atendente; ao mudar o passo, repita o departmentId que ele já tem. Uma rota também pode ir para um passo department.
 - http: {method:"GET"|"POST"|"PUT"|"PATCH"|"DELETE", url, credentialId:"K1", headers:[{name, value}], body, save:[{path, name}], next, error}. Chama outro sistema: url com https; body é um texto JSON (não em GET); save guarda partes da resposta JSON em variáveis (path "pedido.itens.0.nome"); next se der certo, error se der erro. {{variavel}} vale em url (depois do endereço do sistema), headers e body.
 - deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, owner, closeOn, fields, agentId, next}. Cria um negócio do cliente no funil de vendas. value (o valor na moeda da empresa, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. owner (responsável, opcional) é {from:"user", id:"P1"}, ou text com o nome da pessoa, ou ai. closeOn (previsão de fechamento, opcional) é {from:"days", days:7} (daqui a 7 dias), ou text com uma data, ou ai. fields (opcional) são os campos do negócio: [{key, fill}], fill no formato de title. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "new:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "new:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
-- department: {departmentId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional; se a fila tem um bot, ele continua o atendimento)
+- department: {departmentId:"D1", text} (passa a conversa para um setor de atendimento; text é o aviso ao cliente, opcional; se o setor tem um bot, ele continua o atendimento)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
 Nos textos, {{nome}} é o nome do cliente e {{variavel}} uma resposta salva por um passo anterior, ou a key de um campo do contato. Nunca use uma variável que nada preenche.`;
 
@@ -1235,7 +1235,7 @@ export function mergeProposal(
           );
           if (!id) {
             errors.push(
-              `${where}: fila "${clip(String(tidy.departmentId ?? ''), 60)}" não existe. Existentes: ${known(ids.department)}`,
+              `${where}: setor "${clip(String(tidy.departmentId ?? ''), 60)}" não existe. Existentes: ${known(ids.department)}`,
             );
             continue;
           }
@@ -1565,7 +1565,7 @@ export function problemForModel(p: Problem): string {
       'o Negócio precisa de title; textos de até 500 caracteres e "about" de até 200',
     missing_stage: 'a etapa não existe nesse funil',
     missing_pipeline: 'o funil não existe',
-    missing_department: 'a fila não existe',
+    missing_department: 'o setor não existe',
     missing_owner: 'a pessoa responsável não existe neste workspace',
     unknown_variable: `${(p.names ?? []).join(', ')} não é preenchida antes deste passo; use {{nome}}, a key de um campo do contato ou o que um passo anterior salva. Se ela viria de um webhook que ainda não existe, deixe-a de fora e avise a pessoa em missing`,
   };
