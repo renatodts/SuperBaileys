@@ -403,7 +403,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         : tr('accounts.whoTurnedOffTheCustomerTyping', { who, label: s('label') });
     case 'number.created':
       return tr('accounts.whoAddedTheNumberLabel', { who, label: s('label') });
-    // 127-remove-number
+    // 128-remove-number
     case 'number.removed':
       return d.last4
         ? tr('accounts.whoRemovedTheNumberLabel', { who, label: s('label'), last4: s('last4') })

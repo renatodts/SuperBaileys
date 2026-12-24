@@ -138,4 +138,4 @@ Deleting contacts or deals with the number, exporting the history first, undoing
 - What the number left in Redis is cleaned in the transaction that deletes the row, and once more after it.
 
 **Side effects check:** every row of the table is in the diff; the real phone (11) is step 17 of `docs/self-hosting.md`, open.
-**Docs check:** user guide, architecture, privacy, self-hosting, five `AGENTS.md`, AD-147 in `STATE.md` and `docs/decisions.md`.
+**Docs check:** user guide, architecture, privacy, self-hosting, five `AGENTS.md`, AD-148 in `STATE.md` and `docs/decisions.md`.

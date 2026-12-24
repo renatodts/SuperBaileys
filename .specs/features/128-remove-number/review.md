@@ -4,7 +4,7 @@ fix_pass_sha: faf20cc8ec6f1ffcef736148dc3c1925c43795b7
 # Review: remove a WhatsApp number
 
 **Verdict: pass after the fix pass.** One fresh reader of the code and one of the screens (real screenshots, 1280x800 and 390x844, light and dark).
-Neither found anything critical or high. The feature was 126 and migration 0090 then; both numbers went to others on `main`.
+Neither found anything critical or high. The feature was 126 and migration 0090 then; these numbers went to others on `main`.
 
 ## Findings of the code
 

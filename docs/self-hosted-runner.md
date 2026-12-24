@@ -18,11 +18,11 @@ Run the GitHub Actions jobs of a **private** copy on the owner's Linux PC instea
 
 ## How it works
 
-| Container                                 | Repository variable that names it | Jobs                                         | Has                                                   | Limit                                    |
-| ----------------------------------------- | --------------------------------- | -------------------------------------------- | ----------------------------------------------------- | ---------------------------------------- |
-| `ci`, `ci-2`, `ci-3` (`sb-ci`)            | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e`, `images`       | Docker, FFmpeg, the browser's libraries               | 3 GiB each; 6, 6 and 4 processors        |
-| `ci-docker`, `ci-2-docker`, `ci-3-docker` | none                              | the containers of those jobs                 | a Docker of its own for each runner, run without root | 1 GiB each; the processors of its runner |
-| `deploy` (`sb-deploy`)                    | `DEPLOY_RUNNER`                   | `deploy-dev`, `deploy-production`, `release` | `curl`, `jq`; no Docker, only `main` and version tags | 1 processor, 512 MiB                     |
+| Container                                 | Repository variable that names it | Jobs                                             | Has                                                   | Limit                                    |
+| ----------------------------------------- | --------------------------------- | ------------------------------------------------ | ----------------------------------------------------- | ---------------------------------------- |
+| `ci`, `ci-2`, `ci-3` (`sb-ci`)            | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e`, `update`, `images` | Docker, FFmpeg, the browser's libraries               | 3 GiB each; 6, 6 and 4 processors        |
+| `ci-docker`, `ci-2-docker`, `ci-3-docker` | none                              | the containers of those jobs                     | a Docker of its own for each runner, run without root | 1 GiB each; the processors of its runner |
+| `deploy` (`sb-deploy`)                    | `DEPLOY_RUNNER`                   | `deploy-dev`, `deploy-production`, `release`     | `curl`, `jq`; no Docker, only `main` and version tags | 1 processor, 512 MiB                     |
 
 - They run in the PC's Docker, from `infra/runner/compose.yaml`. Each runner takes one job at a time: up to
   three test jobs and one deploy run together, the others wait in the queue.

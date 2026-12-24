@@ -501,7 +501,7 @@ export function Inbox({ me }: { me: Me }) {
         // my open conversations changed: maybe I reached the limit, or left it (criterion 23)
         if (receives.current) void loadDepartments();
       }, 150);
-      // without an id, several changed or went: a number was removed (127-remove-number criterion 15)
+      // without an id, several changed or went: a number was removed (128-remove-number criterion 15)
       if (selected && (e.conversationId ?? selected) === selected) chatRef.current?.refresh();
       // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
       if (e.kind === 'contact' && selected) chatRef.current?.refresh();
@@ -773,7 +773,7 @@ function Chat({
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** It went with its number or its contact: nothing here can be used any more (127-remove-number). */
+  /** It went with its number or its contact: nothing here can be used any more (128-remove-number). */
   const [gone, setGone] = useState(false);
   const phone = usePhone();
   const [text, setText] = useState(carried?.text ?? '');

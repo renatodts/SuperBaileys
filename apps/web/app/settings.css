@@ -819,7 +819,7 @@
 .modal .merge-result ul {
   margin: 0;
 }
-/* what goes, what stops and what stays are blocks of their own (127-remove-number) */
+/* what goes, what stops and what stays are blocks of their own (128-remove-number) */
 .number-removal {
   gap: 16px;
 }

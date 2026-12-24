@@ -1,7 +1,7 @@
 import { numberText } from './dates';
 import type { MessageKey, Translate } from './i18n';
 
-// Removing a WhatsApp number (127-remove-number, AD-147): what its dialog says.
+// Removing a WhatsApp number (128-remove-number, AD-148): what its dialog says.
 
 export interface NumberRemovalPreview {
   label: string;

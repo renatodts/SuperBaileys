@@ -20,7 +20,7 @@ export class GatewayManager {
   private running: Promise<void> | undefined;
   private again = false;
   private stopping = false;
-  /** Logouts that may wait for a connection, beside the passes so no other number waits (AD-147). */
+  /** Logouts that may wait for a connection, beside the passes so no other number waits (AD-148). */
   private readonly unlinks = new Set<Promise<unknown>>();
   private readonly log: Logger;
 

@@ -17,7 +17,7 @@ export interface WaNumberToRun extends WaTenant {
   desiredVersion: number;
 }
 
-/** Of a number that is not being removed (AD-147): what lists, pickers and routes may find. */
+/** Of a number that is not being removed (AD-148): what lists, pickers and routes may find. */
 export const isKept = isNull(waNumbers.removingAt);
 
 const tenantCtx = (t: WaTenant) => ({ workspaceIds: [t.workspaceId] });

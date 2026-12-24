@@ -99,7 +99,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(card).toContainText('Sem bot');
 
-  // removing the number (127-remove-number criteria 13 to 15)
+  // removing the number (128-remove-number criteria 13 to 15)
   await card.getByRole('button', { name: `Mais opções de ${label}` }).click();
   await page.getByRole('menuitem', { name: 'Remover número do WhatsApp' }).click();
   const removal = page.getByRole('dialog', { name: `Remover o número do WhatsApp ${label}?` });

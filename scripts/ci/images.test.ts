@@ -352,7 +352,7 @@ describe('the job `images` (criteria 1 to 4)', () => {
   const ci = read('.github/workflows/ci.yml');
   const job = ci.split(/^ {2}images:$/m)[1]?.split(/^ {2}[\w-]+:$/m)[0] ?? '';
   it('publishes a version only after production runs it, and only on the push of a tag', () => {
-    expect(job).toContain('needs: [verify, e2e, deploy-production]');
+    expect(job).toContain('needs: [verify, e2e, update, deploy-production]');
     expect(job).toContain("needs.deploy-production.outputs.deployed == 'true'");
     expect(job).toMatch(/- name: Publish\n\s+if: github\.event_name == 'push'/);
     expect(job.indexOf('smoke.sh')).toBeLessThan(job.indexOf('docker login'));

@@ -93,7 +93,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-142 - The customer's typing always shows, on every number, with no option: the number is online while one of its chats is open, and its phone may stop announcing messages meanwhile
 - AD-145 - An inbox queue is a department in screens, code, api and docs; what is stored keeps the old names until v0.1.0 needs no support, behind one map
 - AD-146 - The search of the inbox looks everywhere the person may see; messages only through `search_messages()` (`SECURITY DEFINER`, ids alone), with an index built after the api starts; the words go in a POST body
-- AD-147 - Removing a number deletes its conversations, messages and files, never contacts or deals: hidden in the request (`removing_at`), emptied by the `privacy` sweep, gone once WhatsApp was told or two minutes passed
+- AD-148 - Removing a number deletes its conversations, messages and files, never contacts or deals: hidden in the request (`removing_at`), emptied by the `privacy` sweep, gone once WhatsApp was told or two minutes passed
 - AD-060 - Default agency and workspace: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 - AD-106 - Every agency has a default workspace: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
@@ -171,6 +171,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment (it shares only LiteLLM); `deploy.sh` strict for versions, `release-gate.sh`
 - AD-103 - Images of each version on ghcr.io, public since 2026-12-23, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
+- AD-147 - Every version tag first updates an install with data from the version before, and goes back; a failure stops production and the images; `infra/images/update-accepted.txt` names what may differ
 - AD-129 - Installs use version tags, never `main`; notes of a version in `CHANGELOG.md` become its GitHub Release, after the images; fixed contract for who reads Releases
 - AD-126 - New versions are read from the public GitHub Releases, with nothing about the installation; told only to the super-admin, in Settings
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; this public repository uses GitHub's and registers no runner of its own

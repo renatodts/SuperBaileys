@@ -19,7 +19,7 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { type NumberRemovalOptions, removeNumbers } from './number-removal.js';
 
-// Files whose rows were erased (93-privacy criterion 13, AD-113), then numbers that were removed (127-remove-number, AD-147) and what each
+// Files whose rows were erased (93-privacy criterion 13, AD-113), then numbers that were removed (128-remove-number, AD-148) and what each
 // workspace no longer keeps (S6), whose files go in the next sweep. The database says which are due; each file is deleted twice, an hour apart. Logs workspace ids and counts: a key names a contact or a message.
 
 export interface PrivacyOptions extends NumberRemovalOptions {

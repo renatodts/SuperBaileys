@@ -574,7 +574,7 @@ export async function ingestInboundTx(
     .select({ id: waNumbers.id, departmentId: waNumbers.departmentId })
     .from(waNumbers)
     .where(and(eq(waNumbers.id, e.numberId), isKept))
-    // its removal waits for what is being stored, and then deletes it (AD-147)
+    // its removal waits for what is being stored, and then deletes it (AD-148)
     .for('key share');
   if (!number) return null;
   const isGroup = isGroupJid(e.chatJid);
@@ -1820,7 +1820,7 @@ export async function postMessage(
 }
 
 /** Where a conversation's replies go: the contact's JID, or the group's (24-wa-groups criterion 9). */
-/** A chat left open while its number is removed says nothing more (127-remove-number criterion 15). */
+/** A chat left open while its number is removed says nothing more (128-remove-number criterion 15). */
 async function assertKept(tx: Tx, numberId: string): Promise<void> {
   const [n] = await tx
     .select({ id: waNumbers.id })
