@@ -89,9 +89,8 @@ export const numbers = {
   stopsWebhook: 'The webhook {name}, of the flow {flow}',
   stopsStore: 'Store messages, until you choose another WhatsApp number',
   offlineDevice:
-    'This number is disconnected. If the device is still on the phone, remove it in WhatsApp → Linked devices.',
+    'This number is disconnected. After you remove it, open WhatsApp on the phone and, if this connection is still in Linked devices, remove it there.',
   removeNumber: 'Remove number',
-  removing: 'Removing...',
   counting: 'Checking what is stored...',
   removed: 'WhatsApp number removed.',
   numberChanged: 'This WhatsApp number changed. Check the details and confirm again.',

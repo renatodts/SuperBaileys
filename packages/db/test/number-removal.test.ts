@@ -2,7 +2,12 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { assertNumberRoom } from '../src/accounts.js';
+import { setNumberBot } from '../src/bot-agents.js';
+import { createWebhook } from '../src/bot-webhooks.js';
+import type { Tx } from '../src/client.js';
 import { applyContactNames } from '../src/contact-names.js';
+import { setNumberDepartment } from '../src/departments.js';
 import { applyGroupUpdate } from '../src/groups.js';
 import { ingestHistoryBatch, numbersHistory } from '../src/history.js';
 import {
@@ -14,9 +19,11 @@ import {
   listNumbers,
   postMessage,
   setNumberDesiredState,
+  takeConversation,
 } from '../src/inbox.js';
 import {
   emptyNumber,
+  failUnsent,
   finishNumberRemoval,
   numbersToRemove,
   previewNumberRemoval,
@@ -38,10 +45,14 @@ import {
   waContactNames,
   waGroups,
   waNumbers,
+  workspaces,
 } from '../src/schema.js';
 import { searchConversations } from '../src/search.js';
+import { startConversation } from '../src/start-conversation.js';
 import { requestMessage } from '../src/store-messages.js';
 import { storeToReceive } from '../src/store-orders.js';
+import { updateStoreMessageRules } from '../src/stores.js';
+import { typingTarget, viewingTarget } from '../src/viewing.js';
 import { listWaNumbers, setDesiredState } from '../src/wa.js';
 import { cipher, type Fixture, startFixture } from './store-fixture.js';
 
@@ -114,9 +125,9 @@ const of = () => ({ workspaceId: f.id.x, numberId: number });
 const request = (seen = SEEN, actor: Actor = f.admin) =>
   f.inX((tx) => requestNumberRemoval(tx, actor, number, seen));
 /** As the worker's sweep does it, two messages at a time. */
-async function sweep(unsent: string[] = [], waitMs = 0) {
-  let r = await emptyNumber(f.app.db, of(), { unsent, limit: 2 });
-  while (!r.empty) r = await emptyNumber(f.app.db, of(), { unsent, limit: 2 });
+async function sweep(waitMs = 0) {
+  let r = await emptyNumber(f.app.db, of(), { limit: 2 });
+  while (!r.empty) r = await emptyNumber(f.app.db, of(), { limit: 2 });
   return finishNumberRemoval(f.app.db, of(), { waitMs });
 }
 
@@ -190,7 +201,7 @@ async function everything() {
 describe('asking', () => {
   // the group nobody called starts closed
   it('says what goes and what stops, and hides the number at once (1, 4, 5)', async () => {
-    const { chat } = await everything();
+    const { chat, person } = await everything();
     const preview = await f.inX((tx) => previewNumberRemoval(tx, f.admin, number));
     expect(preview).toEqual({
       ...SEEN,
@@ -221,6 +232,39 @@ describe('asking', () => {
       await expect(previewNumberRemoval(tx, f.admin, number)).rejects.toMatchObject(gone);
     });
     await expect(request()).rejects.toMatchObject(gone);
+    // every other way in, one by one: each has a filter of its own (4)
+    const off = { status: 404, code: 'not_found' };
+    const ways: [string, (tx: Tx) => Promise<unknown>, object][] = [
+      ['stop', (tx) => setNumberDesiredState(tx, number, 'stopped'), off],
+      ['bot', (tx) => setNumberBot(tx, f.admin, number, null), off],
+      ['department', (tx) => setNumberDepartment(tx, f.admin, number, null), off],
+      ['start conversation', (tx) => startConversation(tx, f.admin, person, number), off],
+      ['take', (tx) => takeConversation(tx, chat, f.admin), off],
+      ['viewing', (tx) => viewingTarget(tx, chat, f.admin), off],
+      ['typing', (tx) => typingTarget(tx, chat, f.admin), off],
+      [
+        'store default',
+        (tx) =>
+          updateStoreMessageRules(tx, f.admin, cipher, f.id.store, { defaultNumberId: number }),
+        { status: 400 },
+      ],
+      [
+        'webhook',
+        (tx) => createWebhook(tx, f.admin, cipher, agent, { name: 'New', numberId: number }),
+        { status: 422 },
+      ],
+    ];
+    for (const [way, use, how] of ways) {
+      await expect(f.inX(use), way).rejects.toMatchObject(how);
+    }
+    // its place in the limit is free
+    await f.asOwner((tx) =>
+      tx
+        .update(workspaces)
+        .set({ limits: { numbers: 2 } as never })
+        .where(eq(workspaces.id, f.id.x)),
+    );
+    await f.inX((tx) => assertNumberRoom(tx, f.id.x));
     expect((await listWaNumbers(f.owner.db)).map((n) => n.id)).toEqual([kept]);
     expect(await setDesiredState(f.owner.db, number, 'running')).toBeNull();
     // v0.1.0 does not know the column: the database itself refuses
@@ -376,20 +420,34 @@ describe('emptying', () => {
     } as never);
     expect(await f.asOwner((tx) => tx.$count(messages))).toBe(before);
     expect(await f.asOwner((tx) => tx.$count(waGroups))).toBe(0);
-    await sweep([asked.send.clientMessageId as string]);
+    await failUnsent(f.app.db, of(), [asked.send.clientMessageId as string]);
+    await sweep();
     const [told] = await f.asOwner((tx) => tx.select().from(storeMessages));
-    expect(told).toMatchObject({ requestId, status: 'failed', version: 2 });
+    expect(told).toMatchObject({
+      requestId,
+      status: 'failed',
+      error: 'whatsapp_disconnected',
+      version: 2,
+    });
+  });
+
+  it('keeps the row when what is outside the database cannot be cleared (9)', async () => {
+    await request();
+    const forget = () => Promise.reject(new Error('redis is down'));
+    await expect(finishNumberRemoval(f.app.db, of(), { waitMs: 0, forget })).rejects.toThrow();
+    expect(await numbersToRemove(f.app.db)).toEqual([of()]);
+    expect(await sweep()).toMatchObject({ state: 'gone' });
   });
 
   it('waits for WhatsApp, two minutes at most (8)', async () => {
     await request();
-    expect(await sweep([], 120_000)).toEqual({ state: 'waiting', told: false });
+    expect(await sweep(120_000)).toEqual({ state: 'waiting', told: false });
     await f.asOwner((tx) =>
       tx
         .update(waNumbers)
         .set({ desiredState: 'stopped', status: 'logged_out' })
         .where(eq(waNumbers.id, number)),
     );
-    expect(await sweep([], 120_000)).toEqual({ state: 'gone', told: true });
+    expect(await sweep(120_000)).toEqual({ state: 'gone', told: true });
   });
 });

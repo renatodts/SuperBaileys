@@ -91,9 +91,8 @@ export const numbers: Record<keyof typeof en, string> = {
   stopsWebhook: 'O webhook {name}, do fluxo {flow}',
   stopsStore: 'As mensagens da loja, até você escolher outro número do WhatsApp',
   offlineDevice:
-    'Este número está desconectado. Se o aparelho continuar no celular, remova-o em WhatsApp → Aparelhos conectados.',
+    'Este número está desconectado. Depois de remover, abra o WhatsApp no celular e, se esta conexão ainda aparecer em Aparelhos conectados, remova-a por lá.',
   removeNumber: 'Remover número',
-  removing: 'Removendo...',
   counting: 'Conferindo o que está guardado...',
   removed: 'Número do WhatsApp removido.',
   numberChanged: 'Este número do WhatsApp mudou. Confira os dados e confirme de novo.',

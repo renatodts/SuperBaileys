@@ -124,6 +124,8 @@ export async function requestNumberRemoval(
   seen: { label: string; phone: string | null },
 ): Promise<InboxTenant & { counts: NumberRemovalCounts }> {
   await manageable(tx, actor, id);
+  // before the locks: counting reads every message, and what arrives meanwhile does not matter
+  const counts = await countsOf(tx, id);
   const held = await tx
     .select({ id: conversations.id })
     .from(conversations)
@@ -132,7 +134,6 @@ export async function requestNumberRemoval(
     .for('update');
   const n = await manageable(tx, actor, id, true);
   if (n.label !== seen.label || n.phone !== seen.phone) throw new InboxError(409, 'number_changed');
-  const counts = await countsOf(tx, id);
   const { workspaceId } = n;
 
   await tx
@@ -203,16 +204,39 @@ export interface EmptiedBatch {
 }
 
 /**
- * One batch of what was said on the number (criteria 6, 9). `unsent`: messages whose job was taken out of the send
- * queue, so they surely never left; the store hears `unknown` of any other that was waiting.
+ * Messages whose job was taken out of the send queue surely never left (criterion 7): said at once, as a later sweep
+ * no longer knows it.
+ */
+export async function failUnsent(
+  db: Db,
+  { workspaceId, numberId }: NumberToRemove,
+  clientMessageIds: readonly string[],
+): Promise<void> {
+  if (clientMessageIds.length === 0) return;
+  await withTenant(db, { workspaceIds: [workspaceId] }, (tx) =>
+    tx
+      .update(messages)
+      .set({ status: 'failed', failureReason: 'logged_out' })
+      .where(
+        and(
+          inArray(messages.clientMessageId, [...clientMessageIds]),
+          eq(messages.waNumberId, numberId),
+          eq(messages.status, 'pending'),
+        ),
+      ),
+  );
+}
+
+/**
+ * One batch of what was said on the number (criteria 6, 9). The store hears `unknown` of a message that is still
+ * waiting: it may have left.
  */
 export async function emptyNumber(
   db: Db,
   { workspaceId, numberId }: NumberToRemove,
-  o: { unsent?: readonly string[]; limit?: number } = {},
+  o: { limit?: number } = {},
 ): Promise<EmptiedBatch> {
   const limit = o.limit ?? REMOVAL_MESSAGES_AT_ONCE;
-  const unsent = new Set(o.unsent);
   return withTenant(db, { workspaceIds: [workspaceId] }, async (tx) => {
     const held = await tx
       .select({
@@ -245,19 +269,15 @@ export async function emptyNumber(
       .limit(limit)
       .for('update');
     const waiting = rows.filter((m) => m.status === 'pending');
-    for (const [reason, some] of [
-      ['logged_out', waiting.filter((m) => m.clientMessageId && unsent.has(m.clientMessageId))],
-      ['unknown', waiting.filter((m) => !m.clientMessageId || !unsent.has(m.clientMessageId))],
-    ] as const) {
-      if (some.length === 0) continue;
+    if (waiting.length > 0) {
       // a trigger tells the store what became of a message it asked for (AD-098)
       await tx
         .update(messages)
-        .set({ status: 'failed', failureReason: reason })
+        .set({ status: 'failed', failureReason: 'unknown' })
         .where(
           inArray(
             messages.id,
-            some.map((m) => m.id),
+            waiting.map((m) => m.id),
           ),
         );
     }
@@ -301,12 +321,13 @@ export async function emptyNumber(
 
 /**
  * Deletes the row, with its credentials, groups and names (criteria 6, 8). `waiting`: WhatsApp may still be told;
- * `refilled`: a message that was being stored came in, so it is emptied again.
+ * `refilled`: a message that was being stored came in, so it is emptied again. `forget` clears what is outside the
+ * database first: if it fails the row stays, and the next sweep does both.
  */
 export async function finishNumberRemoval(
   db: Db,
   { workspaceId, numberId }: NumberToRemove,
-  o: { waitMs?: number } = {},
+  o: { waitMs?: number | undefined; forget?: () => Promise<void> } = {},
 ): Promise<{ state: 'gone' | 'waiting' | 'refilled'; told: boolean }> {
   return withTenant(db, { workspaceIds: [workspaceId] }, async (tx) => {
     const [n] = await tx
@@ -328,6 +349,7 @@ export async function finishNumberRemoval(
       .where(eq(conversations.waNumberId, numberId))
       .limit(1);
     if (left) return { state: 'refilled', told };
+    await o.forget?.();
     await tx.delete(waNumbers).where(eq(waNumbers.id, numberId));
     return { state: 'gone', told };
   });

@@ -104,7 +104,8 @@ export async function searchContacts(
     .where(
       and(
         personMatches(input.q, contacts.name, contacts.phone),
-        sql`not exists (select 1 from conversations c where c.contact_id = ${contacts.id})`,
+        sql`not exists (select 1 from conversations c join wa_numbers n on n.id = c.wa_number_id
+          where c.contact_id = ${contacts.id} and n.removing_at is null)`,
       ),
     )
     .orderBy(

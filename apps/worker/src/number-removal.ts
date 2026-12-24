@@ -1,6 +1,7 @@
 import {
   type Db,
   emptyNumber,
+  failUnsent,
   finishNumberRemoval,
   type NumberToRemove,
   numbersToRemove,
@@ -41,15 +42,22 @@ async function removeOne(
   const queues = { prefix: o.prefix };
   const until = Date.now() + (o.budgetMs ?? REMOVAL_BUDGET_MS);
   const done: NumberRemovalDone = { messages: 0, conversations: 0, gone: false, told: false };
-  const unsent = await takeWaitingSends(o.redis, numberId, queues);
+  const taken = await takeWaitingSends(o.redis, numberId, queues);
+  await failUnsent(db, of, taken);
+  await removeSends(
+    o.redis,
+    taken.map((clientMessageId) => ({ numberId, clientMessageId })),
+    queues,
+  );
+  const forget = () => forgetNumber(o.redis, numberId, queues);
   let over = false;
   while (!over) {
-    const batch = await emptyNumber(db, of, { unsent });
+    const batch = await emptyNumber(db, of);
     done.messages += batch.messages;
     done.conversations += batch.conversations;
     await removeSends(o.redis, batch.sends, queues);
     if (batch.empty) {
-      const { state, told } = await finishNumberRemoval(db, of, { waitMs: o.waitMs });
+      const { state, told } = await finishNumberRemoval(db, of, { waitMs: o.waitMs, forget });
       done.gone = state === 'gone';
       done.told = told;
       if (state !== 'refilled') break;
@@ -58,7 +66,8 @@ async function removeOne(
   }
   if (done.conversations > 0) await publishRealtime(o.redis, { workspaceId, kind: 'conversation' });
   if (done.gone) {
-    await forgetNumber(o.redis, numberId, queues);
+    // again, for what was written while the row went
+    await forget();
     await publishRealtime(o.redis, { workspaceId, kind: 'number', numberId });
   }
   return done;

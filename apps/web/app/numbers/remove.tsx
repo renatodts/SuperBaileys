@@ -1,7 +1,7 @@
 'use client';
 
-import { Bone, Bones, boneWidth, Skeleton } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { Bone, Bones, boneWidth, Fields, Skeleton } from '@superbaileys/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { phoneLabel } from '../../lib/crm';
 import { errorText } from '../../lib/format';
@@ -27,8 +27,11 @@ export function RemoveNumberDialog({
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
   const path = `/numbers/${number.id}/removal`;
   const load = useCallback(async () => {
+    setError(null);
     try {
       setPreview(await api<NumberRemovalPreview>(path));
     } catch (err) {
@@ -38,6 +41,11 @@ export function RemoveNumberDialog({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // after a refusal: the word is asked again (a phone's keyboard would cover the error)
+  useEffect(() => {
+    if (failed > 0 && window.matchMedia('(hover: hover)').matches) input.current?.focus();
+  }, [failed]);
 
   const word = tr('numbers.removeWord');
   const ready = preview !== null && isWord(typed, word) && !busy;
@@ -56,6 +64,7 @@ export function RemoveNumberDialog({
       setTyped('');
       setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
       setBusy(false);
+      setFailed((n) => n + 1);
     }
   }
 
@@ -71,7 +80,7 @@ export function RemoveNumberDialog({
       footer={
         <>
           <button type="submit" form="remove-number" className="danger" disabled={!ready}>
-            {busy ? tr('numbers.removing') : tr('numbers.removeNumber')}
+            {tr('numbers.removeNumber')}
           </button>
           <button type="button" onClick={onClose} disabled={busy}>
             {tr('common.cancel')}
@@ -79,11 +88,11 @@ export function RemoveNumberDialog({
         </>
       }
     >
-      <div className="erase-form">
+      <div className="erase-form number-removal">
         {phone && <p className="muted">{phoneLabel(tr, phone)}</p>}
         {!preview && !error && (
           <Skeleton label={tr('numbers.counting')}>
-            <div className="erase-form">
+            <div className="erase-form number-removal">
               <Bone w="45%" />
               <ul>
                 <Bones n={3}>
@@ -100,46 +109,52 @@ export function RemoveNumberDialog({
           </Skeleton>
         )}
         {preview && (
-          <form id="remove-number" className="erase-form" onSubmit={remove}>
+          <form id="remove-number" className="erase-form number-removal" onSubmit={remove}>
             {gone.length > 0 ? (
-              <>
-                <p>{tr('numbers.willBeDeleted')}</p>
-                <ul>
-                  {gone.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </>
+              <Part title={tr('numbers.willBeDeleted')} lines={gone} />
             ) : (
               <p>{tr('numbers.nothingSaved')}</p>
             )}
-            {stops.length > 0 && (
-              <>
-                <p>{tr('numbers.willStop')}</p>
-                <ul>
-                  {stops.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <p>
-              {tr('numbers.contactsStay')} <strong>{tr('privacy.cantBeUndone')}</strong>
-            </p>
+            {stops.length > 0 && <Part title={tr('numbers.willStop')} lines={stops} />}
+            <p>{tr('numbers.contactsStay')}</p>
             {preview.phone && number.status !== 'connected' && <p>{tr('numbers.offlineDevice')}</p>}
-            <label>
-              {tr('privacy.typeWord', { word })}
-              <input
-                value={typed}
-                maxLength={20}
-                autoComplete="off"
-                onChange={(e) => setTyped(e.target.value)}
-              />
-            </label>
+            <p>
+              <strong>{tr('privacy.cantBeUndone')}</strong>
+            </p>
+            <Fields>
+              <label>
+                {tr('privacy.typeWord', { word })}
+                <input
+                  ref={input}
+                  value={typed}
+                  maxLength={20}
+                  autoComplete="off"
+                  onChange={(e) => setTyped(e.target.value)}
+                />
+              </label>
+            </Fields>
           </form>
         )}
       </div>
       <ErrorLine error={error} />
+      {!preview && error && (
+        <button type="button" onClick={() => void load()}>
+          {tr('common.tryAgain')}
+        </button>
+      )}
     </Modal>
+  );
+}
+
+function Part({ title, lines }: { title: string; lines: string[] }) {
+  return (
+    <section>
+      <strong>{title}</strong>
+      <ul>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </section>
   );
 }

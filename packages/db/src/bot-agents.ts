@@ -682,7 +682,7 @@ export async function setNumberBot(
   const [fresh] = await tx
     .select({ botAgentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.id, n.id));
+    .where(and(eq(waNumbers.id, n.id), isKept));
   const out: AgentChanged = {
     workspaceId: n.workspaceId,
     conversations: [],
@@ -694,7 +694,7 @@ export async function setNumberBot(
   const [now] = await tx
     .select({ botAgentId: waNumbers.botAgentId })
     .from(waNumbers)
-    .where(eq(waNumbers.id, n.id))
+    .where(and(eq(waNumbers.id, n.id), isKept))
     .for('no key update');
   if (!now) throw new InboxError(404, 'not_found');
   // someone else made the same choice meanwhile

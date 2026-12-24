@@ -600,7 +600,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     .from(messages)
     .innerJoin(waNumbers, eq(waNumbers.id, messages.waNumberId))
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), isKept))
     .for('update', { of: messages });
   if (!row) throw new InboxError(404, 'not_found');
   const m = row.m;

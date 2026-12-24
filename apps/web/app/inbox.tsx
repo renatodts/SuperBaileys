@@ -153,7 +153,7 @@ import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-repli
 import { newDealDrafts } from './sales/new-deal';
 import { ChatSkeleton, ConversationsSkeleton } from './skeletons';
 import { SpecialCard } from './special-card';
-import { Modal, NoWorkspace, Sep } from './ui';
+import { EmptyState, Modal, NoWorkspace, Sep } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
@@ -1827,12 +1827,25 @@ function Chat({
   }
   if (gone || !detail || !messages) {
     if (!gone && !error) return <ChatSkeleton onBack={onBack} phone={phone} />;
+    if (gone) {
+      return (
+        <section className="chat placeholder">
+          <EmptyState icon="chat" title={tr('inbox.conversationGone')}>
+            {phone && (
+              <button type="button" onClick={onBack}>
+                {tr('inbox.backToConversations')}
+              </button>
+            )}
+          </EmptyState>
+        </section>
+      );
+    }
     return (
       <section className="chat placeholder">
         <button type="button" className="back" onClick={onBack}>
           {tr('inbox.backToConversations')}
         </button>
-        <p>{gone ? tr('inbox.conversationGone') : error}</p>
+        <p>{error}</p>
       </section>
     );
   }

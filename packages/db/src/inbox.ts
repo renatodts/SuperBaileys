@@ -970,6 +970,7 @@ export interface Actor {
 async function lockConversation(tx: Tx, id: string) {
   const [row] = await tx.select().from(conversations).where(eq(conversations.id, id)).for('update');
   if (!row) throw new InboxError(404, 'not_found');
+  await assertKept(tx, row.waNumberId);
   return row;
 }
 

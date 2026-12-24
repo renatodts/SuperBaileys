@@ -110,4 +110,13 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await confirm.click();
   await expect(page.getByText('Número do WhatsApp removido.')).toBeVisible();
   await expect(card).toHaveCount(0);
+
+  // a conversation that was open and went with its number
+  const chat = `**/api/conversations/${groupConversationId}`;
+  await page.goto(`/?c=${groupConversationId}`);
+  await expect(page.getByPlaceholder('Escreva uma mensagem')).toBeVisible();
+  await page.route(chat, (r) => r.fulfill({ status: 404, json: { error: 'not_found' } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Esta conversa não está mais disponível.')).toBeVisible();
+  await expect(page.getByPlaceholder('Escreva uma mensagem')).toHaveCount(0);
 });
