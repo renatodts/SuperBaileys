@@ -82,7 +82,7 @@ as `wa.group.update` on `wa-group-update` (on session open, on group events and 
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
 once, other group files only when an agent asks for them (AD-043).
 
-### Search of the inbox (AD-145)
+### Search of the inbox (AD-146)
 
 `POST /search/{conversations,contacts,messages}` read inside `withTenant`. Messages go through `search_messages()`,
 a `SECURITY DEFINER` function that returns ids of the caller's workspaces, because row level security keeps PostgreSQL
@@ -90,22 +90,25 @@ from using the index `messages_search_idx`; the rows are then read again under i
 starts (`ensureSearchIndex`, one process at a time, nothing locked) and tries again if it fails; until it is there the
 search of messages answers `search_preparing`, and the other two work.
 
-### Inbox queues (AD-076)
+### Departments (AD-076)
 
-A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the
+A department was called an inbox queue: the tables, the columns and the JSON at rest keep that name until
+v0.1.0 needs no support, and `packages/bot-engine/src/legacy-departments.ts` has both (AD-145).
+
+A conversation that starts waiting takes its number's department in the same transaction. Every 10 s the
 `inbox-distribute` job (`apps/worker/src/inbox-distribute.ts`) asks `queues_to_distribute()` which
 workspaces have work, reads who is using the panel from Redis (`inbox:online`, renewed by
-`POST /me/presence`), and `distributeQueues` (`packages/db/src/queues.ts`) gives each waiting
+`POST /me/presence`), and `distributeDepartments` (`packages/db/src/departments.ts`) gives each waiting
 one-to-one conversation to a person, one transaction each. A bot entry rule comes first: a customer
 message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
-of the sweep. What its new owner does not open in 5 minutes goes back to the queue.
+of the sweep. What its new owner does not open in 5 minutes goes back to its department.
 
-A flow picks the queue too (AD-094): the `queue` step, or the `queueId` of an `ai` step, travels in
-`bot_runs.state.queueId`, and `endRun` (`packages/db/src/bot.ts`) writes it on the conversation when
+A flow picks the department too (AD-094): the `department` step, or the `departmentId` of an `ai` step, travels in
+the run's state, and `endRun` (`packages/db/src/bot.ts`) writes it on the conversation when
 the run leaves it waiting. The distribution above then applies unchanged.
 
-A queue may have its own bot (AD-095, `queues.bot_agent_id`, rules in `packages/db/src/queue-bot.ts`).
-It goes before the number's in `servingBot`. A move by the `queue` step or by a person writes an
+A department may have its own bot (AD-095, rules in `packages/db/src/department-bot.ts`).
+It goes before the number's in `servingBot`. A move by the `department` step or by a person writes an
 entry, `conversations.queue_bot_at`; the same 10 s sweep asks `queue_bot_entries()` for the ones due
 and queues one `bot.enter` job per entry on `bot-events`, where `botOnEnter` starts the run. A
 customer who writes first starts it at once, unless its entry rule makes it wait. Taking, answering, resolving or moving the conversation
@@ -211,7 +214,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
 | `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
 | `wa-contact-names`       | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
-| `bot-events`             | apps/worker (incl. `bot.enter` from the queues' sweep)              | apps/worker                   |
+| `bot-events`             | apps/worker (incl. `bot.enter` from the departments' sweep)         | apps/worker                   |
 | `wa-presence-<numberId>` | apps/worker (bot `bot.say`), apps/api (typing watch, AD-075)        | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                                                         | apps/worker                   |
 | `bot-http`               | apps/worker                                                         | apps/worker (5 per workspace) |

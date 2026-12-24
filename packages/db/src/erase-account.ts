@@ -70,7 +70,7 @@ export async function eraseWorkspace(
 
 /**
  * The account of a person of a team: they leave every workspace as when somebody removes them (chats go back to
- * the queue; the last admin is refused), then the account goes. What they did stays in
+ * Waiting; the last admin is refused), then the account goes. What they did stays in
  * the log with their name, without their e-mail.
  */
 export async function eraseUser(tx: Tx, actor: AuditActor, email: string): Promise<void> {

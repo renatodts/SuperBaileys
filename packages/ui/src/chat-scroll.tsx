@@ -34,7 +34,7 @@ export interface ChatScrollProps extends ComponentPropsWithoutRef<'div'> {
   /** After the button went to the end: the cursor goes to the box. Never called for a finger. */
   onJump?: () => void;
   /**
-   * There are newer messages than the ones here (123-inbox-search): the end of the list is not the end
+   * There are newer messages than the ones here (125-inbox-search): the end of the list is not the end
    * of the chat, so it never follows, and the button asks for the latest ones instead of scrolling.
    */
   onLatest?: (() => void) | undefined;

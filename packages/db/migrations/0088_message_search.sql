@@ -1,4 +1,4 @@
--- Search of what was said (123-inbox-search doors 1 and 2, AD-145). Only functions here: the index
+-- Search of what was said (125-inbox-search doors 1 and 2, AD-146). Only functions here: the index
 -- `messages_search_idx` is built by `ensureSearchIndex` after the api starts, with no table locked.
 
 -- The words of a text: no case, no accents, one space between them. Names are written with their schema,

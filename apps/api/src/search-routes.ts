@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { CrmRouteContext } from './crm-routes.js';
 import type { Auth } from './session.js';
 
-// The search of the inbox (123-inbox-search, AD-145); rules in `packages/db/src/search.ts`. These only
+// The search of the inbox (125-inbox-search, AD-146); rules in `packages/db/src/search.ts`. These only
 // read, but by POST: an address ends in the access log of a proxy, and what is typed is content (AD-006).
 
 const base = z.object({

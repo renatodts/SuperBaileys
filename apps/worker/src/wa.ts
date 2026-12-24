@@ -458,7 +458,7 @@ export async function processBotSay(
 
 /**
  * `bot-events` jobs: `bot.timeout` (criterion 32), `bot.idle` (criterion 41), `bot.say` and
- * `bot.enter`, a queue's bot starting (75-queue-bot).
+ * `bot.enter`, a department's bot starting (75-queue-bot).
  */
 export async function processBotJob(
   db: Db,

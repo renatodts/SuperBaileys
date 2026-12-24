@@ -11,7 +11,7 @@ export const numbers = {
   noBot: 'No bot',
   changeBot: 'Change bot',
   chooseBot: 'Choose bot',
-  noQueue: 'No queue',
+  noDepartment: 'No department',
   historyLoading: 'History: loading…',
   historySync: 'History sync',
   newNumber: 'New WhatsApp number',
@@ -32,7 +32,7 @@ export const numbers = {
   nConversationWithoutAnAnswerFrom:
     '{n} {n, plural, one {conversation} other {conversations}} without an answer from the phone in the last 24 h',
   resumesAtTime: 'Resumes at {time}',
-  queueN: 'Queue: {n}',
+  departmentN: 'Department: {n}',
   detailsOf: 'Details of {shown}',
   botOfTheNumberNumber: 'Bot of the number: {number}',
   fInactive: '{f} (inactive)',
@@ -46,7 +46,7 @@ export const numbers = {
   noNumbersRegistered: 'No WhatsApp numbers yet.',
   connect: 'Connect',
   stop: 'Disconnect',
-  createQueue: 'Create queue',
+  createDepartment: 'Create department',
   details: 'See details',
   activeAt: 'Last activity: {time}',
   neverActive: 'No activity yet',
@@ -71,5 +71,5 @@ export const numbers = {
   sync: 'Sync',
   broughtSoFar:
     '{conversations, plural, one {# conversation} other {# conversations}} · {messages, plural, one {# message brought} other {# messages brought}}',
-  inTheQueueAnswers: 'In the queue {queue}, {bot} answers instead.',
+  inTheDepartmentAnswers: 'In the department {department}, {bot} answers instead.',
 } as const;

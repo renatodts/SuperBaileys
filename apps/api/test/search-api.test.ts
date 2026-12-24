@@ -1,4 +1,4 @@
-// 123-inbox-search through the api: who may search what, the body that carries the words, the index
+// 125-inbox-search through the api: who may search what, the body that carries the words, the index
 // that is built after the start, and the stretch of a conversation around a message.
 
 import { randomBytes } from 'node:crypto';

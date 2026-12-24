@@ -68,10 +68,10 @@ type RunStateWithPending = RunState & {
   pending?: PendingTurn;
   reevaluations?: number;
   /**
-   * What an ending turn whose goodbye never left had chosen, null for no queue; only `botOnIdle`
+   * What an ending turn whose goodbye never left had chosen, null for no department; only `botOnIdle`
    * reads it (74-flow-queue-step criterion 7).
    */
-  droppedQueueId?: string | null;
+  droppedDepartmentId?: string | null;
   /** The `bot.mcp` a commit asked for, so a retried send step asks again (review 1). */
   mcpOwed?: McpSchedule;
 };
@@ -91,23 +91,23 @@ export const reevaluationsOf = (state: unknown): number =>
   (state as RunStateWithPending | null)?.reevaluations ?? 0;
 
 /**
- * The queue an ending turn chose while its goodbye waits or after it was dropped: null when it
+ * The department an ending turn chose while its goodbye waits or after it was dropped: null when it
  * chose none, undefined when no such turn is left (74-flow-queue-step criterion 7).
  */
-export function chosenQueueOf(state: unknown): string | null | undefined {
+export function chosenDepartmentOf(state: unknown): string | null | undefined {
   const p = pendingOf(state);
-  if (p) return p.end ? (p.next.queueId ?? null) : undefined;
-  return (state as RunStateWithPending | null)?.droppedQueueId;
+  if (p) return p.end ? (p.next.departmentId ?? null) : undefined;
+  return (state as RunStateWithPending | null)?.droppedDepartmentId;
 }
 
 /** The state without its pending turn (and, on a commit, without the re-evaluation count). */
 export function withoutPending(state: RunState, resetCount = false): RunState {
-  const { pending: _p, reevaluations, droppedQueueId, ...rest } = state as RunStateWithPending;
+  const { pending: _p, reevaluations, droppedDepartmentId, ...rest } = state as RunStateWithPending;
   if (resetCount) return rest;
   return {
     ...rest,
     ...(reevaluations === undefined ? {} : { reevaluations }),
-    ...(droppedQueueId === undefined ? {} : { droppedQueueId }),
+    ...(droppedDepartmentId === undefined ? {} : { droppedDepartmentId }),
   } as RunState;
 }
 
@@ -128,13 +128,15 @@ export async function dropPending(
   const p = run ? pendingOf(run.state) : null;
   if (!run || !p) return false;
   if (turnIds && !turnIds.includes(p.turnId)) return false;
-  const { droppedQueueId: _old, ...rest } = withoutPending(
+  const { droppedDepartmentId: _old, ...rest } = withoutPending(
     run.state as RunState,
   ) as RunStateWithPending;
-  const droppedQueueId = chosenQueueOf(run.state);
+  const droppedDepartmentId = chosenDepartmentOf(run.state);
   await tx
     .update(botRuns)
-    .set({ state: { ...rest, ...(droppedQueueId === undefined ? {} : { droppedQueueId }) } })
+    .set({
+      state: { ...rest, ...(droppedDepartmentId === undefined ? {} : { droppedDepartmentId }) },
+    })
     .where(eq(botRuns.id, run.id));
   return true;
 }

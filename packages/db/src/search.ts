@@ -16,8 +16,8 @@ import { contacts, messages, users, waGroups, workspaces } from './schema.js';
 import { SEARCH_INDEX } from './search-index.js';
 import { escapeLike } from './text.js';
 
-// The search of the inbox (123-inbox-search, AD-145): people and groups by name or phone, and what was
-// said. It runs in the caller's tenant scope and looks at every status, view and queue.
+// The search of the inbox (125-inbox-search, AD-146): people and groups by name or phone, and what was
+// said. It runs in the caller's tenant scope and looks at every status, view and department.
 
 export const SEARCH_MAX = 100;
 /** Results of a kind in one answer. */

@@ -18,7 +18,7 @@ import { ensureSearchIndex, SEARCH_INDEX } from '../src/search-index.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 123-inbox-search (AD-145).
+// 125-inbox-search (AD-146).
 
 let tdb: TestDatabase;
 let owner: DbHandle;

@@ -365,7 +365,7 @@ async function closedConversation(
       status: 'resolved',
       ownerType: 'none',
       resolvedAt: sql`now()`,
-      queueId: n.queueId,
+      departmentId: n.departmentId,
     })
     .onConflictDoNothing();
   const [row] = await tx

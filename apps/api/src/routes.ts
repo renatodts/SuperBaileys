@@ -60,8 +60,8 @@ import {
   setConversationBot,
   setLocalePreference,
   setMarkReadPreference,
+  setNumberDepartment,
   setNumberDesiredState,
-  setNumberQueue,
   setReceivingPreference,
   setSignaturePreference,
   stampReadReceipts,
@@ -103,6 +103,7 @@ import { registerBrandingRoutes } from './branding-routes.js';
 import { registerBuilderRoutes } from './builder-routes.js';
 import { registerContactToolsRoutes } from './contact-tools-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
+import { registerDepartmentRoutes } from './department-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
 import { registerFeedRoutes } from './feed-routes.js';
@@ -111,11 +112,11 @@ import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { oldMe, speakOldNames, withOldNames } from './legacy-names.js';
+import { mainAddress, rememberMainAddress } from './main-address.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
 import { registerPrivacyRoutes } from './privacy-routes.js';
-import { registerQueueRoutes } from './queue-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import { registerSearchRoutes } from './search-routes.js';
@@ -200,12 +201,12 @@ const listQuery = z.object({
   view: z.enum(['mine', 'waiting', 'all', 'resolved', 'groups']).default('all'),
   workspaceId: uuid.optional(),
   /** 58-inbox-queues criterion 7 */
-  queue: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
+  department: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
   /** 61-crm-tools criterion 12 */
   tagId: uuid.optional(),
   cursor: z.string().max(200).optional(),
 });
-/** The newest page, or what is before, after or around a message (123-inbox-search criterion 15). */
+/** The newest page, or what is before, after or around a message (125-inbox-search criterion 15). */
 const timelinePart = z
   .object({ before: uuid.optional(), after: uuid.optional(), around: uuid.optional() })
   .refine((q) => Object.values(q).filter(Boolean).length <= 1)
@@ -239,6 +240,8 @@ function meOf(
   mode: Mode,
   currency: Currency,
   defaults: readonly string[] = [],
+  /** Where the platform opens, or null when it is not known yet. */
+  main: string | null = null,
 ) {
   return {
     user: auth.session.user,
@@ -250,6 +253,8 @@ function meOf(
       isDefault: defaults.includes(id),
     })),
     isSuperAdmin: auth.session.isSuperAdmin,
+    // 123-settings-order criterion 8: on a workspace's domain, for the super-admin alone
+    ...(auth.platformElsewhere ? { platform: { address: main } } : {}),
     canManageTeam: auth.access.workspaces.some((c) => c.role === 'admin'),
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
@@ -279,6 +284,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await getMode(db),
       await getCurrency(db),
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultWorkspaceIds(tx)) : [],
+      auth.platformElsewhere ? await mainAddress({ db, redis }) : null,
     );
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
@@ -356,7 +362,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    const { access, pin, isSuperAdmin } = r;
+    const { access, pin, isSuperAdmin, platformElsewhere } = r;
     const workspaceId = pin?.workspaceId ?? null;
     const { token } = await createSession(db, user.id, undefined, workspaceId);
     await auditLogin(db, user);
@@ -368,7 +374,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       workspaceId,
       expiresAt: new Date(),
     };
-    return me({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
+    const actor = { id: user.id, name: user.name, roleIn: () => null };
+    return me({ session, access, actor, platformElsewhere });
   });
 
   app.post(
@@ -382,7 +389,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   app.get(
     '/me',
-    authed(async (_req, _reply, auth) => me(auth)),
+    authed(async (req, _reply, auth) => {
+      if (auth.session.isSuperAdmin && !auth.pin && deps.ownerDb)
+        await rememberMainAddress({ ownerDb: deps.ownerDb, redis }, req);
+      return me(auth);
+    }),
   );
 
   // "Mark as read" (07-read-receipts criterion 2): each person sets their own.
@@ -457,7 +468,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           view: q.data.view,
           userId: auth.session.user.id,
           ...(q.data.workspaceId ? { workspaceId: q.data.workspaceId } : {}),
-          ...(q.data.queue ? { queue: q.data.queue } : {}),
+          ...(q.data.department ? { department: q.data.department } : {}),
           ...(q.data.tagId ? { tagId: q.data.tagId } : {}),
           ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
         }),
@@ -729,7 +740,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         problem: isProblemNumber(n, now),
         canManage: canManage(auth, n.workspaceId),
         /** 58-inbox-queues criterion 3 */
-        queueId: n.queueId,
+        departmentId: n.departmentId,
       }));
     }),
   );
@@ -766,14 +777,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     '/numbers/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const body = z.object({ queueId: uuid.nullable() }).strict().safeParse(req.body);
+      const body = z.object({ departmentId: uuid.nullable() }).strict().safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      const { queueId } = body.data;
+      const { departmentId } = body.data;
       const { workspaceId, changed } = await scoped(auth, (tx) =>
-        setNumberQueue(tx, auth.actor, id, queueId),
+        setNumberDepartment(tx, auth.actor, id, departmentId),
       );
       if (changed) await publish({ workspaceId, kind: 'number', numberId: id });
-      return { id, queueId };
+      return { id, departmentId };
     }),
   );
 
@@ -993,7 +1004,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     queuePrefix: deps.queuePrefix,
     log: app.log,
   });
-  registerQueueRoutes(app, { authed, scoped, idParam, publish, redis });
+  registerDepartmentRoutes(app, { authed, scoped, idParam, publish, redis });
   registerSearchRoutes(app, { authed, db });
   // the sweep of the worker is the guarantee: a hint that fails only makes the store wait for it
   const hint = () => {

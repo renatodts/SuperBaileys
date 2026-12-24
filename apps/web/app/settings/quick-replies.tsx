@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
@@ -40,12 +41,12 @@ export function QuickRepliesAdmin({ workspaceId }: { workspaceId: string }) {
 
   return (
     <>
-      <AddButton label={tr('queues.newReply')} onClick={() => setEditing('new')} />
+      <AddButton label={tr('departments.newReply')} onClick={() => setEditing('new')} />
       <Rows
-        label={tr('queues.workspaceQuickReplies')}
+        label={tr('departments.workspaceQuickReplies')}
         head={[tr('settings.reply')]}
-        empty={tr('queues.noQuickRepliesYet')}
-        failed={failed && tr('queues.couldntLoadTheQuickReplies')}
+        empty={tr('departments.noQuickRepliesYet')}
+        failed={failed && tr('departments.couldntLoadTheQuickReplies')}
         onRetry={() => void load()}
         items={
           list &&
@@ -58,7 +59,7 @@ export function QuickRepliesAdmin({ workspaceId }: { workspaceId: string }) {
               </span>
             ),
             open: {
-              label: tr('queues.editShortcut', { shortcut: r.shortcut }),
+              label: tr('departments.editShortcut', { shortcut: r.shortcut }),
               onOpen: () => setEditing(r),
             },
           }))
@@ -92,11 +93,12 @@ function ReplyDialog({
 }) {
   const tr = useT();
   const [error, setError] = useState<string | null>(null);
+  const say = useToast('success');
   const [text, setText] = useState(reply?.text ?? '');
   const [busy, setBusy] = useState(false);
   const title = reply
-    ? tr('queues.editShortcut', { shortcut: reply.shortcut })
-    : tr('queues.newQuickReply');
+    ? tr('departments.editShortcut', { shortcut: reply.shortcut })
+    : tr('departments.newQuickReply');
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -108,6 +110,7 @@ function ReplyDialog({
     try {
       if (reply) await api(`/quick-replies/${reply.id}`, { method: 'PATCH', body });
       else await api('/quick-replies', { method: 'POST', body: { workspaceId, ...body } });
+      say(tr('common.saved'));
     } catch (err) {
       setError(errorOf(tr, err));
       setBusy(false);
@@ -140,7 +143,7 @@ function ReplyDialog({
                 id: 'delete',
                 label: tr('common.delete'),
                 danger: true,
-                question: tr('queues.deleteTheReplyShortcut', { shortcut: reply.shortcut }),
+                question: tr('departments.deleteTheReplyShortcut', { shortcut: reply.shortcut }),
                 onSelect: () => remove(reply.id),
               },
             ]}
@@ -160,13 +163,13 @@ function ReplyDialog({
     >
       <form id="quick-reply" className="stack" onSubmit={save} aria-label={title}>
         <label>
-          {tr('queues.shortcut')}
+          {tr('departments.shortcut')}
           <input
             name="shortcut"
             required
             maxLength={SHORTCUT_MAX + 1}
             defaultValue={reply?.shortcut ?? ''}
-            placeholder={tr('queues.eGHours')}
+            placeholder={tr('departments.eGHours')}
             autoCapitalize="none"
             autoComplete="off"
           />
@@ -179,8 +182,8 @@ function ReplyDialog({
           value={text}
           onChange={setText}
           variables={replyVariables(tr)}
-          placeholder={tr('queues.eGHelloNomeWeAre')}
-          hint={tr('queues.typeBracesForAVariable')}
+          placeholder={tr('departments.eGHelloNomeWeAre')}
+          hint={tr('departments.typeBracesForAVariable')}
         />
         <ErrorLine error={error} />
       </form>

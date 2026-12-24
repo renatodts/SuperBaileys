@@ -37,7 +37,7 @@ import { useT } from './i18n';
 import { ConversationsSkeleton } from './skeletons';
 import { Icon } from './visual';
 
-// The search over the conversation list (123-inbox-search, AD-145): people, contacts and what was said.
+// The search over the conversation list (125-inbox-search, AD-146): people, contacts and what was said.
 // What is typed goes in the body of a request and in the history state of the page, never in an address.
 
 type Item = ConversationItem | FoundContact | FoundMessage;

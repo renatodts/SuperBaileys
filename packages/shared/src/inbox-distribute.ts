@@ -2,7 +2,7 @@ import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 import { oldOrganization } from './legacy-names.js';
 
-// The round-robin of the inbox queues (58-inbox-queues door 2) and who is using the panel.
+// The round-robin of the departments (58-inbox-queues door 2) and who is using the panel.
 
 export const INBOX_DISTRIBUTE_QUEUE = 'inbox-distribute';
 export const INBOX_DISTRIBUTE_EVERY_MS = 10_000;

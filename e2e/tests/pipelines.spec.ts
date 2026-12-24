@@ -78,7 +78,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     // its stages come next
     const dialog = page.getByRole('dialog', { name: 'Editar Pós-venda' });
     await expect(dialog.getByRole('textbox', { name: /^Nome da etapa/ })).toHaveCount(4);
-    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
     await expect(rows).toHaveCount(2);
     await fits(page);
     await page.screenshot({ path: test.info().outputPath('pipelines.png') });
@@ -93,7 +93,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await page.screenshot({ path: test.info().outputPath('pipeline.png') });
     // a stage typed and not added is not lost without a word
     await dialog.getByLabel('Nova etapa').fill('Suporte');
-    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
     const discard = page.getByRole('dialog', { name: 'Descartar' });
     await discard.getByRole('button', { name: 'Continuar editando' }).click();
     await expect(dialog.getByLabel('Nova etapa')).toHaveValue('Suporte');
@@ -102,7 +102,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     const ask = page.getByRole('dialog', { name: 'Tornar padrão' });
     await expect(ask.getByText('Os negócios ficam onde estão.')).toBeVisible();
     await ask.getByRole('button', { name: 'Cancelar' }).click();
-    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
 
     // the other funnel on screen, and the new deal starts in it (criteria 5, 8)
     await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
@@ -144,7 +144,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     const remove = () => moreOption(dialog.locator('header'), 'Excluir funil');
     await remove();
     await expect(dialog.getByText('Este funil tem 1 negócio aberto.')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
     await page.goto(`/sales?workspaceId=${otherWorkspaceId}`);
 
     // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)

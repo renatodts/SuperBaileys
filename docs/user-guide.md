@@ -26,7 +26,7 @@ card away.
 ## Shared inbox
 
 After [linking a number](self-hosting.md#first-conversation), sign in at `/login` to see live conversations across your assigned workspaces. Choose **Take ownership**
-or reply to take a conversation. You can transfer it, return it to the queue with **Return to the queue** (More options),
+or reply to take a conversation. You can transfer it, give it back with **Return to Waiting** (More options),
 leave a private note or resolve it. A new customer message reopens a resolved conversation.
 
 **Search** finds anyone by name or phone, and any message by its words, in every conversation you can see, resolved ones
@@ -61,7 +61,7 @@ otherwise. The choice changes only that person's panel; messages to customers, b
 agents read stay as they were written.
 
 **Theme.** The panel follows the light or dark theme of the device. The menu under the person's name
-(the picture at the top, on a phone) picks **System**, **Light** or **Dark** for that device only; My profile
+(the picture at the top, on a phone) picks it with three icons, **System**, **Light** and **Dark**, for that device only; My profile
 and Sign out are in the same menu.
 
 **Who is there.** The conversation's header names the colleagues who have it open right now, and shows
@@ -72,45 +72,45 @@ or after five minutes without using the page.
 **Your typing.** While you write a message in a conversation you are answering, the customer sees
 "typing…" on their phone, and the message box says so. Notes and blank text never show it.
 
-**Queues** split a workspace's conversations by department. Workspace admins create them in
-**Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
+**Departments** split a workspace's conversations by team, such as sales or support. Workspace admins create them in
+**Settings → Service → Departments**, pick who works in each, and choose the department of a number on its card in
 **Devices**: new conversations of that number, and resolved ones a customer reopens, wait there. In
-the inbox **Filters** shows one queue, **My queues** or **No queue**, and **Transfer** also
-lists the workspace's queues; a conversation moved to a queue waits for a person, without the
-number's bot, until somebody resolves it. A queue only filters: everyone in the workspace still sees and can take
-every conversation. A bot can send customers to a queue too (see **Transfer to queue** in
-[Bots and AI agents](#bots-and-ai-agents)); deleting a queue that a flow uses names the flow before you confirm.
+the inbox **Filters** shows one department, **My departments** or **No department**, and **Transfer** also
+lists the workspace's departments; a conversation moved to a department waits for a person, without the
+number's bot, until somebody resolves it. A department only filters: everyone in the workspace still sees and can take
+every conversation. A bot can send customers to a department too (see **Transfer to department** in
+[Bots and AI agents](#bots-and-ai-agents)); deleting a department that a flow uses names the flow before you confirm.
 
 <details>
-<summary>A bot that answers a queue</summary>
+<summary>A bot that answers a department</summary>
 
-Pick a **Bot** in the queue's form and it answers whoever enters that queue until someone takes the
+Pick a **Bot** in the department's form and it answers whoever enters that department until someone takes the
 conversation, instead of the bot of the number. It starts within about ten seconds, or follows its
 own rule (only outside business hours, or after some minutes), in three cases: a customer of a
-number of that queue writes; a flow's **Transfer to queue** block sends the customer there; a person
+number of that department writes; a flow's **Transfer to department** block sends the customer there; a person
 transfers the conversation there, and the dialog says that the bot will write to the customer.
 
 - Customers already waiting when you pick the bot get no message; it answers when they write, if
   no person was asked for.
 - When the bot hands over, or a person takes the conversation, it is out: the conversation waits
-  for people, also after **Return to the queue**. To let the bot back in, resolve the conversation or
+  for people, also after **Return to Waiting**. To let the bot back in, resolve the conversation or
   turn on **Bot in this conversation** in the **Contact** tab of the conversation.
-- While the queue's bot is off, the queue works as if it had none.
-- A bot never sends a customer to itself, and after three answers by queue bots in 24 hours the
+- While the department's bot is off, the department works as if it had none.
+- A bot never sends a customer to itself, and after three answers by department bots in 24 hours the
   next transfer by a bot waits for a person; the conversation's history says so.
-- Groups choose their own bot and never use the one of a queue.
+- Groups choose their own bot and never use the one of a department.
 
 </details>
 
 <details>
-<summary>Automatic distribution of a queue</summary>
+<summary>Automatic distribution of a department</summary>
 
 With **Distribute automatically** on, a waiting conversation goes, within about ten seconds, to the
-person of the queue who has waited longest for one. Who takes part: people of the queue who left
+person of the department who has waited longest for one. Who takes part: people of the department who left
 **Receive conversations** on in the inbox, are using the panel (an open tab nobody touches for five
-minutes does not count) and are below the queue's limit of open conversations. Each person gets one
+minutes does not count) and are below the department's limit of open conversations. Each person gets one
 at a time and no more while three are not opened yet. A conversation not opened within five
-minutes returns to the queue for somebody else, and one that a person returns does not come back to
+minutes goes back to **Waiting** for somebody else, and one that a person returns does not come back to
 them. The bot answers first when its rules let it in; a bot set to enter after some minutes enters
 only if nobody was available. Groups, and conversations answered on the business phone, are never
 distributed until the customer writes again.
@@ -118,7 +118,7 @@ distributed until the customer writes again.
 </details>
 
 **WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
-side panel listing the participants. A group moves to the waiting queue only when a message
+side panel listing the participants. A group moves to **Waiting** only when a message
 mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a
 participant, or pick **Everyone** to notify the whole group. Group photos and stickers show at
 once; other group files download when an agent clicks the download button.
@@ -174,18 +174,18 @@ or PNG, as a photo) on the next press.
 | Category         | What is in it                                                                | Who sees it                   |
 | ---------------- | ---------------------------------------------------------------------------- | ----------------------------- |
 | My profile       | name, language, read receipts, bot after resolving, signature, password      | everybody, also by their name |
-| People           | the team and the invitations                                                 | workspace admins              |
-| Service          | queues and quick replies                                                     | workspace admins              |
-| Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
-| Brand and domain | the look of the panel and its own address                                    | workspace admins              |
-| Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
 | Workspace        | its name and its audit log                                                   | workspace admins              |
+| People           | the team and the invitations                                                 | workspace admins              |
+| Service          | departments and quick replies                                                | workspace admins              |
+| Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
+| Brand and domain | the look of the panel and its own address                                    | workspace admins, super-admin |
+| Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
 | Platform         | accounts, workspaces, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
+The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
 
-**Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
+**Platform → Currency** is the currency of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
@@ -205,13 +205,16 @@ In Platform, **Accounts** lists everybody of the installation, with a search by 
 workspaces, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a workspace.
 
+The platform opens only on the main address of the panel. On a workspace's own domain the super-admin still sees **Platform** in the
+menu: it says why it does not open there and has a button that opens it on the authorized address, in a new tab.
+
 Old links to Team, Admin, the profile, and the store, fields and orders of Sales open the new place.
 
 ## Brand and domain of a workspace
 
 A workspace admin gives the workspace its own look in **Settings → Brand and domain**: app name, main
 colour and logo. What you leave unset follows the default brand of the installation, which only the super-admin edits, in
-**Settings → Platform → Default brand**. People who work in a single workspace see its brand after they sign in;
+the same place, by picking **Default brand** at the top. People who work in a single workspace see its brand after they sign in;
 people of several workspaces see the default one. Invitations show the workspace's brand.
 
 When the installation offers it (ask who runs it), the **Domain** tab registers the workspace's own address, such as
@@ -554,16 +557,16 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   knows every funnel, person and deal field too. An open deal with the
   same title is not repeated, and groups skip the block. "Test" shows the deal it would create and
   creates none.
-- **Transfer to queue** (a block of the flow) ends the bot and leaves the customer waiting in the
-  queue you choose, for example sales or support. The queue's automatic distribution, when on, gives
-  the conversation to a person. If nobody is available the customer waits in the queue and is told
-  nothing more, so say what comes next in the block's message. If the queue has its own bot, that one
+- **Transfer to department** (a block of the flow) ends the bot and leaves the customer waiting in the
+  department you choose, for example sales or support. The department's automatic distribution, when on, gives
+  the conversation to a person. If nobody is available the customer waits in the department and is told
+  nothing more, so say what comes next in the block's message. If the department has its own bot, that one
   goes on with the customer; this one stays out until somebody resolves the conversation, also after
-  **Return to the queue**. An **AI chat** block has its own
-  **Queue for the attendant**, used whenever that chat hands over to a person (the queue's bot does not answer then), and any of its
-  routes can lead to a **Transfer to queue** block. If the queue was deleted, the customer still
+  **Return to Waiting**. An **AI chat** block has its own
+  **Department for the attendant**, used whenever that chat hands over to a person (the department's bot does not answer then), and any of its
+  routes can lead to a **Transfer to department** block. If the department was deleted, the customer still
   waits for a person and the conversation's history says so. In a group the block works too, but
-  groups are not distributed automatically. "Test" says which queue it would be.
+  groups are not distributed automatically. "Test" says which department it would be.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
   bearer token, or a user name and password. A workspace admin saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is

@@ -10,7 +10,9 @@ the link to Contacts found something else there: "Load more" in its place (4); t
 
 **Side effects check:** the table below, re-read against the diff - each row is covered; realtime kinds and queues are the same
 
-**Review:** sent at 5171d96
+**Review:** sent at 5171d96 - not ready: 2 high, 1 medium, 2 low (`review.md`)
+
+**Fix pass:** done - all five, each probe now a test: nothing on its way counts as read; the messages on screen are asked for again after a change (`/search/messages/again`); names fold the letters of any language; the words are cut without `to_tsvector`; the row of a conversation always leads to its end. Of the notes, an erased message leaves an open chat and the chip widens only the search
 
 ## Problem
 
@@ -95,13 +97,13 @@ stateDiagram-v2
 
 ## Surface
 
-| Route                             | In                                      | Out                                                                                                           | Status                                               | Who                                             |
-| --------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
-| `POST /search/conversations`      | `q`, `workspaceId?`, `cursor?`, `limit?` | `items: ConversationItem[]`, `nextCursor`                                                                     | 200, 400, 401                                        | any member; only the workspaces the person sees |
-| `POST /search/contacts`           | `q`, `workspaceId?`, `offset?`, `limit?` | `items: ContactItem[]` with no conversation, `more: boolean`                                                  | 200, 400, 401                                        | the same                                        |
+| Route                             | In                                       | Out                                                                                                                 | Status                                               | Who                                             |
+| --------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
+| `POST /search/conversations`      | `q`, `workspaceId?`, `cursor?`, `limit?` | `items: ConversationItem[]`, `nextCursor`                                                                           | 200, 400, 401                                        | any member; only the workspaces the person sees |
+| `POST /search/contacts`           | `q`, `workspaceId?`, `offset?`, `limit?` | `items: ContactItem[]` with no conversation, `more: boolean`                                                        | 200, 400, 401                                        | the same                                        |
 | `POST /search/messages`           | `q`, `workspaceId?`, `cursor?`, `limit?` | `items: {conversation, message: {id, createdAt, author: {type, id, name}, excerpt: {text, hit}[]}}[]`, `nextCursor` | 200, 400, 401, 503 `search_slow`, `search_preparing` | the same                                        |
-| `POST /search/messages/again`     | `q`, `ids` (up to 200)                  | the `items` that the words still find, as they are now                                                        | 200, 400, 401                                        | the same                                        |
-| `GET /conversations/:id/messages` | adds `around` or `after` (a message id) | adds `hasNewer`                                                                                               | 200, 400, 401, 404                                   | as today                                        |
+| `POST /search/messages/again`     | `q`, `ids` (up to 200)                   | the `items` that the words still find, as they are now                                                              | 200, 400, 401                                        | the same                                        |
+| `GET /conversations/:id/messages` | adds `around` or `after` (a message id)  | adds `hasNewer`                                                                                                     | 200, 400, 401, 404                                   | as today                                        |
 
 ## Landing
 
@@ -109,7 +111,7 @@ stateDiagram-v2
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Index     | `CREATE INDEX CONCURRENTLY messages_search_idx ON messages USING gin (message_search(workspace_id, text, payload)) WHERE deleted_at IS NULL AND kind <> 'event'`; `message_search` is immutable: words of text, caption, file name and transcript, with no case or accents, plus one word for the workspace | `pg_trgm`: an extension the person who installs may not be allowed to create, and a much larger index; a column of its own: rewrites the table. An outside search engine: one more service and a copy that must be erased |
 | 2. Function  | `search_messages(words text, before_at, before_id, max_rows)` `SECURITY DEFINER`, returns ids and times, filters by `app_workspace_ids()`                                                                                                                                                                   | the plain query: row level security keeps PostgreSQL from using the index with an operator that is not leakproof - measured 14 s instead of 0.2 s                                                                         |
-| 3. AD-145    | how a search over messages is written, and that the inbox search looks everywhere                                                                                                                                                                                                                           | each search inventing its own                                                                                                                                                                                             |
+| 3. AD-146    | how a search over messages is written, and that the inbox search looks everywhere                                                                                                                                                                                                                           | each search inventing its own                                                                                                                                                                                             |
 
 ## Criteria
 
@@ -117,7 +119,7 @@ stateDiagram-v2
 
 1. WHEN someone types 2 characters or more in the field under the title, "Search", THEN the inbox SHALL show, 250 ms after the last key, the results in place of the views, the filters, "Receive conversations", the first steps and the list; with 1 character the list stays as it is, with no message.
    Emptying the field, its X or Esc in it brings the list back as it was, with its view and filters.
-2. "Conversations" SHALL have every conversation, of any status, view, queue and tag, whose contact's name or group's subject has all the typed words, in any order, or whose phone matches; newest activity first. Each row is the row of the list, with its status.
+2. "Conversations" SHALL have every conversation, of any status, view, department and tag, whose contact's name or group's subject has all the typed words, in any order, or whose phone matches; newest activity first. Each row is the row of the list, with its status.
    - "silva ana" → "Ana Paula Silva"; "jose" → "José"; "ana%" → only a name with "%"
    - a resolved conversation → found; a contact with conversations on two numbers → two rows
    - "(11) 98765-4321", "11987654321", "+55 11 98765-4321" and "4321" → `5511987654321`; the same number stored without the ninth digit → found by the full number
@@ -177,7 +179,7 @@ stateDiagram-v2
 
 | Assumption                                        | Chosen default                     | Rationale                                                                                | Confirmed?            |
 | ------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------- | --------------------- |
-| Does the search obey the view (Mine, Waiting...)? | no: everywhere the person can see  | who searches does not know where it is; a queue never limits who sees                    | y (proxy, 2026-12-24) |
+| Does the search obey the view (Mine, Waiting...)? | no: everywhere the person can see  | who searches does not know where it is; a department never limits who sees               | y (proxy, 2026-12-24) |
 | Does it obey the workspace filter?                | yes, as a visible chip             | who serves many workspaces works on one at a time                                        | y (proxy, 2026-12-24) |
 | One result per conversation or per message        | per conversation, its newest match | a repeated word would fill the list with one customer                                    | y (proxy, 2026-12-24) |
 | Do internal notes count?                          | yes                                | everyone who opens the conversation reads them                                           | y (proxy, 2026-12-24) |
@@ -200,13 +202,13 @@ stateDiagram-v2
 | Contact data      | none stored anew: the index follows the rows   | 10                    |
 | Logs              | the typed text is content                      | 12                    |
 | Docs              | architecture, db and web AGENTS, decisions     | S4                    |
-| Decisions         | AD-145                                         | door 3                |
+| Decisions         | AD-146                                         | door 3                |
 
 ## Answers
 
 From the product-owner proxy, 2026-12-24:
 
-- "The search ignores the view, the queue and the tag" - criterion 2
+- "The search ignores the view, the department and the tag" - criterion 2
 - "The picked workspace is a chip under the field. Removing it widens this search only" - criterion 20
 - One result per conversation; notes count "but they must be recognisable" - criterion 7
 - Order right, but "Contacts" reads as if people were missing: "Contacts without a conversation"; 4, 2 and 20 rows, so the messages are in sight - criteria 4, 6

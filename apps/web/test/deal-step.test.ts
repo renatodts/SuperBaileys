@@ -20,7 +20,7 @@ const names = {
   tags: {},
   stages: { s1: 'Proposta' },
   pipelines: { p1: 'Pós-venda' },
-  queues: {},
+  departments: {},
 };
 const deal = (over: Partial<DealStep> = {}): DealStep => ({
   type: 'deal',

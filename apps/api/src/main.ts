@@ -140,7 +140,7 @@ runMain(logger, async () => {
   });
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
   logger.info({ port: config.PORT }, 'api listening');
-  // not awaited: the panel works while it is built (123-inbox-search criterion 23)
+  // not awaited: the panel works while it is built (125-inbox-search criterion 23)
   const stop = new AbortController();
   void keepSearchIndex(() => ensureSearchIndex(config.DATABASE_OWNER_URL), logger, stop.signal);
 

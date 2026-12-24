@@ -9,7 +9,7 @@ import { ContactAvatar } from './contacts/avatar';
 import { photoSrc } from './contacts/photo';
 import { useT } from './i18n';
 
-/** One conversation of the list, and of the results of the search (123-inbox-search). */
+/** One conversation of the list, and of the results of the search (125-inbox-search). */
 export function ConversationRow({
   c,
   me,
@@ -43,7 +43,7 @@ export function ConversationRow({
       <span className="meta">
         {severalWorkspaces(me) && <span className="tag">{c.workspace.name}</span>}
         <span className="number-name">{c.number.label}</span>
-        {c.queue && <span>· {c.queue.name}</span>}
+        {c.department && <span>· {c.department.name}</span>}
         <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
         {!said && c.unreadCount > 0 && (
           <span

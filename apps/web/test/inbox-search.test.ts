@@ -19,7 +19,7 @@ import { shortcutAllowed } from '../lib/shortcuts';
 import type { ConversationItem, FoundMessage } from '../lib/types';
 import { en } from './tr';
 
-// 123-inbox-search: what is asked, where the keys go and what a change does to the rows on screen.
+// 125-inbox-search: what is asked, where the keys go and what a change does to the rows on screen.
 
 const chat = (id: string, contactId = `p-${id}`) =>
   ({ id, contact: { id: contactId, name: id, phone: null }, unreadCount: 0 }) as ConversationItem;

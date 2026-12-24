@@ -12,7 +12,7 @@ export type SearchIndexResult =
   | 'busy';
 
 /**
- * Builds the index of the search of messages (123-inbox-search criterion 23, AD-145). It is not in a
+ * Builds the index of the search of messages (125-inbox-search criterion 23, AD-146). It is not in a
  * migration because `runMigrations` holds every table locked, and a million messages take half a minute:
  * here reads and writes go on. What a stopped build left behind is thrown away first.
  */

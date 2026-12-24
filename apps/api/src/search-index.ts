@@ -3,7 +3,7 @@ import type { Logger } from '@superbaileys/config';
 import type { SearchIndexResult } from '@superbaileys/db';
 
 const MINUTE = 60_000;
-/** Between one try and the next; the last one repeats (123-inbox-search criterion 23). */
+/** Between one try and the next; the last one repeats (125-inbox-search criterion 23). */
 export const SEARCH_INDEX_PAUSES_MS = [MINUTE, 5 * MINUTE, 15 * MINUTE, 60 * MINUTE];
 
 /**

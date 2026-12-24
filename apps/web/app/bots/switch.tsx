@@ -21,11 +21,14 @@ export function BotSwitch({
   const tr = useT();
   const [busy, setBusy] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
+    say(null);
     try {
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { botDisabled: next } });
+      say(tr('common.saved'));
       onChanged();
     } catch {
       setError(tr('common.couldntSaveWhat', { what: tr('bots.botAnswersThisContact') }));
@@ -64,11 +67,14 @@ export function AiAutofillSwitch({
   const tr = useT();
   const [busy, setBusy] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
+    say(null);
     try {
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiAutofillOff: next } });
+      say(tr('common.saved'));
       onChanged();
     } catch {
       setError(tr('common.couldntSaveWhat', { what: tr('bots.aiCanChangeThisContact') }));
@@ -105,11 +111,14 @@ export function AiOffSwitch({
   const tr = useT();
   const [busy, setBusy] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
+    say(null);
     try {
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiOff: next } });
+      say(tr('common.saved'));
       onChanged();
     } catch {
       setError(tr('common.couldntSaveWhat', { what: tr('privacy.sendToAi') }));

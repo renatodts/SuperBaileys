@@ -28,6 +28,8 @@ export interface SettingsView {
   setMe: (me: Me) => void;
   /** The workspace picked at the top; null for "All workspaces", and in a category with no workspace. */
   workspaceId: string | null;
+  /** Brand and domain: the default brand is picked, which is of no workspace. */
+  onDefault: boolean;
   /** Every workspace the person manages, archived ones too; null until read (People only). */
   workspaces: Workspace[] | null;
   /** The list could not be read; `reloadWorkspaces` tries again. */
@@ -47,7 +49,7 @@ export function useSettings(): SettingsView {
   return view;
 }
 
-/** The main action of a tab ("New queue"), beside the tabs. */
+/** The main action of a tab ("New department"), beside the tabs. */
 export function TabAction({ children }: { children: ReactNode }) {
   const { slot } = useSettings();
   return slot ? createPortal(children, slot) : null;

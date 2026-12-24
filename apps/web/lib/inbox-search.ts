@@ -1,4 +1,4 @@
-// The search of the inbox (123-inbox-search, AD-145): what is asked, what is on screen and what opens.
+// The search of the inbox (125-inbox-search, AD-146): what is asked, what is on screen and what opens.
 // Pure, so it is tested; `app/inbox-search.tsx` asks and draws.
 
 import type { Translate } from './i18n';

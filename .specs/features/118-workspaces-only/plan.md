@@ -251,6 +251,8 @@ half of the move. A fix for v0.1.0 meanwhile comes from a `hotfix/` branch of it
 The idea `tool-ids-at-rest` fits S7: the same tables, the same migration and the same moment, because v0.1.0 looks for tools by their old
 ids. It still needs Renato's yes, and S7 works without it.
 
+S7 also renames the inbox queues at rest to departments, all in the list of AD-145, and deletes `legacy-departments.ts`.
+
 ## Side effects
 
 | Item              | Applies? | Where                                                                                     |

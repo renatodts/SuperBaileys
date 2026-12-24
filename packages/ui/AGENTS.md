@@ -24,7 +24,7 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
   rules shared with chips (`listMove` in `src/chips.ts`); an item may show its keys (`hint`), be a link
-  (`href`), one of several choices (`chosen`) or part of a named `group`.
+  (`href`), one of several choices (`chosen`) or part of a named `group`; `compact` choices are one row of icons that leaves the menu open.
   `ContextMenu` is the same menu at a point, for a right click
 - `Tour` (`src/tour.tsx`): a light over the real screen and a card for each step (AD-117); where the
   card goes and which step is shown are pure rules in `src/tour-place.ts`

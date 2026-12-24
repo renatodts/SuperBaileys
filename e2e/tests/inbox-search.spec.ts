@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 123-inbox-search in the browser: finding a person and what was said, opening at the message without
+// 125-inbox-search in the browser: finding a person and what was said, opening at the message without
 // marking the later ones as read, and coming back to the same results.
 
 const CSRF = { 'x-sb-csrf': '1' };

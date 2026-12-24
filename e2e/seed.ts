@@ -280,7 +280,7 @@ try {
       waTimestamp: threeDays,
       createdAt: threeDays,
     });
-    // 123-inbox-search: a long conversation, resolved and old, with an early message to find
+    // 125-inbox-search: a long conversation, resolved and old, with an early message to find
     const monthAgo = Date.now() - 30 * 86_400_000;
     const [searched] = await tx
       .insert(schema.contacts)

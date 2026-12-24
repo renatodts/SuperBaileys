@@ -377,7 +377,7 @@ export type Place = 'search' | 'box' | 'composer' | 'list' | 'timeline' | 'body'
 /** Whether a dispatched shortcut may act from here (criteria 18, 19). */
 export function shortcutAllowed(id: ShortcutId, place: Place, dialogOpen: boolean): boolean {
   if (dialogOpen || place === 'other') return false;
-  // in the search only what goes through its results: everything else is typed (123-inbox-search)
+  // in the search only what goes through its results: everything else is typed (125-inbox-search)
   if (place === 'search')
     return id === 'search' || id === 'next-conversation' || id === 'prev-conversation';
   // "?" types a question mark in the message box

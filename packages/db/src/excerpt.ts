@@ -19,7 +19,7 @@ export const plain = (s: string) =>
 export const typedWords = (q: string): string[] => plain(q).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /**
- * The part of a message around the first word found (123-inbox-search criterion 7), with every word
+ * The part of a message around the first word found (125-inbox-search criterion 7), with every word
  * found marked. With none in this text it is its start.
  */
 export function excerptOf(raw: string, words: readonly string[]): ExcerptPart[] {

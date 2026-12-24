@@ -1,5 +1,5 @@
 // 57-inbox-replies through the api: quick replies, signature, who is viewing, customer typing;
-// and the queues of 58-inbox-queues.
+// and the departments of 58-inbox-queues.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -133,7 +133,7 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-const CSRF = { 'x-sb-csrf': '1' };
+const CSRF = { 'x-sb-csrf': '1', 'x-sb-names': '3' };
 
 async function login(name: string, ip = '10.0.0.1') {
   const res = await app.inject({
@@ -491,7 +491,7 @@ describe('attendant typing (AD-078)', () => {
   });
 });
 
-describe('queues (58-inbox-queues)', () => {
+describe('departments (58-inbox-queues)', () => {
   it('admins write them, members read and filter, a conversation moves to one', async () => {
     const carla = api(await login('carla'));
     const ana = api(await login('ana'));
@@ -502,11 +502,11 @@ describe('queues (58-inbox-queues)', () => {
       maxOpen: 20,
       memberIds: [id.ana],
     };
-    expect((await ana.post('/queues', body)).statusCode).toBe(403);
-    expect((await ana.get(`/queues/assignees?workspaceId=${id.x}`)).statusCode).toBe(403);
-    const people = (await carla.get(`/queues/assignees?workspaceId=${id.x}`)).json();
+    expect((await ana.post('/departments', body)).statusCode).toBe(403);
+    expect((await ana.get(`/departments/assignees?workspaceId=${id.x}`)).statusCode).toBe(403);
+    const people = (await carla.get(`/departments/assignees?workspaceId=${id.x}`)).json();
     expect(people.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Bruno', 'Carla']);
-    const made = await carla.post('/queues', body);
+    const made = await carla.post('/departments', body);
     expect(made.statusCode).toBe(201);
     const q = made.json();
     expect(q).toMatchObject({
@@ -514,42 +514,45 @@ describe('queues (58-inbox-queues)', () => {
       members: [{ id: id.ana, name: 'Ana' }],
       mine: false,
     });
-    expect((await carla.post('/queues', body)).json().error).toBe('name_taken');
-    const bad = await carla.patch(`/queues/${q.id}`, { maxOpen: 0 });
-    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_queue']);
-    expect((await carla.post('/queues', { ...body, workspaceId: id.y })).statusCode).toBe(404);
+    expect((await carla.post('/departments', body)).json().error).toBe('name_taken');
+    const bad = await carla.patch(`/departments/${q.id}`, { maxOpen: 0 });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_department']);
+    expect((await carla.post('/departments', { ...body, workspaceId: id.y })).statusCode).toBe(404);
     // the inbox asks with no workspace
-    expect((await ana.get('/queues')).json()).toMatchObject([
+    expect((await ana.get('/departments')).json()).toMatchObject([
       { id: q.id, mine: true, full: false },
     ]);
-    expect((await ana.get(`/queues?workspaceId=${id.y}`)).statusCode).toBe(404);
+    expect((await ana.get(`/departments?workspaceId=${id.y}`)).statusCode).toBe(404);
 
     const c = await newConversation();
     const { result: moved, seen } = await events(() =>
-      ana.post(`/conversations/${c}/queue`, { queueId: q.id }),
+      ana.post(`/conversations/${c}/department`, { departmentId: q.id }),
     );
-    expect(moved.json()).toMatchObject({ status: 'waiting', queue: { id: q.id, name: 'Vendas' } });
+    expect(moved.json()).toMatchObject({
+      status: 'waiting',
+      department: { id: q.id, name: 'Vendas' },
+    });
     expect(seen).toMatchObject([{ kind: 'conversation', conversationId: c }]);
-    const wrong = await ana.post(`/conversations/${c}/queue`, { queueId: randomUUID() });
-    expect([wrong.statusCode, wrong.json().error]).toEqual([422, 'invalid_queue']);
-    for (const queue of [q.id, 'mine']) {
-      const list = (await ana.get(`/conversations?view=all&queue=${queue}`)).json();
+    const wrong = await ana.post(`/conversations/${c}/department`, { departmentId: randomUUID() });
+    expect([wrong.statusCode, wrong.json().error]).toEqual([422, 'invalid_department']);
+    for (const department of [q.id, 'mine']) {
+      const list = (await ana.get(`/conversations?view=all&department=${department}`)).json();
       expect(list.items.map((i: { id: string }) => i.id)).toEqual([c]);
     }
-    const none = (await ana.get('/conversations?view=all&queue=none')).json();
+    const none = (await ana.get('/conversations?view=all&department=none')).json();
     expect(none.items.map((i: { id: string }) => i.id)).not.toContain(c);
-    expect((await ana.get('/conversations?queue=other')).statusCode).toBe(400);
+    expect((await ana.get('/conversations?department=other')).statusCode).toBe(400);
 
-    expect((await ana.patch(`/numbers/${id.nx}`, { queueId: q.id })).statusCode).toBe(403);
+    expect((await ana.patch(`/numbers/${id.nx}`, { departmentId: q.id })).statusCode).toBe(403);
     expect((await carla.patch(`/numbers/${id.nx}`, {})).statusCode).toBe(400);
-    expect((await carla.patch(`/numbers/${id.nx}`, { queueId: q.id })).statusCode).toBe(200);
+    expect((await carla.patch(`/numbers/${id.nx}`, { departmentId: q.id })).statusCode).toBe(200);
     const numbers = (await ana.get('/numbers')).json();
-    expect(numbers.find((n: { id: string }) => n.id === id.nx).queueId).toBe(q.id);
-    expect((await auditOf('number.queue')).map((r) => r.detail)).toEqual([
-      { label: 'Balcão', queueName: 'Vendas' },
+    expect(numbers.find((n: { id: string }) => n.id === id.nx).departmentId).toBe(q.id);
+    expect((await auditOf('number.department')).map((r) => r.detail)).toEqual([
+      { label: 'Balcão', departmentName: 'Vendas' },
     ]);
-    expect((await carla.del(`/queues/${q.id}`)).statusCode).toBe(204);
-    expect((await ana.get(`/conversations/${c}`)).json().queue).toBeNull();
+    expect((await carla.del(`/departments/${q.id}`)).statusCode).toBe(204);
+    expect((await ana.get(`/conversations/${c}`)).json().department).toBeNull();
   });
 
   it('presence counts wherever the person works; the switch is per person', async () => {

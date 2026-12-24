@@ -46,6 +46,16 @@ import { timeText } from '../lib/dates';
 import { dayLabel, startsDay } from '../lib/days';
 import type { DealDrafts } from '../lib/deal-drafts';
 import {
+  type Department,
+  type DepartmentFilter,
+  departmentBotText,
+  departmentLabel,
+  departmentsOf,
+  fullText,
+  keepFilter,
+  receivesByTurns,
+} from '../lib/departments';
+import {
   BOT_STOPPED_REASONS,
   botSayLabel,
   botStoppedText,
@@ -86,16 +96,6 @@ import {
   type Words,
 } from '../lib/outbox';
 import { typesToCustomer } from '../lib/own-typing';
-import {
-  fullText,
-  keepFilter,
-  type Queue,
-  type QueueFilter,
-  queueBotText,
-  queueLabel,
-  queuesOf,
-  receivesByTurns,
-} from '../lib/queues';
 import {
   fillReply,
   insertReply,
@@ -325,27 +325,27 @@ export function Inbox({ me }: { me: Me }) {
     return () => document.removeEventListener('visibilitychange', read);
   }, []);
 
-  // Queues (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
-  const [queues, setQueues] = useState<Queue[]>([]);
-  const [queuesLoaded, setQueuesLoaded] = useState(false);
-  const [queue, setQueue] = useState<QueueFilter>('');
+  // Departments (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [departmentsLoaded, setDepartmentsLoaded] = useState(false);
+  const [department, setDepartment] = useState<DepartmentFilter>('');
   const [receiving, setReceiving] = useState(me.preferences?.receiving ?? true);
   const [savingReceiving, setSavingReceiving] = useState(false);
   const [receivingError, setReceivingError] = useState(false);
-  const loadQueues = useCallback(async () => {
-    const r = await api<Queue[]>('/queues').catch(() => null);
+  const loadDepartments = useCallback(async () => {
+    const r = await api<Department[]>('/departments').catch(() => null);
     if (!r) return;
-    setQueues(r);
-    setQueuesLoaded(true);
+    setDepartments(r);
+    setDepartmentsLoaded(true);
   }, []);
   useEffect(() => {
-    void loadQueues();
-  }, [loadQueues]);
-  const offered = queuesOf(queues, workspaceId);
-  // a queue deleted, or of another workspace: the filter goes back to every conversation
+    void loadDepartments();
+  }, [loadDepartments]);
+  const offered = departmentsOf(departments, workspaceId);
+  // a department deleted, or of another workspace: the filter goes back to every conversation
   useEffect(() => {
-    if (queuesLoaded) setQueue((f) => keepFilter(f, queues, workspaceId));
-  }, [queues, queuesLoaded, workspaceId]);
+    if (departmentsLoaded) setDepartment((f) => keepFilter(f, departments, workspaceId));
+  }, [departments, departmentsLoaded, workspaceId]);
   // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another workspace, filters no more
   const [tagId, setTagId] = useState('');
   const { tags: tagsRead } = useTags(workspaceId || null);
@@ -372,7 +372,7 @@ export function Inbox({ me }: { me: Me }) {
     }
   }
 
-  // The search takes the place of the views, the filters and the list (123-inbox-search)
+  // The search takes the place of the views, the filters and the list (125-inbox-search)
   const search = useInboxSearch(workspaceId, (kept) => {
     if (!kept || me.workspaces.some((w) => w.id === kept)) setWorkspaceId(kept);
   });
@@ -407,15 +407,15 @@ export function Inbox({ me }: { me: Me }) {
   }
   if (offered.length > 0) {
     filters.push({
-      id: 'queue',
-      label: tr('common.queue'),
-      value: queue,
-      onChange: setQueue,
+      id: 'department',
+      label: tr('common.department'),
+      value: department,
+      onChange: setDepartment,
       options: [
-        { value: '', label: tr('inbox.allQueues') },
-        { value: 'mine', label: tr('inbox.myQueues') },
-        { value: 'none', label: tr('inbox.noQueue') },
-        ...offered.map((q) => ({ value: q.id, label: queueLabel(q, offered, me.workspaces) })),
+        { value: '', label: tr('inbox.allDepartments') },
+        { value: 'mine', label: tr('inbox.myDepartments') },
+        { value: 'none', label: tr('inbox.noDepartment') },
+        ...offered.map((q) => ({ value: q.id, label: departmentLabel(q, offered, me.workspaces) })),
       ],
     });
   }
@@ -427,7 +427,7 @@ export function Inbox({ me }: { me: Me }) {
       onChange: setTagId,
       options: [
         { value: '', label: tr('inbox.allTags') },
-        ...tags.map((t) => ({ value: t.id, label: queueLabel(t, tags, me.workspaces) })),
+        ...tags.map((t) => ({ value: t.id, label: departmentLabel(t, tags, me.workspaces) })),
       ],
     });
   }
@@ -436,12 +436,12 @@ export function Inbox({ me }: { me: Me }) {
     (cursor?: string) => {
       const p = new URLSearchParams({ view });
       if (workspaceId) p.set('workspaceId', workspaceId);
-      if (queue) p.set('queue', queue);
+      if (department) p.set('department', department);
       if (tag) p.set('tagId', tag);
       if (cursor) p.set('cursor', cursor);
       return `/conversations?${p}`;
     },
-    [view, workspaceId, queue, tag],
+    [view, workspaceId, department, tag],
   );
 
   const latestList = useRef(0);
@@ -479,7 +479,7 @@ export function Inbox({ me }: { me: Me }) {
   // Live: refetch the first page (debounced) and the open conversation when it changed.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const receives = useRef(false);
-  receives.current = receivesByTurns(queues);
+  receives.current = receivesByTurns(departments);
   const searchEvent = search.onEvent;
   const onEvent = useCallback(
     (e: RealtimeEvent) => {
@@ -499,18 +499,18 @@ export function Inbox({ me }: { me: Me }) {
       pending.current = setTimeout(() => {
         void loadList();
         // my open conversations changed: maybe I reached the limit, or left it (criterion 23)
-        if (receives.current) void loadQueues();
+        if (receives.current) void loadDepartments();
       }, 150);
       if (e.conversationId && e.conversationId === selected) chatRef.current?.refresh();
       // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
       if (e.kind === 'contact' && selected) chatRef.current?.refresh();
     },
-    [loadList, loadQueues, reloadNumbers, selected, searchEvent],
+    [loadList, loadDepartments, reloadNumbers, selected, searchEvent],
   );
   useRealtime(onEvent, () => {
     void loadList();
     search.rereadAll();
-    void loadQueues();
+    void loadDepartments();
     chatRef.current?.refresh();
   });
 
@@ -597,7 +597,7 @@ export function Inbox({ me }: { me: Me }) {
                 ))}
               </nav>
             )}
-            {!searching && receivesByTurns(queues) && (
+            {!searching && receivesByTurns(departments) && (
               <div className="receiving">
                 <Switch
                   label={tr('inbox.receiveConversations')}
@@ -608,7 +608,7 @@ export function Inbox({ me }: { me: Me }) {
                 <p className="muted" role="status">
                   {receivingError
                     ? tr('common.couldntSaveTryAgain')
-                    : fullText(tr, queues, receiving)}
+                    : fullText(tr, departments, receiving)}
                 </p>
               </div>
             )}
@@ -643,7 +643,7 @@ export function Inbox({ me }: { me: Me }) {
                   }[view]
                 }
               </strong>
-              {view === 'all' && !workspaceId && !queue && !tag ? (
+              {view === 'all' && !workspaceId && !department && !tag ? (
                 numbers?.length === 0 ? (
                   <a href="/numbers">{tr('inbox.seeWhatsappNumbers')}</a>
                 ) : (
@@ -655,7 +655,7 @@ export function Inbox({ me }: { me: Me }) {
                   onClick={() => {
                     setView('all');
                     setWorkspaceId('');
-                    setQueue('');
+                    setDepartment('');
                     setTagId('');
                   }}
                 >
@@ -691,7 +691,7 @@ export function Inbox({ me }: { me: Me }) {
             id={selected}
             at={at}
             me={me}
-            queues={queues}
+            departments={departments}
             botPref={botPref}
             onBotPrefChange={rememberBotPref}
             handle={chatRef}
@@ -737,7 +737,7 @@ function Chat({
   id,
   at,
   me,
-  queues,
+  departments,
   botPref,
   onBotPrefChange,
   handle,
@@ -752,7 +752,7 @@ function Chat({
   id: string;
   at: OpenAt;
   me: Me;
-  queues: Queue[];
+  departments: Department[];
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
@@ -780,7 +780,7 @@ function Chat({
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{
     people: { id: string; name: string }[];
-    queues: Queue[];
+    departments: Department[];
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [askBot, setAskBot] = useState(false);
@@ -846,7 +846,7 @@ function Chat({
       el.addEventListener(name, mark, { passive: true });
     }
   }, []);
-  // Opened at a message the search found (123-inbox-search S3): a stretch of the conversation, with
+  // Opened at a message the search found (125-inbox-search S3): a stretch of the conversation, with
   // newer messages still to bring. `shown` changes with each stretch, so a late answer is left out.
   const [hasNewer, setHasNewer] = useState(false);
   const newer = useRef(false);
@@ -950,7 +950,7 @@ function Chat({
           setTimeout(() => void loadOlderRef.current(), 0);
         }
         if (middle) {
-          // never the newest ones right after an old one (123-inbox-search criterion 17)
+          // never the newest ones right after an old one (125-inbox-search criterion 17)
           const now = new Map(page.items.map((m) => [m.id, m]));
           const from = page.items[0]?.createdAt ?? '';
           const to = page.items.at(-1)?.createdAt ?? '';
@@ -1217,7 +1217,7 @@ function Chat({
     }
   }
 
-  /** "Return to the queue" can be the only item of its menu, which then goes away with the focus. */
+  /** "Return to Waiting" can be the only item of its menu, which then goes away with the focus. */
   async function release() {
     if (!(await act('release'))) return;
     requestAnimationFrame(() => {
@@ -1254,7 +1254,7 @@ function Chat({
       const people = can?.transfer
         ? await api<{ id: string; name: string }[]>(`/conversations/${id}/assignees`)
         : [];
-      setTransferring({ people, queues: moveTo });
+      setTransferring({ people, departments: moveTo });
     } catch (err) {
       setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
     }
@@ -1637,20 +1637,20 @@ function Chat({
   }
 
   const can = detail?.canAct;
-  // 58-inbox-queues criterion 5: the other queues of the workspace; the same one is "Return"
-  const moveTo = can?.queue
-    ? queues.filter(
+  // 58-inbox-queues criterion 5: the other departments of the workspace; the same one is "Return"
+  const moveTo = can?.department
+    ? departments.filter(
         (q) =>
           q.workspaceId === detail?.workspace.id &&
-          !(detail?.status === 'waiting' && q.id === detail.queue?.id),
+          !(detail?.status === 'waiting' && q.id === detail.department?.id),
       )
     : [];
-  // 75-queue-bot: a queue's bot stays out of groups and of who has bots off, and does not restart
-  const botMayAnswer = (queueId: string) =>
+  // 75-queue-bot: a department's bot stays out of groups and of who has bots off, and does not restart
+  const botMayAnswer = (departmentId: string) =>
     !isGroup &&
     !detail?.bot?.off &&
     !detail?.bot?.contactDisabled &&
-    !(detail?.owner.type === 'bot' && detail.queue?.id === queueId);
+    !(detail?.owner.type === 'bot' && detail.department?.id === departmentId);
   const mayAttach =
     !noteMode && !!can?.reply && !blocked && recorder === 'idle' && !busy && !running;
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
@@ -1788,7 +1788,7 @@ function Chat({
       list.push({ label: tr('inbox.transfer'), run: () => void openTransfer() });
     if (can.release) {
       list.push({
-        label: tr('inbox.returnToQueue'),
+        label: tr('inbox.returnToWaiting'),
         run: () => void release(),
         seldom: true,
       });
@@ -1892,7 +1892,9 @@ function Chat({
               : ''}
             {severalWorkspaces(me) ? `${detail.workspace.name} · ` : ''}
             {detail.number.label}
-            {detail.queue ? tr('inbox.queueQueue', { queue: detail.queue.name }) : ''}{' '}
+            {detail.department
+              ? tr('inbox.inDepartment', { department: detail.department.name })
+              : ''}{' '}
             <span className="owner">{ownerLine}</span>
           </div>
           <div className="viewers" role="status">
@@ -2431,23 +2433,23 @@ function Chat({
             </button>
           }
         >
-          {transferring.queues.length > 0 && (
+          {transferring.departments.length > 0 && (
             <div className="choice-list">
-              <h3>{tr('common.queue')}</h3>
-              {transferring.queues.map((q) => (
+              <h3>{tr('common.department')}</h3>
+              {transferring.departments.map((q) => (
                 <button
                   key={q.id}
                   type="button"
                   onClick={() => {
                     setTransferring(null);
-                    void act('queue', { queueId: q.id });
+                    void act('department', { departmentId: q.id });
                   }}
                 >
                   <Icon name="team" />
                   <span>
                     {q.name}
-                    {botMayAnswer(q.id) && queueBotText(tr, q.bot) && (
-                      <small>{queueBotText(tr, q.bot)}</small>
+                    {botMayAnswer(q.id) && departmentBotText(tr, q.bot) && (
+                      <small>{departmentBotText(tr, q.bot)}</small>
                     )}
                   </span>
                 </button>

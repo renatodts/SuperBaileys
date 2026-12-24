@@ -139,8 +139,8 @@ export function Tester({
             text: tr('flow.botLeftEndreason', {
               endreason:
                 endText(tr, r.ended.reason, {
-                  queueName: r.ended.queue,
-                  queueGone: r.ended.queueGone,
+                  departmentName: r.ended.department,
+                  departmentGone: r.ended.departmentGone,
                 }) ?? r.ended.reason,
             }),
           },
