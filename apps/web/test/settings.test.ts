@@ -77,6 +77,10 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
     if (!people) throw new Error('no people');
     expect(tabOf(people, 'invitations')).toBe('invitations');
     expect(tabOf(people, 'nope')).toBe('team');
+    // the name before 124-departments
+    const service = settingsSections(pt, admin).find((x) => x.id === 'service');
+    if (!service) throw new Error('no service');
+    expect(tabOf(service, 'queues')).toBe('departments');
     expect(tabOf(people, undefined)).toBe('team');
   });
 });
@@ -87,6 +91,7 @@ describe('the old addresses (criterion 4)', () => {
     [{ tab: 'people' }, '/settings/people?tab=team'],
     [{ tab: 'invitations' }, '/settings/people?tab=invitations'],
     [{ tab: 'departments' }, '/settings/service?tab=departments'],
+    [{ tab: 'queues' }, '/settings/service?tab=departments'],
     [{ tab: 'quick-replies', workspace: 'c1' }, '/settings/service?tab=quick-replies&workspace=c1'],
     [{ tab: 'brand', workspace: 'c1' }, '/settings/brand?tab=brand&workspace=c1'],
     [{ tab: 'companies' }, '/settings/workspace?tab=details'],

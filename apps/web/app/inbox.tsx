@@ -973,7 +973,7 @@ function Chat({
     }
   }
 
-  /** "Return to the department" can be the only item of its menu, which then goes away with the focus. */
+  /** "Return to Waiting" can be the only item of its menu, which then goes away with the focus. */
   async function release() {
     if (!(await act('release'))) return;
     requestAnimationFrame(() => {
