@@ -298,6 +298,7 @@ function Administrators({
   const [people, setPeople] = useState<People | null>(null);
   const [failed, setFailed] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const say = useToast('success');
   const { busy, run } = useRunner('toast');
   const path = `/admin/workspaces/${w.id}`;
   const load = useCallback(async () => {
@@ -314,7 +315,10 @@ function Administrators({
       await api(`${path}/${to}`, { method, ...(body ? { body } : {}) });
       return true;
     });
-    if (ok) onChanged();
+    if (ok) {
+      say(tr(to.startsWith('invitations/') ? 'settings.invitationCancelled' : 'common.saved'));
+      onChanged();
+    }
     // refused: somebody may have changed it meanwhile
     await load();
   }

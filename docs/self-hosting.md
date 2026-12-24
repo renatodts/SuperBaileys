@@ -170,10 +170,10 @@ How you will use it is the **operation mode**, and the panel shows only what it 
 | Personal   | one person                                       | one workspace, one brand |
 | Workspaces | one or more workspaces, each with its own people | the list of workspaces   |
 
-The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. Personal needs a single active
+The super-admin changes it in **Settings → Platform → Operation mode** at any time; nothing is deleted. Personal needs a single active
 workspace: archive the others first. Installations that skip the setup page start as Workspaces.
 
-The setup page also asks for the **currency** of the platform, changed later in the same place. Installations older than this choice
+The setup page also asks for the **currency** of the platform, changed later in **Settings → Platform → Currency**. Installations older than this choice
 work in reais.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -264,7 +264,7 @@ Both go in the api and in the worker, which sends the won deals. The secrets of 
 
 Each workspace has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by its
 admins. What a workspace leaves unset follows the **default brand** of the installation, which the super-admin sets in
-**Settings → Platform → Default brand**. The panel, the login, the page title and the favicon follow them.
+the same place, by picking **Default brand** at the top. The panel, the login, the page title and the favicon follow them.
 In the Personal mode there is one brand, the workspace's, and it shows on the login page too.
 
 | Where people open the panel | Brand                                                                                   | Who signs in and what they see                             |
@@ -272,7 +272,9 @@ In the Personal mode there is one brand, the workspace's, and it shows on the lo
 | A workspace's domain        | the workspace's, already on the login page                                              | that workspace's people; everyone sees only that workspace |
 | The main address            | the default one; after login, the workspace's for people who work in one workspace only | everyone, with all their workspaces                        |
 
-A login made on a workspace's domain works only there. Invite links get a second copy on the workspace's
+A login made on a workspace's domain works only there, and gives nobody power over the platform: the super-admin's **Platform** says so
+and links to the main address, the last https one where a super-admin opened the panel. An address
+that a workspace registered is never taken as the main one: remove that registration if the notice does not find yours. Invite links get a second copy on the workspace's
 domain, when it has one.
 
 **After an update from v0.1.0**, where an organization could have a brand and a domain: with one organization, its brand

@@ -84,7 +84,10 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
    dangerous actions too, is in what the row opens: a `Modal`, or a `SidePanel` for a person.
 4. The tab and the workspace stay in the address.
-5. **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
+5. **A subject is in one place** (Renato, 2026-12-24): never the same tab in two categories. What has a version of the
+   workspace and one of the platform is one screen, with a selector at its top. A tab is named by what is in it, never "General", and
+   holds only things of one group. The menu goes from the person and the workspace to its parts, then to the platform, parted by lines.
+   **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
    conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
    says what others will see.
 6. What exists only for several workspaces shows only in the operation mode that has them (AD-111):
@@ -142,6 +145,9 @@ All of them come from `@superbaileys/ui`.
    Destructive is written in **red text, never on a red background**, in the menu and in the button that
    confirms in the dialog it opens (`button.danger`), the only place where that button is used.
    A line of a form being filled (a header, an option) keeps its small X, and so does a chip.
+   **Two menus near each other** (Renato, 2026-12-24): three dots never have a fill, and on a line inside a card or
+   panel they have no outline either, so the menu of the whole stands out. `menu.css` does it for a `li` or `tr`; elsewhere, `.ui-menu-quiet`
+   around it. **A short choice with a clear icon each** (the theme) is one row of icons, `compact`: it leaves the menu open.
    `MoreMenu` (`apps/web/app/ui.tsx`) is the ready button: give it the item's name and its actions.
    **A button looks like a button**: the main one is filled, every other one has a visible outline
    (`--edge`), even alone at the end of a panel; none is loose text (Renato, 2026-12-23). Only a link inside
@@ -240,6 +246,9 @@ All of them come from `@superbaileys/ui`.
     still and shows a round arrow, which becomes "New messages" when one arrives. What the person sends goes to the
     end (`toEnd`), older messages come in with `hold`. In a `SidePanel` it goes with `fill`. What sits between the
     title and the box is short, or scrolls by itself.
+
+33. **Never write that a change is saved** ("Each change is saved at once"): show it, with the toast of 24, also for a switch that saves by
+    itself (Renato, 2026-12-24). And a help text never speaks of the screen it is on as if the work happened there.
 
 ## Focus
 

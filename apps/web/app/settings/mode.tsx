@@ -10,7 +10,7 @@ import { ModeCards } from '../mode-cards';
 import { ModeBones } from '../skeletons';
 import { ErrorLine, useRunner } from '../ui';
 
-/** Platform › General: the operation mode (91-operation-mode criterion 8). */
+/** Platform › Operation mode (91-operation-mode criterion 8). */
 export function OperationMode() {
   const tr = useT();
   const router = useRouter();

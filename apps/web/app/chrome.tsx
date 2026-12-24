@@ -147,6 +147,7 @@ export function TopBar({
               label: tr(label),
               icon: <Icon name={icon} />,
               group: tr('shell.theme'),
+              compact: true,
               chosen: theme === id,
               onSelect: () => setTheme(id),
             })),

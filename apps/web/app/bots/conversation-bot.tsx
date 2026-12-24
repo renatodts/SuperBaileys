@@ -26,14 +26,17 @@ export function ConversationBot({
   const [on, setOn] = useState(!bot.off);
   const [busy, setBusy] = useState(false);
   const setError = useToast('error');
+  const say = useToast('success');
   useEffect(() => setOn(!bot.off), [bot.off]);
 
   async function toggle(next: boolean) {
     setBusy(true);
     setError(null);
+    say(null);
     setOn(next);
     try {
       await api(`/conversations/${conversationId}/bot`, { method: 'PUT', body: { on: next } });
+      say(tr('common.saved'));
       onChanged();
     } catch {
       setOn(!next);

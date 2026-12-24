@@ -109,7 +109,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await personal.check();
   await save.click();
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
-  await expect(tabs.filter({ hasText: /^(Workspaces|Marca padrão)$/ })).toHaveCount(0);
+  await expect(tabs.filter({ hasText: /^Workspaces$/ })).toHaveCount(0);
   await shot(page, 'personal');
   await page.goto('/settings/workspace');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Workspace');

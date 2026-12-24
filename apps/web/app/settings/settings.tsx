@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api } from '../../lib/client';
 import { severalWorkspaces } from '../../lib/mode';
 import { managedWorkspaces } from '../../lib/quick-replies';
-import { type SectionId, settingsSections, tabOf } from '../../lib/settings';
+import { DEFAULT_BRAND, type SectionId, settingsSections, tabOf, tabsOf } from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import type { VersionInfo } from '../../lib/version';
 import { AuditList } from '../audit';
@@ -14,7 +14,7 @@ import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
 import { OnceLink, Tabs } from '../ui';
 import { useWorkspaceChoice } from '../workspace-choice';
-import { Brand, DefaultBrand, Domain } from './brand';
+import { Brand, Domain } from './brand';
 import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
 import { type OneTimeLink, useHeldLink } from './link-holder';
@@ -32,6 +32,7 @@ import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { PlatformConnections } from './platform-connections';
+import { PlatformElsewhere } from './platform-elsewhere';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
 import { QueuesAdmin } from './queues';
@@ -74,16 +75,12 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   platform: {
     accounts: () => <Accounts />,
     workspaces: () => <Workspaces />,
-    brand: () => <DefaultBrand />,
     connections: () => <PlatformConnections />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
-    mode: () => (
-      <>
-        <OperationMode />
-        <PlatformCurrency />
-      </>
-    ),
+    mode: () => <OperationMode />,
+    currency: () => <PlatformCurrency />,
+    elsewhere: () => <PlatformElsewhere />,
   },
 };
 
@@ -125,7 +122,6 @@ export function Settings({
   // the page's guard already checked it
   const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const [wantedTab, setTab] = useState(firstTab);
-  const tab = section ? tabOf(section, wantedTab) : '';
   const version = useVersion(read, me.isSuperAdmin);
   const waiting = useWaitingDomains(me.isSuperAdmin);
   const marked = version?.update || waiting.list.length > 0 ? 'platform' : null;
@@ -150,12 +146,17 @@ export function Settings({
   const extra =
     section?.workspace === 'all' && managed.length > 1
       ? { id: 'all', name: tr('settings.allWorkspaces') }
-      : null;
+      : section?.workspace === 'default'
+        ? { id: DEFAULT_BRAND, name: tr('settings.defaultBrand') }
+        : null;
   const [chosen, setChosen] = useWorkspaceChoice(me.user.id, managed, wanted);
   const [onExtra, setOnExtra] = useState(wanted === extra?.id);
-  const isExtra = !!extra && onExtra;
+  // with no workspace to pick, the default brand is all there is
+  const isExtra = !!extra && (onExtra || managed.length === 0);
   const place = !section?.workspace ? '' : isExtra ? extra.id : chosen;
   const options = [...managed, ...(extra ? [extra] : [])];
+  const tabs = section ? tabsOf(section, place) : [];
+  const tab = section ? tabOf({ ...section, tabs }, wantedTab) : '';
 
   function choose(id: string) {
     setOnExtra(id === extra?.id);
@@ -186,13 +187,14 @@ export function Settings({
       me,
       setMe: setEdited,
       workspaceId,
+      onDefault: place === DEFAULT_BRAND,
       workspaces,
       workspacesFailed,
       reloadWorkspaces,
       showLink,
       slot,
     }),
-    [me, workspaceId, workspaces, workspacesFailed, reloadWorkspaces, showLink, slot],
+    [me, workspaceId, place, workspaces, workspacesFailed, reloadWorkspaces, showLink, slot],
   );
 
   if (!section) return null;
@@ -200,7 +202,7 @@ export function Settings({
   const ready = !section.workspace || place !== '' || managed.length === 0;
   const alone = sections.length === 1;
   // one tab alone is nothing to choose: its action goes beside the title
-  const noTabs = section.tabs.length === 1;
+  const noTabs = tabs.length === 1;
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">
@@ -218,7 +220,7 @@ export function Settings({
               marked={marked}
             />
           )}
-          <div className="settings-body">
+          <div className={`settings-body settings-of-${section.id}`}>
             {!alone && (
               <SettingsDrawer
                 sections={sections}
@@ -231,19 +233,30 @@ export function Settings({
               <h1>{section.label}</h1>
               {section.workspace && options.length > 1 && (
                 <label>
-                  {tr('common.workspace')}
+                  {tr(section.workspace === 'default' ? 'settings.configure' : 'common.workspace')}
                   <select value={place} onChange={(e) => choose(e.target.value)}>
-                    <Options of={options} />
+                    {section.workspace === 'default' ? (
+                      <>
+                        <optgroup label={tr('settings.workspaces')}>
+                          <Options of={managed} />
+                        </optgroup>
+                        <optgroup label={tr('settings.platform')}>
+                          <Options of={extra ? [extra] : []} />
+                        </optgroup>
+                      </>
+                    ) : (
+                      <Options of={options} />
+                    )}
                   </select>
                 </label>
               )}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}
-            {section.id === 'platform' && <WaitingDomains waiting={waiting} />}
+            {section.id === 'platform' && me.isSuperAdmin && <WaitingDomains waiting={waiting} />}
             {!noTabs && (
               <div className="settings-tabs">
-                <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
+                <Tabs tabs={tabs} value={tab} onChange={setTab} />
                 <div className="settings-action" ref={setSlot} />
               </div>
             )}

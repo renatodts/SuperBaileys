@@ -17,6 +17,11 @@ export interface MenuItem {
   chosen?: boolean;
   /** Items in a row with the same group are drawn together, under this heading and between lines. */
   group?: string;
+  /**
+   * With `group` and `chosen`: the group is one row, its heading and a button with only the icon of each
+   * choice. Picking one leaves the menu open, so the person sees what it did.
+   */
+  compact?: boolean;
   /** A switch item (`menuitemcheckbox`): shows its state and stays a toggle. */
   checked?: boolean;
   disabled?: boolean;
@@ -50,8 +55,24 @@ function menuKeys(
   list: HTMLElement | null,
   close: (refocus: boolean) => void,
 ) {
-  const els = itemsOf(list);
-  const next = listMove(els.indexOf(document.activeElement as HTMLElement), e.key, els.length);
+  const at = document.activeElement as HTMLElement;
+  // a row of icons is walked with ←/→ too, and never left with them
+  const row = at?.closest('.ui-menu-row');
+  const beside = e.key === 'ArrowLeft' ? 'ArrowUp' : e.key === 'ArrowRight' ? 'ArrowDown' : null;
+  if (row && beside) {
+    e.preventDefault();
+    const choices = itemsOf(row as HTMLElement);
+    choices[listMove(choices.indexOf(at), beside, choices.length) ?? 0]?.focus();
+    return;
+  }
+  // for ↑ and ↓ the row is one stop, on the choice that holds
+  const els = itemsOf(list).filter(
+    (el) =>
+      el === at ||
+      !el.matches('.ui-menu-choice') ||
+      (el.getAttribute('aria-checked') === 'true' && el.closest('.ui-menu-row') !== row),
+  );
+  const next = listMove(els.indexOf(at), e.key, els.length);
   if (next !== null) {
     e.preventDefault();
     els[next]?.focus();
@@ -67,6 +88,24 @@ function menuKeys(
 }
 
 type Close = (refocus: boolean) => void;
+
+function MenuIcon({ item: it }: { item: MenuItem }) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={!!it.chosen}
+      aria-label={it.label}
+      title={it.label}
+      tabIndex={-1}
+      className="ui-menu-choice"
+      disabled={it.disabled}
+      onClick={() => it.onSelect?.()}
+    >
+      {it.icon}
+    </button>
+  );
+}
 
 function MenuLine({ item: it, close }: { item: MenuItem; close: Close }) {
   const line = {
@@ -129,18 +168,29 @@ function MenuLines({ items, close }: { items: MenuItem[]; close: Close }) {
     else runs.push([it]);
   }
   return runs.map((run, i) => {
-    const lines = run.map((it) => <MenuLine key={it.id} item={it} close={close} />);
     const group = run[0]?.group;
+    const compact = !!group && !!run[0]?.compact;
+    const lines = run.map((it) =>
+      compact ? (
+        <MenuIcon key={it.id} item={it} />
+      ) : (
+        <MenuLine key={it.id} item={it} close={close} />
+      ),
+    );
     return (
       <Fragment key={run[0]?.id}>
         {i > 0 && <hr className="ui-menu-sep" />}
         {group ? (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is no part of a menu
-          <div role="group" aria-label={group} className="ui-menu-group">
+          <div
+            role="group"
+            aria-label={group}
+            className={`ui-menu-group${compact ? ' ui-menu-row' : ''}`}
+          >
             <span className="ui-menu-heading" aria-hidden="true">
               {group}
             </span>
-            {lines}
+            {compact ? <span className="ui-menu-choices">{lines}</span> : lines}
           </div>
         ) : (
           lines

@@ -735,7 +735,9 @@ export function auditTime(tr: Translate, iso: string): string {
 
 /** Where the login page may send the user back to: an invite, or a store's link to a conversation. */
 export function safeNext(next: string | null): string {
-  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36})$/.test(next) ? next : '/';
+  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36}|settings\/platform)$/.test(next)
+    ? next
+    : '/';
 }
 
 /** Active workspaces a person is not in yet; empty hides "Add to a workspace" (45-default-org criterion 11). */

@@ -113,6 +113,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_SUPER_EMAIL, '/settings/platform?tab=connections', /^New connection$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For the whole platform$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=currency', /^Currency$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^One or more separate workspaces/],
 ];
 

@@ -154,6 +154,7 @@ export function TagsAdmin({
   }, [reviewing]);
   const [error, setError] = useState<string | null>(null);
   const refuse = useToast('error');
+  const say = useToast('success');
   const [editing, setEditing] = useState<string | null>(null);
   // "New tag" in a dialog (48-screen-layout criterion 19)
   const [creating, setCreating] = useState(false);
@@ -184,6 +185,7 @@ export function TagsAdmin({
     try {
       await fn();
       await reload();
+      say(tr('common.saved'));
       return true;
     } catch (err) {
       (form ? setError : refuse)(errorOf(tr, err, deleting));

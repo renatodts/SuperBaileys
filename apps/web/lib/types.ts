@@ -7,6 +7,11 @@ export interface Me {
   user: { id: string; name: string; email: string };
   workspaces: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isSuperAdmin: boolean;
+  /**
+   * Only for a super-admin on a workspace's domain, where the platform does not open (AD-144): the
+   * address where it does, or null while it is not known.
+   */
+  platform?: { address: string | null };
   /** Admin of at least one workspace (05-accounts criterion 7). */
   canManageTeam: boolean;
   /** "Mark as read" (07-read-receipts criterion 2). */
