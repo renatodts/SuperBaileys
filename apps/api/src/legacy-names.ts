@@ -27,7 +27,19 @@ const OLD_ERRORS: Record<string, string> = {
   mode_single_workspace: 'mode_single_company',
 };
 /** What a person or a flow names: a field called `workspace` stays as it is. */
-const FREE = new Set(['fields', 'flow', 'values', 'variables', 'schema', 'inputSchema', 'headers']);
+const FREE = new Set([
+  'fields',
+  'flow',
+  'values',
+  'variables',
+  'vars',
+  'args',
+  'input',
+  'schema',
+  'inputSchema',
+  'headers',
+  'sample',
+]);
 
 type Plain = Record<string, unknown>;
 const isPlain = (v: unknown): v is Plain =>
@@ -64,7 +76,10 @@ export function withOldNames(v: unknown): unknown {
     const said = FREE.has(k) ? value : withOldNames(value);
     out[k] = said;
     const old = Object.hasOwn(OLD_KEYS, k) ? OLD_KEYS[k] : undefined;
-    if (old) out[old] = said;
+    if (old && !Object.hasOwn(v, old)) out[old] = said;
+    // the activity log: the old page has a sentence for each of these
+    if (k === 'action' && typeof value === 'string')
+      out[k] = value.replace(/^workspace\./, 'company.');
   }
   return out;
 }

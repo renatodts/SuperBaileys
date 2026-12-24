@@ -6,6 +6,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { withOldNames } from '../src/legacy-names.js';
 import { prepareSetup, SETUP_KEY } from '../src/setup.js';
 import { versionInfo } from '../src/updates.js';
 
@@ -712,6 +713,12 @@ describe('29-accounts-security', () => {
     expect((await old('GET', at)).json()).toMatchObject({
       company: { id, name },
       fields: { company: 'Acme' },
+    });
+    // the names a flow gives its variables are the person's, and the log reads in its old words
+    const vars = { company: 'Acme', workspace: 'X' };
+    expect(withOldNames({ vars, action: 'workspace.renamed' })).toEqual({
+      vars,
+      action: 'company.renamed',
     });
     expect((await old('GET', `/custom-fields?companyId=${id}`)).json()).toHaveLength(1);
     expect((await old('GET', `/companies/${id}/assignees`)).statusCode).toBe(200);

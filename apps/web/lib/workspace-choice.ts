@@ -36,7 +36,8 @@ export interface ChoiceStore {
 /** The remembered workspace id, or null when there is none or storage throws (private mode). */
 export function readChoice(store: ChoiceStore | null | undefined, userId: string): string | null {
   try {
-    return store?.getItem(workspaceKey(userId)) ?? null;
+    // the key of v0.1.0, until the next choice
+    return store?.getItem(workspaceKey(userId)) ?? store?.getItem(`sb:company:${userId}`) ?? null;
   } catch {
     return null;
   }

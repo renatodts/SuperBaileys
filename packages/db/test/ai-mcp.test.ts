@@ -517,7 +517,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     expect(first?.label).toBe('MCP Loja: Consultar estoque');
     expect(first?.readOnly).toBe(true);
     expect(setup.entries[2]?.modelName.startsWith('mcp_g')).toBe(true);
-    expect(setup.entries[2]?.dailyPerWorkspace).toBe(200);
+    expect(setup.entries[2]?.dailyPerCompany).toBe(200);
     expect(setup.specs[0]?.description.startsWith('[MCP Loja] ')).toBe(true);
     const target = await inX((tx) => mcpCallTarget(tx, cipher, { serverId: s.id, global: false }));
     expect(target?.headers[0]?.value).toBe('Bearer abc-secret-wxyz');

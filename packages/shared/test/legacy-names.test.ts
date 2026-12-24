@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { botMcpSchema } from '../src/bot.js';
 import { forOldReaders, ofWorkspace, setOldOrganizations } from '../src/legacy-names.js';
 
 const C = '00000000-0000-4000-8000-000000000001';
@@ -29,5 +30,36 @@ describe('jobs and events shared with v0.1.0 (118-workspaces-only criterion 23)'
     expect((await Promise.all(both)).map((j) => j.agencyId)).toEqual(['org', 'org']);
     // a failed reading is tried once more
     expect(asked).toBe(3);
+  });
+
+  it('reads an MCP call that v0.1.0 left for after the message, with what is inside it (criterion 23)', () => {
+    const entry = {
+      modelName: 'mcp_a_b',
+      serverId: C,
+      global: true,
+      serverName: 'ERP',
+      tool: 'save',
+      readOnly: false,
+      label: 'Save',
+      dailyPerCompany: 200,
+      runMode: 'after_send',
+    };
+    const job = {
+      type: 'bot.mcp',
+      runId: C,
+      agencyId: LATER,
+      companyId: C,
+      conversationId: C,
+      turn: 1,
+      turnId: 't',
+      flowName: 'F',
+      aiAgentName: 'A',
+      calls: [{ entry, args: { company: 'Acme' } }],
+      at: new Date().toISOString(),
+    };
+    expect(botMcpSchema.parse(job)).toMatchObject({
+      workspaceId: C,
+      calls: [{ entry, args: { company: 'Acme' } }],
+    });
   });
 });

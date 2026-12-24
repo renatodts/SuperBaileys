@@ -51,6 +51,8 @@ const BODY_LIMIT = 4 * 1024 * 1024;
 interface StoredTurn {
   userId: string;
   workspaceId: string;
+  /** The same, for v0.1.0 beside this version (118-workspaces-only). */
+  companyId?: string;
   status: 'running' | 'done';
   progress?: BuilderProgress[];
   result?: BuilderTurnResult;
@@ -196,7 +198,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       );
       if (!release) throw new InboxError(429, 'builder_busy');
       const turnId = randomUUID();
-      const base = { userId: a.id, workspaceId };
+      const base = { userId: a.id, workspaceId, companyId: workspaceId };
       const save = (turn: StoredTurn, seconds: number) =>
         redis.set(turnKey(turnId), JSON.stringify(turn), 'EX', seconds);
       try {
@@ -273,7 +275,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       const turn = raw ? (JSON.parse(raw) as StoredTurn) : null;
       // the person who started it, and only while they may still use the builder there
       if (!turn || turn.userId !== auth.actor.id) throw new InboxError(404, 'not_found');
-      requireBuilder(actorOf(auth), turn.workspaceId);
+      requireBuilder(actorOf(auth), turn.workspaceId ?? turn.companyId);
       return turn.status === 'done'
         ? { status: 'done', result: turn.result }
         : { status: 'running', progress: turn.progress ?? [] };

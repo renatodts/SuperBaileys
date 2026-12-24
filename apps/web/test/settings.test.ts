@@ -55,7 +55,7 @@ describe('the old addresses (criterion 4)', () => {
     [{ tab: 'queues' }, '/settings/service?tab=queues'],
     [{ tab: 'quick-replies', workspace: 'c1' }, '/settings/service?tab=quick-replies&workspace=c1'],
     [{ tab: 'brand', workspace: 'c1' }, '/settings/brand?tab=brand&workspace=c1'],
-    [{ tab: 'workspaces' }, '/settings/workspace?tab=details'],
+    [{ tab: 'companies' }, '/settings/workspace?tab=details'],
     [{ tab: 'audit' }, '/settings/workspace?tab=audit'],
     [{ tab: 'constructor' }, '/settings/people?tab=team'],
     [{ tab: ['queues', 'x'] }, '/settings/service?tab=queues'],

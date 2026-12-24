@@ -154,7 +154,6 @@ must not run in two places.
 
 A **workspace** is the space that holds numbers, contacts and conversations. You start with one.
 To keep groups of conversations apart, create a workspace for each one and assign access separately.
-The commands, the addresses and the database still call it `workspace`.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
    code from the API's `first-install` log line, how you will use it, your account details and a name.
@@ -532,9 +531,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     photo: within a few seconds it shows on the page and in the chat. Report what did not match.
 16. Special messages: from the other phone send the test number a location with a name, a contact card
     and a poll. In the panel each shows as a card, and voting on the poll from either phone changes
-    the count. Then make a workspace's official WhatsApp account write to the test number (a menu with
+    the count. Then make a company's official WhatsApp account write to the test number (a menu with
     buttons or a list, and a login code): the options show in the message, and the code has a button
-    that copies it. A code can say that it is only visible on the phone: some workspaces hide it from
+    that copies it. A code can say that it is only visible on the phone: some companies hide it from
     linked devices. Last, send a poll from the panel (the button beside the attach button), vote on the
     other phone and look at the count in the panel. Report any message that still shows as unsupported
     and whether the vote arrived.

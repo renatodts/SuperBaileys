@@ -153,7 +153,7 @@ const TEAM_TABS: Record<string, [SectionId, string]> = {
   queues: ['service', 'queues'],
   'quick-replies': ['service', 'quick-replies'],
   brand: ['brand', 'brand'],
-  workspaces: ['workspace', 'details'],
+  companies: ['workspace', 'details'],
   audit: ['workspace', 'audit'],
 };
 

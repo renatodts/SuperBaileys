@@ -15,13 +15,13 @@ What to do when personal data may have leaked, been lost or been changed: LGPD a
 
 ## Before it happens
 
-| Who                                 | Name and contact                                                |
-| ----------------------------------- | --------------------------------------------------------------- |
-| Leads the response                  | [ ]                                                             |
-| Has access to the server            | [ ]                                                             |
-| Data protection officer             | [ ]                                                             |
-| Lawyer                              | [ ]                                                             |
-| Workspaces served, and their e-mail | the e-mail for requests that each one has in Settings → Privacy |
+| Who                                | Name and contact                                                |
+| ---------------------------------- | --------------------------------------------------------------- |
+| Leads the response                 | [ ]                                                             |
+| Has access to the server           | [ ]                                                             |
+| Data protection officer            | [ ]                                                             |
+| Lawyer                             | [ ]                                                             |
+| Companies served, and their e-mail | the e-mail for requests that each one has in Settings → Privacy |
 
 ## The deadlines
 
@@ -30,7 +30,7 @@ What to do when personal data may have leaked, been lost or been changed: LGPD a
 | LGPD | ANPD: 3 business days from knowing that personal data was affected, when the incident may cause relevant risk or harm | the same 3 business days                   |
 | GDPR | the authority of the country: 72 hours from knowing, unless a risk to people is unlikely                              | without undue delay, when the risk is high |
 
-The LGPD term is of Resolution CD/ANPD 15/2024, which doubles it for small processing agents. The **controller** gives these notices. A **processor** (who runs it for others) tells each workspace
+The LGPD term is of Resolution CD/ANPD 15/2024, which doubles it for small processing agents. The **controller** gives these notices. A **processor** (who runs it for others) tells each company
 it serves without undue delay, inside the hours its contract says. When something is still unknown, give the notice in time and complete it later.
 
 Write down the time you came to know: every deadline counts from it.
@@ -64,7 +64,7 @@ Every notice says:
 1. what happened and when, and when you came to know;
 2. what data, and about how many people;
 3. the likely consequences;
-4. what you did and will do, and what the person can do, such as watch out for messages in the workspace's name;
+4. what you did and will do, and what the person can do, such as watch out for messages in the company's name;
 5. who to ask, with the contact of the officer;
 6. if it is late, why.
 

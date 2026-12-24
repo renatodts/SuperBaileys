@@ -220,7 +220,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 
 ## Data model
 
-The panel calls a workspace Workspace; code and tables keep `workspace`. One is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
+One workspace is enough to start, and more keep groups of conversations apart. See [first setup](self-hosting.md#first-conversation).
 
 Two tenancy levels (AD-003, AD-138): instance rows have no tenant; workspace rows carry `workspace_id`, with
 composite foreign keys so a row names only rows of its own workspace. Source of truth:

@@ -285,7 +285,8 @@ export const botMcpSchema = ofWorkspace(
               tool: z.string(),
               readOnly: z.boolean(),
               label: z.string(),
-              dailyPerWorkspace: z.number().int().nullable(),
+              // the name of v0.1.0, whose worker reads this job and stores the entry in a run's state
+              dailyPerCompany: z.number().int().nullable(),
               runMode: z.enum(['now', 'after_send']),
             }),
             args: z.record(z.string(), z.unknown()),

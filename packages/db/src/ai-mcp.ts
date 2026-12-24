@@ -1050,7 +1050,8 @@ export interface McpEntry {
   readOnly: boolean;
   label: string;
   /** Global servers: calls per workspace per UTC day (criterion 24a). */
-  dailyPerWorkspace: number | null;
+  /** The name of v0.1.0, which reads the entries kept in a run and in a job (118-workspaces-only). */
+  dailyPerCompany: number | null;
   /** A write in a planned turn: at once, or after its messages leave (56 criterion 12). */
   runMode: McpRunMode;
 }
@@ -1080,7 +1081,7 @@ export async function mcpSetup(
       tool: t.name,
       readOnly: t.readOnly,
       label: mcpLabel(s.name, t),
-      dailyPerWorkspace: s.dailyPerWorkspace,
+      dailyPerCompany: s.dailyPerWorkspace,
       runMode: t.readOnly ? 'now' : (p.runMode ?? 'now'),
     });
   }

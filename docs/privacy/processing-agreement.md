@@ -1,6 +1,6 @@
 # Model of a data processing agreement
 
-A starting point for the contract between a workspace (controller) and who runs SuperBaileys for it (processor): GDPR article 28(3), LGPD article 39.
+A starting point for the contract between a company (controller) and who runs SuperBaileys for it (processor): GDPR article 28(3), LGPD article 39.
 
 | Section                                            | What                              |
 | -------------------------------------------------- | --------------------------------- |
@@ -17,7 +17,7 @@ apply. Promise only what you do: the annexes describe the software, and your hos
 
 ## Agreement
 
-Between **[workspace]**, [registration number, address], the _controller_, and **[operator]**, [registration number, address], the _processor_.
+Between **[company]**, [registration number, address], the _controller_, and **[operator]**, [registration number, address], the _processor_.
 
 1. **Object.** The processor hosts and runs SuperBaileys so that the controller can serve and sell to its customers on WhatsApp. Annex 1 describes the
    processing. This agreement lasts as long as the main contract.
@@ -45,14 +45,14 @@ Between **[workspace]**, [registration number, address], the _controller_, and *
 
 ## Annex 1: processing
 
-| Item           | Description                                                                                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Purpose        | customer service and sales on WhatsApp [and others]                                                                                                                |
-| Operations     | receiving, storing, showing, sending, automatic answers, [answers and transcription by AI], deleting                                                               |
-| People         | customers and other contacts, members of WhatsApp groups, the controller's team                                                                                    |
-| Data           | name, phone, WhatsApp ids, photo, messages, audios, images, files, fields the workspace created, deals and orders; of the team, name, e-mail and what each one did |
-| Sensitive data | [none is asked for; people may write it in messages]                                                                                                               |
-| Kept for       | [the time chosen in Settings → Privacy]                                                                                                                            |
+| Item           | Description                                                                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Purpose        | customer service and sales on WhatsApp [and others]                                                                                                              |
+| Operations     | receiving, storing, showing, sending, automatic answers, [answers and transcription by AI], deleting                                                             |
+| People         | customers and other contacts, members of WhatsApp groups, the controller's team                                                                                  |
+| Data           | name, phone, WhatsApp ids, photo, messages, audios, images, files, fields the company created, deals and orders; of the team, name, e-mail and what each one did |
+| Sensitive data | [none is asked for; people may write it in messages]                                                                                                             |
+| Kept for       | [the time chosen in Settings → Privacy]                                                                                                                          |
 
 The record that **Download record** makes in the panel has these items for one workspace, and can be attached here.
 

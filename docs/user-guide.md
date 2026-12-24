@@ -142,7 +142,7 @@ inline, audio and video play in the chat, and documents are available for downlo
 Menus with buttons or lists, polls, events, places and contact cards show in the chat as cards. Their
 options are read-only: answer by typing. A code sent with a copy option has a **Copy code** button,
 and a card shows each phone with its own copy button. Poll votes update as they arrive, and a
-customer's first vote brings the conversation back as a new message would. Some workspaces hide a
+customer's first vote brings the conversation back as a new message would. Some companies hide a
 message from linked devices: the chat then says that it can only be seen on the phone. The
 **Poll** button beside the attach button sends a poll with 2 to 12 answers. The panel
 does not send buttons or lists, because WhatsApp accepts them only from its Business API.
@@ -437,7 +437,7 @@ with the check. A changed address turns the store off until you turn it on again
 
 What people may ask about their data, and what the workspace keeps.
 
-**Erase data** on the contact's page is for when a person asks the workspace to delete what it keeps
+**Erase data** on the contact's page is for when a person asks the company to delete what it keeps
 about them. Workspace admins see it. The dialog counts what will go: the contact,
 conversations, messages (those written in groups too), files and deals, the won ones as well. It
 cannot be undone, so save first what the law makes you keep. After it:
@@ -456,16 +456,16 @@ counted, not shown, because they are of other people. If the contact is joined t
 
 **Settings → Privacy** (workspace admins) keeps what the law asks about these requests:
 
-- **Requests**: register what a person asked and the day it arrived. The deadline comes from the workspace's law, 15 days for the LGPD or
+- **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
   one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
   open request of that kind, or registers one already done. After an erasure the request stays, without the name.
 - **How long to keep**: messages, files and contacts without activity stay forever unless you choose a time, from 3 months to 5 years. The
   dialog counts what is that old before you confirm. Deleting starts 24 hours later and goes on every day; until then you can change it back.
   Contacts with a deal, an order, an open request, or "Don't send to AI" or "Don't use bot" on stay, and so do open conversations, without their old messages.
 - **Who receives data**: the AI providers, online store and integrations that are on now. Other systems keep their own copy.
-- **Who answers for the data**: the workspace's law, legal name, e-mail for these requests and legal basis.
+- **Who answers for the data**: the company's law, legal name, e-mail for these requests and legal basis.
 
-**Download record**, above the list, gives a text with what the law asks a workspace to write down about its use of data: purposes, kinds of data, how
+**Download record**, above the list, gives a text with what the law asks a company to write down about its use of data: purposes, kinds of data, how
 long, who receives it and security. What only you know, such as the country of each provider, is listed at its end for you to complete.
 
 **Don't send to AI**, on the contact's page, is for who objects to it. No AI agent reads that person's messages, in groups too, and their voice notes are not

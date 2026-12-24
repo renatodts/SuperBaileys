@@ -91,12 +91,12 @@ export function createMcpTurn(
 
   /** Counts the call in the server's day for the workspace; false past the limit (24a). */
   const withinDaily = async (e: McpEntry) => {
-    if (!e.global || e.dailyPerWorkspace === null) return true;
-    if (e.dailyPerWorkspace <= 0) return false;
+    if (!e.global || e.dailyPerCompany === null) return true;
+    if (e.dailyPerCompany <= 0) return false;
     const key = mcpDailyKey(e.serverId, ref.workspaceId);
     const n = await o.redis.incr(key);
     if (n === 1) await o.redis.expire(key, 2 * 86_400);
-    return n <= e.dailyPerWorkspace;
+    return n <= e.dailyPerCompany;
   };
 
   const exec = async (name: string, args: Record<string, unknown>): Promise<ToolOutcome> => {
