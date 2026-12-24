@@ -1,6 +1,8 @@
 # AI agents search the store's products
 
+**Review:** sent at 8c220b8
 **Approved**: 2026-12-24 - Approved by proxy under Renato's standing authorization of 2026-12-20: "APPROVED WITH CHANGES" (the five changes are in 3, 8, 10, Out of scope and Assumptions)
+**Fix pass:** done - the asked quantity counts only for the products the search is about; irregular plurals; names given when nothing matches are the catalog's, not said to be for sale; a line break in a name
 **Break the plan:** round 1 - critical: 1, high: 3 - the check would have undone a price agreed with the customer or a condition of a document: the store now rules the list price only (8);
 a stale list price in the instructions passed: it no longer does (8); the reader's stock line said no quantity: it now says "at least 1 unit" (8); one turn could find the exact number by asking many quantities: one quantity per product a turn (4)
 
@@ -97,7 +99,8 @@ None - nothing new consumed outside. `GET /ai-tools`, `GET /workspaces/:id/ai-hi
 4. The search SHALL ignore case, accents and a plural, look at name, variant and description, weigh a rare word above a common one and the name above the description, and give the best 10 at most, those in stock first among equals. The text SHALL fit the limit of a tool result by cutting descriptions, never a price or an address.
    - "velas de lavanda" with nine candles, one of lavender → that one first; "camiseta g" → size G before M
    - without `query`: the products for sale, in the store's order; more than fit → says how many are missing
-   - nothing found → says so and lists the names for sale (20 at most)
+   - nothing found → says so and lists the names of the catalog (20 at most)
+   - the quantity is answered for the products the search is about; one that only shares a size or a common word is answered for 1 unit
    - a second quantity above 1 for the same product in the turn → that product's stock says that it was already answered for the first
    - `quantity` not a whole number from 1 to 1,000,000 → `erro: argumentos inválidos`
 5. The store SHALL receive only `GET /info` and `GET /products`, as for the panel.

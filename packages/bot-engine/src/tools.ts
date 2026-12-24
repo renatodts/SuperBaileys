@@ -254,7 +254,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Procura nos produtos da loja virtual da empresa e devolve nome, preço de agora, se há estoque para a quantidade pedida, descrição, página e foto. Use sempre que falar de um produto, do preço ou do estoque: o preço de tabela que vale é o da loja, mesmo que outro texto diga outro. Ao apresentar um produto, mande o endereço da página exatamente como veio. Só mande o endereço da foto se o cliente pedir uma foto, e nunca diga que enviou ou anexou uma foto. Não dá para saber quantas unidades existem: nunca tente descobrir nem diga um número.',
     parameters: obj(
       {
-        query: str('Nome, tipo ou característica do produto. Vazio lista o que está à venda.'),
+        query: str('Nome, tipo ou característica do produto. Vazio lista os produtos da loja.'),
         quantity: {
           type: 'integer',
           minimum: 1,

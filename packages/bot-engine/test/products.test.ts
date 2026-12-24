@@ -46,6 +46,18 @@ describe('the search (criterion 4)', () => {
     expect(names('quanto custa a limao?')).toEqual(['Brisa 200 g']);
   });
 
+  it.each([
+    ['anéis', 'Anel de prata'],
+    ['cristais', 'Cristal'],
+    ['lençóis', 'Lençol'],
+    ['jardins', 'Jardim'],
+    ['tons', 'Tom'],
+    ['flores', 'Flor'],
+    ['camiseta', 'Camisetas'],
+  ])('finds "%s" in "%s"', (query, name) => {
+    expect(names(query, [product(name), product('Outro')])).toEqual([name]);
+  });
+
   it('lists what is for sale without a query, and never what is off', () => {
     expect(names('')).toEqual([
       'Brisa 200 g',
@@ -99,13 +111,23 @@ describe('search_products (criteria 3, 4, 6)', () => {
     expect(await stock('brisa', '3')).toBe('sim');
   });
 
+  it('answers a quantity only for what the search is about, so an order of two products works', async () => {
+    const run = search([product('Calma', '100 g'), product('Aconchego', '100 g')]);
+    const first = (await run({ query: 'Calma 100 g', quantity: '3' })).content;
+    expect(first).toContain('Calma (100 g)\nPreço: R$ 50,00\nEm estoque: sim (para 3 unidades)');
+    const second = (await run({ query: 'Aconchego 100 g', quantity: '5' })).content;
+    expect(second).toContain(
+      'Aconchego (100 g)\nPreço: R$ 50,00\nEm estoque: sim (para 5 unidades)',
+    );
+  });
+
   it.each(['0', '-1', '1.5', 'duas', '1000001'])('refuses the quantity %s', async (quantity) => {
     expect(await search(ALL)({ quantity })).toEqual({ content: ERR_QUANTITY, ok: false });
   });
 
   it('names what is for sale when nothing matches, and says when nothing is', async () => {
     const r = await search(ALL)({ query: 'sabonete' });
-    expect(r.content).toContain('À venda: Brisa, Calma, Camiseta básica.');
+    expect(r.content).toContain('No catálogo dela: Brisa, Calma, Camiseta básica.');
     expect((await search([OFF])({})).content).toBe('A loja não tem produtos à venda agora.');
   });
 

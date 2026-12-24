@@ -43,7 +43,8 @@ const forSale = (products: readonly ShopProduct[]) => products.filter((p) => p.s
 const inStock = (p: ShopProduct, quantity: number): boolean =>
   p.status === 'open' && (p.available === null || p.available >= quantity);
 
-const titleOf = (p: ShopProduct) => (p.variant ? `${p.name} (${p.variant})` : p.name);
+const titleOf = (p: ShopProduct) =>
+  (p.variant ? `${p.name} (${p.variant})` : p.name).replace(/\s+/g, ' ');
 /** A store sells in reais (AD-088). */
 const priceOf = (p: ShopProduct) => moneyText(p.priceCents / 100, 'BRL');
 
@@ -62,6 +63,8 @@ const stem = (w: string) =>
     : w
         .replace(/(?:oes|aes)$/, 'ao')
         .replace(/([rz])es$/, '$1')
+        .replace(/([aeou])is$/, '$1l')
+        .replace(/ns$/, 'm')
         .replace(/s$/, '');
 
 const wordsOf = (text: string): string[] =>
@@ -111,16 +114,29 @@ function rank(products: readonly ShopProduct[], words: readonly string[]) {
     .sort((a, b) => b.score - a.score || Number(inStock(b.p, 1)) - Number(inStock(a.p, 1)));
 }
 
-/** The products for sale that match; all of them, in the store's order, without a word to look for. */
-export function findProducts(products: readonly ShopProduct[], query: string): ShopProduct[] {
+/** What only shares a size or a common word with the best is not what was asked for. */
+const MEANT = 0.9;
+
+/**
+ * The products for sale that match, and whether each is one the search is about; all of them, in the
+ * store's order, without a word to look for.
+ */
+function matches(products: readonly ShopProduct[], query: string) {
   const words = asked(query);
   const list = forSale(products);
-  if (words.length === 0) return list;
+  if (words.length === 0) return list.map((p) => ({ p, meant: true }));
   const ranked = rank(list, words);
   const best = ranked[0]?.score ?? 0;
   // what only shares a common word with the best is noise
-  return best === 0 ? [] : ranked.filter((r) => r.score >= best / 3).map((r) => r.p);
+  return best === 0
+    ? []
+    : ranked
+        .filter((r) => r.score >= best / 3)
+        .map((r) => ({ p: r.p, meant: r.score >= best * MEANT }));
 }
+
+export const findProducts = (products: readonly ShopProduct[], query: string): ShopProduct[] =>
+  matches(products, query).map((m) => m.p);
 
 // ------------------------------------------------------------------ the tool
 
@@ -145,16 +161,17 @@ function productsText(
 ): string {
   const sale = forSale(products);
   if (sale.length === 0) return 'A loja não tem produtos à venda agora.';
-  const found = findProducts(products, query);
+  const found = matches(products, query);
   if (found.length === 0) {
     const names = [...new Set(sale.map((p) => p.name))];
     const more = names.length > NAMES_MAX ? ` e mais ${names.length - NAMES_MAX}` : '';
-    return `Nenhum produto da loja corresponde a essa busca. À venda: ${names.slice(0, NAMES_MAX).join(', ')}${more}.`;
+    return `Nenhum produto da loja corresponde a essa busca. No catálogo dela: ${names.slice(0, NAMES_MAX).join(', ')}${more}.`;
   }
-  const units = quantity === 1 ? '1 unidade' : `${quantity} unidades`;
   const shown: { p: ShopProduct; lines: string[] }[] = [];
   let fixed = 0;
-  for (const p of found.slice(0, PRODUCTS_FOUND_MAX)) {
+  for (const { p, meant } of found.slice(0, PRODUCTS_FOUND_MAX)) {
+    // the others keep their one quantity for the search that is about them
+    const wanted = meant ? quantity : 1;
     const lines = (stock: string) => [
       titleOf(p),
       `Preço: ${priceOf(p)}`,
@@ -164,10 +181,10 @@ function productsText(
     ];
     const size = lines('').join('\n').length + 80;
     if (shown.length > 0 && fixed + size > FIXED_MAX) break;
-    const before = gate(p, quantity);
+    const before = gate(p, wanted);
     const stock =
       before === null
-        ? `${inStock(p, quantity) ? 'sim' : 'não'} (para ${units})`
+        ? `${inStock(p, wanted) ? 'sim' : 'não'} (para ${wanted === 1 ? '1 unidade' : `${wanted} unidades`})`
         : `já respondido para ${before} unidades; não consulte outra quantidade`;
     shown.push({ p, lines: lines(stock) });
     fixed += size;
