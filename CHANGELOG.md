@@ -4,7 +4,7 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
-## Unreleased: v0.2.0
+## v0.2.0
 
 There are no organizations any more: only the platform and its workspaces. Going back to v0.1.0 works with Coolify's Rollback or with the
 backup from before the update. From the version after this one, only with a backup.
@@ -33,6 +33,8 @@ backup from before the update. From the version after this one, only with a back
   turns its older unread messages blue. Each person can turn it off in My profile › Conversations.
 - **The customer's typing always shows**, and the option of each number is gone. While somebody has a conversation open, WhatsApp sees the
   number online and the business phone may stop announcing new messages.
+- **The platform and its store must have the same currency.** A store that is on in another one is neither read nor sent anything, and the
+  admin sees why. Make both the same before the update: the currency of the platform cannot change while a store is on.
 - **AI agents check risky answers before sending them**: those with prices, dates, promises or actions, corrected when needed. It is on in every
   agent, existing ones included. Those answers take some seconds more and use more tokens; turn it off in the agent's Advanced tab.
 - **AI agents search the products of the connected store**: price, page, photo and whether a quantity is available. It is on in workspaces with a
@@ -42,6 +44,9 @@ backup from before the update. From the version after this one, only with a back
 
 - **Search in the inbox**: people by name or phone, contacts with no conversation and any message by its words, resolved conversations
   included. After the update the API prepares the search of messages in the background, with nothing stopped.
+- **A WhatsApp number can be removed with its history**, in the three-dot menu of the number in Devices. Contacts and deals stay. This cannot
+  be undone.
+- **An online store can sell in any of the 12 currencies**, the same one as the platform's. Stores in reais go on as they are.
 - **The test of a flow shows what each step did and why**, over each block and in the new Trace tab.
 - **People of the online store** are linked to users by e-mail, or by an admin in Settings › Sales › Store, so a sale made in the store's
   panel has its owner here. The store needs the new, optional `GET /team`.
