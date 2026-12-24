@@ -5,7 +5,7 @@ import { Icon } from '../visual';
 import { useSettings } from './parts';
 
 /**
- * Platform on a workspace's domain (123-settings-order criterion 8, AD-143): why it is not here, and the
+ * Platform on a workspace's domain (123-settings-order criterion 8, AD-144): why it is not here, and the
  * way to the address where it is.
  */
 export function PlatformElsewhere() {

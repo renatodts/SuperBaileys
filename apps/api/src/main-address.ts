@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { isHttps, requestHost } from './session.js';
 
-// Where the platform opens (123-settings-order, AD-143). A workspace's domain gives nobody power over it
+// Where the platform opens (123-settings-order, AD-144). A workspace's domain gives nobody power over it
 // (AD-100), so there the super-admin is told where to go.
 
 const KEY = 'panel:main-address';

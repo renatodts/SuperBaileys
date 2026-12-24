@@ -8,7 +8,7 @@ export interface Me {
   workspaces: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isSuperAdmin: boolean;
   /**
-   * Only for a super-admin on a workspace's domain, where the platform does not open (AD-143): the
+   * Only for a super-admin on a workspace's domain, where the platform does not open (AD-144): the
    * address where it does, or null while it is not known.
    */
   platform?: { address: string | null };

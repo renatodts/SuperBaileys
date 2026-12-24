@@ -25,7 +25,7 @@ export interface Auth {
   actor: Actor;
   /**
    * A super-admin on a workspace's domain, where they have no power over the platform: only for telling
-   * them where it opens (AD-143), never for a permission.
+   * them where it opens (AD-144), never for a permission.
    */
   platformElsewhere?: boolean;
   /** What the request's host belongs to (AD-026, AD-100), or null on the main host. */
